@@ -1361,14 +1361,27 @@ fun AdhkarLatinText(
             size = fontSizeSp,
             weight = FontWeight.Normal,
             lineHeight = lineHeightSp,
-        ).copy(
-            fontStyle = fontStyle,
-            textAlign = textAlign,
-        ),
+        ).copy(fontStyle = fontStyle)
+            .withContentDirection(textAlign, LocalLayoutDirection.current),
         color = color,
         modifier = modifier.fillMaxWidth(),
     )
 }
+
+/**
+ * The text takes its base direction from its own first letter, not from the layout, so an English
+ * sentence keeps its punctuation in place in the Arabic UI (`DhikrReader.tsx`). [textAlign] Start
+ * stays on the side where the layout starts.
+ */
+internal fun TextStyle.withContentDirection(textAlign: TextAlign, layoutDirection: LayoutDirection): TextStyle =
+    copy(
+        textDirection = TextDirection.Content,
+        textAlign = when {
+            textAlign != TextAlign.Start -> textAlign
+            layoutDirection == LayoutDirection.Rtl -> TextAlign.Right
+            else -> TextAlign.Left
+        },
+    )
 
 // ── 10. Manuscript Dhikr List Item Card (`DhikrListItem.tsx`) ─────────────────
 

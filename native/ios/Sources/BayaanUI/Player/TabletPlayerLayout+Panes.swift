@@ -738,6 +738,16 @@ struct TabletTextPaneView: View {
         player.resolvedRewayah(for: player.currentTrackSummary).rewayah
     }
 
+    private var scrollAction: (() -> Void)? {
+        guard player.followAlongEnabled else { return nil }
+        return { followAlongUserScrolled = true }
+    }
+
+    private var recenterAction: (() -> Void)? {
+        guard player.followAlongEnabled, followAlongUserScrolled else { return nil }
+        return { followAlongUserScrolled = false }
+    }
+
     var body: some View {
         let track = player.currentTrackSummary
         let isUntaggedUpload = (
@@ -797,9 +807,8 @@ struct TabletTextPaneView: View {
                     )
                 },
                 onOpenVerseStudy: onOpenVerseStudy,
-                onUserScrolledManually: {
-                    followAlongUserScrolled = true
-                }
+                onUserScrolledManually: scrollAction,
+                onRecenter: recenterAction
             )
             .environment(\.bayaanTheme, theme.readingSurface)
             .padding(.horizontal, BayaanScale.ms(20))

@@ -3,11 +3,13 @@ package com.bayaan.nativeapp.ui.surahs
 
 import android.app.Application
 import android.content.Context
+import android.content.ContextWrapper
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.test.core.app.ApplicationProvider
 import com.bayaan.nativeapp.core.StagedRustTestHarness
 import java.io.File
+import java.nio.file.Files
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -95,9 +97,13 @@ class SurahInfoContentTest {
     }
 
     @Test
-    fun loaderReadsOneEntryAndReturnsNullWithoutTheFile() = runBlocking {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        assertNull(loadSurahInfoHtml(context, 18))
+    fun loaderReadsOneEntryOfTheUnpackedElseTheBundledFile() = runBlocking {
+        val context = contextWithOwnFiles()
+        // Only a build with the staged assets carries the bundled file.
+        val bundled = runCatching {
+            context.assets.open("data/surahInfo.json").bufferedReader().use { readSurahInfoText(it, 18) }
+        }.getOrNull()
+        assertEquals(bundled, loadSurahInfoHtml(context, 18))
 
         stageSurahInfo(context)
         val expected = JSONObject(stagedSurahInfoFile().readText())
@@ -109,11 +115,21 @@ class SurahInfoContentTest {
 
     @Test
     fun loaderReturnsNullForABrokenFile() = runBlocking {
-        val context = ApplicationProvider.getApplicationContext<Context>()
+        val context = contextWithOwnFiles()
         File(context.filesDir, "bayaan_data/data").apply { mkdirs() }
             .resolve("surahInfo.json").writeText("{\"2\": {\"text\": 5}, \"3\"")
         assertNull(loadSurahInfoHtml(context, 2))
         assertNull(loadSurahInfoHtml(context, 3))
+    }
+
+    /** The app itself unpacks the bundle into the usual folder while a test runs. */
+    private fun contextWithOwnFiles(): Context {
+        val app = ApplicationProvider.getApplicationContext<Context>()
+        val files = Files.createTempDirectory("surah_info").toFile()
+        return object : ContextWrapper(app) {
+            override fun getFilesDir(): File = files
+            override fun getApplicationContext(): Context = this
+        }
     }
 }
 

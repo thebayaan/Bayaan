@@ -125,9 +125,8 @@ extension FullPlayerView {
                     onOpenVerseStudy: { payload in
                         presentVerseStudy(payload)
                     },
-                    onUserScrolledManually: {
-                        followAlongUserScrolled = true
-                    }
+                    onUserScrolledManually: followAlongScrollAction,
+                    onRecenter: followAlongRecenterAction
                 )
                 .environment(\.bayaanTheme, surface)
                 .ignoresSafeArea()
@@ -282,6 +281,7 @@ extension FullPlayerView {
                     .contentShape(Circle())
             }
             .buttonStyle(BayaanPressScaleStyle(scaleTo: 0.94))
+            .disabled(currentTrack?.source == .adhkar)
             .accessibilityLabel(tr("player:a11y.moreOptions", en: "More options", ar: "خيارات إضافية"))
             .accessibilityIdentifier("player_options_button")
         }

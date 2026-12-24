@@ -38,6 +38,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
@@ -47,6 +48,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -65,6 +67,7 @@ import com.bayaan.nativeapp.ui.components.icons.BayaanIcon
 import com.bayaan.nativeapp.ui.components.icons.BayaanIconImage
 import com.bayaan.nativeapp.ui.theme.Bayaan
 import java.util.Locale
+import kotlin.math.roundToInt
 
 /**
  * Shelf header row (`RecitersView.tsx:410-445,897-900`):
@@ -115,35 +118,23 @@ internal fun HomeShelfHeader(
     }
 }
 
+/** The badge label when the reciter has ayah timestamps in any rewayah, else null (`useReciterFollowAlong`). */
+@Composable
+private fun followAlongLabel(reciter: FfiCatalogReciter): String? =
+    if (reciter.rewayat.any { it.hasTimestamps }) {
+        LocalBayaanStrings.current.get("collection:followAlongBadge", fallback = "Follow Along")
+    } else {
+        null
+    }
+
 /** Monochrome "Follow Along" badge matching `develop-ref/components/badges/FollowAlongBadge.tsx`. */
 @Composable
-internal fun HomeFollowAlongBadge(
-    compact: Boolean = false,
-    modifier: Modifier = Modifier,
-) {
+internal fun HomeFollowAlongBadge(modifier: Modifier = Modifier) {
     val colors = Bayaan.colors
     val strings = LocalBayaanStrings.current
     val label = strings.get("collection:followAlongBadge", fallback = "Follow Along")
     val bgColor = colors.text(0.06f)
     val tint = colors.textSecondary
-
-    if (compact) {
-        Box(
-            modifier = modifier
-                .size(18.dp)
-                .clip(CircleShape)
-                .background(bgColor),
-            contentAlignment = Alignment.Center,
-        ) {
-            BayaanIconImage(
-                icon = BayaanIcon.Locate,
-                contentDescription = label,
-                tint = tint,
-                modifier = Modifier.size(10.dp),
-            )
-        }
-        return
-    }
 
     Row(
         modifier = modifier
@@ -170,6 +161,24 @@ internal fun HomeFollowAlongBadge(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+    }
+}
+
+/** Draws the content smaller when it is wider than the space, so a long label is never cut. */
+private fun Modifier.shrinkToFitWidth(): Modifier = layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints.copy(minWidth = 0, maxWidth = Constraints.Infinity))
+    val scale = if (placeable.width > constraints.maxWidth) {
+        constraints.maxWidth / placeable.width.toFloat()
+    } else {
+        1f
+    }
+    val width = (placeable.width * scale).roundToInt()
+    val height = (placeable.height * scale).roundToInt()
+    layout(width, height) {
+        placeable.placeWithLayer((width - placeable.width) / 2, (height - placeable.height) / 2) {
+            scaleX = scale
+            scaleY = scale
+        }
     }
 }
 
@@ -245,7 +254,8 @@ internal fun HomeNowPlayingBars(
  * `RecentReciterCard` (`components/cards/RecentReciterCard.tsx` + `recentCardStyles.ts`):
  * - `120dp` phone width (scaled via Rust `computeIpadShelfLayout` on tablet), `14dp` radius,
  *   `text @ 0.04` fill + `1dp text @ 0.06` border, `6dp` padding.
- * - `1:1` square art (`8dp` radius): bundled/remote portrait or Rust `SurahGradientMesh` for user uploads.
+ * - `1:1` square art (`8dp` radius): bundled/remote portrait, also for an upload tagged with a
+ *   catalogue reciter; Rust `SurahGradientMesh` for other uploads.
  * - Separate artwork tap -> reciter profile; `playbackZone` tap -> play/pause/resume; long-press -> options sheet.
  * - Playback progress row strictly LTR even in Arabic RTL!
  */
@@ -319,11 +329,13 @@ internal fun HomeRecentReciterCard(
                 .clip(artShape),
             contentAlignment = Alignment.Center,
         ) {
-            if (entry.isUserUpload && uploadMeshPalette != null) {
+            if (entry.isUserUpload && reciter == null && uploadMeshPalette != null) {
                 SurahGradientMesh(
                     palette = uploadMeshPalette,
                     isDark = colors.isDark,
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag("home_recent_art_mesh"),
                 )
                 BayaanIconImage(
                     icon = BayaanIcon.Microphone,
@@ -336,7 +348,9 @@ internal fun HomeRecentReciterCard(
                     reciterName = reciter?.name ?: entry.artistOverride,
                     reciterSlug = reciter?.slug,
                     imageUrl = reciter?.imageUrl,
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag("home_recent_art_portrait"),
                 )
             }
         }
@@ -646,7 +660,7 @@ internal fun HomeAdhkarSessionCard(
  *   — matching `RecitersView.tsx:330-336,367-373` omitting `BrowseGrid`'s `tabletText` so `120:140` shelf
  *   cards keep balanced portrait framing on tablets); single-rewayah reciters show their localized rewayah
  *   display name (`"Hafs"` / `"حفص"`), multi-rewayah reciters show `home:reciterCard.rewayatAvailable`, and
- *   `FollowAlongBadge` renders inline beside the subtitle strictly when [showFollowAlong] is true.
+ *   `FollowAlongBadge` renders inline beside the subtitle when the reciter has ayah timestamps.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -657,7 +671,6 @@ internal fun HomeBrowseReciterCard(
     onPress: () -> Unit,
     onLongPress: () -> Unit,
     modifier: Modifier = Modifier,
-    showFollowAlong: Boolean = false,
 ) {
     val colors = Bayaan.colors
     val strings = LocalBayaanStrings.current
@@ -668,7 +681,7 @@ internal fun HomeBrowseReciterCard(
     val size = HomeShelfSizing.cardSize(tabletLayout, phoneWidth, phoneHeight)
 
     val displayName = localizedReciterName(reciter, strings.isRtl)
-    val hasFollowAlong = remember(reciter.rewayat) { reciter.rewayat.any { it.hasTimestamps } }
+    val followAlongLabel = followAlongLabel(reciter)
     val uniqueRewayat = remember(reciter.rewayat) {
         reciter.rewayat.distinctBy { it.rawName.ifBlank { it.slug } }
     }
@@ -703,7 +716,11 @@ internal fun HomeBrowseReciterCard(
             .background(colors.text(0.04f), shape)
             .border(1.dp, colors.text(0.06f), shape)
             .semantics(mergeDescendants = true) {
-                contentDescription = if (rewayatLabel.isNotBlank()) "$displayName, $rewayatLabel" else displayName
+                contentDescription = listOfNotNull(
+                    displayName,
+                    rewayatLabel.takeIf { it.isNotBlank() },
+                    followAlongLabel,
+                ).joinToString(", ")
             }
             .combinedClickable(
                 onClick = onPress,
@@ -761,8 +778,8 @@ internal fun HomeBrowseReciterCard(
                         modifier = Modifier.weight(1f, fill = false),
                     )
                 }
-                if (showFollowAlong && hasFollowAlong) {
-                    HomeFollowAlongBadge(compact = false)
+                if (followAlongLabel != null) {
+                    HomeFollowAlongBadge()
                 }
             }
         }
@@ -772,8 +789,8 @@ internal fun HomeBrowseReciterCard(
 /**
  * `CircularReciterCard` (`components/cards/CircularReciterCard.tsx`) for the `favorites` shelf:
  * `64dp` circular avatar + `6dp` col padding (`70dp` total width on phone), `1.5dp` `text @ 0.06`
- * border, centered `10.5sp Medium` name, and `8.5sp` `textTertiary` subtitle (or `FollowAlongBadge`
- * when [showFollowAlong] is enabled).
+ * border, centered `10.5sp Medium` name, and `8.5sp` `textTertiary` subtitle, or `FollowAlongBadge`
+ * when the reciter has ayah timestamps.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -783,7 +800,6 @@ internal fun HomeCircularReciterCard(
     onPress: () -> Unit,
     onLongPress: () -> Unit,
     modifier: Modifier = Modifier,
-    showFollowAlong: Boolean = false,
 ) {
     val colors = Bayaan.colors
     val strings = LocalBayaanStrings.current
@@ -795,14 +811,14 @@ internal fun HomeCircularReciterCard(
     )
     val columnWidth = avatarDiameter + 6.dp
     val displayName = localizedReciterName(reciter, strings.isRtl)
-    val hasFollowAlong = remember(reciter.rewayat) { reciter.rewayat.any { it.hasTimestamps } }
+    val followAlongLabel = followAlongLabel(reciter)
 
     Column(
         modifier = modifier
             .width(columnWidth)
             .clip(RoundedCornerShape(12.dp))
             .semantics(mergeDescendants = true) {
-                contentDescription = displayName
+                contentDescription = listOfNotNull(displayName, followAlongLabel).joinToString(", ")
             }
             .combinedClickable(
                 onClick = onPress,
@@ -837,8 +853,8 @@ internal fun HomeCircularReciterCard(
 
         Spacer(modifier = Modifier.height(2.dp))
 
-        if (showFollowAlong && hasFollowAlong) {
-            HomeFollowAlongBadge(compact = true)
+        if (followAlongLabel != null) {
+            HomeFollowAlongBadge(modifier = Modifier.shrinkToFitWidth())
         } else {
             Text(
                 text = strings.termReciter,
@@ -1118,11 +1134,15 @@ internal fun HomeRewayatCard(
 private val REWAYAH_SLUG_TO_ENTRY_ID: Map<String, String> = mapOf(
     "warsh" to "warsh-an-nafi",
     "warsh-an-nafi" to "warsh-an-nafi",
+    "warsh-azraq" to "warsh-an-nafi",
+    "warsh-asbahani" to "warsh-an-nafi",
     "qalon" to "qalon-an-nafi",
     "qalun" to "qalon-an-nafi",
     "qalon-an-nafi" to "qalon-an-nafi",
+    "qalon-nasheet" to "qalon-an-nafi",
     "al-bazzi" to "albizi-an-ibn-katheer",
     "albizi-an-ibn-katheer" to "albizi-an-ibn-katheer",
+    "al-bazzi-qunbul" to "albizi-an-ibn-katheer",
     "qunbul" to "qunbol-an-ibn-katheer",
     "qunbol-an-ibn-katheer" to "qunbol-an-ibn-katheer",
     "al-duri-amr" to "aldori-an-abi-amr",

@@ -116,6 +116,7 @@ extension BayaanAudioPlayer {
         rewayah: RewayahId,
         fallbackHafsAyah: UInt16
     ) {
+        guard !readerOwnsPlayback else { return }
         guard rewayah != .hafs,
               let surah = playbackState.currentTrack?.surah
         else {
@@ -154,7 +155,7 @@ extension BayaanAudioPlayer {
                     timestampToMs: hit.timestampToMs
                 )
                 currentAyahTimestamp = ts
-                dispatch(.seekTo(positionMs: hit.timestampFromMs))
+                seekOwnTrack(toMs: hit.timestampFromMs)
                 return
             }
         }
@@ -164,6 +165,7 @@ extension BayaanAudioPlayer {
     /// Moves to where Hafs verse `ayah` is recited, or says why it cannot (`getPlayFromHereTarget` in
     /// `timestampUtils.ts`). It never moves to another verse instead.
     public func seekToAyah(_ ayah: UInt16, notify: Bool = true) {
+        guard !readerOwnsPlayback else { return }
         let numbering = currentSurahMapping?.mode
         if numbering != .disabled {
             if let surah = playbackState.currentTrack?.surah,
@@ -177,14 +179,14 @@ extension BayaanAudioPlayer {
                 if let hit = currentSurahTimestamps.first(where: { $0.ayahNumber == startEntry.ayah }) {
                     currentAyahTimestamp = hit
                 }
-                dispatch(.seekTo(positionMs: startEntry.timestampFromMs))
+                seekOwnTrack(toMs: startEntry.timestampFromMs)
                 return
             }
             // Entry numbers are Hafs verses only for Hafs-numbered and caller-supplied timings.
             if numbering == .hafs || (numbering == nil && currentRawTimings.isEmpty),
                let ts = currentSurahTimestamps.first(where: { $0.ayahNumber == ayah }) {
                 currentAyahTimestamp = ts
-                dispatch(.seekTo(positionMs: ts.timestampFromMs))
+                seekOwnTrack(toMs: ts.timestampFromMs)
                 return
             }
         }

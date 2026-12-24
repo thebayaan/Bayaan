@@ -579,6 +579,11 @@ class RustBayaanRepository(
             nativeEngine.getVerseTransliteration(verseKey)
         }
 
+    override suspend fun getVerseTransliterationMarkup(verseKey: VerseKey): String =
+        withContext(ioDispatcher) {
+            nativeEngine.getVerseTransliterationMarkup(verseKey)
+        }
+
     override suspend fun prefetchMushafNeighbors(
         script: MushafScript,
         rewayah: RewayahId,
@@ -1514,6 +1519,9 @@ class RustBayaanRepository(
 
     override suspend fun mushafPlayerSetRate(rate: Float): FfiUnifiedAudioTransition =
         withContext(ioDispatcher) { nativeEngine.mushafPlayerSetRate(rate) }
+
+    override suspend fun mushafPlayerSetDisplayedRewayah(rewayah: RewayahId): FfiUnifiedAudioTransition =
+        withContext(ioDispatcher) { nativeEngine.mushafPlayerSetDisplayedRewayah(rewayah) }
 
     override suspend fun mushafPlayerSetRepeatCounts(
         verseRepeat: Int,

@@ -274,9 +274,6 @@ class BayaanPlaybackController(
     /** Counts the clips given to [wordBackend], so a callback of an earlier one is not applied to the next. */
     internal var wordPlayCount: Long = 0L
 
-    internal var pendingSeekTargetMs: Long? = null
-    internal var pendingSeekExpiresAtMs: Long = 0L
-
     internal var lastPlaybackFailureNoticeMs: Long = Long.MIN_VALUE / 2
     internal var lastPersistedPositionAtMs: Long = 0L
     internal var lastPersistedTrackId: String? = null
@@ -366,7 +363,10 @@ class BayaanPlaybackController(
         // Verse labels and follow-along use the numbering of the Mushaf on screen.
         scope.launch {
             repository.observePreferences().collect { preferences ->
-                displayedMushafRewayah = preferences.rewayah
+                if (displayedMushafRewayah != preferences.rewayah) {
+                    displayedMushafRewayah = preferences.rewayah
+                    renumberMushafSession(preferences.rewayah)
+                }
                 if (followAlongEnabled != preferences.followAlongEnabled) {
                     transitionMutex.withLock {
                         followAlongEnabled = preferences.followAlongEnabled
@@ -608,9 +608,13 @@ class BayaanPlaybackController(
         }
     }
 
-    /** Updates the Mushaf display rewayah used by Rust `TimingNumberingService` follow-along projection. */
-    fun setDisplayedMushafRewayah(rewayah: RewayahId) {
-        displayedMushafRewayah = rewayah
+    /** Verse labels and repeats of a running Mushaf session follow the Mushaf now on screen. */
+    private suspend fun renumberMushafSession(rewayah: RewayahId) {
+        transitionMutex.withLock {
+            if (_uiState.value.mushafState?.active != true) return
+            runSuspendCatching { repository.mushafPlayerSetDisplayedRewayah(rewayah) }
+                .onSuccess { applyUnifiedTransition(transition = it, owned = true) }
+        }
     }
 
     /** The numbering to ask verse units in: the main player's own rewayah, else the Mushaf on screen. */
@@ -1090,9 +1094,6 @@ class BayaanPlaybackController(
 
         /** Matches `SET_CLASS_VOTE_TIMEOUT_MS = 5000` in `audio_contract_reference.json`. */
         const val SET_CLASS_VOTE_TIMEOUT_MS: Long = 5_000L
-
-        /** Matches `PENDING_SEEK_MS = 3000` (`seekBy.ts`) rapid-tap accumulation window. */
-        const val PENDING_SEEK_WINDOW_MS: Long = 3_000L
 
         /** Exact `PlaybackFailureNotice` debounce window (`4_000 ms`). */
         const val PLAYBACK_FAILURE_DEBOUNCE_MS: Long = 4_000L

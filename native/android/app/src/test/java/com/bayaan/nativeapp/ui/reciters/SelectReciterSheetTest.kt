@@ -9,6 +9,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import com.bayaan.nativeapp.core.BUILT_IN_DEFAULT_RECITER_ID
 import com.bayaan.nativeapp.core.AudioCommand
 import com.bayaan.nativeapp.core.model.SurahMeta
 import com.bayaan.nativeapp.ui.settings.RustSettingsBridge

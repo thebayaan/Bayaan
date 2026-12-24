@@ -1,5 +1,7 @@
 package com.bayaan.nativeapp.ui.settings
 
+import android.content.Context
+import android.net.ConnectivityManager
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -18,7 +20,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -119,6 +125,8 @@ fun ContentManagerPage(
     var selectedTafseerLang by remember { mutableStateOf<String?>(null) }
     var pendingDelete by remember { mutableStateOf<PendingEditionDelete?>(null) }
     var refreshTick by remember { mutableIntStateOf(0) }
+    var requestedDownloads by remember { mutableStateOf<Map<RequestedEdition, Boolean>>(emptyMap()) }
+    var failedDownload by remember { mutableStateOf<RequestedEdition?>(null) }
 
     LaunchedEffect(resolvedEngine, ffiLang, installedIds, refreshTick) {
         val eng = resolvedEngine
@@ -200,6 +208,39 @@ fun ContentManagerPage(
         tasks.filter {
             it.state == DownloadState.RUNNING || it.state == DownloadState.QUEUED
         }.map { it.id }.toSet()
+    }
+
+    LaunchedEffect(tasks, installedIds, requestedDownloads) {
+        val step = trackRequestedDownloads(requestedDownloads, tasks, installedIds)
+        step.failed?.let { failedDownload = it }
+        requestedDownloads = step.requested
+    }
+    LaunchedEffect(downloads) {
+        downloads?.enqueueFailures?.collect { identifier ->
+            val failed = requestedDownloads.keys.firstOrNull { it.identifier == identifier }
+                ?: return@collect
+            requestedDownloads = requestedDownloads - failed
+            failedDownload = failed
+        }
+    }
+
+    fun isDownloadBusy(identifier: String, isTafseer: Boolean): Boolean =
+        isEditionDownloading(identifier, isTafseer, activeTaskIds) ||
+            requestedDownloads[RequestedEdition(identifier, isTafseer)] == false
+
+    fun startDownload(identifier: String, isTafseer: Boolean) {
+        val controller = downloads ?: return
+        val edition = RequestedEdition(identifier, isTafseer)
+        if (requestedDownloads[edition] == false) return
+        if (!isNetworkAvailable(context)) {
+            failedDownload = edition
+            return
+        }
+        requestedDownloads = requestedDownloads + (edition to false)
+        runCatching { controller.enqueueEdition(identifier) }.onFailure {
+            requestedDownloads = requestedDownloads - edition
+            failedDownload = edition
+        }
     }
 
     val effectiveTranslationLang = selectedTranslationLang?.takeIf { it in translationLanguages }
@@ -295,6 +336,7 @@ fun ContentManagerPage(
                         val canDelete = item.identifier in deletableTranslationIds
 
                         EditionListRow(
+                            testTag = "installed_edition_${item.identifier}",
                             title = item.name.ifBlank { item.englishName },
                             subtitle = "${item.englishName} · ${languageDisplayName(item.language)}",
                             isSelected = isSelected,
@@ -347,22 +389,20 @@ fun ContentManagerPage(
                         items = remoteForLanguage,
                         key = { _, item -> "rem_tr_${item.identifier}" },
                     ) { idx, item ->
-                        val isDownloading = isEditionDownloading(
-                            identifier = item.identifier,
-                            isTafseer = false,
-                            activeTaskIds = activeTaskIds,
-                        )
+                        val isDownloading = isDownloadBusy(item.identifier, isTafseer = false)
                         EditionListRow(
+                            testTag = "remote_edition_${item.identifier}",
                             title = item.name.ifBlank { item.englishName },
                             subtitle = item.englishName,
                             isSelected = false,
                             isInstalled = false,
                             isDownloading = isDownloading,
+                            isPaused = editionTask(item.identifier, false, tasks)?.state == DownloadState.PAUSED,
                             canDelete = false,
                             isFirst = idx == 0,
                             isLast = idx == remoteForLanguage.lastIndex,
                             onSelect = null,
-                            onDownload = { downloads?.enqueueEdition(item.identifier) },
+                            onDownload = { startDownload(item.identifier, isTafseer = false) },
                             onDelete = null,
                         )
                     }
@@ -370,15 +410,21 @@ fun ContentManagerPage(
             }
         } else {
             // Tafaseer Tab (20 canonical editions hydrated from Rust)
+            // The first imported surah already counts as installed, so the download task says
+            // whether the rest is there.
+            val incompleteIds = incompleteTafseerIds(tafaseer.map { it.identifier }, tasks)
             val installedTafaseer = tafaseer.filter {
-                it.installState != FfiEditionInstallState.AVAILABLE || it.identifier in installedIds
+                (it.installState != FfiEditionInstallState.AVAILABLE || it.identifier in installedIds) &&
+                    it.identifier !in incompleteIds
             }
             val activeEntry = tafaseer.firstOrNull { it.identifier == activeTafseerId }
                 ?: installedTafaseer.firstOrNull()
             val remoteForLanguage = tafaseer.filter {
                 normalizeEditionLanguageCode(it.language) == effectiveTafseerLang &&
-                    it.installState == FfiEditionInstallState.AVAILABLE &&
-                    it.identifier !in installedIds
+                    (
+                        (it.installState == FfiEditionInstallState.AVAILABLE && it.identifier !in installedIds) ||
+                            it.identifier in incompleteIds
+                        )
             }
 
             LazyColumn(
@@ -418,6 +464,7 @@ fun ContentManagerPage(
                             fallback = item.name.ifBlank { item.englishName },
                         )
                         EditionListRow(
+                            testTag = "installed_edition_${item.identifier}",
                             title = localizedName,
                             subtitle = listOfNotNull(
                                 item.authorName?.takeIf { it.isNotBlank() },
@@ -473,26 +520,24 @@ fun ContentManagerPage(
                         items = remoteForLanguage,
                         key = { _, item -> "rem_tf_${item.identifier}" },
                     ) { idx, item ->
-                        val isDownloading = isEditionDownloading(
-                            identifier = item.identifier,
-                            isTafseer = true,
-                            activeTaskIds = activeTaskIds,
-                        )
+                        val isDownloading = isDownloadBusy(item.identifier, isTafseer = true)
                         val localizedName = strings.get(
                             "home:tafseerNames.${item.identifier}",
                             fallback = item.name.ifBlank { item.englishName },
                         )
                         EditionListRow(
+                            testTag = "remote_edition_${item.identifier}",
                             title = localizedName,
                             subtitle = item.authorName?.takeIf { it.isNotBlank() } ?: item.englishName,
                             isSelected = false,
                             isInstalled = false,
                             isDownloading = isDownloading,
+                            isPaused = editionTask(item.identifier, true, tasks)?.state == DownloadState.PAUSED,
                             canDelete = false,
                             isFirst = idx == 0,
                             isLast = idx == remoteForLanguage.lastIndex,
                             onSelect = null,
-                            onDownload = { downloads?.enqueueEdition(item.identifier) },
+                            onDownload = { startDownload(item.identifier, isTafseer = true) },
                             onDelete = null,
                         )
                     }
@@ -522,8 +567,13 @@ fun ContentManagerPage(
                     withContext(ioDispatcher) {
                         if (target.isTafseer) {
                             runCatching { eng?.deleteDownloadedTafseer(target.identifier) }
+                            val incompleteIds = incompleteTafseerIds(tafaseer.map { it.identifier }, tasks)
                             val remaining = tafaseer
-                                .filter { it.identifier != target.identifier && it.installState != FfiEditionInstallState.AVAILABLE }
+                                .filter {
+                                    it.identifier != target.identifier &&
+                                        it.installState != FfiEditionInstallState.AVAILABLE &&
+                                        it.identifier !in incompleteIds
+                                }
                                 .map { it.identifier }
                             val fallback = runCatching {
                                 eng?.resolveTafseerFallbackAfterDelete(activeTafseerId, target.identifier, remaining)
@@ -533,14 +583,30 @@ fun ContentManagerPage(
                             runCatching { eng?.deleteDownloadedTranslation(target.identifier) }
                             val fallback = runCatching {
                                 eng?.resolveTranslationFallbackAfterDelete(activeTranslationId, target.identifier)
-                            }.getOrNull() ?: DEFAULT_TRANSLATION_ID
-                            bridge.update { it.copy(activeTranslations = listOf(fallback)) }
+                            }.getOrNull()?.takeIf { it != target.identifier } ?: DEFAULT_TRANSLATION_ID
+                            bridge.update {
+                                val current = it.activeTranslations.ifEmpty { listOf(activeTranslationId) }
+                                val next = activeTranslationsAfterDelete(current, target.identifier, fallback)
+                                if (next == current) it else it.copy(activeTranslations = next)
+                            }
                         }
                         downloads?.removeEdition(target.identifier)
                     }
                     refreshTick += 1
                 }
             },
+        )
+    }
+
+    failedDownload?.let { failed ->
+        SettingsMessageDialog(
+            title = strings.get("home:translations.downloadFailedTitle"),
+            message = strings.get(
+                if (failed.isTafseer) "home:translations.tafseerDownloadFailed"
+                else "home:translations.translationDownloadFailed",
+            ),
+            buttonLabel = strings.get("common:actions.ok"),
+            onDismiss = { failedDownload = null },
         )
     }
 }
@@ -615,7 +681,8 @@ private fun LanguageFilterStrip(
         modifier = Modifier
             .fillMaxWidth()
             .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 4.dp),
+            .padding(horizontal = 16.dp, vertical = 4.dp)
+            .selectableGroup(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         codes.forEach { code ->
@@ -623,7 +690,7 @@ private fun LanguageFilterStrip(
             Surface(
                 modifier = Modifier
                     .clip(RoundedCornerShape(999.dp))
-                    .clickable(role = Role.Tab) { onSelect(code) },
+                    .selectable(selected = selected, role = Role.Tab) { onSelect(code) },
                 shape = RoundedCornerShape(999.dp),
                 color = if (selected) colors.text else colors.text(0.06f),
                 border = if (selected) null else SettingsTokens.cardBorder(),
@@ -653,6 +720,8 @@ private fun EditionListRow(
     onSelect: (() -> Unit)?,
     onDownload: (() -> Unit)?,
     onDelete: (() -> Unit)?,
+    testTag: String,
+    isPaused: Boolean = false,
 ) {
     val colors = Bayaan.colors
     val strings = LocalBayaanStrings.current
@@ -666,7 +735,8 @@ private fun EditionListRow(
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp),
+            .padding(horizontal = 16.dp)
+            .testTag(testTag),
         shape = shape,
         color = if (isSelected) colors.text(0.08f) else SettingsTokens.cardFill(),
         tonalElevation = 0.dp,
@@ -735,6 +805,15 @@ private fun EditionListRow(
                             )
                         }
                     }
+                    // Tapping the row resumes the paused download.
+                    isPaused -> {
+                        Icon(
+                            imageVector = Icons.Outlined.PlayArrow,
+                            contentDescription = strings.get("common:actions.play"),
+                            tint = colors.text(0.55f),
+                            modifier = Modifier.size(19.dp),
+                        )
+                    }
                     else -> {
                         Icon(
                             imageVector = SettingsVectors.Download,
@@ -765,19 +844,86 @@ private data class LoadedContentCatalog(
 )
 
 /**
- * Matches an active [DownloadTask] ID emitted by Rust/Android downloads (`translation:<safe_id>`,
- * `tafseer_group:<editionId>`, or raw `<identifier>`) against a catalog edition identifier.
+ * The [DownloadTask] ids Rust/Android downloads emit for a catalog edition:
+ * `translation:<safe_id>`, `tafseer_group:<editionId>`, or the raw identifier.
  */
+private fun editionTaskIds(identifier: String, isTafseer: Boolean): List<String> {
+    val prefix = if (isTafseer) "tafseer_group:" else "translation:"
+    val safeId = identifier.replace(Regex("[^A-Za-z0-9._-]"), "_")
+    return listOf("$prefix$identifier", "$prefix$safeId", identifier)
+}
+
+/** Whether one of the [activeTaskIds] belongs to the edition. */
 internal fun isEditionDownloading(
     identifier: String,
     isTafseer: Boolean,
     activeTaskIds: Set<String>,
-): Boolean {
-    if (identifier in activeTaskIds) return true
-    val prefix = if (isTafseer) "tafseer_group:" else "translation:"
-    if ("$prefix$identifier" in activeTaskIds) return true
-    val safeId = identifier.replace(Regex("[^A-Za-z0-9._-]"), "_")
-    return "$prefix$safeId" in activeTaskIds
+): Boolean = editionTaskIds(identifier, isTafseer).any { it in activeTaskIds }
+
+/** The download task of the edition, or `null` when none is listed. */
+internal fun editionTask(
+    identifier: String,
+    isTafseer: Boolean,
+    tasks: List<DownloadTask>,
+): DownloadTask? = editionTaskIds(identifier, isTafseer)
+    .firstNotNullOfOrNull { id -> tasks.firstOrNull { it.id == id } }
+
+/** Tafaseer with a download that has not finished: running, waiting, paused or failed. */
+internal fun incompleteTafseerIds(identifiers: List<String>, tasks: List<DownloadTask>): Set<String> =
+    identifiers.filter { id ->
+        val task = editionTask(id, isTafseer = true, tasks = tasks)
+        task != null && task.state != DownloadState.COMPLETED
+    }.toSet()
+
+/** An edition whose download was started on this page. */
+internal data class RequestedEdition(val identifier: String, val isTafseer: Boolean)
+
+/** [requested] maps an edition to whether its task has been seen underway. */
+internal data class RequestedDownloads(
+    val requested: Map<RequestedEdition, Boolean>,
+    val failed: RequestedEdition?,
+)
+
+/**
+ * Follows the downloads started on this page. A task that is still `FAILED` from an earlier attempt
+ * is not reported: only one that fails after it was seen underway.
+ */
+internal fun trackRequestedDownloads(
+    requested: Map<RequestedEdition, Boolean>,
+    tasks: List<DownloadTask>,
+    installedIds: Set<String>,
+): RequestedDownloads {
+    val next = mutableMapOf<RequestedEdition, Boolean>()
+    var failed: RequestedEdition? = null
+    requested.forEach { (edition, seenUnderway) ->
+        val task = editionTask(edition.identifier, edition.isTafseer, tasks)
+        when {
+            // No task yet; or it was cancelled, or everything was already on disk.
+            task == null -> if (!seenUnderway && edition.identifier !in installedIds) next[edition] = false
+            task.state == DownloadState.COMPLETED -> Unit
+            // Still paused right after the tap: the request is about to resume it.
+            task.state == DownloadState.PAUSED && !seenUnderway -> next[edition] = false
+            task.state != DownloadState.FAILED -> next[edition] = true
+            seenUnderway -> failed = edition
+            else -> next[edition] = false
+        }
+    }
+    return RequestedDownloads(next, failed)
+}
+
+/** The active translations once [deletedId] is gone; [fallbackId] only when none would be left. */
+internal fun activeTranslationsAfterDelete(
+    current: List<String>,
+    deletedId: String,
+    fallbackId: String,
+): List<String> =
+    if (deletedId !in current) current
+    else current.filterNot { it == deletedId }.ifEmpty { listOf(fallbackId) }
+
+/** A missing connectivity service counts as online, so the download is still tried. */
+private fun isNetworkAvailable(context: Context): Boolean {
+    val connectivity = context.getSystemService(ConnectivityManager::class.java) ?: return true
+    return runCatching { connectivity.activeNetwork != null }.getOrDefault(true)
 }
 
 /**

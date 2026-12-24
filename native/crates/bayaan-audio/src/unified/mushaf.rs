@@ -2,7 +2,6 @@
 
 use super::{
     AudioChannel, AudioSessionMode, UnifiedAudioEffect, UnifiedAudioState, UnifiedAudioTransition,
-    playback_failure_notice,
 };
 use crate::coordinator::AudioEffect;
 use crate::mushaf_player::{
@@ -208,8 +207,9 @@ impl UnifiedAudioState {
     /// Handles a native audio/timestamps load failure on the Mushaf channel (`#503` Invariant 5).
     ///
     /// Stops the failed Mushaf player cleanly and restores the prior owner (`Main` or `Adhkar`)
-    /// in `Paused` state when available — or falls back to `Idle` + `ClearLockScreen`.
-    pub fn mushaf_on_load_failed(&mut self, error_message: String) -> UnifiedAudioTransition {
+    /// in `Paused` state when available — or falls back to `Idle` + `ClearLockScreen`. It raises no
+    /// notice: the reader that started the playback shows the exact reason itself.
+    pub fn mushaf_on_load_failed(&mut self, _error_message: String) -> UnifiedAudioTransition {
         let owns_channel = self.active_channel == AudioChannel::Mushaf;
         let mut effects: Vec<UnifiedAudioEffect> = self
             .mushaf_player
@@ -221,8 +221,7 @@ impl UnifiedAudioState {
         if owns_channel {
             self.restore_after_mushaf_ended(restore, &mut effects);
         }
-        let notices = vec![playback_failure_notice(&error_message)];
-        self.build_transition_with_notices(effects, notices)
+        self.build_transition(effects)
     }
 
     /// Updates verse and range repeat counts on the Mushaf A-B repeat studio (cleanly resetting

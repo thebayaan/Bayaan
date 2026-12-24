@@ -167,10 +167,6 @@ pub const CAR_SEARCH_RECENTS_LIMIT: usize = 6;
 /// Maximum "Jump back in" entries included in a Car snapshot (`buildCarSnapshot.ts`).
 pub const CAR_JUMP_BACK_IN_LIMIT: usize = 10;
 
-/// Newest history rows the car players read to resume a card by its upload id. For an older upload
-/// they play the newest row instead, so it must not get a card until they look it up by id.
-const CAR_RESUME_HISTORY_ROWS: usize = 20;
-
 /// Mishary Alafasi: the default reciter until the user picks one (`store/reciterStore.ts`).
 pub const CAR_BUILT_IN_DEFAULT_RECITER_ID: &str = "b3bca7d8-b004-4511-b46e-f3527f6b1f67";
 

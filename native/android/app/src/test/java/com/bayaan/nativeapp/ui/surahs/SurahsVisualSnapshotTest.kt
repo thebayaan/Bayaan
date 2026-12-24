@@ -542,6 +542,14 @@ class SurahsVisualSnapshotTest {
                     composeRule.onAllNodesWithText(removeLabel).fetchSemanticsNodes().isNotEmpty()
                 }
                 composeRule.onNodeWithTag("surah_option_download_or_remove").performClick()
+                // @ai-start
+                val confirmLabel = i18n.strings.value.get("common:actions.remove")
+                composeRule.waitUntil(timeoutMillis = 5_000L) {
+                    composeRule.onAllNodesWithText(confirmLabel).fetchSemanticsNodes().isNotEmpty()
+                }
+                assertTrue(finalFile.exists())
+                composeRule.onNodeWithText(confirmLabel).performClick()
+                // @ai-end
                 composeRule.waitUntil(timeoutMillis = 5_000L) {
                     engine.downloadsForReciterSorted(targetReciter.id).none {
                         it.surahNumber.toInt() == 1 && it.rewayatId == targetStream.id

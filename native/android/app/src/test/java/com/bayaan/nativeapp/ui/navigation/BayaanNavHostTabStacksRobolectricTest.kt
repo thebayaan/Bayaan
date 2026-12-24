@@ -5,6 +5,9 @@ import android.app.Application
 import androidx.activity.ComponentActivity
 import androidx.activity.ComponentDialog
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -17,6 +20,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -25,6 +30,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
 import com.bayaan.core.ffi.BayaanEngine
@@ -35,6 +41,7 @@ import com.bayaan.nativeapp.core.AudioCommand
 import com.bayaan.nativeapp.core.InMemoryPlayerBridge
 import com.bayaan.nativeapp.core.PlayerActions
 import com.bayaan.nativeapp.core.PlayerBridge
+import com.bayaan.nativeapp.core.PlayerUiState
 import com.bayaan.nativeapp.core.RustBayaanRepository
 import com.bayaan.nativeapp.core.StagedRustTestHarness
 import com.bayaan.nativeapp.core.UniFfiBayaanNativeEngine
@@ -84,11 +91,11 @@ class BayaanNavHostTabStacksRobolectricTest {
     private var pendingLink by mutableStateOf<DeepLinkTarget?>(null)
     private var bridge by mutableStateOf<PlayerBridge>(InMemoryPlayerBridge())
     private lateinit var miniPlayerActions: PlayerActions
-    private var themeHintUsed = false
     private val collectionShown = mutableListOf<CollectionDestination>()
     private var collectionMounts = 0
     private var reportCollectionDestination = false
     private val mushafShown = mutableListOf<BayaanRoutes.MushafArgs>()
+    private var fullPlayerSlot: (@Composable (PlayerUiState, PlayerActions, () -> Unit) -> Unit)? = null
 
     private val track = AudioTrack(
         id = "surah:alafasy:hafs:18",
@@ -117,7 +124,7 @@ class BayaanNavHostTabStacksRobolectricTest {
         search = { Tagged("screen_search") },
         collection = { scope ->
             key(scope.collectionNavNonce) {
-                remember { collectionMounts += 1 }
+                remember { ++collectionMounts }
                 collectionShown.add(scope.collectionDestination)
                 val observer = LocalCollectionDestinationObserver.current
                 LaunchedEffect(observer) {
@@ -126,6 +133,7 @@ class BayaanNavHostTabStacksRobolectricTest {
                 Tagged("screen_collection")
             }
         },
+        settingsPage = { _, route -> Text("settings_page:$route") },
         settings = {
             var depth by remember { mutableIntStateOf(0) }
             Text(
@@ -190,7 +198,7 @@ class BayaanNavHostTabStacksRobolectricTest {
                             MiniPlayerBar(state = state, actions = actions, modifier = slotModifier)
                         },
                         enableColdMushafRestore = coldRestore,
-                        onDeepLinkThemeHint = { themeHintUsed = true },
+                        fullPlayerSlot = fullPlayerSlot,
                     )
                 }
             }
@@ -241,7 +249,7 @@ class BayaanNavHostTabStacksRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = TABLET)
+    @Config(qualifiers = TABLET_RAIL)
     fun anotherTabKeepsThePagesThatWereOpen() = withHost {
         press("Search")
         openReciter("x")
@@ -322,7 +330,7 @@ class BayaanNavHostTabStacksRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = TABLET)
+    @Config(qualifiers = TABLET_RAIL)
     fun collectionLinkIsNotHiddenByAnOldPage() = withHost {
         press("Collection")
         ui { nav.navigate(BayaanRoutes.uploads()) }
@@ -411,7 +419,7 @@ class BayaanNavHostTabStacksRobolectricTest {
     fun pressingSettingsAgainReturnsToItsFirstScreenOnAPhone() = withHost { checkSettingsPress() }
 
     @Test
-    @Config(qualifiers = TABLET)
+    @Config(qualifiers = TABLET_RAIL)
     fun pressingSettingsAgainReturnsToItsFirstScreenInTheSidebar() = withHost {
         checkSettingsPress()
         open(DeepLinkTarget.CollectionSection("downloads"))
@@ -435,6 +443,25 @@ class BayaanNavHostTabStacksRobolectricTest {
         assertRoute(BayaanRoutes.COLLECTION)
         assertEquals(CollectionDestination.Hub, collectionShown.last())
     }
+
+    // @ai-start
+    @Test
+    fun aPlaylistPushedFromHomeGoesBackToHome() = withHost {
+        ui { navScope.actions.openPlaylist("p1") }
+        assertRoute(BayaanRoutes.PLAYLIST_PATTERN)
+        assertEquals(CollectionDestination.PlaylistDetail("p1"), collectionShown.last())
+        back()
+        assertRoute(BayaanRoutes.HOME)
+    }
+
+    @Test
+    fun aLinksRewayahGoesToTheReader() = withHost {
+        open(DeepLinkTarget.QuranVerse(VerseKey(2, 255), rewayah = RewayahId.WARSH))
+        assertEquals(RewayahId.WARSH, mushafShown.last().rewayah)
+        open(DeepLinkTarget.MushafPage(page = 5, rewayah = RewayahId.QALUN))
+        assertEquals(RewayahId.QALUN, mushafShown.last().rewayah)
+    }
+    // @ai-end
 
     // ── Player ──────────────────────────────────────────────────────────────────────────────
 
@@ -530,15 +557,133 @@ class BayaanNavHostTabStacksRobolectricTest {
         }
     }
 
+    @Test
+    fun theFullPlayerCanOpenAReciterAndAnUploadAndClosesForIt() {
+        fullPlayerSlot = { _, _, _ ->
+            val navigation = LocalBayaanNavActions.current
+            Column {
+                Text("open_reciter", modifier = Modifier.clickable { navigation?.openReciter?.invoke("x") })
+                Text(
+                    "edit_upload",
+                    modifier = Modifier.clickable { navigation?.openUploadsWithOrganize?.invoke("u1") },
+                )
+            }
+        }
+        bridge = loadedBridge()
+        withHost {
+            open(DeepLinkTarget.OpenPlayer)
+            composeRule.onNodeWithText("open_reciter").performClick()
+            composeRule.waitForIdle()
+            assertPlayerOpen(false)
+            assertReciter("x")
+
+            open(DeepLinkTarget.OpenPlayer)
+            composeRule.onNodeWithText("edit_upload").performClick()
+            composeRule.waitForIdle()
+            assertPlayerOpen(false)
+            assertRoute(BayaanRoutes.UPLOADS_PATTERN)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = TABLET)
+    fun showingHomeForAdhkarKeepsTheOtherTabsPagesAndDropsHomes() = withHost {
+        openReciter("x")
+        press("Search")
+        openReciter("y")
+        val navigator = TabStackNavigator(nav, mutableStateOf(null), mutableStateOf(null))
+        ui { navigator.showHomeRootKeepingTabs() }
+        assertRoute(BayaanRoutes.HOME)
+        press("Search")
+        assertReciter("y")
+        press("Home")
+        assertRoute(BayaanRoutes.HOME)
+    }
+
+    // ── Chrome over pushed pages ────────────────────────────────────────────────────────────
+
+    @Test
+    fun aPushedPageKeepsTheTabBarWithItsTabMarked() = withHost {
+        press("Surahs")
+        openReciter("x")
+        composeRule.onNodeWithTag("bayaan_bottom_tab_bar").assertIsDisplayed()
+        composeRule.onNodeWithText("Surahs").assertIsSelected()
+        press("Search")
+        press("Surahs")
+        assertReciter("x")
+        press("Surahs")
+        assertRoute(BayaanRoutes.SURAHS)
+    }
+
+    @Test
+    fun adhkarAudioShowsNoQuranPlayer() {
+        val clip = track.copy(id = "adhkar:1", source = AudioSourceKind.ADHKAR, title = "Dhikr clip")
+        bridge = InMemoryPlayerBridge().also {
+            it.dispatch(AudioCommand.LoadQueue(AudioSourceKind.ADHKAR, listOf(clip), startIndex = 0))
+        }
+        withHost {
+            composeRule.onNodeWithText("Dhikr clip").assertDoesNotExist()
+            ui { nav.navigate(BayaanRoutes.adhkar()) }
+            composeRule.onNodeWithText("Dhikr clip").assertDoesNotExist()
+            open(DeepLinkTarget.OpenPlayer)
+            assertRoute(BayaanRoutes.HOME)
+            assertPlayerOpen(false)
+        }
+    }
+
+    @Test
+    fun tapsOnTheFullPlayerDoNotReachTheBarsBehindIt() {
+        fullPlayerSlot = { _, _, _ -> Box(Modifier.fillMaxSize()) }
+        bridge = loadedBridge()
+        withHost {
+            val searchTab = composeRule.onNodeWithText("Search").fetchSemanticsNode().boundsInRoot.center
+            open(DeepLinkTarget.OpenPlayer)
+            composeRule.onNodeWithTag("bayaan_full_player_overlay").performTouchInput { click(searchTab) }
+            composeRule.waitForIdle()
+            assertRoute(BayaanRoutes.HOME)
+            assertPlayerOpen(true)
+        }
+    }
+
+    @Test
+    fun theTranslationsPageIsPushedOverTheReaderAndBackReturnsToIt() = withHost {
+        open(DeepLinkTarget.MushafPage(12))
+        ui { navScope.actions.openSettingsPage("translations") }
+        composeRule.onNodeWithText("settings_page:translations").assertIsDisplayed()
+        composeRule.onNodeWithTag("bayaan_bottom_tab_bar").assertDoesNotExist()
+        assertTrue(repo.observeAppSettings().value.lastScreenWasMushaf)
+        back()
+        composeRule.onNodeWithTag("screen_mushaf").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = TABLET)
+    fun theSidebarOpensAdhkarOverHomeAndCollectionSections() = withHost {
+        press("Search")
+        composeRule.onNodeWithTag("sidebar_item_adhkar").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("screen_adhkar").assertIsDisplayed()
+        composeRule.onNodeWithTag("sidebar_item_adhkar").assertIsSelected()
+        back()
+        assertRoute(BayaanRoutes.HOME)
+
+        composeRule.onNodeWithTag("sidebar_item_downloads").performClick()
+        composeRule.waitForIdle()
+        assertRoute(BayaanRoutes.COLLECTION)
+        assertEquals(CollectionDestination.Downloads, collectionShown.last())
+    }
+
     // ── Links and the last screen ───────────────────────────────────────────────────────────
 
     @Test
     fun sharedVerseLinkKeepsTheAppearanceSetting() = withHost {
+        fun themes() = repo.observeAppSettings().value.let { it.readingThemeId to it.darkReadingThemeId }
+        val before = themes()
         open(DeepLinkTarget.QuranVerse(VerseKey(2, 255), themeHint = FfiDeepLinkThemeHint.LIGHT))
         composeRule.onNodeWithTag("screen_mushaf").assertIsDisplayed()
         open(DeepLinkTarget.MushafPage(page = 5, themeHint = FfiDeepLinkThemeHint.LIGHT))
         assertEquals(5, mushafShown.last().page)
-        assertFalse(themeHintUsed)
+        assertEquals(before, themes())
     }
 
     @Test
@@ -576,6 +721,7 @@ class BayaanNavHostTabStacksRobolectricTest {
 
     private companion object {
         const val TABLET = "w1280dp-h800dp-xhdpi"
+        const val TABLET_RAIL = "w800dp-h1280dp-xhdpi"
         const val SHEET = "mushaf_settings_list"
     }
 }

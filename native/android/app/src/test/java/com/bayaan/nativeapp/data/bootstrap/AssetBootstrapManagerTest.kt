@@ -367,21 +367,15 @@ class AssetBootstrapManagerTest {
         BayaanDataPaths.sanitizeRelativePath("databases/../../etc/passwd")
     }
 
+    // @ai-start
+    // Nothing reads the two legacy IndoPak databases, so the pack no longer lists them.
     @Test
-    fun indoPakOptionalPackMatchesStagedLegacyIndoPakDatabasesAndFont() = runTest {
+    fun indoPakOptionalPackIsInstalledWithTheFontAlone() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val paths = BayaanDataPaths(File(tempFolder.root, BayaanDataPaths.ROOT_DIR_NAME))
 
-        val layoutDb = "SQLite format 3\u0000qudratullah".toByteArray()
-        val nastaleeqDb = "SQLite format 3\u0000nastaleeq".toByteArray()
-        val fontBytes = "OTTO-indopak-font".toByteArray()
-
         val source = FakeAssetSource(
-            mapOf(
-                "databases/mushaf/legacy/indopak/qudratullah-indopak-15-lines.db" to layoutDb,
-                "databases/mushaf/legacy/indopak/indopak-nastaleeq.db" to nastaleeqDb,
-                "fonts/DigitalKhattIndoPak.otf" to fontBytes,
-            ),
+            mapOf("fonts/DigitalKhattIndoPak.otf" to "OTTO-indopak-font".toByteArray()),
         )
 
         val manager = AssetBootstrapManager(
@@ -394,10 +388,53 @@ class AssetBootstrapManagerTest {
         assertFalse(manager.isPackInstalled(AssetPackId.MUSHAF_INDOPAK))
         val state = manager.bootstrap()
         assertEquals(BootstrapPhase.READY, state.phase)
-        assertTrue(
-            "MUSHAF_INDOPAK must be detected as installed when legacy/indopak DBs + DigitalKhattIndoPak.otf exist",
-            manager.isPackInstalled(AssetPackId.MUSHAF_INDOPAK),
-        )
+        assertTrue(manager.isPackInstalled(AssetPackId.MUSHAF_INDOPAK))
         assertTrue(AssetPackId.MUSHAF_INDOPAK in state.installedPacks)
     }
+
+    @Test
+    fun verifyingContentsReplacesAFileDamagedWithoutAChangeOfLength() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val paths = BayaanDataPaths(File(tempFolder.root, BayaanDataPaths.ROOT_DIR_NAME))
+        val files = mapOf(
+            "databases/quran-search-v1.db" to "SQLite format 3\u0000search-index".toByteArray(),
+            "data/adhkar.json" to """{"version":1}""".toByteArray(),
+        )
+        val entries = files.map { (path, bytes) ->
+            AssetEntry(
+                relativePath = path,
+                category = AssetCategory.DATA,
+                sha256 = AssetBootstrapManager.sha256OfBytes(bytes),
+                sizeBytes = bytes.size.toLong(),
+                packId = AssetPackId.CORE_BUNDLE.name,
+            )
+        }
+        val source = FakeAssetSource(
+            files + (AssetBootstrapManager.MANIFEST_ASSET_PATH to buildManifestAsset(1, entries)),
+        )
+        val manager = AssetBootstrapManager(
+            paths = paths,
+            assetSource = source,
+            storageChecker = StorageChecker { 256L * 1024L * 1024L },
+            ioDispatcher = dispatcher,
+        )
+        manager.bootstrap()
+
+        val database = paths.databaseFile("quran-search-v1.db")
+        val damaged = database.readBytes().also { it[0] = 0 }
+        database.writeBytes(damaged)
+
+        assertFalse(manager.bootstrap().didExtractNewFiles)
+        assertArrayEquals(damaged, database.readBytes())
+
+        val opensBeforeRepair = source.openCalls.get()
+        val repaired = manager.bootstrap(verifyContents = true)
+
+        assertEquals(BootstrapPhase.READY, repaired.phase)
+        assertTrue(repaired.didExtractNewFiles)
+        assertArrayEquals(files.getValue("databases/quran-search-v1.db"), database.readBytes())
+        // The manifest and the damaged file; the intact one is left alone.
+        assertEquals(opensBeforeRepair + 2, source.openCalls.get())
+    }
+    // @ai-end
 }

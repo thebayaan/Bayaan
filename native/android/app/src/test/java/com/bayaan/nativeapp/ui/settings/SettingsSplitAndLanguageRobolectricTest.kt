@@ -4,29 +4,66 @@ import android.app.Application
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.database.sqlite.SQLiteDatabase
+import android.net.ConnectivityManager
+import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.UploadFile
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasImeAction
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.width
@@ -43,14 +80,19 @@ import com.bayaan.core.ffi.FfiMediaContinuityReport
 import com.bayaan.core.ffi.FfiMemoryTier
 import com.bayaan.core.ffi.FfiMigrationJournalEntry
 import com.bayaan.core.ffi.FfiMigrationVerificationReport
+import com.bayaan.core.ffi.FfiReadingAidsPatch
 import com.bayaan.core.ffi.FfiRnV2FullMigrationReport
 import com.bayaan.core.models.BayaanException
 import com.bayaan.core.models.LanguageCode as FfiLanguageCode
+import com.bayaan.core.models.ReadingThemeMode
+import com.bayaan.nativeapp.core.BUILT_IN_DEFAULT_RECITER_ID
 import com.bayaan.nativeapp.core.BayaanRepository
 import com.bayaan.nativeapp.core.RustBayaanRepository
+import com.bayaan.nativeapp.core.StagedRustSession
 import com.bayaan.nativeapp.core.StagedRustTestHarness
 import com.bayaan.nativeapp.core.UniFfiBayaanNativeEngine
 import com.bayaan.nativeapp.core.model.LanguageCode
+import com.bayaan.nativeapp.core.model.Reciter
 import com.bayaan.nativeapp.core.model.RewayahId
 import com.bayaan.nativeapp.core.model.TOTAL_SURAHS
 import com.bayaan.nativeapp.i18n.AppLanguageChoice
@@ -63,6 +105,7 @@ import com.bayaan.nativeapp.migration.AndroidMigrationEngineBridge
 import com.bayaan.nativeapp.migration.AndroidUpgradeMigrator
 import com.bayaan.nativeapp.migration.AndroidUpgradeState
 import com.bayaan.nativeapp.migration.UniFfiAndroidMigrationBridge
+import com.bayaan.nativeapp.ui.components.BayaanMushafIcons
 import com.bayaan.nativeapp.ui.components.LocalBayaanRepository
 import com.bayaan.nativeapp.ui.hifz.RecitationAvailability
 import com.bayaan.nativeapp.ui.resilience.ExternalLinkLaunchResult
@@ -70,15 +113,19 @@ import com.bayaan.nativeapp.ui.resilience.PlayReviewHelper
 import com.bayaan.nativeapp.ui.theme.BayaanTheme
 import com.bayaan.nativeapp.ui.theme.ReadingThemeCatalog
 import java.io.File
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -86,7 +133,9 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowToast
 
 /**
@@ -546,6 +595,18 @@ class SettingsSplitAndLanguageRobolectricTest {
             composeRule.waitForIdle()
             composeRule.onNodeWithText("Color legend").performScrollTo().assertIsDisplayed()
             composeRule.onNodeWithText("Word variant").performScrollTo().assertIsDisplayed()
+            // @ai-start
+            // Warsh's data marks silah too, and the legend stays when the differences are switched off.
+            composeRule.onNodeWithText("Silah").performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithText(
+                i18n.strings.value.get("settings:mushafSettings.legendV2.descriptions.silahDifference"),
+            ).performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithText("Show Differences").performScrollTo().performClick()
+            composeRule.waitForIdle()
+            assertFalse(bridge.state.value.rewayahHighlights)
+            composeRule.onNodeWithTag("mushaf_rewayah_legend_toggle").performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithText("Silah").performScrollTo().assertIsDisplayed()
+            // @ai-end
 
             bridge.close()
             repo.close()
@@ -759,6 +820,10 @@ class SettingsSplitAndLanguageRobolectricTest {
             }
             composeRule.waitForIdle()
             composeRule.onNodeWithTag("about_app_icon").assertIsDisplayed()
+            // @ai-start
+            composeRule.onNodeWithTag("about_app_icon")
+                .assertContentDescriptionEquals(engine.settingsAboutMetadata().appName)
+            // @ai-end
             assertTrue(composeRule.onAllNodesWithText("Debug", substring = true).fetchSemanticsNodes().isEmpty())
             assertTrue(composeRule.onAllNodesWithText("Core", substring = true).fetchSemanticsNodes().isEmpty())
         }
@@ -1151,6 +1216,372 @@ class SettingsSplitAndLanguageRobolectricTest {
         }
     }
 
+    // @ai-start
+    private class RecordingDownloads(installedIds: Set<String> = emptySet()) : DownloadsController {
+        override val tasks = MutableStateFlow<List<DownloadTask>>(emptyList())
+        override val installed: StateFlow<Set<String>> = MutableStateFlow(installedIds)
+        override val enqueueFailures = MutableSharedFlow<String>(extraBufferCapacity = 4)
+        val enqueued = mutableListOf<String>()
+        override fun enqueueEdition(identifier: String) {
+            enqueued += identifier
+        }
+        override fun removeEdition(identifier: String) = Unit
+
+        /** `<action> <id>` of each row action, and whether any ran on the main thread. */
+        val rowActions = CopyOnWriteArrayList<String>()
+
+        @Volatile
+        var actedOnMain = false
+
+        /** Runs before an action is recorded, so a test can hold it. */
+        @Volatile
+        var beforeAct: (String) -> Unit = {}
+        private fun act(action: String) {
+            if (Looper.myLooper() == Looper.getMainLooper()) actedOnMain = true
+            beforeAct(action)
+            rowActions += action
+        }
+        override fun pause(id: String) = act("pause $id")
+        override fun resume(id: String) = act("resume $id")
+        override fun cancel(id: String) = act("cancel $id")
+
+        fun emit(id: String, state: DownloadState) {
+            tasks.value = listOf(
+                DownloadTask(id, id, "", StorageCategory.TRANSLATIONS, 1, 2, state),
+            )
+        }
+    }
+
+    private fun showContentManager(
+        session: StagedRustSession,
+        downloads: DownloadsController,
+        language: LanguageCode,
+    ) {
+        val engine = session.nativeEngine.engine
+        val i18n = BayaanLocalizationController(UniFfiRustI18nBridge { engine }, language)
+        val bridge = RustSettingsBridge(session.repository, { engine }, Dispatchers.Unconfined)
+        val catalog = session.repository.getReadingThemeCatalog()
+        composeRule.setContent {
+            CompositionLocalProvider(LocalBayaanRepository provides session.repository) {
+                BayaanLocalizationProvider(controller = i18n) {
+                    BayaanTheme(readingTheme = catalog.defaultLight, language = language, themeCatalog = catalog) {
+                        ContentManagerPage(
+                            repository = session.repository,
+                            bridge = bridge,
+                            downloads = downloads,
+                            onBack = {},
+                            engine = engine,
+                            ioDispatcher = Dispatchers.Unconfined,
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+    }
+
+    private fun countInRow(rowTag: String, matcher: SemanticsMatcher): Int =
+        composeRule.onAllNodes(matcher and hasAnyAncestor(hasTestTag(rowTag)), useUnmergedTree = true)
+            .fetchSemanticsNodes().size
+
+    @Test
+    @Config(sdk = [34], application = Application::class, qualifiers = "w411dp-h4000dp-xhdpi")
+    fun aTafsirWithOneSurahStaysAmongTheDownloadsUntilAllAreThere() {
+        StagedRustTestHarness.openHydratedSession(
+            tempRoot = tempFolder.newFolder("tafsir_incomplete"),
+            ioDispatcher = Dispatchers.Unconfined,
+            seedSampleTranslationsAndTafseer = true,
+        ).use { session ->
+            val downloads = RecordingDownloads(installedIds = setOf("16"))
+            downloads.emit("tafseer_group:16", DownloadState.RUNNING)
+            showContentManager(session, downloads, LanguageCode.AR)
+            val strings = BayaanLocalizationController(
+                UniFfiRustI18nBridge { session.nativeEngine.engine },
+                LanguageCode.AR,
+            ).strings.value
+            val delete = hasContentDescription(strings.get("common:actions.delete"))
+            val download = hasContentDescription(strings.get("common:actions.download"))
+            val spinner = hasTestTag("edition_downloading_spinner")
+
+            composeRule.onNodeWithTag("installed_edition_16").assertDoesNotExist()
+            assertEquals(1, countInRow("remote_edition_16", spinner))
+            assertEquals(0, countInRow("remote_edition_16", delete))
+
+            downloads.emit("tafseer_group:16", DownloadState.FAILED)
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("installed_edition_16").assertDoesNotExist()
+            assertEquals(0, countInRow("remote_edition_16", spinner))
+            assertEquals(1, countInRow("remote_edition_16", download))
+            // Nothing was asked for on this visit, so an old failure stays quiet.
+            composeRule.onNodeWithText(strings.get("home:translations.downloadFailedTitle")).assertDoesNotExist()
+
+            downloads.emit("tafseer_group:16", DownloadState.COMPLETED)
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("installed_edition_16").assertExists()
+            composeRule.onNodeWithTag("remote_edition_16").assertDoesNotExist()
+        }
+    }
+
+    @Test
+    @Config(sdk = [34], application = Application::class, qualifiers = "w411dp-h4000dp-xhdpi")
+    fun aDownloadThatFailsOrCannotStartSaysSo() {
+        StagedRustTestHarness.openHydratedSession(
+            tempRoot = tempFolder.newFolder("download_failure"),
+            ioDispatcher = Dispatchers.Unconfined,
+        ).use { session ->
+            val downloads = RecordingDownloads()
+            showContentManager(session, downloads, LanguageCode.EN)
+            val row = composeRule.onAllNodes(hasTestTagPrefix("remote_edition_"))[0]
+            val tag = row.fetchSemanticsNode().config[SemanticsProperties.TestTag]
+            val id = tag.removePrefix("remote_edition_")
+            val spinner = hasTestTag("edition_downloading_spinner")
+
+            fun expectFailureMessage() {
+                composeRule.waitForIdle()
+                composeRule.onNodeWithText("Download Failed").assertExists()
+                composeRule.onNodeWithText("Unable to download this translation", substring = true).assertExists()
+                composeRule.onNodeWithText("OK").performClick()
+                composeRule.waitForIdle()
+                composeRule.onNodeWithText("Download Failed").assertDoesNotExist()
+            }
+
+            // The spinner shows before any task exists, and a second tap does not enqueue again.
+            row.performClick()
+            composeRule.waitForIdle()
+            row.performClick()
+            composeRule.waitForIdle()
+            assertEquals(listOf(id), downloads.enqueued)
+            assertEquals(1, countInRow(tag, spinner))
+
+            downloads.emit("translation:$id", DownloadState.RUNNING)
+            composeRule.waitForIdle()
+            downloads.emit("translation:$id", DownloadState.FAILED)
+            expectFailureMessage()
+            assertEquals(0, countInRow(tag, spinner))
+
+            // Retrying over the old FAILED task spins again; no download could be started.
+            row.performClick()
+            composeRule.waitForIdle()
+            assertEquals(1, countInRow(tag, spinner))
+            composeRule.onNodeWithText("Download Failed").assertDoesNotExist()
+            assertTrue(downloads.enqueueFailures.tryEmit(id))
+            expectFailureMessage()
+            assertEquals(0, countInRow(tag, spinner))
+
+            val connectivity = ApplicationProvider.getApplicationContext<Context>()
+                .getSystemService(ConnectivityManager::class.java)
+            shadowOf(connectivity).setDefaultNetworkActive(false)
+            row.performClick()
+            expectFailureMessage()
+            assertEquals(listOf(id, id), downloads.enqueued)
+        }
+    }
+
+    @Test
+    fun theDataMigrationRowIgnoresTheQueueOfAWidgetOnAFreshInstall() {
+        StagedRustTestHarness.openHydratedSession(
+            tempRoot = tempFolder.newFolder("migration_row"),
+            ioDispatcher = Dispatchers.Unconfined,
+        ).use { session ->
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            val engine = session.nativeEngine.engine
+            val widgets = context.getSharedPreferences(
+                AndroidLegacyMigrationDiscovery.WIDGETS_PREFS_NAME,
+                Context.MODE_PRIVATE,
+            )
+            val sqliteDir = File(context.filesDir, AndroidLegacyMigrationDiscovery.SQLITE_SUBDIR)
+            val annotations = File(sqliteDir, "verse-annotations.db")
+            widgets.edit()
+                .putString("pendingTasbeeh", """[{"dhikrId":"91","count":11,"day":"2026-11-19","reset":false}]""")
+                .commit()
+            try {
+                val runner = EngineLegacyMigrationRunner(engine)
+                assertFalse(
+                    "A widget's own queue is no evidence of RN data",
+                    runBlocking { runner.hasLegacyData(LegacyInventory.buildAndroidMigrationPaths(context)) },
+                )
+                val asked = AtomicInteger()
+                val countingRunner = object : LegacyMigrationRunner by runner {
+                    override suspend fun isCompleted(): Boolean {
+                        asked.incrementAndGet()
+                        return runner.isCompleted()
+                    }
+                }
+                fun migrator() = AndroidUpgradeMigrator(
+                    engine = UniFfiAndroidMigrationBridge(engine),
+                    discovery = AndroidLegacyMigrationDiscovery(context),
+                    ioDispatcher = Dispatchers.Unconfined,
+                    mainDispatcher = Dispatchers.Unconfined,
+                    localeApplier = {},
+                )
+                val current = mutableStateOf(migrator())
+                val bridge = RustSettingsBridge(session.repository, { engine }, Dispatchers.Unconfined)
+                val i18n = BayaanLocalizationController(UniFfiRustI18nBridge { engine }, LanguageCode.EN)
+                val catalog = session.repository.getReadingThemeCatalog()
+                composeRule.setContent {
+                    CompositionLocalProvider(LocalBayaanRepository provides session.repository) {
+                        BayaanLocalizationProvider(controller = i18n) {
+                            BayaanTheme(readingTheme = catalog.defaultLight, themeCatalog = catalog) {
+                                SettingsScreen(
+                                    repository = session.repository,
+                                    onLanguageChanged = {},
+                                    settingsBridge = bridge,
+                                    engine = engine,
+                                    migrationRunner = countingRunner,
+                                    localizationController = i18n,
+                                    upgradeMigrator = current.value,
+                                )
+                            }
+                        }
+                    }
+                }
+                composeRule.waitUntil(10_000L) {
+                    composeRule.waitForIdle()
+                    asked.get() > 0
+                }
+                composeRule.waitForIdle()
+                composeRule.onNodeWithTag("hub_row_migration").assertDoesNotExist()
+
+                sqliteDir.mkdirs()
+                SQLiteDatabase.openOrCreateDatabase(annotations, null).use { db ->
+                    db.execSQL(
+                        "CREATE TABLE bookmarks (id TEXT PRIMARY KEY, verse_key TEXT NOT NULL, " +
+                            "surah_number INTEGER NOT NULL, ayah_number INTEGER NOT NULL, created_at INTEGER NOT NULL)",
+                    )
+                    db.execSQL("INSERT INTO bookmarks VALUES ('b1', '2:255', 2, 255, 1730000000000)")
+                }
+                current.value = migrator()
+                composeRule.waitUntil(10_000L) {
+                    composeRule.waitForIdle()
+                    composeRule.onAllNodesWithTag("hub_row_migration").fetchSemanticsNodes().isNotEmpty()
+                }
+            } finally {
+                widgets.edit().clear().commit()
+                annotations.delete()
+            }
+        }
+    }
+
+    @Test
+    fun aVerifiedImportHidesRerunAndReportsLowerCountsAsRemovals() {
+        StagedRustTestHarness.openHydratedSession(
+            tempRoot = tempFolder.newFolder("migration_verified"),
+            ioDispatcher = Dispatchers.Unconfined,
+        ).use { session ->
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            val engine = session.nativeEngine.engine
+            val i18n = BayaanLocalizationController(UniFfiRustI18nBridge { engine }, LanguageCode.EN)
+            val bridge = RustSettingsBridge(session.repository, { engine }, Dispatchers.Unconfined)
+            val catalog = session.repository.getReadingThemeCatalog()
+            val realBridge = UniFfiAndroidMigrationBridge(engine)
+            var itemsRemoved = false
+            val stagedBridge = object : AndroidMigrationEngineBridge by realBridge {
+                override fun verifyAndroidRnV2Migration(
+                    paths: FfiAndroidMigrationPaths,
+                ): FfiMigrationVerificationReport {
+                    val real = realBridge.verifyAndroidRnV2Migration(paths)
+                    if (!itemsRemoved) return real
+                    return real.copy(
+                        passed = false,
+                        categories = listOf(FfiCategoryVerification("bookmarks", 5u, 4u, false, null)),
+                        mismatches = listOf("category 'bookmarks' count mismatch: source=5, migrated=4"),
+                    )
+                }
+            }
+            fun migrator() = AndroidUpgradeMigrator(
+                engine = stagedBridge,
+                discovery = AndroidLegacyMigrationDiscovery(context),
+                ioDispatcher = Dispatchers.Unconfined,
+                mainDispatcher = Dispatchers.Unconfined,
+                drainLiveWidgetQueues = false,
+                localeApplier = {},
+            )
+            val current = mutableStateOf(migrator())
+            composeRule.setContent {
+                BayaanLocalizationProvider(controller = i18n) {
+                    BayaanTheme(readingTheme = catalog.defaultLight, themeCatalog = catalog) {
+                        key(current.value) {
+                            MigrationPage(
+                                runner = null,
+                                onBack = {},
+                                upgradeMigrator = current.value,
+                                settingsBridge = bridge,
+                                engine = engine,
+                                ioDispatcher = Dispatchers.Unconfined,
+                            )
+                        }
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("migration_run_button").performScrollTo().performClick()
+            composeRule.waitUntil(30_000L) {
+                composeRule.waitForIdle()
+                current.value.state.value is AndroidUpgradeState.Completed
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("migration_run_button").assertDoesNotExist()
+
+            // A later visit in a new process knows only what UserDb says.
+            itemsRemoved = true
+            current.value = migrator()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("migration_run_button").assertDoesNotExist()
+            composeRule.onNodeWithTag("migration_verify_button").performScrollTo().performClick()
+            composeRule.waitForIdle()
+            // Said once for the report and once on the category that lost rows.
+            composeRule.onAllNodesWithText("Items removed since the import").assertCountEquals(2)
+            composeRule.onNodeWithText("Some counts are now lower", substring = true)
+                .performScrollTo()
+                .assertIsDisplayed()
+            composeRule.onNodeWithText("CHANGED SINCE IMPORT").assertExists()
+            composeRule.onNodeWithText("VERIFICATION MISMATCHES").assertDoesNotExist()
+            composeRule.onNodeWithTag("migration_error_banner").assertDoesNotExist()
+            bridge.close()
+        }
+    }
+
+    @Test
+    fun mushafSettingsReadsAndWritesTheReadingAidsThroughTheRepository() {
+        openFastEngine("mushaf_reading_aids").use { nativeEngine ->
+            val repo = RustBayaanRepository(nativeEngine = nativeEngine, ioDispatcher = Dispatchers.Unconfined)
+            val bridge = RustSettingsBridge(repo, { nativeEngine.engine }, Dispatchers.Unconfined)
+            val i18n = BayaanLocalizationController(UniFfiRustI18nBridge { nativeEngine.engine }, LanguageCode.EN)
+            val catalog = ReadingThemeCatalog.fromFfi(nativeEngine.getReadingThemes())
+            composeRule.setContent {
+                CompositionLocalProvider(LocalBayaanRepository provides repo) {
+                    BayaanLocalizationProvider(controller = i18n) {
+                        BayaanTheme(readingTheme = catalog.defaultLight, themeCatalog = catalog) {
+                            MushafSettingsPage(
+                                repository = repo,
+                                bridge = bridge,
+                                onOpenReadingTheme = {},
+                                onBack = {},
+                                engine = nativeEngine.engine,
+                                ioDispatcher = Dispatchers.Unconfined,
+                            )
+                        }
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+            assertFalse(repo.observeReadingAids().value.showTransliteration)
+            composeRule.onNodeWithTag("mushaf_list_transliteration_toggle").performScrollTo().performClick()
+            composeRule.waitForIdle()
+            assertTrue(repo.observeReadingAids().value.showTransliteration)
+            composeRule.onNodeWithTag("translit_font_level").assertExists()
+
+            // Changed from the player or the reader: the page follows.
+            runBlocking { repo.updateReadingAids(FfiReadingAidsPatch(showTransliteration = false)) }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("translit_font_level").assertDoesNotExist()
+
+            bridge.close()
+            repo.close()
+        }
+    }
+    // @ai-end
+
     @Test
     fun whatsNewModalRendersAll21PagesAndDismissesOnSkip() {
         StagedRustTestHarness.openHydratedSession(
@@ -1174,6 +1605,9 @@ class SettingsSplitAndLanguageRobolectricTest {
             composeRule.waitForIdle()
             composeRule.onNodeWithTag("whats_new_modal").assertIsDisplayed()
             composeRule.onNodeWithTag("whats_new_dot_indicator").assertIsDisplayed()
+            // @ai-start
+            composeRule.onNodeWithTag("whats_new_app_icon").assertIsDisplayed()
+            // @ai-end
             composeRule.onNodeWithTag("whats_new_cta_button").assertIsDisplayed()
             composeRule.onNodeWithTag("whats_new_skip_button").performClick()
             composeRule.waitForIdle()
@@ -1289,6 +1723,528 @@ class SettingsSplitAndLanguageRobolectricTest {
             bridge.close()
         }
     }
+
+    // @ai-start
+    private fun showDefaultReciterPage(
+        repository: BayaanRepository,
+        bridge: RustSettingsBridge,
+        engine: BayaanEngine,
+    ) {
+        val i18n = BayaanLocalizationController(UniFfiRustI18nBridge { engine }, LanguageCode.EN)
+        val catalog = repository.getReadingThemeCatalog()
+        composeRule.setContent {
+            CompositionLocalProvider(LocalBayaanRepository provides repository) {
+                BayaanLocalizationProvider(controller = i18n) {
+                    BayaanTheme(readingTheme = catalog.defaultLight, themeCatalog = catalog) {
+                        DefaultReciterPage(
+                            repository = repository,
+                            bridge = bridge,
+                            onBack = {},
+                            hideBackButton = true,
+                            engine = engine,
+                            ioDispatcher = Dispatchers.Unconfined,
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+    }
+
+    @Test
+    fun defaultReciterPageShowsTheBuiltInReciterUntilOneIsPickedAndSavesHafs() {
+        StagedRustTestHarness.openHydratedSession(
+            tempRoot = tempFolder.newFolder("default_reciter_fallback"),
+            ioDispatcher = Dispatchers.Unconfined,
+        ).use { session ->
+            val engine = session.nativeEngine.engine
+            val bridge = RustSettingsBridge(session.repository, { engine }, Dispatchers.Unconfined)
+            val reciters = runBlocking { session.repository.getReciters() }
+            val builtIn = reciters.first { it.id == BUILT_IN_DEFAULT_RECITER_ID }
+            val abdulbasit = reciters.first { it.name.startsWith("Abdulbasit") }
+            assertEquals(RewayahId.WARSH, abdulbasit.rewayat.first().rewayahId)
+            showDefaultReciterPage(session.repository, bridge, engine)
+
+            val card = composeRule.onNodeWithTag("default_reciter_current").assertIsDisplayed()
+            card.assert(hasAnyDescendant(hasText(builtIn.name)))
+            assertNull("The fallback must not be saved as a pick", bridge.state.value.defaultReciterId)
+
+            val search = composeRule.onNodeWithTag("default_reciter_search_input")
+            search.assert(hasImeAction(ImeAction.Search))
+            search.performTextInput("Abdulbasit")
+            composeRule.waitForIdle()
+            search.performImeAction()
+            composeRule.onNodeWithTag("default_reciter_row_${abdulbasit.id}")
+                .assert(hasText("${abdulbasit.rewayat.size} rewayat available"))
+                .performClick()
+            composeRule.waitForIdle()
+            runBlocking { bridge.awaitPendingWrites() }
+
+            assertEquals(abdulbasit.id, bridge.state.value.defaultReciterId)
+            assertEquals(
+                abdulbasit.rewayat.first { it.rewayahId == RewayahId.HAFS }.id,
+                engine.getAppSettings().defaultRewayatId,
+            )
+            card.assert(hasAnyDescendant(hasText(abdulbasit.name)))
+            card.assert(hasAnyDescendant(hasText("Hafs", substring = true)))
+            bridge.close()
+        }
+    }
+
+    @Test
+    fun defaultReciterPageWaitsForTheFirstLaunchUnpackingInsteadOfSayingNoReciters() {
+        StagedRustTestHarness.openHydratedSession(
+            tempRoot = tempFolder.newFolder("default_reciter_unpacking"),
+            ioDispatcher = Dispatchers.Unconfined,
+        ).use { session ->
+            val engine = session.nativeEngine.engine
+            val hydrated = MutableStateFlow(false)
+            val repository = object : BayaanRepository by session.repository {
+                override val isHydrated: StateFlow<Boolean> = hydrated
+                override suspend fun getReciters(): List<Reciter> =
+                    if (hydrated.value) session.repository.getReciters() else emptyList()
+            }
+            val bridge = RustSettingsBridge(session.repository, { engine }, Dispatchers.Unconfined)
+            val noResults = engine.translate("settings:defaultReciter.noResults")
+            composeRule.mainClock.autoAdvance = false
+            showDefaultReciterPage(repository, bridge, engine)
+            composeRule.mainClock.advanceTimeBy(500)
+            composeRule.onNodeWithText(noResults).assertDoesNotExist()
+            composeRule.onNodeWithTag("default_reciter_current").assertDoesNotExist()
+
+            hydrated.value = true
+            composeRule.mainClock.autoAdvance = true
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("default_reciter_current").assertIsDisplayed()
+            composeRule.onNodeWithText(noResults).assertDoesNotExist()
+            assertTrue(
+                composeRule.onAllNodes(hasTestTagPrefix("default_reciter_row_")).fetchSemanticsNodes().isNotEmpty(),
+            )
+            bridge.close()
+        }
+    }
+
+    private fun hasTestTagPrefix(prefix: String) = SemanticsMatcher("test tag starts with $prefix") { node ->
+        node.config.getOrNull(SemanticsProperties.TestTag)?.startsWith(prefix) == true
+    }
+    // @ai-end
+
+    // @ai-start
+    /** A live engine, repository, settings bridge and English strings around [block]. */
+    private fun withSettingsHarness(name: String, block: SettingsHarness.() -> Unit) {
+        openFastEngine(name).use { nativeEngine ->
+            val repo = RustBayaanRepository(nativeEngine = nativeEngine, ioDispatcher = Dispatchers.Unconfined)
+            val bridge = RustSettingsBridge(repo, { nativeEngine.engine }, Dispatchers.Unconfined)
+            val i18n = BayaanLocalizationController(UniFfiRustI18nBridge { nativeEngine.engine }, LanguageCode.EN)
+            val catalog = ReadingThemeCatalog.fromFfi(nativeEngine.getReadingThemes())
+            try {
+                SettingsHarness(nativeEngine.engine, repo, bridge, i18n, catalog).block()
+            } finally {
+                bridge.close()
+                repo.close()
+            }
+        }
+    }
+
+    private class SettingsHarness(
+        val engine: BayaanEngine,
+        val repo: RustBayaanRepository,
+        val bridge: RustSettingsBridge,
+        val i18n: BayaanLocalizationController,
+        val catalog: ReadingThemeCatalog,
+    ) {
+        fun text(key: String) = i18n.strings.value.get(key)
+
+        @androidx.compose.runtime.Composable
+        fun Themed(content: @androidx.compose.runtime.Composable () -> Unit) {
+            CompositionLocalProvider(LocalBayaanRepository provides repo) {
+                BayaanLocalizationProvider(controller = i18n) {
+                    BayaanTheme(readingTheme = catalog.defaultLight, themeCatalog = catalog, content = content)
+                }
+            }
+        }
+
+        @androidx.compose.runtime.Composable
+        fun Screen() = SettingsScreen(
+            repository = repo,
+            onLanguageChanged = {},
+            settingsBridge = bridge,
+            engine = engine,
+            localizationController = i18n,
+        )
+
+        @androidx.compose.runtime.Composable
+        fun Mushaf() = MushafSettingsPage(
+            repository = repo,
+            bridge = bridge,
+            onOpenReadingTheme = {},
+            onBack = {},
+            engine = engine,
+            ioDispatcher = Dispatchers.Unconfined,
+        )
+    }
+
+    private fun SettingsHarness.show(content: @androidx.compose.runtime.Composable () -> Unit) {
+        composeRule.setContent { Themed(content) }
+        composeRule.waitForIdle()
+    }
+
+    private fun click(tag: String) {
+        composeRule.onNodeWithTag(tag).performScrollTo().performClick()
+        composeRule.waitForIdle()
+    }
+
+    private fun goBack() {
+        composeRule.onNodeWithTag("settings_subpage_back_button").performClick()
+        composeRule.waitForIdle()
+    }
+
+    @Test
+    fun theHubThemePickerChangesOnlyTheModeAndSaysWhichOneIsOn() = withSettingsHarness("hub_mode") {
+        val light = catalog.lightThemes[2].id
+        val dark = catalog.darkThemes[4].id
+        bridge.update {
+            it.copy(readingThemeId = light, darkReadingThemeId = dark, appearanceMode = AppearanceMode.LIGHT)
+        }
+        show { Screen() }
+
+        composeRule.onNodeWithTag("theme_picker_light").assertIsSelected()
+        composeRule.onNodeWithTag("theme_picker_dark").assertIsNotSelected().performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("theme_picker_dark").assertIsSelected()
+        assertEquals(AppearanceMode.DARK, bridge.state.value.appearanceMode)
+        assertEquals(light, bridge.state.value.readingThemeId)
+        assertEquals(dark, bridge.state.value.darkReadingThemeId)
+    }
+
+    @Test
+    @Config(sdk = [34], application = Application::class, qualifiers = "w411dp-h915dp-night-xxhdpi")
+    fun readingThemePagePairsOnlyWhenTheLookChanges() = withSettingsHarness("reading_theme_pairing") {
+        val light = catalog.lightThemes[2].id
+        val dark = catalog.darkThemes[4].id
+        bridge.update {
+            it.copy(readingThemeId = light, darkReadingThemeId = dark, appearanceMode = AppearanceMode.LIGHT)
+        }
+        show {
+            ReadingThemePage(
+                repository = repo,
+                bridge = bridge,
+                onBack = {},
+                engine = engine,
+                ioDispatcher = Dispatchers.Unconfined,
+            )
+        }
+        fun segment(key: String) = composeRule.onNode(
+            hasText(text(key)) and hasAnyAncestor(hasTestTag("reading_theme_mode_segmented")),
+        )
+        composeRule.onNodeWithTag("reading_theme_chip_$light").assertIsSelected()
+        segment("settings:readingTheme.light").assertIsSelected()
+
+        // Forced Light on a dark device: System has nothing to pair with yet.
+        segment("settings:readingTheme.system").assertIsNotSelected().performClick()
+        composeRule.waitForIdle()
+        segment("settings:readingTheme.system").assertIsSelected()
+        assertEquals(AppearanceMode.SYSTEM, bridge.state.value.appearanceMode)
+        assertEquals(light, bridge.state.value.readingThemeId)
+        assertEquals(dark, bridge.state.value.darkReadingThemeId)
+
+        bridge.update { it.copy(appearanceMode = AppearanceMode.LIGHT) }
+        composeRule.waitForIdle()
+        val paired = engine.switchReadingThemeMode(currentId = light, targetMode = ReadingThemeMode.DARK).id
+        assertNotEquals(dark, paired)
+        segment("settings:readingTheme.dark").performClick()
+        composeRule.waitForIdle()
+        assertEquals(paired, bridge.state.value.darkReadingThemeId)
+        assertEquals(light, bridge.state.value.readingThemeId)
+        composeRule.onNodeWithTag("reading_theme_chip_$paired").assertIsSelected()
+    }
+
+    @Test
+    fun theOpenSettingsPageSurvivesLeavingTheTab() = withSettingsHarness("restore_page") {
+        val restoration = StateRestorationTester(composeRule)
+        restoration.setContent { Themed { Screen() } }
+        composeRule.waitForIdle()
+        click("hub_row_${SettingsRoutes.STORAGE}")
+        composeRule.onNodeWithTag("settings_storage_page").assertIsDisplayed()
+
+        restoration.emulateSavedInstanceStateRestore()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("settings_storage_page").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(sdk = [34], application = Application::class, qualifiers = "w411dp-h500dp-xxhdpi")
+    fun goingBackKeepsTheHubsScrollAndAReopenedPageStartsAtTheTop() = withSettingsHarness("hub_scroll") {
+        val sections = engine.settingsCreditsSections()
+        val first = "credits_section_${sections.first().id}"
+        val creditsRow = "hub_row_${SettingsRoutes.CREDITS}"
+        show { Screen() }
+        composeRule.onNodeWithTag(creditsRow).assertIsNotDisplayed()
+
+        click(creditsRow)
+        composeRule.onNodeWithTag("credits_section_${sections.last().id}").performScrollTo()
+        composeRule.onNodeWithTag(first).assertIsNotDisplayed()
+        goBack()
+
+        composeRule.onNodeWithTag(creditsRow).assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(first).assertIsDisplayed()
+    }
+
+    @Test
+    @Config(sdk = [34], application = Application::class, qualifiers = "w411dp-h400dp-xxhdpi")
+    fun comingBackFromReadingThemeKeepsTheMushafSettingsScroll() = withSettingsHarness("mushaf_scroll") {
+        val row = "mushaf_open_reading_theme_row"
+        show { Screen() }
+        click("hub_row_${SettingsRoutes.MUSHAF_SETTINGS}")
+        composeRule.onNodeWithTag(row).assertIsNotDisplayed()
+        click(row)
+        composeRule.onNodeWithTag("settings_reading_theme_page").assertIsDisplayed()
+        goBack()
+        composeRule.onNodeWithTag(row).assertIsDisplayed()
+    }
+
+    private fun textLayout(node: androidx.compose.ui.semantics.SemanticsNode): TextLayoutResult {
+        val results = mutableListOf<TextLayoutResult>()
+        composeRule.runOnUiThread { node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(results) }
+        return results.single()
+    }
+
+    /** No line dropped or ellipsised. */
+    private fun assertNothingCutOff() {
+        composeRule.onAllNodes(
+            SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult),
+            useUnmergedTree = true,
+        ).fetchSemanticsNodes().forEach { node ->
+            val layout = textLayout(node)
+            // Not hasVisualOverflow: the rebuilt layout of a short label reports a width overflow.
+            val cut = layout.multiParagraph.didExceedMaxLines ||
+                (0 until layout.lineCount).any { layout.isLineEllipsized(it) }
+            assertFalse("Cut off: ${layout.layoutInput.text}", cut)
+        }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(sdk = [34], application = Application::class, qualifiers = "w360dp-h800dp-xhdpi")
+    fun longSettingsTextsAreShownWhole() = withSettingsHarness("no_ellipsis") {
+        var page by mutableStateOf(0)
+        val appName = engine.settingsAboutMetadata().appName
+        val analytics = i18n.strings.value.format("settings:index.analytics.description", mapOf("appName" to appName))
+        show {
+            CompositionLocalProvider(
+                LocalDensity provides Density(LocalDensity.current.density, fontScale = 1.3f),
+            ) {
+                when (page) {
+                    0 -> Screen()
+                    1 -> CreditsPage(onBack = {}, engine = engine)
+                    else -> TabletSettingsListColumn(
+                        isSplitMode = false,
+                        selectedRoute = null,
+                        appearanceMode = AppearanceMode.SYSTEM,
+                        analyticsConsent = true,
+                        appName = appName,
+                        canRateApp = true,
+                        showMigrationRow = true,
+                        onSelectAppearanceMode = {},
+                        onSelectRoute = {},
+                        onOpenExternalLink = {},
+                        onToggleAnalyticsConsent = {},
+                        modifier = Modifier.width(280.dp),
+                    )
+                }
+            }
+        }
+        val note = composeRule.onNodeWithText(analytics, useUnmergedTree = true).fetchSemanticsNode()
+        assertFalse(textLayout(note).hasVisualOverflow)
+
+        page = 1
+        composeRule.waitForIdle()
+        val tanzil = composeRule.onNodeWithText("CC BY 3.0", substring = true, useUnmergedTree = true)
+            .fetchSemanticsNode()
+        assertTrue("The credit must need more than the old three lines", textLayout(tanzil).lineCount > 3)
+        assertFalse(textLayout(tanzil).hasVisualOverflow)
+
+        page = 2
+        composeRule.waitForIdle()
+        assertNothingCutOff()
+    }
+
+    @Test
+    fun talkBackCanReadAndChangeTheMushafSettings() = withSettingsHarness("mushaf_a11y") {
+        bridge.update { it.copy(tajweed = false, allahHighlight = AllahHighlight.GOLD, fontScale = 1.0f) }
+        runBlocking { repo.updateReadingAids(FfiReadingAidsPatch(showTransliteration = true)) }
+        show { Mushaf() }
+
+        composeRule.onNodeWithTag("mushaf_view_mode_mushaf").assertIsSelected()
+        composeRule.onNodeWithTag("mushaf_view_mode_list").assertIsNotSelected()
+        composeRule.onNodeWithTag("mushaf_tajweed_toggle").assertIsOff()
+        click("mushaf_tajweed_toggle")
+        composeRule.onNodeWithTag("mushaf_tajweed_toggle").assertIsOn()
+        composeRule.onNodeWithTag("allah_swatch_gold").assertIsSelected()
+            .assertContentDescriptionEquals(text("content:allahHighlight.gold"))
+        composeRule.onNodeWithTag("allah_swatch_rose").assertIsNotSelected()
+            .assertContentDescriptionEquals(text("content:allahHighlight.rose"))
+
+        val arabic = composeRule.onNodeWithTag("arabic_font_adjuster")
+        arabic.assertContentDescriptionEquals(text("settings:mushafSettings.arabicFontSize"))
+        arabic.performSemanticsAction(SemanticsActions.SetProgress) { it(6f) }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("arabic_font_level").assertTextEquals("6")
+        listOf("arabic_font_minus", "arabic_font_plus").forEach { tag ->
+            composeRule.onNodeWithTag(tag)
+                .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.HideFromAccessibility))
+        }
+        composeRule.onNodeWithTag("translit_font_adjuster").assertContentDescriptionEquals(
+            text("settings:mushafSettings.transliteration") + ", " + text("settings:mushafSettings.fontSize"),
+        )
+    }
+
+    @Test
+    fun talkBackSaysWhichLanguageAndReciterMethodAreSelected() = withSettingsHarness("selected_state") {
+        bridge.update { it.copy(languageChoice = AppLanguageChoice.EN, askEveryTime = false) }
+        var page by mutableStateOf(0)
+        show {
+            if (page == 0) {
+                LanguageSettingsPage(bridge = bridge, onLanguageChanged = {}, onBack = {}, engine = engine)
+            } else {
+                ReciterChoicePage(bridge = bridge, onBack = {})
+            }
+        }
+        composeRule.onNodeWithTag("language_option_en").assertIsSelected()
+        composeRule.onNodeWithTag("language_option_ar").assertIsNotSelected()
+
+        page = 1
+        composeRule.waitForIdle()
+        val method = "reciter_choice_${BayaanSettingsState.RECITER_SELECTION_USE_DEFAULT}"
+        composeRule.onNodeWithTag(method).assertIsNotSelected().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(method).assertIsSelected()
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(sdk = [34], application = Application::class, qualifiers = "w360dp-h480dp-xhdpi")
+    fun aLongTourPageScrollsToItsLastLine() = withSettingsHarness("tour_scroll") {
+        val longest = engine.settingsWhatsNewAllPages()
+            .maxByOrNull { text(it.descriptionI18nKey).length }!!
+        show {
+            CompositionLocalProvider(
+                LocalDensity provides Density(LocalDensity.current.density, fontScale = 2f),
+            ) {
+                WhatsNewModalContent(pages = listOf(longest), appName = "Bayaan", onDismiss = {})
+            }
+        }
+        val description = composeRule.onNodeWithTag("whats_new_page_description_0")
+        fun bottom() = description.getUnclippedBoundsInRoot().bottom
+        val dotsTop = composeRule.onNodeWithTag("whats_new_dot_indicator").getUnclippedBoundsInRoot().top
+        assertTrue("The page must be too long for this window", bottom() > dotsTop)
+
+        composeRule.onNode(
+            SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange) and
+                hasAnyDescendant(hasTestTag("whats_new_page_description_0")),
+        ).performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 100_000f) }
+        composeRule.waitForIdle()
+
+        description.assertIsDisplayed()
+        assertTrue(bottom() <= dotsTop)
+    }
+
+    @Test
+    fun everyTourAndChangelogIconHasItsOwnDrawing() = withSettingsHarness("tour_icons") {
+        val pages = engine.settingsWhatsNewAllPages().filter { it.icon != "app-icon" }
+            .map { it.icon to it.customIconName }
+        val highlights = engine.settingsChangelogReleases()
+            .flatMap { release -> release.highlights.map { it.icon to null } }
+        (pages + highlights).forEach { (icon, custom) ->
+            assertNotEquals("$icon / $custom", Icons.Outlined.AutoAwesome, resolveWhatsNewIcon(icon, custom))
+        }
+        assertEquals(Icons.Outlined.UploadFile, resolveWhatsNewIcon("cloud-upload-outline", null))
+        assertEquals(Icons.Outlined.BookmarkBorder, resolveWhatsNewIcon("bookmark-outline", null))
+        assertEquals(
+            BayaanMushafIcons.StackedVolumes,
+            resolveWhatsNewIcon("language-outline", "StackedVolumesIcon"),
+        )
+    }
+
+    @Test
+    fun storageRowActionsRunOffTheMainThreadAndAFailedDownloadCanBeRetried() =
+        withSettingsHarness("storage_row_actions") {
+            val downloads = RecordingDownloads()
+            fun task(id: String, state: DownloadState) =
+                DownloadTask(id, id, "", StorageCategory.AUDIO, 1, 2, state)
+            show {
+                StoragePageContent(
+                    snapshot = null,
+                    isLoading = false,
+                    isClearingDownloads = false,
+                    isClearingCache = false,
+                    feedbackBanner = null,
+                    activeDownloads = listOf(
+                        task("running", DownloadState.RUNNING),
+                        task("failed", DownloadState.FAILED),
+                    ),
+                    downloads = downloads,
+                    engine = engine,
+                    hideBackButton = false,
+                    onBack = {},
+                    onRequestRemoveDownloads = {},
+                    onRequestClearCache = {},
+                )
+            }
+            fun acts(node: androidx.compose.ui.test.SemanticsNodeInteraction, expected: String) {
+                node.performScrollTo().performClick()
+                composeRule.waitUntil(5_000) {
+                    composeRule.waitForIdle()
+                    expected in downloads.rowActions
+                }
+            }
+            // A second action waits for the first, as it did when both ran in the click handler.
+            val release = CountDownLatch(1)
+            downloads.beforeAct = { if (it == "pause running") release.await(10, TimeUnit.SECONDS) }
+            composeRule.onNodeWithContentDescription(text("common:actions.pause")).performScrollTo().performClick()
+            composeRule.onNodeWithContentDescription(text("common:actions.retry")).performScrollTo().performClick()
+            composeRule.waitForIdle()
+            Thread.sleep(300)
+            assertEquals(emptyList<String>(), downloads.rowActions.toList())
+            release.countDown()
+            composeRule.waitUntil(5_000) {
+                composeRule.waitForIdle()
+                downloads.rowActions.size == 2
+            }
+            assertEquals(listOf("pause running", "resume failed"), downloads.rowActions.toList())
+            acts(composeRule.onAllNodesWithContentDescription(text("common:actions.cancel"))[1], "cancel failed")
+            assertFalse(downloads.actedOnMain)
+        }
+
+    @Test
+    @Config(sdk = [34], application = Application::class, qualifiers = "w411dp-h4000dp-xhdpi")
+    fun aPausedEditionSaysSoAndATapResumesIt() {
+        StagedRustTestHarness.openHydratedSession(
+            tempRoot = tempFolder.newFolder("paused_edition"),
+            ioDispatcher = Dispatchers.Unconfined,
+        ).use { session ->
+            val downloads = RecordingDownloads()
+            showContentManager(session, downloads, LanguageCode.EN)
+            val row = composeRule.onAllNodes(hasTestTagPrefix("remote_edition_"))[0]
+            val tag = row.fetchSemanticsNode().config[SemanticsProperties.TestTag]
+            val id = tag.removePrefix("remote_edition_")
+
+            downloads.emit("translation:$id", DownloadState.PAUSED)
+            composeRule.waitForIdle()
+            assertEquals(1, countInRow(tag, hasContentDescription("Play")))
+            assertEquals(0, countInRow(tag, hasContentDescription("Download")))
+
+            row.performClick()
+            composeRule.waitForIdle()
+            // The spinner holds until the resumed task is seen.
+            assertEquals(listOf(id), downloads.enqueued)
+            assertEquals(1, countInRow(tag, hasTestTag("edition_downloading_spinner")))
+        }
+    }
+    // @ai-end
 
     @Test
     @Config(sdk = [34], application = Application::class, qualifiers = "ar-rEG-w411dp-h915dp-xxhdpi")

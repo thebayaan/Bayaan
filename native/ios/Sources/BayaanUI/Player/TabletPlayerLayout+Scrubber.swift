@@ -210,7 +210,7 @@ internal struct BayaanNativeScrubberRepresentable: UIViewRepresentable {
         )
         view.applyTextScale(textScale / 100)
         view.onSeekCommit = { [weak player] targetMs in
-            player?.dispatch(.seekTo(positionMs: targetMs))
+            player?.seekOwnTrack(toMs: targetMs)
         }
         view.onStepForward = { [weak player] in
             player?.skipForward15()
@@ -606,7 +606,7 @@ internal struct BayaanFallbackScrubberView: View {
                 in: 0...dur,
                 onEditingChanged: { editing in
                     if !editing {
-                        player.dispatch(.seekTo(positionMs: UInt64(max(0, scrubPositionMs))))
+                        player.seekOwnTrack(toMs: UInt64(max(0, scrubPositionMs)))
                         isScrubbing = false
                     }
                 }

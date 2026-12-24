@@ -288,6 +288,8 @@ class BrowseVisualSnapshotTest {
             composeRule.setContent {
                 SnapshotShell(session, i18n, fontProvider, themeSpec) {
                     SystemPlaylistDetailScreen(
+                        // Loads in place: Compose tests resume background work on its own thread.
+                        ioDispatcher = Dispatchers.Unconfined,
                         repository = session.repository,
                         playerBridge = playerBridge,
                         playlistId = firstPlaylist.id,
@@ -318,6 +320,8 @@ class BrowseVisualSnapshotTest {
             composeRule.setContent {
                 SnapshotShell(session, i18n, fontProvider, themeSpec) {
                     SystemPlaylistDetailScreen(
+                        // Loads in place: Compose tests resume background work on its own thread.
+                        ioDispatcher = Dispatchers.Unconfined,
                         repository = session.repository,
                         playerBridge = playerBridge,
                         playlistId = firstPlaylist.id,
@@ -348,6 +352,8 @@ class BrowseVisualSnapshotTest {
             composeRule.setContent {
                 SnapshotShell(session, i18n, fontProvider, themeSpec, language = LanguageCode.AR) {
                     SystemPlaylistDetailScreen(
+                        // Loads in place: Compose tests resume background work on its own thread.
+                        ioDispatcher = Dispatchers.Unconfined,
                         repository = session.repository,
                         playerBridge = playerBridge,
                         playlistId = firstPlaylist.id,
@@ -465,6 +471,8 @@ class BrowseVisualSnapshotTest {
             composeRule.setContent {
                 SnapshotShell(session, i18n, fontProvider, themeSpec, language = LanguageCode.AR) {
                     SystemPlaylistDetailScreen(
+                        // Loads in place: Compose tests resume background work on its own thread.
+                        ioDispatcher = Dispatchers.Unconfined,
                         repository = session.repository,
                         playerBridge = recordingBridge,
                         playlistId = firstPlaylist.id,
@@ -510,6 +518,8 @@ class BrowseVisualSnapshotTest {
             composeRule.setContent {
                 SnapshotShell(session, i18n, fontProvider, themeSpec) {
                     SystemPlaylistDetailScreen(
+                        // Loads in place: Compose tests resume background work on its own thread.
+                        ioDispatcher = Dispatchers.Unconfined,
                         repository = session.repository,
                         playerBridge = recordingBridge,
                         playlistId = targetPlaylist.id,
@@ -605,6 +615,8 @@ class BrowseVisualSnapshotTest {
                 composeRule.setContent {
                     SnapshotShell(session, i18n, fontProvider, themeSpec) {
                         SystemPlaylistDetailScreen(
+                            // Loads in place: Compose tests resume background work on its own thread.
+                            ioDispatcher = Dispatchers.Unconfined,
                             repository = session.repository,
                             playerBridge = playerBridge,
                             playlistId = targetPlaylist.id,

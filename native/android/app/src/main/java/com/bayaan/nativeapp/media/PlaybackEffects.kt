@@ -621,7 +621,14 @@ internal suspend fun BayaanPlaybackController.applyUnifiedTransition(
                 !transition.mushafState.paused)
         )
     val primaryDidEnd = effectiveStatus == PlaybackStatus.ENDED
-    if (!sawExplicitAmbientEffect) {
+    // As in RN, a surah that is still loading changes nothing: a sound that plays carries on through
+    // a change of surah, and one that waits stays silent until the recitation is heard. The player
+    // reports buffering during a load too, so that status counts as loading until the track is ready.
+    val isSurahLoading = !holdPlaybackForFocus &&
+        transition.activeChannel == FfiAudioChannel.MAIN &&
+        (effectiveStatus == PlaybackStatus.LOADING ||
+            (effectiveStatus == PlaybackStatus.BUFFERING && isPrimaryTrackLoading))
+    if (!sawExplicitAmbientEffect && !isSurahLoading) {
         ambientMixer.syncWithPrimaryPlayback(
             isPrimaryPlaying = isPrimaryActivelyPlaying && isQuranChannel,
             primaryDidEnd = primaryDidEnd && isQuranChannel,
@@ -683,7 +690,6 @@ internal suspend fun BayaanPlaybackController.applyUnifiedTransition(
     if (trackOrChannelChanged) {
         currentSurahMapping = null
         activeReciterRewayahName = null
-        clearPendingSeekWindow()
     }
 
     // 9. Resolve duration, position, verse key, numbering mode, and notices.

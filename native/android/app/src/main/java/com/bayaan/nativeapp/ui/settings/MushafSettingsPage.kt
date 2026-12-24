@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -29,6 +31,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -41,9 +44,14 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.hideFromAccessibility
+import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -56,14 +64,11 @@ import androidx.core.content.ContextCompat
 import com.bayaan.core.ffi.BayaanEngine
 import com.bayaan.core.ffi.FfiAllahNameHighlightOption
 import com.bayaan.core.ffi.FfiReadingAidsPatch
-import com.bayaan.core.ffi.FfiReadingAidsSettings
 import com.bayaan.core.ffi.FfiRewayahTaxonomyEntry
-import com.bayaan.core.models.LanguageCode as FfiLanguageCode
 import com.bayaan.core.models.RewayahId as FfiRewayahId
 import com.bayaan.core.models.VerseKey as FfiVerseKey
 import com.bayaan.nativeapp.core.BayaanApplication
 import com.bayaan.nativeapp.core.BayaanRepository
-import com.bayaan.nativeapp.core.model.LanguageCode
 import com.bayaan.nativeapp.core.model.MushafRenderer
 import com.bayaan.nativeapp.core.model.RewayahId
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
@@ -151,17 +156,8 @@ fun MushafSettingsPage(
         catalog.resolve(settings.readingThemeId, settings.darkReadingThemeId, isDark)
     }
 
-    val ffiLang = if (strings.language == LanguageCode.AR) FfiLanguageCode.AR else FfiLanguageCode.EN
-    var readingAids by remember(ffiLang) {
-        mutableStateOf(
-            FfiReadingAidsSettings(
-                showTranslation = strings.language != LanguageCode.AR,
-                showTransliteration = false,
-                wbwShowTranslation = strings.language != LanguageCode.AR,
-                wbwShowTransliteration = false,
-            ),
-        )
-    }
+    // Rust keeps a set of switches per interface language; the repository serves the current one.
+    val readingAids by remember(repository) { repository.observeReadingAids() }.collectAsState()
     var allahOptions by remember { mutableStateOf<List<FfiAllahNameHighlightOption>>(emptyList()) }
     var rewayahTaxonomy by remember { mutableStateOf<List<FfiRewayahTaxonomyEntry>>(emptyList()) }
     var previewArabic by remember { mutableStateOf(DEFAULT_PREVIEW_ARABIC) }
@@ -175,10 +171,9 @@ fun MushafSettingsPage(
     val isHorizontalMushaf = !isListMode &&
         settings.mushafScrollDirection == BayaanSettingsState.SCROLL_DIRECTION_HORIZONTAL
 
-    LaunchedEffect(resolvedEngine, ffiLang, activeRewayah, settings.activeTranslations) {
+    LaunchedEffect(resolvedEngine, activeRewayah, settings.activeTranslations) {
         val eng = resolvedEngine ?: return@LaunchedEffect
         val loaded = withContext(ioDispatcher) {
-            val aids = runCatching { eng.getReadingAidsForLanguage(ffiLang) }.getOrNull()
             val allah = runCatching { eng.allahNameHighlightOptions() }.getOrDefault(emptyList())
             val tax = runCatching { eng.rewayahTaxonomy() }.getOrDefault(emptyList())
             val arabic = runCatching {
@@ -194,9 +189,8 @@ fun MushafSettingsPage(
                 eng.getVerseTranslations(1u, 1u, translationIds)
                     .firstOrNull()?.text?.takeIf { it.isNotBlank() }
             }.getOrNull()
-            MushafLoadedMetadata(aids, allah, tax, arabic, translit, trans)
+            MushafLoadedMetadata(allah, tax, arabic, translit, trans)
         }
-        loaded.readingAids?.let { readingAids = it }
         if (loaded.allahOptions.isNotEmpty()) allahOptions = loaded.allahOptions
         if (loaded.taxonomy.isNotEmpty()) rewayahTaxonomy = loaded.taxonomy
         loaded.previewArabic?.let { previewArabic = it }
@@ -205,16 +199,7 @@ fun MushafSettingsPage(
     }
 
     fun patchReadingAids(patch: FfiReadingAidsPatch) {
-        readingAids = readingAids.copy(
-            showTranslation = patch.showTranslation ?: readingAids.showTranslation,
-            showTransliteration = patch.showTransliteration ?: readingAids.showTransliteration,
-            wbwShowTranslation = patch.wbwShowTranslation ?: readingAids.wbwShowTranslation,
-            wbwShowTransliteration = patch.wbwShowTransliteration ?: readingAids.wbwShowTransliteration,
-        )
-        val eng = resolvedEngine ?: return
-        scope.launch(ioDispatcher) {
-            runCatching { eng.updateReadingAidsForLanguage(ffiLang, patch) }
-        }
+        scope.launch { repository.updateReadingAids(patch) }
     }
 
     val rewayahShortName = strings.get(
@@ -258,8 +243,9 @@ fun MushafSettingsPage(
         rewayah = activeRewayah,
         pageNumber = 1,
     )
-    var rewayahExpanded by remember { mutableStateOf(false) }
-    var diffLegendExpanded by remember { mutableStateOf(false) }
+    // Saved, so the page is as tall as before when its scroll position comes back.
+    var rewayahExpanded by rememberSaveable { mutableStateOf(false) }
+    var diffLegendExpanded by rememberSaveable { mutableStateOf(false) }
 
     SettingsSubPage(
         title = strings.get("settings:mushafSettings.title"),
@@ -444,6 +430,8 @@ fun MushafSettingsPage(
                     val previewSp = mushafActualFontSizeSp(lvl)
                     MushafFontStepperRow(
                         label = strings.get("settings:mushafSettings.fontSize"),
+                        accessibilityLabel = strings.get("settings:mushafSettings.transliteration") + ", " +
+                            strings.get("settings:mushafSettings.fontSize"),
                         level = lvl,
                         onLevelChange = { next -> bridge.update { it.copy(transliterationFontScale = translationLevelToScale(next)) } },
                         testTagPrefix = "translit_font",
@@ -479,6 +467,8 @@ fun MushafSettingsPage(
                     val previewSp = mushafActualFontSizeSp(lvl)
                     MushafFontStepperRow(
                         label = strings.get("settings:mushafSettings.fontSize"),
+                        accessibilityLabel = strings.get("settings:mushafSettings.translation") + ", " +
+                            strings.get("settings:mushafSettings.fontSize"),
                         level = lvl,
                         onLevelChange = { next -> bridge.update { it.copy(translationFontScale = translationLevelToScale(next)) } },
                         testTagPrefix = "translation_font",
@@ -563,9 +553,12 @@ fun MushafSettingsPage(
                 modifier = Modifier
                     .fillMaxWidth()
                     .alpha(if (isHafs) 1f else 0.50f)
-                    .clickable(enabled = isHafs, role = Role.Switch) {
-                        bridge.update { it.copy(tajweed = !it.tajweed) }
-                    }
+                    .toggleable(
+                        value = settings.tajweed && isHafs,
+                        enabled = isHafs,
+                        role = Role.Switch,
+                        onValueChange = { bridge.update { it.copy(tajweed = !it.tajweed) } },
+                    )
                     .padding(horizontal = 14.dp, vertical = 12.dp)
                     .testTag("mushaf_tajweed_toggle"),
                 verticalAlignment = Alignment.CenterVertically,
@@ -632,9 +625,6 @@ fun MushafSettingsPage(
         // 10. REWAYAH (Diff card + legendV2 when non-Hafs, font helper notes, collapsed RewayahAccordion)
         MushafSectionHeader(title = strings.get("settings:mushafSettings.rewayahHeader"))
         if (!isHafs) {
-            val usesSilah = activeRewayah == RewayahId.QALUN ||
-                activeRewayah == RewayahId.BAZZI ||
-                activeRewayah == RewayahId.QUNBUL
             SettingsGroupedCard(
                 modifier = Modifier
                     .padding(bottom = 16.dp)
@@ -642,94 +632,87 @@ fun MushafSettingsPage(
             ) {
                 MushafSwitchRow(
                     title = strings.get("settings:mushafSettings.showDifferences"),
-                    subtitle = if (usesSilah) {
-                        strings.get("settings:mushafSettings.legendV2.summary.wordsAndSilah")
-                    } else {
-                        strings.get("settings:mushafSettings.legendV2.summary.words")
-                    },
+                    // Every bundled non-Hafs diff file marks silah as well as word variants.
+                    subtitle = strings.get("settings:mushafSettings.legendV2.summary.wordsAndSilah"),
                     checked = settings.rewayahHighlights,
                     onCheckedChange = { enabled -> bridge.update { it.copy(rewayahHighlights = enabled) } },
                 )
-                if (settings.rewayahHighlights) {
+                MushafCardDivider()
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(role = Role.Button) { diffLegendExpanded = !diffLegendExpanded }
+                        .padding(horizontal = 14.dp, vertical = 10.dp)
+                        .testTag("mushaf_rewayah_legend_toggle"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Icon(
+                        imageVector = SettingsVectors.InfoRounded,
+                        contentDescription = null,
+                        tint = colors.text(0.70f),
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(
+                        text = strings.get("settings:mushafSettings.colorLegend"),
+                        style = Bayaan.type.style(13.5f, FontWeight.Medium),
+                        color = colors.text(0.85f),
+                        modifier = Modifier.weight(1f),
+                    )
+                    Icon(
+                        imageVector = if (diffLegendExpanded) BayaanMushafIcons.ChevronUp else BayaanMushafIcons.ChevronDown,
+                        contentDescription = null,
+                        tint = colors.text(0.40f),
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+                if (diffLegendExpanded) {
                     MushafCardDivider()
-                    Row(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable(role = Role.Button) { diffLegendExpanded = !diffLegendExpanded }
-                            .padding(horizontal = 14.dp, vertical = 10.dp)
-                            .testTag("mushaf_rewayah_legend_toggle"),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        Icon(
-                            imageVector = SettingsVectors.InfoRounded,
-                            contentDescription = null,
-                            tint = colors.text(0.70f),
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Text(
-                            text = strings.get("settings:mushafSettings.colorLegend"),
-                            style = Bayaan.type.style(13.5f, FontWeight.Medium),
-                            color = colors.text(0.85f),
-                            modifier = Modifier.weight(1f),
-                        )
-                        Icon(
-                            imageVector = if (diffLegendExpanded) BayaanMushafIcons.ChevronUp else BayaanMushafIcons.ChevronDown,
-                            contentDescription = null,
-                            tint = colors.text(0.40f),
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                    if (diffLegendExpanded) {
-                        MushafCardDivider()
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 10.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(width = 18.dp, height = 12.dp)
-                                        .clip(RoundedCornerShape(3.dp))
-                                        .background(REWAYAH_DIFF_WORD_BG),
+                            Box(
+                                modifier = Modifier
+                                    .size(width = 18.dp, height = 12.dp)
+                                    .clip(RoundedCornerShape(3.dp))
+                                    .background(REWAYAH_DIFF_WORD_BG),
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = strings.get("settings:mushafSettings.legendV2.labels.wordVariant"),
+                                    style = Bayaan.type.style(12.5f, FontWeight.SemiBold),
+                                    color = colors.text(0.85f),
                                 )
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = strings.get("settings:mushafSettings.legendV2.labels.wordVariant"),
-                                        style = Bayaan.type.style(12.5f, FontWeight.SemiBold),
-                                        color = colors.text(0.85f),
-                                    )
-                                    Text(
-                                        text = strings.get("settings:mushafSettings.legendV2.descriptions.wordVariant"),
-                                        style = Bayaan.type.style(11.5f, FontWeight.Normal, lineHeight = 16f),
-                                        color = colors.textTertiary,
-                                    )
-                                }
+                                Text(
+                                    text = strings.get("settings:mushafSettings.legendV2.descriptions.wordVariant"),
+                                    style = Bayaan.type.style(11.5f, FontWeight.Normal, lineHeight = 16f),
+                                    color = colors.textTertiary,
+                                )
                             }
-                            if (usesSilah) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                ) {
-                                    ColorDot(color = REWAYAH_DIFF_SILAH_COLOR, size = 10.dp)
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = strings.get("settings:mushafSettings.legendV2.labels.silah"),
-                                            style = Bayaan.type.style(12.5f, FontWeight.SemiBold),
-                                            color = colors.text(0.85f),
-                                        )
-                                        Text(
-                                            text = strings.get("settings:mushafSettings.legendV2.descriptions.silah"),
-                                            style = Bayaan.type.style(11.5f, FontWeight.Normal, lineHeight = 16f),
-                                            color = colors.textTertiary,
-                                        )
-                                    }
-                                }
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            ColorDot(color = REWAYAH_DIFF_SILAH_COLOR, size = 10.dp)
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = strings.get("settings:mushafSettings.legendV2.labels.silah"),
+                                    style = Bayaan.type.style(12.5f, FontWeight.SemiBold),
+                                    color = colors.text(0.85f),
+                                )
+                                Text(
+                                    text = strings.get("settings:mushafSettings.legendV2.descriptions.silahDifference"),
+                                    style = Bayaan.type.style(11.5f, FontWeight.Normal, lineHeight = 16f),
+                                    color = colors.textTertiary,
+                                )
                             }
                         }
                     }
@@ -921,7 +904,6 @@ private fun MushafCardDivider() {
 }
 
 private data class MushafLoadedMetadata(
-    val readingAids: FfiReadingAidsSettings?,
     val allahOptions: List<FfiAllahNameHighlightOption>,
     val taxonomy: List<FfiRewayahTaxonomyEntry>,
     val previewArabic: String?,
@@ -1003,7 +985,7 @@ private fun MushafRadioCheckIconRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clickable(role = Role.RadioButton, onClick = onClick)
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -1047,7 +1029,7 @@ private fun MushafCheckRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clickable(role = Role.Checkbox, onClick = onClick)
+            .toggleable(value = checked, role = Role.Checkbox, onValueChange = { onClick() })
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -1124,7 +1106,7 @@ private fun MushafRadioCircleRow(
         modifier = modifier
             .fillMaxWidth()
             .alpha(if (enabled) 1f else 0.45f)
-            .clickable(enabled = enabled, role = Role.RadioButton, onClick = onClick)
+            .selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -1185,6 +1167,7 @@ private fun MushafFontStepperRow(
     level: Int,
     onLevelChange: (Int) -> Unit,
     testTagPrefix: String,
+    accessibilityLabel: String = label,
 ) {
     val colors = Bayaan.colors
     val strings = LocalBayaanStrings.current
@@ -1204,7 +1187,20 @@ private fun MushafFontStepperRow(
             color = colors.text(0.85f),
             modifier = Modifier.weight(1f),
         )
+        // One adjustable control for TalkBack, as in RN, instead of two unlabelled buttons.
         Row(
+            modifier = Modifier
+                .testTag("${testTagPrefix}_adjuster")
+                .semantics(mergeDescendants = true) {
+                    contentDescription = accessibilityLabel
+                    stateDescription = strings.formatNumber(level)
+                    progressBarRangeInfo = ProgressBarRangeInfo(level.toFloat(), 1f..10f, 8)
+                    setProgress { target ->
+                        val next = target.roundToInt().coerceIn(1, 10)
+                        if (next != level) onLevelChange(next)
+                        true
+                    }
+                },
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -1216,7 +1212,8 @@ private fun MushafFontStepperRow(
                     .background(colors.text(0.04f))
                     .border(width = 1.dp, color = colors.text(0.06f), shape = CircleShape)
                     .clickable(enabled = canDecrease, role = Role.Button) { onLevelChange(level - 1) }
-                    .testTag("${testTagPrefix}_minus"),
+                    .testTag("${testTagPrefix}_minus")
+                    .semantics { hideFromAccessibility() },
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
@@ -1233,7 +1230,9 @@ private fun MushafFontStepperRow(
                 textAlign = TextAlign.Center,
                 modifier = Modifier
                     .widthIn(min = 24.dp)
-                    .testTag("${testTagPrefix}_level"),
+                    .testTag("${testTagPrefix}_level")
+                    // Its own node, so the adjuster does not read the number a second time.
+                    .semantics(mergeDescendants = true) { hideFromAccessibility() },
             )
             Box(
                 modifier = Modifier
@@ -1243,7 +1242,8 @@ private fun MushafFontStepperRow(
                     .background(colors.text(0.04f))
                     .border(width = 1.dp, color = colors.text(0.06f), shape = CircleShape)
                     .clickable(enabled = canIncrease, role = Role.Button) { onLevelChange(level + 1) }
-                    .testTag("${testTagPrefix}_plus"),
+                    .testTag("${testTagPrefix}_plus")
+                    .semantics { hideFromAccessibility() },
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
@@ -1265,6 +1265,7 @@ private fun MushafAllahSwatchesRow(
     onSelect: (AllahHighlight) -> Unit,
 ) {
     val colors = Bayaan.colors
+    val strings = LocalBayaanStrings.current
     val swatches = listOf(
         AllahHighlight.GOLD,
         AllahHighlight.EMERALD,
@@ -1283,6 +1284,7 @@ private fun MushafAllahSwatchesRow(
         swatches.forEach { option ->
             val selected = option == active
             val rustOpt = rustByKey[option.name.lowercase()]
+            val name = strings.get("content:allahHighlight.${option.name.lowercase()}", fallback = option.label)
             val swatchColor = if (rustOpt != null) {
                 Color(if (isDark) rustOpt.darkArgb.toInt() else rustOpt.lightArgb.toInt())
             } else {
@@ -1299,14 +1301,15 @@ private fun MushafAllahSwatchesRow(
                         color = if (selected) colors.text else colors.text(0.18f),
                         shape = CircleShape,
                     )
-                    .clickable(role = Role.RadioButton) { onSelect(option) }
+                    .selectable(selected = selected, role = Role.RadioButton) { onSelect(option) }
+                    .semantics { contentDescription = name }
                     .testTag("allah_swatch_${option.name.lowercase()}"),
                 contentAlignment = Alignment.Center,
             ) {
                 if (selected) {
                     Icon(
                         imageVector = BayaanMushafIcons.Check,
-                        contentDescription = option.label,
+                        contentDescription = null,
                         tint = Color.White,
                         modifier = Modifier.size(15.dp),
                     )

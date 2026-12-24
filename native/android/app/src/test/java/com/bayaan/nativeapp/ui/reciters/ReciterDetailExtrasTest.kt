@@ -1,0 +1,292 @@
+// @ai-generated
+package com.bayaan.nativeapp.ui.reciters
+
+import android.app.Application
+import android.content.ComponentCallbacks2
+import android.content.Context
+import android.graphics.Bitmap
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotDisplayed
+import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ApplicationProvider
+import com.bayaan.core.ffi.FfiCatalogReciter
+import com.bayaan.core.ffi.FfiUserUpload
+import com.bayaan.core.ffi.FfiUserUploadCategory
+import com.bayaan.core.ffi.FfiUserUploadType
+import com.bayaan.nativeapp.core.model.LanguageCode
+import com.bayaan.nativeapp.ui.uploads.userRecitationsDir
+import java.io.File
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** Reciter page tab bar, upload options, tablet hero, surah info and portrait decoding. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], application = Application::class, qualifiers = "w360dp-h915dp-xxhdpi")
+class ReciterDetailExtrasTest {
+    @Rule
+    @JvmField
+    val tempFolder: TemporaryFolder = TemporaryFolder()
+
+    @Rule
+    @JvmField
+    val composeRule = createComposeRule()
+
+    private val context: Context get() = ApplicationProvider.getApplicationContext()
+
+    private fun withShell(name: String, language: LanguageCode = LanguageCode.EN, block: ReciterUiTestShell.() -> Unit) {
+        ReciterUiTestShell.use(tempFolder.newFolder(name), language) { shell ->
+            shell.engine.setPreference("reciterProfileViewMode", "list", 1_000L)
+            shell.block()
+        }
+    }
+
+    @Composable
+    private fun ReciterUiTestShell.Page(reciter: FfiCatalogReciter) {
+        ReciterDetailScreen(
+            repository = session.repository,
+            playerBridge = RecordingPlayerBridge(),
+            reciterId = reciter.id,
+            onBack = {},
+            engine = engine,
+        )
+    }
+
+    private fun waitFor(condition: () -> Boolean) = composeRule.waitUntil(timeoutMillis = 10_000L) {
+        composeRule.waitForIdle()
+        condition()
+    }
+
+    private fun shows(text: String) = composeRule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
+
+    private fun waitForText(text: String) = waitFor { shows(text) }
+
+    private fun tap(text: String) {
+        waitForText(text)
+        composeRule.onNodeWithText(text).performClick()
+    }
+
+    private fun hasTag(tag: String) = composeRule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
+
+    private fun ReciterUiTestShell.anyReciter() =
+        engine.listRecitersSortedByName(false).first { it.rewayat.isNotEmpty() }
+
+    // ── Rewayah tabs ─────────────────────────────────────────────────────────
+
+    @Test
+    fun rewayatTabBarBringsSelectedTabIntoView() = withShell("tabs_centre") {
+        val (reciter, streams) = engine.listRecitersSortedByName(false)
+            .map { it to engine.sortReciterRewayatForProfile(it.id) }
+            .maxBy { it.second.size }
+        assertTrue("${reciter.name} has ${streams.size}", streams.size >= 13)
+        val last = localizedRewayahTabLabel(streams.last(), engine, strings)
+        val myUploads = strings.get("player:reciterProfile.myUploads")
+        var selected by mutableIntStateOf(streams.size)
+        composeRule.setContent {
+            Content {
+                RewayatTabBar(rewayat = streams, selectedTabIndex = selected, onSelectTab = {}, engine = engine)
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onAllNodesWithText(last).let { nodes ->
+            nodes[nodes.fetchSemanticsNodes().lastIndex].assertIsDisplayed()
+        }
+        composeRule.onNodeWithText(myUploads).assertIsNotDisplayed()
+
+        selected = 0
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(myUploads).assertIsDisplayed()
+    }
+
+    // ── Upload options ───────────────────────────────────────────────────────
+
+    private fun ReciterUiTestShell.seedUpload(reciter: FfiCatalogReciter, id: String, title: String, surah: Int?) {
+        val file = File(userRecitationsDir(context.filesDir).apply { mkdirs() }, "$id.mp3")
+        file.writeBytes(ByteArray(64) { 1 })
+        engine.upsertUserUpload(
+            FfiUserUpload(
+                id = id,
+                localPath = file.name,
+                originalFilename = file.name,
+                title = title,
+                reciterId = reciter.id,
+                customReciterId = null,
+                surahNumber = surah?.toUShort(),
+                startVerse = null,
+                endVerse = null,
+                durationMs = 95_000uL,
+                uploadType = if (surah != null) FfiUserUploadType.SURAH else FfiUserUploadType.OTHER,
+                category = if (surah != null) null else FfiUserUploadCategory.OTHER,
+                rewayah = null,
+                style = null,
+                recordingType = null,
+                isPersonal = true,
+                createdAtMs = 1_000L,
+                updatedAtMs = 1_000L,
+            ),
+        )
+    }
+
+    private fun ReciterUiTestShell.openUploads(reciter: FfiCatalogReciter) {
+        composeRule.setContent { Content { Page(reciter) } }
+        tap(strings.get("player:reciterProfile.myUploads"))
+        waitForText(strings.get("player:uploads.addRecitation"))
+    }
+
+    private fun openOptions(row: String, marker: String) {
+        waitFor { composeRule.onAllNodesWithText(row, substring = true).fetchSemanticsNodes().isNotEmpty() }
+        composeRule.onNodeWithText(row, substring = true).performTouchInput { longClick() }
+        waitForText(marker)
+    }
+
+    @Test
+    fun anUploadWithASurahCanBeLovedAddedToACollectionAndRead() = withShell("upload_options") {
+        val reciter = anyReciter()
+        seedUpload(reciter, "up-36", "Yasin take", surah = 36)
+        engine.createPlaylist(
+            com.bayaan.core.ffi.FfiUserPlaylist(
+                id = "pl-1", name = "Mine", description = null, color = "#4F46E5",
+                createdAtMs = 1_000L, updatedAtMs = 1_000L, itemCount = 0u,
+            ),
+        )
+        val row = "36. "
+        val add = strings.get("sheets:options.addToLoved")
+        val remove = strings.get("sheets:options.removeFromLoved")
+        fun loved() = engine.listFavoriteSurahs().filter { it.userRecitationId == "up-36" }
+        openUploads(reciter)
+
+        openOptions(row, add)
+        composeRule.onNodeWithText(add).performClick()
+        waitFor { loved().size == 1 }
+        assertEquals(reciter.id, loved().single().reciterId)
+
+        openOptions(row, remove)
+        composeRule.onNodeWithText(remove).performClick()
+        waitFor { loved().isEmpty() }
+
+        openOptions(row, add)
+        composeRule.onNodeWithText(strings.get("sheets:options.addToCollection")).performScrollTo().performClick()
+        waitForText("Mine")
+        composeRule.onNodeWithText("Mine").performScrollTo().performClick()
+        waitFor { engine.listPlaylistTracks("pl-1").isNotEmpty() }
+        assertEquals("up-36", engine.listPlaylistTracks("pl-1").single().userRecitationId)
+        waitFor { !shows("Mine") }
+
+        openOptions(row, add)
+        composeRule.onNodeWithText(strings.get("sheets:options.learnAboutSurah")).performScrollTo().performClick()
+        waitFor { hasTag("surah_info_sheet") }
+    }
+
+    @Test
+    fun anUploadWithoutASurahHasNoSurahOptions() = withShell("upload_options_untagged") {
+        val reciter = anyReciter()
+        seedUpload(reciter, "up-x", "Loose take", surah = null)
+        openUploads(reciter)
+        openOptions("Loose take", strings.get("common:actions.delete"))
+        for (key in listOf("addToLoved", "removeFromLoved", "addToCollection", "learnAboutSurah")) {
+            assertTrue(key, !shows(strings.get("sheets:options.$key")))
+        }
+    }
+
+    // ── Tablet ───────────────────────────────────────────────────────────────
+
+    private fun ReciterUiTestShell.assertHeroDownloadKeepsItsSize() {
+        val reciter = anyReciter()
+        composeRule.setContent {
+            Content {
+                val density = LocalDensity.current
+                CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale = 1.5f)) {
+                    Page(reciter)
+                }
+            }
+        }
+        val download = strings.get("common:actions.download")
+        waitFor { composeRule.onAllNodesWithContentDescription(download).fetchSemanticsNodes().isNotEmpty() }
+        composeRule.onNodeWithContentDescription(download).assertWidthIsAtLeast(44.dp)
+        composeRule.onNodeWithContentDescription(download).assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h900dp-xhdpi")
+    fun tabletHeroButtonsWrapWithLargeText() = withShell("hero_large_text") { assertHeroDownloadKeepsItsSize() }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h900dp-xhdpi")
+    fun tabletHeroButtonsWrapInArabic() = withShell("hero_arabic", LanguageCode.AR) {
+        assertHeroDownloadKeepsItsSize()
+    }
+
+    @Test
+    @Config(qualifiers = "w800dp-h1280dp-xhdpi")
+    fun theTabletDropdownOpensLearnAboutSurah() = withShell("dropdown_learn") {
+        val reciter = anyReciter()
+        composeRule.setContent { Content { Page(reciter) } }
+        val more = strings.get("home:surahItem.moreOptions")
+        waitFor { composeRule.onAllNodesWithContentDescription(more).fetchSemanticsNodes().isNotEmpty() }
+        composeRule.onAllNodesWithContentDescription(more).onFirst().performClick()
+        tap(strings.get("sheets:options.learnAboutSurah"))
+        waitFor { hasTag("surah_info_sheet") }
+    }
+
+    // ── Portraits ────────────────────────────────────────────────────────────
+
+    @Test
+    fun portraitsAreSampledDownToTheShorterSideTheyNeed() {
+        assertEquals(1, portraitSampleSize(400, 400))
+        assertEquals(1, portraitSampleSize(600, 600))
+        assertEquals(2, portraitSampleSize(1024, 1024))
+        assertEquals(4, portraitSampleSize(2048, 2048))
+        assertEquals(1, portraitSampleSize(4000, 700))
+        assertEquals(2, portraitSampleSize(1500, 3000))
+        assertEquals(1, portraitSampleSize(-1, -1))
+    }
+
+    @Test
+    fun aLargePortraitIsDecodedSmallAndCanBeDroppedFromMemory() {
+        ReciterPortraitAssets.clearCache()
+        val dir = File(context.filesDir, "bayaan_data/reciter-images").apply { mkdirs() }
+        val source = Bitmap.createBitmap(2048, 2048, Bitmap.Config.ARGB_8888)
+        File(dir, "big-portrait.png").outputStream().use { source.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        source.recycle()
+
+        val decoded = ReciterPortraitAssets.loadLocalBitmap(context, "Big Portrait")
+        assertNotNull(decoded)
+        assertTrue("${decoded!!.width}", decoded.width >= 512 && decoded.width < 2048)
+        assertNotNull(ReciterPortraitAssets.cachedLocalBitmap("Big Portrait"))
+
+        ReciterPortraitAssets.memoryCallbacks.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW)
+        assertNotNull(ReciterPortraitAssets.cachedLocalBitmap("Big Portrait"))
+        ReciterPortraitAssets.memoryCallbacks.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN)
+        assertNull(ReciterPortraitAssets.cachedLocalBitmap("Big Portrait"))
+        assertNotNull(ReciterPortraitAssets.loadLocalBitmap(context, "Big Portrait"))
+        ReciterPortraitAssets.clearCache()
+    }
+}

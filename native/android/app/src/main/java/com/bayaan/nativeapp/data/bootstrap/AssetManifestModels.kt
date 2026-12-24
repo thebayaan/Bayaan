@@ -61,7 +61,7 @@ enum class AssetPackId(
     ),
     MUSHAF_INDOPAK(
         displayName = "Indo-Pak 15-Line Mushaf",
-        description = "604-page Hafs-only Indo-Pak Mushaf word database and Digital Khatt IndoPak font.",
+        description = "Digital Khatt IndoPak font for the 604-page Hafs-only Indo-Pak Mushaf.",
         isCoreRequired = false,
     ),
     MUSHAF_QCF(
@@ -250,7 +250,6 @@ class BayaanDataPaths(
     val databasesDir: File get() = File(rootDir, AssetCategory.DATABASES.dirName)
     val mushafDir: File get() = File(databasesDir, "mushaf")
     val digitalKhattDir: File get() = File(mushafDir, "digitalkhatt")
-    val legacyIndoPakDir: File get() = File(File(mushafDir, "legacy"), "indopak")
     val qcfDir: File get() = File(mushafDir, "qcf")
     val wbwDir: File get() = File(databasesDir, "wbw")
     val wbwOverlayDir: File get() = File(databasesDir, "wbw_overlays")
@@ -308,7 +307,6 @@ class BayaanDataPaths(
             databasesDir,
             mushafDir,
             digitalKhattDir,
-            legacyIndoPakDir,
             qcfDir,
             wbwDir,
             wbwOverlayDir,
@@ -401,10 +399,8 @@ object BayaanOptionalPackCatalog {
             ),
             OptionalPackDescriptor(
                 id = AssetPackId.MUSHAF_INDOPAK,
-                estimatedBytes = 6_321_496L,
+                estimatedBytes = 2_569_560L,
                 files = listOf(
-                    entry("databases/mushaf/legacy/indopak/qudratullah-indopak-15-lines.db", AssetCategory.DATABASES, AssetPackId.MUSHAF_INDOPAK, 241_664L),
-                    entry("databases/mushaf/legacy/indopak/indopak-nastaleeq.db", AssetCategory.DATABASES, AssetPackId.MUSHAF_INDOPAK, 3_510_272L),
                     entry("fonts/DigitalKhattIndoPak.otf", AssetCategory.FONTS, AssetPackId.MUSHAF_INDOPAK, 2_569_560L),
                 ),
             ),

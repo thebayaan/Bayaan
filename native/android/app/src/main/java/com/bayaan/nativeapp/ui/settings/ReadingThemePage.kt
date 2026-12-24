@@ -9,7 +9,6 @@ import android.graphics.Typeface as AndroidTypeface
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,6 +22,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -196,9 +197,14 @@ fun ReadingThemePage(
 
     fun selectAppearanceMode(mode: AppearanceMode) {
         val wantDarkAfter = when (mode) {
-            AppearanceMode.SYSTEM -> systemDark
+            // The look stays until the device's scheme applies, so there is nothing to pair yet.
+            AppearanceMode.SYSTEM -> effectiveDark
             AppearanceMode.LIGHT -> false
             AppearanceMode.DARK -> true
+        }
+        if (wantDarkAfter == effectiveDark) {
+            bridge.update { it.copy(appearanceMode = mode) }
+            return
         }
         val targetRustMode = if (wantDarkAfter) ReadingThemeMode.DARK else ReadingThemeMode.LIGHT
         val switched = runCatching {
@@ -283,6 +289,7 @@ fun ReadingThemePage(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp)
+                    .selectableGroup()
                     .testTag(if (effectiveDark) "reading_theme_dark_grid" else "reading_theme_light_grid"),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -547,7 +554,7 @@ private fun ReadingThemeChip(
             .clip(RoundedCornerShape(14.dp))
             .background(spec.background)
             .border(width = 2.5.dp, color = borderColor, shape = RoundedCornerShape(14.dp))
-            .clickable(role = Role.RadioButton, onClick = onClick)
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
             .padding(horizontal = 4.dp, vertical = 6.dp)
             .testTag("reading_theme_chip_${spec.id}"),
         horizontalAlignment = Alignment.CenterHorizontally,

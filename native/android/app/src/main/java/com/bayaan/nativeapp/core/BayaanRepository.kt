@@ -383,6 +383,10 @@ interface BayaanRepository {
 
     suspend fun getVerseTransliteration(verseKey: VerseKey): String
 
+    /** The transliteration with its underline and bold tags. */
+    suspend fun getVerseTransliterationMarkup(verseKey: VerseKey): String =
+        getVerseTransliteration(verseKey)
+
     suspend fun prefetchMushafNeighbors(
         script: MushafScript,
         rewayah: RewayahId,
@@ -797,6 +801,7 @@ interface BayaanRepository {
     suspend fun mushafPlayerOnSurahEnded(): FfiUnifiedAudioTransition
     suspend fun mushafPlayerOnLoadFailed(errorMessage: String): FfiUnifiedAudioTransition
     suspend fun mushafPlayerSetRate(rate: Float): FfiUnifiedAudioTransition
+    suspend fun mushafPlayerSetDisplayedRewayah(rewayah: RewayahId): FfiUnifiedAudioTransition
     suspend fun mushafPlayerSetRepeatCounts(
         verseRepeat: Int,
         rangeRepeat: Int,

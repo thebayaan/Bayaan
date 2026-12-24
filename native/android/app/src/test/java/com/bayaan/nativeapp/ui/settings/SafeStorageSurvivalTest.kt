@@ -1,17 +1,29 @@
 package com.bayaan.nativeapp.ui.settings
 
 import android.app.Application
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import androidx.work.WorkInfo
+import androidx.work.WorkManager
+import androidx.work.testing.WorkManagerTestInitHelper
 import com.bayaan.core.ffi.BayaanEngine
+import com.bayaan.core.ffi.FfiAudioChannel
 import com.bayaan.core.ffi.FfiMemoryTier
 import com.bayaan.core.ffi.FfiStorageCategoryId
+import com.bayaan.core.models.DownloadKind
+import com.bayaan.core.models.DownloadSpec
 import com.bayaan.core.models.LanguageCode as FfiLanguageCode
 import com.bayaan.nativeapp.core.AudioCommand
 import com.bayaan.nativeapp.core.MiniPlayerState
 import com.bayaan.nativeapp.core.PlayerBridge
 import com.bayaan.nativeapp.core.PlayerUiState
 import com.bayaan.nativeapp.core.StagedRustTestHarness
+import com.bayaan.nativeapp.core.model.AudioSourceKind
 import com.bayaan.nativeapp.core.model.LanguageCode
+import com.bayaan.nativeapp.core.model.RepeatMode
 import com.bayaan.nativeapp.core.model.VerseKey
+import com.bayaan.nativeapp.data.download.AssetDownloadWorker
+import com.bayaan.nativeapp.data.download.WorkManagerDownloadScheduler
 import com.bayaan.nativeapp.i18n.BayaanLocalizationController
 import com.bayaan.nativeapp.i18n.BayaanStrings
 import com.bayaan.nativeapp.i18n.UniFfiRustI18nBridge
@@ -369,4 +381,85 @@ class SafeStorageSurvivalTest {
             assertEquals(AudioCommand.Dismiss, dispatched[3])
         }
     }
+
+    // @ai-start
+    private class RecordingPlayer(state: PlayerUiState = PlayerUiState()) : PlayerBridge {
+        val dispatched = mutableListOf<AudioCommand>()
+        override val uiState: StateFlow<PlayerUiState> = MutableStateFlow(state)
+        override val miniPlayerState: StateFlow<MiniPlayerState> = MutableStateFlow(MiniPlayerState())
+        override val activeVerseKey: StateFlow<VerseKey?> = MutableStateFlow(null)
+        override fun dispatch(command: AudioCommand) {
+            dispatched.add(command)
+        }
+    }
+
+    @Test
+    fun clearCacheResetsTimerSpeedAndRepeatBeforeStopping() = runBlocking {
+        val player = RecordingPlayer()
+        resetPlayerForClearCache(player)
+        stopPlayerSequentially(player)
+        assertEquals(
+            listOf(
+                AudioCommand.SetSleepTimer(durationMs = null),
+                AudioCommand.ActivateSource(AudioSourceKind.MAIN),
+                AudioCommand.SetRate(1f),
+                AudioCommand.SetRepeatMode(RepeatMode.OFF),
+                AudioCommand.Stop,
+                AudioCommand.MushafStop,
+                AudioCommand.ClearQueue(),
+                AudioCommand.Dismiss,
+            ),
+            player.dispatched,
+        )
+    }
+
+    @Test
+    fun clearCacheLeavesTheSpeedOfAMushafPlayerAloneWhenTheMainPlayerIsEmpty() = runBlocking {
+        val player = RecordingPlayer(PlayerUiState(activeChannel = FfiAudioChannel.MUSHAF))
+        resetPlayerForClearCache(player)
+        assertEquals(
+            listOf(
+                AudioCommand.SetSleepTimer(durationMs = null),
+                AudioCommand.ActivateSource(AudioSourceKind.MAIN),
+            ),
+            player.dispatched,
+        )
+    }
+
+    @Test
+    fun removingAllDownloadsCancelsSurahJobsTheAppNoLongerLists() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        WorkManagerTestInitHelper.initializeTestWorkManager(context)
+        val scheduler = WorkManagerDownloadScheduler(context)
+        val dir = tempFolder.newFolder("queued_work")
+        fun enqueue(taskId: String, kind: DownloadKind) = scheduler.enqueue(
+            spec = DownloadSpec(
+                taskId = taskId,
+                kind = kind,
+                url = "https://example.invalid/$taskId",
+                partPath = File(dir, "$taskId.part").absolutePath,
+                finalPath = File(dir, taskId).absolutePath,
+                relativePath = taskId,
+                expectedBytes = null,
+                expectedSha256 = null,
+                allowCellular = true,
+                metadataJson = "{}",
+            ),
+            title = taskId,
+            requireUnmetered = false,
+        )
+        enqueue("surah:alafasy:2", DownloadKind.SURAH_AUDIO)
+        enqueue("translation:en", DownloadKind.TRANSLATION)
+        fun stateOf(taskId: String) = WorkManager.getInstance(context)
+            .getWorkInfosForUniqueWork(AssetDownloadWorker.uniqueWorkName(taskId))
+            .get()
+            .single()
+            .state
+
+        cancelQueuedSurahDownloads(context)
+
+        assertEquals(WorkInfo.State.CANCELLED, stateOf("surah:alafasy:2"))
+        assertEquals(WorkInfo.State.ENQUEUED, stateOf("translation:en"))
+    }
+    // @ai-end
 }

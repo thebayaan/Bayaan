@@ -1,6 +1,8 @@
 package com.bayaan.nativeapp.ui.reciters
 
+import android.content.ComponentCallbacks2
 import android.content.Context
+import android.content.res.Configuration
 import android.graphics.BitmapFactory
 import android.util.LruCache
 import androidx.compose.foundation.BorderStroke
@@ -39,6 +41,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -55,7 +58,10 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -82,8 +88,10 @@ import com.bayaan.nativeapp.ui.surahs.A5FeatherIcons
 import com.bayaan.nativeapp.ui.surahs.resolveBayaanEngine
 import com.bayaan.nativeapp.ui.theme.Bayaan
 import java.io.File
+import java.io.InputStream
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -100,6 +108,21 @@ val FavoriteGoldColor: Color = Color(0xFFFFD700)
 /** Returns locale-appropriate reciter display name (`nameArabic` in Arabic RTL when present). */
 fun reciterLocalizedName(reciter: FfiCatalogReciter, isRtl: Boolean): String =
     if (isRtl && !reciter.nameArabic.isNullOrBlank()) reciter.nameArabic!! else reciter.name
+
+private const val PORTRAIT_TARGET_PX = 512
+private const val PORTRAIT_CACHE_MAX_KB = 32L * 1024L
+
+/** The largest power of two that leaves the shorter side of a portrait at least [target] pixels. */
+internal fun portraitSampleSize(width: Int, height: Int, target: Int = PORTRAIT_TARGET_PX): Int {
+    val shorter = minOf(width, height)
+    var sample = 1
+    while (shorter / (sample * 2) >= target) sample *= 2
+    return sample
+}
+
+/** 32 MB, or an eighth of the heap on a small device. */
+private fun portraitCacheBudgetKb(): Int =
+    minOf(PORTRAIT_CACHE_MAX_KB, Runtime.getRuntime().maxMemory() / 1024L / 8L).toInt().coerceAtLeast(1)
 
 /**
  * Bundled local reciter portrait resolver matching `develop-ref/utils/reciterImageKey.ts`,
@@ -127,7 +150,28 @@ object ReciterPortraitAssets {
     @Volatile
     private var cachedRootKey: String? = null
     private val reciterIndex = ConcurrentHashMap<String, LocalImageSource>()
-    private val bitmapCache = LruCache<String, ImageBitmap>(160)
+    private val bitmapCache = object : LruCache<String, ImageBitmap>(portraitCacheBudgetKb()) {
+        override fun sizeOf(key: String, value: ImageBitmap): Int =
+            (value.width * value.height * 4 / 1024).coerceAtLeast(1)
+    }
+    private var hasMemoryCallbacks = false
+
+    /** Frees the decoded portraits when the app is hidden or the system runs out of memory. */
+    internal val memoryCallbacks = object : ComponentCallbacks2 {
+        override fun onTrimMemory(level: Int) {
+            if (level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) trimMemory()
+        }
+
+        @Deprecated("Deprecated in Java")
+        override fun onLowMemory() = trimMemory()
+
+        override fun onConfigurationChanged(newConfig: Configuration) = Unit
+    }
+
+    /** Drops the decoded bitmaps and keeps the index, so they are decoded again when next shown. */
+    fun trimMemory() {
+        bitmapCache.evictAll()
+    }
 
     /** Exact `reciterImageKey.ts` normalization. */
     fun normalizeReciterImageKey(name: String): String {
@@ -142,6 +186,7 @@ object ReciterPortraitAssets {
     }
 
     private fun ensureIndexed(context: Context) {
+        registerMemoryCallbacks(context)
         val reciterDir = File(File(context.filesDir, "bayaan_data"), "reciter-images")
         // R2-m4: Avoid per-composition directory listing (`reciterDir.list()`); key solely on path + existence.
         val rootKey = "${reciterDir.absolutePath}:${reciterDir.exists()}"
@@ -173,6 +218,14 @@ object ReciterPortraitAssets {
 
             cachedRootKey = rootKey
         }
+    }
+
+    @Synchronized
+    private fun registerMemoryCallbacks(context: Context) {
+        if (hasMemoryCallbacks) return
+        val app = context.applicationContext ?: return
+        app.registerComponentCallbacks(memoryCallbacks)
+        hasMemoryCallbacks = true
     }
 
     /** Memory-only O(1) lookup that never performs disk I/O or `BitmapFactory` decoding on the calling thread (`R2-m4`). */
@@ -213,14 +266,18 @@ object ReciterPortraitAssets {
     private fun decodeSource(context: Context, source: LocalImageSource): ImageBitmap? {
         val cacheKey = sourceCacheKey(source)
         bitmapCache.get(cacheKey)?.let { return it }
+        fun open(): InputStream = when (source) {
+            is LocalImageSource.DiskFile -> source.file.inputStream()
+            is LocalImageSource.AssetPath -> context.assets.open(source.assetPath)
+        }
         val decoded = runCatching {
-            val bmp = when (source) {
-                is LocalImageSource.DiskFile -> BitmapFactory.decodeFile(source.file.absolutePath)
-                is LocalImageSource.AssetPath -> context.assets.open(source.assetPath).use { stream ->
-                    BitmapFactory.decodeStream(stream)
-                }
+            // Read the size first: a portrait is never shown large enough to need every pixel.
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            open().use { BitmapFactory.decodeStream(it, null, bounds) }
+            val options = BitmapFactory.Options().apply {
+                inSampleSize = portraitSampleSize(bounds.outWidth, bounds.outHeight)
             }
-            bmp?.asImageBitmap()
+            open().use { BitmapFactory.decodeStream(it, null, options) }?.asImageBitmap()
         }.getOrNull() ?: return null
         bitmapCache.put(cacheKey, decoded)
         return decoded
@@ -300,22 +357,26 @@ fun localizedRewayahShortName(
     strings = strings,
 )
 
+private val NUMBERED_STYLE = Regex("^([a-z]+)\\s*(\\d+)$", RegexOption.IGNORE_CASE)
+
 /**
  * Resolves the localized recitation style label (`Murattal` / `مرتل`, `Mojawwad` / `مجوّد`, etc.)
- * via verified `content:recitation.styles.*` keys (`ReciterProfile.tsx:1027-1034`).
+ * via verified `content:recitation.styles.*` keys (`ReciterProfile.tsx:1027-1034`). A numbered
+ * style ("murattal 2") keeps its number, which is all that tells two recordings apart.
  */
 fun localizedRecitationStyle(
     style: RecitationStyle,
     rawStyle: String?,
     strings: BayaanStrings,
 ): String? {
+    val numbered = NUMBERED_STYLE.matchEntire(rawStyle?.trim().orEmpty())
     val key = when (style) {
         RecitationStyle.MURATTAL -> "content:recitation.styles.murattal"
         RecitationStyle.MUJAWWAD -> "content:recitation.styles.mojawwad"
         RecitationStyle.MUALLIM -> "content:recitation.styles.molim"
         RecitationStyle.HADR -> "content:recitation.styles.hadr"
         RecitationStyle.UNKNOWN -> {
-            val norm = rawStyle?.trim()?.lowercase(Locale.ROOT).orEmpty()
+            val norm = (numbered?.groupValues?.get(1) ?: rawStyle?.trim()).orEmpty().lowercase(Locale.ROOT)
             when {
                 norm.startsWith("murattal") -> "content:recitation.styles.murattal"
                 norm == "mojawwad" || norm == "mujawwad" -> "content:recitation.styles.mojawwad"
@@ -325,8 +386,9 @@ fun localizedRecitationStyle(
             }
         }
     } ?: return null
-    val resolved = strings.get(key)
-    return resolved.takeIf { it != key && it.isNotBlank() }
+    val resolved = strings.get(key).takeIf { it != key && it.isNotBlank() } ?: return null
+    val number = numbered?.groupValues?.get(2)?.toIntOrNull() ?: return resolved
+    return "$resolved ${strings.formatNumber(number)}"
 }
 
 /**
@@ -605,6 +667,30 @@ fun RewayatTabBar(
     val scrollState = rememberScrollState()
     val myUploadsLabel = bayaanString("player:reciterProfile.myUploads")
 
+    // Left edge and width of each tab inside the padded row, in pixels.
+    val tabBounds = remember { mutableStateMapOf<Int, Pair<Int, Int>>() }
+    var hasCentered by remember { mutableStateOf(false) }
+    val selectedBounds = tabBounds[selectedTabIndex]
+    val paddingPx = with(LocalDensity.current) { horizontalPadding.roundToPx() }
+    fun measured(index: Int) = Modifier.onPlaced { coordinates ->
+        val bounds = coordinates.positionInParent().x.roundToInt() to coordinates.size.width
+        if (tabBounds[index] != bounds) tabBounds[index] = bounds
+    }
+
+    // The selected tab is brought to the middle (`RewayatTabBar.tsx` "Auto-center active tab").
+    LaunchedEffect(selectedTabIndex, selectedBounds, scrollState.viewportSize) {
+        val (left, width) = selectedBounds ?: return@LaunchedEffect
+        val viewport = scrollState.viewportSize
+        if (viewport <= 0) return@LaunchedEffect
+        val target = (paddingPx + left + width / 2 - viewport / 2).coerceIn(0, scrollState.maxValue)
+        if (hasCentered) {
+            scrollState.animateScrollTo(target)
+        } else {
+            hasCentered = true
+            scrollState.scrollTo(target)
+        }
+    }
+
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Row(
             modifier = modifier
@@ -619,6 +705,7 @@ fun RewayatTabBar(
                 label = myUploadsLabel,
                 selected = selectedTabIndex == 0,
                 onClick = { onSelectTab(0) },
+                modifier = measured(0),
             )
             // Tabs 1..N: Rewayat streams from Rust sortReciterRewayatForProfile
             rewayat.forEachIndexed { idx, stream ->
@@ -630,6 +717,7 @@ fun RewayatTabBar(
                     label = label,
                     selected = selectedTabIndex == tabIndex,
                     onClick = { onSelectTab(tabIndex) },
+                    modifier = measured(tabIndex),
                 )
             }
         }
@@ -641,6 +729,7 @@ private fun RewayatTabItem(
     label: String,
     selected: Boolean,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val colors = Bayaan.colors
     val type = Bayaan.type
@@ -649,7 +738,7 @@ private fun RewayatTabItem(
     // A5B-R2-V01: Draw the 80%-width underline in drawBehind so tab layout width stays strictly
     // `textWidth + 24dp` with zero measurement/recomposition feedback loop (RewayatTabBar.tsx:78-80,214-245).
     Box(
-        modifier = Modifier
+        modifier = modifier
             .clickable(onClick = onClick)
             .drawBehind {
                 if (selected) {

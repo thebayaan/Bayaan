@@ -6,6 +6,7 @@ import com.bayaan.core.ffi.BayaanEngine
 import com.bayaan.core.ffi.FfiAdhkarIllustrationSet
 import com.bayaan.core.ffi.FfiCatalogReciter
 import com.bayaan.core.ffi.FfiFavoriteReciter
+import com.bayaan.core.ffi.FfiFavoriteSurah
 import com.bayaan.core.ffi.FfiHeroColorTheme
 import com.bayaan.core.ffi.FfiHomeCardOptionsInput
 import com.bayaan.core.ffi.FfiHomeCardOptionsPlan
@@ -72,6 +73,8 @@ interface HomeFeedEngine {
         userRecitationId: String?,
         nowMs: Long,
     ): Boolean
+
+    fun listFavoriteSurahs(): List<FfiFavoriteSurah>
 
     fun listPlaylists(): List<FfiUserPlaylist>
     fun createPlaylist(playlist: FfiUserPlaylist)
@@ -175,6 +178,8 @@ class UniFfiHomeFeedEngine(
         userRecitationId,
         nowMs,
     )
+
+    override fun listFavoriteSurahs(): List<FfiFavoriteSurah> = engine.listFavoriteSurahs()
 
     override fun listPlaylists(): List<FfiUserPlaylist> = engine.listPlaylists()
 
