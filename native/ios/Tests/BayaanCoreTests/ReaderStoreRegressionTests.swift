@@ -639,6 +639,226 @@ final class ReaderStoreRegressionTests: XCTestCase {
         XCTAssertEqual(store.jumpNonce, jumps + 1, "A scroll is no jump")
     }
 
+    // @ai-start
+    // MARK: - C084: Recent reads
+
+    @MainActor
+    func testTurnsMoveThePlaceAndJumpsKeepTheOldOne() throws {
+        let reader = try makeReader()
+        let store = reader.store
+        var pages: [UInt16] { store.recentReads.map(\.page) }
+        store.onPageSettled(1)
+        store.onPageSettled(30)
+        XCTAssertEqual(pages, [30])
+        store.jumpToSurah(36)
+        XCTAssertEqual(pages, [440, 30])
+        store.onPageSettled(441)
+        XCTAssertEqual(pages, [441, 30])
+        XCTAssertEqual(store.recentReads.map(\.surahId), [36, 2])
+        store.resumeRecentRead(at: 1)
+        XCTAssertEqual(store.currentPage, 30)
+        XCTAssertEqual(pages, [30, 441])
+        store.jumpToPage(441)
+        XCTAssertEqual(pages, [441, 30])
+        for page: UInt16 in 100...110 {
+            store.jumpToPage(page)
+        }
+        XCTAssertEqual(pages.count, 10)
+        XCTAssertEqual(pages.first, 110)
+
+        // Opening the reader elsewhere is a jump too.
+        let reopened = MushafReaderStore(
+            engine: reader.engine,
+            player: reader.player,
+            initialPage: 440,
+            deferInitialLoad: true
+        )
+        XCTAssertEqual(reopened.recentReads, store.recentReads)
+        reopened.onPageSettled(440)
+        XCTAssertEqual(Array(reopened.recentReads.map(\.page).prefix(2)), [440, 110])
+        reopened.clearRecentReads()
+        XCTAssertEqual(reopened.recentReads, [])
+    }
+
+    @MainActor
+    func testTheRecentReadsOfTheOldAppAreKept() throws {
+        let reader = try makeReader()
+        let imported = #"[{"surahId":18,"page":293,"timestamp":3},{"page":42,"timestamp":2},"junk"]"#
+        try reader.engine.setPreference(key: "mushaf.recentPages", value: imported, updatedAtMs: 1)
+        let store = MushafReaderStore(engine: reader.engine, player: reader.player, deferInitialLoad: true)
+        XCTAssertEqual(store.recentReads.map(\.page), [293, 42])
+        XCTAssertEqual(store.recentReads.map(\.surahId), [18, nil])
+    }
+
+    // MARK: - C085: the main player keeps its repeat mode
+
+    @MainActor
+    func testTheReaderLeavesTheMainPlayersRepeatAlone() throws {
+        let reader = try makeReader()
+        try cache(timingsJson(surah: 1, ayahs: 7), surah: 1, in: reader)
+        reader.player.playSurah(
+            try reader.engine.surah(number: 67),
+            reciterId: "reader-hafs",
+            reciterName: "R",
+            rewayahId: "rw-hafs"
+        )
+        reader.player.dispatch(.setRepeatMode(mode: .all))
+
+        reader.store.clearAbRepeat()
+        reader.store.playMushafSelection(startVerse: Key(surah: 1, ayah: 1), endVerse: Key(surah: 1, ayah: 3))
+        reader.store.clearAbRepeat()
+        reader.store.stopPlayback()
+
+        XCTAssertEqual(try reader.engine.getPreference(key: BayaanAudioPlayer.repeatModePrefKey), "all")
+        XCTAssertEqual(reader.player.playbackState.repeatMode, .all)
+    }
+
+    // MARK: - C086: nothing is left of a range that ended
+
+    @MainActor
+    func testAFinishedRangeIsForgotten() async throws {
+        let reader = try makeReader()
+        try cache(timingsJson(surah: 1, ayahs: 7), surah: 1, in: reader)
+        reader.store.configureAbRepeat(
+            startVerse: Key(surah: 1, ayah: 1),
+            endVerse: Key(surah: 1, ayah: 3),
+            rangeRepeatCount: 1
+        )
+        XCTAssertTrue(reader.store.hasActiveAbRepeat)
+        for ms: UInt64 in [100, 4_100, 8_100, 11_950] {
+            reader.player.syncPositionMs(ms)
+        }
+        try await waitUntil { reader.store.repeatRangeStart == nil }
+
+        XCTAssertFalse(reader.store.isAudioActive)
+        XCTAssertNil(reader.store.activePlayingVerse)
+        XCTAssertNil(reader.store.repeatRangeStart)
+        XCTAssertNil(reader.store.repeatRangeEnd)
+        XCTAssertFalse(reader.store.hasActiveAbRepeat)
+        // Play starts the page on screen instead of going on behind the range.
+        reader.store.togglePlayPause()
+        XCTAssertEqual(reader.backend.loads, ["1@0", "1@0"])
+    }
+
+    // MARK: - C087, C088: a paused reader beside the main player
+
+    @MainActor
+    func testAPausedReaderResumesAfterTheMainPlayer() throws {
+        let reader = try makeReader()
+        try cache(timingsJson(surah: 2, ayahs: 286), surah: 2, in: reader)
+        reader.store.playMushafFromVerse(Key(surah: 2, ayah: 255))
+        reader.player.playSurah(
+            try reader.engine.surah(number: 67),
+            reciterId: "reader-hafs",
+            reciterName: "R",
+            rewayahId: "rw-hafs"
+        )
+        XCTAssertTrue(reader.store.isAudioActive)
+        XCTAssertFalse(reader.store.isAudioPlaying)
+
+        reader.backend.effects.removeAll()
+        reader.store.togglePlayPause()
+        XCTAssertTrue(reader.store.isAudioPlaying)
+        XCTAssertEqual(reader.store.activePlayingVerse, Key(surah: 2, ayah: 255))
+        XCTAssertEqual(reader.backend.loads.map { $0.hasPrefix("2@") }, [true], "The reader's own audio is loaded again")
+    }
+
+    @MainActor
+    func testTheMainPlayersTimingsDoNotLightTheReadersPage() throws {
+        let reader = try makeReader()
+        try cache(timingsJson(surah: 2, ayahs: 286), surah: 2, in: reader)
+        try cache(try warshFixture(2), surah: 2, rewayatId: "rw-warsh", in: reader)
+        reader.store.playMushafFromVerse(Key(surah: 2, ayah: 255))
+        let readersVerse = MushafVerseBand(verseKeys: [Key(surah: 2, ayah: 255)])
+        XCTAssertEqual(reader.store.verseBands.playing, readersVerse)
+
+        // Another count: entry 255 is a later verse here.
+        reader.player.playSurah(
+            try reader.engine.surah(number: 2),
+            reciterId: "reader-warsh",
+            reciterName: "R",
+            rewayahId: "rw-warsh"
+        )
+        XCTAssertNotNil(reader.player.currentSurahMapping)
+        XCTAssertEqual(reader.store.verseBands.playing, readersVerse)
+    }
+
+    // MARK: - C089, C090: which reciter the reader starts with
+
+    @MainActor
+    func testAReciterWithoutTimingsIsNotTakenUnasked() throws {
+        let reader = try makeReader()
+        func reciter(withDefault id: String) throws -> String {
+            _ = try reader.engine.deletePreference(key: MushafReaderStore.reciterPrefKey)
+            _ = try reader.engine.updateAppSettings(
+                AppSettingsPatchModel(setDefaultReciter: true, defaultReciterId: id)
+            )
+            reader.store.syncPreferredReciter()
+            return reader.store.activeReciterId
+        }
+        XCTAssertEqual(try reciter(withDefault: "reader-warsh"), "reader-warsh")
+        XCTAssertNotEqual(try reciter(withDefault: "reader-silent"), "reader-silent")
+
+        reader.store.selectReciter("reader-silent")
+        reader.store.syncPreferredReciter()
+        XCTAssertEqual(reader.store.activeReciterId, "reader-silent", "A choice made in the reader stands")
+    }
+
+    @MainActor
+    func testTheRecordingOfTheOldAppIsTakenOver() throws {
+        let reader = try makeReader()
+        let old = #"{"state":{"rewayatId":"rw-two-warsh","reciterName":"reader-two"},"version":1}"#
+        _ = try reader.engine.deletePreference(key: MushafReaderStore.reciterPrefKey)
+        _ = try reader.engine.deletePreference(key: MushafReaderStore.rewayatPrefKey)
+        try reader.engine.setPreference(key: "mushaf-player-store", value: old, updatedAtMs: 1)
+        reader.store.syncPreferredReciter()
+        XCTAssertEqual(reader.store.activeReciterId, "reader-two")
+        XCTAssertEqual(reader.store.selectedReciterOptionId, "rw-two-warsh")
+
+        // The upgrade keeps the reciter by itself: the recording is still to be taken.
+        _ = try reader.engine.deletePreference(key: MushafReaderStore.rewayatPrefKey)
+        reader.store.syncPreferredReciter()
+        XCTAssertEqual(try reader.engine.getPreference(key: MushafReaderStore.rewayatPrefKey), "rw-two-warsh")
+
+        // Another reciter chosen since stays.
+        reader.store.selectReciter("reader-hafs")
+        _ = try reader.engine.deletePreference(key: MushafReaderStore.rewayatPrefKey)
+        reader.store.syncPreferredReciter()
+        XCTAssertEqual(reader.store.activeReciterId, "reader-hafs")
+        XCTAssertNil(try reader.engine.getPreference(key: MushafReaderStore.rewayatPrefKey))
+    }
+
+    @MainActor
+    func testAPickedRecordingAndANewCatalogueAreTakenIn() throws {
+        let reader = try makeReader()
+        reader.store.selectReciter("reader-two", rewayatId: "rw-two-warsh")
+        XCTAssertEqual(reader.store.selectedReciterOptionId, "rw-two-warsh")
+        reader.store.playMushafFromVerse(Key(surah: 2, ayah: 1))
+        XCTAssertEqual(reader.player.mushafState.rewayatId, "rw-two-warsh")
+
+        let newer = """
+        [{"id":"reader-new","name":"reader-new","slug":"reader-new","rewayat":[{"id":"rw-new",\
+        "name":"Hafs A'n Assem","style":"Murattal","server":"https://example.com/rw-new",\
+        "surah_list":[1],"surah_total":1,"has_timestamps":true}]}]
+        """
+        _ = try reader.engine.loadRecitersJson(newer)
+        reader.store.reloadReciterCatalogIfLoaded()
+        XCTAssertTrue(reader.store.availableReciters.contains { $0.reciterId == "reader-new" })
+    }
+
+    // MARK: - A rewayah picked in the reader is said
+
+    @MainActor
+    func testAPickedRewayahIsSaid() throws {
+        let store = try makeReader().store
+        store.chooseRewayah(.hafs)
+        XCTAssertNil(store.activeToast)
+        store.chooseRewayah(.warsh)
+        XCTAssertEqual(store.rewayah, .warsh)
+        XCTAssertEqual(store.activeToast?.message, store.localizedShortRewayahLabel(.warsh))
+    }
+    // @ai-end
+
     // MARK: - A saved rewayah that does not load
 
     @MainActor
