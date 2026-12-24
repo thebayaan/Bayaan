@@ -18,7 +18,9 @@ use bayaan_models::{AudioSourceKind, RewayahId};
 use serde::{Deserialize, Serialize};
 
 use crate::mushaf_player::ayah_count_for_surah;
-use crate::timing_numbering::{CanonicalRewayah, TimingNumbering, TimingNumberingMode};
+use crate::timing_numbering::{
+    AudioUnitRange, CanonicalRewayah, RawAyahTimestamp, TimingNumbering, TimingNumberingMode,
+};
 
 /// Seek-settle window in milliseconds matching `origin/develop` `MushafAudioService.ts`
 /// (`SEEK_SETTLE_TICKS = 10` at 200 ms = 2,000 ms).
@@ -57,6 +59,10 @@ pub struct RepeatStudioConfig {
     /// Displayed Mushaf rewayah (governs whether split Hafs verses loop as a full Hafs span).
     #[serde(default = "default_hafs_rewayah")]
     pub mushaf_rewayah: RewayahId,
+    /// The range as verse units of `surah`; replaces `from_ayah` / `to_ayah` with its Hafs
+    /// envelope.
+    #[serde(default)]
+    pub units: Option<AudioUnitRange>,
 }
 
 const fn default_hafs_rewayah() -> RewayahId {
@@ -125,6 +131,7 @@ pub struct RepeatStudioController {
     verse_play_count: u32,
     range_play_count: u32,
     mushaf_rewayah: RewayahId,
+    units: Option<AudioUnitRange>,
     numbering: Option<Arc<TimingNumbering>>,
     current_entry_ayah: u16,
     pending_seek_target_ms: Option<u64>,
@@ -157,6 +164,7 @@ impl RepeatStudioController {
             verse_play_count: 1,
             range_play_count: 1,
             mushaf_rewayah: RewayahId::Hafs,
+            units: None,
             numbering: None,
             current_entry_ayah: 0,
             pending_seek_target_ms: None,
@@ -231,8 +239,16 @@ impl RepeatStudioController {
     ) -> Option<u64> {
         let surah = config.surah.clamp(1, 114);
         let max_ayah = ayah_count_for_surah(surah);
-        let from_ayah = config.from_ayah.clamp(1, max_ayah);
-        let to_ayah = config.to_ayah.clamp(from_ayah, max_ayah);
+        let units = config
+            .units
+            .filter(|u| u.first.surah == surah && u.last.surah == surah);
+        let (from, to) = units
+            .as_ref()
+            .map_or((config.from_ayah, config.to_ayah), |u| {
+                (u.first.hafs_first_ayah, u.last.hafs_last_ayah)
+            });
+        let from_ayah = from.clamp(1, max_ayah);
+        let to_ayah = to.clamp(from_ayah, max_ayah);
 
         self.active = true;
         self.source = if matches!(
@@ -251,6 +267,7 @@ impl RepeatStudioController {
         self.verse_play_count = 1;
         self.range_play_count = 1;
         self.mushaf_rewayah = config.mushaf_rewayah;
+        self.units = units;
         self.numbering = numbering.filter(|n| n.surah() == surah);
         self.clear_pending_seek();
         self.landed_short_of_ms = None;
@@ -260,7 +277,7 @@ impl RepeatStudioController {
             if n.mode() == TimingNumberingMode::Disabled {
                 None
             } else {
-                n.start_entry_for_hafs_ayah(from_ayah)
+                self.first_range_entry(n)
             }
         });
         self.current_entry_ayah = start_entry.map_or(from_ayah, |e| e.ayah_number);
@@ -292,7 +309,7 @@ impl RepeatStudioController {
             return;
         }
         if numbering.mode() != TimingNumberingMode::Disabled
-            && let Some(start) = numbering.start_entry_for_hafs_ayah(self.from_ayah)
+            && let Some(start) = self.first_range_entry(&numbering)
             && (self.current_entry_ayah == 0 || self.pending_initial_seek)
         {
             self.current_entry_ayah = start.ayah_number;
@@ -314,11 +331,11 @@ impl RepeatStudioController {
             return RepeatStudioAction::None;
         }
         if numbering.mode() != TimingNumberingMode::Disabled {
-            if let Some(start) = numbering.start_entry_for_hafs_ayah(self.from_ayah) {
+            if let Some(start) = self.first_range_entry(&numbering) {
                 if self.current_entry_ayah == 0 || self.pending_initial_seek {
                     self.current_entry_ayah = start.ayah_number;
                 }
-                if self.pending_initial_seek && self.from_ayah > 1 {
+                if self.pending_initial_seek && (self.from_ayah > 1 || start.ayah_number > 1) {
                     self.pending_initial_seek = false;
                     let target_ms = start.timestamp_from_ms;
                     let entry_ayah = start.ayah_number;
@@ -343,6 +360,7 @@ impl RepeatStudioController {
         self.verse_play_count = 1;
         self.range_play_count = 1;
         self.current_entry_ayah = 0;
+        self.units = None;
         self.numbering = None;
         self.pending_initial_seek = false;
         self.landed_short_of_ms = None;
@@ -404,10 +422,10 @@ impl RepeatStudioController {
         //    there is only the Basmala intro, which plays on into the range.
         if self.pending_initial_seek {
             self.pending_initial_seek = false;
-            if let Some(start_entry) = numbering.start_entry_for_hafs_ayah(self.from_ayah) {
+            if let Some(start_entry) = self.first_range_entry(&numbering) {
                 let target_ms = start_entry.timestamp_from_ms;
                 self.current_entry_ayah = start_entry.ayah_number;
-                if (position_ms < target_ms && self.from_ayah > 1)
+                if (position_ms < target_ms && (self.from_ayah > 1 || start_entry.ayah_number > 1))
                     || position_ms >= start_entry.timestamp_to_ms
                 {
                     self.arm_pending_seek(target_ms, None, now_ms, PendingSeekOrigin::Start);
@@ -783,6 +801,9 @@ impl RepeatStudioController {
     /// Inclusive `(start_entry, end_entry)` timing-entry span repeated by single-verse repeat
     /// (see [`TimingNumbering::verse_repeat_span`]).
     fn verse_loop_unit(&self, numbering: &TimingNumbering, entry_ayah: u16) -> (u16, u16) {
+        if let Some(ref units) = self.units {
+            return numbering.unit_repeat_span(units, entry_ayah);
+        }
         numbering.verse_repeat_span(
             CanonicalRewayah::from_rewayah_id(self.mushaf_rewayah),
             entry_ayah,
@@ -791,9 +812,17 @@ impl RepeatStudioController {
         )
     }
 
+    /// Timing entry where the selected range starts.
+    fn first_range_entry(&self, numbering: &TimingNumbering) -> Option<RawAyahTimestamp> {
+        self.units
+            .as_ref()
+            .and_then(|u| numbering.start_entry_for_unit(&u.first))
+            .or_else(|| numbering.start_entry_for_hafs_ayah(self.from_ayah))
+    }
+
     fn resolved_range_start_entry(&self, numbering: &TimingNumbering) -> u16 {
         if numbering.mode() == TimingNumberingMode::Riwayah
-            && let Some(entry) = numbering.start_entry_for_hafs_ayah(self.from_ayah)
+            && let Some(entry) = self.first_range_entry(numbering)
         {
             return entry.ayah_number;
         }
@@ -802,7 +831,11 @@ impl RepeatStudioController {
 
     fn resolved_range_end_entry(&self, numbering: &TimingNumbering) -> u16 {
         if numbering.mode() == TimingNumberingMode::Riwayah
-            && let Some(end) = numbering.end_entry_ayah_for_hafs_ayah(self.to_ayah)
+            && let Some(end) = self
+                .units
+                .as_ref()
+                .and_then(|u| numbering.end_entry_ayah_for_unit(&u.last))
+                .or_else(|| numbering.end_entry_ayah_for_hafs_ayah(self.to_ayah))
         {
             return end;
         }
@@ -814,7 +847,7 @@ impl RepeatStudioController {
 mod tests {
     use super::*;
     use crate::timing_numbering::{
-        RawAyahTimestamp, RewayahVerseMapService, SurahNumberingInput, TimingSetClass,
+        AudioUnitTarget, RewayahVerseMapService, SurahNumberingInput, TimingSetClass,
         decide_surah_numbering,
     };
 
@@ -877,6 +910,7 @@ mod tests {
                 verse_repeat_count: 2,
                 range_repeat_count: 2,
                 mushaf_rewayah: RewayahId::Hafs,
+                units: None,
             },
             Some(numbering),
             true,
@@ -1003,6 +1037,7 @@ mod tests {
                 verse_repeat_count: 0, // infinite
                 range_repeat_count: 1,
                 mushaf_rewayah: RewayahId::Hafs,
+                units: None,
             },
             Some(Arc::clone(&numbering)),
             true,
@@ -1062,6 +1097,7 @@ mod tests {
                 verse_repeat_count: 1,
                 range_repeat_count: 1,
                 mushaf_rewayah: RewayahId::Hafs,
+                units: None,
             },
             Some(numbering),
             false,
@@ -1114,6 +1150,7 @@ mod tests {
                 verse_repeat_count: 3,
                 range_repeat_count: 1,
                 mushaf_rewayah: RewayahId::Hafs,
+                units: None,
             },
             Some(numbering_20),
             true,
@@ -1234,6 +1271,7 @@ mod tests {
                 verse_repeat_count: 3,
                 range_repeat_count: 1,
                 mushaf_rewayah: RewayahId::Hafs,
+                units: None,
             },
             Some(numbering_450),
             false,
@@ -1313,6 +1351,7 @@ mod tests {
                 verse_repeat_count: 3,
                 range_repeat_count: 1,
                 mushaf_rewayah: RewayahId::Hafs,
+                units: None,
             },
             Some(numbering_113),
             true,
@@ -1378,6 +1417,7 @@ mod tests {
                 verse_repeat_count: 2,
                 range_repeat_count: 1,
                 mushaf_rewayah: RewayahId::Hafs,
+                units: None,
             },
             Some(numbering),
             false,
@@ -1436,6 +1476,7 @@ mod tests {
                 verse_repeat_count: 1,
                 range_repeat_count: 2,
                 mushaf_rewayah: RewayahId::Hafs,
+                units: None,
             },
             None, // uncached surah — CDN timings not yet downloaded!
             true,
@@ -1471,6 +1512,7 @@ mod tests {
                 verse_repeat_count: 1,
                 range_repeat_count: 2,
                 mushaf_rewayah: RewayahId::Hafs,
+                units: None,
             },
             None,
             true,
@@ -1501,6 +1543,7 @@ mod tests {
                 verse_repeat_count: 1,
                 range_repeat_count: 1,
                 mushaf_rewayah: RewayahId::Hafs,
+                units: None,
             },
             None,
             true,
@@ -1546,6 +1589,7 @@ mod tests {
                 verse_repeat_count: 2,
                 range_repeat_count: 1,
                 mushaf_rewayah: RewayahId::Hafs,
+                units: None,
             },
             Some(numbering),
             false,
@@ -1578,6 +1622,7 @@ mod tests {
             verse_repeat_count,
             range_repeat_count: 1,
             mushaf_rewayah: RewayahId::Hafs,
+            units: None,
         }
     }
 
@@ -1787,6 +1832,22 @@ mod tests {
         }
         assert_eq!(studio.snapshot().verse_play_count, 2);
         assert_eq!(studio.snapshot().current_entry_ayah, 5);
+    }
+    // @ai-end
+
+    // @ai-start
+    #[test]
+    fn a_unit_range_repeats_one_half_of_a_divided_verse() {
+        for ayah in [6, 7] {
+            let unit = AudioUnitTarget::new(CanonicalRewayah::Warsh, 1, ayah, 7, 7);
+            let mut selection = config(1, (1, 1), 2);
+            selection.mushaf_rewayah = RewayahId::Warsh;
+            selection.units = Some(AudioUnitRange {
+                first: unit.clone(),
+                last: unit,
+            });
+            assert_eq!(warsh_entries_played(1, 7, selection), [ayah, ayah]);
+        }
     }
     // @ai-end
 }

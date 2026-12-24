@@ -450,6 +450,8 @@ impl From<FfiMushafPlaybackRequest> for MushafPlaybackConfig {
             rate: r.rate,
             reciter_rewayah_name: r.reciter_rewayah_name,
             mushaf_rewayah: r.mushaf_rewayah.unwrap_or(RewayahId::Hafs),
+            start_unit: None,
+            range_units: None,
         }
     }
 }

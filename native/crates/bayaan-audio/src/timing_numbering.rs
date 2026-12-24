@@ -1321,6 +1321,13 @@ impl AudioUnitTarget {
     }
 }
 
+/// Consecutive verse units `first..=last` of one rewayah, selected as a range.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AudioUnitRange {
+    pub first: AudioUnitTarget,
+    pub last: AudioUnitTarget,
+}
+
 /// Maps Hafs verse keys into `rewayah`'s own verse-unit keys, deduplicated in order.
 pub fn hafs_keys_to_unit_keys(
     hafs_keys: &[String],
@@ -1670,6 +1677,19 @@ impl TimingNumbering {
     }
 
     // ── Rewayah Verse Unit Methods (Contract 4.2) ────────────────────────────
+
+    /// [`Self::verse_repeat_span`] for a range given as verse units (`mushafPlayerStore.ts`
+    /// `verseLoopUnit`): one selected unit repeats all of itself, and in a longer range each
+    /// entry repeats alone.
+    pub(crate) fn unit_repeat_span(&self, range: &AudioUnitRange, entry_ayah: u16) -> (u16, u16) {
+        if (range.first.surah, range.first.ayah) == (range.last.surah, range.last.ayah)
+            && let Some(span) = self.entry_range_for_unit(&range.first)
+            && (span.start..=span.end).contains(&entry_ayah)
+        {
+            return (span.start, span.end);
+        }
+        (entry_ayah, entry_ayah)
+    }
 
     /// True iff timing entries are exact 1:1 verses of `rewayah` (`mode == Riwayah` and same rewayah).
     pub fn numbers_verses_of(&self, rewayah: CanonicalRewayah) -> bool {

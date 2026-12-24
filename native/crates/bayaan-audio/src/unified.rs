@@ -2402,6 +2402,8 @@ mod tests {
             rate: 1.0,
             reciter_rewayah_name: Some("Hafs A'n Assem".to_owned()),
             mushaf_rewayah: RewayahId::Hafs,
+            start_unit: None,
+            range_units: None,
         }
     }
 
@@ -2729,6 +2731,7 @@ mod tests {
                     verse_repeat_count: 1,
                     range_repeat_count: 0, // infinite
                     mushaf_rewayah: RewayahId::Hafs,
+                    units: None,
                 },
                 Some(Arc::clone(&numbering)),
                 true,
@@ -2785,6 +2788,7 @@ mod tests {
                     verse_repeat_count: 1,
                     range_repeat_count: 0,
                     mushaf_rewayah: RewayahId::Hafs,
+                    units: None,
                 },
                 Some(numbering),
                 false,
@@ -2826,6 +2830,8 @@ mod tests {
                 rate: 1.0,
                 reciter_rewayah_name: Some("Hafs A'n Assem".to_owned()),
                 mushaf_rewayah: RewayahId::Hafs,
+                start_unit: None,
+                range_units: None,
             },
             Some(s1_timings),
         );
@@ -2866,6 +2872,7 @@ mod tests {
                     verse_repeat_count: 1,
                     range_repeat_count: 1,
                     mushaf_rewayah: RewayahId::Hafs,
+                    units: None,
                 },
                 None, // uncached!
                 true,

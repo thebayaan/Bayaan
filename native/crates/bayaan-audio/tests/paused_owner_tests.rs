@@ -61,6 +61,8 @@ fn mushaf_config(surah: u16) -> MushafPlaybackConfig {
         rate: 1.0,
         reciter_rewayah_name: Some("Hafs A'n Assem".to_owned()),
         mushaf_rewayah: RewayahId::Hafs,
+        start_unit: None,
+        range_units: None,
     }
 }
 
@@ -491,6 +493,7 @@ fn repeat_studio_ignores_verse_audio_positions_after_the_hand_back() {
                 verse_repeat_count: 0,
                 range_repeat_count: 0,
                 mushaf_rewayah: RewayahId::Hafs,
+                units: None,
             },
             Some(Arc::new(numbering)),
             false,
