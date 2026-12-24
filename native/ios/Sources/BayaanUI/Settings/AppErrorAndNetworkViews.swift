@@ -20,13 +20,17 @@ public struct AppErrorScreen: View {
     public let message: String
     public let retryLabel: String
     public let onRetry: (() -> Void)?
+    public let continueLabel: String
+    /// Opens the app anyway, for a failed React Native import that keeps failing.
+    public let onContinue: (() -> Void)?
 
     public init(
         message: String,
         title: String? = nil,
         retryLabel: String? = nil,
         engine: (any BayaanEngineProtocol)? = nil,
-        onRetry: (() -> Void)? = nil
+        onRetry: (() -> Void)? = nil,
+        onContinue: (() -> Void)? = nil
     ) {
         let isArabic = Self.detectArabic(engine: engine)
         self.message = message
@@ -37,6 +41,12 @@ public struct AppErrorScreen: View {
             engine?.translateLocalized("common:actions.tryAgain", localizeDigits: true) ?? ""
         }, key: "common:actions.tryAgain", fallback: isArabic ? "حاول مجددًا" : "Try again")
         self.onRetry = onRetry
+        self.continueLabel = Self.safeText({
+            engine?.translateLocalized("common:app.continueWithoutOldData", localizeDigits: true) ?? ""
+        }, key: "common:app.continueWithoutOldData", fallback: isArabic
+            ? "المتابعة دون البيانات السابقة"
+            : "Continue without your previous data")
+        self.onContinue = onContinue
     }
 
     private static func detectArabic(engine: (any BayaanEngineProtocol)?) -> Bool {
@@ -108,6 +118,20 @@ public struct AppErrorScreen: View {
                 .accessibilityLabel(retryLabel)
                 .accessibilityIdentifier("app-error-screen-retry")
             }
+
+            if let onContinue {
+                Button(action: onContinue) {
+                    Text(continueLabel)
+                        .font(.subheadline)
+                        .foregroundStyle(secondaryColor)
+                        .padding(.vertical, 12)
+                        .padding(.horizontal, 28)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .padding(.top, 8)
+                .accessibilityIdentifier("app-error-screen-continue")
+            }
         }
         .padding(.horizontal, 32)
         .padding(.top, 64)
@@ -128,6 +152,8 @@ public final class AppErrorBoundaryState {
     public private(set) var maxSessionRetries: Int
     public private(set) var retryCount: Int = 0
     public private(set) var activeErrorMessage: String?
+    /// Only screen crashes use up the budget; a failed startup can always be tried again (`app/_layout.tsx:530-541`).
+    private var isBootstrapFailure = false
 
     public init(engine: (any BayaanEngineProtocol)? = nil) {
         if let engine {
@@ -138,7 +164,7 @@ public final class AppErrorBoundaryState {
     }
 
     public var canRetry: Bool {
-        retryCount < maxSessionRetries
+        isBootstrapFailure || retryCount < maxSessionRetries
     }
 
     public func captureFailure(
@@ -147,6 +173,7 @@ public final class AppErrorBoundaryState {
         appName: String = "Bayaan",
         telemetry: BayaanAnalyticsPolicyCoordinator? = nil
     ) {
+        isBootstrapFailure = false
         if let engine {
             maxSessionRetries = max(1, Int(engine.settingsTelemetryConfig().errorBoundaryMaxSessionRetries))
         }
@@ -205,6 +232,7 @@ public final class AppErrorBoundaryState {
         engine: (any BayaanEngineProtocol)? = nil,
         telemetry: BayaanAnalyticsPolicyCoordinator? = nil
     ) {
+        isBootstrapFailure = true
         let isArabic: Bool = {
             if let engine { return engine.currentLanguage() == .ar }
             return Locale.preferredLanguages.first?.lowercased().hasPrefix("ar") == true
@@ -232,7 +260,11 @@ public final class AppErrorBoundaryState {
 
     public func consumeRetry(resetAction: () -> Void) {
         guard canRetry else { return }
-        retryCount += 1
+        if isBootstrapFailure {
+            isBootstrapFailure = false
+        } else {
+            retryCount += 1
+        }
         activeErrorMessage = nil
         resetAction()
     }
