@@ -474,6 +474,62 @@ final class ListeningPanesTests: XCTestCase {
         XCTAssertFalse(canRepeat(2))
     }
 
+    /// The player's verse rows are in the reciter's rewayah, so its repeat sheet counts in that mushaf.
+    @MainActor
+    func testRepeatSheetCountsInTheVersesOfTheShownMushaf() throws {
+        let dataDir = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .appendingPathComponent("../../BayaanApp/Resources/bayaan_data")
+            .standardizedFileURL
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("bayaan_panes_\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: tempDir) }
+        let engine = try UniFfiBayaanEngine.openFast(
+            dataDir.path,
+            userDbPath: tempDir.appendingPathComponent("user.db").path,
+            initialLanguage: .en,
+            memoryTier: .standard4Gb
+        )
+        _ = try engine.hydrateBackground(cancel: nil)
+        let warsh = PlaybackRangeNumbering(rewayah: .warsh, engine: engine)
+        XCTAssertEqual(warsh.verseCount(of: 2), 285)
+        XCTAssertEqual(warsh.verseCount(of: 106), 5)
+
+        func started(_ surah: UInt16, _ from: UInt16, _ to: UInt16, _ numbering: PlaybackRangeNumbering) -> [UInt16] {
+            let result = VerseRepeatStudioSheet.startConfig(
+                VerseRepeatStudioConfig(surahNumber: surah),
+                from: from,
+                to: to,
+                numbering: numbering
+            )
+            return [result.fromAyah, result.toAyah]
+        }
+        XCTAssertEqual(started(2, 100, 100, warsh), [101, 101])
+        XCTAssertEqual(started(106, 5, 5, warsh), [4, 4])
+
+        func shown(_ surah: UInt16, _ from: UInt16, _ to: UInt16, recited: UInt16? = nil) -> [UInt16] {
+            let result = VerseRepeatStudioSheet.pickerRange(
+                surah: surah,
+                hafs: (from: from, to: to),
+                recitedEntry: recited,
+                numbering: warsh
+            )
+            return [result.from, result.to]
+        }
+        XCTAssertEqual(shown(2, 101, 101), [100, 100])
+        XCTAssertEqual(shown(106, 1, 4), [1, 5])
+        XCTAssertEqual(shown(106, 4, 4), [4, 4])
+        XCTAssertEqual(shown(106, 4, 4, recited: 5), [5, 5], "The second half of a divided Hafs verse")
+        // Warsh 56:52 holds Hafs 56:49 and the start of 56:50, the rest of which is 56:53.
+        XCTAssertEqual(shown(56, 50, 50), [53, 53], "Not the verse that also holds Hafs 56:49")
+        XCTAssertEqual(started(56, 53, 53, warsh), [50, 50])
+
+        let hafs = PlaybackRangeNumbering(rewayah: .hafs, engine: engine)
+        XCTAssertEqual(hafs.verseCount(of: 2), 286)
+        XCTAssertEqual(started(2, 100, 100, hafs), [100, 100])
+    }
+
     // MARK: - Track names
 
     @MainActor

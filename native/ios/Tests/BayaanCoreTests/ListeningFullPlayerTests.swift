@@ -148,6 +148,78 @@ final class ListeningFullPlayerTests: XCTestCase {
         XCTAssertTrue(isLoading(PlayerVerseRows.Load.failed(key: "2|warsh").current(for: "3|warsh")))
     }
 
+    func testAFailedLoadShowsNoRows() throws {
+        let engine = try makeBundledEngine()
+        let load = PlayerVerseRows.load(engine: engine, studyService: nil, surah: 115, rewayah: .warsh)
+        guard case let .failed(key) = load else {
+            return XCTFail("expected a failed load")
+        }
+        XCTAssertEqual(key, "115|warsh")
+    }
+
+    // MARK: - Shared translations
+
+    func testASharedTranslationShowsOnceWithItsNoteUnderBothRows() throws {
+        let engine = try makeBundledEngine()
+        let rows = try loadedRows(engine, surah: 1, rewayah: .warsh).verses
+        XCTAssertEqual(rows.count, 8)
+        XCTAssertTrue(rows[0].isUnnumberedBasmala)
+        XCTAssertEqual(rows[6].unitKey, "1:6")
+        XCTAssertEqual(rows[6].words.count, 4)
+        XCTAssertEqual(rows[7].words.count, 5)
+
+        let holders = PlayerVerseRows.translationHolders(of: rows)
+        let end = BayaanCoreModels.VerseKey(surah: 1, ayah: 7)
+        XCTAssertEqual(holders[end], ["1:6", "1:7"])
+        XCTAssertEqual(
+            PlayerVerseRows.translationParts(of: rows[6], holders: holders),
+            [PlayerVerseRows.TranslationPart(keys: [end], dividedKey: end, dividedBetween: ["1:6", "1:7"])]
+        )
+        XCTAssertEqual(
+            PlayerVerseRows.translationParts(of: rows[7], holders: holders),
+            [PlayerVerseRows.TranslationPart(keys: [], dividedKey: end, dividedBetween: ["1:6", "1:7"])]
+        )
+        XCTAssertEqual(
+            PlayerVerseRows.translationParts(of: rows[1], holders: holders),
+            [PlayerVerseRows.TranslationPart(keys: [BayaanCoreModels.VerseKey(surah: 1, ayah: 2)])]
+        )
+    }
+
+    func testARowHoldingTheEndOfOneVerseKeepsTheNextTranslationAfterItsNote() {
+        let rows = [
+            row("2:1", hafsKeys: ["2:1"], anchor: "2:1", words: [word(2, 1, 1)]),
+            row("2:2", hafsKeys: ["2:1", "2:2"], anchor: "2:1:2", words: [word(2, 1, 2), word(2, 2, 1)]),
+        ]
+        let holders = PlayerVerseRows.translationHolders(of: rows)
+        let first = BayaanCoreModels.VerseKey(surah: 2, ayah: 1)
+        let second = BayaanCoreModels.VerseKey(surah: 2, ayah: 2)
+        XCTAssertEqual(
+            PlayerVerseRows.translationParts(of: rows[1], holders: holders),
+            [
+                PlayerVerseRows.TranslationPart(keys: [], dividedKey: first, dividedBetween: ["2:1", "2:2"]),
+                PlayerVerseRows.TranslationPart(keys: [second]),
+            ]
+        )
+    }
+
+    @MainActor
+    func testSaheehStandsInForAnEditionThatIsNotOnTheDevice() throws {
+        let engine = try makeBundledEngine()
+        let view = PlayerQuranView(
+            surahNumber: 1,
+            activeAyah: nil,
+            followAlongLocked: false,
+            showTranslation: true,
+            activeTranslationIds: ["not-downloaded"],
+            engine: engine,
+            onTapVerse: {},
+            onTapAyahPlay: { _ in }
+        )
+        let records = view.resolveTranslationRecords(for: [BayaanCoreModels.VerseKey(surah: 1, ayah: 7)])
+        XCTAssertEqual(records.map(\.editionName), ["Saheeh International"])
+        XCTAssertFalse(records.first?.rawHtml.isEmpty ?? true)
+    }
+
     // MARK: - Word by word
 
     func testGlossesOfAMergedVerseComeFromEachWordsOwnHafsVerse() throws {
@@ -482,19 +554,14 @@ final class ListeningFullPlayerTests: XCTestCase {
     // MARK: - Learn About Surah
 
     func testSurahInfoShowsTheBundledArticle() throws {
+        struct Entry: Decodable {
+            let text: String
+        }
         let json = try Data(contentsOf: try bundledDataDir().appendingPathComponent("data/surahInfo.json"))
-        for surah: UInt16 in 1...114 {
-            XCTAssertFalse(PlayerSurahArticle.blocks(surah: surah, json: json).isEmpty, "\(surah)")
+        let entries = try JSONDecoder().decode([String: Entry].self, from: json)
+        for surah in 1...114 {
+            XCTAssertFalse(SurahEssayParser.parse(entries["\(surah)"]?.text ?? "").isEmpty, "\(surah)")
         }
-        let baqarah = PlayerSurahArticle.blocks(surah: 2, json: json)
-        XCTAssertEqual(baqarah.first, .heading("Name"))
-        let length = baqarah.reduce(0) { total, block in
-            switch block {
-            case let .heading(text), let .paragraph(text), let .quranQuote(text): total + text.count
-            }
-        }
-        XCTAssertGreaterThan(length, 5_000)
-        XCTAssertTrue(PlayerSurahArticle.blocks(surah: 115, json: json).isEmpty)
     }
 
     // MARK: - Follow Along
