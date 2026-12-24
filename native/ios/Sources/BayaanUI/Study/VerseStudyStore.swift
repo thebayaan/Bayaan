@@ -421,11 +421,8 @@ public final class VerseStudyStore {
         }
 
         // 6. User Annotations from Rust UserDb (flat 1-tap bookmarks, rewayah-aware highlights & multi-verse notes preserving split anchors)
-        let primaryAnchor = unitKeys.first ?? key.keyString
-        let targetAnchors = unitKeys.isEmpty ? keysToRead.map(\.keyString) : unitKeys
-        let multiNotes = ((try? engine.multiVerseNotesForVerse(anchor: primaryAnchor)) ?? []).filter {
-            !$0.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        }
+        let selection = annotationAnchors()
+        let multiNotes = notes(for: selection)
         verseNotes = multiNotes
         activeNoteId = nil
         noteDraft = ""
@@ -445,8 +442,8 @@ public final class VerseStudyStore {
 
         let flatBookmarks = (try? engine.listFlatBookmarks()) ?? []
         if !flatBookmarks.isEmpty {
-            isBookmarked = targetAnchors.contains { anchor in
-                flatBookmarks.contains { $0.verseKey == anchor }
+            isBookmarked = flatBookmarks.contains {
+                selection.isMarked(byRow: $0.verseKey, savedIn: $0.rewayahId)
             }
         } else {
             let allBookmarks = engine.listBookmarks()
@@ -454,7 +451,7 @@ public final class VerseStudyStore {
         }
         activeHighlight = resolveActiveHighlight(
             for: key,
-            anchors: targetAnchors,
+            selection: selection,
             rewayah: resolvedRewayah
         )
 
@@ -963,18 +960,36 @@ public final class VerseStudyStore {
     public var verseNotes: [MultiVerseNoteModel] = []
     public var activeNoteId: String?
 
-    private var effectiveAnnotationAnchors: [String] {
-        if !unitKeys.isEmpty { return unitKeys }
-        if !hafsKeys.isEmpty { return hafsKeys.map(\.keyString) }
-        return [verseKey.keyString]
+    /// Hafs storage anchors of the selection, never the rewayah's own verse numbers.
+    private func annotationAnchors() -> VerseAnnotationAnchors {
+        VerseAnnotationAnchors(
+            unitKeys: unitKeys,
+            hafsKeys: hafsKeys.isEmpty ? [verseKey] : hafsKeys,
+            rewayah: rewayah,
+            units: { surah in
+                (try? engine.rewayahVerseUnitsForSurah(rewayah: rewayah, surah: surah)) ?? []
+            }
+        )
+    }
+
+    private func notes(for anchors: VerseAnnotationAnchors) -> [MultiVerseNoteModel] {
+        var seen = Set<String>()
+        return anchors.noteLookupKeys
+            .flatMap { (try? engine.multiVerseNotesForVerse(anchor: $0)) ?? [] }
+            .filter { seen.insert($0.id).inserted }
+            .filter { !$0.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+            .sorted { $0.createdAtMs > $1.createdAtMs }
     }
 
     public func toggleBookmark(pageNumber: UInt16) {
-        let anchors = effectiveAnnotationAnchors
+        let selection = annotationAnchors()
         let targetKeys = hafsKeys.isEmpty ? [verseKey] : hafsKeys
         if isBookmarked {
-            for anchor in anchors {
-                _ = try? engine.removeFlatBookmark(anchor: anchor)
+            // Every row that marks the verse goes, or the verse would still look bookmarked.
+            let rows = ((try? engine.listFlatBookmarks()) ?? [])
+                .filter { selection.isMarked(byRow: $0.verseKey, savedIn: $0.rewayahId) }
+            for key in Set(rows.map(\.verseKey) + selection.anchors) {
+                _ = try? engine.removeFlatBookmark(anchor: key)
             }
             for vk in targetKeys {
                 _ = engine.removeBookmark(verseKey: vk)
@@ -982,8 +997,8 @@ public final class VerseStudyStore {
             isBookmarked = false
         } else {
             let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
-            for (idx, anchor) in anchors.enumerated() {
-                let vk = idx < targetKeys.count ? targetKeys[idx] : verseKey
+            for anchor in selection.anchors {
+                let vk = Self.verseKey(fromAnchor: anchor, fallback: verseKey)
                 let lang = engine.currentLanguage()
                 let surahName = surahs.first { $0.id == vk.surah }.map {
                     M5Formatting.surahDisplayName($0, language: lang)
@@ -1000,7 +1015,8 @@ public final class VerseStudyStore {
                     updatedAtMs: nowMs
                 )
                 let addedFlat = (try? engine.addFlatBookmark(flat)) ?? false
-                if !addedFlat {
+                // The older bookmark table has no word part, so it cannot hold a part of a verse.
+                if !addedFlat, !VerseAnnotationAnchors.isSplitAnchor(anchor) {
                     engine.addBookmark(
                         Bookmark(
                             id: "bm-\(vk.keyString)",
@@ -1044,13 +1060,16 @@ public final class VerseStudyStore {
 
     private func resolveActiveHighlight(
         for key: VerseKey,
-        anchors: [String],
+        selection: VerseAnnotationAnchors,
         rewayah resolvedRewayah: RewayahId
     ) -> VerseHighlight? {
         let annotated = (try? engine.annotatedHighlightsForSurah(key.surah)) ?? []
-        if let matched = annotated.first(where: { hl in
-            anchors.contains(hl.verseKey) && hl.rewayahId == resolvedRewayah
-        }) ?? annotated.first(where: { anchors.contains($0.verseKey) }) {
+        let marking = annotated.filter { selection.isMarked(byRow: $0.verseKey, savedIn: $0.rewayahId) }
+        let ownRows = marking.filter { $0.rewayahId == resolvedRewayah }
+        if let matched = ownRows.first(where: { selection.anchors.contains($0.verseKey) })
+            ?? ownRows.first
+            ?? marking.first(where: { $0.rewayahId == .hafs })
+            ?? marking.first {
             return VerseHighlight(
                 id: matched.id,
                 verseKey: key,
@@ -1058,6 +1077,8 @@ public final class VerseStudyStore {
                 updatedAtMs: matched.updatedAtMs
             )
         }
+        // Annotated rows know which part of a verse they mark; this older list does not.
+        guard annotated.isEmpty else { return nil }
         return engine.highlights(forSurah: key.surah).first { $0.verseKey == key && !$0.colorHex.isEmpty }
     }
 
@@ -1072,8 +1093,8 @@ public final class VerseStudyStore {
     }
 
     public func setHighlightColor(_ hexOrKey: String, pageNumber: UInt16?) {
-        let anchors = effectiveAnnotationAnchors
-        let targetKeys = hafsKeys.isEmpty ? [verseKey] : hafsKeys
+        let selection = annotationAnchors()
+        let anchors = selection.anchors
         let kind = Self.highlightColorKind(for: hexOrKey)
         let resolvedHex = BayaanHighlightPalette.swatches.first {
             $0.key.caseInsensitiveCompare(hexOrKey) == .orderedSame
@@ -1082,9 +1103,8 @@ public final class VerseStudyStore {
         let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
 
         var lastSaved: AnnotatedHighlightModel?
-        for (idx, anchor) in anchors.enumerated() {
-            let fallbackKey = idx < targetKeys.count ? targetKeys[idx] : verseKey
-            let anchorKey = Self.verseKey(fromAnchor: anchor, fallback: fallbackKey)
+        for anchor in anchors {
+            let anchorKey = Self.verseKey(fromAnchor: anchor, fallback: verseKey)
             let model = AnnotatedHighlightModel(
                 id: "hl-\(anchor)",
                 verseKey: anchor,
@@ -1101,7 +1121,7 @@ public final class VerseStudyStore {
             }
         }
 
-        if let resolved = resolveActiveHighlight(for: verseKey, anchors: anchors, rewayah: rewayah) {
+        if let resolved = resolveActiveHighlight(for: verseKey, selection: selection, rewayah: rewayah) {
             activeHighlight = resolved
         } else if let saved = lastSaved {
             // Headless mock engine fallback when `annotatedHighlightsForSurah` is not persisted
@@ -1122,11 +1142,14 @@ public final class VerseStudyStore {
     }
 
     public func clearHighlight() {
-        let anchors = effectiveAnnotationAnchors
+        let selection = annotationAnchors()
         let targetKeys = hafsKeys.isEmpty ? [verseKey] : hafsKeys
+        let rows = Set(selection.anchors.compactMap { VerseAnnotationAnchors.Position($0)?.verseKey.surah })
+            .flatMap { (try? engine.annotatedHighlightsForSurah($0)) ?? [] }
+            .filter { selection.isMarked(byRow: $0.verseKey, savedIn: $0.rewayahId) }
         var removedAnnotated = false
-        for anchor in anchors {
-            if (try? engine.removeHighlightByAnchor(anchor)) == true {
+        for key in Set(rows.map(\.verseKey) + selection.anchors) {
+            if (try? engine.removeHighlightByAnchor(key)) == true {
                 removedAnnotated = true
             }
         }
@@ -1143,8 +1166,10 @@ public final class VerseStudyStore {
         let trimmed = noteDraft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
         let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
-        let anchors = effectiveAnnotationAnchors
+        let selection = annotationAnchors()
+        let anchors = selection.anchors
         let primaryAnchor = anchors.first ?? verseKey.keyString
+        let primaryKey = Self.verseKey(fromAnchor: primaryAnchor, fallback: verseKey)
 
         let resolvedId: String
         if !createNew, let editId = activeNoteId,
@@ -1156,8 +1181,8 @@ public final class VerseStudyStore {
             let multi = MultiVerseNoteModel(
                 id: newId,
                 verseKey: primaryAnchor,
-                surahNumber: verseKey.surah,
-                ayahNumber: verseKey.ayah,
+                surahNumber: primaryKey.surah,
+                ayahNumber: primaryKey.ayah,
                 content: trimmed,
                 verseKeys: anchors,
                 tags: tags,
@@ -1181,10 +1206,7 @@ public final class VerseStudyStore {
             resolvedId = newId
         }
 
-        let refreshed = ((try? engine.multiVerseNotesForVerse(anchor: primaryAnchor)) ?? []).filter {
-            !$0.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        }
-        verseNotes = refreshed
+        verseNotes = notes(for: selection)
         activeNoteId = nil
         let note = VerseNote(
             id: resolvedId,
@@ -1203,10 +1225,7 @@ public final class VerseStudyStore {
         guard let targetId else { return }
         // Real SQLite DELETE via Rust `BayaanEngine::delete_note` (zero zombie empty rows!).
         _ = try? engine.deleteNote(id: targetId)
-        let primaryAnchor = effectiveAnnotationAnchors.first ?? verseKey.keyString
-        let remaining = ((try? engine.multiVerseNotesForVerse(anchor: primaryAnchor)) ?? []).filter {
-            !$0.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        }
+        let remaining = notes(for: annotationAnchors())
         verseNotes = remaining
         activeNoteId = nil
         noteDraft = ""
