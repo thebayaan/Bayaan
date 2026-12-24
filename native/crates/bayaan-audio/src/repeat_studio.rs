@@ -318,10 +318,10 @@ impl RepeatStudioController {
     }
 
     /// Attaches or refreshes the resolved [`TimingNumbering`] table for the active surah and,
-    /// when a deferred initial seek (`MAJOR-4`) with `from_ayah > 1` is pending, consumes it
+    /// when a deferred initial seek (`MAJOR-4`) past the first verse is pending, consumes it
     /// immediately by arming the 2,000 ms seek-settle window and returning
-    /// [`RepeatStudioAction::SeekToMs`]. With `from_ayah == 1` the seek depends on the position,
-    /// so it is left to the next [`Self::tick`].
+    /// [`RepeatStudioAction::SeekToMs`]. A range from the first verse and entry depends on the
+    /// position, so its seek is left to the next [`Self::tick`].
     pub fn attach_numbering_with_seek(
         &mut self,
         numbering: Arc<TimingNumbering>,

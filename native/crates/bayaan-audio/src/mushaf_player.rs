@@ -911,19 +911,22 @@ impl MushafPlaybackController {
         self.in_basmala_intro = false;
         self.buffering = false;
         self.duration_ms = self.timestamps.last().map(|t| t.end_ms).unwrap_or(0);
-        self.ignored_start_verse_key =
-            if numbering.mode() == TimingNumberingMode::Disabled && target_ayah > 1 {
-                Some(format!("{surah}:{target_ayah}"))
-            } else {
-                None
-            };
-
         // The start, and a return to the start of the range, go to the verse unit itself.
         let start_unit = self.start_unit.take();
         let unit = start_unit
             .as_ref()
             .or(self.range_units.as_ref().map(|r| &r.first))
             .filter(|u| u.surah == surah && u.hafs_first_ayah == target_ayah);
+
+        // A unit that is verse 1 of its own count skips no verse, though it can start at Hafs 2.
+        self.ignored_start_verse_key = if numbering.mode() == TimingNumberingMode::Disabled
+            && target_ayah > 1
+            && unit.is_none_or(|u| u.ayah != 1)
+        {
+            Some(format!("{surah}:{target_ayah}"))
+        } else {
+            None
+        };
 
         let displayed = CanonicalRewayah::from_rewayah_id(self.mushaf_rewayah);
         let resolved_entry_ayah = match numbering.mode() {
@@ -3137,6 +3140,22 @@ mod tests {
         }
         let fx = ctrl.tick(37_600);
         assert!(fx.contains(&MushafPlayerEffect::StopPlayer), "{fx:?}");
+    }
+
+    #[test]
+    fn an_untracked_start_at_a_units_verse_one_reports_no_skipped_verse() {
+        // Al-Duri 1:1 is Hafs 1:2. Three entries of an unknown rewayah cannot be tracked.
+        let unit = AudioUnitTarget::new(CanonicalRewayah::AlDuriAbiAmr, 1, 1, 2, 2);
+        for (start_unit, skipped) in [(Some(unit), None), (None, Some("1:2"))] {
+            let mut config = session_config(1, None, "unknown");
+            config.start_ayah = 2;
+            config.start_unit = start_unit;
+            let mut ctrl = MushafPlaybackController::new();
+            ctrl.start(config, Some(sample_timings()));
+            let snapshot = ctrl.snapshot();
+            assert_eq!(snapshot.numbering_mode, TimingNumberingMode::Disabled);
+            assert_eq!(snapshot.ignored_start_verse_key.as_deref(), skipped);
+        }
     }
     // @ai-end
 }
