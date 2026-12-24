@@ -390,7 +390,16 @@ fn synthetic_reload_assets_dir_and_content_engines() {
             .is_empty()
     );
 
-    // 5. Recommended content (Arabic needs_translation=false)
+    // 5. Recommended content (Arabic needs_translation=false). A tafseer counts as installed only
+    // with all 114 surahs, so finish downloading "16" first.
+    for surah in 3..=114 {
+        let chapter = format!(
+            r#"{{"tafsirs":[{{"verse_key":"{surah}:1","text":"<p>Surah {surah} tafsir</p>"}}]}}"#
+        );
+        engine
+            .import_tafseer_chapter_json("16".into(), surah, chapter)
+            .expect("import remaining chapters");
+    }
     let rec_ar = engine
         .get_recommended_content(LanguageCode::Ar)
         .expect("rec ar");

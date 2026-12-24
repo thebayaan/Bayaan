@@ -486,7 +486,7 @@ impl From<CacheStats> for FfiCacheStats {
 
 // ── Study & Timestamps DTOs ─────────────────────────────────────────────────
 
-/// Thematic ayah range decoded from `ayah-themes.db`.
+/// Thematic ayah range (`quran-themes.json`).
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct FfiAyahTheme {
     pub theme: String,
@@ -495,6 +495,10 @@ pub struct FfiAyahTheme {
     pub ayah_to: u16,
     pub keywords: Vec<String>,
     pub total_ayahs: u16,
+    /// Arabic title, shown where the language's bilingual content is Arabic. `None` when the
+    /// passage has none: show `theme`.
+    #[uniffi(default = None)]
+    pub theme_ar: Option<String>,
 }
 
 impl From<AyahTheme> for FfiAyahTheme {
@@ -506,6 +510,7 @@ impl From<AyahTheme> for FfiAyahTheme {
             ayah_to: t.ayah_to,
             keywords: t.keywords,
             total_ayahs: t.total_ayahs,
+            theme_ar: None,
         }
     }
 }

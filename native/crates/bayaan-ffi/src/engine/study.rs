@@ -1,13 +1,19 @@
 //! Word study, i'rab, word by word, similar verses and the read helpers behind them.
 
 use std::collections::{HashMap, HashSet};
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use std::time::SystemTime;
 
 use bayaan_models::{
     BayaanError, GharibEntry, IrabPassage, IrabWord, LanguageCode, MushafScript, RasmNote,
     RewayahId, SimilarVerseGroup, SimilarVerseMatch, VerseKey, WbwWord, WordStudySource,
 };
 use bayaan_mushaf::{MushafEngine, TajweedConfig, analyze_text_tajweed, word_contains_allah_name};
-use bayaan_quran::default_script_for_rewayah;
+use bayaan_quran::{default_script_for_rewayah, dk_to_qul_position};
+use serde::Deserialize;
+use serde::de::DeserializeOwned;
 
 use crate::mushaf_native_ffi::{
     FfiIrabBookInfo, FfiIrabBookPassages, FfiPageThemeZebraEntry, FfiQuranRoot, FfiQuranRootLemma,
@@ -17,7 +23,15 @@ use crate::mushaf_native_ffi::{
 use crate::mushaf_types::{FfiTajweedSpan, convert_tajweed_spans};
 use crate::types::FfiAyahTheme;
 
-use super::{BayaanEngine, read_lock};
+use super::{BayaanEngine, lock_state, read_lock};
+
+/// Theme passages by surah, in reading order.
+type ThemesBySurah = HashMap<u16, Vec<FfiAyahTheme>>;
+
+/// The last theme catalog read, with its path and modification time.
+///
+/// Its two files hold 440 KB of JSON, and every mushaf page asks for them with "Show themes" on.
+static THEMES: Mutex<Option<(PathBuf, SystemTime, ThemesBySurah)>> = Mutex::new(None);
 
 #[uniffi::export]
 impl BayaanEngine {
@@ -79,18 +93,12 @@ impl BayaanEngine {
         db.similar_verses_for_verse(verse_key)
     }
 
-    /// Returns thematic ayah ranges covering `verse_key` from `ayah-themes.db`.
+    /// Returns the thematic ayah range covering `verse_key` (`ThemeDataService.ts` 1:1 parity).
     pub fn themes_for_verse(&self, verse_key: VerseKey) -> Result<Vec<FfiAyahTheme>, BayaanError> {
-        self.ensure_word_study()?;
-        let guard = read_lock(&self.word_study, "word_study")?;
-        let db = guard.as_ref().ok_or_else(|| BayaanError::DatabaseNotOpen {
-            name: "ayah-themes.db".to_owned(),
-        })?;
-        Ok(db
-            .themes_for_verse(verse_key)?
-            .into_iter()
-            .map(Into::into)
-            .collect())
+        verse_key.validate()?;
+        let mut themes = self.surah_themes(verse_key.surah)?;
+        themes.retain(|t| (t.ayah_from..=t.ayah_to).contains(&verse_key.ayah));
+        Ok(themes)
     }
 
     /// Returns Word-by-Word (WBW) rows for `verse_key`.
@@ -176,19 +184,17 @@ impl BayaanEngine {
         engine.first_verse_on_page(script, page_number)
     }
 
+    /// Returns how the 8 rewayat read the word at word-by-word `position` of `verse_key`, or
+    /// `None` when they all read it alike.
     pub fn mushaf_word_readings(
         &self,
         verse_key: VerseKey,
         position: u16,
     ) -> Result<Option<FfiWordReadingSlot>, BayaanError> {
-        let _ = self.ensure_mushaf();
-        let guard = read_lock(&self.mushaf, "mushaf")?;
-        let Some(engine) = guard.as_ref() else {
-            return Ok(None);
-        };
-        Ok(engine
-            .read_word_readings(verse_key, position)?
-            .map(Into::into))
+        Ok(self
+            .mushaf_verse_readings(verse_key)?
+            .into_iter()
+            .find(|slot| slot.position == position))
     }
 
     pub fn search_all_roots(&self) -> Result<Vec<FfiQuranRoot>, BayaanError> {
@@ -240,21 +246,16 @@ impl BayaanEngine {
         Ok(db.root_details(&root_text)?.map(Into::into))
     }
 
-    /// Lists all thematic passage ranges in `surah` (`1..=114`) from `ayah-themes.db`.
+    /// Lists all thematic passage ranges in `surah` (`1..=114`) in reading order, or none when no
+    /// theme data is staged.
     pub fn themes_for_surah(&self, surah: u16) -> Result<Vec<FfiAyahTheme>, BayaanError> {
-        let _ = self.ensure_word_study();
-        let guard = read_lock(&self.word_study, "word_study")?;
-        let Some(db) = guard.as_ref() else {
-            return Ok(Vec::new());
-        };
-        Ok(db
-            .themes_for_surah(surah)?
-            .into_iter()
-            .map(Into::into)
-            .collect())
+        match self.surah_themes(surah) {
+            Err(BayaanError::DatabaseNotOpen { .. }) => Ok(Vec::new()),
+            themes => themes,
+        }
     }
 
-    /// Computes Layer 0 `theme_zebra` verse theme indices for `page` from `ayah-themes.db`
+    /// Computes Layer 0 `theme_zebra` verse theme indices for `page`
     /// (`ThemeDataService.ts` 1:1 parity — even `theme_index` paints `Color(textColor).alpha(0.12)`).
     pub fn get_page_theme_zebra_entries(
         &self,
@@ -290,16 +291,9 @@ impl BayaanEngine {
             (verses, surah_list)
         };
 
-        let _ = self.ensure_word_study();
-        let guard = read_lock(&self.word_study, "word_study")?;
-        let Some(db) = guard.as_ref() else {
-            return Ok(Vec::new());
-        };
-
-        let mut themes_by_surah: HashMap<u16, Vec<bayaan_db::AyahTheme>> = HashMap::new();
+        let mut themes_by_surah = ThemesBySurah::new();
         for s in surahs {
-            let surah_themes = db.themes_for_surah(s)?;
-            themes_by_surah.insert(s, surah_themes);
+            themes_by_surah.insert(s, self.themes_for_surah(s)?);
         }
 
         let mut out = Vec::new();
@@ -553,6 +547,9 @@ impl BayaanEngine {
     }
 
     /// Returns all cross-rewayah reading differences across `verse_key` from `dk_readings.db`.
+    ///
+    /// `position` is the word-by-word position, as in the rest of Word Study. The database counts
+    /// Digital Khatt slots, which run one ahead after `بَعْدَ مَا` in 2:181, 8:6 and 13:37.
     pub fn mushaf_verse_readings(
         &self,
         verse_key: VerseKey,
@@ -562,11 +559,17 @@ impl BayaanEngine {
         let Some(engine) = guard.as_ref() else {
             return Ok(Vec::new());
         };
-        Ok(engine
+        let mut slots: Vec<FfiWordReadingSlot> = engine
             .read_verse_readings(verse_key)?
             .into_iter()
-            .map(Into::into)
-            .collect())
+            .map(|mut slot| {
+                slot.position = dk_to_qul_position(verse_key, slot.position);
+                slot.into()
+            })
+            .collect();
+        // `بَعْدَ مَا` is one word over two slots; a reading that spans both is stored on each.
+        slots.dedup_by_key(|slot| slot.position);
+        Ok(slots)
     }
 
     /// Returns space-joined Latin transliteration for `verse_key` from `wbw-en.db`.
@@ -624,6 +627,112 @@ impl BayaanEngine {
         let books = self.irab_book_passages_for_verses(verse_keys.clone())?;
         Ok(FfiWordStudyBooksTab { verse_keys, books })
     }
+}
+
+impl BayaanEngine {
+    /// Theme passages of `surah` in reading order.
+    ///
+    /// They come from `quran-themes.json`, as in React Native. `ayah-themes.db` lacks passages for
+    /// 36 verses (2:134, 40:61, 54:45-55 and 55:56-78) and has no Arabic titles, so it only stands
+    /// in when the JSON is not staged.
+    fn surah_themes(&self, surah: u16) -> Result<Vec<FfiAyahTheme>, BayaanError> {
+        VerseKey::max_ayah_for_surah(surah)?;
+        if let Some(themes) = self.catalog_themes(surah)? {
+            return Ok(themes);
+        }
+        let _ = self.ensure_word_study();
+        let guard = read_lock(&self.word_study, "word_study")?;
+        let db = guard.as_ref().ok_or_else(|| BayaanError::DatabaseNotOpen {
+            name: "ayah-themes.db".to_owned(),
+        })?;
+        Ok(db
+            .themes_for_surah(surah)?
+            .into_iter()
+            .map(Into::into)
+            .collect())
+    }
+
+    /// Passages of `surah` from `quran-themes.json`, or `None` when it is not staged.
+    fn catalog_themes(&self, surah: u16) -> Result<Option<Vec<FfiAyahTheme>>, BayaanError> {
+        let Some(root) = read_lock(&self.assets_root, "assets_root")?.clone() else {
+            return Ok(None);
+        };
+        // The apps bundle JSON catalogs in `data/`, `assets-linked/` holds them in `catalogs/`.
+        let staged = ["data", "catalogs"].iter().find_map(|dir| {
+            let path = root.join(dir).join("quran-themes.json");
+            let modified = fs::metadata(&path).ok()?.modified().ok()?;
+            Some((path, modified))
+        });
+        let Some((path, modified)) = staged else {
+            return Ok(None);
+        };
+        let mut cached = lock_state(&THEMES, "themes")?;
+        if !cached
+            .as_ref()
+            .is_some_and(|(p, m, _)| *p == path && *m == modified)
+        {
+            *cached = read_theme_catalog(&path).map(|themes| (path, modified, themes));
+        }
+        Ok(cached
+            .as_ref()
+            .map(|(_, _, themes)| themes.get(&surah).cloned().unwrap_or_default()))
+    }
+}
+
+/// `quran-themes.json`.
+#[derive(Deserialize)]
+struct ThemesFile {
+    themes: Vec<ThemePassage>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ThemePassage {
+    theme: String,
+    surah: u16,
+    ayah_from: u16,
+    ayah_to: u16,
+    verse_key_from: String,
+    total_ayahs: u16,
+    #[serde(default)]
+    keywords: Vec<String>,
+}
+
+/// `quran-themes.ar.json`: Arabic titles by the first verse of each passage.
+#[derive(Deserialize)]
+struct ArabicThemesFile {
+    themes: HashMap<String, String>,
+}
+
+/// Reads `quran-themes.json` at `path` with the Arabic titles beside it.
+fn read_theme_catalog(path: &Path) -> Option<ThemesBySurah> {
+    let file: ThemesFile = read_json(path)?;
+    let mut titles_ar = read_json::<ArabicThemesFile>(&path.with_file_name("quran-themes.ar.json"))
+        .map(|file| file.themes)
+        .unwrap_or_default();
+    let mut by_surah = ThemesBySurah::new();
+    for passage in file.themes {
+        let theme_ar = titles_ar
+            .remove(&passage.verse_key_from)
+            .filter(|title| !title.is_empty());
+        by_surah
+            .entry(passage.surah)
+            .or_default()
+            .push(FfiAyahTheme {
+                theme: passage.theme,
+                surah_number: passage.surah,
+                ayah_from: passage.ayah_from,
+                ayah_to: passage.ayah_to,
+                keywords: passage.keywords,
+                total_ayahs: passage.total_ayahs,
+                theme_ar,
+            });
+    }
+    Some(by_surah)
+}
+
+fn read_json<T: DeserializeOwned>(path: &Path) -> Option<T> {
+    serde_json::from_slice(&fs::read(path).ok()?).ok()
 }
 
 pub(crate) fn read_verse_words_with_script_fallback(

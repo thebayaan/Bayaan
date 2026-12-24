@@ -11,30 +11,32 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::Path;
+use std::sync::OnceLock;
 
 use bayaan_audio::UnifiedAudioTransition;
 use bayaan_content::downloads::{
     StorageBreakdownPaths, compute_storage_breakdown as content_compute_storage_breakdown,
 };
 use bayaan_content::widget_car_planner::{
-    AdhkarSessionActivityState, CarSnapshotDocument, CarSnapshotInput,
-    CompleteWidgetBundleSnapshot, DEFAULT_TASBEEH_DHIKR_ID, PlannerDhikrCatalogInput,
-    PlannerDownloadInput, PlannerLovedTrackInput, PlannerPlaylistItemInput, PlannerReciterInput,
-    PlannerRewayahInput, PlannerSystemPlaylistInput, PlannerTrackInput, PlannerUploadInput,
-    PlannerUserPlaylistInput, WidgetAdhkarPlayback, WidgetBundleInput, WidgetThemeMode,
-    build_car_snapshot as planner_build_car_snapshot, build_complete_widget_bundle,
+    CarItem, CarSnapshotDocument, CarSnapshotInput, CompleteWidgetBundleSnapshot,
+    DEFAULT_TASBEEH_DHIKR_ID, PlannerDhikrCatalogInput, PlannerDownloadInput,
+    PlannerLovedTrackInput, PlannerPlaylistItemInput, PlannerReciterInput, PlannerRewayahInput,
+    PlannerSystemPlaylistInput, PlannerTrackInput, PlannerUploadInput, PlannerUserPlaylistInput,
+    StaticAyahEntry, WidgetAdhkarPlayback, WidgetBundleInput, WidgetThemeMode,
+    build_adhkar_session_activity_state, build_car_snapshot as planner_build_car_snapshot,
+    build_complete_widget_bundle,
 };
 use bayaan_content::{
     AVAILABLE_TAFASEER, AdhkarEngine, ReciterCatalog, ReciterCollectionKind, SYSTEM_PLAYLISTS,
     TafseerEditionMeta, TafseerEngine, TafseerVerseInput, direction_for_language,
     situational_surah_for_time, surah_of_the_day,
 };
-use bayaan_db::UserDb;
+use bayaan_db::{UserDb, UserUpload, UserUploadType};
 use bayaan_i18n::{LanguagePreference, resolve_language_preference, supported_languages};
 use bayaan_models::{
     AllahNameHighlightColor, BayaanError, LanguageCode, LocalTimeContext, MushafRenderer,
-    MushafScript, PlaybackStatus, ReadingThemeMode, RewayahId, SurahMeta, TextDirection, VerseKey,
-    reading_theme_by_id,
+    MushafScript, PlaybackState, PlaybackStatus, ReadingThemeMode, RewayahId, SurahMeta,
+    TextDirection, VerseKey, reading_theme_by_id,
 };
 use bayaan_quran::{all_surahs, surah as quran_surah, surah_juz_sections};
 use serde::Deserialize;
@@ -59,6 +61,9 @@ pub(crate) const WIDGET_LAST_READ_OPENING_TEXT_META_KEY: &str = "widget:last_rea
 pub(crate) const FEATURE_WIDGET_ADHKAR_PREF_KEY: &str = "feature:widget:adhkar";
 pub(crate) const FEATURE_WIDGET_BEDTIME_PREF_KEY: &str = "feature:widget:bedtime";
 pub(crate) const SEARCH_HISTORY_MAX_ITEMS: usize = 25;
+
+/// Mishary Alafasi: the default reciter until the user picks one (`store/reciterStore.ts`).
+const BUILT_IN_DEFAULT_RECITER_ID: &str = "b3bca7d8-b004-4511-b46e-f3527f6b1f67";
 
 // ── Per-Language Reading Aids (`readingAidsByLanguage.{en,ar}`) ──────────────
 
@@ -601,11 +606,6 @@ fn map_catalog_reciters_for_planner(
     let Some(cat) = reciters else {
         return Vec::new();
     };
-    let spotlight_ids: HashSet<String> = cat
-        .collection(ReciterCollectionKind::Featured, Some(30))
-        .into_iter()
-        .map(|r| r.id.clone())
-        .collect();
     cat.all()
         .iter()
         .map(|r| PlannerReciterInput {
@@ -613,7 +613,8 @@ fn map_catalog_reciters_for_planner(
             name: r.name.clone(),
             image_url: r.image_url.clone(),
             is_favorite: fav_reciter_ids.contains(&r.id),
-            is_spotlight_candidate: spotlight_ids.is_empty() || spotlight_ids.contains(&r.id),
+            // Only the widgets have a spotlight: `extract_planner_reciters` picks the candidates.
+            is_spotlight_candidate: false,
             rewayat: r
                 .rewayat
                 .iter()
@@ -626,6 +627,28 @@ fn map_catalog_reciters_for_planner(
                 .collect(),
         })
         .collect()
+}
+
+/// The default reciter for a picked ID, read from the catalog (RN `resolveDefaultReciter`): the
+/// picked reciter when it is listed, else the built-in default, else any Hafs reciter. `None`
+/// without a catalog.
+pub(crate) fn resolve_default_reciter_id(
+    reciters: Option<&ReciterCatalog>,
+    picked_id: Option<&str>,
+) -> Option<String> {
+    let cat = reciters?;
+    picked_id
+        .and_then(|id| cat.get(id))
+        .or_else(|| cat.get(BUILT_IN_DEFAULT_RECITER_ID))
+        .or_else(|| {
+            cat.all().iter().find(|r| {
+                r.rewayat
+                    .iter()
+                    .any(|rw| rw.mushaf_rewayah == Some(RewayahId::Hafs))
+            })
+        })
+        .or_else(|| cat.all().first())
+        .map(|r| r.id.clone())
 }
 
 fn map_history_tracks_for_planner(
@@ -710,6 +733,97 @@ fn map_user_playlists_for_planner(
     Ok(out)
 }
 
+fn strip_file_extension(filename: &str) -> &str {
+    match filename.rsplit_once('.') {
+        Some((stem, extension)) if !extension.is_empty() && !extension.contains('/') => stem,
+        _ => filename,
+    }
+}
+
+/// The car row for an upload, labelled like RN's `uploadTitle` and `uploadSubtitle`.
+fn map_upload_for_planner(
+    upload: &UserUpload,
+    reciter_names: &HashMap<String, String>,
+    custom_reciter_names: &HashMap<String, String>,
+) -> PlannerUploadInput {
+    let filename = strip_file_extension(&upload.original_filename);
+    let surah = match upload.upload_type {
+        Some(UserUploadType::Surah) => upload.surah_number.and_then(|id| quran_surah(id).ok()),
+        Some(UserUploadType::Other) | None => None,
+    };
+    let title = match (surah, upload.upload_type, upload.title.as_deref()) {
+        (Some(surah), _, _) => surah.name.as_str(),
+        (None, Some(UserUploadType::Other), Some(title)) if !title.is_empty() => title,
+        _ => filename,
+    };
+
+    let mut labels: Vec<&str> = Vec::new();
+    if let Some(id) = upload.reciter_id.as_deref().filter(|id| !id.is_empty()) {
+        labels.extend(reciter_names.get(id).map(String::as_str));
+    } else if let Some(id) = upload.custom_reciter_id.as_deref() {
+        labels.extend(custom_reciter_names.get(id).map(String::as_str));
+    }
+    if upload.upload_type.is_none() {
+        labels.push("Untagged");
+    }
+    let subtitle = if labels.is_empty() {
+        filename.to_owned()
+    } else {
+        labels.join(" · ")
+    };
+
+    PlannerUploadInput {
+        id: upload.id.clone(),
+        title: title.to_owned(),
+        subtitle,
+        surah_id: surah.map(|s| s.id),
+        playable: !upload.local_path.trim().is_empty(),
+    }
+}
+
+/// `"Mar 18, 2025"` in the device's time zone.
+fn format_upload_date(timestamp_ms: i64, tz_offset_seconds: i32) -> String {
+    const MONTHS: [&str; 12] = [
+        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+    ];
+    let date = LocalTimeContext::from_unix_ms_with_offset(timestamp_ms, tz_offset_seconds);
+    let month = MONTHS[usize::from(date.month - 1)];
+    format!("{month} {}, {}", date.day, date.year)
+}
+
+/// Adds the upload date to rows of the Uploads list that would otherwise look the same, so the
+/// driver can tell them apart (RN `withDuplicateUploadDates`).
+fn date_duplicate_upload_rows(
+    items: &mut [CarItem],
+    uploads: &[UserUpload],
+    tz_offset_seconds: i32,
+) {
+    let mut row_counts: HashMap<(String, Option<String>), usize> = HashMap::new();
+    for item in items.iter() {
+        *row_counts
+            .entry((item.title.clone(), item.subtitle.clone()))
+            .or_default() += 1;
+    }
+    for item in items {
+        let row = (item.title.clone(), item.subtitle.clone());
+        if row_counts.get(&row).is_none_or(|&count| count < 2) {
+            continue;
+        }
+        let Some(upload) = item
+            .id
+            .strip_prefix("upload:")
+            .and_then(|id| uploads.iter().find(|u| u.id == id))
+        else {
+            continue;
+        };
+        let date = format_upload_date(upload.created_at_ms, tz_offset_seconds);
+        item.subtitle = Some(match item.subtitle.take() {
+            Some(subtitle) if !subtitle.is_empty() => format!("{subtitle} · {date}"),
+            _ => date,
+        });
+    }
+}
+
 pub(crate) fn build_car_snapshot_document(
     time_ffi: &FfiLocalTimeContext,
     time: &LocalTimeContext,
@@ -761,22 +875,21 @@ pub(crate) fn build_car_snapshot_document(
         })
         .collect();
 
-    let uploads: Vec<PlannerUploadInput> = user_db
-        .list_user_uploads()?
+    let custom_reciter_names: HashMap<String, String> = user_db
+        .list_custom_reciters()?
         .into_iter()
-        .map(|u| PlannerUploadInput {
-            id: u.id,
-            title: u.title.unwrap_or(u.original_filename),
-            subtitle: u.rewayah.unwrap_or_else(|| "Upload".to_owned()),
-            surah_id: u.surah_number,
-            playable: !u.local_path.trim().is_empty(),
-        })
+        .map(|r| (r.id, r.name))
+        .collect();
+    let user_uploads = user_db.list_user_uploads()?;
+    let uploads: Vec<PlannerUploadInput> = user_uploads
+        .iter()
+        .map(|u| map_upload_for_planner(u, &reciter_names, &custom_reciter_names))
         .collect();
 
     let input = CarSnapshotInput {
         now_unix_ms: time_ffi.now_unix_ms,
         reciters: planner_reciters,
-        default_reciter_id,
+        default_reciter_id: resolve_default_reciter_id(reciters, default_reciter_id.as_deref()),
         recent_tracks,
         loved_tracks,
         downloads,
@@ -787,7 +900,11 @@ pub(crate) fn build_car_snapshot_document(
         surah_artwork_base: None,
     };
 
-    planner_build_car_snapshot(&input, time)
+    let mut doc = planner_build_car_snapshot(&input, time)?;
+    if let Some(list) = doc.lists.get_mut("uploads") {
+        date_duplicate_upload_rows(&mut list.items, &user_uploads, time.tz_offset_seconds);
+    }
+    Ok(doc)
 }
 
 pub(crate) fn build_car_snapshot(
@@ -874,11 +991,38 @@ pub(crate) fn build_car_snapshot(
     })
 }
 
+/// Catalog reciters for the widgets. The planner lists spotlight candidates in the order it gets
+/// them, so they come first, in the order of RN's `spotlightReciters`. When the catalog has none of
+/// them, every reciter is a candidate.
 pub(crate) fn extract_planner_reciters(
     reciters: Option<&ReciterCatalog>,
     fav_reciter_ids: &HashSet<String>,
 ) -> Vec<PlannerReciterInput> {
-    map_catalog_reciters_for_planner(reciters, fav_reciter_ids)
+    let mut planner_reciters = map_catalog_reciters_for_planner(reciters, fav_reciter_ids);
+    let spotlight_ids: Vec<&str> = reciters
+        .map(|cat| {
+            [
+                ReciterCollectionKind::Featured,
+                ReciterCollectionKind::BayaanOriginals,
+                ReciterCollectionKind::Trending,
+            ]
+            .into_iter()
+            .flat_map(|kind| cat.collection(kind, None))
+            .map(|r| r.id.as_str())
+            .collect()
+        })
+        .unwrap_or_default();
+    for r in &mut planner_reciters {
+        r.is_spotlight_candidate =
+            spotlight_ids.is_empty() || spotlight_ids.contains(&r.id.as_str());
+    }
+    planner_reciters.sort_by_key(|r| {
+        spotlight_ids
+            .iter()
+            .position(|id| *id == r.id)
+            .unwrap_or(spotlight_ids.len())
+    });
+    planner_reciters
 }
 
 pub(crate) fn extract_catalog_adhkar(
@@ -922,6 +1066,25 @@ pub(crate) struct WidgetSnapshotResolvedContext {
     pub bedtime_feature_enabled: bool,
 }
 
+/// The upload a queue track plays. Its track ID is `upload-<id>`, or `upload:<id>` from some
+/// Android screens, also when it is tagged with a surah.
+fn upload_id_of_track(track_id: &str) -> Option<&str> {
+    track_id
+        .strip_prefix("upload-")
+        .or_else(|| track_id.strip_prefix("upload:"))
+}
+
+/// The 390 verses the Ayah of the Day rotates through, the same file the iOS widgets bundle.
+fn ayat_of_the_day() -> &'static [StaticAyahEntry] {
+    static AYAT: OnceLock<Vec<StaticAyahEntry>> = OnceLock::new();
+    AYAT.get_or_init(|| {
+        serde_json::from_str(include_str!("../../../ios/BayaanWidgets/ayat.json"))
+            .unwrap_or_default()
+    })
+}
+
+/// Builds the widget bundle. `main_queue` and `main_playback` are the Main player's, whichever
+/// channel is active: like RN's player store, they are all that "now playing" and "up next" show.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn build_widget_bundle_snapshot(
     time_ffi: &FfiLocalTimeContext,
@@ -931,6 +1094,7 @@ pub(crate) fn build_widget_bundle_snapshot(
     catalog_adhkar: Vec<PlannerDhikrCatalogInput>,
     audio_snapshot: &UnifiedAudioTransition,
     main_queue: &[bayaan_models::AudioTrack],
+    main_playback: &PlaybackState,
     default_reciter_id: Option<String>,
     resolved: WidgetSnapshotResolvedContext,
 ) -> Result<CompleteWidgetBundleSnapshot, BayaanError> {
@@ -945,73 +1109,34 @@ pub(crate) fn build_widget_bundle_snapshot(
     let playlists = user_db.list_playlists()?;
     let planner_playlists = map_user_playlists_for_planner(user_db, &playlists)?;
 
-    let pb = &audio_snapshot.playback_state;
-    let is_quran_channel = matches!(
-        audio_snapshot.active_channel,
-        bayaan_audio::AudioChannel::Main | bayaan_audio::AudioChannel::Mushaf
-    );
-    let queue_tracks: Vec<PlannerTrackInput> = if !main_queue.is_empty() {
-        main_queue
-            .iter()
-            .map(|t| {
-                let surah_id = t.surah.unwrap_or(0);
-                let reciter_id = t.reciter_id.clone().unwrap_or_default();
-                let reciter_name = if !t.artist.trim().is_empty() {
-                    t.artist.clone()
-                } else {
-                    reciter_names
-                        .get(&reciter_id)
-                        .cloned()
-                        .unwrap_or_else(|| reciter_id.clone())
-                };
-                PlannerTrackInput {
-                    surah_id,
-                    surah_name: Some(t.title.clone()),
-                    reciter_id,
-                    reciter_name,
-                    rewayat_id: t.rewayah_id.clone(),
-                    is_user_upload: surah_id == 0,
-                    user_recitation_id: None,
-                    progress: 0.0,
-                    duration_sec: (t.duration_ms.unwrap_or(0) as f64) / 1_000.0,
-                    timestamp_ms: time_ffi.now_unix_ms,
-                }
-            })
-            .collect()
-    } else if (is_quran_channel
-        || audio_snapshot.active_channel == bayaan_audio::AudioChannel::Idle)
-        && let Some(ref cur) = pb.current_track
-    {
-        let surah_id = cur.surah.unwrap_or(0);
-        let reciter_id = cur.reciter_id.clone().unwrap_or_default();
-        vec![PlannerTrackInput {
-            surah_id,
-            surah_name: Some(cur.title.clone()),
-            reciter_id: reciter_id.clone(),
-            reciter_name: if !cur.artist.trim().is_empty() {
-                cur.artist.clone()
+    let queue_tracks: Vec<PlannerTrackInput> = main_queue
+        .iter()
+        .map(|t| {
+            let surah_id = t.surah.unwrap_or(0);
+            let upload_id = upload_id_of_track(&t.id);
+            let reciter_id = t.reciter_id.clone().unwrap_or_default();
+            let reciter_name = if !t.artist.trim().is_empty() {
+                t.artist.clone()
             } else {
                 reciter_names
                     .get(&reciter_id)
                     .cloned()
-                    .unwrap_or(reciter_id)
-            },
-            rewayat_id: cur.rewayah_id.clone(),
-            is_user_upload: surah_id == 0,
-            user_recitation_id: None,
-            progress: 0.0,
-            duration_sec: (pb.duration_ms as f64) / 1_000.0,
-            timestamp_ms: time_ffi.now_unix_ms,
-        }]
-    } else {
-        Vec::new()
-    };
-
-    let current_index = (pb.queue_index as usize).min(queue_tracks.len().saturating_sub(1));
-    let any_is_playing = matches!(pb.status, PlaybackStatus::Playing);
-    // Gate Quran `nowPlaying.isPlaying` strictly on Main/Mushaf channel so Adhkar audio never
-    // falsely marks Quran playback active (`M9-M2`).
-    let quran_is_playing = is_quran_channel && any_is_playing;
+                    .unwrap_or_else(|| reciter_id.clone())
+            };
+            PlannerTrackInput {
+                surah_id,
+                surah_name: Some(t.title.clone()),
+                reciter_id,
+                reciter_name,
+                rewayat_id: t.rewayah_id.clone(),
+                is_user_upload: upload_id.is_some() || surah_id == 0,
+                user_recitation_id: upload_id.map(str::to_owned),
+                progress: 0.0,
+                duration_sec: (t.duration_ms.unwrap_or(0) as f64) / 1_000.0,
+                timestamp_ms: time_ffi.now_unix_ms,
+            }
+        })
+        .collect();
     let sleep_timer_ends_at_ms = audio_snapshot
         .sleep_timer
         .and_then(|st| st.remaining_ms)
@@ -1021,12 +1146,12 @@ pub(crate) fn build_widget_bundle_snapshot(
                 .saturating_add(i64::try_from(rem).unwrap_or(i64::MAX))
         });
 
-    let adhkar_is_playing =
-        audio_snapshot.active_channel == bayaan_audio::AudioChannel::Adhkar && any_is_playing;
+    let adhkar_is_playing = audio_snapshot.active_channel == bayaan_audio::AudioChannel::Adhkar
+        && audio_snapshot.playback_state.status == PlaybackStatus::Playing;
     let adhkar_playback = audio_snapshot.adhkar_session.as_ref().map(|sess| {
         let dhikr_id = sess
             .current_track()
-            .map(|t| t.id.clone())
+            .map(|t| t.id.strip_prefix("adhkar:").unwrap_or(&t.id).to_owned())
             .unwrap_or_else(|| sess.current_index.to_string());
         WidgetAdhkarPlayback {
             super_id: sess.category_id.clone(),
@@ -1035,18 +1160,22 @@ pub(crate) fn build_widget_bundle_snapshot(
         }
     });
     let adhkar_live_activity = audio_snapshot.adhkar_session.as_ref().map(|sess| {
-        let preview = sess
-            .current_track()
-            .map(|t| t.title.clone())
-            .unwrap_or_else(|| sess.category_title.clone());
-        AdhkarSessionActivityState {
-            list_title: sess.category_title.clone(),
+        // The readers title every track with the list name and put the dhikr in the subtitle. The
+        // Android widget command does the opposite.
+        let preview = match sess.current_track() {
+            Some(t) if t.title == sess.category_title && !t.subtitle.trim().is_empty() => {
+                &t.subtitle
+            }
+            Some(t) => &t.title,
+            None => &sess.category_title,
+        };
+        build_adhkar_session_activity_state(
+            &sess.category_title,
             preview,
-            position: (sess.current_index.saturating_add(1)).min(u32::MAX as usize) as u32,
-            total: sess.total_items.max(1).min(u32::MAX as usize) as u32,
-            is_playing: adhkar_is_playing,
-            deep_link: "bayaan://adhkar-playing".to_owned(),
-        }
+            (sess.current_index.saturating_add(1)).min(u32::MAX as usize) as u32,
+            sess.total_items.min(u32::MAX as usize) as u32,
+            adhkar_is_playing,
+        )
     });
 
     let today_ymd = time.date_ymd();
@@ -1060,19 +1189,11 @@ pub(crate) fn build_widget_bundle_snapshot(
         now_unix_ms: time_ffi.now_unix_ms,
         theme: resolved.theme,
         queue_tracks,
-        current_index,
-        is_playing: quran_is_playing,
-        position_sec: if is_quran_channel {
-            (pb.position_ms as f64) / 1_000.0
-        } else {
-            0.0
-        },
-        duration_sec: if is_quran_channel {
-            (pb.duration_ms as f64) / 1_000.0
-        } else {
-            0.0
-        },
-        rate: f64::from(pb.playback_rate),
+        current_index: main_playback.queue_index as usize,
+        is_playing: main_playback.status == PlaybackStatus::Playing,
+        position_sec: (main_playback.position_ms as f64) / 1_000.0,
+        duration_sec: (main_playback.duration_ms as f64) / 1_000.0,
+        rate: f64::from(main_playback.playback_rate),
         active_ayah: None,
         recent_tracks,
         default_reciter_id,
@@ -1088,7 +1209,7 @@ pub(crate) fn build_widget_bundle_snapshot(
         downloads,
         playlists: planner_playlists,
         sleep_timer_ends_at_ms,
-        ayat_of_the_day_pool: Vec::new(),
+        ayat_of_the_day_pool: ayat_of_the_day().to_vec(),
         cached_surah_artwork_ids: resolved.cached_surah_artwork_ids,
         cached_reciter_artwork_ids: resolved.cached_reciter_artwork_ids,
         configured_play_surah_control_id: resolved.configured_play_surah_control_id,
@@ -1398,6 +1519,14 @@ pub(crate) fn hydrate_canonical_settings_from_migrated_prefs(
         }
         if let Some(v) = parse_pref_bool(user_db, "mushaf.recitationHideText")? {
             settings.recitation_hide_text = v;
+            any_migrated = true;
+        }
+        if let Some(v) = parse_pref_bool(user_db, "mushaf.recitationCheckMistakes")? {
+            settings.recitation_check_mistakes = v;
+            any_migrated = true;
+        }
+        if let Some(v) = parse_pref_bool(user_db, "mushaf.recitationMistakeHaptics")? {
+            settings.recitation_mistake_haptics = v;
             any_migrated = true;
         }
         if let Some(tr_id) = parse_pref_str(user_db, "mushaf.selectedTranslationId")? {

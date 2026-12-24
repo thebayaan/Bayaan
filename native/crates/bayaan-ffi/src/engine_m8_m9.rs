@@ -20,6 +20,7 @@
 use std::collections::{BTreeSet, HashSet};
 use std::path::Path;
 
+use bayaan_audio::UnifiedAudioState;
 use bayaan_content::downloads::{
     CLEAR_PLAYER_CACHE_STORAGE_KEYS, LEGACY_TILAWA_MODELS_SUBDIR, STORAGE_CATEGORIES,
     StorageBreakdownPaths, TILAWA_MODELS_SUBDIR, build_storage_usage_breakdown,
@@ -75,8 +76,8 @@ use bayaan_i18n::{
     latin_letter_spacing, localize_digits, resolve_language_preference, resolve_shipped_language,
 };
 use bayaan_models::{
-    BayaanError, LanguageCode, MushafLineType, MushafScript, OrphanSweepPlan,
-    READING_THEME_PREVIEW_SURAH, READING_THEME_PREVIEW_VERSE_COUNT, ReadingThemeDef,
+    AudioSourceKind, BayaanError, LanguageCode, MushafLineType, MushafScript, OrphanSweepPlan,
+    PlaybackState, READING_THEME_PREVIEW_SURAH, READING_THEME_PREVIEW_VERSE_COUNT, ReadingThemeDef,
     ReadingThemeMode, RewayahId, TextDirection, VerseKey, needs_dark_chip_subtle_border,
     paired_reading_theme_id, reading_theme_english_label, switch_reading_theme_mode,
 };
@@ -87,6 +88,7 @@ use crate::engine_helpers::{
     LEGACY_APPEARANCE_MODE_PREF_KEY, WIDGET_LAST_READ_OPENING_TEXT_META_KEY,
     WidgetSnapshotResolvedContext, adhkar_default_tasbeeh_targets, build_car_snapshot_document,
     build_widget_bundle_snapshot, extract_catalog_adhkar, extract_planner_reciters,
+    resolve_default_reciter_id,
 };
 use crate::m8_m9_types::{
     FfiAboutSettingsMetadata, FfiAnalyticsLifecycleStep, FfiAnalyticsPolicyStatus,
@@ -141,31 +143,39 @@ fn widget_theme_from_appearance_mode(mode: &str) -> WidgetThemeMode {
     }
 }
 
-fn extract_page_opening_text(layout: &bayaan_models::PageLayout) -> (String, Option<u16>) {
-    let mut words: Vec<&str> = Vec::with_capacity(6);
-    let mut first_surah: Option<u16> = None;
-    for line in &layout.lines {
-        if line.line_type != MushafLineType::Ayah {
-            continue;
-        }
-        for w in &line.words {
-            if first_surah.is_none() {
-                first_surah = Some(w.verse_key.surah);
-            }
-            if w.is_ayah_end {
-                continue;
-            }
-            for token in w.text.split_whitespace() {
-                if !token.is_empty() {
-                    words.push(token);
-                    if words.len() >= 6 {
-                        return (words.join(" "), first_surah);
-                    }
-                }
-            }
-        }
+/// The first six tokens of the page's first verse, its end marker included (RN
+/// `openingTextForPage`). No word is left out: where a rewayah ends a verse inside a Hafs verse, one
+/// slot holds both the word and the marker.
+fn extract_page_opening_text(layout: &bayaan_models::PageLayout) -> String {
+    let mut words = layout
+        .lines
+        .iter()
+        .filter(|line| line.line_type == MushafLineType::Ayah)
+        .flat_map(|line| &line.words)
+        .peekable();
+    let Some(first_verse) = words.peek().map(|w| w.verse_key) else {
+        return String::new();
+    };
+    words
+        .take_while(|w| w.verse_key == first_verse)
+        .flat_map(|w| w.text.split_whitespace())
+        .take(6)
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// The Main player's own state, whichever channel is active.
+///
+/// [`UnifiedAudioState::playback_state`] describes the active channel. The others pause Main when
+/// they start, so handing a copy of the coordinator back to Main reads its paused state.
+fn main_playback_state(audio: &UnifiedAudioState) -> PlaybackState {
+    let coordinator = audio.coordinator();
+    if coordinator.active_source() == Some(AudioSourceKind::Main) {
+        return coordinator.playback_state();
     }
-    (words.join(" "), first_surah)
+    let mut paused_main = coordinator.clone();
+    let _ = paused_main.restore_main_paused_lock_screen();
+    paused_main.playback_state()
 }
 
 impl BayaanEngine {
@@ -183,9 +193,6 @@ impl BayaanEngine {
         let _ = self.ensure_mushaf();
 
         let app_settings = self.get_app_settings().ok();
-        let default_reciter_id = app_settings
-            .as_ref()
-            .and_then(|s| s.default_reciter_id.clone());
 
         // Resolve persisted theme mode (`app:settings:v1.appearance_mode`, falling back to
         // legacy `ui.themeAppearanceMode` preference written by older Swift clients) (`M9-M2`).
@@ -203,21 +210,20 @@ impl BayaanEngine {
             .unwrap_or_else(|| "system".to_owned());
         let theme = widget_theme_from_appearance_mode(&effective_appearance);
 
-        // Resolve last-read page, surah, and opening Arabic text (`M9-M2`).
-        let reading_progress = self.user_db.get_reading_progress("default")?;
+        // Resolve last-read page, surah, and opening Arabic text (`M9-M2`). Both readers save the
+        // session on every page turn. iOS leaves `reading_progress` at the page the RN migration
+        // wrote, so it only stands in until there is a session. Without a saved verse the planner
+        // names the surah from the page.
         let mushaf_session = self.get_mushaf_session_state().ok().flatten();
-        let last_read_page = reading_progress
-            .as_ref()
-            .map(|p| p.last_page)
-            .or_else(|| mushaf_session.as_ref().map(|s| s.page));
-        let mut last_read_surah_id = reading_progress
-            .as_ref()
-            .and_then(|p| p.last_verse_key.map(|vk| vk.surah))
-            .or_else(|| {
-                mushaf_session
-                    .as_ref()
-                    .and_then(|s| s.last_verse_key.map(|vk| vk.surah))
-            });
+        let last_read = match &mushaf_session {
+            Some(session) => Some((session.page, session.last_verse_key)),
+            None => self
+                .user_db
+                .get_reading_progress("default")?
+                .map(|p| (p.last_page, p.last_verse_key)),
+        };
+        let last_read_page = last_read.map(|(page, _)| page);
+        let last_read_surah_id = last_read.and_then(|(_, verse)| verse).map(|vk| vk.surah);
 
         let mut last_read_opening_text = options
             .last_read_opening_text_override
@@ -255,16 +261,13 @@ impl BayaanEngine {
                 })
             };
 
-            if let Some((opening, surah_from_page)) = mushaf_extract {
-                if !opening.is_empty() {
-                    let _ = self
-                        .user_db
-                        .set_user_meta(WIDGET_LAST_READ_OPENING_TEXT_META_KEY, &opening);
-                    last_read_opening_text = opening;
-                }
-                if last_read_surah_id.is_none() {
-                    last_read_surah_id = surah_from_page;
-                }
+            if let Some(opening) = mushaf_extract
+                && !opening.is_empty()
+            {
+                let _ = self
+                    .user_db
+                    .set_user_meta(WIDGET_LAST_READ_OPENING_TEXT_META_KEY, &opening);
+                last_read_opening_text = opening;
             }
             if last_read_opening_text.is_empty()
                 && let Ok(Some(cached)) = self
@@ -272,9 +275,6 @@ impl BayaanEngine {
                     .get_user_meta(WIDGET_LAST_READ_OPENING_TEXT_META_KEY)
             {
                 last_read_opening_text = cached;
-            }
-            if last_read_surah_id.is_none() {
-                last_read_surah_id = Some(bayaan_content::last_read_surah_for_page(page, None));
             }
         }
 
@@ -318,22 +318,26 @@ impl BayaanEngine {
             .map(|f| f.reciter_id)
             .collect();
 
-        let planner_reciters = {
+        let (planner_reciters, default_reciter_id) = {
             let reciters_guard = read_lock(&self.reciters, "reciters")?;
-            extract_planner_reciters(reciters_guard.as_ref(), &fav_reciter_ids)
+            let picked_id = app_settings
+                .as_ref()
+                .and_then(|s| s.default_reciter_id.as_deref());
+            (
+                extract_planner_reciters(reciters_guard.as_ref(), &fav_reciter_ids),
+                resolve_default_reciter_id(reciters_guard.as_ref(), picked_id),
+            )
         };
         let catalog_adhkar = {
             let adhkar_guard = read_lock(&self.adhkar, "adhkar")?;
             extract_catalog_adhkar(adhkar_guard.as_ref())
         };
-        let (audio_snapshot, main_queue) = {
+        let (audio_snapshot, main_queue, main_playback) = {
             let audio_guard = lock_state(&self.audio, "audio")?;
             (
                 audio_guard.snapshot(),
-                audio_guard
-                    .queue_for(bayaan_models::AudioSourceKind::Main)
-                    .map(|(q, _)| q.tracks().to_vec())
-                    .unwrap_or_default(),
+                audio_guard.coordinator().main_queue().tracks().to_vec(),
+                main_playback_state(&audio_guard),
             )
         };
 
@@ -357,6 +361,7 @@ impl BayaanEngine {
             catalog_adhkar,
             &audio_snapshot,
             &main_queue,
+            &main_playback,
             default_reciter_id,
             resolved,
         )

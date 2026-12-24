@@ -3,7 +3,7 @@
 use std::collections::HashSet;
 use std::sync::atomic::Ordering;
 
-use bayaan_content::{TafseerEngine, TranslationEngine};
+use bayaan_content::{BUNDLED_TAFSEER_ID, TafseerEngine, TranslationEngine};
 use bayaan_db::{
     IrabDb, LocalTimestampCacheDb, SearchDb, TIMESTAMPS_CACHE_DB_FILENAME, TimestampsDb, WbwDb,
     WordStudyDb,
@@ -16,6 +16,7 @@ use crate::assets::{
     load_reciters_from_paths, open_mushaf_from_paths,
 };
 
+use super::translations::partial_tafseer_meta_key;
 use super::{BayaanEngine, current_unix_ms, lock_state, read_lock, write_lock};
 
 impl BayaanEngine {
@@ -273,8 +274,17 @@ impl BayaanEngine {
             None => TafseerEngine::open_in_memory()?,
         };
         if let Some(paths) = self.snapshot_asset_paths()? {
+            // The bundled copy is imported only while the edition is absent, so an unfinished
+            // download of the same edition has to make way for it.
+            if paths.ibn_kathir_json.as_ref().is_some_and(|p| p.is_file())
+                && self.is_tafseer_partial(BUNDLED_TAFSEER_ID)?
+            {
+                opened.delete_tafseer(BUNDLED_TAFSEER_ID)?;
+            }
             let imported = import_bundled_tafaseer(&opened, &paths, current_unix_ms());
             if imported > 0 {
+                self.user_db
+                    .delete_user_meta(&partial_tafseer_meta_key(BUNDLED_TAFSEER_ID))?;
                 self.bundled_tafaseer_imported
                     .fetch_add(imported, Ordering::AcqRel);
             }

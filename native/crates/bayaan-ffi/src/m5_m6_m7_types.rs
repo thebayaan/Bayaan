@@ -267,6 +267,10 @@ pub struct FfiUniversalSearchResult {
     pub quran_outcome: FfiQuranSearchOutcome,
     pub swapped_quran_query: Option<String>,
     pub is_quran_query: bool,
+    /// The Quran text search could not run, so `quran_outcome` is `None` without having looked:
+    /// show `reader:quranSearch.loadFailed` beside the catalog hits, not "No results found".
+    #[uniffi(default = false)]
+    pub quran_search_failed: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]

@@ -68,9 +68,8 @@ impl BayaanEngine {
             audio.mushaf_set_available_surahs(&cfg.rewayat_id, catalog_surahs);
             audio.mushaf_start_with_lookup(cfg, |rw, s| self.lookup_local_mushaf_timings(rw, s))
         };
-        let transition: FfiUnifiedAudioTransition = self
-            .finalize_mushaf_timing_vote_if_local(raw_transition)?
-            .into();
+        let transition =
+            self.localized_transition(self.finalize_mushaf_timing_vote_if_local(raw_transition)?);
         self.emit_event(FfiEngineEvent::AudioTransition {
             transition: transition.clone(),
         });
@@ -156,9 +155,8 @@ impl BayaanEngine {
             }
             audio.mushaf_provide_timestamps(&rewayat_id, surah, mushaf_timings)
         };
-        let transition: FfiUnifiedAudioTransition = self
-            .finalize_mushaf_timing_vote_if_local(raw_transition)?
-            .into();
+        let transition =
+            self.localized_transition(self.finalize_mushaf_timing_vote_if_local(raw_transition)?);
         self.emit_event(FfiEngineEvent::AudioTransition {
             transition: transition.clone(),
         });
@@ -211,12 +209,11 @@ impl BayaanEngine {
             }
             None => TimingSetClass::Unknown,
         };
-        let transition: FfiUnifiedAudioTransition = {
+        let raw_transition = {
             let mut audio = lock_state(&self.audio, "audio")?;
-            audio
-                .mushaf_complete_timing_vote(&rewayat_id, verdict)
-                .into()
+            audio.mushaf_complete_timing_vote(&rewayat_id, verdict)
         };
+        let transition = self.localized_transition(raw_transition);
         self.emit_event(FfiEngineEvent::AudioTransition {
             transition: transition.clone(),
         });
@@ -275,10 +272,11 @@ impl BayaanEngine {
         &self,
         error_message: String,
     ) -> Result<FfiUnifiedAudioTransition, BayaanError> {
-        let transition: FfiUnifiedAudioTransition = {
+        let raw_transition = {
             let mut audio = lock_state(&self.audio, "audio")?;
-            audio.mushaf_on_load_failed(error_message).into()
+            audio.mushaf_on_load_failed(error_message)
         };
+        let transition = self.localized_transition(raw_transition);
         self.emit_event(FfiEngineEvent::AudioTransition {
             transition: transition.clone(),
         });
@@ -299,9 +297,8 @@ impl BayaanEngine {
                 self.lookup_local_mushaf_timings(rw, s)
             })
         };
-        let transition: FfiUnifiedAudioTransition = self
-            .finalize_mushaf_timing_vote_if_local(raw_transition)?
-            .into();
+        let transition =
+            self.localized_transition(self.finalize_mushaf_timing_vote_if_local(raw_transition)?);
         if !transition.effects.is_empty() {
             self.emit_event(FfiEngineEvent::AudioTransition {
                 transition: transition.clone(),
@@ -318,9 +315,8 @@ impl BayaanEngine {
             let mut audio = lock_state(&self.audio, "audio")?;
             audio.mushaf_next_verse_with_lookup(|rw, s| self.lookup_local_mushaf_timings(rw, s))
         };
-        let transition: FfiUnifiedAudioTransition = self
-            .finalize_mushaf_timing_vote_if_local(raw_transition)?
-            .into();
+        let transition =
+            self.localized_transition(self.finalize_mushaf_timing_vote_if_local(raw_transition)?);
         self.emit_event(FfiEngineEvent::AudioTransition {
             transition: transition.clone(),
         });
@@ -335,9 +331,8 @@ impl BayaanEngine {
             let mut audio = lock_state(&self.audio, "audio")?;
             audio.mushaf_previous_verse_with_lookup(|rw, s| self.lookup_local_mushaf_timings(rw, s))
         };
-        let transition: FfiUnifiedAudioTransition = self
-            .finalize_mushaf_timing_vote_if_local(raw_transition)?
-            .into();
+        let transition =
+            self.localized_transition(self.finalize_mushaf_timing_vote_if_local(raw_transition)?);
         self.emit_event(FfiEngineEvent::AudioTransition {
             transition: transition.clone(),
         });
@@ -353,9 +348,8 @@ impl BayaanEngine {
             let mut audio = lock_state(&self.audio, "audio")?;
             audio.mushaf_on_surah_ended_with_lookup(|rw, s| self.lookup_local_mushaf_timings(rw, s))
         };
-        let transition: FfiUnifiedAudioTransition = self
-            .finalize_mushaf_timing_vote_if_local(raw_transition)?
-            .into();
+        let transition =
+            self.localized_transition(self.finalize_mushaf_timing_vote_if_local(raw_transition)?);
         self.emit_event(FfiEngineEvent::AudioTransition {
             transition: transition.clone(),
         });

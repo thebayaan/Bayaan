@@ -749,6 +749,12 @@ fn round2_m8_ffi_tafseer_pages_ibn_kathir_storage_picker_reading_aids_and_teleme
     assert!(v4[0].plain_text.contains("Page two verse 4"));
 
     // M8-M2: Deleting bundled Ibn Kathir ("169") transitions catalog install_state to Available.
+    // It counts as installed only with all 114 surahs, so import the others first.
+    for surah in (1..=114).filter(|surah| *surah != 2) {
+        let page =
+            format!(r#"{{"tafsirs":[{{"verse_key":"{surah}:1","text":"<p>Surah {surah}</p>"}}]}}"#);
+        engine.import_tafseer_chapter_pages_json("169".to_owned(), surah, vec![page])?;
+    }
     let before_del = engine.list_tafseer_catalog(Some(LanguageCode::En))?;
     let ik_before = before_del
         .iter()
