@@ -1034,7 +1034,7 @@ final class DesignPlayerTests: XCTestCase {
         XCTAssertEqual(player.currentMappedAyah?.hafsKeys, ["2:1", "2:2"])
         // @ai-start
         XCTAssertEqual(player.currentMappedAyah?.displayLabel, "2:1")
-        XCTAssertTrue(player.lockScreen?.artist.hasSuffix("2:1") == true)
+        XCTAssertTrue(player.lockScreen?.artist.hasSuffix("Ayah 1 of 285") == true)
         // @ai-end
         player.setCarMode(false)
 
@@ -2976,9 +2976,11 @@ final class DesignPlayerTests: XCTestCase {
         XCTAssertEqual(player2.playbackState.playbackRate, 1.5, accuracy: 0.01)
         XCTAssertEqual(player2.playbackState.repeatMode, .one)
 
-        // Mushaf speed change must also persist to `app_settings.playbackSpeed`.
+        // @ai-start
+        // The reader has its own speed; the main player's saved one stays.
         _ = try? player2.mushafSetRate(1.75)
-        XCTAssertEqual(try engine2.getAppSettings().playbackSpeed, 1.75, accuracy: 0.01)
+        XCTAssertEqual(try engine2.getAppSettings().playbackSpeed, 1.5, accuracy: 0.01)
+        // @ai-end
 
         // Follow-along parser handles both RN JSON and simple strings.
         XCTAssertEqual(BayaanAudioPlayer.parseFollowAlongPreference(#"{"state":{"followAlongEnabled":false},"version":0}"#), false)

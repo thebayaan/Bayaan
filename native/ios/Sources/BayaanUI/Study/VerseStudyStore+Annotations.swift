@@ -251,6 +251,17 @@ extension VerseStudyStore {
         }
     }
 
+    /// The Highlight row of the actions menu (`handleHighlight`): takes an existing highlight off and returns
+    /// true, so the sheet closes; otherwise opens the colours.
+    func removeHighlightOrChooseColor() -> Bool {
+        guard activeHighlight != nil else {
+            openScreen(.highlight)
+            return false
+        }
+        clearHighlight()
+        return true
+    }
+
     public func clearHighlight() {
         let selection = annotationAnchors()
         let targetKeys = hafsKeys.isEmpty ? [verseKey] : hafsKeys

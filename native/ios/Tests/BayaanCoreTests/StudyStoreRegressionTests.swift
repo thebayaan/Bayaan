@@ -802,4 +802,66 @@ final class StudyStoreRegressionTests: XCTestCase {
             "a b"
         )
     }
+
+    // MARK: - Divided verses, translation lines and the Highlight row
+
+    @MainActor
+    func testSimilarityScreensAreNotOfferedForAPartOfAHafsVerse() throws {
+        let engine = try openEngine()
+        let adapter = LiveRustMushafStudyAdapter(rust: engine)
+        func offered(_ rewayah: RewayahId, _ units: [String], _ hafs: VerseKey) -> [Bool] {
+            let store = VerseStudyStore(
+                initialVerseKey: hafs, rewayah: rewayah, unitKeys: units, hafsKeys: [hafs],
+                engine: engine, dataSource: adapter
+            )
+            store.loadForVerse()
+            return [store.hasSimilarVerses, store.hasSharedPhrases]
+        }
+
+        let asr = VerseKey(surah: 103, ayah: 3)
+        XCTAssertEqual(offered(.hafs, [], asr), [true, true])
+        // Warsh 103:2 and 103:3 are the two parts of Hafs 103:3; Warsh 2:253 is the start of Hafs 2:255.
+        XCTAssertEqual(offered(.warsh, ["103:2"], asr), [false, false])
+        XCTAssertEqual(offered(.warsh, ["103:3"], asr), [false, false])
+        XCTAssertEqual(offered(.warsh, ["2:253"], VerseKey(surah: 2, ayah: 255)), [false, false])
+        // Warsh 2:4 is the whole of Hafs 2:5.
+        XCTAssertEqual(offered(.warsh, ["2:4"], VerseKey(surah: 2, ayah: 5)), [true, true])
+    }
+
+    @MainActor
+    func testAMergedVerseShowsEachTranslationOnItsOwnLine() throws {
+        let engine = try openEngine()
+        let adapter = LiveRustMushafStudyAdapter(rust: engine)
+        let opening = [VerseKey(surah: 2, ayah: 1), VerseKey(surah: 2, ayah: 2)]
+        let store = VerseStudyStore(
+            initialVerseKey: opening[0], rewayah: .warsh, unitKeys: ["2:1"], hafsKeys: opening,
+            engine: engine, dataSource: adapter
+        )
+        store.loadForVerse()
+        let lines = opening.map { key in
+            (adapter.getParallelTranslations(verseKey: key, editionIds: ["saheeh"]).first?.text ?? "")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        XCTAssertFalse(lines.contains(""))
+        XCTAssertEqual(store.primaryTranslationText, lines.joined(separator: "\n"))
+        store.openScreen(.translation)
+        XCTAssertEqual(store.shownTranslations.first?.text, lines.joined(separator: "\n"))
+    }
+
+    @MainActor
+    func testTheHighlightRowTakesAnExistingHighlightOff() throws {
+        let engine = try openEngine()
+        let store = sheet(engine, .hafs, [], [VerseKey(surah: 2, ayah: 255)])
+        XCTAssertFalse(store.removeHighlightOrChooseColor())
+        XCTAssertEqual(store.activeScreen, .highlight)
+        XCTAssertNil(store.activeHighlight)
+
+        store.setHighlightColor("blue", pageNumber: 42)
+        store.navigateBack()
+        XCTAssertNotNil(store.activeHighlight)
+        XCTAssertTrue(store.removeHighlightOrChooseColor())
+        XCTAssertNil(store.activeHighlight)
+        XCTAssertEqual(store.activeScreen, .menu)
+        XCTAssertTrue(try engine.annotatedHighlightsForSurah(2).isEmpty)
+    }
 }
