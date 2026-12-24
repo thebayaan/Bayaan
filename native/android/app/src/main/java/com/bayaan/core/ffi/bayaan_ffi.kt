@@ -1225,6 +1225,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_resolve_reciter_for_system_playlist(
     ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_resolve_reciter_for_system_playlist_seeded(
+    ): Int
     external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_resolve_rewayat_input(
     ): Int
     external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_resolve_rewayat_teacher_student(
@@ -2037,8 +2039,6 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_get_verse_tajweed_spans(
     ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_get_verse_transliteration(
-    ): Int
     external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_get_word_study_books_tab(
     ): Int
     external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_get_word_study_words_tab(
@@ -2197,6 +2197,10 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_tafseer_chapter_next_page(
     ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_get_verse_transliteration(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_get_verse_transliteration_markup(
+    ): Int
     external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_is_quran_query(
     ): Int
     external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_may_be_root_query(
@@ -2268,6 +2272,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_analytics_record_daily_listening(
     ): Int
     external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_analytics_record_daily_reading(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_analytics_record_surah_listening(
     ): Int
     external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_analytics_set_consent(
     ): Int
@@ -2747,6 +2753,8 @@ internal object UniffiLib {
     external fun uniffi_bayaan_ffi_fn_method_bayaanengine_remap_merged_reciter_json(`ptr`: Long,`json`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_bayaan_ffi_fn_method_bayaanengine_resolve_reciter_for_system_playlist(`ptr`: Long,`playlistId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_resolve_reciter_for_system_playlist_seeded(`ptr`: Long,`playlistId`: RustBuffer.ByValue,`seed`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_bayaan_ffi_fn_method_bayaanengine_resolve_rewayat_input(`ptr`: Long,`rawOrSlug`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -3560,8 +3568,6 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_bayaan_ffi_fn_method_bayaanengine_get_verse_tajweed_spans(`ptr`: Long,`verseKey`: RustBufferVerseKey.ByValue,`text`: RustBuffer.ByValue,`darkMode`: Byte,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_get_verse_transliteration(`ptr`: Long,`verseKey`: RustBufferVerseKey.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
     external fun uniffi_bayaan_ffi_fn_method_bayaanengine_get_word_study_books_tab(`ptr`: Long,`verseKeys`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_bayaan_ffi_fn_method_bayaanengine_get_word_study_words_tab(`ptr`: Long,`verseKey`: RustBufferVerseKey.ByValue,`language`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -3720,6 +3726,10 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_bayaan_ffi_fn_method_bayaanengine_tafseer_chapter_next_page(`ptr`: Long,`pageJson`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_get_verse_transliteration(`ptr`: Long,`verseKey`: RustBufferVerseKey.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_get_verse_transliteration_markup(`ptr`: Long,`verseKey`: RustBufferVerseKey.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_bayaan_ffi_fn_method_bayaanengine_is_quran_query(`ptr`: Long,`query`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Byte
     external fun uniffi_bayaan_ffi_fn_method_bayaanengine_may_be_root_query(`ptr`: Long,`query`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -3792,6 +3802,8 @@ internal object UniffiLib {
     ): Long
     external fun uniffi_bayaan_ffi_fn_method_bayaanengine_analytics_record_daily_reading(`ptr`: Long,`dateYmd`: RustBuffer.ByValue,`pages`: Int,uniffi_out_err: Pointer, 
     ): Int
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_analytics_record_surah_listening(`ptr`: Long,`surah`: Short,`listenedMs`: Long,`time`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
     external fun uniffi_bayaan_ffi_fn_method_bayaanengine_analytics_set_consent(`ptr`: Long,`enabled`: Byte,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_bayaan_ffi_fn_method_bayaanengine_default_reading_aids_for_language(`ptr`: Long,`language`: RustBufferLanguageCode.ByValue,uniffi_out_err: Pointer, 
@@ -4667,6 +4679,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_resolve_reciter_for_system_playlist() and 0xFFFF) != 43393) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_resolve_reciter_for_system_playlist_seeded() and 0xFFFF) != 20070) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_resolve_rewayat_input() and 0xFFFF) != 42264) {
@@ -5605,7 +5620,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_catalog_evaluate_killswitch_response() and 0xFFFF) != 42308) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_catalog_evaluate_version_poll_response() and 0xFFFF) != 47684) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_catalog_evaluate_version_poll_response() and 0xFFFF) != 36171) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_catalog_last_seen_version() and 0xFFFF) != 19239) {
@@ -5887,9 +5902,6 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_get_verse_tajweed_spans() and 0xFFFF) != 26190) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_get_verse_transliteration() and 0xFFFF) != 37204) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_get_word_study_books_tab() and 0xFFFF) != 40425) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -6127,6 +6139,12 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_tafseer_chapter_next_page() and 0xFFFF) != 40560) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_get_verse_transliteration() and 0xFFFF) != 51133) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_get_verse_transliteration_markup() and 0xFFFF) != 53788) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_is_quran_query() and 0xFFFF) != 39489) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -6233,6 +6251,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_analytics_record_daily_reading() and 0xFFFF) != 63700) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_analytics_record_surah_listening() and 0xFFFF) != 32447) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_analytics_set_consent() and 0xFFFF) != 57512) {
@@ -7761,6 +7782,14 @@ public interface BayaanEngineInterface {
      * Resolves the best `(reciter, rewayah)` capable of playing every surah in `playlist_id`.
      */
     fun `resolveReciterForSystemPlaylist`(`playlistId`: kotlin.String): FfiResolvedPlaylistReciter?
+    
+    /**
+     * Like [`Self::resolve_reciter_for_system_playlist`], with a featured reciter chosen by
+     * `seed`: RN offers another one each time a playlist is opened
+     * (`data/featuredReciters.ts` `getFeaturedReciters`). Keep one seed per opened screen, or
+     * the reciter changes while the user is looking at it.
+     */
+    fun `resolveReciterForSystemPlaylistSeeded`(`playlistId`: kotlin.String, `seed`: kotlin.Long): FfiResolvedPlaylistReciter?
     
     /**
      * Resolves a navigation filter parameter (DB name, alias, slug, display name, or student)
@@ -9368,6 +9397,9 @@ public interface BayaanEngineInterface {
     /**
      * Evaluates an HTTP response from `catalogVersionEndpoint` against persisted
      * `bayaan:lastSeenCatalogVersion` (fail-open on non-2xx / malformed payloads).
+     *
+     * The stored version counts only while a saved catalogue is on disk. Without one the next
+     * launch starts from the bundled list, so the same version has to be downloaded again.
      */
     fun `catalogEvaluateVersionPollResponse`(`httpStatus`: kotlin.UShort, `body`: kotlin.String): FfiCatalogVersionPollDecision
     
@@ -9850,11 +9882,6 @@ public interface BayaanEngineInterface {
     fun `getVerseTajweedSpans`(`verseKey`: VerseKey, `text`: kotlin.String, `darkMode`: kotlin.Boolean): List<FfiTajweedSpan>
     
     /**
-     * Returns space-joined Latin transliteration for `verse_key` from `wbw-en.db`.
-     */
-    fun `getVerseTransliteration`(`verseKey`: VerseKey): kotlin.String
-    
-    /**
      * Returns the complete Word Study `'books'` tab payload (classical I'rab books & passages)
      * across one or more selected `verse_keys`.
      */
@@ -10293,6 +10320,19 @@ public interface BayaanEngineInterface {
     fun `tafseerChapterNextPage`(`pageJson`: kotlin.String): kotlin.UInt?
     
     /**
+     * The Latin transliteration of `verse_key` as plain text, for copying and for text that cannot
+     * be styled.
+     */
+    fun `getVerseTransliteration`(`verseKey`: VerseKey): kotlin.String
+    
+    /**
+     * The transliteration with the marks the RN app draws (`FormattedTextRenderer`): `<u>` under
+     * long vowels and emphatic letters, `<b>` or `<strong>` on letters that are not read, `<i>`.
+     * Built from the word-by-word database, without marks, where the catalogue is not bundled.
+     */
+    fun `getVerseTransliterationMarkup`(`verseKey`: VerseKey): kotlin.String
+    
+    /**
      * Returns `true` when `query` is eligible for Quran text/root search.
      */
     fun `isQuranQuery`(`query`: kotlin.String): kotlin.Boolean
@@ -10481,6 +10521,13 @@ public interface BayaanEngineInterface {
      * Increments local daily reading page count for `date_ymd` (no-op returning `0` if opted out).
      */
     fun `analyticsRecordDailyReading`(`dateYmd`: kotlin.String, `pages`: kotlin.UInt): kotlin.UInt
+    
+    /**
+     * Adds the time a player spent playing `surah` to the total of the local day in `time`, which
+     * the car Home's "On repeat" section counts. It stays on the device, so it does not depend on
+     * the analytics consent. Emits no event.
+     */
+    fun `analyticsRecordSurahListening`(`surah`: kotlin.UShort, `listenedMs`: kotlin.ULong, `time`: FfiLocalTimeContext)
     
     /**
      * Updates the analytics consent preference inside `UserDb`.
@@ -12867,6 +12914,28 @@ open class BayaanEngine: Disposable, AutoCloseable, BayaanEngineInterface
         it,
         
         FfiConverterString.lower(`playlistId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Like [`Self::resolve_reciter_for_system_playlist`], with a featured reciter chosen by
+     * `seed`: RN offers another one each time a playlist is opened
+     * (`data/featuredReciters.ts` `getFeaturedReciters`). Keep one seed per opened screen, or
+     * the reciter changes while the user is looking at it.
+     */
+    @Throws(BayaanException::class)override fun `resolveReciterForSystemPlaylistSeeded`(`playlistId`: kotlin.String, `seed`: kotlin.Long): FfiResolvedPlaylistReciter? {
+            return FfiConverterOptionalTypeFfiResolvedPlaylistReciter.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_resolve_reciter_for_system_playlist_seeded(
+        it,
+        
+        FfiConverterString.lower(`playlistId`),
+        FfiConverterLong.lower(`seed`),_status)
 }
     }
     )
@@ -18722,6 +18791,9 @@ open class BayaanEngine: Disposable, AutoCloseable, BayaanEngineInterface
     /**
      * Evaluates an HTTP response from `catalogVersionEndpoint` against persisted
      * `bayaan:lastSeenCatalogVersion` (fail-open on non-2xx / malformed payloads).
+     *
+     * The stored version counts only while a saved catalogue is on disk. Without one the next
+     * launch starts from the bundled list, so the same version has to be downloaded again.
      */
     @Throws(BayaanException::class)override fun `catalogEvaluateVersionPollResponse`(`httpStatus`: kotlin.UShort, `body`: kotlin.String): FfiCatalogVersionPollDecision {
             return FfiConverterTypeFfiCatalogVersionPollDecision.lift(
@@ -20410,24 +20482,6 @@ open class BayaanEngine: Disposable, AutoCloseable, BayaanEngineInterface
 
     
     /**
-     * Returns space-joined Latin transliteration for `verse_key` from `wbw-en.db`.
-     */
-    @Throws(BayaanException::class)override fun `getVerseTransliteration`(`verseKey`: VerseKey): kotlin.String {
-            return FfiConverterString.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_get_verse_transliteration(
-        it,
-        
-        FfiConverterTypeVerseKey.lower(`verseKey`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
      * Returns the complete Word Study `'books'` tab payload (classical I'rab books & passages)
      * across one or more selected `verse_keys`.
      */
@@ -21951,6 +22005,45 @@ open class BayaanEngine: Disposable, AutoCloseable, BayaanEngineInterface
 
     
     /**
+     * The Latin transliteration of `verse_key` as plain text, for copying and for text that cannot
+     * be styled.
+     */
+    @Throws(BayaanException::class)override fun `getVerseTransliteration`(`verseKey`: VerseKey): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_get_verse_transliteration(
+        it,
+        
+        FfiConverterTypeVerseKey.lower(`verseKey`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The transliteration with the marks the RN app draws (`FormattedTextRenderer`): `<u>` under
+     * long vowels and emphatic letters, `<b>` or `<strong>` on letters that are not read, `<i>`.
+     * Built from the word-by-word database, without marks, where the catalogue is not bundled.
+     */
+    @Throws(BayaanException::class)override fun `getVerseTransliterationMarkup`(`verseKey`: VerseKey): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_get_verse_transliteration_markup(
+        it,
+        
+        FfiConverterTypeVerseKey.lower(`verseKey`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
      * Returns `true` when `query` is eligible for Quran text/root search.
      */override fun `isQuranQuery`(`query`: kotlin.String): kotlin.Boolean {
             return FfiConverterBoolean.lift(
@@ -22615,6 +22708,27 @@ open class BayaanEngine: Disposable, AutoCloseable, BayaanEngineInterface
     }
     )
     }
+    
+
+    
+    /**
+     * Adds the time a player spent playing `surah` to the total of the local day in `time`, which
+     * the car Home's "On repeat" section counts. It stays on the device, so it does not depend on
+     * the analytics consent. Emits no event.
+     */
+    @Throws(BayaanException::class)override fun `analyticsRecordSurahListening`(`surah`: kotlin.UShort, `listenedMs`: kotlin.ULong, `time`: FfiLocalTimeContext)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_analytics_record_surah_listening(
+        it,
+        
+        FfiConverterUShort.lower(`surah`),
+        FfiConverterULong.lower(`listenedMs`),
+        FfiConverterTypeFfiLocalTimeContext.lower(`time`),_status)
+}
+    }
+    
     
 
     
