@@ -838,7 +838,7 @@ fn whole_ayah(reference: &ReferenceIndex, ranked: &[VerifiedSpan], heard: usize)
             && unheard <= 2
             && b.matched_indices.first() == Some(&0)
             && b.matched_indices.last().copied() == b.total_words.checked_sub(1);
-        is_whole.then(|| b.confidence - unheard as f32 * edit)
+        is_whole.then_some(b.confidence - unheard as f32 * edit)
     };
     let mut best: Option<(usize, f32)> = None;
     for (i, span) in ranked.iter().enumerate() {
