@@ -210,6 +210,8 @@ private struct MushafSpreadFacingContentView: View {
             selectedVerseKeys: store.selectedVerseKeysOnCanvas,
             searchHighlightedVerse: store.searchHighlightedVerse,
             searchHighlightedWordPosition: store.searchHighlightedWordPosition,
+            searchHighlightedWords: store.searchHighlightedWords,
+            searchHighlightedWordIds: store.searchHighlightedWordIds,
             highlightsByVerse: store.highlightsByVerse,
             bookmarkedVerses: store.bookmarkedVerses,
             verseBands: store.verseBands.reciting(recitedVerse),
