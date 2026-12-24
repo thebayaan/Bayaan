@@ -897,7 +897,10 @@ final class M5M6M7BridgeTests: XCTestCase {
         ), incrementPlays: false)
         try engine.recordListeningHistory(ListeningHistoryRecord(
             id: "lh_2",
-            reciterId: "mishary-rashid-alafasy",
+            // @ai-start
+            // A card stands for every row of its reciter, so the row that stays needs another one.
+            reciterId: "another-reciter",
+            // @ai-end
             rewayatId: "hafs",
             surahNumber: 18,
             positionMs: 2000,

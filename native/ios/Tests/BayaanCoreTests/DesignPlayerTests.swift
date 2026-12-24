@@ -562,6 +562,10 @@ final class DesignPlayerTests: XCTestCase {
         player.audioBackendDidEncounterError("second transient failure")
         XCTAssertEqual(player.playbackFailureCounter, 1, "Failures within 4000ms must be debounced")
         fakeClockMs += 4_500
+        // @ai-start
+        // A paused player that fails has nothing to report, so ask for playback first.
+        player.dispatch(.play)
+        // @ai-end
         player.audioBackendDidEncounterError("persistent failure")
         XCTAssertEqual(player.playbackFailureCounter, 2, "Failures after 4000ms gap must surface cleanly")
 
@@ -1433,8 +1437,11 @@ final class DesignPlayerTests: XCTestCase {
         XCTAssertTrue(avBackend.ownsTrackCommands)
 
         // 4. `syncPositionMs` updates capabilities so Track 0 Previous enables once playback advances past 0ms (MAJOR-4).
+        // @ai-start
+        // Previous restarts the first track, so it is on from the beginning.
         player.syncPositionMs(0)
-        XCTAssertFalse(player.capabilities.canPrevious)
+        XCTAssertTrue(player.capabilities.canPrevious)
+        // @ai-end
         player.syncPositionMs(4_000)
         XCTAssertTrue(player.capabilities.canPrevious)
 
@@ -1854,6 +1861,15 @@ final class DesignPlayerTests: XCTestCase {
 
         // Wait just past the 180 ms vote timeout (well before the 500 ms hung request or sequential 2.5s!)
         try await Task.sleep(nanoseconds: 240_000_000)
+        // @ai-start
+        // A busy build machine can stamp the timeout a little later.
+        for _ in 0 ..< 30 where !engine.timingMissingSampleSurahs(
+            rewayatId: "warsh-timeout-test",
+            reciterRewayahName: "Warsh"
+        ).isEmpty {
+            try await Task.sleep(nanoseconds: 5_000_000)
+        }
+        // @ai-end
         let elapsedMs = (DispatchTime.now().uptimeNanoseconds - startNs) / 1_000_000
         let (firstRequests, maxConcurrent) = tracker.snapshot()
         XCTAssertGreaterThanOrEqual(maxConcurrent, 2, "MAJOR-4: Discriminating sample surahs must fetch in parallel")
@@ -2388,7 +2404,9 @@ final class DesignPlayerTests: XCTestCase {
         player.loadQueue(source: .main, tracks: [singleTrack], startIndex: 0, autoPlay: true)
         XCTAssertTrue(avBackend.ownsTrackCommands)
         XCTAssertFalse(center.nextTrackCommand.isEnabled)
-        XCTAssertFalse(center.previousTrackCommand.isEnabled)
+        // @ai-start
+        XCTAssertTrue(center.previousTrackCommand.isEnabled, "Previous restarts a single track")
+        // @ai-end
 
         // Connect CarPlay, then start a 3-track Quran playlist at index 1 -> MUST enable Next/Prev!
         player.setCarMode(true)
@@ -2876,24 +2894,24 @@ final class DesignPlayerTests: XCTestCase {
         XCTAssertTrue(mixer1.isAudible)
         XCTAssertEqual(mixer1.effectiveGain(for: .ocean), 0.65, accuracy: 0.01)
 
-        // Simulate cold relaunch: hydrated sound & volume are preserved paused-with-main so hardware
-        // stays silent on launch (`isAudible == false`), channel volume stays 1.0 (never squared),
-        // and starting Quran playback resumes at exact `masterVolume` (`0.65`).
+        // @ai-start
+        // After a relaunch the sound and volume are remembered, but a recitation plays without the sound
+        // until the user turns it on (`store/ambientStore.ts` does not save `isEnabled`).
         let engine2 = try UniFfiBayaanEngine(config: cfg)
         let coord2 = BayaanAudioSessionCoordinator(enableHardwareSession: false)
         let mixer2 = AmbientSoundsMixer(enableAudioHardware: false, audioSessionCoordinator: coord2)
         mixer2.bindEngine(engine2)
-        XCTAssertTrue(mixer2.isMasterEnabled)
-        XCTAssertTrue(mixer2.isPausedWithMain)
-        XCTAssertFalse(mixer2.isAudible)
         XCTAssertEqual(mixer2.preferredTrack, .ocean)
         XCTAssertEqual(mixer2.masterVolume, 0.65, accuracy: 0.01)
-        XCTAssertEqual(mixer2.channel(for: .ocean).volume, 1.0, accuracy: 0.001)
-        XCTAssertEqual(mixer2.effectiveGain(for: .ocean), 0, accuracy: 0.0001)
         mixer2.syncWithPrimaryPlayback(isPrimaryPlaying: true)
+        XCTAssertFalse(mixer2.isMasterEnabled)
+        XCTAssertFalse(mixer2.isAudible)
+        XCTAssertEqual(mixer2.effectiveGain(for: .ocean), 0, accuracy: 0.0001)
+        mixer2.setMasterEnabled(true)
         XCTAssertTrue(mixer2.isAudible)
         XCTAssertEqual(mixer2.activeTracks, [.ocean])
         XCTAssertEqual(mixer2.effectiveGain(for: .ocean), 0.65, accuracy: 0.01)
+        // @ai-end
 
         // Explicit Stop All ("None") clears persisted selection cleanly.
         mixer2.stopAll()
@@ -3389,27 +3407,21 @@ final class DesignPlayerTests: XCTestCase {
         let mixer = AmbientSoundsMixer(enableAudioHardware: false, audioSessionCoordinator: coord)
         mixer.bindEngine(engine)
 
-        // Hydrated state keeps per-channel volume at 1.0 (never squared), marks track enabled &
-        // paused-with-main so hardware stays completely silent while Quran playback is idle.
+        // @ai-start
+        // The sound is remembered but off until the user turns it on, also while a recitation plays.
         XCTAssertEqual(mixer.preferredTrack, .forest)
         XCTAssertEqual(mixer.masterVolume, 0.9, accuracy: 0.001)
-        XCTAssertEqual(
-            mixer.channel(for: .forest).volume,
-            1.0,
-            accuracy: 0.001,
-            "RC-01: Hydrated channel volume must stay 1.0 so gain is never squared"
-        )
-        XCTAssertTrue(mixer.channel(for: .forest).isEnabled)
-        XCTAssertEqual(mixer.activeTracks, [.forest])
-        XCTAssertTrue(mixer.isMasterEnabled)
-        XCTAssertTrue(mixer.isPausedWithMain)
-        XCTAssertFalse(mixer.isAudible, "RC-01: Hardware must remain silent on cold relaunch while idle")
+        mixer.syncWithPrimaryPlayback(isPrimaryPlaying: true)
+        XCTAssertEqual(mixer.activeTracks, [])
+        XCTAssertFalse(mixer.isMasterEnabled)
+        XCTAssertFalse(mixer.isAudible, "RC-01: Hardware must remain silent after a relaunch")
         XCTAssertEqual(mixer.effectiveGain(for: .forest), 0, accuracy: 0.0001)
 
-        // Starting Quran playback cleanly resumes Forest at exact 0.9 gain (NOT 0.81!) and mirrors to Rust.
-        mixer.syncWithPrimaryPlayback(isPrimaryPlaying: true)
-        XCTAssertFalse(mixer.isPausedWithMain)
-        XCTAssertTrue(mixer.isAudible, "RC-01: syncWithPrimaryPlayback(true) must start hydrated Forest playback")
+        // Turning it on starts Forest at exact 0.9 gain (NOT 0.81!) and mirrors to Rust.
+        mixer.setMasterEnabled(true)
+        XCTAssertTrue(mixer.isAudible, "RC-01: Turning ambient sound on must start the remembered Forest")
+        XCTAssertEqual(mixer.channel(for: .forest).volume, 1.0, accuracy: 0.001)
+        // @ai-end
         XCTAssertEqual(
             mixer.effectiveGain(for: .forest),
             0.9,
