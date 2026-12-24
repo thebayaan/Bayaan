@@ -11,6 +11,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -18,6 +19,8 @@ import androidx.compose.ui.test.performScrollTo
 import com.bayaan.nativeapp.core.StagedRustTestHarness
 import com.bayaan.nativeapp.core.model.RewayahId
 import com.bayaan.nativeapp.core.model.SimilarVerseMatch
+import com.bayaan.nativeapp.core.model.TextDirection
+import com.bayaan.nativeapp.core.model.TranslationEdition
 import com.bayaan.nativeapp.core.model.VerseKey
 import com.bayaan.nativeapp.ui.theme.BayaanColors
 import org.junit.Assert.assertEquals
@@ -148,4 +151,55 @@ class SimilarAndThemesTabsTest {
         composeRule.onNodeWithText("4").assertExists()
         composeRule.onAllNodesWithText("keyword").assertCountEquals(0)
     }
+
+    // @ai-start
+    @Test
+    fun rootExplorerHeadsTheRootInTheUiLanguage() = withMetadata("root_header") {
+        composeRule.setContent {
+            RootExplorerStudyTab(
+                target = null,
+                result = RootSearchResult(
+                    root = QuranRootSummary(id = 1, root = "ق و ل", words = 3, ayahs = 2),
+                    lemmas = emptyList(),
+                    hits = emptyList(),
+                ),
+                selectedLemmaId = null,
+                arabicPreviews = emptyMap(),
+                rewayah = RewayahId.HAFS,
+                tajweedEnabled = false,
+                palette = palette,
+                isLoading = false,
+                onSelectLemma = {},
+                onRequestMorePreviews = {},
+                onJumpToVerse = {},
+            )
+        }
+        composeRule.onNodeWithText("Root \u2068ق و ل\u2069").assertExists()
+        composeRule.onAllNodesWithText(MORPH_ROOT_LABEL).assertCountEquals(0)
+    }
+    // @ai-end
+
+    // @ai-start
+    @Test
+    fun aSelectedTranslationThatIsNotDownloadedCanBeRemoved() {
+        val toggled = mutableListOf<String>()
+        composeRule.setContent {
+            TranslationStudyTab(
+                translations = emptyList(),
+                availableEditions = listOf(
+                    TranslationEdition("saheeh", "en", "Saheeh", "Saheeh International", "text", TextDirection.LTR),
+                ),
+                selectedEditionIds = listOf("saheeh", "fr.missing"),
+                fontScale = 1f,
+                palette = palette,
+                onFontScaleChange = {},
+                onToggleEdition = { toggled += it },
+                onReorderEdition = { _, _ -> },
+            )
+        }
+        composeRule.onNodeWithText("Switch (2)").performClick()
+        composeRule.onNodeWithContentDescription("Remove").performClick()
+        assertEquals(listOf("fr.missing"), toggled)
+    }
+    // @ai-end
 }
