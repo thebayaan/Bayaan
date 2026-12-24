@@ -1,0 +1,266 @@
+# @ai-generated
+name: Native (Rust, Android, iOS)
+
+# Compiles and tests everything under native/. The React Native workflows skip
+# native/**, so without this file nothing checked the Rust core, the Kotlin app
+# or the Swift app before merge.
+
+on:
+  push:
+    branches: [main, native-parity-fixes]
+    paths:
+      - 'native/**'
+      - '.github/workflows/native.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'native/**'
+      - '.github/workflows/native.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: never
+  CARGO_INCREMENTAL: '0'
+
+jobs:
+  rust:
+    name: Rust core (fmt, clippy, test, bindings)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: native
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Cache cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            native/target
+          key: native-rust-${{ runner.os }}-${{ hashFiles('native/Cargo.lock') }}-${{ github.run_id }}
+          restore-keys: native-rust-${{ runner.os }}-${{ hashFiles('native/Cargo.lock') }}-
+
+      - name: Toolchain
+        run: |
+          rustup toolchain install stable --profile minimal --component rustfmt,clippy
+          rustup default stable
+          cargo --version
+
+      - name: Link bundled assets
+        run: ./scripts/sync-assets.sh
+
+      - name: Format
+        run: cargo fmt --all -- --check
+
+      - name: Clippy
+        if: success() || failure()
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Test
+        if: success() || failure()
+        run: cargo test --workspace --no-fail-fast
+
+      - name: UniFFI bindings are in sync
+        if: success() || failure()
+        run: CARGO_BUILD_JOBS=4 ./scripts/build-uniffi.sh --check
+
+      - name: Lean mobile build
+        if: success() || failure()
+        run: cargo check -p bayaan-ffi --no-default-features --lib
+
+      - name: Zero-RN source audits
+        if: success() || failure()
+        run: |
+          ./scripts/audit-zero-rn.sh
+          ./scripts/audit-android-zero-rn.sh --source-only
+
+  android:
+    name: Android (unit tests, lint)
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        working-directory: native
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # Robolectric's SDK 36 runtime needs Java 21.
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Cache cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            native/target
+          key: native-android-rust-${{ runner.os }}-${{ hashFiles('native/Cargo.lock') }}-${{ github.run_id }}
+          restore-keys: native-android-rust-${{ runner.os }}-${{ hashFiles('native/Cargo.lock') }}-
+
+      - name: Host Rust library for live JNI tests
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          ./scripts/sync-assets.sh
+          cargo build -p bayaan-ffi
+
+      - name: Unit tests
+        working-directory: native/android
+        run: ./gradlew testDebugUnitTest --no-daemon --continue -Djna.library.path="$GITHUB_WORKSPACE/native/target/debug"
+
+      - name: Compile with recitation enabled
+        if: success() || failure()
+        working-directory: native/android
+        run: ./gradlew compileDebugKotlin --no-daemon -PbayaanEnableAndroidRecitation=true
+
+      - name: Lint
+        if: success() || failure()
+        working-directory: native/android
+        run: ./gradlew lintDebug --no-daemon
+
+      - name: Upload reports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-android-reports
+          path: native/android/app/build/reports
+          retention-days: 7
+
+  swift-package:
+    name: Swift package (swift test against live Rust)
+    runs-on: macos-26
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: native
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Cache cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            native/target
+          key: native-swiftpkg-rust-${{ runner.os }}-${{ hashFiles('native/Cargo.lock') }}-${{ github.run_id }}
+          restore-keys: native-swiftpkg-rust-${{ runner.os }}-${{ hashFiles('native/Cargo.lock') }}-
+
+      - name: Host Rust library
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          ./scripts/sync-assets.sh
+          CARGO_BUILD_JOBS=3 cargo build -p bayaan-ffi
+
+      - name: Swift tests
+        working-directory: native/ios
+        run: |
+          set -o pipefail
+          swift --version
+          swift test \
+            -Xlinker -L../target/debug -Xlinker -lbayaan_ffi \
+            -Xlinker -rpath -Xlinker "$(cd ../target/debug && pwd)" 2>&1 | tee swift-test.log
+
+      - name: Errors and failures
+        if: failure()
+        working-directory: native/ios
+        run: grep -E "error:|failed \(|Fatal error|XCTAssert" swift-test.log | sort -u | head -400 || true
+
+      - name: Upload log
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-swift-test-log
+          path: native/ios/swift-test.log
+          retention-days: 7
+
+  ios-app:
+    name: iOS app (simulator build)
+    runs-on: macos-26
+    timeout-minutes: 90
+    defaults:
+      run:
+        working-directory: native
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Cache cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            native/target
+          key: native-ios-rust-${{ runner.os }}-${{ hashFiles('native/Cargo.lock') }}-${{ github.run_id }}
+          restore-keys: native-ios-rust-${{ runner.os }}-${{ hashFiles('native/Cargo.lock') }}-
+
+      - name: Rust XCFramework (simulator slice)
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustup target add aarch64-apple-ios-sim
+          CARGO_BUILD_JOBS=3 ./scripts/build-xcframework.sh --simulator-only
+
+      - name: ONNX Runtime and bundled assets
+        run: |
+          ./scripts/stage-ios-ort.sh
+          ./scripts/stage-ios-assets.sh --profile minimal
+
+      - name: Generate the Xcode project
+        working-directory: native/ios
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Build
+        working-directory: native/ios
+        run: |
+          set -o pipefail
+          xcodebuild -version
+          xcodebuild \
+            -project Bayaan.xcodeproj \
+            -scheme Bayaan \
+            -configuration Debug \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath DerivedData \
+            ARCHS=arm64 ONLY_ACTIVE_ARCH=YES \
+            CODE_SIGNING_ALLOWED=NO \
+            COMPILER_INDEX_STORE_ENABLE=NO \
+            build-for-testing 2>&1 | tee build.log | grep -E '(error:|BUILD (SUCCEEDED|FAILED))' || true
+          grep -qE 'TEST BUILD SUCCEEDED|BUILD SUCCEEDED' build.log
+
+      - name: Errors
+        if: failure()
+        working-directory: native/ios
+        run: grep -E "error:" build.log | sort -u | head -400 || true
+
+      - name: Upload build log
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-ios-build-log
+          path: native/ios/build.log
+          retention-days: 7
