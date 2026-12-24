@@ -706,6 +706,8 @@ struct TabletPlayerReciterPane: View {
 /// `currentMappedAyah`, `currentWordSegment`, `isInBasmalaIntro`) invalidate ONLY the right-hand
 /// Quran column without rebuilding `TabletPlayerLayout` or open native iPad `UIMenu` popovers.
 struct TabletTextPaneView: View {
+    @Environment(\.bayaanTheme) private var theme
+
     let player: BayaanAudioPlayer
     let engine: any BayaanEngineProtocol
     let showTranslation: Bool
