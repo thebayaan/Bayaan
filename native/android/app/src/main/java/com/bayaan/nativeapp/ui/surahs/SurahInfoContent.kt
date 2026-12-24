@@ -11,7 +11,6 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import com.bayaan.nativeapp.ui.adhkar.AdhkarAssets
 import java.io.File
-import java.io.InputStream
 import java.io.Reader
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -26,11 +25,7 @@ private val surahInfoCache = LruCache<String, String>(4)
  * HTML text about [surahId] from the staged `data/surahInfo.json`, or null when it cannot be read.
  * The file holds all 114 texts (about 1 MB), so it is streamed and only one entry is kept.
  */
-internal suspend fun loadSurahInfoHtml(
-    context: Context,
-    surahId: Int,
-    openBundled: (path: String) -> InputStream = context.assets::open,
-): String? =
+internal suspend fun loadSurahInfoHtml(context: Context, surahId: Int): String? =
     withContext(Dispatchers.IO) {
         try {
             val root = AdhkarAssets.resolveAssetsRootDir(context)
@@ -40,7 +35,7 @@ internal suspend fun loadSurahInfoHtml(
                 val stream = if (file.isFile && file.length() > 0L) {
                     file.inputStream()
                 } else {
-                    openBundled(SURAH_INFO_PATH)
+                    context.assets.open(SURAH_INFO_PATH)
                 }
                 stream.bufferedReader()
                     .use { readSurahInfoText(it, surahId) }

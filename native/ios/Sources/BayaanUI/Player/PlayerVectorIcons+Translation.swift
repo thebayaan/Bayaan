@@ -140,7 +140,7 @@ public final class PlayerBundledTranslationLookup: @unchecked Sendable {
         }
         if !htmlParts.isEmpty {
             return PlayerVerseTranslationRecord(
-                rawHtml: htmlParts.joined(separator: " "),
+                rawHtml: htmlParts.joined(separator: "\n"),
                 footnotes: mergedFootnotes,
                 editionName: "Saheeh International"
             )

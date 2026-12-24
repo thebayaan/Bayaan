@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -125,11 +124,7 @@ class BayaanNavHostTabStacksRobolectricTest {
         search = { Tagged("screen_search") },
         collection = { scope ->
             key(scope.collectionNavNonce) {
-                // Runs once per mount, like a `remember` without its result.
-                DisposableEffect(Unit) {
-                    collectionMounts += 1
-                    onDispose {}
-                }
+                remember { ++collectionMounts }
                 collectionShown.add(scope.collectionDestination)
                 val observer = LocalCollectionDestinationObserver.current
                 LaunchedEffect(observer) {

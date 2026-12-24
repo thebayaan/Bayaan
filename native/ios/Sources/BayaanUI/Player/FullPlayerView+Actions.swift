@@ -128,8 +128,19 @@ extension FullPlayerView {
         saveTranslations(Self.movingTranslation(from: from, to: to, in: activeTranslationIdsForDisplay))
     }
 
+    /// Nil when the host cannot mark words: the sheet then opens the verse alone.
+    func openVerseWordsAction(dismissingSheet: @escaping () -> Void) -> ((VerseKey, [UInt32]) -> Void)? {
+        guard let onJumpToVerseWords else { return nil }
+        return { key, positions in
+            dismissingSheet()
+            closePlayer()
+            onJumpToVerseWords(key, positions)
+        }
+    }
+
     @MainActor
     func presentVerseStudy(_ payload: VerseSelectionPayload) {
+        studiedWord = payload
         let themeSpec = MushafReadingThemeSpec.spec(
             for: ReadingThemeId(rawValue: theme.readingThemeID.rawValue) ?? .cream
         )
@@ -162,7 +173,8 @@ extension FullPlayerView {
                         openRepeatOptions(from: start, to: end, payload: payload)
                     },
                     onToggleTranslationEdition: { toggleTranslation($0) },
-                    onReorderTranslationEdition: { moveTranslation(from: $0, to: $1) }
+                    onReorderTranslationEdition: { moveTranslation(from: $0, to: $1) },
+                    onOpenVerseWords: openVerseWordsAction { sheetCoordinator.dismissActive() }
                 )
             )
             return

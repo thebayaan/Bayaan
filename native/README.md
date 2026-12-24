@@ -27,10 +27,10 @@ native/
 │   ├── BayaanWidgets/         # Home/Lock Screen widgets, Control Center, Live Activities
 │   ├── ShareExtension/        # Native Share Extension
 │   ├── Sources/               # SwiftUI / UIKit presentation layer & UniFFI bridge
-│   └── Tests/                 # 167 SwiftPM + live Rust UniFFI tests (11 suites) + 8 XCUITest suites
+│   └── Tests/                 # SwiftPM + live Rust UniFFI tests, XCUITest suites
 ├── android/
 │   ├── settings.gradle.kts    # Gradle 8.11.1 / AGP 8.9 / Kotlin 2.1.20 (`:app`, opt-in `:benchmark`)
-│   ├── app/                   # Native Jetpack Compose Material 3 app, Media3, Android Auto, 12 Glance widgets, RN v2 migrator, 599 tests (74 suites)
+│   ├── app/                   # Native Jetpack Compose Material 3 app, Media3, Android Auto, 12 Glance widgets, RN v2 migrator, JVM & Robolectric tests
 │   └── benchmark/             # Physical-device Macrobenchmark module (`ColdStartupBenchmark`, `MushafScrollBenchmark`)
 ├── docs/                      # Architecture, verified schemas, UI spec, Android parity matrix, reviewer guide
 ├── licenses/                  # Third-party license notices (GPL-3.0, NPL-1.2, MIT)

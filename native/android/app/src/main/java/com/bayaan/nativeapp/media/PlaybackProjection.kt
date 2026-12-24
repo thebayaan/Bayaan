@@ -89,6 +89,9 @@ internal suspend fun BayaanPlaybackController.buildMushafPlaybackRequest(
         reciterRewayahName = null,
         mushafRewayah = displayedMushafRewayah.toFfi(),
         reciterId = resolvedReciterId,
+        startUnit = command.startUnit,
+        rangeStartUnit = command.rangeStartUnit,
+        rangeEndUnit = command.rangeEndUnit,
     )
     return request to rewayah.name
 }
@@ -362,11 +365,6 @@ internal fun BayaanPlaybackController.resolvePreBindReplayTarget(
         playbackRate = effectiveRate,
         autoPlay = shouldAutoPlay,
     )
-}
-
-internal fun BayaanPlaybackController.clearPendingSeekWindow() {
-    pendingSeekTargetMs = null
-    pendingSeekExpiresAtMs = 0L
 }
 
 internal fun BayaanPlaybackController.shouldPollPosition(status: PlaybackStatus, channel: FfiAudioChannel): Boolean =

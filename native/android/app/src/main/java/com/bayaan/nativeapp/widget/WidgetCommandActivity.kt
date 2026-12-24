@@ -791,8 +791,8 @@ object NativeBayaanWidgetCommandDispatcher : WidgetCommandDispatcher {
     }
 
     /**
-     * Without a [rewayatId] this plays the recitation [streamForSurah] picks. [hafsAyah] says that the
-     * command carries a Hafs verse number, so Hafs wins over the rewayah saved for the reciter.
+     * Without a [rewayatId] this plays the reciter's fullest recitation that has the surah, as the RN
+     * widgets do. [hafsAyah] says that the command carries a Hafs verse number, so Hafs comes first.
      */
     private suspend fun buildSurahAudioTrack(
         surahId: Int,
@@ -805,7 +805,9 @@ object NativeBayaanWidgetCommandDispatcher : WidgetCommandDispatcher {
         if (surahId !in 1..114) return null
         val reciter = runCatching { engine.getReciter(reciterId) }.getOrNull()
         val requestedId = rewayatId?.takeIf { it.isNotBlank() }
-            ?: if (hafsAyah) reciter?.streamForSurah(surahId)?.id else null
+            ?: runCatching {
+                engine.widgetRewayatIdForSurah(surahId.toUShort(), reciterId, hasAyah = hafsAyah)
+            }.getOrNull()
         if (repository != null) {
             runCatching {
                 repository.buildSurahTrack(
