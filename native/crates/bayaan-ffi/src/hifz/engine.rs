@@ -101,6 +101,8 @@ pub(super) struct HifzEngineState {
     pub(super) lifecycle: SessionLifecycleTracker,
     pub(super) wall_clock: SessionWallClock,
     pub(super) current_page: Option<u16>,
+    /// Whether this take has looked for a page turn. A page set before that is the one it starts on.
+    pub(super) page_checked: bool,
     /// Set while a page the reader opened by hand stays open: the ayah last recited before that,
     /// if any.
     pub(super) page_hold: Option<Option<(u16, u16)>>,
@@ -120,6 +122,7 @@ impl HifzEngineState {
             lifecycle: SessionLifecycleTracker::new(),
             wall_clock: SessionWallClock::reset(),
             current_page: None,
+            page_checked: false,
             page_hold: None,
             last_recited: None,
         }
@@ -129,6 +132,7 @@ impl HifzEngineState {
         self.active = Some(session);
         self.wall_clock = SessionWallClock::reset();
         self.lifecycle.start_listening(0);
+        self.page_checked = false;
         self.page_hold = None;
         self.last_recited = None;
     }
