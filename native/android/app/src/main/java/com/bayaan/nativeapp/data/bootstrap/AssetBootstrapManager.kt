@@ -160,6 +160,7 @@ class AssetBootstrapManager(
                     return@withLock _state.value.copy(didExtractNewFiles = false)
                 }
 
+                var extractedAny = false
                 try {
                     paths.ensureBaseDirectories()
                     val manifest = loadOrDiscoverManifest()
@@ -176,16 +177,23 @@ class AssetBootstrapManager(
                         return@withLock readyState
                     }
 
-                    val entriesToExtract = manifest.entries.filter { entry ->
-                        forceReextract || !isExistingFileValid(entry)
+                    val (validEntries, missingEntries) = manifest.entries.partition { entry ->
+                        !forceReextract && isExistingFileValid(entry)
                     }
-
-                    val requiredBytes = entriesToExtract.sumOf { it.sizeBytes.coerceAtLeast(0L) }
-                    checkStorageOrThrow(requiredBytes)
+                    // The core files come first and only need room for themselves, so a nearly full
+                    // device still gets the Mushaf, search and adhkar when the rest does not fit.
+                    val (coreEntries, otherEntries) = missingEntries.partition { it.isCore() }
+                    val entriesToExtract = coreEntries + otherEntries
 
                     val verifiedHashes = readStamp()?.verifiedFiles.orEmpty().toMutableMap()
+                    // Files kept from an interrupted run are not in the stamp yet.
+                    validEntries.forEach { entry ->
+                        entry.sha256?.let { hash ->
+                            verifiedHashes[BayaanDataPaths.sanitizeRelativePath(entry.relativePath)] = hash
+                        }
+                    }
                     val totalCount = entriesToExtract.size
-                    val totalBytes = requiredBytes
+                    val totalBytes = totalSizeBytes(entriesToExtract)
                     var processedBytes = 0L
 
                     _state.value = _state.value.copy(
@@ -202,6 +210,10 @@ class AssetBootstrapManager(
                     )
 
                     entriesToExtract.forEachIndexed { index, entry ->
+                        when (index) {
+                            coreEntries.size -> checkStorageOrThrow(totalSizeBytes(otherEntries))
+                            0 -> checkStorageOrThrow(totalSizeBytes(coreEntries))
+                        }
                         val sanitized = BayaanDataPaths.sanitizeRelativePath(entry.relativePath)
                         val dest = paths.resolve(sanitized)
                         val expectedHash = entry.sha256
@@ -221,6 +233,7 @@ class AssetBootstrapManager(
                             destination = dest,
                             expectedSha256 = expectedHash,
                         )
+                        extractedAny = true
                         processedBytes += extraction.bytesWritten
                         verifiedHashes[sanitized] = extraction.sha256
 
@@ -260,7 +273,7 @@ class AssetBootstrapManager(
                         errorMessage = err.message ?: err::class.java.simpleName,
                         installedPacks = computeInstalledPacks(),
                         missingOptionalPacks = computeMissingOptionalPacks(),
-                        didExtractNewFiles = false,
+                        didExtractNewFiles = extractedAny,
                     )
                     _state.value = errorState
                     errorState
@@ -485,6 +498,13 @@ class AssetBootstrapManager(
 
     private fun computeMissingOptionalPacks(): Set<AssetPackId> =
         optionalPackCatalog.keys.filterNotTo(linkedSetOf()) { isPackInstalled(it) }
+
+    /** Files without which the app is empty; the Mushaf databases are unreadable without their fonts. */
+    private fun AssetEntry.isCore(): Boolean =
+        required || resolvedPackId() == AssetPackId.FONTS_MUSHAF
+
+    private fun totalSizeBytes(entries: List<AssetEntry>): Long =
+        entries.sumOf { it.sizeBytes.coerceAtLeast(0L) }
 
     private fun checkStorageOrThrow(requiredBytes: Long) {
         _state.value = _state.value.copy(phase = BootstrapPhase.CHECKING_STORAGE)

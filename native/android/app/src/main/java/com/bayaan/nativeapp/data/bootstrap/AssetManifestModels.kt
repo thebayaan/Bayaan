@@ -212,7 +212,10 @@ data class BootstrapState(
     val installedPacks: Set<AssetPackId> = emptySet(),
     val missingOptionalPacks: Set<AssetPackId> = emptySet(),
     val errorMessage: String? = null,
-    /** True strictly when this bootstrap run extracted one or more new/updated files onto disk. */
+    /**
+     * True strictly when this bootstrap run extracted one or more new/updated files onto disk,
+     * including a run that then ended in [BootstrapPhase.ERROR].
+     */
     val didExtractNewFiles: Boolean = false,
 ) {
     val isReady: Boolean get() = phase == BootstrapPhase.READY
