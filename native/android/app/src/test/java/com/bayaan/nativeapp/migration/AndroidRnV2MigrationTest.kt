@@ -856,19 +856,21 @@ class AndroidRnV2MigrationTest {
                 assertEquals("[$variant] translation 1:1", 1, tr11.size)
                 assertTrue(tr11.first().text.contains("synthetic translation 1:1"))
 
-                // Verify fast-path NotNeeded on repeat migrateIfNeeded() AND zero-duplicate rerunMigration()
+                // @ai-start
+                // A verified import is final: neither entry point runs it again. Rust itself stays
+                // idempotent when called directly.
                 assertEquals(AndroidUpgradeResult.NotNeeded, migrator.migrateIfNeeded())
-                val rerun = migrator.rerunMigration()
-                assertTrue("[$variant] rerun must complete", rerun is AndroidUpgradeResult.Completed)
-                val rerunOutcome = (rerun as AndroidUpgradeResult.Completed).outcome
-                assertEquals("[$variant] rerun duplicate bookmarks", 0u, rerunOutcome.report.bookmarksImported)
-                assertEquals("[$variant] rerun duplicate notes", 0u, rerunOutcome.report.notesImported)
-                assertEquals("[$variant] rerun duplicate playlists", 0u, rerunOutcome.report.playlistsImported)
+                assertEquals("[$variant] rerun", AndroidUpgradeResult.NotNeeded, migrator.rerunMigration())
+                val rerunReport = engine.migrateAndroidRnV2(outcome.paths, null)
+                assertEquals("[$variant] rerun duplicate bookmarks", 0u, rerunReport.bookmarksImported)
+                assertEquals("[$variant] rerun duplicate notes", 0u, rerunReport.notesImported)
+                assertEquals("[$variant] rerun duplicate playlists", 0u, rerunReport.playlistsImported)
                 assertEquals(
                     "[$variant] checksum stability",
                     ver.verificationChecksum,
-                    rerunOutcome.verification.verificationChecksum,
+                    engine.verifyAndroidRnV2Migration(outcome.paths).verificationChecksum,
                 )
+                // @ai-end
 
                 // 100% SHA-256 byte-exact immutability of every golden SQLite DB
                 assertEquals("[$variant] golden DB hashes unchanged", hashesBefore, computeSha256Map(goldenDbFiles))
@@ -983,11 +985,12 @@ class AndroidRnV2MigrationTest {
             assertEquals(AndroidMigrationRequirement.NotNeeded, migrator.probeRequirement())
             assertEquals(AndroidUpgradeResult.NotNeeded, migrator.migrateIfNeeded())
 
-            // Meanwhile, explicit `rerunMigration()` (Settings "Re-run Import") executes cleanly!
-            val manualRerun = migrator.rerunMigration()
-            assertTrue("Manual rerunMigration() must complete", manualRerun is AndroidUpgradeResult.Completed)
-            assertEquals(0u, (manualRerun as AndroidUpgradeResult.Completed).outcome.report.bookmarksImported)
-            assertEquals(2, completedCallbacks.get())
+            // @ai-start
+            // An explicit rerun leaves the verified import alone: verifying it again would fail as
+            // soon as the user had deleted an imported item.
+            assertEquals(AndroidUpgradeResult.NotNeeded, migrator.rerunMigration())
+            assertEquals(1, completedCallbacks.get())
+            // @ai-end
         }
 
         // Sub-case B: Cold process kill & relaunch after Stage-10-committed VerificationFailed.
@@ -1319,10 +1322,16 @@ class AndroidRnV2MigrationTest {
                 snapshottedWidgetValues = inventoryBeforeTap.widgetsPrefsSnapshot,
                 allowPriorCommittedStage9 = false,
             )
-            // Unchanged `pendingEvents` was drained, while concurrently-tapped `pendingTasbeeh` & `config.42` survived!
+            // Unchanged `pendingEvents` was drained, while the concurrent tap & `config.42` survived!
             assertEquals(listOf("pendingEvents"), drainResult.drainedKeys)
             assertEquals(listOf("config.42"), drainResult.preservedConfigKeys)
-            assertEquals(freshTapJson, widgetsPrefs.getString("pendingTasbeeh", null))
+            // @ai-start
+            // The 33 imported counts are gone, so the next widget sync adds only the new tap.
+            assertEquals(
+                """[{"dhikrId":"91","count":1,"day":"2026-11-18","reset":false}]""",
+                widgetsPrefs.getString("pendingTasbeeh", null),
+            )
+            // @ai-end
             assertFalse(widgetsPrefs.contains("pendingEvents"))
             assertEquals(CONFIG_42_JSON, widgetsPrefs.getString("config.42", null))
 
@@ -1475,6 +1484,13 @@ class AndroidRnV2MigrationTest {
                 assertTrue(enStatus.isNotBlank() && enStatus[0].isUpperCase())
             }
             assertEquals("12 → 12", formatMigrationCountTransition(12L, 12L, enStrings))
+
+            // @ai-start
+            assertEquals(
+                "An unexpected error occurred. Please try again.",
+                localizedMigrationFailureMessage(AndroidUpgradeFailure.MigrationFailed("SQLite disk full"), enStrings),
+            )
+            // @ai-end
 
             // Pass 2: Arabic RTL (switch single Rust engine to AR before translating)
             ctrl.setLanguageChoice(AppLanguageChoice.AR, syncSystemLocale = false)
