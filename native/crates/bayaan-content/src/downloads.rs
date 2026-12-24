@@ -76,6 +76,9 @@ pub const PROGRESS_MIN_INTERVAL_MS: i64 = 100;
 /// Minimum percentage delta (`2%` = `200` bps) that bypasses the 100 ms progress coalesce window.
 pub const PROGRESS_MIN_DELTA_BPS: u64 = 200;
 
+/// `on_failed` error code a host reports when a committed file could not be imported.
+const IMPORT_FAILED_ERROR_CODE: &str = "import_failed";
+
 /// Static pinned specification for an immutable versioned model/reference asset.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PinnedAssetSpec {
@@ -991,6 +994,8 @@ impl DownloadCoordinator {
     /// If `cancel()` ran before or concurrently while the coordinator mutex was released for
     /// filesystem I/O, this method never resurrects the task to `Completed`, cleans up any
     /// newly committed file on disk, and returns the `Cancelled` status with a non-commit action.
+    /// Only a cancel, a terminal failure or a newer enqueue discards the file; a pause, resume or
+    /// late transfer callback that lands during verification does not.
     pub fn on_completed(
         &self,
         task_id: &str,
@@ -1079,10 +1084,11 @@ impl DownloadCoordinator {
         let commit_result = commit_fn(&spec);
 
         let mut guard = self.lock()?;
-        let still_verifying_same_gen = guard.tasks.get(task_id).is_some_and(|t| {
-            t.generation == expected_gen && t.status.state == DownloadState::Verifying
-        });
-        if !still_verifying_same_gen {
+        let still_live_same_gen = guard
+            .tasks
+            .get(task_id)
+            .is_some_and(|t| t.generation == expected_gen && !t.status.state.is_terminal());
+        if !still_live_same_gen {
             let active_owns_path = guard.active_by_final_path.contains_key(&spec.final_path);
             let newer_completed_same_path = guard.tasks.values().any(|t| {
                 t.spec.final_path == spec.final_path
@@ -1163,6 +1169,10 @@ impl DownloadCoordinator {
     }
 
     /// Records a platform transfer failure and evaluates exponential retry/backoff policy.
+    ///
+    /// Failures reported for a terminal task are ignored, with one exception: a host that imports
+    /// a committed file (translation or tafseer JSON) and cannot use it reports
+    /// `import_failed`, which moves a `Completed` task to `Failed` without a retry.
     pub fn on_failed(
         &self,
         task_id: &str,
@@ -1177,6 +1187,23 @@ impl DownloadCoordinator {
                 .tasks
                 .get_mut(task_id)
                 .ok_or_else(|| not_found_task(task_id))?;
+            if tracked.status.state == DownloadState::Completed
+                && error_code == IMPORT_FAILED_ERROR_CODE
+            {
+                // The destination path was already released when the task completed.
+                tracked.status.state = DownloadState::Failed;
+                tracked.status.bytes_done = 0;
+                tracked.status.retry_after_ms = None;
+                tracked.status.error_code = Some(error_code.to_owned());
+                tracked.status.error_message = Some(error_message.to_owned());
+                tracked.status.updated_at_ms = now_ms;
+                return Ok((
+                    DownloadRetryDecision::GiveUp {
+                        reason: error_message.to_owned(),
+                    },
+                    tracked.status.clone(),
+                ));
+            }
             if tracked.status.state.is_terminal() {
                 let reason = tracked
                     .status
@@ -1225,21 +1252,23 @@ impl DownloadCoordinator {
         Ok((decision, status))
     }
 
-    /// Pauses an active or pending download.
+    /// Pauses an active or pending download. A download that is already being verified has
+    /// nothing left to pause, so it keeps its `Verifying` status and completes.
     pub fn pause(&self, task_id: &str, now_ms: i64) -> BayaanResult<DownloadStatus> {
         let mut guard = self.lock()?;
         let tracked = guard
             .tasks
             .get_mut(task_id)
             .ok_or_else(|| not_found_task(task_id))?;
-        if !tracked.status.state.is_terminal() {
+        if !tracked.status.state.is_terminal() && tracked.status.state != DownloadState::Verifying {
             tracked.status.state = DownloadState::Paused;
             tracked.status.updated_at_ms = now_ms;
         }
         Ok(tracked.status.clone())
     }
 
-    /// Resumes a paused download back to `Pending`.
+    /// Resumes a paused download back to `Pending` with a fresh retry budget: `attempt` counts
+    /// starts, and a start that ended in a pause was not a failure.
     pub fn resume(&self, task_id: &str, now_ms: i64) -> BayaanResult<DownloadStatus> {
         let mut guard = self.lock()?;
         let tracked = guard
@@ -1248,6 +1277,10 @@ impl DownloadCoordinator {
             .ok_or_else(|| not_found_task(task_id))?;
         if tracked.status.state == DownloadState::Paused {
             tracked.status.state = DownloadState::Pending;
+            tracked.status.attempt = 0;
+            tracked.status.retry_after_ms = None;
+            tracked.status.error_code = None;
+            tracked.status.error_message = None;
             tracked.status.updated_at_ms = now_ms;
         }
         Ok(tracked.status.clone())
@@ -2944,6 +2977,49 @@ mod m7_downloads_tests {
 
         let _ = std::fs::remove_dir_all(&dir);
     }
+
+    // @ai-start
+    #[test]
+    fn on_completed_concurrent_pause_or_preemption_keeps_the_file() {
+        for (page, preempted) in [(44, false), (45, true)] {
+            let dir = make_temp_dir(&format!("pause_verify_{page}"));
+            let plan = plan_qcf_font_download(&dir, page).expect("plan");
+            let spec = plan.specs[0].clone();
+            let payload = b"verified-qcf-font-payload";
+            std::fs::create_dir_all(Path::new(&spec.part_path).parent().expect("parent"))
+                .expect("mkdir qcf");
+            std::fs::write(&spec.part_path, payload).expect("write part");
+
+            let coord = DownloadCoordinator::new();
+            coord.enqueue(spec.clone(), 1_000).expect("enqueue");
+            coord.mark_started(&spec.task_id, 1_010).expect("start");
+            let (action, status) = coord
+                .on_completed_with_commit(&spec.task_id, 1_100, |s| {
+                    let committed = commit_staged_file_atomic(s, None)?;
+                    let paused = coord.pause(&s.task_id, 1_050)?;
+                    assert_eq!(paused.state, DownloadState::Verifying);
+                    if preempted {
+                        // Android requeues a preempted worker, which starts the task again.
+                        coord.resume(&s.task_id, 1_060)?;
+                        coord.mark_started(&s.task_id, 1_070)?;
+                    }
+                    Ok(committed)
+                })
+                .expect("complete");
+
+            assert!(matches!(
+                action,
+                DownloadCommitAction::CommitAtomicRename { .. }
+            ));
+            assert_eq!(status.state, DownloadState::Completed);
+            assert_eq!(
+                std::fs::read(&spec.final_path).expect("final file"),
+                payload
+            );
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+    }
+    // @ai-end
 
     #[test]
     fn on_completed_concurrent_cancel_before_rename_keeps_cancelled_and_handles_barrier_race() {
