@@ -674,6 +674,21 @@ public struct QuranRootLemmaChipsView: View {
         self.engine = engine
     }
 
+    /// For the Mushaf search sheet, which still passes the root's ayah count.
+    public init(
+        lemmas: [QuranRootLemmaModel],
+        totalAyahs: UInt32,
+        selectedLemmaId: Binding<UInt32?>,
+        engine: any BayaanEngineProtocol
+    ) {
+        self.init(
+            lemmas: lemmas,
+            totalWords: totalAyahs,
+            selectedLemmaId: selectedLemmaId,
+            engine: engine
+        )
+    }
+
     public var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: BayaanScale.ms(8)) {

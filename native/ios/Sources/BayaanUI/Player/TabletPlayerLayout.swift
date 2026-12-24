@@ -117,6 +117,7 @@ public struct TabletPlayerLayout: View {
     @State private var selectedReciterRewayahId: String?
     @State private var showAmbientPopover: Bool = false
     @State private var showDisplayPopover: Bool = false
+    @State private var didLongPressRepeat = false
     /// Measured, as the card grows with the text size; starts at its height at the default size.
     @State private var transportCardHeight: CGFloat = 220
     @State private var isColumnAtTop = true
@@ -263,6 +264,10 @@ public struct TabletPlayerLayout: View {
         .onChange(of: isDismissDragging) { _, dragging in
             // A drag the system cancels never reaches `onEnded`.
             if !dragging { endDismissDrag(translationY: 0, velocityY: 0) }
+        }
+        .onChange(of: [player.currentTrackSummary?.reciterId, player.currentTrackSummary?.rewayahId]) {
+            // The pane follows a new recitation (`TabletPlayerReciterColumn.tsx`).
+            selectedReciterRewayahId = nil
         }
     }
 
@@ -910,6 +915,11 @@ public struct TabletPlayerLayout: View {
         let allowRepeatStudio = supportsSurahControls
 
         return Button {
+            // The button also fires when the finger lifts after a long press.
+            guard !didLongPressRepeat else {
+                didLongPressRepeat = false
+                return
+            }
             player.cycleRepeatMode()
         } label: {
             BayaanIconView(
@@ -922,10 +932,13 @@ public struct TabletPlayerLayout: View {
             .contentShape(Rectangle())
         }
         .simultaneousGesture(
-            LongPressGesture(minimumDuration: 0.45).onEnded { _ in
-                guard allowRepeatStudio else { return }
-                onOpenRepeatStudio()
-            }
+            LongPressGesture(minimumDuration: 0.45)
+                .onChanged { _ in didLongPressRepeat = false }
+                .onEnded { _ in
+                    guard allowRepeatStudio else { return }
+                    didLongPressRepeat = true
+                    onOpenRepeatStudio()
+                }
         )
         .buttonStyle(BayaanPressScaleStyle())
         .accessibilityLabel(tr("player:a11y.repeat", en: "Repeat", ar: "التكرار"))
@@ -972,7 +985,7 @@ public struct TabletPlayerLayout: View {
                     player.isActivelyPlaying || player.currentPlaybackStatus == .loading
                 }
             )
-            .frame(width: 380, height: hasSelectedSound ? 410 : 320)
+            .frame(width: 380)
             .background(theme.background)
             .bayaanTheme(readingTheme: theme.readingThemeID, accent: theme.primaryAccent, language: language)
             .environment(\.bayaanLanguage, language)
@@ -1060,6 +1073,7 @@ public struct TabletPlayerLayout: View {
     private func rewayahChipLabel(for track: AudioTrack?) -> String? {
         guard let track, track.surah != nil, track.source != .adhkar else { return nil }
         let resolved = player.resolvedRewayah(for: track)
+        guard PlayerTrackMetadataHelper.namesRewayah(resolved) else { return nil }
         return PlayerTrackMetadataHelper.tabletRewayahChip(
             shortLabel: resolved.shortLabel,
             track: track,
@@ -1072,7 +1086,7 @@ public struct TabletPlayerLayout: View {
 
 // MARK: - Embedded iPad Reciters Pane (`TabletPlayerReciterColumn`)
 
-/// Queue rules of the iPad Reciters pane (`TabletPlayerReciterColumn.tsx` `filteredSurahs` / `handleSurahPress`).
+/// Queue and menu rules of the iPad Reciters pane (`TabletPlayerReciterColumn.tsx` `filteredSurahs` / `handleSurahPress`).
 @MainActor
 enum TabletReciterPaneQueue {
     /// An empty `surahList` means the recitation is complete.
@@ -1116,17 +1130,40 @@ enum TabletReciterPaneQueue {
             )
         }
     }
+
+    /// Same rule as the engine's `isLovedRecitation`: a surah loved without a rewayah counts for each.
+    static func lovedSurahs(_ favorites: [FavoriteSurahRecord], reciterId: String, rewayatId: String) -> Set<UInt16> {
+        let loved = favorites.filter { favorite in
+            let savedRewayat = favorite.rewayatId ?? ""
+            return favorite.reciterId == reciterId
+                && (savedRewayat.isEmpty || savedRewayat == rewayatId)
+                && (favorite.userRecitationId ?? "").isEmpty
+        }
+        return Set(loved.map(\.surahNumber))
+    }
+
+    /// The player's options, with Love first as in the menu of a surah row (`surahOptions.tsx`).
+    static func surahMenu(_ payload: PlayerOptionsPayload) -> OptionsMenuModel {
+        let model = payload.buildMenuModel()
+        let love = model.entries.filter { $0.id == "love" }
+        let rest = model.entries.filter { $0.id != "love" }
+        return OptionsMenuModel(title: model.title, subtitle: model.subtitle, entries: love + rest, onSelect: model.onSelect)
+    }
 }
 
 private struct TabletPlayerReciterPane: View {
     @Environment(\.bayaanTheme) private var theme
     @Environment(\.bayaanLanguage) private var language
+    @Environment(\.bayaanSheetCoordinator) private var sheetCoordinator
 
     let player: BayaanAudioPlayer
     let engine: any BayaanEngineProtocol
     @Binding var selectedRewayahId: String?
     let bottomInset: CGFloat
     let onOpenAllReciters: () -> Void
+
+    @State private var lovedSurahIds: Set<UInt16> = []
+    @State private var startedDownloadIds: Set<String> = []
 
     private var activeReciter: CatalogReciter? {
         guard let reciterId = player.currentTrackSummary?.reciterId, !reciterId.isEmpty else {
@@ -1169,12 +1206,343 @@ private struct TabletPlayerReciterPane: View {
         )
     }
 
+    // MARK: - Surah Options (`surahOptions.tsx`, without Go to Reciter)
+
+    private func refreshLovedSurahs() {
+        guard let reciter = activeReciter, let stream = resolvedStream else {
+            lovedSurahIds = []
+            return
+        }
+        lovedSurahIds = TabletReciterPaneQueue.lovedSurahs(
+            (try? engine.listFavoriteSurahs()) ?? [],
+            reciterId: reciter.id,
+            rewayatId: stream.id
+        )
+    }
+
+    private func toggleLoved(_ surah: SurahMeta, reciter: CatalogReciter, stream: CatalogRewayatStream) {
+        _ = try? engine.toggleLovedRecitation(
+            surahNumber: surah.id,
+            reciterId: reciter.id,
+            rewayatId: stream.id,
+            userRecitationId: nil,
+            nowMs: Int64(Date().timeIntervalSince1970 * 1000)
+        )
+        player.refreshLovedTracksFromEngine()
+        refreshLovedSurahs()
+    }
+
+    private func activeDownload(
+        of surah: SurahMeta,
+        reciter: CatalogReciter,
+        stream: CatalogRewayatStream
+    ) -> DownloadStatusModel? {
+        player.downloadExecutor?.tasks.values.first {
+            ($0.state == .downloading || $0.state == .pending || $0.state == .verifying)
+                && BayaanDownloadExecutor.matchesSurahTask($0, reciterId: reciter.id, rewayatId: stream.id, surah: surah.id)
+        }
+    }
+
+    /// The rule playback uses, so that Download never fetches a second copy of a file that already plays.
+    private func isDownloaded(_ surah: SurahMeta, reciter: CatalogReciter, stream: CatalogRewayatStream) -> Bool {
+        guard let executor = player.downloadExecutor else { return false }
+        return BayaanAudioURLResolver.resolveOfflineSurahURL(
+            surah: surah.id,
+            reciterId: reciter.id,
+            rewayatId: stream.id,
+            unkeyedRewayatId: reciter.rewayat.first?.id,
+            documentsDirectory: executor.documentsDirectory
+        ) != nil
+    }
+
+    private func download(_ surah: SurahMeta, reciter: CatalogReciter, stream: CatalogRewayatStream) {
+        guard let executor = player.downloadExecutor else { return }
+        do {
+            let plan = try executor.downloadSurah(
+                serverUrl: stream.serverUrl,
+                reciterId: reciter.id,
+                rewayatId: stream.id,
+                surah: surah.id
+            )
+            startedDownloadIds.formUnion(plan.specs.map(\.taskId))
+        } catch {
+            postDownloadFailure(of: surah)
+        }
+    }
+
+    private var failedDownloads: [DownloadStatusModel] {
+        startedDownloadIds.compactMap { player.downloadExecutor?.tasks[$0] }.filter { $0.state == .failed }
+    }
+
+    private func reportFailedDownloads() {
+        for task in failedDownloads {
+            startedDownloadIds.remove(task.taskId)
+            if let number = BayaanDownloadExecutor.surahNumber(fromSurahTask: task),
+               let surah = try? engine.surah(number: number) {
+                postDownloadFailure(of: surah)
+            }
+        }
+    }
+
+    private func postDownloadFailure(of surah: SurahMeta) {
+        let title = BayaanPlayerStudyL10n.tWith(
+            "sheets:options.downloadFailedTitle",
+            params: [TranslationParam(key: "surah", value: M5Formatting.surahDisplayName(surah, language: language))],
+            engine: engine,
+            language: language,
+            en: "Couldn't download {{surah}}",
+            ar: "تعذّر تنزيل سورة {{surah}}"
+        )
+        let message = BayaanPlayerStudyL10n.t(
+            "sheets:options.downloadFailedHint",
+            engine: engine,
+            language: language,
+            en: "Check your internet connection and try again.",
+            ar: "يُرجى التحقق من اتصالك بالإنترنت والمحاولة مرة أخرى."
+        )
+        let stamp = Int64(Date().timeIntervalSince1970 * 1000)
+        player.postNotice(
+            AudioNoticeModel(
+                kind: .mushafUntrackedSurah,
+                preset: .error,
+                title: title,
+                message: message,
+                surah: surah.id,
+                dedupeKey: "download-failed|\(surah.id)|\(stamp)"
+            )
+        )
+    }
+
+    private func addToCollection(_ surah: SurahMeta, reciter: CatalogReciter, stream: CatalogRewayatStream) {
+        let url = try? engine.buildSurahAudioUrlFromServer(
+            serverUrl: stream.serverUrl,
+            rewayatId: stream.id,
+            surah: surah.id
+        )
+        let item = PlaylistTrackItem(
+            surahId: surah.id,
+            surahName: M5Formatting.surahDisplayName(surah, language: language),
+            reciterId: reciter.id,
+            reciterName: M5Formatting.reciterDisplayName(reciter, engine: engine, language: language),
+            rewayahId: stream.id,
+            audioUrl: url ?? ""
+        )
+        sheetCoordinator?.present(.selectPlaylist(track: item), replaceActive: true)
+    }
+
+    private func share(_ surah: SurahMeta, reciter: CatalogReciter, stream: CatalogRewayatStream) {
+        let title = BayaanPlayerStudyL10n.tWith(
+            "sheets:options.shareListenSurah",
+            params: [
+                TranslationParam(key: "surah", value: M5Formatting.surahDisplayName(surah, language: language)),
+                TranslationParam(key: "appName", value: BayaanPlayerStudyL10n.appName(language: language)),
+            ],
+            engine: engine,
+            language: language,
+            en: "Listen to {{surah}} on {{appName}}",
+            ar: "استمع إلى سورة {{surah}} على {{appName}}"
+        )
+        let url = engine.shareRecitationUrl(
+            reciterSlug: reciter.slug,
+            surahNum: surah.id,
+            rewayahId: stream.id,
+            timestampSec: nil
+        )
+        BayaanSystemSharePresenter.presentURL(url, title: title)
+    }
+
+    private func showInfo(_ surah: SurahMeta) {
+        let title = M5Formatting.surahDisplayName(surah, language: language)
+        sheetCoordinator?.present(
+            .surahOptions(
+                model: OptionsMenuModel(title: title, entries: [], onSelect: { _ in }),
+                surahInfo: surah,
+                showInfoInitially: true
+            ),
+            replaceActive: true
+        )
+    }
+
+    private func surahMenu(
+        _ surah: SurahMeta,
+        reciter: CatalogReciter,
+        stream: CatalogRewayatStream,
+        isDownloaded: Bool,
+        activeDownload: DownloadStatusModel?
+    ) -> OptionsMenuModel {
+        let canPresent = sheetCoordinator != nil
+        return TabletReciterPaneQueue.surahMenu(
+            PlayerOptionsPayload(
+                surah: surah,
+                reciterId: reciter.id,
+                rewayatId: stream.id,
+                isLoved: lovedSurahIds.contains(surah.id),
+                isDownloaded: isDownloaded,
+                isDownloading: activeDownload != nil,
+                downloadProgress: activeDownload?.progress ?? 0,
+                onDownload: { download(surah, reciter: reciter, stream: stream) },
+                onAddToCollection: canPresent ? { addToCollection(surah, reciter: reciter, stream: stream) } : nil,
+                onToggleLove: { toggleLoved(surah, reciter: reciter, stream: stream) },
+                onShare: reciter.slug.isEmpty ? nil : { share(surah, reciter: reciter, stream: stream) },
+                onLearnAboutSurah: canPresent ? { showInfo(surah) } : nil,
+                engine: engine,
+                language: language
+            )
+        )
+    }
+
+    private func optionsButton(
+        _ surah: SurahMeta,
+        reciter: CatalogReciter,
+        stream: CatalogRewayatStream,
+        isDownloaded: Bool,
+        activeDownload: DownloadStatusModel?
+    ) -> some View {
+        let label = BayaanPlayerStudyL10n.tWith(
+            "player:queue.moreFor",
+            params: [TranslationParam(key: "title", value: M5Formatting.surahDisplayName(surah, language: language))],
+            engine: engine,
+            language: language,
+            en: "More options for {{title}}",
+            ar: "خيارات إضافية لـ {{title}}"
+        )
+        let model = surahMenu(
+            surah,
+            reciter: reciter,
+            stream: stream,
+            isDownloaded: isDownloaded,
+            activeDownload: activeDownload
+        )
+        return OptionsMenuView(
+            model: model,
+            accessibilityLabel: label,
+            accessibilityIdentifier: "tablet_reciter_surah_options_\(surah.id)"
+        ) {
+            BayaanIconView(.moreHorizontal, size: 17, color: theme.textSecondary)
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+    }
+
+    // MARK: - Surah Rows
+
+    private func surahRow(
+        _ surah: SurahMeta,
+        in surahs: [SurahMeta],
+        reciter: CatalogReciter?,
+        stream: CatalogRewayatStream?
+    ) -> some View {
+        let isCurrent = player.currentTrackSummary?.surah == surah.id
+        let running: DownloadStatusModel?
+        let hasFile: Bool
+        if let reciter, let stream {
+            running = activeDownload(of: surah, reciter: reciter, stream: stream)
+            hasFile = isDownloaded(surah, reciter: reciter, stream: stream)
+        } else {
+            running = nil
+            hasFile = false
+        }
+        return HStack(spacing: 0) {
+            Button {
+                play(surah, in: surahs)
+            } label: {
+                surahRowLabel(surah, isCurrent: isCurrent, isDownloaded: hasFile, activeDownload: running)
+            }
+            .buttonStyle(.plain)
+
+            if let reciter, let stream {
+                optionsButton(surah, reciter: reciter, stream: stream, isDownloaded: hasFile, activeDownload: running)
+            }
+        }
+        .background(
+            isCurrent ? theme.readableAccent().opacity(0.10) : theme.text.opacity(0.03),
+            in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+        )
+    }
+
+    private func surahRowLabel(
+        _ surah: SurahMeta,
+        isCurrent: Bool,
+        isDownloaded: Bool,
+        activeDownload: DownloadStatusModel?
+    ) -> some View {
+        HStack(spacing: 12) {
+            Text(ListeningFormatting.localizeDigits("\(surah.id)", language: language))
+                .font(BayaanFont.ui(size: 13, weight: .semibold, language: language))
+                .foregroundStyle(isCurrent ? theme.readableAccent() : theme.textSecondary)
+                .frame(width: 30)
+
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 4) {
+                    Text(M5Formatting.surahDisplayName(surah, language: language))
+                        .font(BayaanFont.ui(size: 15, weight: isCurrent ? .bold : .semibold, language: language))
+                        .foregroundStyle(isCurrent ? theme.readableAccent() : theme.text)
+                    if lovedSurahIds.contains(surah.id) {
+                        M5FeatherIconView(.heart, size: 13, color: theme.text, filled: true)
+                    }
+                }
+                HStack(spacing: 4) {
+                    if let activeDownload {
+                        M5CircularProgressRing(
+                            progress: activeDownload.progress,
+                            size: 12,
+                            strokeWidth: 1.5,
+                            color: theme.textSecondary
+                        )
+                    } else if isDownloaded {
+                        Image(systemName: "arrow.down.circle.fill")
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(theme.textSecondary)
+                            .accessibilityHidden(true)
+                    }
+                    Text(surahRowSubtitle(surah))
+                        .font(BayaanFont.ui(size: 12, weight: .regular, language: language))
+                        .foregroundStyle(theme.textSecondary)
+                }
+            }
+
+            Spacer()
+
+            if language != .ar {
+                Text(surah.nameArabic)
+                    .font(BayaanFont.quranArabic(size: 18))
+                    .foregroundStyle(isCurrent ? theme.readableAccent() : theme.text.opacity(0.85))
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .contentShape(Rectangle())
+    }
+
+    private func surahRowSubtitle(_ surah: SurahMeta) -> String {
+        let versesLabel = BayaanPlayerStudyL10n.tPlural(
+            "home:surahItem.verses",
+            count: Int(surah.versesCount),
+            engine: engine,
+            language: language,
+            enOne: "{{count}} verse",
+            enOther: "{{count}} verses",
+            arOne: "آية واحدة",
+            arTwo: "آيتان",
+            arFew: "{{count}} آيات",
+            arMany: "{{count}} آية",
+            arOther: "{{count}} آية"
+        )
+        let revelationLabel = surah.revelationPlace == .makkah
+            ? BayaanPlayerStudyL10n.t("common:revelation.Makkah", engine: engine, language: language, en: "Meccan", ar: "مكية")
+            : BayaanPlayerStudyL10n.t("common:revelation.Madinah", engine: engine, language: language, en: "Medinan", ar: "مدنية")
+        return language == .ar
+            ? "\(revelationLabel) · \(versesLabel)"
+            : "\(surah.translatedNameEnglish) · \(versesLabel)"
+    }
+
     var body: some View {
         let allSurahs = engine.surahs()
-        let surahs: [SurahMeta] = resolvedStream.map {
+        let shownReciter = activeReciter
+        let shownStream = resolvedStream
+        let surahs: [SurahMeta] = shownStream.map {
             TabletReciterPaneQueue.availableSurahs(allSurahs, in: $0)
         } ?? allSurahs
-        let activeSurahId = player.currentTrackSummary?.surah
         let reciterTitle: String = activeReciter.map { M5Formatting.reciterDisplayName($0, language: language) }
             ?? player.currentTrackSummary.map { BayaanPlayerStudyL10n.localizedTrackArtist($0, engine: engine, language: language) }
             ?? BayaanPlayerStudyL10n.t("common:terms.reciter", engine: engine, language: language, en: "Reciter", ar: "القارئ")
@@ -1252,61 +1620,7 @@ private struct TabletPlayerReciterPane: View {
 
                 LazyVStack(spacing: 6) {
                     ForEach(surahs) { surah in
-                        let isCurrent = activeSurahId == surah.id
-                        let versesLabel = BayaanPlayerStudyL10n.tPlural(
-                            "home:surahItem.verses",
-                            count: Int(surah.versesCount),
-                            engine: engine,
-                            language: language,
-                            enOne: "{{count}} verse",
-                            enOther: "{{count}} verses",
-                            arOne: "آية واحدة",
-                            arTwo: "آيتان",
-                            arFew: "{{count}} آيات",
-                            arMany: "{{count}} آية",
-                            arOther: "{{count}} آية"
-                        )
-                        let revelationLabel = surah.revelationPlace == .makkah
-                            ? BayaanPlayerStudyL10n.t("common:revelation.Makkah", engine: engine, language: language, en: "Meccan", ar: "مكية")
-                            : BayaanPlayerStudyL10n.t("common:revelation.Madinah", engine: engine, language: language, en: "Medinan", ar: "مدنية")
-                        let rowSubtitle = language == .ar
-                            ? "\(revelationLabel) · \(versesLabel)"
-                            : "\(surah.translatedNameEnglish) · \(versesLabel)"
-
-                        Button {
-                            play(surah, in: surahs)
-                        } label: {
-                            HStack(spacing: 12) {
-                                Text(ListeningFormatting.localizeDigits("\(surah.id)", language: language))
-                                    .font(BayaanFont.ui(size: 13, weight: .semibold, language: language))
-                                    .foregroundStyle(isCurrent ? theme.readableAccent() : theme.textSecondary)
-                                    .frame(width: 30)
-
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(M5Formatting.surahDisplayName(surah, language: language))
-                                        .font(BayaanFont.ui(size: 15, weight: isCurrent ? .bold : .semibold, language: language))
-                                        .foregroundStyle(isCurrent ? theme.readableAccent() : theme.text)
-                                    Text(rowSubtitle)
-                                        .font(BayaanFont.ui(size: 12, weight: .regular, language: language))
-                                        .foregroundStyle(theme.textSecondary)
-                                }
-
-                                Spacer()
-
-                                if language != .ar {
-                                    Text(surah.nameArabic)
-                                        .font(BayaanFont.quranArabic(size: 18))
-                                        .foregroundStyle(isCurrent ? theme.readableAccent() : theme.text.opacity(0.85))
-                                }
-                            }
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 10)
-                            .background(
-                                isCurrent ? theme.readableAccent().opacity(0.10) : theme.text.opacity(0.03),
-                                in: RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            )
-                        }
-                        .buttonStyle(.plain)
+                        surahRow(surah, in: surahs, reciter: shownReciter, stream: shownStream)
                     }
                 }
             }
@@ -1314,6 +1628,9 @@ private struct TabletPlayerReciterPane: View {
             .padding(.top, 12)
             .padding(.bottom, bottomInset + 20)
         }
+        .task(id: "\(shownReciter?.id ?? "")|\(shownStream?.id ?? "")") { refreshLovedSurahs() }
+        .onChange(of: player.lovedTrackIDs) { refreshLovedSurahs() }
+        .onChange(of: Set(failedDownloads.map(\.taskId))) { reportFailedDownloads() }
     }
 }
 
@@ -1489,7 +1806,6 @@ private struct TabletLiveScrubberView: View {
             labelsOnTop: false,
             labelFontSize: 13
         )
-        .frame(height: 48)
         #else
         BayaanFallbackScrubberView(player: player, labelsOnTop: false, labelFontSize: 13)
         #endif
@@ -1504,6 +1820,8 @@ internal struct BayaanNativeScrubberRepresentable: UIViewRepresentable {
     let language: LanguageCode
     let labelsOnTop: Bool
     let labelFontSize: CGFloat
+    /// The text size setting in percent. Not private, so that the memberwise initializer stays internal.
+    @ScaledMetric(relativeTo: .footnote) var textScale: CGFloat = 100
 
     func makeCoordinator() -> Coordinator {
         Coordinator(player: player)
@@ -1519,6 +1837,7 @@ internal struct BayaanNativeScrubberRepresentable: UIViewRepresentable {
             secondaryColor: secondaryColor,
             language: language
         )
+        view.applyTextScale(textScale / 100)
         view.onSeekCommit = { [weak player] targetMs in
             player?.dispatch(.seekTo(positionMs: targetMs))
         }
@@ -1538,7 +1857,18 @@ internal struct BayaanNativeScrubberRepresentable: UIViewRepresentable {
             secondaryColor: secondaryColor,
             language: language
         )
+        uiView.applyTextScale(textScale / 100)
         context.coordinator.rebindIfNeeded(player: player, view: uiView)
+    }
+
+    func sizeThatFits(
+        _ proposal: ProposedViewSize,
+        uiView: BayaanNativeScrubberUIView,
+        context: Context
+    ) -> CGSize? {
+        uiView.applyTextScale(textScale / 100)
+        let width = proposal.replacingUnspecifiedDimensions().width
+        return CGSize(width: width, height: uiView.intrinsicContentSize.height)
     }
 
     @MainActor
@@ -1593,6 +1923,7 @@ internal struct BayaanNativeScrubberRepresentable: UIViewRepresentable {
 internal final class BayaanNativeScrubberUIView: UIView, UIGestureRecognizerDelegate {
     private let labelsOnTop: Bool
     private let labelFontSize: CGFloat
+    private var textScale: CGFloat = 1
 
     private let trackContainer = UIView()
     private let trackBgLayer = CALayer()
@@ -1641,16 +1972,11 @@ internal final class BayaanNativeScrubberUIView: UIView, UIGestureRecognizerDele
         thumbLayer.shadowOffset = CGSize(width: 0, height: 1)
         trackContainer.layer.addSublayer(thumbLayer)
 
-        let monoFont = UIFont.monospacedDigitSystemFont(
-            ofSize: labelFontSize,
-            weight: labelsOnTop ? .regular : .medium
-        )
-        elapsedLabel.font = monoFont
+        applyLabelFont()
         elapsedLabel.textAlignment = .left
         elapsedLabel.isAccessibilityElement = false
         addSubview(elapsedLabel)
 
-        remainingLabel.font = monoFont
         remainingLabel.textAlignment = .right
         remainingLabel.isAccessibilityElement = false
         addSubview(remainingLabel)
@@ -1669,7 +1995,28 @@ internal final class BayaanNativeScrubberUIView: UIView, UIGestureRecognizerDele
     }
 
     override var intrinsicContentSize: CGSize {
-        CGSize(width: UIView.noIntrinsicMetric, height: labelsOnTop ? (16 + BayaanScale.ms(4) + 40) : 48)
+        CGSize(width: UIView.noIntrinsicMetric, height: labelHeight + (labelsOnTop ? BayaanScale.ms(4) + 40 : 30))
+    }
+
+    private var labelHeight: CGFloat {
+        (labelsOnTop ? 16 : 18) * textScale
+    }
+
+    private func applyLabelFont() {
+        let font = UIFont.monospacedDigitSystemFont(
+            ofSize: labelFontSize * textScale,
+            weight: labelsOnTop ? .regular : .medium
+        )
+        elapsedLabel.font = font
+        remainingLabel.font = font
+    }
+
+    func applyTextScale(_ scale: CGFloat) {
+        guard scale != textScale else { return }
+        textScale = scale
+        applyLabelFont()
+        invalidateIntrinsicContentSize()
+        setNeedsLayout()
     }
 
     func applyStyle(primaryColor: UIColor, secondaryColor: UIColor, language: LanguageCode) {
@@ -1710,14 +2057,12 @@ internal final class BayaanNativeScrubberUIView: UIView, UIGestureRecognizerDele
 
         if labelsOnTop {
             // Exact `ProgressBar.tsx:98-109`: timeContainer (`~16pt` + `marginBottom: @ms(4)`) + `slider height: 40`
-            let labelHeight: CGFloat = 16
             let labelGap: CGFloat = BayaanScale.ms(4)
             let trackHeight: CGFloat = max(24, h - labelHeight - labelGap)
             elapsedLabel.frame = CGRect(x: 0, y: 0, width: w * 0.5, height: labelHeight)
             remainingLabel.frame = CGRect(x: w * 0.5, y: 0, width: w * 0.5, height: labelHeight)
             trackContainer.frame = CGRect(x: 0, y: labelHeight + labelGap, width: w, height: trackHeight)
         } else {
-            let labelHeight: CGFloat = 18
             let trackHeight: CGFloat = max(24, h - labelHeight - 2)
             trackContainer.frame = CGRect(x: 0, y: 0, width: w, height: trackHeight)
             elapsedLabel.frame = CGRect(x: 0, y: trackHeight + 2, width: w * 0.5, height: labelHeight)

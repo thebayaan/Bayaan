@@ -263,6 +263,10 @@ final class ListeningShellTests: XCTestCase {
         XCTAssertEqual(player.activeNotice?.title, "Partial Reciter has not recorded \(yaSin.name)")
         XCTAssertEqual(player.activeNotice?.message, "Choose another reciter for it.")
         XCTAssertEqual(player.activeNotice?.preset, .error)
+
+        let firstId = try XCTUnwrap(player.activeNotice?.id)
+        XCTAssertTrue(player.postNoticeIfDefaultReciterLacks(yaSin))
+        XCTAssertNotEqual(player.activeNotice?.id, firstId, "the banner's timer follows the id")
     }
 
     @MainActor
@@ -271,6 +275,31 @@ final class ListeningShellTests: XCTestCase {
         _ = try engine.loadRecitersJson(Self.recitersJson)
         let listed = BayaanFollowAlongSheetView.supportedReciters(engine: engine, language: .en)
         XCTAssertEqual(listed.map(\.id), ["rec-timed"])
+    }
+
+    /// The picker used to look only at the best 80 of the whole catalogue, all of which tie here.
+    @MainActor
+    func testReciterPickerSearchFindsEveryMatchOfALongCatalogue() throws {
+        let rows = (1...120).map { number in
+            """
+            {"id": "rec-\(number)", "name": "Reciter \(number)", "slug": "reciter-\(number)", "rewayat": [
+              {"id": "rw-\(number)", "name": "Hafs A'n Assem", "style": "Murattal",
+               "server": "https://cdn.thebayaan.com/audio/\(number)/", "surah_total": 114}
+            ]}
+            """
+        }
+        let engine = try UniFfiBayaanEngine.inMemory()
+        _ = try engine.loadRecitersJson("[" + rows.joined(separator: ",") + "]")
+        let all = try engine.listRecitersSortedByName(arabic: false)
+
+        let found = BayaanCustomReciterPickerSheetView.reciters(in: all, matching: " hafs ", engine: engine)
+        XCTAssertEqual(Set(found.map(\.id)), Set((1...120).map { "rec-\($0)" }))
+
+        let last = all.filter { $0.id == "rec-120" }
+        XCTAssertEqual(
+            BayaanCustomReciterPickerSheetView.reciters(in: last, matching: "hafs", engine: engine).map(\.id),
+            ["rec-120"]
+        )
     }
 
     private static let recitersJson = """
