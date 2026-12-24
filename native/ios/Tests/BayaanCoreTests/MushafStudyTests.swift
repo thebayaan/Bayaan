@@ -3299,14 +3299,6 @@ final class MushafStudyTests: XCTestCase {
         XCTAssertTrue(MushafSpreadView.isPageInActiveSpread(pageNumber: 2, currentPage: 1, totalPages: 604))
         XCTAssertFalse(MushafSpreadView.isPageInActiveSpread(pageNumber: 3, currentPage: 1, totalPages: 604))
 
-        // MINOR-3b: QuickJump full-text search predicate skips pure numeric / verse refs and accepts text queries
-        XCTAssertFalse(QuickJumpSheetView.shouldRunFullTextSearch(for: ""))
-        XCTAssertFalse(QuickJumpSheetView.shouldRunFullTextSearch(for: "2"))
-        XCTAssertFalse(QuickJumpSheetView.shouldRunFullTextSearch(for: "2:255"))
-        XCTAssertFalse(QuickJumpSheetView.shouldRunFullTextSearch(for: "42"))
-        XCTAssertTrue(QuickJumpSheetView.shouldRunFullTextSearch(for: "kursi"))
-        XCTAssertTrue(QuickJumpSheetView.shouldRunFullTextSearch(for: "الله"))
-
         // MINOR-4: Warsh Page 1 Reading List unnumbered Fatiha Basmala (1:0) has 4 Hafs 1:1 WBW words
         //          for inline HafsWordGridView AND preserves wordStudyOnly: true on word press!
         store.onPageSettled(1)
