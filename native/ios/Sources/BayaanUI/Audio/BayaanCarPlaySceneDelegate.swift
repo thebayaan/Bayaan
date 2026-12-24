@@ -138,6 +138,10 @@ public final class BayaanCarPlaySceneDelegate: UIResponder, CPTemplateApplicatio
         if let carScene = scene as? CPTemplateApplicationScene {
             isDarkStyle = carScene.contentStyle == .dark
         }
+        if Self.isConnectedToCarPlay {
+            // The controller may be newer than the connection.
+            activeController?.setCarConnected(true)
+        }
         _ = activeController?.refreshSnapshot(forceNotify: false)
         refreshVisibleTemplates()
         configureNowPlayingTemplate()
@@ -306,7 +310,7 @@ public final class BayaanCarPlaySceneDelegate: UIResponder, CPTemplateApplicatio
         updateTab(surahsTemplate, signature: BayaanCarTabSignature.surahs(snapshot)) {
             makeSurahsSections(snapshot: snapshot)
         }
-        updateTab(searchTemplate, signature: BayaanCarTabSignature.search(visibleSearchRecents(snapshot))) {
+        updateTab(searchTemplate, signature: BayaanCarTabSignature.search(snapshot?.searchRecents ?? [])) {
             makeSearchSections(snapshot: snapshot)
         }
     }
@@ -393,7 +397,6 @@ public final class BayaanCarPlaySceneDelegate: UIResponder, CPTemplateApplicatio
             return []
         }
 
-        let maxItemsPerImageRow = CPMaximumNumberOfGridImages
         return snapshot.homeSections.compactMap { section -> CPListSection? in
             guard !section.items.isEmpty else { return nil }
             switch section.style {
@@ -402,46 +405,104 @@ public final class BayaanCarPlaySceneDelegate: UIResponder, CPTemplateApplicatio
                 return CPListSection(items: items, header: section.title, sectionIndexTitle: nil)
 
             case .cards, .circles:
-                let slice = Array(section.items.prefix(max(4, min(8, maxItemsPerImageRow))))
-                let initialImages = slice.map { item in
-                    BayaanCarArtworkCache.shared.image(
-                        for: item.artwork,
-                        isDark: isDarkStyle,
-                        controller: activeController
-                    )
-                }
-                let rowItem = CPListImageRowItem(text: section.title, images: initialImages)
-                rowItem.listImageRowHandler = { [weak self] _, index, completion in
-                    guard let self, slice.indices.contains(index) else {
-                        completion()
-                        return
-                    }
-                    self.handleCarItemSelection(slice[index], snapshot: snapshot)
-                    completion()
-                }
-                rowItem.handler = { [weak self] _, completion in
-                    guard let self, let first = slice.first else {
-                        completion()
-                        return
-                    }
-                    self.handleCarItemSelection(first, snapshot: snapshot)
-                    completion()
-                }
-                for (idx, item) in slice.enumerated() {
-                    _ = BayaanCarArtworkCache.shared.image(
-                        for: item.artwork,
-                        isDark: isDarkStyle,
-                        controller: activeController
-                    ) { [weak rowItem] loaded in
-                        guard let rowItem else { return }
-                        var updated = rowItem.gridImages
-                        if updated.indices.contains(idx) {
-                            updated[idx] = loaded
-                            rowItem.update(updated)
-                        }
-                    }
-                }
+                let rowItem = makeHomeImageRow(section, snapshot: snapshot)
                 return CPListSection(items: [rowItem], header: nil, sectionIndexTitle: nil)
+            }
+        }
+    }
+
+    /// From iOS 26 a shelf shows cards or round portraits with their names; before that, pictures only.
+    private func makeHomeImageRow(_ section: CarSectionModel, snapshot: CarSnapshotModel) -> CPListImageRowItem {
+        let shown = Array(section.items.prefix(CPMaximumNumberOfGridImages))
+        let artwork = HomeRowArtwork()
+        let images = shown.enumerated().map { index, item in
+            BayaanCarArtworkCache.shared.image(
+                for: item.artwork,
+                isDark: isDarkStyle,
+                controller: activeController
+            ) { loaded in
+                artwork.show(loaded, at: index)
+            }
+        }
+
+        let row: CPListImageRowItem
+        if #available(iOS 26.0, *) {
+            row = Self.makeElementRow(section, items: shown, images: images)
+        } else {
+            row = CPListImageRowItem(text: section.title, images: images)
+        }
+        artwork.row = row
+
+        row.listImageRowHandler = { [weak self] _, index, completion in
+            if let self, shown.indices.contains(index) {
+                self.handleCarItemSelection(shown[index], snapshot: snapshot)
+            }
+            completion()
+        }
+        // The shelf title is not a button.
+        row.handler = { _, completion in completion() }
+        return row
+    }
+
+    @available(iOS 26.0, *)
+    private static func makeElementRow(
+        _ section: CarSectionModel,
+        items: [CarItemModel],
+        images: [UIImage]
+    ) -> CPListImageRowItem {
+        if section.style == .circles {
+            let elements = zip(items, images).map { item, image in
+                CPListImageRowItemImageGridElement(
+                    image: image,
+                    imageShape: .circular,
+                    title: item.title,
+                    accessorySymbolName: nil
+                )
+            }
+            return CPListImageRowItem(text: section.title, imageGridElements: elements, allowsMultipleLines: false)
+        }
+        let elements = zip(items, images).map { item, image in
+            CPListImageRowItemCardElement(
+                image: image,
+                showsImageFullHeight: false,
+                title: item.title,
+                subtitle: item.subtitle,
+                tintColor: nil
+            )
+        }
+        return CPListImageRowItem(text: section.title, cardElements: elements, allowsMultipleLines: false)
+    }
+
+    /// Puts loaded artwork on a Home row, once for all pictures that arrive together.
+    @MainActor
+    private final class HomeRowArtwork {
+        weak var row: CPListImageRowItem?
+        private var pending: [Int: UIImage] = [:]
+
+        func show(_ image: UIImage, at index: Int) {
+            pending[index] = image
+            guard pending.count == 1 else { return }
+            Task { @MainActor in self.flush() }
+        }
+
+        private func flush() {
+            let loaded = pending
+            pending.removeAll()
+            guard let row else { return }
+            if #available(iOS 26.0, *) {
+                // Setting an element's image does not redraw the row, and `update(_:)` is
+                // unsupported on iOS 26; assigning the elements again does redraw it.
+                let elements = row.elements
+                for (index, image) in loaded where elements.indices.contains(index) {
+                    elements[index].image = image
+                }
+                row.elements = elements
+            } else {
+                var images = row.gridImages
+                for (index, image) in loaded where images.indices.contains(index) {
+                    images[index] = image
+                }
+                row.update(images)
             }
         }
     }
@@ -636,16 +697,9 @@ public final class BayaanCarPlaySceneDelegate: UIResponder, CPTemplateApplicatio
         return template
     }
 
-    private func visibleSearchRecents(_ snapshot: CarSnapshotModel?) -> [CarItemModel] {
-        guard let snapshot else { return [] }
-        let recents = activeController?.searchRecents ?? snapshot.searchRecents
-        return Array(recents.prefix(BayaanCarSnapshotController.maxSearchRecents))
-    }
-
     private func makeSearchSections(snapshot: CarSnapshotModel?) -> [CPListSection] {
-        let capped = visibleSearchRecents(snapshot)
-        guard !capped.isEmpty, let snapshot else { return [] }
-        let items = capped.map { makeListItem(from: $0, snapshot: snapshot, recordInSearchRecents: true) }
+        guard let snapshot, !snapshot.searchRecents.isEmpty else { return [] }
+        let items = snapshot.searchRecents.map { makeListItem(from: $0, snapshot: snapshot) }
         return [
             CPListSection(
                 items: items,
@@ -657,11 +711,7 @@ public final class BayaanCarPlaySceneDelegate: UIResponder, CPTemplateApplicatio
 
     // MARK: - Drill-Down Navigation (Respecting Apple's Max Template Stack Depth = 5)
 
-    private func makeListItem(
-        from model: CarItemModel,
-        snapshot: CarSnapshotModel,
-        recordInSearchRecents: Bool = false
-    ) -> CPListItem {
+    private func makeListItem(from model: CarItemModel, snapshot: CarSnapshotModel) -> CPListItem {
         let detail: String? = {
             if model.isDownloaded {
                 if let sub = model.subtitle, !sub.isEmpty {
@@ -693,14 +743,7 @@ public final class BayaanCarPlaySceneDelegate: UIResponder, CPTemplateApplicatio
         item.setImage(initialImg)
 
         item.handler = { [weak self] _, completion in
-            guard let self else {
-                completion()
-                return
-            }
-            if recordInSearchRecents {
-                self.activeController?.recordSearchRecent(model)
-            }
-            self.handleCarItemSelection(model, snapshot: snapshot)
+            self?.handleCarItemSelection(model, snapshot: snapshot)
             completion()
         }
         return item
@@ -710,7 +753,6 @@ public final class BayaanCarPlaySceneDelegate: UIResponder, CPTemplateApplicatio
         let snapshot = currentSnapshot(builtSnapshot)
         switch item.action {
         case let .play(request):
-            activeController?.recordSearchRecent(item)
             activeController?.execute(playRequest: request)
             pushNowPlayingTemplate()
 
@@ -814,19 +856,6 @@ public final class BayaanCarPlaySceneDelegate: UIResponder, CPTemplateApplicatio
                     surahId: surah.id,
                     startAt: nil
                 )
-                self.activeController?.recordSearchRecent(
-                    CarItemModel(
-                        id: "surah-\(reciter.id)-\(rewayah.id)-\(surah.id)",
-                        title: surah.name,
-                        subtitle: reciter.name,
-                        artwork: .surah(surahId: surah.id),
-                        progress: nil,
-                        duration: nil,
-                        completionStatus: .notPlayed,
-                        isDownloaded: isDl,
-                        action: .play(request: req)
-                    )
-                )
                 self.activeController?.execute(playRequest: req)
                 self.pushNowPlayingTemplate()
                 completion()
@@ -885,19 +914,6 @@ public final class BayaanCarPlaySceneDelegate: UIResponder, CPTemplateApplicatio
                     rewayatId: rewayah.id,
                     surahId: surahId,
                     startAt: nil
-                )
-                self.activeController?.recordSearchRecent(
-                    CarItemModel(
-                        id: "surah-\(reciter.id)-\(rewayah.id)-\(surahId)",
-                        title: surahTitle,
-                        subtitle: reciter.name,
-                        artwork: .surah(surahId: surahId),
-                        progress: nil,
-                        duration: nil,
-                        completionStatus: .notPlayed,
-                        isDownloaded: isDl,
-                        action: .play(request: req)
-                    )
                 )
                 self.activeController?.execute(playRequest: req)
                 self.pushNowPlayingTemplate()
