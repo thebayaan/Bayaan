@@ -13,11 +13,6 @@ enum TabletSurahSearchAction: Equatable {
 enum TabletSurahSearchOptions {
     static let goToReciterId = "go_to_reciter"
 
-    /// The recitation the menu acts on, picked as `playSurahWithDefaultReciter` picks it.
-    static func stream(for surah: UInt16, in reciter: CatalogReciter) -> CatalogRewayatStream? {
-        reciter.rewayat.first { $0.surahList.contains(surah) || $0.surahTotal >= 114 }
-    }
-
     /// `hasRecitation` is false while no default reciter has the surah.
     static func items(
         hasRecitation: Bool,
@@ -212,12 +207,11 @@ private struct TabletSurahMenuContent: View {
         ReciterSurahMenuButtons(items: items(for: defaultRecitation()))
     }
 
+    /// The recitation the menu acts on: the one `playSurahWithDefaultReciter` plays, Hafs first.
     private func defaultRecitation() -> Recitation? {
-        guard player != nil,
-              let settings = try? engine.getAppSettings(),
-              let id = settings.defaultReciterId, !id.isEmpty,
-              let reciter = try? engine.reciter(id: id),
-              let stream = TabletSurahSearchOptions.stream(for: surah.id, in: reciter)
+        guard let player,
+              let reciter = player.defaultCatalogReciter,
+              let stream = player.preferredStream(for: reciter, surah: surah.id)
         else { return nil }
         return Recitation(reciter: reciter, stream: stream)
     }
