@@ -18,6 +18,7 @@ use crate::sqlite::{
     column_exists, configure_wal, i64_to_u16, i64_to_u32, i64_to_u64_clamped, lock_mutex,
     map_sqlite_err, open_read_only, open_read_write_wal, table_exists,
 };
+use crate::user_v2::{NOTE_COVERS_VERSE, single_whole_verse_highlight, split_verse_range_tag};
 
 /// Current SQLite `PRAGMA user_version` for [`UserDb`].
 pub const USER_DB_SCHEMA_VERSION: u32 = 3;
@@ -399,25 +400,31 @@ impl UserDb {
 
     // ── Verse Notes ─────────────────────────────────────────────────────────
 
-    /// Inserts or updates a reflection note keyed by `note.id`.
+    /// Inserts a reflection note, or edits the one with `note.id`.
+    ///
+    /// An edit changes the body (and the tags, when any are given) but never the verses the note
+    /// is attached to, as RN `updateNote`: the caller may have opened it from any verse in its range.
+    /// A `verse_keys:S:A,S:A,...` tag on a new note is stored as its verse range.
     pub fn upsert_note(&self, note: &VerseNote) -> BayaanResult<()> {
         note.verse_key.validate()?;
+        let (verse_keys, tags) = match split_verse_range_tag(&note.tags) {
+            Some((keys, rest)) => (Some(keys), rest),
+            None => (None, note.tags.clone()),
+        };
         let tags_json =
-            serde_json::to_string(&note.tags).map_err(|e| BayaanError::SerializationError {
+            serde_json::to_string(&tags).map_err(|e| BayaanError::SerializationError {
                 message: format!("failed to serialize note tags: {e}"),
             })?;
         let conn = lock_mutex(&self.conn, "user")?;
         conn.execute(
             "INSERT INTO verse_notes (
                 id, verse_key, surah_number, ayah_number, body, tags_json,
-                created_at_ms, updated_at_ms
-             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+                created_at_ms, updated_at_ms, verse_keys
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
              ON CONFLICT(id) DO UPDATE SET
-                verse_key = excluded.verse_key,
-                surah_number = excluded.surah_number,
-                ayah_number = excluded.ayah_number,
                 body = excluded.body,
-                tags_json = excluded.tags_json,
+                tags_json = CASE WHEN excluded.tags_json = '[]'
+                                 THEN verse_notes.tags_json ELSE excluded.tags_json END,
                 updated_at_ms = excluded.updated_at_ms",
             (
                 &note.id,
@@ -428,6 +435,7 @@ impl UserDb {
                 tags_json,
                 note.created_at_ms,
                 note.updated_at_ms,
+                verse_keys,
             ),
         )
         .map_err(map_sqlite_err)?;
@@ -458,23 +466,20 @@ impl UserDb {
         })
     }
 
-    /// Lists all notes attached to `verse_key` (both primary single-verse notes and multi-verse
-    /// notes whose comma-separated `verse_keys` contains `verse_key`), ordered by `updated_at_ms DESC`.
+    /// Lists all notes attached to `verse_key`, ordered by `updated_at_ms DESC`: notes on the verse
+    /// or on a part of it (`"S:A:W"`), and multi-verse notes whose `verse_keys` cover it.
     pub fn notes_for_verse(&self, verse_key: VerseKey) -> BayaanResult<Vec<VerseNote>> {
         verse_key.validate()?;
-        let key_str = verse_key.as_key_string();
-        let like_pattern = format!("%,{key_str},%");
         self.with_read_conn(|conn| {
             let mut stmt = conn
-                .prepare(
+                .prepare(&format!(
                     "SELECT id, surah_number, ayah_number, body, tags_json, created_at_ms, updated_at_ms
                        FROM verse_notes
-                      WHERE verse_key = ?1
-                         OR (verse_keys IS NOT NULL AND (',' || verse_keys || ',') LIKE ?2)
-                      ORDER BY updated_at_ms DESC, id",
-                )
+                      WHERE {NOTE_COVERS_VERSE}
+                      ORDER BY updated_at_ms DESC, id"
+                ))
                 .map_err(map_sqlite_err)?;
-            read_notes(&mut stmt, (key_str, like_pattern))
+            read_notes(&mut stmt, (verse_key.surah, verse_key.ayah))
         })
     }
 
@@ -494,43 +499,74 @@ impl UserDb {
 
     // ── Verse Highlights ────────────────────────────────────────────────────
 
-    /// Inserts or updates a highlight keyed by `highlight.id`, with optional `page_number`.
+    /// Saves a highlight, with optional `page_number`, and returns the row as stored.
+    ///
+    /// A verse has one whole-verse highlight (RN: `verse_key` is UNIQUE), so saving one recolours
+    /// the row the verse already has, whatever its id. Word-range highlights are keyed by `id`.
     pub fn upsert_highlight(
         &self,
         highlight: &VerseHighlight,
         page_number: Option<u16>,
-    ) -> BayaanResult<()> {
+    ) -> BayaanResult<VerseHighlight> {
         highlight.verse_key.validate()?;
-        let conn = lock_mutex(&self.conn, "user")?;
-        conn.execute(
-            "INSERT INTO verse_highlights (
-                id, verse_key, surah_number, ayah_number, page_number,
-                word_from, word_to, color_hex, created_at_ms, updated_at_ms
-             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
-             ON CONFLICT(id) DO UPDATE SET
-                verse_key = excluded.verse_key,
-                surah_number = excluded.surah_number,
-                ayah_number = excluded.ayah_number,
-                page_number = COALESCE(excluded.page_number, verse_highlights.page_number),
-                word_from = excluded.word_from,
-                word_to = excluded.word_to,
-                color_hex = excluded.color_hex,
-                updated_at_ms = excluded.updated_at_ms",
-            (
-                &highlight.id,
-                highlight.verse_key.as_key_string(),
-                i64::from(highlight.verse_key.surah),
-                i64::from(highlight.verse_key.ayah),
-                page_number.map(i64::from),
-                highlight.word_from.map(i64::from),
-                highlight.word_to.map(i64::from),
-                &highlight.color_hex,
-                highlight.created_at_ms,
-                highlight.updated_at_ms,
-            ),
-        )
-        .map_err(map_sqlite_err)?;
-        Ok(())
+        let anchor = highlight.verse_key.as_key_string();
+        let mut conn = lock_mutex(&self.conn, "user")?;
+        let tx = conn.transaction().map_err(map_sqlite_err)?;
+        let existing = if highlight.word_from.is_none() && highlight.word_to.is_none() {
+            single_whole_verse_highlight(&tx, &anchor)?
+        } else {
+            None
+        };
+        let mut saved = highlight.clone();
+        if let Some((id, created_at_ms)) = existing {
+            tx.execute(
+                "UPDATE verse_highlights
+                    SET color_hex = ?1,
+                        page_number = COALESCE(?2, page_number),
+                        updated_at_ms = ?3
+                  WHERE id = ?4",
+                (
+                    &highlight.color_hex,
+                    page_number.map(i64::from),
+                    highlight.updated_at_ms,
+                    &id,
+                ),
+            )
+            .map_err(map_sqlite_err)?;
+            saved.id = id;
+            saved.created_at_ms = created_at_ms;
+        } else {
+            tx.execute(
+                "INSERT INTO verse_highlights (
+                    id, verse_key, surah_number, ayah_number, page_number,
+                    word_from, word_to, color_hex, created_at_ms, updated_at_ms
+                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
+                 ON CONFLICT(id) DO UPDATE SET
+                    verse_key = excluded.verse_key,
+                    surah_number = excluded.surah_number,
+                    ayah_number = excluded.ayah_number,
+                    page_number = COALESCE(excluded.page_number, verse_highlights.page_number),
+                    word_from = excluded.word_from,
+                    word_to = excluded.word_to,
+                    color_hex = excluded.color_hex,
+                    updated_at_ms = excluded.updated_at_ms",
+                (
+                    &highlight.id,
+                    &anchor,
+                    i64::from(highlight.verse_key.surah),
+                    i64::from(highlight.verse_key.ayah),
+                    page_number.map(i64::from),
+                    highlight.word_from.map(i64::from),
+                    highlight.word_to.map(i64::from),
+                    &highlight.color_hex,
+                    highlight.created_at_ms,
+                    highlight.updated_at_ms,
+                ),
+            )
+            .map_err(map_sqlite_err)?;
+        }
+        tx.commit().map_err(map_sqlite_err)?;
+        Ok(saved)
     }
 
     /// Deletes a highlight by `id`. Returns `true` if a row was deleted.
@@ -542,18 +578,19 @@ impl UserDb {
         Ok(deleted > 0)
     }
 
-    /// Deletes all highlights attached to `verse_key`. Returns count deleted.
+    /// Deletes all highlights on `verse_key` or on a part of it (`"S:A:W"`), which are the rows
+    /// that [`Self::highlights_for_verse`] lists. Returns count deleted.
     pub fn delete_highlights_for_verse(&self, verse_key: VerseKey) -> BayaanResult<usize> {
         verse_key.validate()?;
         let conn = lock_mutex(&self.conn, "user")?;
         conn.execute(
-            "DELETE FROM verse_highlights WHERE verse_key = ?1",
-            [verse_key.as_key_string()],
+            "DELETE FROM verse_highlights WHERE surah_number = ?1 AND ayah_number = ?2",
+            (verse_key.surah, verse_key.ayah),
         )
         .map_err(map_sqlite_err)
     }
 
-    /// Lists highlights for a single verse.
+    /// Lists highlights on a single verse or on a part of it (`"S:A:W"`).
     pub fn highlights_for_verse(&self, verse_key: VerseKey) -> BayaanResult<Vec<VerseHighlight>> {
         verse_key.validate()?;
         self.with_read_conn(|conn| {
@@ -562,11 +599,11 @@ impl UserDb {
                     "SELECT id, surah_number, ayah_number, word_from, word_to, color_hex,
                             created_at_ms, updated_at_ms
                        FROM verse_highlights
-                      WHERE verse_key = ?1
+                      WHERE surah_number = ?1 AND ayah_number = ?2
                       ORDER BY word_from ASC, created_at_ms ASC",
                 )
                 .map_err(map_sqlite_err)?;
-            read_highlights(&mut stmt, [verse_key.as_key_string()])
+            read_highlights(&mut stmt, (verse_key.surah, verse_key.ayah))
         })
     }
 
@@ -813,13 +850,14 @@ impl UserDb {
         })
     }
 
+    /// Lists favorite reciters in the order they were added (`favoriteRecitersStore.ts`).
     pub fn list_favorite_reciters(&self) -> BayaanResult<Vec<FavoriteReciter>> {
         self.with_read_conn(|conn| {
             let mut stmt = conn
                 .prepare(
                     "SELECT reciter_id, rewayat_id, created_at_ms
                        FROM favorite_reciters
-                      ORDER BY created_at_ms DESC, reciter_id",
+                      ORDER BY created_at_ms ASC, rowid ASC",
                 )
                 .map_err(map_sqlite_err)?;
             let rows = stmt
@@ -1054,13 +1092,14 @@ impl UserDb {
         })
     }
 
+    /// Lists downloads in the order they were added, oldest first (`downloadStore.ts` appends).
     pub fn list_downloaded_surahs(&self) -> BayaanResult<Vec<DownloadedSurah>> {
         self.with_read_conn(|conn| {
             let mut stmt = conn
                 .prepare(
                     "SELECT reciter_id, rewayat_id, surah_number, local_path, file_size_bytes, downloaded_at_ms
                        FROM downloaded_surahs
-                      ORDER BY downloaded_at_ms DESC, surah_number ASC",
+                      ORDER BY downloaded_at_ms ASC, rowid ASC",
                 )
                 .map_err(map_sqlite_err)?;
             read_downloaded_surahs(&mut stmt, [])
