@@ -136,6 +136,7 @@ pub(super) fn run_migrations(conn: &mut Connection) -> BayaanResult<()> {
     // upload-isolated favorite_surahs indexes, search_history & share_extension_handoffs tables)
     // preserving PRAGMA user_version = 3 compatibility.
     crate::user_v2::ensure_m7_schema(conn)?;
+    crate::user_v2::ensure_surah_listening_schema(conn)?;
 
     Ok(())
 }
