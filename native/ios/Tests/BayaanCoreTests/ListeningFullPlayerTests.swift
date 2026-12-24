@@ -417,6 +417,68 @@ final class ListeningFullPlayerTests: XCTestCase {
         )
     }
 
+    // MARK: - Controls
+
+    @MainActor
+    func testRepeatButtonSaysItsMode() throws {
+        let engine = try UniFfiBayaanEngine.inMemory()
+        let previous = engine.currentLanguage()
+        defer { engine.setLanguage(previous) }
+        func values(_ language: BayaanCoreModels.LanguageCode) -> [String] {
+            engine.setLanguage(language)
+            return [BayaanCoreModels.RepeatMode.off, .all, .one].map {
+                FullPlayerView.repeatModeValue($0, engine: engine, language: language)
+            }
+        }
+        XCTAssertEqual(values(.en), ["Off", "All", "One"])
+        XCTAssertEqual(values(.ar), ["إيقاف", "الكل", "واحد"])
+    }
+
+    // MARK: - Edit Details of an upload
+
+    @MainActor
+    func testEditDetailsOpensWithTheStoredRecordNotTheTrack() {
+        let playing = BayaanCoreModels.AudioTrack(
+            id: "upload-u1",
+            source: .main,
+            title: "Al-Baqarah",
+            subtitle: "",
+            artist: "My Reciter",
+            url: "/uploads/u1.mp3",
+            surah: 2,
+            ayah: 1,
+            localPath: "/uploads/u1.mp3",
+            reciterId: "custom-reciter",
+            rewayahId: "catalogue-stream"
+        )
+        let record = UserUploadRecord(
+            id: "u1",
+            localPath: "u1.mp3",
+            originalFilename: "voice memo.m4a",
+            customReciterId: "custom-reciter",
+            rewayah: nil,
+            createdAtMs: 5,
+            updatedAtMs: 5
+        )
+
+        let stored = FullPlayerView.uploadToOrganize(track: playing, uploadId: "u1", record: record)
+        XCTAssertEqual(stored.title, "voice memo.m4a")
+        XCTAssertNil(stored.surahId)
+        XCTAssertNil(stored.startAyah)
+        XCTAssertNil(stored.reciterId)
+        XCTAssertEqual(stored.customReciterId, "custom-reciter")
+        XCTAssertEqual(stored.rewayahId, "hafs")
+        XCTAssertEqual(stored.localFilename, "u1.mp3")
+        XCTAssertEqual(stored.createdAtMs, 5)
+
+        let withoutRecord = FullPlayerView.uploadToOrganize(track: playing, uploadId: "u1", record: nil)
+        XCTAssertEqual(withoutRecord.title, "Al-Baqarah")
+        XCTAssertEqual(withoutRecord.surahId, 2)
+        XCTAssertEqual(withoutRecord.reciterId, "custom-reciter")
+        XCTAssertEqual(withoutRecord.rewayahId, "hafs")
+        XCTAssertEqual(withoutRecord.localFilename, "u1.mp3")
+    }
+
     // MARK: - Learn About Surah
 
     func testSurahInfoShowsTheBundledArticle() throws {
@@ -433,5 +495,230 @@ final class ListeningFullPlayerTests: XCTestCase {
         }
         XCTAssertGreaterThan(length, 5_000)
         XCTAssertTrue(PlayerSurahArticle.blocks(surah: 115, json: json).isEmpty)
+    }
+
+    // MARK: - Follow Along
+
+    @MainActor
+    func testFollowAlongIsOfferedBeforeTheTimingsAreIn() throws {
+        let engine = try makeBundledEngine()
+        _ = try engine.rawEngine.loadRecitersJson(json: """
+        [{"id": "follow-along-reciter", "name": "Follow Along Test", "rewayat": [
+          {"id": "timed", "name": "Hafs", "server": "https://example.invalid/a", "has_timestamps": true},
+          {"id": "untimed", "name": "Warsh", "server": "https://example.invalid/b", "has_timestamps": false}
+        ]}]
+        """)
+
+        func isOffered(_ reciterId: String?, _ rewayatId: String?) -> Bool {
+            let track = BayaanCoreModels.AudioTrack(
+                id: "t",
+                source: .main,
+                title: "Al-Kahf",
+                subtitle: "",
+                artist: "",
+                url: "https://example.invalid/a/018.mp3",
+                surah: 18,
+                reciterId: reciterId,
+                rewayahId: rewayatId
+            )
+            // No timings are loaded and nothing is played: the catalogue alone decides.
+            return FullPlayerView.hasFollowAlongTimings(track: track, engine: engine)
+        }
+        XCTAssertTrue(isOffered("follow-along-reciter", "timed"))
+        XCTAssertFalse(isOffered("follow-along-reciter", "untimed"))
+        XCTAssertFalse(isOffered("follow-along-reciter", "no-such-rewayah"))
+        XCTAssertFalse(isOffered("no-such-reciter", "timed"))
+        XCTAssertFalse(isOffered(nil, nil))
+        XCTAssertFalse(FullPlayerView.hasFollowAlongTimings(track: nil, engine: engine))
+    }
+
+    // MARK: - Reading settings of the verse text
+
+    @MainActor
+    func testVerseTextFollowsTheMushafSettings() throws {
+        let engine = try makeBundledEngine()
+        func style(_ rewayah: BayaanCoreModels.RewayahId, tajweed: Bool = false) -> PlayerTextStyle {
+            PlayerTextStyle.load(engine: engine, rewayah: rewayah, tajweedEnabled: tajweed)
+        }
+        XCTAssertEqual(style(.hafs), PlayerTextStyle())
+        XCTAssertTrue(style(.hafs, tajweed: true).tajweed)
+        XCTAssertFalse(style(.warsh, tajweed: true).tajweed)
+
+        _ = try engine.updateAppSettings(AppSettingsPatchModel(
+            mushafScript: .indoPak,
+            setAllahNameHighlight: true,
+            allahNameHighlightColor: .emerald,
+            arabicTextWeight: "bold"
+        ))
+        _ = try engine.updateReadingAidsForLanguage(.en, patch: ReadingAidsPatchModel(showTransliteration: true))
+        let hafs = style(.hafs)
+        XCTAssertEqual(hafs.renderer, .dkIndopak)
+        XCTAssertEqual(hafs.weight, .bold)
+        XCTAssertEqual(hafs.allahNames, .emerald)
+        XCTAssertNotNil(hafs.transliterationSize)
+        XCTAssertEqual(hafs.strokeWidth(fontSize: 25), 0.7, accuracy: 0.001)
+        XCTAssertNil(style(.warsh).transliterationSize)
+
+        _ = try engine.updateAppSettings(AppSettingsPatchModel(rewayah: .warsh, rewayahHighlightsEnabled: true))
+        XCTAssertTrue(style(.warsh).differences)
+        XCTAssertFalse(style(.hafs).differences)
+        XCTAssertFalse(style(.qalun).differences)
+        _ = try engine.updateAppSettings(AppSettingsPatchModel(rewayahHighlightsEnabled: false))
+        XCTAssertFalse(style(.warsh).differences)
+    }
+
+    private func readingVerses(
+        _ engine: UniFfiBayaanEngine,
+        page: UInt16
+    ) throws -> [ReadingVerseProjectionModel] {
+        func spans(_ spans: [BayaanFFI.FfiTajweedSpan]) -> [LineTajweedSpanModel] {
+            spans.map {
+                LineTajweedSpanModel(
+                    ruleKey: "\($0.ruleId)",
+                    colorHex: "",
+                    colorArgb: $0.colorArgb,
+                    startChar: $0.startChar,
+                    endChar: $0.endChar
+                )
+            }
+        }
+        let projection = try engine.rawEngine.getVerseByVersePageForRewayah(
+            script: .madani1421,
+            rewayah: .hafs,
+            page: page,
+            darkMode: false,
+            tajweedEnabled: true,
+            numbering: .latn
+        )
+        return projection.entries.compactMap { entry in
+            guard case let .verse(verse) = entry else { return nil }
+            return ReadingVerseProjectionModel(
+                verseKey: BayaanCoreModels.VerseKey(surah: verse.verseKey.surah, ayah: verse.verseKey.ayah),
+                arabicText: verse.arabicText,
+                tajweedSpans: spans(verse.tajweedSpans),
+                allahNameSpans: verse.allahNameSpans.map {
+                    AllahNameSpanModel(
+                        startByte: $0.startByte,
+                        endByte: $0.endByte,
+                        startChar: $0.startChar,
+                        endChar: $0.endChar
+                    )
+                },
+                readingWords: verse.words.map {
+                    ReadingWordProjectionModel(
+                        wordId: $0.wordId,
+                        verseKey: BayaanCoreModels.VerseKey(surah: $0.verseKey.surah, ayah: $0.verseKey.ayah),
+                        dkPosition: $0.dkPosition,
+                        qulPosition: $0.qulPosition,
+                        text: $0.text,
+                        isAyahEnd: $0.isAyahEnd,
+                        startChar: $0.startChar,
+                        endChar: $0.endChar,
+                        tajweedSpans: spans($0.tajweedSpans)
+                    )
+                }
+            )
+        }
+    }
+
+    func testTajweedAndAllahNamesLandOnTheSameLettersOfTheRow() throws {
+        let engine = try makeBundledEngine()
+        var style = PlayerTextStyle()
+        style.tajweed = true
+        style.allahNames = .gold
+
+        for (surah, page) in [(UInt16(1), UInt16(1)), (2, 3)] {
+            let rows = try loadedRows(engine, surah: surah, rewayah: .hafs).verses
+            let verses = try readingVerses(engine, page: page)
+            var words: [UInt32: PlayerWordDecoration] = [:]
+            for verse in verses {
+                PlayerVerseRows.addDecorations(of: verse, surah: surah, style: style, to: &words)
+            }
+            XCTAssertFalse(words.isEmpty)
+            for verse in verses where verse.verseKey.surah == surah {
+                let row = try XCTUnwrap(rows.first { $0.verseKey == verse.verseKey })
+                XCTAssertEqual(scalars(row.arabicText), scalars(verse.arabicText), row.rowKey)
+                let letters = Array(row.arabicText.unicodeScalars)
+                func coloured(_ ranges: [(UInt32, UInt32)]) -> Set<Int> {
+                    Set(ranges.flatMap { Int($0.0)..<Int($0.1) }.filter { letters[$0] != " " })
+                }
+                let composed = PlayerVerseRows.verseDecoration(
+                    text: row.arabicText,
+                    words: row.words,
+                    decorations: words
+                ).spans
+                XCTAssertEqual(
+                    coloured(composed.tajweed.map { ($0.startChar, $0.endChar) }),
+                    coloured(verse.tajweedSpans.map { ($0.startChar, $0.endChar) }),
+                    row.rowKey
+                )
+                XCTAssertEqual(
+                    coloured(composed.allahNames.map { ($0.startChar, $0.endChar) }),
+                    coloured(verse.allahNameSpans.map { ($0.startChar, $0.endChar) }),
+                    row.rowKey
+                )
+                if row.rowKey == "1:1" {
+                    XCTAssertFalse(composed.tajweed.isEmpty)
+                    XCTAssertFalse(composed.allahNames.isEmpty)
+                }
+            }
+        }
+    }
+
+    func testRewayahDifferencesAndSilahLandOnTheirWords() throws {
+        let engine = try makeBundledEngine()
+        let rows = try loadedRows(engine, surah: 2, rewayah: .bazzi).verses
+        var words: [UInt32: PlayerWordDecoration] = [:]
+        for page: UInt16 in 2...5 {
+            let diffs = try engine.rawEngine.getPageRewayahDiffs(script: .madani1421, rewayah: .bazzi, pageNumber: page)
+            func key(_ verse: BayaanFFI.VerseKey) -> BayaanCoreModels.VerseKey {
+                BayaanCoreModels.VerseKey(surah: verse.surah, ayah: verse.ayah)
+            }
+            let model = PageRewayahDiffsModel(
+                pageNumber: page,
+                script: .madani1421,
+                rewayah: .bazzi,
+                wordDiffs: diffs.wordDiffs.map {
+                    RewayahWordDiffSpanModel(
+                        lineNumber: $0.lineNumber,
+                        wordId: $0.wordId,
+                        verseKey: key($0.verseKey),
+                        position: $0.position,
+                        startChar: $0.startChar,
+                        endChar: $0.endChar,
+                        colorArgb: $0.colorArgb
+                    )
+                },
+                silahSpans: diffs.silahSpans.map {
+                    RewayahSilahSpanModel(
+                        lineNumber: $0.lineNumber,
+                        wordId: $0.wordId,
+                        verseKey: key($0.verseKey),
+                        position: $0.position,
+                        startChar: $0.startChar,
+                        endChar: $0.endChar,
+                        colorArgb: $0.colorArgb
+                    )
+                }
+            )
+            let layout = { try? engine.loadPage(script: .madani1421, rewayah: .bazzi, pageNumber: page) }
+            PlayerVerseRows.addDifferences(model, layout: layout, surah: 2, to: &words)
+        }
+
+        let rowWords = Dictionary(rows.flatMap(\.words).map { ($0.id, $0.textUthmani) }) { first, _ in first }
+        XCTAssertTrue(words.values.contains(where: \.isDifferent))
+        var silahLetters: Set<UInt32> = []
+        for (id, decoration) in words {
+            guard let text = rowWords[id] else { continue }
+            let letters = scalars(text)
+            for span in decoration.tajweed {
+                XCTAssertLessThan(span.startChar, span.endChar)
+                XCTAssertLessThanOrEqual(Int(span.endChar), letters.count, text)
+                silahLetters.formUnion(letters[Int(span.startChar)..<min(Int(span.endChar), letters.count)])
+            }
+        }
+        // The small waw and small yeh that write the silah.
+        XCTAssertTrue(silahLetters.contains(0x06E5), "\(silahLetters.sorted())")
+        XCTAssertTrue(silahLetters.contains(0x06E6) || silahLetters.contains(0x06E7), "\(silahLetters.sorted())")
     }
 }
