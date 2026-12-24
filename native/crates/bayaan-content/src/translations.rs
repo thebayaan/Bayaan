@@ -1187,25 +1187,17 @@ pub(crate) fn decode_html_entities(input: &str) -> String {
 }
 
 /// Safely escapes a user query into a valid SQLite FTS5 `MATCH` expression.
+///
+/// Each word is quoted verbatim, so FTS5 splits its punctuation and combining marks exactly as
+/// it did when it indexed the text.
 pub(crate) fn build_fts5_query(raw: &str) -> Option<String> {
-    let tokens: Vec<String> = raw
+    let quoted: Vec<String> = raw
         .split_whitespace()
-        .map(|tok| {
-            tok.chars()
-                .filter(|c| c.is_alphanumeric() || *c == '\'' || *c == '-')
-                .collect::<String>()
-        })
-        .filter(|t| !t.is_empty())
+        .filter(|tok| tok.chars().any(char::is_alphanumeric))
+        // FTS5 reads the expression as a C string, so a NUL would cut it short.
+        .map(|tok| format!("\"{}\"*", tok.replace('\0', "").replace('"', "\"\"")))
         .collect();
-
-    if tokens.is_empty() {
-        return None;
-    }
-    let quoted: Vec<String> = tokens
-        .into_iter()
-        .map(|t| format!("\"{}\"*", t.replace('"', "\"\"")))
-        .collect();
-    Some(quoted.join(" "))
+    (!quoted.is_empty()).then(|| quoted.join(" "))
 }
 
 pub(crate) fn starts_with_ignore_ascii_case(haystack: &str, needle: &str) -> bool {

@@ -104,6 +104,42 @@ fn clear_quran_raw_text_has_no_dead_footnote_markers() {
     }
 }
 
+// ── Search tokens (c12-3) ───────────────────────────────────────────────────
+
+#[test]
+fn search_splits_the_query_like_the_index() {
+    let engine = TranslationEngine::open_in_memory().expect("engine");
+    save_translation(
+        &engine,
+        "t.x",
+        ["T", "T"],
+        &["Allah’s mercy, compassion", "अल्लाह के नाम"],
+    );
+    let ayahs = |query: &str| -> Vec<u16> {
+        engine
+            .search(query, None, None, 10, 0)
+            .unwrap_or_else(|e| panic!("search {query:?}: {e}"))
+            .iter()
+            .map(|h| h.verse_key.ayah)
+            .collect()
+    };
+    for query in [
+        "Allah’s",
+        "Allah's",
+        "mercy,compassion",
+        "(mercy)",
+        "mercy —",
+        "merc",
+        "mercy\0",
+    ] {
+        assert_eq!(ayahs(query), [1], "{query:?}");
+    }
+    assert_eq!(ayahs("अल्लाह"), [2]);
+    for query in ["—", "\"", "\0", "\"mercy OR *", "mercy NOT compassion"] {
+        assert!(ayahs(query).is_empty(), "{query:?}");
+    }
+}
+
 // ── Partial tafseer downloads (c11-2) ───────────────────────────────────────
 
 fn tafseer_meta(id: &str) -> TafseerEditionMeta {
