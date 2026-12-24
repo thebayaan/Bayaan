@@ -47,20 +47,24 @@ struct HifzTakeWordLedger: Sendable {
         }
     }
 
-    /// One row per judged or marked word, in reading order. Extra-word (`.added`) marks are not included.
+    /// One row per judged or marked word, in reading order. Extra-word (`.added`) marks are not included,
+    /// and the missed words of `skippedAyat` are not either, because one flag stands for them.
+    ///
+    /// A take that does not check has no rows: the engine then reveals wrong and left-out words like
+    /// correct ones.
     func wordRows(
         takeId: String,
         marks: [HifzWordMark],
         checkMistakes: Bool,
+        skippedAyat: Set<VerseKey> = [],
         endedAtMs: Int64
     ) -> [RecitationWordResultModel] {
+        guard checkMistakes else { return [] }
         var markByKey: [Key: HifzWordMark] = [:]
-        if checkMistakes {
-            for mark in marks where mark.kind != .added && (mark.status == .mistake || mark.status == .corrected) {
-                let key = Key(surah: mark.surah, ayah: mark.ayah, word: mark.wordPosition1Based)
-                if markByKey[key]?.status == .mistake { continue }
-                markByKey[key] = mark
-            }
+        for mark in marks where mark.kind != .added && (mark.status == .mistake || mark.status == .corrected) {
+            let key = Key(surah: mark.surah, ayah: mark.ayah, word: mark.wordPosition1Based)
+            if markByKey[key]?.status == .mistake { continue }
+            markByKey[key] = mark
         }
         let keys = Set(entries.keys).union(markByKey.keys).sorted()
         return keys.compactMap { key in
@@ -75,10 +79,10 @@ struct HifzTakeWordLedger: Sendable {
                 case .revealed:
                     result = .correct
                     kind = nil
-                case .mistake where checkMistakes:
+                case .mistake:
                     result = .mistake
                     kind = .wrong
-                case .skipped where checkMistakes:
+                case .skipped where !skippedAyat.contains(VerseKey(surah: key.surah, ayah: key.ayah)):
                     result = .mistake
                     kind = .missed
                 default:
