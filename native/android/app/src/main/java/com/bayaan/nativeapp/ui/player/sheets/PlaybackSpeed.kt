@@ -3,6 +3,7 @@ package com.bayaan.nativeapp.ui.player.sheets
 import com.bayaan.nativeapp.core.RustQuranMetadata
 import com.bayaan.nativeapp.core.model.LanguageCode
 import com.bayaan.nativeapp.core.model.NumberingSystem
+import com.bayaan.nativeapp.i18n.BayaanStrings
 import com.bayaan.nativeapp.ui.player.formatDigits
 import kotlin.math.roundToInt
 
@@ -103,6 +104,12 @@ object PlaybackSpeed {
             }
             append(suffix)
         }
+    }
+
+    /** [format]'s number in the app language's own label (Arabic `١٫٢٥×`). */
+    fun label(speed: Float, language: LanguageCode, strings: BayaanStrings): String {
+        val number = format(speed, language, suffix = "")
+        return strings.format("sheets:playbackSpeed.speed", mapOf("speed" to number), fallback = "${number}x")
     }
 
     private fun snapHundredths(value: Float): Int {

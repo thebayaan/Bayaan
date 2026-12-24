@@ -1,8 +1,9 @@
 package com.bayaan.nativeapp.ui.study
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,7 +18,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -26,14 +30,20 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bayaan.nativeapp.core.model.LanguageCode
+import com.bayaan.nativeapp.core.model.MushafScript
 import com.bayaan.nativeapp.core.model.RewayahId
 import com.bayaan.nativeapp.core.model.WbwWord
+import com.bayaan.nativeapp.ui.mushaf.MushafTextWeight
+import com.bayaan.nativeapp.ui.mushaf.arabicTextWeight
 
 /**
  * Shared Hafs word-by-word RTL interactive grid matching `origin/develop`
@@ -45,7 +55,7 @@ import com.bayaan.nativeapp.core.model.WbwWord
  *   `getWordTajweedSpans`, strictly Hafs-only — zero Kotlin regex rules).
  * - Never triggers word audio for non-word stop / verse-end markers.
  */
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
 fun HafsWordGrid(
     words: List<WbwWord>,
@@ -62,8 +72,15 @@ fun HafsWordGrid(
     annotatedPositions: Set<Int> = emptySet(),
     tajweedSpansProvider: ((WbwWord) -> List<TajweedColorSpan>)? = null,
     allahNameColor: Color? = null,
+    /** The DigitalKhatt edition the words are drawn in ([studyArabicScript] for Hafs). */
+    script: MushafScript = MushafScript.MADANI_1421,
+    textWeight: MushafTextWeight = MushafTextWeight.NORMAL,
+    /** The verse's own marker, drawn after the last word. */
+    endMarker: String? = null,
+    onWordLongPress: ((WbwWord) -> Unit)? = null,
 ) {
-    val arabicFontFamily = rememberStudyArabicFontFamily()
+    val arabicFontFamily = rememberStudyArabicFontFamily(script)
+    val wordFontSp = 22f * fontScale.coerceIn(0.75f, 1.8f)
     val effectiveTajweed = tajweedEnabled && rewayah == RewayahId.HAFS
 
     // Arabic Quranic words always flow right-to-left regardless of UI app locale.
@@ -126,15 +143,16 @@ fun HafsWordGrid(
                             selected = isSelected
                             contentDescription = buildString {
                                 append(arabicText)
-                                if (word.translation.isNotBlank()) {
+                                if (showTranslation && word.translation.isNotBlank()) {
                                     append(", ")
                                     append(word.translation)
                                 }
                             }
                         }
-                        .clickable(
+                        .combinedClickable(
                             enabled = !isMarker,
                             role = Role.Button,
+                            onLongClick = onWordLongPress?.let { open -> { open(word) } },
                             onClick = { onWordPress(word) },
                         )
                         .padding(horizontal = 8.dp, vertical = 4.dp),
@@ -143,20 +161,13 @@ fun HafsWordGrid(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(3.dp),
                     ) {
-                        val wordFontSp = 22f * fontScale.coerceIn(0.8f, 1.5f)
-                        Text(
+                        GridArabicText(
                             text = formattedWord,
-                            style = digitalKhattTightTextStyle(
-                                fontFamily = arabicFontFamily,
-                                fontSizeSp = wordFontSp,
-                                color = palette.text,
-                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                            ),
-                            modifier = Modifier.trimDigitalKhattVerticalPadding(
-                                fontSizeSp = wordFontSp,
-                                ascentEm = 0.86f,
-                                descentEm = 0.34f,
-                            ),
+                            fontFamily = arabicFontFamily,
+                            fontSizeSp = wordFontSp,
+                            color = palette.text,
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                            textWeight = textWeight,
                         )
 
                         if (showTransliteration && !isMarker && !word.transliteration.isNullOrBlank()) {
@@ -183,6 +194,43 @@ fun HafsWordGrid(
                     }
                 }
             }
+            if (!endMarker.isNullOrBlank()) {
+                Box(modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
+                    GridArabicText(
+                        text = AnnotatedString(endMarker),
+                        fontFamily = arabicFontFamily,
+                        fontSizeSp = wordFontSp,
+                        color = palette.text,
+                        fontWeight = FontWeight.Normal,
+                        textWeight = textWeight,
+                    )
+                }
+            }
         }
     }
+}
+
+@Composable
+private fun GridArabicText(
+    text: AnnotatedString,
+    fontFamily: FontFamily,
+    fontSizeSp: Float,
+    color: Color,
+    fontWeight: FontWeight,
+    textWeight: MushafTextWeight,
+) {
+    var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
+    Text(
+        text = text,
+        style = digitalKhattTightTextStyle(
+            fontFamily = fontFamily,
+            fontSizeSp = fontSizeSp,
+            color = color,
+            fontWeight = fontWeight,
+        ),
+        onTextLayout = { layout = it },
+        modifier = Modifier
+            .trimDigitalKhattVerticalPadding(fontSizeSp = fontSizeSp, ascentEm = 0.86f, descentEm = 0.34f)
+            .arabicTextWeight(textWeight, fontSizeSp) { layout },
+    )
 }

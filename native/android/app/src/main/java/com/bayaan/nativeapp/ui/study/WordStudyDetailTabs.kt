@@ -1,22 +1,19 @@
 package com.bayaan.nativeapp.ui.study
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
@@ -29,18 +26,24 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.collapse
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.expand
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -50,8 +53,8 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.bayaan.core.ffi.FfiVerseUnit
 import com.bayaan.nativeapp.core.RustQuranMetadata
-import com.bayaan.nativeapp.ui.components.BayaanMushafIcons
 import com.bayaan.nativeapp.core.model.GharibEntry
 import com.bayaan.nativeapp.core.model.MushafScript
 import com.bayaan.nativeapp.core.model.RasmKind
@@ -64,7 +67,10 @@ import com.bayaan.nativeapp.core.model.WordStudyBundle
 import com.bayaan.nativeapp.core.model.WordStudySource
 import com.bayaan.nativeapp.i18n.BayaanStrings
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
+import com.bayaan.nativeapp.ui.components.BayaanMushafIcons
+import com.bayaan.nativeapp.ui.components.LocalBayaanRepository
 import com.bayaan.nativeapp.ui.mushaf.rememberArabicUiFontFamily
+import kotlinx.coroutines.CancellationException
 
 private const val LONG_GHARIB_GLOSS_LIMIT = 400
 private const val INITIAL_PHRASE_MATCHES_VISIBLE = 10
@@ -89,9 +95,8 @@ fun GharibStudyTab(
     val sourcesById = remember(sources, bundle) {
         (sources + bundle?.sources.orEmpty()).associateBy { it.id }
     }
-    var expandedKeys by remember { mutableStateOf<Set<String>>(emptySet()) }
-    val arabicFontFamily = rememberStudyArabicFontFamily()
-    val arabicUiFont = rememberArabicUiFontFamily()
+    val arabicFontFamily = rememberStudyArabicFontFamily(hafsStudyScript())
+    val wordText = rememberVerseWordText(bundle?.verseKey)
 
     if (isLoading && entries.isEmpty()) {
         StudyLoadingBox(palette, modifier)
@@ -101,272 +106,7 @@ fun GharibStudyTab(
     if (entries.isEmpty()) {
         EmptyStudyState(
             title = strings.get("sheets:wordStudy.gharib.title", "Arabic meaning"),
-            message = "No rare or classical lexicon definitions recorded for this verse.",
-            palette = palette,
-            modifier = modifier,
-        )
-        return
-    }
-
-    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-        Column(
-            modifier = modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Text(
-                text = "${strings.get("sheets:wordStudy.gharib.title", "Arabic meaning")} (${strings.formatNumber(entries.size)})",
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 0.sp,
-                color = palette.accent,
-            )
-
-            entries.forEach { entry ->
-                val key = "${entry.sourceId}:${entry.ord}"
-                val source = sourcesById[entry.sourceId]
-                val isLong = entry.gloss.length > LONG_GHARIB_GLOSS_LIMIT
-                val isOpen = key in expandedKeys
-                val displayGloss = if (isLong && !isOpen) {
-                    entry.gloss.take(LONG_GHARIB_GLOSS_LIMIT).trimEnd() + "…"
-                } else {
-                    entry.gloss
-                }
-
-                StudyCard(palette = palette) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = "«${entry.headword}»",
-                                fontFamily = arabicFontFamily,
-                                fontSize = (22f * fontScale.coerceIn(0.85f, 1.4f)).sp,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = 0.sp,
-                                color = palette.text,
-                            )
-                            if (entry.wordFrom != null) {
-                                Surface(
-                                    shape = RoundedCornerShape(6.dp),
-                                    color = palette.pillBackground,
-                                ) {
-                                    Text(
-                                        text = if (entry.wordTo != null && entry.wordTo > entry.wordFrom) {
-                                            "${strings.formatNumber(entry.wordFrom)}–${strings.formatNumber(entry.wordTo)}"
-                                        } else {
-                                            strings.format(
-                                                "sheets:irab.wordN",
-                                                mapOf("n" to strings.formatNumber(entry.wordFrom)),
-                                                fallback = "word ${entry.wordFrom}",
-                                            )
-                                        },
-                                        fontSize = 10.5.sp,
-                                        color = palette.textSecondary,
-                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
-                                    )
-                                }
-                            }
-                        }
-
-                        Text(
-                            text = displayGloss,
-                            fontFamily = arabicUiFont,
-                            fontSize = (15f * fontScale.coerceIn(0.85f, 1.4f)).sp,
-                            lineHeight = (25f * fontScale.coerceIn(0.85f, 1.4f)).sp,
-                            letterSpacing = 0.sp,
-                            color = palette.text,
-                        )
-
-                        if (entry.note.isNotBlank()) {
-                            Text(
-                                text = entry.note,
-                                fontFamily = arabicUiFont,
-                                fontSize = 13.5.sp,
-                                lineHeight = 22.sp,
-                                letterSpacing = 0.sp,
-                                color = palette.textSecondary,
-                            )
-                        }
-
-                        if (isLong) {
-                            Text(
-                                text = if (isOpen) {
-                                    strings.get("common:actions.showLess", "Show less")
-                                } else {
-                                    strings.get("common:actions.showMore", "Show more")
-                                },
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                letterSpacing = 0.sp,
-                                color = palette.accent,
-                                modifier = Modifier
-                                    .clickable {
-                                        expandedKeys = if (isOpen) expandedKeys - key else expandedKeys + key
-                                    }
-                                    .padding(vertical = 4.dp),
-                            )
-                        }
-
-                        if (source != null) {
-                            HorizontalDivider(color = palette.rowDivider)
-                            Text(
-                                text = "${source.nameAr} — ${source.authorAr}",
-                                fontSize = 11.5.sp,
-                                letterSpacing = 0.sp,
-                                color = palette.textTertiary,
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-/** Inline Gharib section embedded inside `WordCard` for the focused word. */
-@Composable
-internal fun InlineWordGharibSection(
-    entries: List<GharibEntry>,
-    sources: List<WordStudySource>,
-    palette: StudyPalette,
-    arabicFontFamily: FontFamily,
-    fontScale: Float,
-    onOpenAllGharib: (() -> Unit)? = null,
-) {
-    val strings = LocalBayaanStrings.current
-    val sourcesById = remember(sources) { sources.associateBy { it.id } }
-    var expandedKeys by remember { mutableStateOf<Set<String>>(emptySet()) }
-
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = strings.get("sheets:wordStudy.gharib.title", "Arabic meaning"),
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Bold,
-                color = palette.accent,
-            )
-            if (onOpenAllGharib != null) {
-                Text(
-                    text = "→",
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = palette.accent,
-                    modifier = Modifier
-                        .clickable(role = Role.Button, onClick = onOpenAllGharib)
-                        .padding(horizontal = 6.dp, vertical = 2.dp),
-                )
-            }
-        }
-
-        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                entries.forEachIndexed { idx, entry ->
-                    if (idx > 0) HorizontalDivider(color = palette.rowDivider)
-                    val key = "${entry.sourceId}:${entry.ord}"
-                    val isLong = entry.gloss.length > LONG_GHARIB_GLOSS_LIMIT
-                    val isOpen = key in expandedKeys
-                    val shown = if (isLong && !isOpen) {
-                        entry.gloss.take(LONG_GHARIB_GLOSS_LIMIT).trimEnd() + "…"
-                    } else {
-                        entry.gloss
-                    }
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(
-                            text = buildAnnotatedString {
-                                if (entry.headword.isNotBlank()) {
-                                    withStyle(
-                                        SpanStyle(
-                                            fontWeight = FontWeight.Bold,
-                                            fontFamily = arabicFontFamily,
-                                            color = palette.text,
-                                        ),
-                                    ) {
-                                        append("«${entry.headword}» ")
-                                    }
-                                }
-                                append(shown)
-                            },
-                            fontSize = (14.5f * fontScale.coerceIn(0.85f, 1.4f)).sp,
-                            lineHeight = (24f * fontScale.coerceIn(0.85f, 1.4f)).sp,
-                            letterSpacing = 0.sp,
-                            color = palette.text,
-                        )
-                        sourcesById[entry.sourceId]?.let { src ->
-                            Text(
-                                text = "${src.nameAr} — ${src.authorAr}",
-                                fontSize = 11.5.sp,
-                                letterSpacing = 0.sp,
-                                color = palette.textTertiary,
-                            )
-                        }
-                        if (isLong) {
-                            Text(
-                                text = if (isOpen) {
-                                    strings.get("common:actions.showLess", "Show less")
-                                } else {
-                                    strings.get("common:actions.showMore", "Show more")
-                                },
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = palette.accent,
-                                modifier = Modifier.clickable {
-                                    expandedKeys = if (isOpen) expandedKeys - key else expandedKeys + key
-                                },
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-// ═════════════════════════════════════════════════════════════════════════════
-// 2. RASM AL-UTHMANI (الرسم العثماني) — Orthography with UTF-16 [markFrom, markTo)
-// ═════════════════════════════════════════════════════════════════════════════
-
-@Composable
-fun RasmStudyTab(
-    bundle: WordStudyBundle?,
-    sources: List<WordStudySource>,
-    palette: StudyPalette,
-    fontScale: Float,
-    isLoading: Boolean = false,
-    modifier: Modifier = Modifier,
-) {
-    val strings = LocalBayaanStrings.current
-    // Strictly show only confirmed notes (`basis.isShown`) matching `origin/develop` `RasmSection.tsx`
-    val shownNotes = remember(bundle) {
-        bundle?.rasmNotes?.filter { it.basis.isShown }.orEmpty()
-    }
-    val arabicFontFamily = rememberStudyArabicFontFamily()
-
-    if (isLoading && shownNotes.isEmpty()) {
-        StudyLoadingBox(palette, modifier)
-        return
-    }
-
-    if (shownNotes.isEmpty()) {
-        EmptyStudyState(
-            title = strings.get("sheets:wordStudy.rasm.title", "Rasm"),
-            message = "No confirmed Uthmani orthographic notes for this verse.",
+            message = strings.get("common:status.noResults", "No results found"),
             palette = palette,
             modifier = modifier,
         )
@@ -378,37 +118,376 @@ fun RasmStudyTab(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Text(
-            text = "${strings.get("sheets:wordStudy.rasm.title", "Rasm")} (${strings.formatNumber(shownNotes.size)})",
+            text = "${strings.get("sheets:wordStudy.gharib.title", "Arabic meaning")} (${strings.formatNumber(entries.size)})",
             fontSize = 13.sp,
             fontWeight = FontWeight.Bold,
             letterSpacing = 0.sp,
             color = palette.accent,
+            modifier = Modifier.semantics { heading() },
         )
 
-        shownNotes.forEach { note ->
-            RasmNoteCard(
-                note = note,
+        entries.forEach { entry ->
+            StudyCard(palette = palette) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    entry.wordFrom?.let { from ->
+                        WordRangeBadge(from = from, to = entry.wordTo ?: from, palette = palette)
+                    }
+                    GharibEntryBody(
+                        entry = entry,
+                        source = sourcesById[entry.sourceId],
+                        // An entry placed on no word has only the book's own heading to name it.
+                        quote = if (entry.wordFrom == null) null else gharibQuote(entry, includeSingleWord = true, wordText),
+                        heading = entry.headword.takeIf { entry.wordFrom == null },
+                        palette = palette,
+                        arabicFontFamily = arabicFontFamily,
+                        fontScale = fontScale,
+                    )
+                }
+            }
+        }
+        GharibSourcesLine(entries, sourcesById, palette)
+    }
+}
+
+/** Inline Gharib section embedded inside `WordCard` for the focused word. */
+@Composable
+internal fun InlineWordGharibSection(
+    entries: List<GharibEntry>,
+    sources: List<WordStudySource>,
+    palette: StudyPalette,
+    arabicFontFamily: FontFamily,
+    fontScale: Float,
+    wordText: (Int) -> String? = { null },
+    onOpenAllGharib: (() -> Unit)? = null,
+) {
+    val strings = LocalBayaanStrings.current
+    val sourcesById = remember(sources) { sources.associateBy { it.id } }
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        WordSectionTitle(
+            title = strings.get("sheets:wordStudy.gharib.title", "Arabic meaning"),
+            palette = palette,
+            onOpenAll = onOpenAllGharib,
+        )
+        entries.forEachIndexed { index, entry ->
+            if (index > 0) HorizontalDivider(color = palette.rowDivider)
+            GharibEntryBody(
+                entry = entry,
+                source = sourcesById[entry.sourceId],
+                quote = gharibQuote(entry, includeSingleWord = false, wordText),
+                heading = null,
                 palette = palette,
                 arabicFontFamily = arabicFontFamily,
                 fontScale = fontScale,
             )
         }
+        GharibSourcesLine(entries, sourcesById, palette)
+    }
+}
 
-        sources.firstOrNull()?.let { src ->
-            val via = if (strings.isRtl) src.viaAr.ifBlank { src.viaEn } else src.viaEn.ifBlank { src.viaAr }
-            if (via.isNotBlank()) {
+/**
+ * The mushaf's own words an entry explains. The book's spelling of them is never shown as Quran text;
+ * null when a word is unknown, or for one word unless [includeSingleWord].
+ */
+internal fun gharibQuote(
+    entry: GharibEntry,
+    includeSingleWord: Boolean,
+    wordText: (Int) -> String?,
+): String? {
+    val from = entry.wordFrom ?: return null
+    val to = (entry.wordTo ?: from).coerceAtLeast(from)
+    if (to == from && !includeSingleWord) return null
+    return quoteWords(from..to, wordText)
+}
+
+/** [text] cut near [max] characters at a space, with an ellipsis (`word-study/text.ts` `cutText`). */
+internal fun cutText(text: String, max: Int): String {
+    if (text.length <= max) return text
+    val space = text.lastIndexOf(' ', max)
+    return "${text.take(if (space > max * 0.75f) space else max).trimEnd()}…"
+}
+
+@Composable
+private fun GharibEntryBody(
+    entry: GharibEntry,
+    source: WordStudySource?,
+    quote: String?,
+    heading: String?,
+    palette: StudyPalette,
+    arabicFontFamily: FontFamily,
+    fontScale: Float,
+) {
+    val arabicUiFont = rememberArabicUiFontFamily()
+    val scale = fontScale.coerceIn(0.85f, 1.4f)
+    val isLong = entry.gloss.length > LONG_GHARIB_GLOSS_LIMIT
+    var isOpen by remember(entry) { mutableStateOf(false) }
+
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
                 Text(
-                    text = strings.format(
-                        "sheets:wordStudy.rasm.sources",
-                        mapOf("source" to via),
-                        fallback = "Standard spelling from $via. Shown for the Hafs text.",
-                    ),
-                    fontSize = 11.5.sp,
-                    lineHeight = 17.sp,
-                    color = palette.textTertiary,
+                    text = buildAnnotatedString {
+                        if (quote != null) {
+                            withStyle(SpanStyle(fontWeight = FontWeight.Bold, fontFamily = arabicFontFamily)) {
+                                append("«$quote» ")
+                            }
+                        } else if (!heading.isNullOrBlank()) {
+                            withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append("$heading: ") }
+                        }
+                        append(if (isLong && !isOpen) cutText(entry.gloss, LONG_GHARIB_GLOSS_LIMIT) else entry.gloss)
+                    },
+                    fontFamily = arabicUiFont,
+                    fontSize = (14.5f * scale).sp,
+                    lineHeight = (24f * scale).sp,
+                    letterSpacing = 0.sp,
+                    color = palette.text,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (entry.note.isNotBlank()) {
+                    Text(
+                        text = entry.note,
+                        fontFamily = arabicUiFont,
+                        fontSize = 13.5.sp,
+                        lineHeight = 22.sp,
+                        letterSpacing = 0.sp,
+                        color = palette.textSecondary,
+                    )
+                }
+                if (source != null) {
+                    Text(
+                        text = "${source.nameAr} — ${source.authorAr}",
+                        fontFamily = arabicUiFont,
+                        fontSize = 11.5.sp,
+                        letterSpacing = 0.sp,
+                        color = palette.textTertiary,
+                    )
+                }
+            }
+        }
+        if (isLong) ShowMoreButton(isOpen = isOpen, palette = palette, onToggle = { isOpen = !isOpen })
+    }
+}
+
+@Composable
+private fun GharibSourcesLine(
+    entries: List<GharibEntry>,
+    sourcesById: Map<Long, WordStudySource>,
+    palette: StudyPalette,
+) {
+    val strings = LocalBayaanStrings.current
+    entries.mapNotNull { sourcesById[it.sourceId]?.via(strings) }
+        .filter { it.isNotBlank() }
+        .distinct()
+        .forEach { via ->
+            Text(
+                text = strings.format(
+                    "sheets:wordStudy.gharib.sources",
+                    mapOf("source" to isolated(via)),
+                    fallback = "Text from ${isolated(via)}.",
+                ),
+                fontSize = 11.5.sp,
+                lineHeight = 17.sp,
+                color = palette.textTertiary,
+            )
+        }
+}
+
+private fun WordStudySource.via(strings: BayaanStrings): String =
+    if (strings.isRtl) viaAr.ifBlank { viaEn } else viaEn.ifBlank { viaAr }
+
+/** Wraps a value in Unicode isolates, so text of the other direction does not move what is around it. */
+private fun isolated(value: String): String = "\u2068$value\u2069"
+
+/** Show more / Show less, saying to a screen reader whether the text is open. */
+@Composable
+internal fun ShowMoreButton(isOpen: Boolean, palette: StudyPalette, onToggle: () -> Unit) {
+    val strings = LocalBayaanStrings.current
+    Box(
+        contentAlignment = Alignment.CenterStart,
+        modifier = Modifier
+            .heightIn(min = 44.dp)
+            .clickable(role = Role.Button, onClick = onToggle)
+            .expandable(isOpen, onToggle),
+    ) {
+        Text(
+            text = if (isOpen) {
+                strings.get("common:actions.showLess", "Show less")
+            } else {
+                strings.get("common:actions.showMore", "Show more")
+            },
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = 0.sp,
+            color = palette.accent,
+        )
+    }
+}
+
+/** Expanded or collapsed, which TalkBack says in its own language. */
+internal fun Modifier.expandable(isOpen: Boolean, onToggle: () -> Unit): Modifier = semantics {
+    if (isOpen) {
+        collapse { onToggle(); true }
+    } else {
+        expand { onToggle(); true }
+    }
+}
+
+/** Title of a word card's section, a heading, with a button to the verse's whole list. */
+@Composable
+internal fun WordSectionTitle(
+    title: String,
+    palette: StudyPalette,
+    overline: Boolean = false,
+    onOpenAll: (() -> Unit)? = null,
+) {
+    val strings = LocalBayaanStrings.current
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = if (overline) title.uppercase() else title,
+            fontSize = if (overline) 12.sp else 14.sp,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = if (overline && strings.allowsLetterSpacing) 0.8.sp else 0.sp,
+            color = if (overline) palette.textSecondary.copy(alpha = 0.80f) else palette.accent,
+            modifier = Modifier
+                .weight(1f)
+                .semantics { heading() },
+        )
+        if (onOpenAll != null) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(44.dp)
+                    .clickable(role = Role.Button, onClick = onOpenAll),
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                    contentDescription = "$title: ${strings.get("common:actions.seeAll", "See All")}",
+                    tint = palette.accent,
+                    modifier = Modifier.size(16.dp),
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun WordRangeBadge(from: Int, to: Int, palette: StudyPalette) {
+    val strings = LocalBayaanStrings.current
+    Surface(shape = RoundedCornerShape(6.dp), color = palette.pillBackground) {
+        Text(
+            text = wordRangeLabel(from, to, strings),
+            fontSize = 11.sp,
+            color = palette.textSecondary,
+            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+        )
+    }
+}
+
+/** The DigitalKhatt edition Hafs words are drawn in, from the reader's mushaf. */
+@Composable
+private fun hafsStudyScript(): MushafScript = studyArabicScript(rememberStudyTextSettings().script, RewayahId.HAFS)
+
+/** The mushaf's text of a word of [verseKey], by word-by-word position. */
+@Composable
+private fun rememberVerseWordText(verseKey: VerseKey?): (Int) -> String? {
+    val texts = rememberHafsWordTexts(remember(verseKey) { setOfNotNull(verseKey) })[verseKey].orEmpty()
+    return { position -> texts[position] }
+}
+
+// ═════════════════════════════════════════════════════════════════════════════
+// 2. RASM AL-UTHMANI (الرسم العثماني) — Orthography with UTF-16 [markFrom, markTo)
+// ═════════════════════════════════════════════════════════════════════════════
+
+/** The shown notes of one word, or of the words one note covers. */
+@Immutable
+internal data class RasmUnit(
+    val wordFrom: Int,
+    val wordTo: Int,
+    val imlaei: String,
+    val notes: List<RasmNote>,
+)
+
+/** The confirmed notes (`basis.isShown`) of each word together, in the order of the data. */
+internal fun rasmUnits(notes: List<RasmNote>): List<RasmUnit> = notes
+    .filter { it.basis.isShown }
+    .groupBy { it.wordFrom to it.wordTo.coerceAtLeast(it.wordFrom) }
+    .map { (words, unitNotes) ->
+        val first = unitNotes.first()
+        RasmUnit(words.first, words.second, first.imlaei.ifBlank { first.standard }, unitNotes)
+    }
+
+@Composable
+fun RasmStudyTab(
+    bundle: WordStudyBundle?,
+    sources: List<WordStudySource>,
+    palette: StudyPalette,
+    fontScale: Float,
+    isLoading: Boolean = false,
+    modifier: Modifier = Modifier,
+) {
+    val strings = LocalBayaanStrings.current
+    val units = remember(bundle) { rasmUnits(bundle?.rasmNotes.orEmpty()) }
+    val standardFontFamily = rememberIrabScheherazadeFontFamily()
+    val arabicFontFamily = rememberStudyArabicFontFamily(hafsStudyScript())
+    val wordText = rememberVerseWordText(bundle?.verseKey)
+
+    if (isLoading && units.isEmpty()) {
+        StudyLoadingBox(palette, modifier)
+        return
+    }
+
+    if (units.isEmpty()) {
+        EmptyStudyState(
+            title = strings.get("sheets:wordStudy.rasm.title", "Rasm"),
+            message = strings.get("common:status.noResults", "No results found"),
+            palette = palette,
+            modifier = modifier,
+        )
+        return
+    }
+
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text(
+            text = "${strings.get("sheets:wordStudy.rasm.title", "Rasm")} (${strings.formatNumber(units.size)})",
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 0.sp,
+            color = palette.accent,
+            modifier = Modifier.semantics { heading() },
+        )
+
+        units.forEach { unit ->
+            StudyCard(palette = palette) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    WordRangeBadge(from = unit.wordFrom, to = unit.wordTo, palette = palette)
+                    RasmUnitBody(unit, wordText, palette, arabicFontFamily, standardFontFamily, fontScale)
+                }
+            }
+        }
+        RasmSourceLine(sources, palette)
     }
 }
 
@@ -420,229 +499,139 @@ internal fun InlineWordRasmSection(
     palette: StudyPalette,
     arabicFontFamily: FontFamily,
     fontScale: Float,
+    wordText: (Int) -> String? = { null },
     onOpenAllRasm: (() -> Unit)? = null,
 ) {
     val strings = LocalBayaanStrings.current
-    val shownNotes = remember(notes) { notes.filter { it.basis.isShown } }
-    if (shownNotes.isEmpty()) return
+    val units = remember(notes) { rasmUnits(notes) }
+    val standardFontFamily = rememberIrabScheherazadeFontFamily()
+    if (units.isEmpty()) return
 
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = strings.get("sheets:wordStudy.rasm.title", "Rasm"),
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Bold,
-                color = palette.accent,
-            )
-            if (onOpenAllRasm != null) {
-                Text(
-                    text = "→",
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = palette.accent,
-                    modifier = Modifier
-                        .clickable(role = Role.Button, onClick = onOpenAllRasm)
-                        .padding(horizontal = 6.dp, vertical = 2.dp),
-                )
-            }
-        }
-
-        shownNotes.forEach { note ->
-            RasmNoteBody(
-                note = note,
-                palette = palette,
-                arabicFontFamily = arabicFontFamily,
-                fontScale = fontScale,
-                strings = strings,
-            )
-        }
-
-        sources.firstOrNull()?.let { src ->
-            val via = if (strings.isRtl) src.viaAr.ifBlank { src.viaEn } else src.viaEn.ifBlank { src.viaAr }
-            if (via.isNotBlank()) {
-                Text(
-                    text = strings.format(
-                        "sheets:wordStudy.rasm.sources",
-                        mapOf("source" to via),
-                        fallback = "Standard spelling from $via.",
-                    ),
-                    fontSize = 11.sp,
-                    lineHeight = 16.sp,
-                    color = palette.textTertiary,
-                )
-            }
-        }
+        WordSectionTitle(
+            title = strings.get("sheets:wordStudy.rasm.title", "Rasm"),
+            palette = palette,
+            onOpenAll = onOpenAllRasm,
+        )
+        units.forEach { unit -> RasmUnitBody(unit, wordText, palette, arabicFontFamily, standardFontFamily, fontScale) }
+        RasmSourceLine(sources, palette)
     }
-}
-
-/**
- * Highlights the exact UTF-16 offset range `[markFrom, markTo)` inside [RasmNote.imlaei]
- * matching Rust `bayaan-models::RasmNote` and `origin/develop` `RasmSection.tsx`.
- */
-internal fun highlightRasmImlaeiUtf16(
-    note: RasmNote,
-    accentColor: Color,
-): AnnotatedString = buildAnnotatedString {
-    val text = note.imlaei.ifBlank { note.standard }
-    val rawStart = note.markFrom
-    val rawEnd = note.markTo
-    if (rawStart != null && rawEnd != null && text.isNotEmpty()) {
-        val start = rawStart.coerceIn(0, text.length)
-        val end = rawEnd.coerceIn(start, text.length)
-        if (end > start) {
-            append(text.substring(0, start))
-            withStyle(
-                SpanStyle(
-                    color = accentColor,
-                    fontWeight = FontWeight.Bold,
-                    background = accentColor.copy(alpha = 0.16f),
-                ),
-            ) {
-                append(text.substring(start, end))
-            }
-            append(text.substring(end))
-            return@buildAnnotatedString
-        }
-    }
-    append(text)
 }
 
 @Composable
-private fun RasmNoteCard(
-    note: RasmNote,
+private fun RasmSourceLine(sources: List<WordStudySource>, palette: StudyPalette) {
+    val strings = LocalBayaanStrings.current
+    val via = sources.firstOrNull()?.via(strings).orEmpty()
+    if (via.isBlank()) return
+    Text(
+        text = strings.format(
+            "sheets:wordStudy.rasm.sources",
+            mapOf("source" to isolated(via)),
+            fallback = "Standard spelling from ${isolated(via)}. Shown for the Hafs text.",
+        ),
+        fontSize = 11.5.sp,
+        lineHeight = 17.sp,
+        color = palette.textTertiary,
+    )
+}
+
+/** The standard spelling with the UTF-16 range `[markFrom, markTo)` of every note marked. */
+internal fun highlightRasmImlaei(unit: RasmUnit, accentColor: Color): AnnotatedString = buildAnnotatedString {
+    append(unit.imlaei)
+    for (note in unit.notes) {
+        val start = note.markFrom?.coerceIn(0, unit.imlaei.length) ?: continue
+        val end = note.markTo?.coerceIn(start, unit.imlaei.length) ?: continue
+        if (end == start) continue
+        addStyle(
+            SpanStyle(
+                color = accentColor,
+                fontWeight = FontWeight.Bold,
+                background = accentColor.copy(alpha = 0.16f),
+            ),
+            start,
+            end,
+        )
+    }
+}
+
+@Composable
+private fun RasmUnitBody(
+    unit: RasmUnit,
+    wordText: (Int) -> String?,
     palette: StudyPalette,
     arabicFontFamily: FontFamily,
+    standardFontFamily: FontFamily,
     fontScale: Float,
 ) {
     val strings = LocalBayaanStrings.current
-    StudyCard(palette = palette) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = palette.accent.copy(alpha = 0.16f),
-                ) {
-                    Text(
-                        text = rasmKindLocalizedLabel(note.kind, strings),
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        letterSpacing = 0.sp,
-                        color = palette.accent,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                    )
-                }
-                Text(
-                    text = if (note.wordTo > note.wordFrom) {
-                        "${strings.formatNumber(note.wordFrom)}–${strings.formatNumber(note.wordTo)}"
-                    } else {
-                        strings.format(
-                            "sheets:irab.wordN",
-                            mapOf("n" to strings.formatNumber(note.wordFrom)),
-                            fallback = "word ${note.wordFrom}",
-                        )
-                    },
-                    fontSize = 11.5.sp,
-                    color = palette.textTertiary,
-                )
-            }
-
-            RasmNoteBody(
-                note = note,
-                palette = palette,
-                arabicFontFamily = arabicFontFamily,
-                fontScale = fontScale,
-                strings = strings,
-            )
-        }
-    }
-}
-
-@Composable
-private fun RasmNoteBody(
-    note: RasmNote,
-    palette: StudyPalette,
-    arabicFontFamily: FontFamily,
-    fontScale: Float,
-    strings: BayaanStrings,
-) {
-    val markedImlaei = remember(note, palette.accent) {
-        highlightRasmImlaeiUtf16(note, palette.accent)
-    }
+    val scale = fontScale.coerceIn(0.85f, 1.4f)
+    val mushafText = quoteWords(unit.wordFrom..unit.wordTo, wordText)
+    val markedImlaei = remember(unit, palette.accent) { highlightRasmImlaei(unit, palette.accent) }
 
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        if (note.mushaf.isNotBlank()) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = strings.get("sheets:wordStudy.rasm.uthmani", "Mushaf"),
-                    fontSize = 12.sp,
-                    letterSpacing = 0.sp,
-                    color = palette.textTertiary,
-                )
-                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                    Text(
-                        text = note.mushaf,
-                        fontFamily = arabicFontFamily,
-                        fontSize = (22f * fontScale.coerceIn(0.85f, 1.4f)).sp,
-                        letterSpacing = 0.sp,
-                        color = palette.text,
-                    )
-                }
-            }
+        if (mushafText != null) {
+            RasmSpellingRow(
+                label = strings.get("sheets:wordStudy.rasm.uthmani", "Mushaf"),
+                text = AnnotatedString(mushafText),
+                fontFamily = arabicFontFamily,
+                fontSizeSp = 22f * scale,
+                palette = palette,
+            )
             HorizontalDivider(color = palette.rowDivider)
         }
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = strings.get("sheets:wordStudy.rasm.imlaei", "Standard"),
-                fontSize = 12.sp,
-                letterSpacing = 0.sp,
-                color = palette.textTertiary,
-            )
-            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                Text(
-                    text = markedImlaei,
-                    fontFamily = arabicFontFamily,
-                    fontSize = (20f * fontScale.coerceIn(0.85f, 1.4f)).sp,
-                    letterSpacing = 0.sp,
-                    color = palette.text,
-                )
-            }
-        }
-
-        Text(
-            text = "${rasmKindLocalizedLabel(note.kind, strings)}: ${rasmLocalizedExplanation(note, strings)}",
-            fontSize = 13.sp,
-            lineHeight = 20.sp,
-            letterSpacing = 0.sp,
-            color = palette.textSecondary,
+        RasmSpellingRow(
+            label = strings.get("sheets:wordStudy.rasm.imlaei", "Standard"),
+            text = markedImlaei,
+            fontFamily = standardFontFamily,
+            fontSizeSp = 20f * scale,
+            palette = palette,
         )
+        unit.notes.forEach { note ->
+            Text(
+                text = "${rasmKindLocalizedLabel(note.kind, strings)}: ${rasmLocalizedExplanation(note, strings)}",
+                fontSize = 13.sp,
+                lineHeight = 20.sp,
+                letterSpacing = 0.sp,
+                color = palette.textSecondary,
+            )
+        }
+    }
+}
+
+@Composable
+private fun RasmSpellingRow(
+    label: String,
+    text: AnnotatedString,
+    fontFamily: FontFamily,
+    fontSizeSp: Float,
+    palette: StudyPalette,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = label,
+            fontSize = 12.sp,
+            letterSpacing = 0.sp,
+            color = palette.textTertiary,
+        )
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+            Text(
+                text = text,
+                fontFamily = fontFamily,
+                fontSize = fontSizeSp.sp,
+                letterSpacing = 0.sp,
+                color = palette.text,
+            )
+        }
     }
 }
 
@@ -658,22 +647,22 @@ internal fun rasmKindLocalizedLabel(kind: RasmKind, strings: BayaanStrings): Str
 internal fun rasmLocalizedExplanation(note: RasmNote, strings: BayaanStrings): String = when (note.kind) {
     RasmKind.HADHF -> strings.format(
         "sheets:wordStudy.rasm.note.hadhf",
-        mapOf("letter" to "«${note.standard}»"),
+        mapOf("letter" to isolated("«${note.standard}»")),
         fallback = "«${note.standard}» is not written in the mushaf.",
     )
     RasmKind.ZIYADA -> strings.format(
         "sheets:wordStudy.rasm.note.ziyada",
-        mapOf("letter" to "«${note.mushaf}»"),
+        mapOf("letter" to isolated("«${note.mushaf}»")),
         fallback = "The mushaf writes an extra «${note.mushaf}».",
     )
     RasmKind.BADAL -> strings.format(
         "sheets:wordStudy.rasm.note.badal",
-        mapOf("standard" to "«${note.standard}»", "mushaf" to "«${note.mushaf}»"),
+        mapOf("standard" to isolated("«${note.standard}»"), "mushaf" to isolated("«${note.mushaf}»")),
         fallback = "«${note.standard}» is written as «${note.mushaf}» in the mushaf.",
     )
     RasmKind.HAMZ -> strings.format(
         "sheets:wordStudy.rasm.note.hamz",
-        mapOf("standard" to "«${note.standard}»", "mushaf" to "«${note.mushaf}»"),
+        mapOf("standard" to isolated("«${note.standard}»"), "mushaf" to isolated("«${note.mushaf}»")),
         fallback = "The hamza is written «${note.mushaf}» in the mushaf and «${note.standard}» in the standard spelling.",
     )
     RasmKind.WASL -> strings.get(
@@ -702,67 +691,51 @@ fun ReadingsStudyTab(
     modifier: Modifier = Modifier,
 ) {
     val strings = LocalBayaanStrings.current
-    val arabicFontFamily = rememberStudyArabicFontFamily()
-    var showDifferingOnly by remember { mutableStateOf(false) }
+    val script = rememberStudyTextSettings().script
+    val currentWords = rememberRewayahWords(verseKey, currentRewayah)
+    val state = rememberVerseReadings(verseKey, readings)
+    val slots = (state as? VerseReadingsState.Ready)?.slots.orEmpty()
+    val shown = remember(slots) { slots.map { readingOf(it, slots) } }
 
-    if (isLoading && readings.isEmpty()) {
+    if (state == VerseReadingsState.Loading || (isLoading && shown.isEmpty())) {
         StudyLoadingBox(palette, modifier)
         return
     }
 
-    if (readings.isEmpty()) {
+    if (shown.isEmpty()) {
         EmptyStudyState(
             title = strings.get("sheets:wordReadings.title", "Readings"),
-            message = strings.get("sheets:wordReadings.loadFailed", "No Qira'at reading data recorded for ${verseKey.asKeyString()}."),
+            message = if (state is VerseReadingsState.Failed) {
+                strings.get("sheets:wordReadings.loadFailed", "Couldn't load the readings.")
+            } else {
+                strings.get("sheets:wordReadings.alike", "Read the same way in all 8 rewayat")
+            },
             palette = palette,
             modifier = modifier,
         )
         return
     }
 
-    val differingCount = remember(readings) { readings.count { it.hasDifferences } }
-    val visibleSlots = remember(readings, showDifferingOnly) {
-        if (showDifferingOnly) readings.filter { it.hasDifferences } else readings
-    }
+    val differingCount = shown.count { it.differs }
 
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = if (differingCount > 0) {
-                    "${strings.get("sheets:wordReadings.differs", "Read differently across the rewayat")} (${strings.formatNumber(differingCount)})"
-                } else {
-                    strings.get("sheets:wordReadings.alike", "Read the same way in all 8 rewayat")
-                },
-                fontSize = 12.5.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = palette.textSecondary,
-                modifier = Modifier.weight(1f),
-            )
-            if (differingCount in 1 until readings.size) {
-                Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = if (showDifferingOnly) palette.rewayahDiffTint.copy(alpha = 0.20f) else palette.pillBackground,
-                    modifier = Modifier.clickable { showDifferingOnly = !showDifferingOnly },
-                ) {
-                    Text(
-                        text = if (showDifferingOnly) "All (${strings.formatNumber(readings.size)})" else "Diffs (${strings.formatNumber(differingCount)})",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (showDifferingOnly) palette.rewayahDiffTint else palette.text,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                    )
-                }
-            }
-        }
+        Text(
+            text = if (differingCount > 0) {
+                "${strings.get("sheets:wordReadings.differs", "Read differently across the rewayat")} (${strings.formatNumber(differingCount)})"
+            } else {
+                strings.get("sheets:wordReadings.alike", "Read the same way in all 8 rewayat")
+            },
+            fontSize = 12.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = palette.textSecondary,
+            modifier = Modifier.semantics { heading() },
+        )
 
-        visibleSlots.forEach { slot ->
+        shown.forEach { reading ->
+            val position = wbwPositionOf(verseKey, reading.slot?.position ?: return@forEach)
             StudyCard(palette = palette) {
                 Column(
                     modifier = Modifier
@@ -771,302 +744,41 @@ fun ReadingsStudyTab(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Text(
-                        text = strings.format(
-                            "sheets:wordView.wordRef",
-                            mapOf(
-                                "verse" to verseKey.asKeyString(),
-                                "n" to strings.formatNumber(slot.position),
-                            ),
-                            fallback = "${verseKey.asKeyString()} · word ${slot.position}",
-                        ),
+                        text = wordReference(verseKey, position, currentRewayah, strings),
                         fontSize = 11.5.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = palette.textTertiary,
                     )
-                    WordReadingSlotSection(
-                        slot = slot,
+                    WordReadingBody(
+                        reading = reading,
                         currentRewayah = currentRewayah,
+                        currentOwnText = ownWordText(currentWords, reading.slotPositions),
+                        script = script,
                         palette = palette,
-                        arabicFontFamily = arabicFontFamily,
                         fontScale = fontScale,
-                        rewayahShortLabel = rewayahShortLabel,
-                        showHeader = false,
                     )
                 }
             }
         }
 
-        Text(
-            text = strings.get(
-                "sheets:wordReadings.scope",
-                "Covers 8 rewayat from 4 of the 10 readers. Most differences in pronunciation rules, such as madd length and tashil, are not listed.",
-            ),
-            fontSize = 11.sp,
-            lineHeight = 16.sp,
-            color = palette.textTertiary,
-        )
-        Text(
-            text = strings.get(
-                "sheets:wordReadings.source",
-                "Text of each rewayah from the KFGQPC riwayah editions.",
-            ),
-            fontSize = 11.sp,
-            color = palette.textTertiary,
-        )
+        ReadingsFooter(palette)
     }
 }
 
-/**
- * Reusable Qira'at / 8-Rewayat section matching `origin/develop` `WordReadingsSection.tsx`,
- * rendered both inline inside `WordCard` and per-word in [ReadingsStudyTab].
- */
-@Composable
-internal fun WordReadingSlotSection(
-    slot: WordReadingSlot,
-    currentRewayah: RewayahId,
-    palette: StudyPalette,
-    arabicFontFamily: FontFamily,
-    fontScale: Float,
-    rewayahShortLabel: (RewayahId) -> String,
-    showHeader: Boolean = true,
-    onViewAllVerseReadings: (() -> Unit)? = null,
-) {
-    val strings = LocalBayaanStrings.current
-    val silahMembers = remember(slot) {
-        slot.memberOverrides.filter { it.silahIndices.isNotEmpty() }.map { it.rewayah }
-    }
-    val summary = when {
-        slot.groups.size > 1 -> strings.get("sheets:wordReadings.differs", "Read differently across the rewayat")
-        silahMembers.isNotEmpty() -> strings.format(
-            "sheets:wordReadings.alikeWithSilah",
-            mapOf("names" to silahMembers.joinToString(", ") { rewayahShortLabel(it) }),
-            fallback = "Read the same way in all 8 rewayat; silah in ${silahMembers.joinToString(", ") { rewayahShortLabel(it) }}",
-        )
-        else -> strings.get("sheets:wordReadings.alike", "Read the same way in all 8 rewayat")
-    }
-
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        if (showHeader) {
-            Text(
-                text = strings.get("sheets:wordReadings.title", "Readings").uppercase(),
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-                letterSpacing = 0.8.sp,
-                color = palette.textSecondary.copy(alpha = 0.80f),
-                modifier = if (onViewAllVerseReadings != null) {
-                    Modifier.clickable(role = Role.Button, onClick = onViewAllVerseReadings)
-                } else {
-                    Modifier
-                },
-            )
-        }
-
-        Text(
-            text = summary,
-            fontSize = 14.sp,
-            lineHeight = 20.sp,
-            fontWeight = FontWeight.Medium,
-            color = palette.text.copy(alpha = 0.85f),
-        )
-
-        // Exact WordReadingsSection.tsx inner card (`text@4%` fill + `1dp text@6%` border, `14dp` radius)
-        StudyCard(palette = palette, cornerRadiusDp = 14) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                slot.groups.forEachIndexed { idx, group ->
-                    if (idx > 0) HorizontalDivider(color = palette.rowDivider)
-                    val isCurrent = currentRewayah in group.members
-                    val differs = group.kind == ReadingGroupKind.DIFFERS
-                    val omitted = group.kind == ReadingGroupKind.OMITTED
-                    val listSep = strings.get("sheets:wordReadings.listSeparator", ", ")
-                    val narratorLabels = group.members.map { rewayahShortLabel(it) }
-
-                    val groupOverrides = remember(slot, group) {
-                        slot.memberOverrides.filter { ov ->
-                            ov.rewayah in group.members &&
-                                (!ov.ownText.isNullOrBlank() && ov.ownText != group.text || ov.silahIndices.isNotEmpty())
-                        }
-                    }
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(IntrinsicSize.Min),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        if (differs) {
-                            Box(
-                                modifier = Modifier
-                                    .width(3.dp)
-                                    .fillMaxHeight()
-                                    .clip(RoundedCornerShape(2.dp))
-                                    .background(palette.rewayahDiffTint),
-                            )
-                        }
-
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            horizontalAlignment = Alignment.Start,
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            if (omitted) {
-                                Text(
-                                    text = strings.get("sheets:wordReadings.notRead", "Not read"),
-                                    fontSize = 15.sp,
-                                    lineHeight = 22.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = palette.text.copy(alpha = 0.85f),
-                                )
-                            } else if (group.text.isNotBlank()) {
-                                val readingArabicSp = 24f * fontScale.coerceIn(0.85f, 1.35f)
-                                // Drawn at intrinsic width (ReadingText.tsx:108-112) so the reading
-                                // sits at row-start directly above narrators (left in LTR, right in RTL).
-                                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                                    Text(
-                                        text = group.text,
-                                        style = digitalKhattTightTextStyle(
-                                            fontFamily = arabicFontFamily,
-                                            fontSizeSp = readingArabicSp,
-                                            color = palette.text,
-                                        ),
-                                        modifier = Modifier.trimDigitalKhattVerticalPadding(
-                                            fontSizeSp = readingArabicSp,
-                                            ascentEm = 0.80f,
-                                            descentEm = 0.33f,
-                                        ),
-                                    )
-                                }
-                            }
-
-                            // Exact WordReadingsSection.tsx:531-561 wrapping narrator flow + inline 999dp capsule "Current" pill
-                            FlowRow(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                verticalArrangement = Arrangement.spacedBy(4.dp),
-                                itemVerticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                narratorLabels.forEachIndexed { mIdx, name ->
-                                    val token = if (mIdx < narratorLabels.lastIndex) {
-                                        "$name${listSep.trimEnd()}"
-                                    } else {
-                                        name
-                                    }
-                                    Text(
-                                        text = token,
-                                        fontSize = 14.sp,
-                                        lineHeight = 20.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        color = palette.text.copy(alpha = 0.85f),
-                                    )
-                                }
-                                if (isCurrent) {
-                                    Surface(
-                                        shape = RoundedCornerShape(999.dp),
-                                        color = palette.text.copy(alpha = 0.08f),
-                                        modifier = Modifier.padding(start = 4.dp),
-                                    ) {
-                                        Text(
-                                            text = strings.get("sheets:wordReadings.current", "Current"),
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = palette.text.copy(alpha = 0.85f),
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                                        )
-                                    }
-                                }
-                            }
-
-                            // Individual narrator overrides (own spelling or silah indices tinted #8A4FFF)
-                            groupOverrides.forEach { ov ->
-                                val textToShow = ov.ownText?.takeIf { it.isNotBlank() } ?: group.text
-                                val styledOverride = remember(textToShow, ov.silahIndices, palette.text, palette.silahTint) {
-                                    applySilahIndices(textToShow, ov.silahIndices, palette.text, palette.silahTint)
-                                }
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Text(
-                                        text = rewayahShortLabel(ov.rewayah),
-                                        fontSize = 11.5.sp,
-                                        color = palette.textTertiary,
-                                    )
-                                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                                        Text(
-                                            text = styledOverride,
-                                            fontFamily = arabicFontFamily,
-                                            fontSize = (19f * fontScale.coerceIn(0.85f, 1.3f)).sp,
-                                            letterSpacing = 0.sp,
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        if (slot.unnumberedBasmalaMembers.isNotEmpty()) {
-            val names = slot.unnumberedBasmalaMembers.joinToString(", ") { rewayahShortLabel(it) }
-            Text(
-                text = strings.format(
-                    "sheets:wordReadings.basmalaUnnumbered",
-                    mapOf("names" to names),
-                    fallback = "Bismillah is not counted as a verse of al-Fatiha in $names",
-                ),
-                fontSize = 11.5.sp,
-                color = palette.textTertiary,
-            )
-        }
-
-        // Exact WordReadingsSection.tsx scope & source footer lines
-        if (showHeader) {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = strings.get(
-                        "sheets:wordReadings.scope",
-                        "Covers the 8 canonical rewayat bundled in Bayaan.",
-                    ),
-                    fontSize = 11.sp,
-                    color = palette.textTertiary,
-                )
-                Text(
-                    text = strings.get(
-                        "sheets:wordReadings.source",
-                        "Readings text sourced from Digital Khatt & QUL.",
-                    ),
-                    fontSize = 11.sp,
-                    color = palette.textTertiary,
-                )
-            }
-        }
-    }
-}
-
-private fun applySilahIndices(
-    text: String,
-    silahIndices: List<Int>,
-    defaultColor: Color,
-    silahColor: Color,
-): AnnotatedString {
-    if (silahIndices.isEmpty() || text.isEmpty()) return AnnotatedString(text)
-    val indexSet = silahIndices.toSet()
-    return buildAnnotatedString {
-        text.forEachIndexed { idx, ch ->
-            withStyle(SpanStyle(color = if (idx in indexSet) silahColor else defaultColor)) {
-                append(ch)
-            }
-        }
-    }
+/** "2:255 · word 3", or "Hafs 2:255 · word 3" beside another rewayah: word positions are of the Hafs verse. */
+internal fun wordReference(
+    verseKey: VerseKey,
+    position: Int,
+    rewayah: RewayahId,
+    strings: BayaanStrings,
+): String {
+    val verse = hafsVerseRef(strings.localizeDigits(verseKey.asKeyString()), rewayah, strings)
+    val number = strings.formatNumber(position)
+    return strings.format(
+        "sheets:wordView.wordRef",
+        mapOf("verse" to verse, "n" to number),
+        fallback = "$verse · word $number",
+    )
 }
 
 // ═════════════════════════════════════════════════════════════════════════════
@@ -1160,7 +872,7 @@ fun SimilarVersesStudyTab(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Text(
-                        text = "$surahDisplay · ${hafsVerseRef(match.matchedVerseKey.asKeyString(), rewayah, strings)}",
+                        text = "$surahDisplay · ${hafsVerseRef(strings.localizeDigits(match.matchedVerseKey.asKeyString()), rewayah, strings)}",
                         fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = palette.text,
@@ -1696,10 +1408,12 @@ fun RootExplorerStudyTab(
     onSelectLemma: (Long?) -> Unit,
     onRequestMorePreviews: (List<VerseKey>) -> Unit,
     onJumpToVerse: (VerseKey) -> Unit,
+    /** Opens an ayah on its matched words (Hafs positions); without it only the ayah is named. */
+    onOpenHit: ((VerseKey, Set<Int>) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val strings = LocalBayaanStrings.current
-    val arabicFontFamily = rememberStudyArabicFontFamily()
+    val arabicFontFamily = rememberStudyArabicFontFamily(hafsStudyScript())
     var visibleCount by remember(result?.root?.id, selectedLemmaId) {
         mutableIntStateOf(ROOT_SEARCH_PAGE_SIZE)
     }
@@ -1714,9 +1428,13 @@ fun RootExplorerStudyTab(
         EmptyStudyState(
             title = strings.get("sheets:verseActions.rootSearch", "Root search"),
             message = if (label.isNotBlank()) {
-                "No Quran occurrences found for root «$label»."
+                strings.format(
+                    "reader:quranSearch.noRoot",
+                    mapOf("root" to isolated(label)),
+                    fallback = "No root “$label” in the Quran",
+                )
             } else {
-                "Select a word root from Word Study to explore its occurrences across the Quran."
+                strings.get("common:status.noResults", "No results found")
             },
             palette = palette,
             modifier = modifier,
@@ -1727,6 +1445,8 @@ fun RootExplorerStudyTab(
     val visibleHits = remember(result.hits, visibleCount) {
         result.hits.take(visibleCount)
     }
+
+    val units = rememberSurahUnits(rewayah, remember(visibleHits) { visibleHits.map { it.verseKey.surah }.distinct() })
 
     LaunchedEffect(visibleHits) {
         val missing = visibleHits.map { it.verseKey }.filter { it !in arabicPreviews }
@@ -1771,13 +1491,13 @@ fun RootExplorerStudyTab(
                     }
                 }
                 Text(
-                    text = "${strings.formatNumber(result.root.words)} words · ${strings.formatNumber(result.root.ayahs)} ayahs",
+                    text = rootSummary(result.root, strings),
                     fontSize = 12.sp,
                     color = palette.textSecondary,
                 )
                 if (rewayah != RewayahId.HAFS) {
                     Text(
-                        text = "Root occurrences are indexed over the Hafs text.",
+                        text = strings.get("reader:quranSearch.hafsNote", "Searched in the Hafs text"),
                         fontSize = 11.5.sp,
                         color = palette.textTertiary,
                     )
@@ -1790,43 +1510,27 @@ fun RootExplorerStudyTab(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .selectableGroup()
                     .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                val allSelected = selectedLemmaId == null
-                Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = if (allSelected) palette.text else palette.cardBackground,
-                    border = BorderStroke(1.dp, if (allSelected) palette.text else palette.cardBorder),
-                    modifier = Modifier.clickable(role = Role.Button) { onSelectLemma(null) },
-                ) {
-                    Text(
-                        text = "All (${strings.formatNumber(result.root.ayahs)})",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (allSelected) palette.background else palette.text,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                    )
-                }
-
+                val allForms = strings.get("reader:quranSearch.allForms", "All forms")
+                LemmaChip(
+                    name = allForms,
+                    words = result.root.words,
+                    isSelected = selectedLemmaId == null,
+                    palette = palette,
+                    onClick = { onSelectLemma(null) },
+                )
                 result.lemmas.forEach { lemma ->
-                    val label = lemma.lemma?.takeIf { it.isNotBlank() } ?: return@forEach
-                    val selected = selectedLemmaId == lemma.id
-                    Surface(
-                        shape = RoundedCornerShape(999.dp),
-                        color = if (selected) palette.text else palette.cardBackground,
-                        border = BorderStroke(1.dp, if (selected) palette.text else palette.cardBorder),
-                        modifier = Modifier.clickable(role = Role.Button) { onSelectLemma(lemma.id) },
-                    ) {
-                        Text(
-                            text = "$label (${strings.formatNumber(lemma.ayahs)})",
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            letterSpacing = 0.sp,
-                            color = if (selected) palette.background else palette.text,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                        )
-                    }
+                    LemmaChip(
+                        name = lemma.lemma?.takeIf { it.isNotBlank() }
+                            ?: strings.get("reader:quranSearch.otherForms", "Other forms"),
+                        words = lemma.words,
+                        isSelected = selectedLemmaId == lemma.id,
+                        palette = palette,
+                        onClick = { onSelectLemma(lemma.id) },
+                    )
                 }
             }
         }
@@ -1836,7 +1540,7 @@ fun RootExplorerStudyTab(
         } else if (visibleHits.isEmpty()) {
             EmptyStudyState(
                 title = result.root.root,
-                message = strings.get("common:status.noResults", "No occurrences found."),
+                message = strings.get("common:status.noResults", "No results found"),
                 palette = palette,
             )
         } else {
@@ -1847,7 +1551,14 @@ fun RootExplorerStudyTab(
                     tajweedEnabled = tajweedEnabled,
                     palette = palette,
                     arabicFontFamily = arabicFontFamily,
-                    onJump = { onJumpToVerse(hit.verseKey) },
+                    label = rootHitLabel(hit, units[hit.verseKey.surah], rewayah, strings),
+                    onJump = {
+                        if (onOpenHit != null) {
+                            onOpenHit(hit.verseKey, hit.matchedPositions())
+                        } else {
+                            onJumpToVerse(hit.verseKey)
+                        }
+                    },
                 )
             }
 
@@ -1882,6 +1593,140 @@ fun RootExplorerStudyTab(
     }
 }
 
+private fun rootSummary(root: QuranRootSummary, strings: BayaanStrings): String {
+    val words = wordCountLabel(root.words, strings)
+    val ayahs = strings.plural(
+        "reader:quranSearch.inAyahCount",
+        count = root.ayahs.toLong(),
+        params = mapOf("count" to strings.formatNumber(root.ayahs)),
+        fallback = "${root.ayahs} ayahs",
+    )
+    return strings.format(
+        "reader:quranSearch.rootSummary",
+        mapOf("words" to words, "ayahs" to ayahs),
+        fallback = "$words in $ayahs",
+    )
+}
+
+private fun wordCountLabel(words: Int, strings: BayaanStrings): String = strings.plural(
+    "reader:quranSearch.wordCount",
+    count = words.toLong(),
+    params = mapOf("count" to strings.formatNumber(words)),
+    fallback = "$words words",
+)
+
+/** A form of the root and how many of the root's words have it. */
+@Composable
+private fun LemmaChip(
+    name: String,
+    words: Int,
+    isSelected: Boolean,
+    palette: StudyPalette,
+    onClick: () -> Unit,
+) {
+    val strings = LocalBayaanStrings.current
+    // A lemma can carry the corpus's homonym number.
+    val shownName = strings.localizeDigits(name)
+    val wordCount = wordCountLabel(words, strings)
+    val spoken = strings.format(
+        "reader:quranSearch.lemmaChip",
+        mapOf("lemma" to shownName, "words" to wordCount),
+        fallback = "$shownName, $wordCount",
+    )
+    Surface(
+        shape = RoundedCornerShape(999.dp),
+        color = if (isSelected) palette.text else palette.cardBackground,
+        border = BorderStroke(1.dp, if (isSelected) palette.text else palette.cardBorder),
+        modifier = Modifier
+            .selectable(selected = isSelected, role = Role.Tab, onClick = onClick)
+            .semantics { contentDescription = spoken },
+    ) {
+        Text(
+            text = "$shownName ${strings.formatNumber(words)}",
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = 0.sp,
+            color = if (isSelected) palette.background else palette.text,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+        )
+    }
+}
+
+internal fun SearchHit.matchedPositions(): Set<Int> =
+    matches.flatMapTo(sortedSetOf<Int>()) { it.position until it.position + it.length }
+
+private const val SNIPPET_MAX_WORDS = 20
+private const val SNIPPET_LEAD_WORDS = 5
+
+/**
+ * Indices of the words a result shows: the whole ayah up to 20 words, else 20 of them starting
+ * 5 before the first match (`utils/search/verseSnippet.ts`).
+ */
+internal fun verseSnippetRange(wordCount: Int, matchedPositions: Set<Int>): IntRange {
+    if (wordCount <= SNIPPET_MAX_WORDS) return 0 until wordCount
+    val firstMatch = matchedPositions.filter { it in 1..wordCount }.minOrNull()?.minus(1) ?: 0
+    val from = (firstMatch - SNIPPET_LEAD_WORDS).coerceIn(0, wordCount - SNIPPET_MAX_WORDS)
+    return from until from + SNIPPET_MAX_WORDS
+}
+
+/**
+ * The verse of a rewayah holding word [position] of a Hafs verse. Null for the unnumbered Fatiha
+ * basmala, which no verse holds.
+ */
+internal fun unitHolding(units: List<FfiVerseUnit>, verseKey: VerseKey, position: Int): FfiVerseUnit? {
+    val hafsKey = verseKey.asKeyString()
+    return units.lastOrNull { unit ->
+        val anchor = unit.anchorKey.split(':')
+        val startsInVerse = anchor.take(2).joinToString(":") == hafsKey
+        hafsKey in unit.hafsKeys && (!startsInVerse || (anchor.getOrNull(2)?.toIntOrNull() ?: 1) <= position)
+    }
+}
+
+/**
+ * Name of a root result: in another rewayah the verse there that holds its first matched word
+ * ("Quraysh 106:5 · Warsh"), or the Hafs verse saying so while [units] are not known.
+ */
+internal fun rootHitLabel(
+    hit: SearchHit,
+    units: List<FfiVerseUnit>?,
+    rewayah: RewayahId,
+    strings: BayaanStrings,
+): String {
+    val surah = RustQuranMetadata.surahById(hit.verseKey.surah)
+    val surahName = if (strings.isRtl) {
+        surah?.nameArabic ?: "سورة ${hit.verseKey.surah}"
+    } else {
+        surah?.name ?: "Surah ${hit.verseKey.surah}"
+    }
+    val hafsLabel = strings.localizeDigits("$surahName ${hit.verseKey.asKeyString()}")
+    if (rewayah == RewayahId.HAFS) return hafsLabel
+    fun shortLabel(id: RewayahId) = strings.get("content:rewayah.short.${id.canonicalSlug}", id.shortLabel)
+    val unit = units?.let { unitHolding(it, hit.verseKey, hit.matchedPositions().firstOrNull() ?: 1) }
+        ?: return "$hafsLabel · ${shortLabel(RewayahId.HAFS)}"
+    return "${strings.localizeDigits("$surahName ${unit.key}")} · ${shortLabel(rewayah)}"
+}
+
+/** The verses of [surahs] in [rewayah]'s own numbering, by surah, as they load; none for Hafs. */
+@Composable
+private fun rememberSurahUnits(rewayah: RewayahId, surahs: List<Int>): Map<Int, List<FfiVerseUnit>> {
+    val repository = LocalBayaanRepository.current
+    if (repository == null || rewayah == RewayahId.HAFS) return emptyMap()
+    val loaded = remember(repository, rewayah) { mutableStateMapOf<Int, List<FfiVerseUnit>>() }
+    LaunchedEffect(loaded, surahs) {
+        for (surah in surahs) {
+            if (surah in loaded) continue
+            try {
+                loaded[surah] = repository.rewayahVerseUnitsForSurah(rewayah, surah)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // The result keeps its Hafs name.
+            }
+        }
+    }
+    return loaded
+}
+
 @Composable
 private fun RootOccurrenceCard(
     hit: SearchHit,
@@ -1889,15 +1734,10 @@ private fun RootOccurrenceCard(
     tajweedEnabled: Boolean,
     palette: StudyPalette,
     arabicFontFamily: FontFamily,
+    label: String,
     onJump: () -> Unit,
 ) {
     val strings = LocalBayaanStrings.current
-    val surah = RustQuranMetadata.surahById(hit.verseKey.surah)
-    val surahName = if (strings.isRtl) {
-        surah?.nameArabic ?: "سورة ${hit.verseKey.surah}"
-    } else {
-        surah?.name ?: "Surah ${hit.verseKey.surah}"
-    }
 
     val highlightedText = remember(arabicText, hit.matches, palette.text, palette.accent, tajweedEnabled, palette.isDark) {
         if (arabicText.isBlank()) {
@@ -1911,34 +1751,29 @@ private fun RootOccurrenceCard(
                 rewayah = RewayahId.HAFS,
             )
         } else {
-            val matchedPositions = buildSet {
-                hit.matches.forEach { span ->
-                    for (pos in span.position until (span.position + span.length)) {
-                        add(pos)
-                    }
-                }
-            }
+            val matched = hit.matchedPositions()
             val words = arabicText.trim().split(Regex("\\s+"))
+            val shown = verseSnippetRange(words.size, matched)
             buildAnnotatedString {
-                words.forEachIndexed { idx, word ->
-                    val pos1 = idx + 1
-                    if (pos1 in matchedPositions) {
-                        withStyle(
+                if (shown.first > 0) append("… ")
+                for (index in shown) {
+                    if (index > shown.first) append(' ')
+                    val isMatch = index + 1 in matched
+                    withStyle(
+                        if (isMatch) {
                             SpanStyle(
                                 color = palette.accent,
                                 fontWeight = FontWeight.Bold,
                                 background = palette.accent.copy(alpha = 0.16f),
-                            ),
-                        ) {
-                            append(word)
-                        }
-                    } else {
-                        withStyle(SpanStyle(color = palette.text)) {
-                            append(word)
-                        }
+                            )
+                        } else {
+                            SpanStyle(color = palette.text)
+                        },
+                    ) {
+                        append(words[index])
                     }
-                    if (idx < words.lastIndex) append(' ')
                 }
+                if (shown.last < words.lastIndex) append(" …")
             }
         }
     }
@@ -1959,11 +1794,26 @@ private fun RootOccurrenceCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "$surahName · ${hit.verseKey.asKeyString()}",
+                    text = label,
                     fontSize = 13.5.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = palette.accent,
+                    modifier = Modifier.weight(1f),
                 )
+                if (hit.matches.size > 1) {
+                    Text(
+                        text = strings.plural(
+                            "reader:quranSearch.matchCount",
+                            count = hit.matches.size.toLong(),
+                            params = mapOf("count" to strings.formatNumber(hit.matches.size)),
+                            fallback = "${hit.matches.size} matches",
+                        ),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = palette.textSecondary,
+                        modifier = Modifier.padding(horizontal = 8.dp),
+                    )
+                }
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowForward,
                     contentDescription = strings.get("sheets:similar.goToVerse", "Go to verse"),

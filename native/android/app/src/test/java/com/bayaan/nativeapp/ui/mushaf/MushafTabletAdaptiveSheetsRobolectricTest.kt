@@ -249,7 +249,7 @@ class MushafTabletAdaptiveSheetsRobolectricTest {
 
             composeRule.waitForIdle()
             assertCenteredTabletCardGeometry()
-            composeRule.onNodeWithTag("mushaf_reciter_list").performScrollTo() // @ai
+            composeRule.onNodeWithTag("mushaf_reciter_row").performScrollTo() // @ai
             composeRule.onNodeWithText("Mishary Rashid Alafasy").assertIsDisplayed()
 
             val dialog = ShadowDialog.getLatestDialog() as? ComponentDialog
@@ -497,8 +497,9 @@ class MushafTabletAdaptiveSheetsRobolectricTest {
             }
             composeRule.waitForIdle()
             composeRule.mainClock.advanceTimeBy(500L)
-            composeRule.onNodeWithTag("mushaf_reciter_list").performScrollTo()
+            composeRule.onNodeWithTag("mushaf_reciter_row").performScrollTo().performClick()
             composeRule.onNodeWithTag("mushaf_reciter_rec-0").assertIsDisplayed()
+            composeRule.onNodeWithTag("mushaf_reciter_picker_back").performClick()
             composeRule.onNodeWithTag("mushaf_verse_repeat_3").performScrollTo().performClick()
             composeRule.onNodeWithTag("mushaf_options_play").performClick()
             composeRule.waitForIdle()

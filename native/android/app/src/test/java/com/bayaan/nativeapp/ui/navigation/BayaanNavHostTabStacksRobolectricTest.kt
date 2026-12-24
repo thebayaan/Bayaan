@@ -513,18 +513,17 @@ class BayaanNavHostTabStacksRobolectricTest {
             composeRule.onNodeWithContentDescription("Display options").performClick()
             composeRule.waitForIdle()
             composeRule.onNodeWithTag(SHEET).assertIsDisplayed()
-            composeRule.onNodeWithTag("settings_mushaf_page").assertIsDisplayed()
             composeRule.onNodeWithTag("bayaan_full_player_overlay").assertExists()
             assertRoute(BayaanRoutes.HOME)
 
-            composeRule.onNodeWithTag("mushaf_open_reading_theme_row").performScrollTo().performClick()
+            composeRule.onNodeWithTag("mushaf_settings_reading_theme_row").performScrollTo().performClick()
             composeRule.waitForIdle()
-            composeRule.onNodeWithTag("settings_mushaf_page").assertDoesNotExist()
+            composeRule.onNodeWithTag("reading_theme_subscreen").assertIsDisplayed()
 
             val dialog = ShadowDialog.getLatestDialog() as? ComponentDialog
             assertNotNull(dialog)
             ui { dialog!!.onBackPressedDispatcher.onBackPressed() }
-            composeRule.onNodeWithTag("settings_mushaf_page").assertIsDisplayed()
+            composeRule.onNodeWithTag(SHEET).assertIsDisplayed()
             ui { dialog!!.onBackPressedDispatcher.onBackPressed() }
             composeRule.onNodeWithTag(SHEET).assertDoesNotExist()
             assertPlayerOpen(true)
@@ -566,6 +565,6 @@ class BayaanNavHostTabStacksRobolectricTest {
 
     private companion object {
         const val TABLET = "w1280dp-h800dp-xhdpi"
-        const val SHEET = "player_reading_settings_sheet"
+        const val SHEET = "mushaf_settings_list"
     }
 }

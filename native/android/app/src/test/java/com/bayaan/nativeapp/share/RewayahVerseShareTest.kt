@@ -86,6 +86,21 @@ class RewayahVerseShareTest {
     }
 
     @Test
+    fun aVerseKnowsWhereItEndsInsideAHafsVerse() {
+        val units = listOf(unit(2, 5..6, listOf("2:3")), unit(3, 7..8, listOf("2:3")))
+        val slots = (5L..8L).mapIndexed { index, id -> RewayahWordSlot(id, index + 1, "w$id") }
+        val (first, second) = units.map { RewayahVerseText.toVerse(it, units) { slots } }
+        assertEquals(2, first.lastWordPosition)
+        assertNull("It reaches the end of the Hafs verse", second.lastWordPosition)
+    }
+
+    @Test
+    fun fixedFormatCardsNameTheRewayah() {
+        assertEquals("Al-Baqarah 2:253 · Warsh", ShareCardRenderer.aspectCitation("Al-Baqarah 2:253", "Warsh"))
+        assertEquals("Al-Baqarah 2:255", ShareCardRenderer.aspectCitation("Al-Baqarah 2:255", null))
+    }
+
+    @Test
     fun verseTextsBreakLinesOnlyAfterAVerseNumber() {
         assertEquals("a \u06DD١\nb \u06DD٢", RewayahVerseText.joinVerseTexts(listOf("a \u06DD١", "", "b \u06DD٢")))
         assertEquals("a b \u06DD١", RewayahVerseText.joinVerseTexts(listOf("a", "b \u06DD١")))

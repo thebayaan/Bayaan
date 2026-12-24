@@ -78,6 +78,7 @@ fun PlaybackSpeedMenu(
 ) {
     val colors = Bayaan.colors
     val type = Bayaan.type
+    val strings = LocalBayaanStrings.current
     val activeAccent = colors.playerActiveAccent()
     val speeds = rememberRustSpeedPresets()
     var expanded by remember { mutableStateOf(false) }
@@ -97,7 +98,7 @@ fun PlaybackSpeedMenu(
         ) {
             speeds.forEach { speed ->
                 val isSelected = abs(currentRate - speed) < 0.01f
-                val label = PlaybackSpeed.format(speed, language)
+                val label = PlaybackSpeed.label(speed, language, strings)
                 DropdownMenuItem(
                     text = {
                         Text(

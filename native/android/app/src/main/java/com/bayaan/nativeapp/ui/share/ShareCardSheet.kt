@@ -2,6 +2,7 @@ package com.bayaan.nativeapp.ui.share
 
 import android.graphics.Bitmap
 import android.graphics.Typeface
+import android.view.HapticFeedbackConstants
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -43,6 +44,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -63,6 +65,7 @@ import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -336,6 +339,7 @@ private data class StudioRenderKey(
     val arabicTypeface: Typeface?,
     val latinTypeface: Typeface?,
     val renderDispatcher: CoroutineDispatcher,
+    val attempt: Int,
 )
 
 /**
@@ -410,6 +414,7 @@ fun InlineShareCardStudio(
     var previewBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var loading by remember { mutableStateOf(true) }
     var failed by remember { mutableStateOf(false) }
+    var attempt by remember { mutableIntStateOf(0) }
     var busy by remember { mutableStateOf(false) }
     var statusMessage by remember { mutableStateOf<String?>(null) }
 
@@ -558,6 +563,7 @@ fun InlineShareCardStudio(
                     showBasmallah = targetShowBasmallah && supportsBasmallah,
                     showWatermark = targetShowWatermark,
                     watermarkText = resolvedStrings.watermarkText,
+                    rewayahLabel = rewayahShortLabel,
                     arabicTypeface = arabicTypeface,
                     latinTypeface = latinTypeface,
                     typefaces = loadedTypefaces,
@@ -584,6 +590,7 @@ fun InlineShareCardStudio(
         arabicTypeface = arabicTypeface,
         latinTypeface = latinTypeface,
         renderDispatcher = renderDispatcher,
+        attempt = attempt,
     )
 
     LaunchedEffect(renderKey) {
@@ -772,12 +779,39 @@ fun InlineShareCardStudio(
                         )
                     }
                 } else if (failed) {
-                    Text(
-                        text = resolvedStrings.loadFailed,
-                        style = type.style(13f, FontWeight.Medium),
-                        color = colors.error,
-                        modifier = Modifier.padding(16.dp),
+                    val label = rewayahShortLabel ?: bayaanStrings.get(
+                        "content:rewayah.short.${rewayah.canonicalSlug}",
+                        rewayah.shortLabel,
                     )
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Text(
+                            text = if (studioInput.verses.none { it.text.isNotBlank() }) {
+                                bayaanStrings.format(
+                                    "sheets:verseActions.loadFailed",
+                                    mapOf("rewayah" to label),
+                                    fallback = "Couldn't load the $label text.",
+                                )
+                            } else {
+                                resolvedStrings.loadFailed
+                            },
+                            style = type.style(13f, FontWeight.Medium),
+                            color = colors.error,
+                        )
+                        Text(
+                            text = bayaanStrings.get("common:actions.tryAgain", "Try again"),
+                            style = type.style(13f, FontWeight.SemiBold),
+                            color = colors.text,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(colors.text(0.06f))
+                                .clickable(role = Role.Button) { attempt++ }
+                                .padding(horizontal = 14.dp, vertical = 9.dp),
+                        )
+                    }
                 }
             }
         }
@@ -979,8 +1013,10 @@ fun InlineShareCardStudio(
                         subject = localizedHeaderRef,
                         chooserTitle = resolvedStrings.shareAsText,
                     )
-                    if (res is ShareLaunchResult.Failed) {
-                        statusMessage = bayaanStrings.get(res.reasonKey, resolvedStrings.loadFailed)
+                    when (res) {
+                        is ShareLaunchResult.Failed ->
+                            statusMessage = bayaanStrings.get(res.reasonKey, resolvedStrings.loadFailed)
+                        else -> onClose?.invoke()
                     }
                 },
             )
@@ -1017,8 +1053,10 @@ fun InlineShareCardStudio(
                         citation = citation,
                         chooserTitle = resolvedStrings.shareLink,
                     )
-                    if (res is ShareLaunchResult.Failed) {
-                        statusMessage = bayaanStrings.get(res.reasonKey, resolvedStrings.loadFailed)
+                    when (res) {
+                        is ShareLaunchResult.Failed ->
+                            statusMessage = bayaanStrings.get(res.reasonKey, resolvedStrings.loadFailed)
+                        else -> onClose?.invoke()
                     }
                 },
             )
@@ -1101,6 +1139,7 @@ private fun ShareActionButton(
 ) {
     val colors = Bayaan.colors
     val type = Bayaan.type
+    val view = LocalView.current
     val shape = RoundedCornerShape(12.dp)
     val bgColor = if (isPrimary) colors.text(0.08f) else colors.text(0.04f)
     val borderColor = if (isPrimary) colors.text(0.10f) else colors.text(0.06f)
@@ -1114,7 +1153,10 @@ private fun ShareActionButton(
             .clip(shape)
             .background(bgColor, shape)
             .border(1.dp, borderColor, shape)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .clickable(enabled = enabled, role = Role.Button) {
+                view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                onClick()
+            }
             .padding(horizontal = 16.dp, vertical = 13.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,

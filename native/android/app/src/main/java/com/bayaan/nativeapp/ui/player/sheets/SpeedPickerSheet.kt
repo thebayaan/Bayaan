@@ -37,7 +37,6 @@ import kotlin.math.abs
 @Immutable
 data class SpeedPickerStrings(
     val title: String = "Playback Speed",
-    val speedSuffix: String = "x",
 )
 
 /**
@@ -84,7 +83,7 @@ fun SpeedPickerSheet(
         ) {
             presets.forEach { preset ->
                 val isSelected = abs(currentSpeed - preset) < 0.01f
-                val label = PlaybackSpeed.format(preset, language, strings.speedSuffix)
+                val label = PlaybackSpeed.label(preset, language, i18n)
                 val rippleIndication = remember(isSelected) {
                     ripple(
                         bounded = true,

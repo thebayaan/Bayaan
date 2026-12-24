@@ -93,6 +93,11 @@ class HifzRecitationControllerTest {
         @Volatile
         var eventCallback: ((AudioCaptureEvent) -> Unit)? = null
 
+        // @ai-start
+        @Volatile
+        var errorCallback: ((String) -> Unit)? = null
+        // @ai-end
+
         var startCalls: Int = 0
         var stopCalls: Int = 0
         var failNextStart: Boolean = false
@@ -114,6 +119,7 @@ class HifzRecitationControllerTest {
             isCapturing = true
             frameCallback = onFrameLe
             eventCallback = onEvent
+            errorCallback = onError // @ai
             onStartEmitFrame?.let { frame -> onFrameLe(frame) }
             return AudioCaptureStartResult.Started
         }
@@ -150,7 +156,15 @@ class HifzRecitationControllerTest {
         var scheduledUnloadDelays = CopyOnWriteArrayList<Long>()
         var memoryPressureCalls: Int = 0
 
+        // @ai-start
+        var judgeLoads: Boolean = true
+        var tilawaLoadCalls: Int = 0
+        var onLoadTilawa: (() -> Unit)? = null
+        // @ai-end
+
         override fun loadTilawa(modelPath: String, config: OnnxInferenceConfig): Boolean {
+            tilawaLoadCalls += 1 // @ai
+            onLoadTilawa?.invoke() // @ai
             isTilawaLoaded = true
             return true
         }
@@ -163,8 +177,8 @@ class HifzRecitationControllerTest {
         }
 
         override fun loadJudge(modelPath: String, config: OnnxInferenceConfig): Boolean {
-            isJudgeLoaded = true
-            return true
+            isJudgeLoaded = judgeLoads // @ai
+            return judgeLoads // @ai
         }
 
         override fun inferJudgeLe(fbankFeaturesF32Le: ByteArray, frames: Int): JudgeLogitsLe? {
@@ -216,6 +230,22 @@ class HifzRecitationControllerTest {
         val interruptionEndedArgs = CopyOnWriteArrayList<Boolean>()
         var onInterruptionEndedHook: ((micResumed: Boolean) -> HifzStopReason?)? = null
 
+        // @ai-start
+        /** `(page words, hint, checkMistakes)` of each follow-along start, in order. */
+        val freeStarts = CopyOnWriteArrayList<Triple<List<HifzPassageWord>, HifzVerseRef?, Boolean>>()
+        val calls = CopyOnWriteArrayList<String>()
+        val mushafPages = CopyOnWriteArrayList<Int>()
+        var locked: Boolean = true
+        var revealed: HifzRevealedThrough? = HifzRevealedThrough(1, 1, 2)
+        var nextPageTurn: HifzAutoPageTurn? = null
+        var watchdogReason: (nowMs: Long) -> HifzStopReason? = { null }
+        var nextTickDiff: HifzStepDiffLe? = null
+        var pcmWindows: Int = 1
+        var pcmWordUpdates: List<HifzWordState> = emptyList()
+        var pendingJudges: Int = 0
+        var practiceSummary: PracticeSummary? = null
+        // @ai-end
+
         override fun loadReference(refPath: String): Boolean {
             isLoaded = true
             return true
@@ -245,6 +275,23 @@ class HifzRecitationControllerTest {
             return words.toList()
         }
 
+        // @ai-start
+        override fun startFreeFollowSessionV1(
+            pageWords: List<HifzPassageWord>,
+            hint: HifzVerseRef?,
+            hideText: Boolean,
+            enableSecondLook: Boolean,
+            checkMistakes: Boolean,
+        ): List<HifzWordState> {
+            calls.add("startFollow")
+            freeStarts.add(Triple(pageWords, hint, checkMistakes))
+            val passage = startFollowSessionV1(pageWords, hideText, enableSecondLook, checkMistakes)
+            return if (locked) passage else emptyList()
+        }
+
+        override fun isFollowLocked(): Boolean = locked
+        // @ai-end
+
         override fun feedPcmChunkLe(pcmI16Le: ByteArray): HifzPcmStepLe = feedPcmChunkLeAt(pcmI16Le, 0L)
 
         override fun feedPcmChunkLeAt(pcmI16Le: ByteArray, nowMs: Long): HifzPcmStepLe {
@@ -254,7 +301,8 @@ class HifzRecitationControllerTest {
                 isSpeech = true,
                 snrDb = 18f,
                 fbankWindowsF32Le = ByteArray(TilawaTensorSpec.TILAWA_WINDOW_BYTES),
-                windowCount = 1,
+                windowCount = pcmWindows, // @ai
+                wordUpdates = pcmWordUpdates.also { pcmWordUpdates = emptyList() }, // @ai
             )
         }
 
@@ -273,7 +321,10 @@ class HifzRecitationControllerTest {
             return diff
         }
 
-        override fun finishSessionLe(): HifzStepDiffLe = HifzStepDiffLe(summary = currentSummary)
+        override fun finishSessionLe(): HifzStepDiffLe {
+            calls.add("finishFollow") // @ai
+            return HifzStepDiffLe(summary = currentSummary)
+        }
 
         override fun submitJudgeLogitsLe(wordIndex: Int, logProbsF32Le: ByteArray, frames: Int): HifzStepDiffLe =
             HifzStepDiffLe(summary = currentSummary)
@@ -363,13 +414,14 @@ class HifzRecitationControllerTest {
             )
         }
 
-        override fun tickJudgeTimeoutsLe(elapsedMs: Long): HifzStepDiffLe = HifzStepDiffLe(summary = currentSummary)
+        override fun tickJudgeTimeoutsLe(elapsedMs: Long): HifzStepDiffLe =
+            nextTickDiff.also { nextTickDiff = null } ?: HifzStepDiffLe(summary = currentSummary) // @ai
         override fun failOpenAllPendingJudgesLe(): HifzStepDiffLe = HifzStepDiffLe(summary = currentSummary)
         override fun judgeStats(): HifzJudgeStats = HifzJudgeStats(
             firstPasses = judgeOrder.count { it.startsWith("P1:") },
             paddedLooks = judgeOrder.count { it.startsWith("P2:") },
             failedOpen = failOpenChecks.size,
-            pendingCount = 0,
+            pendingCount = pendingJudges, // @ai
         )
 
         override fun setHideText(hidden: Boolean): List<HifzWordState> {
@@ -385,6 +437,7 @@ class HifzRecitationControllerTest {
             val idx = words.indexOfFirst { !it.peeked }.takeIf { it >= 0 } ?: return emptyList()
             val updated = words[idx].copy(peeked = true, visibility = HifzWordVisibility.VISIBLE)
             words[idx] = updated
+            revealed = revealed?.let { it.copy(position = it.position + 1) } // @ai
             return listOf(updated)
         }
 
@@ -395,7 +448,7 @@ class HifzRecitationControllerTest {
 
         override fun snapshot(): List<HifzWordState> = words.toList()
         override fun summary(): HifzSessionSummary = currentSummary
-        override fun revealedThrough(): HifzRevealedThrough = HifzRevealedThrough(1, 1, 2)
+        override fun revealedThrough(): HifzRevealedThrough? = revealed // @ai
         override fun isWordRevealed(surah: Int, ayah: Int, position1Based: Int): Boolean = position1Based <= 2
         override fun activeMarks(): List<HifzWordMark> = activeMarksList.toList()
 
@@ -419,8 +472,14 @@ class HifzRecitationControllerTest {
             )
         }
 
-        override fun setCurrentMushafPage(page: Int) = Unit
-        override fun checkAutoPageTurn(script: MushafScript): HifzAutoPageTurn? = null
+        // @ai-start
+        override fun setCurrentMushafPage(page: Int) {
+            mushafPages.add(page)
+        }
+
+        override fun checkAutoPageTurn(script: MushafScript): HifzAutoPageTurn? =
+            nextPageTurn.also { nextPageTurn = null }
+        // @ai-end
         override fun identicalAyatOf(surah: Int, ayah: Int): List<HifzVerseRef> =
             if (surah == 1 && ayah == 3) listOf(HifzVerseRef(1, 1)) else emptyList()
 
@@ -442,10 +501,14 @@ class HifzRecitationControllerTest {
         }
         override fun holdSession(): Boolean = true
         override fun releaseSession(nowMs: Long): Boolean = true
-        override fun checkWatchdog(nowMs: Long): HifzStopReason? = null
+        override fun checkWatchdog(nowMs: Long): HifzStopReason? = watchdogReason(nowMs) // @ai
         override fun sessionLifecycleState(): HifzLifecycleState = HifzLifecycleState.LISTENING
 
-        override fun startIdentifySession(config: IdentifyConfig) = Unit
+        // @ai-start
+        override fun startIdentifySession(config: IdentifyConfig) {
+            calls.add("startIdentify")
+        }
+        // @ai-end
         override fun identifyFeedPcmChunkLe(pcmI16Le: ByteArray): HifzPcmStepLe = feedPcmChunkLe(pcmI16Le)
         override fun identifyFeedPcmChunkLeAt(pcmI16Le: ByteArray, nowMs: Long): HifzPcmStepLe =
             feedPcmChunkLeAt(pcmI16Le, nowMs)
@@ -483,7 +546,7 @@ class HifzRecitationControllerTest {
             return words.toList()
         }
         override fun practiceAttempt(): Int = currentPracticeAttempt
-        override fun finishPracticeSession(): PracticeSummary = PracticeSummary(
+        override fun finishPracticeSession(): PracticeSummary = practiceSummary ?: PracticeSummary( // @ai
             outcome = PracticeOutcome.CLEAN,
             attempt = currentPracticeAttempt,
             totalWords = words.size,
@@ -497,7 +560,7 @@ class HifzRecitationControllerTest {
         }
     }
 
-    private class FakeRecitationLogSink : RecitationLogSink {
+    internal class FakeRecitationLogSink : RecitationLogSink { // @ai
         val loggedTakes = CopyOnWriteArrayList<RecitationTakeRecord>()
         val dismissedWords = CopyOnWriteArrayList<String>()
 
@@ -588,6 +651,18 @@ class HifzRecitationControllerTest {
             checkId = 101L,
             isAdded = false,
         )
+        // @ai-start
+        // The engine marks the word it reports as a mistake; a take with neither has no summary.
+        engine.activeMarksList += HifzWordMark(
+            surah = 1,
+            ayah = 1,
+            word = 2,
+            totalWords = 4,
+            kind = HifzWordMarkKind.WRONG,
+            status = HifzWordMarkStatus.MISTAKE,
+            sinceMs = 0L,
+        )
+        // @ai-end
         engine.nextDiff = HifzStepDiffLe(
             wordUpdates = listOf(
                 HifzWordState(0, 1, 1, 0, "", HifzWordStatus.REVEALED, HifzWordVisibility.VISIBLE),
@@ -666,6 +741,7 @@ class HifzRecitationControllerTest {
 
         // Post-take mistake dismissal persists cleanly via RecitationLogSink.
         controller.dismissMistake(2, 1, 1, 3, HifzWordMarkKind.WRONG)
+        runCurrent() // @ai
         assertEquals(1, logSink.dismissedWords.size)
         controller.close()
     }
@@ -720,7 +796,7 @@ class HifzRecitationControllerTest {
     @Test
     fun permissionDeniedSetsErrorStateCleanly() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
-        val paths = createReadyPaths(tempFolder.newFolder("perm_denied"), includeJudge = false)
+        val paths = createReadyPaths(tempFolder.newFolder("perm_denied"), includeJudge = true) // @ai
         val controller = HifzRecitationController(
             audioCapture = FakeCapture(permitted = false),
             engine = ScriptedEngine(),
@@ -1043,7 +1119,7 @@ class HifzRecitationControllerTest {
     @Test
     fun transientFocusLossPausesCaptureDropsPcmAndResumesOrStopsOnFocusGained() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
-        val paths = createReadyPaths(tempFolder.newFolder("transient_interruption"), includeJudge = false)
+        val paths = createReadyPaths(tempFolder.newFolder("transient_interruption"), includeJudge = true) // @ai
         val capture = FakeCapture(permitted = true)
         val engine = ScriptedEngine()
         val inference = FakeInference()
@@ -1143,7 +1219,7 @@ class HifzRecitationControllerTest {
     @Test
     fun permanentFocusLossStopsFollowAlongIdentifyAndPracticeWithInterruptionReason() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
-        val paths = createReadyPaths(tempFolder.newFolder("permanent_focus_loss"), includeJudge = false)
+        val paths = createReadyPaths(tempFolder.newFolder("permanent_focus_loss"), includeJudge = true) // @ai
         val capture = FakeCapture(permitted = true)
         val engine = ScriptedEngine()
         val inference = FakeInference()
@@ -1249,7 +1325,7 @@ class HifzRecitationControllerTest {
     @Test
     fun transientInterruptionEndedKeepsPcmGatedUntilRustReturnsAndStopsIfRustRequestsStop() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
-        val paths = createReadyPaths(tempFolder.newFolder("interruption_resume_order"), includeJudge = false)
+        val paths = createReadyPaths(tempFolder.newFolder("interruption_resume_order"), includeJudge = true) // @ai
         val capture = FakeCapture(permitted = true)
         val engine = ScriptedEngine()
         val inference = FakeInference()
@@ -1347,7 +1423,7 @@ class HifzRecitationControllerTest {
     fun liveRustSetMicActiveFalseTransitionsNoOpCoordinatorToInactiveAndPreservesPlaybackWithoutSetMicActive() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val root = tempFolder.newFolder("noop_live_mic_active")
-        val paths = createReadyPaths(File(root, "models").apply { mkdirs() }, includeJudge = false)
+        val paths = createReadyPaths(File(root, "models").apply { mkdirs() }, includeJudge = true)
         val assetsDir = File(root, "assets").apply { mkdirs() }
         val userDb = File(root, "bayaan_user.db")
         val rustCore = BayaanEngine.openFast(

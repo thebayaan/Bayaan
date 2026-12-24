@@ -31,6 +31,8 @@ data class RewayahVerse(
     val holders: Map<String, List<String>> = emptyMap(),
     /** Number of verses of the surah in this rewayah. */
     val surahVerseCount: Int = ayah,
+    /** Position of the last word in the last Hafs verse, or null when the verse reaches its end. */
+    val lastWordPosition: Int? = null,
 ) {
     val key: String get() = "$surah:$ayah"
 
@@ -104,6 +106,7 @@ object RewayahVerseText {
         slotsOf: (hafsKey: String) -> List<RewayahWordSlot>,
     ): RewayahVerse {
         val span = unit.firstWordId.toLong()..unit.lastWordId.toLong()
+        val lastSlots = unit.hafsKeys.lastOrNull()?.let(slotsOf).orEmpty()
         return RewayahVerse(
             surah = unit.surah.toInt(),
             ayah = unit.ayah.toInt(),
@@ -117,6 +120,8 @@ object RewayahVerseText {
                 surahUnits.filter { key in it.hafsKeys }.map { it.key }
             },
             surahVerseCount = surahUnits.size,
+            lastWordPosition = lastSlots.filter { it.id in span }.maxOfOrNull { it.position }
+                ?.takeIf { last -> lastSlots.any { it.position > last } },
         )
     }
 

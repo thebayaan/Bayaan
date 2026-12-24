@@ -515,7 +515,6 @@ class MushafAndroidGestureRobolectricTest {
             try {
                 var activeBookPage by mutableStateOf(1)
                 var showSearch by mutableStateOf(false)
-                var useViewModelHistoryCallback by mutableStateOf(false)
                 var jumpedVerse by mutableStateOf<VerseKey?>(null)
 
                 composeRule.setContent {
@@ -530,11 +529,6 @@ class MushafAndroidGestureRobolectricTest {
                                     themeSpec = theme,
                                     isTablet = false,
                                     autoFocusSearch = true,
-                                    onRecordSearchHistory = if (useViewModelHistoryCallback) {
-                                        viewModel::recordSearchHistory
-                                    } else {
-                                        null
-                                    },
                                     onJumpToPage = { showSearch = false },
                                     onJumpToSurah = { showSearch = false },
                                     onJumpToVerse = { vk ->
@@ -561,7 +555,6 @@ class MushafAndroidGestureRobolectricTest {
                                     activePlayingVerses = emptySet(), // @ai
                                     selectedVerseKeys = emptySet(),
                                     searchHighlightedVerse = null,
-                                    searchHighlightedWordPosition = null,
                                     highlightsByVerse = emptyMap(),
                                     bookmarkedVerses = emptySet(),
                                     arabicTextWeight = MushafTextWeight.NORMAL,
@@ -606,7 +599,6 @@ class MushafAndroidGestureRobolectricTest {
 
                 // R3-MAJOR-1 (Path A — ViewModel-surviving scope): synchronously dismissing showSearch = false
                 // on jump under real async Dispatchers.IO MUST still persist search history under scope="mushaf".
-                useViewModelHistoryCallback = true
                 showSearch = true
                 composeRule.waitForIdle()
                 composeRule.onNodeWithTag("mushaf_search_input").performTextInput("2:255")
@@ -618,25 +610,24 @@ class MushafAndroidGestureRobolectricTest {
                 assertFalse("MushafSearchView must be dismissed synchronously on jump", showSearch)
                 assertEquals(VerseKey(2, 255), jumpedVerse)
 
-                val savedAfterVmJump = runBlocking {
+                // @ai-start
+                // The search saves the place that was opened, not the text that was typed.
+                fun openedVerses(count: Int): List<VerseKey?> = runBlocking {
                     withTimeout(3_000L) {
-                        var history = session.repository.getSearchHistory("mushaf")
-                        while (!history.contains("2:255")) {
+                        var history = decodeSearchHistory(session.repository.getPreference(MUSHAF_SEARCH_HISTORY_KEY))
+                        while (history.size < count) {
                             delay(25L)
-                            history = session.repository.getSearchHistory("mushaf")
+                            history = decodeSearchHistory(session.repository.getPreference(MUSHAF_SEARCH_HISTORY_KEY))
                         }
-                        history
+                        history.map { it.hafsAnchor?.verseKey }
                     }
                 }
-                assertTrue(
-                    "Expected getSearchHistory(\"mushaf\") to contain \"2:255\" after ViewModel jump dismissal, got $savedAfterVmJump",
-                    savedAfterVmJump.contains("2:255"),
-                )
+                assertEquals(listOf(VerseKey(2, 255)), openedVerses(1))
+                // @ai-end
 
                 // R3-MAJOR-1 (Path B — standalone MushafSearchView without ViewModel callback):
                 // NonCancellable persistence completes even when onJumpToVerse synchronously sets showSearch = false.
                 jumpedVerse = null
-                useViewModelHistoryCallback = false
                 showSearch = true
                 composeRule.waitForIdle()
                 composeRule.onNodeWithTag("mushaf_search_input").performTextInput("1:5")
@@ -651,25 +642,9 @@ class MushafAndroidGestureRobolectricTest {
                 assertFalse("Standalone MushafSearchView must be dismissed on jump", showSearch)
                 assertEquals(VerseKey(1, 5), jumpedVerse)
 
-                val savedAfterStandaloneJump = runBlocking {
-                    withTimeout(3_000L) {
-                        var history = session.repository.getSearchHistory("mushaf")
-                        while (!history.contains("1:5")) {
-                            delay(25L)
-                            history = session.repository.getSearchHistory("mushaf")
-                        }
-                        history
-                    }
-                }
-                assertTrue(
-                    "Expected getSearchHistory(\"mushaf\") to contain \"1:5\" after standalone jump dismissal, got $savedAfterStandaloneJump",
-                    savedAfterStandaloneJump.contains("1:5"),
-                )
-                val bogusScope = runBlocking { session.repository.getSearchHistory("2:255") }
-                assertTrue(
-                    "Swapped scope \"2:255\" must remain empty, got $bogusScope",
-                    bogusScope.isEmpty(),
-                )
+                // @ai-start
+                assertEquals(listOf(VerseKey(1, 5), VerseKey(2, 255)), openedVerses(2))
+                // @ai-end
             } finally {
                 vmStore.clear()
             }

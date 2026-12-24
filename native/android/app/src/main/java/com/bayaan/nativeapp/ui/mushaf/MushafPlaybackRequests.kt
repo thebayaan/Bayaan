@@ -70,7 +70,7 @@ data class MushafReciterOption(
 internal fun mushafReciterOptions(reciters: List<Reciter>): List<MushafReciterOption> =
     reciters.flatMap { reciter ->
         reciter.rewayat
-            .filter { it.serverUrl.isNotBlank() }
+            .filter { it.serverUrl.isNotBlank() && it.hasTimestamps }
             .map { recording ->
                 MushafReciterOption(
                     rewayatId = recording.id,
@@ -95,4 +95,7 @@ internal fun chosenMushafRecording(
         reciter.rewayat.firstOrNull { it.id == savedRewayatId && it.serverUrl.isNotBlank() }
     }
 
-internal fun ReciterRewayah.covers(surah: Int): Boolean = surahList.isEmpty() || surah in surahList
+/** Whether the recording has [surah] and, when its timings are listed, timings for it. */
+internal fun ReciterRewayah.covers(surah: Int): Boolean =
+    (surahList.isEmpty() || surah in surahList) &&
+        (timestampsSurahList.isEmpty() || surah in timestampsSurahList)
