@@ -831,6 +831,11 @@ fn unified_audio_mic_exclusion_and_offline_cross_surah_mushaf_playback() {
             reciter_rewayah_name: Some("Hafs A'n Assem".into()),
             mushaf_rewayah: None,
             reciter_id: None,
+            // @ai-start
+            start_unit: None,
+            range_start_unit: None,
+            range_end_unit: None,
+            // @ai-end
         })
         .expect("mushaf start");
     assert_eq!(t_mushaf.active_channel, FfiAudioChannel::Mushaf);

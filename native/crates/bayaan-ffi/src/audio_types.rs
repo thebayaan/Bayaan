@@ -3,13 +3,13 @@
 //! and rewayah/playback notices (`FFI_SPEC.md` §3.5).
 
 use bayaan_audio::{
-    AdhkarTrackControls, AudioNotice, AudioNoticeKind, AudioNoticePreset, EntryAyahRange,
-    RawAyahTimestamp, RepeatStudioSnapshot, ResolvedTrackRewayah, TimingNumberingMode,
-    TimingSetClass, TrackedAyahMatch, WordTimingSegment,
+    AdhkarTrackControls, AudioNotice, AudioNoticeKind, AudioNoticePreset, AudioUnitRange,
+    AudioUnitTarget, CanonicalRewayah, EntryAyahRange, RawAyahTimestamp, RepeatStudioSnapshot,
+    ResolvedTrackRewayah, TimingNumberingMode, TimingSetClass, TrackedAyahMatch, WordTimingSegment,
 };
 use bayaan_db::RawAyahTiming;
 use bayaan_i18n::{LocaleStore, language_config};
-use bayaan_models::{AudioSourceKind, AudioTrack, RepeatMode, RewayahId};
+use bayaan_models::{AudioSourceKind, AudioTrack, BayaanError, RepeatMode, RewayahId, VerseKey};
 
 /// Resolved per-surah verse numbering mode (`TimingNumberingService`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, uniffi::Enum)]
@@ -402,6 +402,61 @@ pub struct FfiTrackedPositionResult {
     pub active_ayah: Option<FfiMappedAyahTiming>,
 }
 
+/// One verse of a rewayah to play or repeat on its own, such as one half of a Hafs verse the
+/// rewayah divides.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
+pub struct FfiAudioUnitTarget {
+    /// The mushaf whose numbering `ayah` is in.
+    pub rewayah: RewayahId,
+    /// Target surah (`1..=114`).
+    pub surah: u16,
+    /// Verse number in `rewayah`'s own count, from 1.
+    pub ayah: u16,
+    /// First Hafs ayah with words in this verse.
+    pub hafs_first_ayah: u16,
+    /// Last Hafs ayah with words in this verse (`>= hafs_first_ayah`).
+    pub hafs_last_ayah: u16,
+}
+
+impl TryFrom<FfiAudioUnitTarget> for AudioUnitTarget {
+    type Error = BayaanError;
+
+    fn try_from(u: FfiAudioUnitTarget) -> Result<Self, BayaanError> {
+        let first = VerseKey::new(u.surah, u.hafs_first_ayah)?;
+        VerseKey::new(u.surah, u.hafs_last_ayah)?;
+        // `ayah` counts in the rewayah, which can have more verses than Hafs: no upper bound.
+        if u.ayah == 0 || u.hafs_last_ayah < first.ayah {
+            return Err(BayaanError::InvalidArgument {
+                message: format!(
+                    "invalid verse unit {}:{} (Hafs {}..={})",
+                    u.surah, u.ayah, u.hafs_first_ayah, u.hafs_last_ayah
+                ),
+            });
+        }
+        Ok(Self::new(
+            CanonicalRewayah::from_rewayah_id(u.rewayah),
+            u.surah,
+            u.ayah,
+            u.hafs_first_ayah,
+            u.hafs_last_ayah,
+        ))
+    }
+}
+
+/// The verse-unit range `first..=last`; one end alone is no unit range.
+pub(crate) fn audio_unit_range(
+    first: Option<FfiAudioUnitTarget>,
+    last: Option<FfiAudioUnitTarget>,
+) -> Result<Option<AudioUnitRange>, BayaanError> {
+    let (Some(first), Some(last)) = (first, last) else {
+        return Ok(None);
+    };
+    Ok(Some(AudioUnitRange {
+        first: first.try_into()?,
+        last: last.try_into()?,
+    }))
+}
+
 /// Request to start or reconfigure Rust-owned Main/Queue Verse A-B Repeat Studio (`MAJOR-3`).
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct FfiRepeatStudioRequest {
@@ -428,6 +483,14 @@ pub struct FfiRepeatStudioRequest {
     /// When `true` and timings resolve `from_ayah`, emits `AudioEffect::SeekToMs` and arms the
     /// 2,000 ms seek-settle window.
     pub seek_to_start: bool,
+    /// First verse of a range given as verse units. With `range_end_unit`, both in `surah`, the
+    /// units replace `from_ayah` / `to_ayah` with their Hafs verses; otherwise they are ignored.
+    /// The same unit at both ends repeats that verse alone.
+    #[uniffi(default = None)]
+    pub range_start_unit: Option<FfiAudioUnitTarget>,
+    /// Last verse of the unit range.
+    #[uniffi(default = None)]
+    pub range_end_unit: Option<FfiAudioUnitTarget>,
 }
 
 /// Immutable snapshot of Rust-owned Main/Queue Verse A-B Repeat Studio (`MAJOR-3`).

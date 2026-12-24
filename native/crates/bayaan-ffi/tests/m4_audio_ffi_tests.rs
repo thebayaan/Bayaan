@@ -190,6 +190,11 @@ fn ffi_offline_cross_surah_mushaf_checks_timestamps_v5_and_bundled_db_before_cdn
             reciter_rewayah_name: Some("Hafs A'n Assem".to_owned()),
             mushaf_rewayah: Some(RewayahId::Hafs),
             reciter_id: Some("reciter-bundled-1".to_owned()),
+            // @ai-start
+            start_unit: None,
+            range_start_unit: None,
+            range_end_unit: None,
+            // @ai-end
         })
         .expect("mushaf start 112:4");
     assert_eq!(t_start.mushaf_state.current_surah, 112);
@@ -270,6 +275,11 @@ fn ffi_offline_cross_surah_mushaf_checks_timestamps_v5_and_bundled_db_before_cdn
             reciter_rewayah_name: Some("Hafs A'n Assem".to_owned()),
             mushaf_rewayah: None,
             reciter_id: Some("reciter-bundled-1".to_owned()),
+            // @ai-start
+            start_unit: None,
+            range_start_unit: None,
+            range_end_unit: None,
+            // @ai-end
         })
         .expect("start uncached 111");
     assert!(t_cdn_start.effects.iter().any(|e| matches!(
@@ -619,6 +629,11 @@ fn ffi_503_handover_queue_shuffle_repeat_sleep_carplay_and_multithreaded_mic_str
             reciter_rewayah_name: Some("Hafs".to_owned()),
             mushaf_rewayah: Some(RewayahId::Hafs),
             reciter_id: Some("alafasy".to_owned()),
+            // @ai-start
+            start_unit: None,
+            range_start_unit: None,
+            range_end_unit: None,
+            // @ai-end
         })
         .expect("start mushaf from adhkar");
     assert_eq!(t_mushaf.active_channel, FfiAudioChannel::Mushaf);
@@ -872,6 +887,11 @@ fn ffi_repair_r1_regressions_cold_vote_rn_guard_freshness_preroll_and_buffering(
             reciter_rewayah_name: Some("Warsh A'n Nafi'".to_owned()),
             mushaf_rewayah: Some(RewayahId::Hafs),
             reciter_id: Some("warsh-reciter-14".to_owned()),
+            // @ai-start
+            start_unit: None,
+            range_start_unit: None,
+            range_end_unit: None,
+            // @ai-end
         })
         .expect("start warsh s2 cold");
     assert_eq!(
@@ -924,6 +944,11 @@ fn ffi_repair_r1_regressions_cold_vote_rn_guard_freshness_preroll_and_buffering(
             reciter_rewayah_name: Some("Warsh A'n Nafi'".to_owned()),
             mushaf_rewayah: Some(RewayahId::Warsh),
             reciter_id: Some("warsh-reciter-14".to_owned()),
+            // @ai-start
+            start_unit: None,
+            range_start_unit: None,
+            range_end_unit: None,
+            // @ai-end
         })
         .expect("start warsh s1 cold");
     assert!(t_s1_wait.effects.iter().any(|e| matches!(
@@ -1134,6 +1159,10 @@ fn ffi_repair_r2_repeat_studio_partial_vote_mic_noop_cache_invalidation_and_rang
             mushaf_rewayah: Some(RewayahId::Hafs),
             raw_timings: Vec::new(),
             seek_to_start: true,
+            // @ai-start
+            range_start_unit: None,
+            range_end_unit: None,
+            // @ai-end
         })
         .expect("start repeat studio");
     assert_eq!(
@@ -1339,6 +1368,11 @@ fn ffi_repair_r2_repeat_studio_partial_vote_mic_noop_cache_invalidation_and_rang
             reciter_rewayah_name: Some("Hafs A'n Assem".to_owned()),
             mushaf_rewayah: Some(RewayahId::Hafs),
             reciter_id: Some("reciter-hafs-r2".to_owned()),
+            // @ai-start
+            start_unit: None,
+            range_start_unit: None,
+            range_end_unit: None,
+            // @ai-end
         })
         .expect("start mushaf r2");
     let t_prev = engine
@@ -1489,6 +1523,10 @@ fn ffi_m4_r4_major1_timeout_bg_vote_major2_short_ayah_major3_eof_pause_major4_de
             mushaf_rewayah: Some(RewayahId::Hafs),
             raw_timings: raw_20,
             seek_to_start: true,
+            // @ai-start
+            range_start_unit: None,
+            range_end_unit: None,
+            // @ai-end
         })
         .expect("start 20:1 studio");
     let _ = engine
@@ -1584,6 +1622,10 @@ fn ffi_m4_r4_major1_timeout_bg_vote_major2_short_ayah_major3_eof_pause_major4_de
             mushaf_rewayah: Some(RewayahId::Hafs),
             raw_timings: Vec::new(),
             seek_to_start: true,
+            // @ai-start
+            range_start_unit: None,
+            range_end_unit: None,
+            // @ai-end
         })
         .expect("start uncached surah 2 studio");
     assert!(
@@ -1656,6 +1698,10 @@ fn ffi_m4_r4_major1_timeout_bg_vote_major2_short_ayah_major3_eof_pause_major4_de
             mushaf_rewayah: Some(RewayahId::Hafs),
             raw_timings: Vec::new(),
             seek_to_start: true,
+            // @ai-start
+            range_start_unit: None,
+            range_end_unit: None,
+            // @ai-end
         })
         .expect("restart uncached surah 2 studio");
     let snap_after_set = engine
@@ -1708,6 +1754,11 @@ fn ffi_m4_r4_major1_timeout_bg_vote_major2_short_ayah_major3_eof_pause_major4_de
             reciter_rewayah_name: Some("Warsh A'n Nafi'".to_owned()),
             mushaf_rewayah: Some(RewayahId::Warsh),
             reciter_id: Some("warsh-slow".to_owned()),
+            // @ai-start
+            start_unit: None,
+            range_start_unit: None,
+            range_end_unit: None,
+            // @ai-end
         })
         .expect("start mushaf warsh slow");
     let t_mushaf_timeout = engine
@@ -1766,6 +1817,11 @@ fn ffi_m4_r4_major1_timeout_bg_vote_major2_short_ayah_major3_eof_pause_major4_de
             reciter_rewayah_name: Some("Hafs A'n Assem".to_owned()),
             mushaf_rewayah: Some(RewayahId::Hafs),
             reciter_id: Some("alafasy".to_owned()),
+            // @ai-start
+            start_unit: None,
+            range_start_unit: None,
+            range_end_unit: None,
+            // @ai-end
         })
         .expect("start mushaf eof");
     let t_paused = engine
