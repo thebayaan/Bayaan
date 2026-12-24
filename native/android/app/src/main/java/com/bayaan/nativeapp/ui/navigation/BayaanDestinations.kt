@@ -36,6 +36,7 @@ import com.bayaan.nativeapp.ui.browse.BrowseAllSurahsScreen
 import com.bayaan.nativeapp.ui.browse.SystemPlaylistDetailScreen
 import com.bayaan.nativeapp.ui.collection.CollectionDestination
 import com.bayaan.nativeapp.ui.collection.CollectionScreen
+import com.bayaan.nativeapp.ui.hifz.WhichAyahSheet
 import com.bayaan.nativeapp.ui.home.HomeScreen
 import com.bayaan.nativeapp.ui.mushaf.MushafScreen
 import com.bayaan.nativeapp.ui.reciters.ReciterDetailScreen
@@ -60,6 +61,8 @@ class BayaanNavActions(
     val openMushafPage: (page: Int, verse: VerseKey?) -> Unit = { _, _ -> },
     /** Resolves the verse's page for the active script, then opens the Mushaf highlighted on it. */
     val openVerse: (VerseKey) -> Unit = {},
+    /** Opens the Mushaf on a Quran search hit with its matched words. */
+    val openQuranHit: (VerseKey, List<Int>) -> Unit = { verse, _ -> openVerse(verse) },
     val openReciters: () -> Unit = {},
     val openReciter: (reciterId: String) -> Unit = {},
     val openReciterDetail: (
@@ -172,10 +175,12 @@ class BayaanScreenSlots(
     },
     val search: @Composable (BayaanDestinationScope) -> Unit = { scope ->
         val openSurah = rememberOpenSurah(scope)
+        var isWhichAyahOpen by rememberSaveable { mutableStateOf(false) }
         SearchScreen(
             repository = scope.repository,
             onOpenPage = { page -> scope.actions.openMushafPage(page, null) },
             onOpenVerse = scope.actions.openVerse,
+            onOpenQuranHit = scope.actions.openQuranHit,
             onOpenSurah = openSurah,
             onOpenReciter = scope.actions.openReciter,
             onOpenAdhkar = { catId -> scope.actions.openAdhkarTarget(catId, null, false) },
@@ -187,7 +192,16 @@ class BayaanScreenSlots(
             onBrowseRecitersForSurah = { surah ->
                 scope.actions.openBrowseReciters(BayaanRoutes.BrowseRecitersArgs(surahId = surah.id))
             },
+            onReciteToSearch = { isWhichAyahOpen = true },
         )
+        if (isWhichAyahOpen) {
+            WhichAyahSheet(
+                repository = scope.repository,
+                playerBridge = scope.playerBridge,
+                onOpenVerse = scope.actions.openVerse,
+                onDismiss = { isWhichAyahOpen = false },
+            )
+        }
     },
     val collection: @Composable (BayaanDestinationScope) -> Unit = { scope ->
         key(scope.collectionNavNonce) {

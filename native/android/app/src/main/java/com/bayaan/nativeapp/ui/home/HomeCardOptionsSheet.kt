@@ -79,6 +79,7 @@ import com.bayaan.nativeapp.ui.components.SheetDragHandle
 import com.bayaan.nativeapp.ui.components.icons.BayaanIcon
 import com.bayaan.nativeapp.ui.components.icons.BayaanIconImage
 import com.bayaan.nativeapp.ui.theme.Bayaan
+import com.bayaan.nativeapp.ui.theme.DialogSystemBars
 import com.bayaan.nativeapp.ui.theme.BayaanDimens
 import kotlinx.coroutines.launch
 
@@ -367,6 +368,7 @@ internal fun HomeAdaptiveSheetContainer(
             dragHandle = null,
             contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
         ) {
+            DialogSystemBars(isDark = colors.isDark)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
