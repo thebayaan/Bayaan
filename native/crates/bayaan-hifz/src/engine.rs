@@ -1387,7 +1387,7 @@ impl HifzPipeline {
         self.ev_scratch.clear();
         self.aligner
             .dismiss_kind(word_index, added, &mut self.ev_scratch);
-        let mut diff = self.apply_events();
+        let mut diff = self.apply_answer_events();
         let mut extra_updates = Vec::new();
         let dismissed_live =
             self.session
@@ -2060,7 +2060,7 @@ impl HifzPipeline {
             self.aligner
                 .dismiss_kind(word_index, false, &mut self.ev_scratch);
             return JudgeStep {
-                diff: self.apply_events(),
+                diff: self.apply_answer_events(),
                 answer: ans,
                 per_letter: Some(judgement.per_letter),
                 word_span: span,
@@ -2074,7 +2074,7 @@ impl HifzPipeline {
             self.aligner
                 .confirm_kind(word_index, false, &mut self.ev_scratch);
             return JudgeStep {
-                diff: self.apply_events(),
+                diff: self.apply_answer_events(),
                 answer: ans,
                 per_letter: Some(judgement.per_letter),
                 word_span: span,
@@ -2102,7 +2102,7 @@ impl HifzPipeline {
             self.aligner
                 .confirm_kind(word_index, false, &mut self.ev_scratch);
             return JudgeStep {
-                diff: self.apply_events(),
+                diff: self.apply_answer_events(),
                 answer: ans,
                 per_letter: Some(judgement.per_letter),
                 word_span: span,
@@ -2117,7 +2117,7 @@ impl HifzPipeline {
             self.aligner
                 .dismiss_kind(word_index, false, &mut self.ev_scratch);
             return JudgeStep {
-                diff: self.apply_events(),
+                diff: self.apply_answer_events(),
                 answer: ans,
                 per_letter: Some(judgement.per_letter),
                 word_span: span,
@@ -2272,7 +2272,7 @@ impl HifzPipeline {
             self.aligner
                 .dismiss_kind(word_index, true, &mut self.ev_scratch);
             JudgeStep {
-                diff: self.apply_events(),
+                diff: self.apply_answer_events(),
                 answer: Answer::Fits,
                 per_letter: Some(score.gain),
                 word_span: None,
@@ -2283,7 +2283,7 @@ impl HifzPipeline {
             self.aligner
                 .confirm_kind(word_index, true, &mut self.ev_scratch);
             JudgeStep {
-                diff: self.apply_events(),
+                diff: self.apply_answer_events(),
                 answer: Answer::Wrong,
                 per_letter: Some(score.gain),
                 word_span: None,
@@ -2349,7 +2349,7 @@ impl HifzPipeline {
                 self.aligner.drop_held_kind(idx, false);
             }
             JudgeStep {
-                diff: self.apply_events(),
+                diff: self.apply_answer_events(),
                 answer: Answer::Absent,
                 per_letter: Some(gain),
                 word_span: None,
@@ -2361,7 +2361,7 @@ impl HifzPipeline {
                 self.aligner.dismiss_kind(idx, false, &mut self.ev_scratch);
             }
             JudgeStep {
-                diff: self.apply_events(),
+                diff: self.apply_answer_events(),
                 answer: Answer::Fits,
                 per_letter: Some(gain),
                 word_span: None,
@@ -2391,8 +2391,13 @@ impl HifzPipeline {
         }
     }
 
+    /// True for a check of a word the follower accepted: shown only when the judge confirms it.
+    fn is_borderline_check(&self, word_index: u32, kind: &PendingCheckKind) -> bool {
+        matches!(kind, PendingCheckKind::Word(_)) && self.aligner.is_soft_held(word_index)
+    }
+
     fn fail_open_or_release_soft(&mut self, word_index: u32, kind: &PendingCheckKind) {
-        if matches!(kind, PendingCheckKind::Word(_)) && self.aligner.is_soft_held(word_index) {
+        if self.is_borderline_check(word_index, kind) {
             self.judge_stats.cancelled += 1;
             self.aligner
                 .dismiss_kind(word_index, false, &mut self.ev_scratch);
@@ -2415,7 +2420,7 @@ impl HifzPipeline {
         self.ev_scratch.clear();
         self.fail_open_or_release_soft(word_index, kind);
         JudgeStep {
-            diff: self.apply_events(),
+            diff: self.apply_answer_events(),
             answer: ans,
             per_letter,
             word_span,
@@ -2477,22 +2482,14 @@ impl HifzPipeline {
         };
         let check = self.pending_checks.remove(pos);
 
-        if judge::corrupt_row(log_probs, frames_usize, judge::VOCAB).is_some() {
-            self.judge_stats.failed_open += 1;
-            self.ev_scratch.clear();
-            self.aligner
-                .confirm_kind(word_index, false, &mut self.ev_scratch);
-            return self.apply_events();
-        }
-
         let global = self.aligner.first_global() + word_index;
         let target_letters = self.reference.letters(global);
-        if target_letters.is_empty() {
-            self.judge_stats.failed_open += 1;
+        if target_letters.is_empty()
+            || judge::corrupt_row(log_probs, frames_usize, judge::VOCAB).is_some()
+        {
             self.ev_scratch.clear();
-            self.aligner
-                .confirm_kind(word_index, false, &mut self.ev_scratch);
-            return self.apply_events();
+            self.fail_open_or_release_soft(word_index, &check.kind);
+            return self.apply_answer_events();
         }
 
         self.judge_stats.padded_looks += 1;
@@ -2510,7 +2507,7 @@ impl HifzPipeline {
             self.aligner
                 .dismiss_kind(word_index, false, &mut self.ev_scratch);
         }
-        self.apply_events()
+        self.apply_answer_events()
     }
 
     /// Fails open a single specific pending judge check identified by `(word_index, check_id,
@@ -2564,7 +2561,7 @@ impl HifzPipeline {
         let check = self.pending_checks.remove(pos);
         self.ev_scratch.clear();
         self.fail_open_or_release_soft(check.word_index, &check.kind);
-        self.apply_events()
+        self.apply_answer_events()
     }
 
     /// Drains any trailing padded Tilawa fbank windows at end-of-take (mirrors Tilawa `end()`).
@@ -2588,14 +2585,20 @@ impl HifzPipeline {
             if !self.tok_scratch.is_empty() {
                 self.ingest_acquire_tokens();
             }
-            if self.try_acquire_lock(true).is_none() {
+            let Some(lock_diff) = self.try_acquire_lock(true) else {
                 return self.noop_step_diff();
-            }
+            };
             // Locked on finish: finalize the newly created aligner & promote all deferred checks.
             self.ev_scratch.clear();
             self.aligner.finish(&mut self.ev_scratch);
-            let mut diff = self.apply_events_with_force(true);
+            let mut diff = self.apply_events_inner(Some(true));
             diff.word_updates = self.session.snapshot();
+            // Replaying the buffered speech may already have woken the judge.
+            let mut judge_requests = lock_diff.judge_requests;
+            judge_requests.append(&mut diff.judge_requests);
+            judge_requests.retain(|r| self.pending_checks.iter().any(|c| c.check_id == r.check_id));
+            diff.judge_requests = judge_requests;
+            diff.new_mistakes.splice(0..0, lock_diff.new_mistakes);
             return diff;
         }
         self.ev_scratch.clear();
@@ -2605,7 +2608,7 @@ impl HifzPipeline {
                 .push_tokens(&self.tok_scratch, &mut self.ev_scratch);
         }
         self.aligner.finish(&mut self.ev_scratch);
-        self.apply_events_with_force(true)
+        self.apply_events_inner(Some(true))
     }
 
     // ── Whole-Quran Free-Recitation Acquire / Relocate / Unlock Helpers ─────
@@ -3456,49 +3459,107 @@ impl HifzPipeline {
         diff
     }
 
+    /// Audio span (s) the aligner heard passage word `index` in, or `None` when nothing of it was
+    /// heard. A word that got no tokens of its own carries a span bridged up to the newest token,
+    /// so the span ends where the next heard word begins.
+    fn heard_span_s(&self, index: u32) -> Option<(f64, f64)> {
+        let i = index as usize;
+        let (mut from, to) = self.aligner.word_frames(i).filter(|&f| f != (0, 0))?;
+        let mut end = to.saturating_add(1);
+        let before = i.checked_sub(1).and_then(|p| self.aligner.word_frames(p));
+        if let Some((_, before_to)) = before.filter(|&(before_from, _)| from < before_from) {
+            // Left over from an earlier reading: the word lies between its neighbours.
+            from = before_to;
+            end = u32::MAX;
+        }
+        if self.aligner.status(i + 1) == WordStatus::Revealed
+            && let Some((next_from, _)) = self.aligner.word_frames(i + 1)
+            && next_from > from
+        {
+            end = end.min(next_from);
+        }
+        if end == u32::MAX {
+            return None;
+        }
+        Some((
+            self.frontend.ctc_frame_to_s(from),
+            self.frontend.ctc_frame_to_s(end),
+        ))
+    }
+
     fn record_timeline_events(&mut self, now_ms: u64) {
         let now_s = now_ms as f64 / 1000.0;
         for ev in &self.ev_scratch {
-            if let AlignEvent::Word(u) = *ev {
-                let global = self.aligner.first_global() + u.index;
-                if let Some(wref) = self.reference.word_ref(global) {
-                    self.ayah_entered_s
-                        .entry((wref.surah, wref.ayah))
-                        .or_insert(now_s);
-                    let place = WordPlace {
-                        surah: wref.surah,
-                        ayah: wref.ayah,
-                        word: wref.word_in_ayah,
-                    };
-                    if self.first_take_ayah.is_none() {
-                        self.first_take_ayah = Some((wref.surah, wref.ayah));
-                    }
-                    match self.aligner.word_frames(u.index as usize) {
-                        Some((sf, ef)) if ef > 0 || sf > 0 => {
-                            let from_s = self.frontend.ctc_frame_to_s(sf);
-                            let to_s = self.frontend.ctc_frame_to_s(ef.saturating_add(1));
-                            self.word_times_s
-                                .insert((wref.surah, wref.ayah, wref.word_in_ayah), (from_s, to_s));
-                            if self.timeline_path.last().map(|&(_, p)| p) != Some(place) {
-                                self.timeline_path.push((to_s, place));
-                            }
-                        }
-                        _ => {
-                            if !matches!(
-                                u.status,
-                                crate::aligner::WordStatus::Current
-                                    | crate::aligner::WordStatus::Pending
-                            ) {
-                                self.word_times_s
-                                    .entry((wref.surah, wref.ayah, wref.word_in_ayah))
-                                    .or_insert((now_s, now_s));
-                            }
-                            if self.timeline_path.last().map(|&(_, p)| p) != Some(place) {
-                                self.timeline_path.push((now_s, place));
-                            }
-                        }
-                    }
+            // `Current` and `Pending` say where the reader is expected, not what was heard, and
+            // their frames may still be those of an earlier reading.
+            let index = match *ev {
+                AlignEvent::Word(u)
+                    if !matches!(u.status, WordStatus::Current | WordStatus::Pending) =>
+                {
+                    u.index
                 }
+                AlignEvent::Suspect(m) => {
+                    // A word revealed early keeps the span of its first tokens: take the final one
+                    // of each word this suspect is timed by.
+                    for index in [m.index.checked_sub(1), Some(m.index)]
+                        .into_iter()
+                        .flatten()
+                    {
+                        if self.aligner.status(index as usize) == WordStatus::Revealed
+                            && let Some(span) = self.heard_span_s(index)
+                            && let Some(w) =
+                                self.reference.word_ref(self.aligner.first_global() + index)
+                        {
+                            self.word_times_s
+                                .insert((w.surah, w.ayah, w.word_in_ayah), span);
+                        }
+                    }
+                    // A word said wrongly changes no status until it is judged. An omitted word
+                    // was not heard, and an added one is timed by the words around it.
+                    if m.kind != MistakeKind::Wrong {
+                        continue;
+                    }
+                    m.index
+                }
+                AlignEvent::Restart { index } => {
+                    if let Some(w) = self.reference.word_ref(self.aligner.first_global() + index) {
+                        let resumed = (w.surah, w.ayah, w.word_in_ayah);
+                        self.word_times_s.retain(|&at, _| at < resumed);
+                    }
+                    continue;
+                }
+                _ => continue,
+            };
+            let Some(wref) = self.reference.word_ref(self.aligner.first_global() + index) else {
+                continue;
+            };
+            let place = WordPlace {
+                surah: wref.surah,
+                ayah: wref.ayah,
+                word: wref.word_in_ayah,
+            };
+            self.ayah_entered_s
+                .entry((place.surah, place.ayah))
+                .or_insert(now_s);
+            if self.first_take_ayah.is_none() {
+                self.first_take_ayah = Some((place.surah, place.ayah));
+            }
+            let key = (place.surah, place.ayah, place.word);
+            let to_s = match self.heard_span_s(index) {
+                Some(span) => {
+                    self.word_times_s.insert(key, span);
+                    span.1
+                }
+                None => {
+                    self.word_times_s.entry(key).or_insert((now_s, now_s));
+                    now_s
+                }
+            };
+            let last = self.timeline_path.last().map(|&(_, p)| p);
+            let settled_late =
+                matches!(ev, AlignEvent::Suspect(_)) && last.is_some_and(|p| place.is_before(p));
+            if last != Some(place) && !settled_late {
+                self.timeline_path.push((to_s, place));
             }
         }
     }
@@ -3687,11 +3748,18 @@ impl HifzPipeline {
         out
     }
 
-    fn apply_events(&mut self) -> StepDiff {
-        self.apply_events_with_force(false)
+    /// Applies the scratch events without waking the judge for deferred checks: clients read new
+    /// judge requests from audio steps only, not from the answer to a check.
+    fn apply_answer_events(&mut self) -> StepDiff {
+        self.apply_events_inner(None)
     }
 
-    fn apply_events_with_force(&mut self, force_deferred: bool) -> StepDiff {
+    fn apply_events(&mut self) -> StepDiff {
+        self.apply_events_inner(Some(false))
+    }
+
+    /// `promote` wakes the judge for deferred checks that are ready, or for all when `Some(true)`.
+    fn apply_events_inner(&mut self, promote: Option<bool>) -> StepDiff {
         let prev_live_log_len = self.session.active_log_len();
         let audio_ms = self.audio_clock_ms();
         self.record_timeline_events(audio_ms);
@@ -3726,7 +3794,9 @@ impl HifzPipeline {
         self.session
             .apply(&self.ev_scratch, audio_ms, &mut word_updates);
         self.enqueue_suspects_from_events();
-        self.promote_deferred_judge_checks(&mut word_updates, &mut judge_requests, force_deferred);
+        if let Some(force) = promote {
+            self.promote_deferred_judge_checks(&mut word_updates, &mut judge_requests, force);
+        }
         let live_mistakes: Vec<MistakeLogEntry> = self
             .session
             .all_log_entries()
@@ -3883,6 +3953,11 @@ impl HifzPipeline {
         let first_word_wait_ms =
             (self.v1_constants.first_word.wait_seconds * 1000.0).round() as u64;
         let cursor = self.aligner.cursor();
+        // A held word stays `Current`, so the cursor alone does not show that later words were read.
+        let last_heard = (0..self.aligner.word_count())
+            .rev()
+            .find(|&w| self.aligner.status(w) == WordStatus::Revealed)
+            .unwrap_or(0);
 
         let mut ready_items: Vec<(MistakeEvent, PendingCheckKind)> = Vec::new();
         let mut i = 0;
@@ -3891,7 +3966,7 @@ impl HifzPipeline {
             let audio_ready = force_now || written == 0 || written >= d.ready_at_sample;
             let basmala_ready = force_now
                 || !d.wait_past_word0
-                || cursor > d.event.index as usize
+                || cursor.max(last_heard) > d.event.index as usize
                 || judge_now_ms.saturating_sub(d.created_at_ms) >= first_word_wait_ms;
             if audio_ready && basmala_ready {
                 let item = self.deferred_checks.remove(i);
@@ -3903,6 +3978,9 @@ impl HifzPipeline {
         if ready_items.is_empty() {
             return;
         }
+
+        // Hard suspects take the queue's places before borderline ones.
+        ready_items.sort_by_key(|(m, kind)| self.is_borderline_check(m.index, kind));
 
         let mut immediate_fail_open: Vec<(u32, PendingCheckKind)> = Vec::new();
         let mut auto_cancelled_added: Vec<u32> = Vec::new();
@@ -3951,7 +4029,9 @@ impl HifzPipeline {
                 }
             }
 
-            // Enforce CHECK_QUEUE_CAP = 4: queue overflow fails open immediately.
+            // Enforce CHECK_QUEUE_CAP = 4: a waiting borderline check makes way for a hard suspect
+            // (`secondLook/checkWord.ts::enqueue`), otherwise overflow fails open immediately. The
+            // newest one goes, as the judge may already be working on the oldest.
             let is_added = kind.is_added();
             let waiting_pass1 = self
                 .pending_checks
@@ -3963,8 +4043,20 @@ impl HifzPipeline {
                 .count();
             if waiting_pass1 >= CHECK_QUEUE_CAP {
                 self.judge_stats.dropped_queue_full += 1;
-                immediate_fail_open.push((m.index, kind));
-                continue;
+                let make_way = if self.is_borderline_check(m.index, &kind) {
+                    None
+                } else {
+                    self.pending_checks.iter().rposition(|c| {
+                        c.pass == JudgePass::FirstPass
+                            && self.is_borderline_check(c.word_index, &c.kind)
+                    })
+                };
+                let Some(pos) = make_way else {
+                    immediate_fail_open.push((m.index, kind));
+                    continue;
+                };
+                let released = self.pending_checks.remove(pos);
+                immediate_fail_open.push((released.word_index, released.kind));
             }
 
             let t_from_frames = self.frontend.ctc_frame_to_s(m.end_frame.saturating_add(1));
@@ -4117,7 +4209,7 @@ impl HifzPipeline {
         if !immediate_fail_open.is_empty() {
             let mut fo_events = Vec::new();
             for (idx, kind) in immediate_fail_open {
-                if matches!(kind, PendingCheckKind::Word(_)) && self.aligner.is_soft_held(idx) {
+                if self.is_borderline_check(idx, &kind) {
                     self.judge_stats.cancelled += 1;
                     self.aligner.dismiss_kind(idx, false, &mut fo_events);
                     continue;
@@ -4948,21 +5040,13 @@ mod tests {
         )
         .expect("pipe");
 
-        // Feed 1.2s of audio so the ring has valid audio and external clock starts at 1_000 ms.
-        let _ = pipe.push_pcm_at(&voiced_pcm(1.2), 1_000);
+        // Feed 4s of audio so the ring has valid audio and external clock starts at 1_000 ms.
+        let _ = pipe.push_pcm_at(&voiced_pcm(4.0), 1_000);
 
-        // Corrupt word 0 (on Fatihah `1:1`, `may_open_with_basmala` / word 0 waits up to 8s in
-        // `deferred_checks` before waking `quran-asr-small`).
+        // Leave out words 2 and 3: a skipped passage waits `skipped.after_seconds` (4 s) of audio
+        // in `deferred_checks` before waking `quran-asr-small`.
         let mut ph = Vec::new();
-        let mut w0 = ref_idx.primary_form(0).to_vec();
-        if let Some(first) = w0.first_mut() {
-            *first = if *first == 10 { 20 } else { 10 };
-        }
-        if let Some(second) = w0.get_mut(1) {
-            *second = if *second == 12 { 22 } else { 12 };
-        }
-        ph.extend_from_slice(&w0);
-        for g in 1..4u32 {
+        for g in [0u32, 1, 4, 5, 6, 7] {
             ph.extend_from_slice(ref_idx.primary_form(g));
         }
         let mut emitted = Vec::new();
@@ -4971,7 +5055,10 @@ mod tests {
             emitted.extend(d.judge_requests);
         }
 
-        // At +2.5s (past `CHECK_TIMEOUT_MS = 2000`, well before `first_word.wait_seconds = 8s`),
+        assert!(emitted.is_empty(), "the skip check must still be deferred");
+        assert!(!pipe.deferred_checks.is_empty());
+
+        // At +2.5s (past `CHECK_TIMEOUT_MS = 2000`, before the skipped passage's own wait ends),
         // `expire_timed_out_checks` MUST NOT fail-open a `deferred_check` into a confirmed mistake!
         let early = pipe.expire_timed_out_checks(4_000);
         assert!(
@@ -4985,7 +5072,7 @@ mod tests {
             "deferred check must not increment failed_open before judge even runs"
         );
 
-        // Once the full wait budget (> 8s + 1.5s) elapses, `expire_timed_out_checks` promotes it
+        // Once the full wait budget (4s + 1.5s) elapses, `expire_timed_out_checks` promotes it
         // into a real `JudgeRequest` instead of blindly marking it red!
         let late = pipe.expire_timed_out_checks(15_000);
         emitted.extend(late.judge_requests);
@@ -5416,4 +5503,300 @@ mod tests {
             pipe.revealed_through()
         );
     }
+
+    // @ai-start
+    fn second_look_pipe(ref_idx: &Arc<ReferenceIndex>, to: (u16, u16)) -> HifzPipeline {
+        HifzPipeline::new(
+            Arc::clone(ref_idx),
+            (1, 1),
+            to,
+            PipelineConfig {
+                mode: HifzMode::HideAll,
+                check_mistakes: true,
+                enable_second_look: true,
+                hint_after_ms: 4_000,
+            },
+        )
+        .expect("pipe")
+    }
+
+    /// Phonemes of the passage words `range`, with the words `wrong` says replaced by a word of
+    /// 112:3 and the words in `slips` said with one other consonant.
+    fn recited(
+        ref_idx: &ReferenceIndex,
+        range: std::ops::Range<u32>,
+        wrong: &[u32],
+        slips: &[u32],
+    ) -> Vec<u8> {
+        let other = ref_idx.primary_form(ref_idx.ayah_word_range(112, 3).expect("112:3").0);
+        let qaf = crate::tokens::id_of('ق').expect("qaf");
+        range
+            .flat_map(|g| {
+                if wrong.contains(&g) {
+                    return other.to_vec();
+                }
+                let mut form = ref_idx.primary_form(g).to_vec();
+                if slips.contains(&g)
+                    && let Some(slot) = form
+                        .iter_mut()
+                        .rev()
+                        .find(|p| !crate::tokens::is_soft_token(**p) && **p != qaf)
+                {
+                    *slot = qaf;
+                }
+                form
+            })
+            .collect()
+    }
+
+    /// Each phoneme for one frame followed by four blank frames (0.2 s per phoneme).
+    fn slow_logits_for(ids: &[u8]) -> Vec<f32> {
+        let mut out = Vec::new();
+        for &id in ids {
+            for hot in [id, 0, 0, 0, 0] {
+                let mut row = vec![-12.0f32; VOCAB_SIZE];
+                row[usize::from(hot)] = -0.01;
+                out.extend(row);
+            }
+        }
+        out
+    }
+
+    fn feed(pipe: &mut HifzPipeline, logits: &[f32]) -> Vec<JudgeRequest> {
+        logits
+            .chunks(VOCAB_SIZE * 8)
+            .flat_map(|chunk| pipe.push_ctc_logits(chunk).judge_requests)
+            .collect()
+    }
+
+    /// Asserts the pending check of `word` has the audio up to the word's own end.
+    fn assert_slice_covers(pipe: &HifzPipeline, word: u32) {
+        let (from, to) = pipe.aligner.word_frames(word as usize).expect("frames");
+        assert!(to > from, "word {word} was heard");
+        let check = pipe
+            .pending_checks
+            .iter()
+            .find(|c| c.word_index == word)
+            .expect("pending check");
+        let word_from = pipe.frontend.ctc_frame_to_sample(from) as usize;
+        let word_to = pipe.frontend.ctc_frame_to_sample(to) as usize;
+        assert!(
+            check.slice_start_sample <= word_from && check.slice_end_sample >= word_to,
+            "slice {}..{} must cover word {word} at {word_from}..{word_to}",
+            check.slice_start_sample,
+            check.slice_end_sample
+        );
+    }
+
+    #[test]
+    fn second_look_slice_reaches_the_end_of_the_wrong_word_itself() {
+        let ref_idx = Arc::new(ReferenceIndex::from_json_bytes(MINI).expect("ref"));
+        let mut pipe = second_look_pipe(&ref_idx, (1, 5));
+        let _ = pipe.push_pcm(&voiced_pcm(20.0));
+        let reqs = feed(
+            &mut pipe,
+            &slow_logits_for(&recited(&ref_idx, 0..9, &[5], &[])),
+        );
+        assert!(reqs.iter().any(|r| r.word_index == 5), "word 5 is checked");
+        assert_slice_covers(&pipe, 5);
+    }
+
+    #[test]
+    fn second_look_after_a_restart_listens_to_the_new_reading() {
+        let ref_idx = Arc::new(ReferenceIndex::from_json_bytes(MINI).expect("ref"));
+        let mut pipe = second_look_pipe(&ref_idx, (1, 5));
+        let _ = pipe.push_pcm(&voiced_pcm(40.0));
+        let first = slow_logits_for(&recited(&ref_idx, 0..8, &[], &[]));
+        let _ = feed(&mut pipe, &first);
+        let first_end = pipe.frontend.ctc_frame_to_sample(pipe.ctc.frames()) as usize;
+        let again = slow_logits_for(&recited(&ref_idx, 0..9, &[5], &[]));
+        let reqs = feed(&mut pipe, &again);
+        assert!(reqs.iter().any(|r| r.word_index == 5), "word 5 is checked");
+        assert_slice_covers(&pipe, 5);
+        let check = pipe
+            .pending_checks
+            .iter()
+            .find(|c| c.word_index == 5)
+            .expect("pending check");
+        assert!(check.slice_end_sample > first_end);
+    }
+
+    #[test]
+    fn first_word_is_checked_once_the_reader_has_read_on() {
+        let ref_idx = Arc::new(ReferenceIndex::from_json_bytes(MINI).expect("ref"));
+        let mut pipe = second_look_pipe(&ref_idx, (1, 5));
+        let _ = pipe.push_pcm_at(&voiced_pcm(6.0), 1_000);
+        let mut reqs = Vec::new();
+        let logits = ctc_logits_for(&recited(&ref_idx, 0..7, &[0], &[]));
+        for chunk in logits.chunks(VOCAB_SIZE * 8) {
+            reqs.extend(pipe.push_ctc_logits_at(chunk, 1_500).judge_requests);
+        }
+        reqs.extend(pipe.push_pcm_at(&voiced_pcm(0.6), 2_100).judge_requests);
+        assert!(
+            reqs.iter()
+                .any(|r| r.word_index == 0 && r.pass == JudgePass::FirstPass),
+            "the reader is past word 0, so its check must not wait 8 s"
+        );
+    }
+
+    #[test]
+    fn an_ayah_is_entered_when_heard_not_when_expected() {
+        let ref_idx = Arc::new(ReferenceIndex::from_json_bytes(MINI).expect("ref"));
+        let mut pipe = second_look_pipe(&ref_idx, (1, 3));
+        let _ = pipe.push_pcm(&voiced_pcm(4.0));
+        let _ = feed(
+            &mut pipe,
+            &ctc_logits_for(&recited(&ref_idx, 0..4, &[], &[])),
+        );
+        assert_eq!(pipe.aligner.cursor(), 4);
+        assert!(pipe.ayah_entered_s.contains_key(&(1, 1)));
+        assert!(!pipe.ayah_entered_s.contains_key(&(1, 2)));
+        assert!(pipe.timeline_path.iter().all(|&(_, p)| p.ayah == 1));
+
+        let _ = feed(
+            &mut pipe,
+            &ctc_logits_for(&recited(&ref_idx, 4..8, &[], &[])),
+        );
+        assert!(pipe.ayah_entered_s.contains_key(&(1, 2)));
+    }
+
+    #[test]
+    fn borderline_checks_make_way_for_a_hard_suspect_in_a_full_queue() {
+        let ref_idx = Arc::new(ReferenceIndex::from_json_bytes(MINI).expect("ref"));
+        let mut pipe = second_look_pipe(&ref_idx, (1, 7));
+        let _ = pipe.push_pcm(&voiced_pcm(16.0));
+        let slips = [2u32, 4, 7, 9];
+        let reqs = feed(
+            &mut pipe,
+            &ctc_logits_for(&recited(&ref_idx, 0..12, &[], &slips)),
+        );
+        for w in slips {
+            assert!(
+                reqs.iter().any(|r| r.word_index == w),
+                "word {w} is checked"
+            );
+            assert!(pipe.aligner.is_soft_held(w), "word {w} is borderline");
+        }
+        assert_eq!(pipe.pending_judge_count(), CHECK_QUEUE_CAP);
+
+        let reqs = feed(
+            &mut pipe,
+            &ctc_logits_for(&recited(&ref_idx, 12..18, &[14], &[])),
+        );
+        assert!(reqs.iter().any(|r| r.word_index == 14 && !r.is_added));
+        assert_eq!(pipe.pending_judge_count(), CHECK_QUEUE_CAP);
+        assert_eq!(pipe.summary().wrong, 0);
+        let snap = pipe.snapshot();
+        assert_ne!(snap[14].status, WordStatus::Mistake);
+        assert_eq!(snap[9].status, WordStatus::Revealed);
+        assert!(!pipe.aligner.is_soft_held(9), "the newest one made way");
+    }
+
+    #[test]
+    fn an_answer_leaves_deferred_checks_for_the_next_audio_step() {
+        let ref_idx = Arc::new(ReferenceIndex::from_json_bytes(MINI).expect("ref"));
+        let mut pipe = second_look_pipe(&ref_idx, (1, 5));
+        let _ = pipe.push_pcm_at(&voiced_pcm(6.0), 1_000);
+        let logits = ctc_logits_for(&recited(&ref_idx, 0..8, &[2], &[]));
+        for chunk in logits.chunks(VOCAB_SIZE * 8) {
+            let _ = pipe.push_ctc_logits_at(chunk, 1_500);
+        }
+        let check_id = pipe
+            .pending_checks
+            .iter()
+            .find(|c| c.word_index == 2)
+            .expect("pending check")
+            .check_id;
+        pipe.deferred_checks.push(DeferredJudgeCheck {
+            event: MistakeEvent {
+                index: 5,
+                kind: MistakeKind::Wrong,
+                confidence: 0.5,
+                start_frame: 40,
+                end_frame: 50,
+            },
+            kind: PendingCheckKind::Word(MistakeKind::Wrong),
+            ready_at_sample: 0,
+            wait_past_word0: false,
+            created_at_ms: 1_500,
+        });
+        let step = pipe.submit_judge_logits_step_for_check_at(
+            2,
+            check_id,
+            false,
+            &vec![-400_000.0; 20 * judge::VOCAB],
+            20,
+            1_600,
+        );
+        assert!(step.diff.judge_requests.is_empty());
+        assert_eq!(pipe.deferred_checks.len(), 1);
+
+        let next = pipe.push_pcm_at(&voiced_pcm(0.1), 1_700);
+        assert!(next.judge_requests.iter().any(|r| r.word_index == 5));
+    }
+
+    #[test]
+    fn corrupt_padded_look_releases_a_borderline_word() {
+        let ref_idx = Arc::new(ReferenceIndex::from_json_bytes(MINI).expect("ref"));
+        let mut pipe = second_look_pipe(&ref_idx, (1, 3));
+        let _ = pipe.push_pcm(&voiced_pcm(8.0));
+        let _ = feed(
+            &mut pipe,
+            &ctc_logits_for(&recited(&ref_idx, 0..10, &[], &[7])),
+        );
+        assert!(pipe.aligner.is_soft_held(7));
+        let check = pipe
+            .pending_checks
+            .iter_mut()
+            .find(|c| c.word_index == 7)
+            .expect("pending check");
+        check.pass = JudgePass::PaddedWord;
+        check.first_per_letter = Some(-1.0);
+        let diff = pipe.submit_padded_judge_logits(7, &vec![-400_000.0; 20 * judge::VOCAB], 20);
+        assert_eq!(diff.summary.wrong, 0);
+        assert_eq!(pipe.snapshot()[7].status, WordStatus::Revealed);
+        assert!(!pipe.aligner.is_soft_held(7));
+    }
+
+    #[test]
+    fn free_recitation_locked_at_stop_returns_its_judge_requests() {
+        let ref_idx = Arc::new(ReferenceIndex::from_json_bytes(MINI).expect("ref"));
+        let mut pipe = HifzPipeline::new_free_follow_v1(
+            Arc::clone(&ref_idx),
+            Arc::new(IdentifyIndex::build(&ref_idx)),
+            None,
+            Vec::new(),
+            false,
+            true,
+            true,
+            Arc::new(AlternativesTable::default()),
+            Arc::new(V1Constants::default()),
+            Arc::new(FollowerConstants::default()),
+        );
+        let _ = pipe.push_pcm(&voiced_pcm(12.0));
+        // Decoded but not yet searched, so that the lock comes with the stop.
+        let (start, end) = ref_idx.passage_range((1, 6), (1, 7)).expect("range");
+        let logits = ctc_logits_for(&recited(&ref_idx, start..end, &[start + 5], &[]));
+        for chunk in logits.chunks(VOCAB_SIZE * 8) {
+            pipe.tok_scratch.clear();
+            pipe.ctc.push_window(chunk, &mut pipe.tok_scratch);
+            pipe.ingest_acquire_tokens();
+        }
+        assert!(!pipe.is_locked());
+
+        let finished = pipe.finish();
+        assert!(pipe.is_locked());
+        assert!(!pipe.pending_checks.is_empty());
+        for check in &pipe.pending_checks {
+            assert!(
+                finished
+                    .judge_requests
+                    .iter()
+                    .any(|r| r.check_id == check.check_id),
+                "the check of word {} has no request",
+                check.word_index
+            );
+        }
+    }
+    // @ai-end
 }
