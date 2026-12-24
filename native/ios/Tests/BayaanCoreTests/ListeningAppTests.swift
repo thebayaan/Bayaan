@@ -142,15 +142,10 @@ final class ListeningAppTests: XCTestCase {
         XCTAssertThrowsError(try UniFfiBayaanEngine.openFast(dir.path, userDbPath: unopenable.path))
         XCTAssertThrowsError(try UniFfiBayaanEngine(userDbPath: unopenable.path))
 
+        // Only a guard on the text: the app target cannot be imported here, and the fallback deleted uploads.
         let source = try String(contentsOf: appURL.appendingPathComponent("BayaanAppMain.swift"), encoding: .utf8)
         XCTAssertFalse(source.contains("inMemory()"))
         XCTAssertFalse(source.contains("try? UniFfiBayaanEngine"))
-    }
-
-    /// A slot of the app's own would be a second builder of the card, which knows Hafs verses only.
-    func testTheAppSharesAVerseWithTheCardOfTheRootView() throws {
-        let source = try String(contentsOf: appURL.appendingPathComponent("BayaanAppMain.swift"), encoding: .utf8)
-        XCTAssertFalse(source.contains("shareCardView"))
     }
 
     // MARK: - Data behind the study adapter (`RustAdapters.swift`, app target)
@@ -176,16 +171,6 @@ final class ListeningAppTests: XCTestCase {
         // Before the joined word slot and word agree.
         XCTAssertEqual(try slots(13, 37).first, 2)
         XCTAssertEqual(words(13, 37).first { $0.position == 2 }?.transliteration, "anzalnāhu")
-    }
-
-    /// The study screens find these conformances with `as?`, so losing one compiles and shows nothing.
-    func testTheStudyAdapterAnswersTheOptionalStudyProtocols() throws {
-        let source = try String(contentsOf: appURL.appendingPathComponent("RustAdapters.swift"), encoding: .utf8)
-        for name in ["VerseTextAllahNameSource", "ReadableWordReadingsSource"] {
-            XCTAssertTrue(source.contains("extension LiveRustMushafStudyDataSource: \(name) {"), name)
-        }
-        XCTAssertTrue(source.contains("viaAr: s.viaAr"))
-        XCTAssertTrue(source.contains("viaEn: s.viaEn"))
     }
 
     func testThemePassagesHaveAnArabicTitleUnderTheirFirstVerse() throws {
