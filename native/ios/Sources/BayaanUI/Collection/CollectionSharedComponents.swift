@@ -732,32 +732,18 @@ public struct CollectionReciterImageView: View {
         let loadedImage = loadedPortrait?.key == key ? loadedPortrait?.image : nil
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         Group {
-            if let localImage = loadedImage ?? BayaanAssetResolver.shared.cachedReciterPortrait(
-                slug: slug,
-                id: reciterId,
-                name: name,
-                maxPixelSize: px
-            ) {
-                #if os(iOS)
-                Image(uiImage: localImage)
-                    .resizable()
-                    .scaledToFill()
-                #elseif os(macOS)
-                Image(nsImage: localImage)
-                    .resizable()
-                    .scaledToFill()
-                #endif
-            } else if let raw = imageUrl, let url = URL(string: raw) {
+            // The catalogue's photo wins over the bundled one (`ReciterImage.tsx`).
+            if let raw = imageUrl, let url = URL(string: raw) {
                 AsyncImage(url: url) { phase in
                     switch phase {
                     case let .success(image):
                         image.resizable().scaledToFill()
                     default:
-                        placeholder
+                        bundledPhotoOrPlaceholder(loadedImage, pixelSize: px)
                     }
                 }
             } else {
-                placeholder
+                bundledPhotoOrPlaceholder(loadedImage, pixelSize: px)
             }
         }
         .frame(width: size, height: size)
@@ -773,6 +759,28 @@ public struct CollectionReciterImageView: View {
             )
             guard !Task.isCancelled else { return }
             loadedPortrait = image.map { (key: key, image: $0) }
+        }
+    }
+
+    @ViewBuilder
+    private func bundledPhotoOrPlaceholder(_ loadedImage: BayaanPlatformImage?, pixelSize: Int) -> some View {
+        if let localImage = loadedImage ?? BayaanAssetResolver.shared.cachedReciterPortrait(
+            slug: slug,
+            id: reciterId,
+            name: name,
+            maxPixelSize: pixelSize
+        ) {
+            #if os(iOS)
+            Image(uiImage: localImage)
+                .resizable()
+                .scaledToFill()
+            #elseif os(macOS)
+            Image(nsImage: localImage)
+                .resizable()
+                .scaledToFill()
+            #endif
+        } else {
+            placeholder
         }
     }
 
@@ -803,9 +811,80 @@ extension EnvironmentValues {
     }
 }
 
+struct CollectionListBottomPaddingKey: EnvironmentKey {
+    static let defaultValue: CGFloat = 108
+}
+
+extension EnvironmentValues {
+    /// Space under a Collection list for the phone's floating mini player. The tablet shell docks the
+    /// player in its sidebar and sets this to 0 (`libraryListBottomPadding`).
+    var collectionListBottomPadding: CGFloat {
+        get { self[CollectionListBottomPaddingKey.self] }
+        set { self[CollectionListBottomPaddingKey.self] = newValue }
+    }
+}
+
+// MARK: - Title That Fades In On Scroll (`useCollectionNativeHeader.tsx`)
+
+/// Read only by the bar title, so that scrolling does not redraw the list.
+@MainActor
+@Observable
+final class CollectionScrollTitleState {
+    var opacity: Double = 0
+
+    init() {}
+
+    /// Hidden until 80 pt, fully shown from 120 pt. The offset counts from the top of the window, as in
+    /// RN, whose list starts under the transparent bar: the large title is then behind the bar.
+    nonisolated static func opacity(scrollOffset: CGFloat) -> Double {
+        min(1, max(0, Double((scrollOffset - 80) / 40)))
+    }
+}
+
+private struct CollectionScrollBarTitle: View {
+    @Environment(\.bayaanTheme) private var theme
+    @Environment(\.bayaanLanguage) private var language
+
+    let title: String
+    let hasContent: Bool
+    let state: CollectionScrollTitleState
+
+    var body: some View {
+        Text(title)
+            .font(BayaanFont.ui(size: 17, weight: .semibold, language: language))
+            .foregroundStyle(theme.text)
+            .lineLimit(1)
+            .opacity(hasContent ? state.opacity : 1)
+    }
+}
+
+extension View {
+    /// Goes on the screen around the `ScrollView`; its content takes `collectionScrollTitleContent`.
+    /// An empty screen has no large title, so the bar always shows it there.
+    func collectionScrollTitleBar(_ title: String, hasContent: Bool, state: CollectionScrollTitleState) -> some View {
+        navigationTitle(title)
+            #if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
+            .toolbar {
+                ToolbarItem(placement: .principal) {
+                    CollectionScrollBarTitle(title: title, hasContent: hasContent, state: state)
+                }
+            }
+    }
+
+    func collectionScrollTitleContent(_ state: CollectionScrollTitleState) -> some View {
+        onGeometryChange(for: Double.self) { proxy in
+            CollectionScrollTitleState.opacity(scrollOffset: -proxy.frame(in: .global).minY)
+        } action: { opacity in
+            state.opacity = opacity
+        }
+    }
+}
+
 /// Clears the long-press flag after each release, whether or not the button's action ran, and on the
 /// next touch, in case a cancelled press left it set.
-private struct CollectionTrackPlayButtonStyle: ButtonStyle {
+struct CollectionLongPressButtonStyle: ButtonStyle {
     @Binding var didLongPress: Bool
 
     func makeBody(configuration: Configuration) -> some View {
@@ -941,7 +1020,7 @@ public struct CollectionTrackRow: View {
         } label: {
             playLabel
         }
-        .buttonStyle(CollectionTrackPlayButtonStyle(didLongPress: $didLongPress))
+        .buttonStyle(CollectionLongPressButtonStyle(didLongPress: $didLongPress))
         .accessibilityLabel(
             Self.accessibilityText(
                 surahId: surahId,
@@ -1001,7 +1080,7 @@ public struct CollectionTrackRow: View {
                 .lineLimit(1)
 
             // The Arabic name is already the title in Arabic.
-            if language != .ar {
+            if language != .ar, surahId != 0 {
                 Text(BayaanSurahCalligraphy.glyph(for: surahId))
                     .font(BayaanSurahCalligraphy.font(size: BayaanScale.ms(16)))
                     .foregroundStyle(isCurrentTrack ? theme.readableAccent() : theme.text)
@@ -1067,9 +1146,11 @@ public struct CollectionTrackRow: View {
         }
     }
 
-    /// Only the number is localized: `localizeDigits` would also change the full stop.
+    /// Only the number is localized: `localizeDigits` would also change the full stop. An upload
+    /// without a surah has no number.
     nonisolated static func titleText(surahId: UInt16, surahName: String, language: LanguageCode) -> String {
-        "\(ListeningFormatting.localizeDigits("\(surahId)", language: language)). \(surahName)"
+        guard surahId != 0 else { return surahName }
+        return "\(ListeningFormatting.localizeDigits("\(surahId)", language: language)). \(surahName)"
     }
 
     nonisolated static func accessibilityText(

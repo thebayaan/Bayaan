@@ -1353,6 +1353,21 @@ public protocol BayaanEngineProtocol: AnyObject, Sendable {
     func upsertUserUpload(upload: FfiUserUpload) throws 
     
     /**
+     * The downloaded surah that plays this recitation, or `None` when it has to be streamed.
+     *
+     * `rewayat_id` may be a stream id or slug. A download saved without a rewayah plays only for
+     * the reciter's first rewayah. Play the row's own `local_path`: files saved before two
+     * reciters were merged keep the old id in their name.
+     */
+    func findDownloadForPlayback(reciterId: String, surahNumber: UInt16, rewayatId: String?) throws  -> FfiDownloadedSurah?
+    
+    /**
+     * Custom reciters whose name matches `query`, best first, with the catalogue's matcher
+     * (Arabic folding, accents, typos).
+     */
+    func searchCustomReciters(query: String, limit: UInt32?) throws  -> [FfiCustomReciter]
+    
+    /**
      * Returns the active UI [`LanguageCode`].
      */
     func currentLanguage()  -> LanguageCode
@@ -2319,6 +2334,19 @@ public protocol BayaanEngineProtocol: AnyObject, Sendable {
     func rnSetBookmarks(verseKeys: [String], bookmarked: Bool, rewayahId: String) throws 
     
     func rnSetHighlights(verseKeys: [String], color: String?, rewayahId: String) throws 
+    
+    /**
+     * Describes a saved row in the rewayah it was saved in. `verse_keys` are the row's storage
+     * anchors (`"S:A"` or `"S:A:W"`, Hafs numbering): one for a bookmark or highlight, several
+     * for a note.
+     */
+    func describeSavedVerse(rewayah: RewayahId, verseKeys: [String]) throws  -> FfiSavedVerse
+    
+    /**
+     * Arabic text of each verse in `unit_keys` (`"S:A"` in `rewayah`'s own numbering): exactly
+     * that verse's words, ending with its own verse marker.
+     */
+    func getVerseUnitTexts(rewayah: RewayahId, unitKeys: [String]) throws  -> [String]
     
     /**
      * Executes a structured Quran search (`Exact`, `Prefix`, `Phrase`, `AllWords`, `Root`, `Lemma`).
@@ -6009,6 +6037,40 @@ open func upsertUserUpload(upload: FfiUserUpload)throws   {try rustCallWithError
 }
     
     /**
+     * The downloaded surah that plays this recitation, or `None` when it has to be streamed.
+     *
+     * `rewayat_id` may be a stream id or slug. A download saved without a rewayah plays only for
+     * the reciter's first rewayah. Play the row's own `local_path`: files saved before two
+     * reciters were merged keep the old id in their name.
+     */
+open func findDownloadForPlayback(reciterId: String, surahNumber: UInt16, rewayatId: String? = nil)throws  -> FfiDownloadedSurah?  {
+    return try  FfiConverterOptionTypeFfiDownloadedSurah.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_find_download_for_playback(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(reciterId),
+        FfiConverterUInt16.lower(surahNumber),
+        FfiConverterOptionString.lower(rewayatId),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Custom reciters whose name matches `query`, best first, with the catalogue's matcher
+     * (Arabic folding, accents, typos).
+     */
+open func searchCustomReciters(query: String, limit: UInt32? = nil)throws  -> [FfiCustomReciter]  {
+    return try  FfiConverterSequenceTypeFfiCustomReciter.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_search_custom_reciters(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(query),
+        FfiConverterOptionUInt32.lower(limit),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * Returns the active UI [`LanguageCode`].
      */
 open func currentLanguage() -> LanguageCode  {
@@ -8566,6 +8628,37 @@ open func rnSetHighlights(verseKeys: [String], color: String?, rewayahId: String
         FfiConverterString.lower(rewayahId),uniffiCallStatus
     )
 }
+}
+    
+    /**
+     * Describes a saved row in the rewayah it was saved in. `verse_keys` are the row's storage
+     * anchors (`"S:A"` or `"S:A:W"`, Hafs numbering): one for a bookmark or highlight, several
+     * for a note.
+     */
+open func describeSavedVerse(rewayah: RewayahId, verseKeys: [String])throws  -> FfiSavedVerse  {
+    return try  FfiConverterTypeFfiSavedVerse_lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_describe_saved_verse(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeRewayahId_lower(rewayah),
+        FfiConverterSequenceString.lower(verseKeys),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Arabic text of each verse in `unit_keys` (`"S:A"` in `rewayah`'s own numbering): exactly
+     * that verse's words, ending with its own verse marker.
+     */
+open func getVerseUnitTexts(rewayah: RewayahId, unitKeys: [String])throws  -> [String]  {
+    return try  FfiConverterSequenceString.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_get_verse_unit_texts(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeRewayahId_lower(rewayah),
+        FfiConverterSequenceString.lower(unitKeys),uniffiCallStatus
+    )
+})
 }
     
     /**
@@ -19698,6 +19791,10 @@ public struct FfiCarSnapshot: Equatable, Hashable {
      */
     public var topReciterId: String?
     /**
+     * The rewayah of `top_reciter_id` that system playlists are listed and played in.
+     */
+    public var topRewayatId: String?
+    /**
      * Structured Car Home sections (Jump back in, Favorites, Playlists, etc.) with download & completion state.
      */
     public var homeSections: [FfiCarSection]
@@ -19756,6 +19853,9 @@ public struct FfiCarSnapshot: Equatable, Hashable {
          * Primary reciter resolved for quick-play actions on Car Home / Surahs.
          */topReciterId: String? = nil, 
         /**
+         * The rewayah of `top_reciter_id` that system playlists are listed and played in.
+         */topRewayatId: String? = nil, 
+        /**
          * Structured Car Home sections (Jump back in, Favorites, Playlists, etc.) with download & completion state.
          */homeSections: [FfiCarSection] = [], 
         /**
@@ -19808,6 +19908,7 @@ public struct FfiCarSnapshot: Equatable, Hashable {
         self.surahsCount = surahsCount
         self.surahArtworkBase = surahArtworkBase
         self.topReciterId = topReciterId
+        self.topRewayatId = topRewayatId
         self.homeSections = homeSections
         self.libraryItems = libraryItems
         self.lists = lists
@@ -19855,6 +19956,7 @@ public struct FfiConverterTypeFfiCarSnapshot: FfiConverterRustBuffer {
                 surahsCount: FfiConverterUInt16.read(from: &buf), 
                 surahArtworkBase: FfiConverterString.read(from: &buf), 
                 topReciterId: FfiConverterOptionString.read(from: &buf), 
+                topRewayatId: FfiConverterOptionString.read(from: &buf), 
                 homeSections: FfiConverterSequenceTypeFfiCarSection.read(from: &buf), 
                 libraryItems: FfiConverterSequenceTypeFfiCarItem.read(from: &buf), 
                 lists: FfiConverterSequenceTypeFfiCarList.read(from: &buf), 
@@ -19888,6 +19990,7 @@ public struct FfiConverterTypeFfiCarSnapshot: FfiConverterRustBuffer {
         FfiConverterUInt16.write(value.surahsCount, into: &buf)
         FfiConverterString.write(value.surahArtworkBase, into: &buf)
         FfiConverterOptionString.write(value.topReciterId, into: &buf)
+        FfiConverterOptionString.write(value.topRewayatId, into: &buf)
         FfiConverterSequenceTypeFfiCarSection.write(value.homeSections, into: &buf)
         FfiConverterSequenceTypeFfiCarItem.write(value.libraryItems, into: &buf)
         FfiConverterSequenceTypeFfiCarList.write(value.lists, into: &buf)
@@ -34723,6 +34826,89 @@ public func FfiConverterTypeFfiSavedAdhkarHeroCard_lift(_ buf: RustBuffer) throw
 #endif
 @Sendable public func FfiConverterTypeFfiSavedAdhkarHeroCard_lower(_ value: FfiSavedAdhkarHeroCard) -> RustBuffer {
     return FfiConverterTypeFfiSavedAdhkarHeroCard.lower(value)
+}
+
+
+/**
+ * How a saved bookmark, highlight or note reads in the rewayah it was saved in.
+ */
+public struct FfiSavedVerse: Equatable, Hashable {
+    /**
+     * Its verses in that rewayah's own numbering (`"2:5"`), in reading order. Empty when no
+     * verse of the rewayah names it, as for the unnumbered basmala of al-Fatiha.
+     */
+    public var unitKeys: [String]
+    /**
+     * `"2:5"`, `"2:5-7"` or `"2:286 - 3:2"`. A Hafs reference (`"Hafs 1:1"`) when `unit_keys`
+     * is empty.
+     */
+    public var label: String
+    /**
+     * The verses' own text, each ending with its verse marker. Empty when `unit_keys` is empty.
+     */
+    public var text: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Its verses in that rewayah's own numbering (`"2:5"`), in reading order. Empty when no
+         * verse of the rewayah names it, as for the unnumbered basmala of al-Fatiha.
+         */unitKeys: [String], 
+        /**
+         * `"2:5"`, `"2:5-7"` or `"2:286 - 3:2"`. A Hafs reference (`"Hafs 1:1"`) when `unit_keys`
+         * is empty.
+         */label: String, 
+        /**
+         * The verses' own text, each ending with its verse marker. Empty when `unit_keys` is empty.
+         */text: String) {
+        self.unitKeys = unitKeys
+        self.label = label
+        self.text = text
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension FfiSavedVerse: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFfiSavedVerse: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FfiSavedVerse {
+        return
+            try FfiSavedVerse(
+                unitKeys: FfiConverterSequenceString.read(from: &buf), 
+                label: FfiConverterString.read(from: &buf), 
+                text: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: FfiSavedVerse, into buf: inout [UInt8]) {
+        FfiConverterSequenceString.write(value.unitKeys, into: &buf)
+        FfiConverterString.write(value.label, into: &buf)
+        FfiConverterString.write(value.text, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiSavedVerse_lift(_ buf: RustBuffer) throws -> FfiSavedVerse {
+    return try FfiConverterTypeFfiSavedVerse.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeFfiSavedVerse_lower(_ value: FfiSavedVerse) -> RustBuffer {
+    return FfiConverterTypeFfiSavedVerse.lower(value)
 }
 
 
@@ -54932,6 +55118,30 @@ fileprivate struct FfiConverterOptionTypeFfiDownloadPackRecord: FfiConverterRust
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeFfiDownloadedSurah: FfiConverterRustBuffer {
+    typealias SwiftType = FfiDownloadedSurah?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeFfiDownloadedSurah.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeFfiDownloadedSurah.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeFfiEntryAyahRange: FfiConverterRustBuffer {
     typealias SwiftType = FfiEntryAyahRange?
 
@@ -63424,6 +63634,12 @@ private let initializationResult: InitializationResult = {
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_upsert_user_upload() != 17620) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_find_download_for_playback() != 1635) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_search_custom_reciters() != 49372) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_current_language() != 25119) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -63953,6 +64169,12 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_rn_set_highlights() != 49056) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_describe_saved_verse() != 49518) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_get_verse_unit_texts() != 47260) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_search_quran() != 13017) {

@@ -46,6 +46,7 @@ mod events;
 mod launch;
 mod lazy_open;
 mod library;
+mod library_lookup;
 mod localization;
 mod migration;
 mod mushaf_layout;
@@ -57,6 +58,7 @@ mod quran;
 mod recitation_log;
 mod reciters;
 mod rn_legacy;
+mod saved_verses;
 mod search;
 mod snapshots;
 mod study;
@@ -67,6 +69,8 @@ mod timing_lookup;
 mod timings;
 mod translations;
 mod user_data;
+
+pub use saved_verses::FfiSavedVerse;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};

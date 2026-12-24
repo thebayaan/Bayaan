@@ -75,6 +75,9 @@ public struct MushafReaderView: View {
 
     @State private var store: MushafReaderStore
     @State private var recitationAnnouncer = RecitationMarkAnnouncer()
+    @State private var keyboardLayerOwner = UUID()
+    /// `keyboardLayerOwner` of the reader whose orientation lock is applied.
+    @MainActor private static var orientationLockOwner: UUID?
     @State private var showQuickJump: Bool = false
     @State private var showSettings: Bool = false
     @State private var showAudioOptions: Bool = false
@@ -249,7 +252,7 @@ public struct MushafReaderView: View {
                     } else if showDualSpread {
                         MushafSpreadView(
                             store: store,
-                            isRecitationActive: isRecitationListening,
+                            isRecitationActive: canHideRecitationText,
                             recitationWordStatuses: recitationWordStatuses,
                             recitationMarks: marks,
                             recitationRevealedWords: recitationRevealedWords,
@@ -376,10 +379,14 @@ public struct MushafReaderView: View {
             .onDisappear {
                 store.cancelPendingWork()
                 store.releaseKeepScreenOn()
-                BayaanKeyCommandRegistry.shared.removeLayer(.reader)
+                BayaanKeyCommandRegistry.shared.removeLayer(.reader, owner: keyboardLayerOwner)
                 BayaanKeyCommandRegistry.shared.setVerseActionsSuppression(active: false)
                 BayaanKeyCommandRegistry.shared.removeLayer(.wordStudy)
-                BayaanOrientationPolicy.shared.setMushafOrientationLock(.auto)
+                // A reader opened in place of this one appears first and has set its own lock.
+                if Self.orientationLockOwner == keyboardLayerOwner {
+                    Self.orientationLockOwner = nil
+                    BayaanOrientationPolicy.shared.setMushafOrientationLock(.auto)
+                }
                 hifzController?.handleDidLeaveMushaf()
             }
             .onChange(of: deepLinkTarget?.id) { _, _ in
@@ -540,9 +547,8 @@ public struct MushafReaderView: View {
                 }
             }
         return withRecitationEvents
-            .onChange(of: player.playbackState.currentTrack?.id) { _, _ in
+            .onChange(of: playingRecitationId, initial: true) { _, _ in
                 observeActiveTrackRewayahChange()
-                store.syncMushafContinuationTimestampsIfNeeded()
             }
             .onChange(of: store.activePlayingVerse) { _, nextVerse in
                 store.followActivePlayingVersePageIfNeeded(nextVerse)
@@ -569,6 +575,7 @@ public struct MushafReaderView: View {
                 )
             }
         }
+        Self.orientationLockOwner = keyboardLayerOwner
         BayaanOrientationPolicy.shared.setMushafOrientationLock(store.orientationLock)
         hifzController?.setCheckMistakesEnabled(store.recitationCheckMistakes)
         hifzController?.setMistakeHapticsEnabled(store.recitationMistakeHaptics)
@@ -856,10 +863,10 @@ public struct MushafReaderView: View {
             BayaanKeyBinding(key: .optionSpace, title: playPauseTitle, menu: .reader, enabled: true) {
                 toggleReaderRecitation()
             },
-            BayaanKeyBinding(key: .left, title: nextTitle, menu: .reader, enabled: canTurnPage, repeatable: true) {
+            BayaanKeyBinding(key: .left, title: nextTitle, menu: .reader, enabled: canTurnPage) {
                 turnPage(delta: pageStep)
             },
-            BayaanKeyBinding(key: .right, title: prevTitle, menu: .reader, enabled: canTurnPage, repeatable: true) {
+            BayaanKeyBinding(key: .right, title: prevTitle, menu: .reader, enabled: canTurnPage) {
                 turnPage(delta: -pageStep)
             },
             BayaanKeyBinding(key: .cmdF, title: searchTitle, menu: .reader, enabled: true) {
@@ -869,7 +876,7 @@ public struct MushafReaderView: View {
                 handleReaderEscape()
             },
         ]
-        registry.setLayer(.reader, bindings: bindings)
+        registry.setLayer(.reader, bindings: bindings, owner: keyboardLayerOwner)
     }
 
     private func turnPage(delta: Int) {
@@ -954,8 +961,8 @@ public struct MushafReaderView: View {
     }
 
     private func applyDeepLinkTarget(_ target: MushafDeepLinkTarget) {
-        if let hint = target.rewayahHint, store.rewayah != hint {
-            store.setRewayah(hint)
+        if let hint = target.rewayahHint {
+            store.restoreSavedRewayah(hint)
         }
         let parsedAnchor = target.anchor.flatMap(Self.parseAnchor)
         let resolvedVerseKey: VerseKey? = target.verseKey ?? parsedAnchor?.verseKey
@@ -1033,7 +1040,12 @@ public struct MushafReaderView: View {
                 .recitationIntro(
                     controller: ctrl,
                     onConfirmDownloadAndStart: {
-                        handleConfirmRecitationModelDownload(ctrl: ctrl, dismissHandler: { coordinator.dismissActive() })
+                        handleConfirmRecitationModelDownload(ctrl: ctrl, dismissHandler: {
+                            // Another sheet may be open by the time the download ends.
+                            if coordinator.activeSheetId == .recitationIntro {
+                                coordinator.dismissActive()
+                            }
+                        })
                     },
                     onNotNow: {
                         pendingStartAfterDownload = false
@@ -1061,10 +1073,11 @@ public struct MushafReaderView: View {
         } else {
             let shouldAutoStart = pendingStartAfterDownload
             ctrl.startModelDownload(includeJudge: true, autoStartAfter: shouldAutoStart) {
-                let autoStart = shouldAutoStart || pendingStartAfterDownload
+                // The microphone was tapped again meanwhile: its sheet now offers to start reciting.
+                if !shouldAutoStart && pendingStartAfterDownload { return }
                 pendingStartAfterDownload = false
                 dismissHandler()
-                if autoStart {
+                if shouldAutoStart {
                     startPreparedFollowAlongOnCurrentPage(ctrl: ctrl)
                 }
             }
@@ -1311,7 +1324,7 @@ public struct MushafReaderView: View {
             isVerticalScroll: store.isVerticalScroll,
             isRegularWidth: isRegularWidth,
             isCompactLandscape: isCompactLandscape,
-            isRecitationListening: isRecitationListening,
+            isRecitationListening: canHideRecitationText,
             recitationWordStatuses: recitationWordStatuses,
             recitationMarks: activeRecitationMarks,
             recitationFlaggedAyahs: recitationFlaggedAyahs,
@@ -1379,11 +1392,22 @@ public struct MushafReaderView: View {
     ) -> CanvasRecitationMask {
         resolveCanvasRecitationMask(
             hideTextSetting: hideTextSetting,
-            isRecitationActive: phase?.isTakeActive ?? false,
+            isRecitationActive: phase.map(isHearingRecitation) ?? false,
             isRecitationAvailable: isRecitationAvailable,
             revealedWords: revealedWords,
             revealedThrough: revealedThrough
         )
+    }
+
+    /// While the model loads nothing is heard yet, so the text stays readable (`isTakeActive` in RN's
+    /// `recitationTrackingStore.ts`); the toolbar already counts that phase as an active take.
+    nonisolated static func isHearingRecitation(_ phase: HifzRecitationPhase) -> Bool {
+        phase == .listening || phase == .paused
+    }
+
+    /// For the hidden-text mask only.
+    private var canHideRecitationText: Bool {
+        (hifzController?.uiState.phase).map(Self.isHearingRecitation) ?? false
     }
 
     private var isRecitationListening: Bool {
@@ -1919,25 +1943,40 @@ public struct MushafReaderView: View {
             store.observePlayingTrackRewayah(resolvedRewayah: nil, isFallbackToHafs: false)
             return
         }
-        let reciterRewayahRaw = store.availableReciters.first(where: { $0.id == store.activeReciterId })?.rewayahId
-            ?? "hafs"
-        if let entry = store.dataSource?.resolveRewayahSlug(reciterRewayahRaw) {
-            if let bundled = entry.bundledId {
-                store.observePlayingTrackRewayah(resolvedRewayah: bundled, isFallbackToHafs: false)
-            } else {
-                store.observePlayingTrackRewayah(resolvedRewayah: .hafs, isFallbackToHafs: true)
-            }
-        } else {
-            let parsed = RewayahId(rawValue: reciterRewayahRaw.lowercased()) ?? .hafs
-            store.observePlayingTrackRewayah(resolvedRewayah: parsed, isFallbackToHafs: false)
+        let playing = playingRewayah
+        store.observePlayingTrackRewayah(resolvedRewayah: playing.rewayah, isFallbackToHafs: playing.isFallback)
+    }
+
+    /// The reader's own player has no `currentTrack`: it names its catalogue stream instead.
+    private var playingRecitationId: String? {
+        player.mushafState.active ? player.mushafState.rewayatId : player.playbackState.currentTrack?.id
+    }
+
+    /// `rewayatId` and a track's `rewayahId` are the id of a catalogue stream, not a rewayah name.
+    private var playingRewayah: (rewayah: RewayahId, isFallback: Bool) {
+        let mushaf = player.mushafState
+        let track = mushaf.active ? nil : player.playbackState.currentTrack
+        let reciterId = mushaf.active ? (mushaf.reciterId ?? store.activeReciterId) : track?.reciterId
+        let streamId = mushaf.active ? mushaf.rewayatId : track?.rewayahId
+        if let reciterId, let streamId,
+           let reciter = try? engine.reciter(id: reciterId),
+           let stream = reciter.rewayat.first(where: { $0.id == streamId }) {
+            return Self.shownRewayah(of: stream)
         }
+        let resolved = player.resolvedRewayah(for: track)
+        return (resolved.rewayah, resolved.isFallback)
+    }
+
+    /// The mushaf text a recitation is read with: Hafs when its own rewayah has none.
+    nonisolated static func shownRewayah(of stream: CatalogRewayatStream) -> (rewayah: RewayahId, isFallback: Bool) {
+        (stream.mushafRewayah ?? .hafs, stream.mushafRewayah == nil)
     }
 
     private func pageFrame(for pageNum: UInt16) -> some View {
         let isRecitationPage = pageNum == store.currentPage
         let mask = Self.resolveCanvasRecitationMask(
             hideTextSetting: store.recitationHideText,
-            isRecitationActive: isRecitationListening,
+            isRecitationActive: canHideRecitationText,
             isRecitationAvailable: store.isRecitationAvailable,
             revealedWords: recitationRevealedWords,
             revealedThrough: recitationRevealedThrough

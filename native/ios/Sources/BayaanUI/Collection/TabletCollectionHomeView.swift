@@ -282,7 +282,7 @@ public struct TabletCollectionHomeView: View {
                     }
                 }
                 .padding(.top, 16)
-                .padding(.bottom, 108)
+                .padding(.bottom, 32)
             }
             .background(theme.background.ignoresSafeArea())
         }

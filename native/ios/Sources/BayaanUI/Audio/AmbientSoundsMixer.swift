@@ -365,6 +365,7 @@ public final class AmbientSoundsMixer {
     public private(set) var isFadingOut: Bool = false
     /// Monotonic counter incremented every time a smooth fade-out executes (useful for diagnostics & tests).
     public private(set) var fadeOutCount: Int = 0
+    private(set) var fadeInCount: Int = 0
 
     private weak var boundEngine: (any BayaanEngineProtocol)?
     internal var localizationEngine: (any BayaanEngineProtocol)? { boundEngine }
@@ -602,12 +603,11 @@ public final class AmbientSoundsMixer {
         channels[track] = selected
         preferredTrack = track
         activePresetId = nil
-        isPausedWithMain = false
-        fadeMultiplier = 1.0
+        clearPauses()
         isMasterEnabled = !isPausedForMic
         mirrorTrackToRust(selected)
         persistPreferenceToEngine()
-        syncHardware()
+        fadeIn()
     }
 
     public func toggleTrack(_ track: AmbientSoundTrack) {
@@ -621,8 +621,7 @@ public final class AmbientSoundsMixer {
             preferredTrack = activeTracks.first
         }
         activePresetId = nil
-        isPausedWithMain = false
-        fadeMultiplier = 1.0
+        clearPauses()
         isMasterEnabled = !activeTracks.isEmpty && !isPausedForMic
         mirrorTrackToRust(ch)
         persistPreferenceToEngine()
@@ -640,8 +639,7 @@ public final class AmbientSoundsMixer {
             preferredTrack = activeTracks.first
         }
         activePresetId = nil
-        isPausedWithMain = false
-        fadeMultiplier = 1.0
+        clearPauses()
         isMasterEnabled = !activeTracks.isEmpty && !isPausedForMic
         mirrorTrackToRust(ch)
         persistPreferenceToEngine()
@@ -660,8 +658,7 @@ public final class AmbientSoundsMixer {
             preferredTrack = track
         }
         activePresetId = nil
-        isPausedWithMain = false
-        fadeMultiplier = 1.0
+        clearPauses()
         isMasterEnabled = !activeTracks.isEmpty && !isPausedForMic
         mirrorTrackToRust(ch)
         persistPreferenceToEngine()
@@ -689,8 +686,7 @@ public final class AmbientSoundsMixer {
             channels[fallbackTrack] = ch
             preferredTrack = fallbackTrack
         }
-        isPausedWithMain = false
-        fadeMultiplier = 1.0
+        clearPauses()
         isMasterEnabled = enabled && !isPausedForMic
         if !enabled {
             for track in activeTracks {
@@ -702,7 +698,7 @@ public final class AmbientSoundsMixer {
             }
         }
         persistPreferenceToEngine()
-        syncHardware()
+        fadeIn()
     }
 
     public func applyPreset(_ preset: AmbientPreset) {
@@ -721,8 +717,7 @@ public final class AmbientSoundsMixer {
         }
         preferredTrack = activeTracks.first
         activePresetId = preset.id
-        isPausedWithMain = false
-        fadeMultiplier = 1.0
+        clearPauses()
         isMasterEnabled = !isPausedForMic
         persistPreferenceToEngine()
         syncHardware()
@@ -764,7 +759,9 @@ public final class AmbientSoundsMixer {
             return
         }
         if isPrimaryPlaying {
-            if (isPausedWithMain || isFadingOut) && isMasterEnabled && !activeTracks.isEmpty {
+            let wasInterrupted = isInterrupted
+            isInterrupted = false
+            if (isPausedWithMain || isFadingOut || wasInterrupted) && isMasterEnabled && !activeTracks.isEmpty {
                 isPausedWithMain = false
                 for track in activeTracks {
                     mirrorTrackToRust(channel(for: track))
@@ -840,14 +837,18 @@ public final class AmbientSoundsMixer {
         }
     }
 
-    /// Smoothly fades in active ambient tracks over `durationMs`.
+    /// Smoothly fades in active ambient tracks over `durationMs`. Silences the output when none may play.
     public func fadeIn(
         durationMs: Int = AmbientSoundsMixer.defaultFadeDurationMs,
         stepMs: Int = AmbientSoundsMixer.defaultFadeStepMs
     ) {
         cancelFadeTask()
-        guard isMasterEnabled && !activeTracks.isEmpty && !isPausedForMic else { return }
+        guard isMasterEnabled && !activeTracks.isEmpty && !isPausedForMic else {
+            syncHardware()
+            return
+        }
 
+        fadeInCount &+= 1
         if !enableAudioHardware || durationMs <= 0 {
             fadeMultiplier = 1.0
             syncHardware()
@@ -895,6 +896,14 @@ public final class AmbientSoundsMixer {
         fadeMultiplier = 1.0
     }
 
+    /// iOS does not always report the end of an interruption, so choosing a sound, like playing a recitation,
+    /// ends it too.
+    private func clearPauses() {
+        isPausedWithMain = false
+        isInterrupted = false
+        fadeMultiplier = 1.0
+    }
+
     private func mirrorTrackToRust(_ channel: AmbientTrackChannel) {
         guard !isApplyingRustTransition, let boundEngine else { return }
         isApplyingRustTransition = true
@@ -930,8 +939,12 @@ public final class AmbientSoundsMixer {
             isInterrupted = true
             syncHardware()
         case let .interruptionEnded(shouldResume):
+            let wasInterrupted = isInterrupted
             isInterrupted = false
-            if shouldResume && isMasterEnabled && !isPausedForMic && !isPausedWithMain {
+            if !shouldResume {
+                // The sound is silent now; the next playback brings it back.
+                if wasInterrupted && isMasterEnabled && !activeTracks.isEmpty { isPausedWithMain = true }
+            } else if isMasterEnabled && !isPausedForMic && !isPausedWithMain {
                 syncHardware()
             }
         case .oldDeviceUnavailable:
