@@ -14,6 +14,8 @@ struct ReadingListContentKey: Equatable, Sendable {
     let language: LanguageCode
     let showTransliteration: Bool
     let showInlineWords: Bool
+    /// 'Show differences', for a rewayah other than Hafs.
+    var showRewayahDiffs = false
 }
 
 struct ReadingListPageContent: Equatable, Sendable {
@@ -25,6 +27,8 @@ struct ReadingListPageContent: Equatable, Sendable {
     var wordTajweedSpans: [String: [UInt16: [LineTajweedSpanModel]]] = [:]
     /// Rows whose word-by-word words are only a part of a Hafs verse.
     var cutWordRows: Set<String> = []
+    /// Differences from Hafs of the rows' words, by word id; empty unless they are shown.
+    var rewayahMarks: [UInt32: ReadingListRewayahMark] = [:]
 }
 
 enum ReadingListRowBuilder {
@@ -33,7 +37,8 @@ enum ReadingListRowBuilder {
         page: UInt16,
         key: ReadingListContentKey,
         dataSource: any MushafStudyDataSource,
-        canceller: MushafOperationCanceller
+        canceller: MushafOperationCanceller,
+        pageLayout: (UInt16) -> PageLayout? = { _ in nil }
     ) -> ReadingListPageContent? {
         if canceller.isCancelled { return nil }
         let ranged = dataSource.getVerseByVersePageRange(
@@ -126,12 +131,23 @@ enum ReadingListRowBuilder {
             let entries = dataSource.getPageThemeZebraEntries(script: key.script, rewayah: key.rewayah, page: page)
             shaded = Set(entries.filter(\.isEvenTheme).map(\.verseKey))
         }
+        var rewayahMarks: [UInt32: ReadingListRewayahMark] = [:]
+        if key.showRewayahDiffs && key.rewayah != .hafs {
+            rewayahMarks = ReadingListRewayahMarks.marks(
+                of: Set(rows.flatMap(\.readingWords).map(\.wordId)),
+                page: page,
+                totalPages: key.totalPages,
+                layout: pageLayout,
+                diffs: { dataSource.getPageRewayahDiffs(script: key.script, rewayah: key.rewayah, page: $0) }
+            )
+        }
         if canceller.isCancelled { return nil }
         return ReadingListPageContent(
             rows: rows,
             shadedThemeVerses: shaded,
             wordTajweedSpans: wordTajweedSpans,
-            cutWordRows: cutWordRows
+            cutWordRows: cutWordRows,
+            rewayahMarks: rewayahMarks
         )
     }
 

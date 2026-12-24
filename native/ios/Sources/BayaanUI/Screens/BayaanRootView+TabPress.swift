@@ -45,6 +45,33 @@ enum RootTabPress: Equatable {
     }
 }
 
+/// Where "Go to Reciter" shows the profile in the tab on show (`useReciterNavigation.ts`).
+enum RootReciterPlacement: Equatable {
+    case alreadyShown
+    /// The first page Home pushes.
+    case homeRoute
+    case aboveHomeRoute
+    /// Pushed from the first screen of another tab.
+    case tabStack
+    /// Above a page the root view does not own: a push from here would replace that page.
+    case sheet
+
+    /// `isPageOnShow` is about the page a push would start from: the page `homeRoute` pushed on the
+    /// Home tab, the first screen on the others.
+    static func resolve(
+        _ reciterId: String,
+        shownReciterId: String?,
+        isHomeTab: Bool,
+        homeHasRoute: Bool,
+        isPageOnShow: Bool
+    ) -> RootReciterPlacement {
+        if reciterId == shownReciterId { return .alreadyShown }
+        if isHomeTab && !homeHasRoute { return .homeRoute }
+        guard isPageOnShow else { return .sheet }
+        return isHomeTab ? .aboveHomeRoute : .tabStack
+    }
+}
+
 enum RootShellSize {
     /// The window size without the space the keyboard takes. `measured` can be one layout behind
     /// after a rotation or resize, so it counts only while its width still matches.

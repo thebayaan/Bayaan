@@ -12,91 +12,6 @@ private final class ListeningShellSilentBackend: AudioExecutionBackend {
 }
 
 final class ListeningShellTests: XCTestCase {
-    private func press(
-        _ pressed: BayaanTab,
-        from current: BayaanTab,
-        homeShowsAdhkar: Bool = false,
-        isTabletShell: Bool = true
-    ) -> BayaanTabPressPlan {
-        BayaanTabPressPlan.make(
-            current: current,
-            pressed: pressed,
-            homeShowsAdhkar: homeShowsAdhkar,
-            isTabletShell: isTabletShell
-        )
-    }
-
-    func testPressingAnotherTabLeavesEveryTabAsItWas() {
-        let ordinary: [BayaanTab] = [.home, .surahs, .search, .collection, .settings]
-        for current in ordinary {
-            for pressed in ordinary where pressed != current {
-                let plan = press(pressed, from: current)
-                XCTAssertEqual(plan.destination, pressed)
-                XCTAssertFalse(plan.clearsHomeRoute, "\(current) -> \(pressed)")
-                XCTAssertFalse(plan.resetsCollectionToHome, "\(current) -> \(pressed)")
-                XCTAssertFalse(plan.popsToRoot, "\(current) -> \(pressed)")
-            }
-        }
-    }
-
-    func testPressingTheTabOnShowReturnsItToItsFirstScreen() {
-        for tab in [BayaanTab.home, .surahs, .search, .adhkar, .collection, .settings] {
-            XCTAssertTrue(press(tab, from: tab).popsToRoot, "\(tab)")
-        }
-        XCTAssertTrue(press(.home, from: .home).clearsHomeRoute)
-        XCTAssertTrue(press(.collection, from: .collection).resetsCollectionToHome)
-        XCTAssertFalse(press(.surahs, from: .surahs).clearsHomeRoute)
-    }
-
-    func testHomeLeavesAdhkarFromAnyTab() {
-        for current in [BayaanTab.home, .surahs, .settings] {
-            let plan = press(.home, from: current, homeShowsAdhkar: true)
-            XCTAssertEqual(plan.destination, .home)
-            XCTAssertTrue(plan.clearsHomeRoute, "\(current)")
-            XCTAssertTrue(plan.resetsAdhkarHub, "\(current)")
-        }
-        XCTAssertTrue(press(.home, from: .adhkar).clearsHomeRoute)
-        XCTAssertTrue(press(.home, from: .adhkar).resetsAdhkarHub)
-    }
-
-    func testAdhkarOpenedInsideHomeIsWhereItWasFromAnotherTab() {
-        let back = press(.adhkar, from: .surahs, homeShowsAdhkar: true)
-        XCTAssertEqual(back.destination, .home)
-        XCTAssertFalse(back.clearsHomeRoute)
-        XCTAssertFalse(back.resetsAdhkarHub)
-
-        let again = press(.adhkar, from: .home, homeShowsAdhkar: true)
-        XCTAssertEqual(again.destination, .adhkar)
-        XCTAssertTrue(again.clearsHomeRoute)
-        XCTAssertTrue(again.resetsAdhkarHub)
-    }
-
-    func testAdhkarTabKeepsItsPlaceAndTakesThePlaceOfAHomePage() {
-        let plan = press(.adhkar, from: .surahs)
-        XCTAssertEqual(plan.destination, .adhkar)
-        XCTAssertFalse(plan.resetsAdhkarHub)
-        XCTAssertTrue(plan.clearsHomeRoute)
-    }
-
-    func testAdhkarFromAnyHomePageOpensItsFirstScreen() {
-        // A reciter opened from the player goes above Adhkar and leaves the Adhkar tab on a category.
-        let plan = press(.adhkar, from: .home)
-        XCTAssertEqual(plan.destination, .adhkar)
-        XCTAssertTrue(plan.clearsHomeRoute)
-        XCTAssertTrue(plan.resetsAdhkarHub)
-    }
-
-    func testPhoneShellOnlyResetsTheTabOnShow() {
-        let fromAnother = press(.home, from: .surahs, homeShowsAdhkar: true, isTabletShell: false)
-        XCTAssertFalse(fromAnother.clearsHomeRoute)
-        XCTAssertFalse(fromAnother.resetsAdhkarHub)
-
-        let onShow = press(.home, from: .home, isTabletShell: false)
-        XCTAssertTrue(onShow.clearsHomeRoute)
-        XCTAssertTrue(onShow.popsToRoot)
-        XCTAssertFalse(press(.collection, from: .collection, isTabletShell: false).resetsCollectionToHome)
-    }
-
     // MARK: - Tablet rule, sidebar selection and overflow
 
     func testTabletRuleMatchesReactNative() {
@@ -299,6 +214,46 @@ final class ListeningShellTests: XCTestCase {
         XCTAssertEqual(
             BayaanCustomReciterPickerSheetView.reciters(in: last, matching: "hafs", engine: engine).map(\.id),
             ["rec-120"]
+        )
+    }
+
+    @MainActor
+    func testMushafReciterPickerOffersOneRowPerTimedRewayah() throws {
+        func rewayah(_ id: String, _ name: String, timed: Bool) -> String {
+            """
+            {"id": "\(id)", "name": "\(name)", "style": "Murattal",
+             "server": "https://cdn.thebayaan.com/audio/\(id)/", "surah_total": 114, "has_timestamps": \(timed)}
+            """
+        }
+        let engine = try UniFfiBayaanEngine.inMemory()
+        _ = try engine.loadRecitersJson("""
+        [
+          {"id": "rec-two", "name": "Alpha Reciter", "slug": "alpha-reciter", "rewayat": [
+            \(rewayah("rw-hafs", "Hafs A'n Assem", timed: true)),
+            \(rewayah("rw-warsh", "Warsh A'n Nafi'", timed: true)),
+            \(rewayah("rw-untimed", "Qalon A'n Nafi'", timed: false))
+          ]},
+          {"id": "rec-other", "name": "Zulu Reciter", "slug": "zulu-reciter", "rewayat": [
+            \(rewayah("rw-other", "Hafs A'n Assem", timed: true))
+          ]},
+          {"id": "rec-none", "name": "Untimed Reciter", "slug": "untimed-reciter", "rewayat": [
+            \(rewayah("rw-none", "Hafs A'n Assem", timed: false))
+          ]}
+        ]
+        """)
+        let all = try engine.listRecitersSortedByName(arabic: false)
+        func offered(_ source: [CatalogReciter], _ query: String) -> [String] {
+            BayaanMushafReciterPickerSheetView.offeredStreams(in: source, matching: query, engine: engine)
+                .map(\.stream.id)
+        }
+
+        XCTAssertEqual(Set(offered(all, "")), ["rw-hafs", "rw-warsh", "rw-other"])
+        XCTAssertEqual(offered(all, "").count, 3)
+        XCTAssertEqual(Set(offered(all, " zulu ")), ["rw-other"])
+        XCTAssertEqual(
+            offered(all.filter { $0.id == "rec-none" }, ""),
+            ["rw-none"],
+            "with no timings anywhere, the list is not left empty"
         )
     }
 

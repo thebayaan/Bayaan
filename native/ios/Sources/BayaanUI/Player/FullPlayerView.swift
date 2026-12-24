@@ -206,6 +206,7 @@ public struct FullPlayerView: View {
     @Environment(\.bayaanLanguage) private var language
     @Environment(\.bayaanSheetCoordinator) private var sheetCoordinator
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.bayaanPlayerIsParked) private var isParked
 
     public struct DisplayOptionsSnapshot: Equatable, Sendable {
         /// The Arabic size at `arabicFontScale == 1`.
@@ -1475,7 +1476,7 @@ public struct FullPlayerView: View {
             if cannotLeave { isImmersive = false }
         }
         #if os(iOS)
-        .statusBarHidden(isImmersive)
+        .statusBarHidden(isImmersive && !isParked)
         #endif
     }
 
@@ -2387,6 +2388,51 @@ enum PlayerVerseRows {
         return parsed.isEmpty ? [row.verseKey] : parsed
     }
 
+    /// A stretch of one row's translation: the Hafs verses the row shows the translation of,
+    /// then the note for a Hafs verse the rewayah divides between rows.
+    struct TranslationPart: Equatable {
+        var keys: [VerseKey] = []
+        var dividedKey: VerseKey?
+        var dividedBetween: [String] = []
+    }
+
+    /// The numbered rows holding words of each Hafs verse, in reading order.
+    static func translationHolders(of rows: [PlayerRewayahVerseModel]) -> [VerseKey: [String]] {
+        var holders: [VerseKey: [String]] = [:]
+        for row in rows where !row.isUnnumberedBasmala {
+            for key in hafsKeys(of: row) {
+                holders[key, default: []].append(row.unitKey ?? row.rowKey)
+            }
+        }
+        return holders
+    }
+
+    /// A Hafs verse's translation shows once, under the first row holding it (`verseUnitRows.ts`).
+    static func translationParts(
+        of row: PlayerRewayahVerseModel,
+        holders: [VerseKey: [String]]
+    ) -> [TranslationPart] {
+        let name = row.unitKey ?? row.rowKey
+        var parts: [TranslationPart] = []
+        var part = TranslationPart()
+        for key in hafsKeys(of: row) {
+            let rows = holders[key] ?? [name]
+            if rows.first == name {
+                part.keys.append(key)
+            }
+            if rows.count > 1 {
+                part.dividedKey = key
+                part.dividedBetween = rows
+                parts.append(part)
+                part = TranslationPart()
+            }
+        }
+        if !part.keys.isEmpty {
+            parts.append(part)
+        }
+        return parts
+    }
+
     static func label(of row: PlayerRewayahVerseModel) -> String {
         row.displayLabel ?? row.unitKey ?? row.verseKey.keyString
     }
@@ -2678,6 +2724,7 @@ public struct PlayerQuranView: View {
     @State private var loadedRows: PlayerVerseRows.Load = .loading
     @State private var loadAttempt = 0
     @State private var marksByRow: [String: PlayerVerseMarks] = [:]
+    @State private var translationHolders: [VerseKey: [String]] = [:]
     @State private var bundledTranslationReady: Bool = PlayerBundledTranslationLookup.shared.isLoaded
     @State private var lastVerseLongPressUptimeNs: UInt64 = 0
     @State private var isAtTop = true
@@ -2791,6 +2838,15 @@ public struct PlayerQuranView: View {
         return currentRows.first(where: { !$0.isUnnumberedBasmala && isRewayahVerseActive($0) })?.rowKey
     }
 
+    private func scrollToActiveRowOnceLaidOut(_ proxy: ScrollViewProxy) {
+        Task { @MainActor in
+            // The list has to lay out the new rows before it can scroll to one.
+            try? await Task.sleep(for: .milliseconds(50))
+            guard let target = activeScrollTargetId() else { return }
+            proxy.scrollTo(target, anchor: .center)
+        }
+    }
+
     public var body: some View {
         ScrollViewReader { proxy in
             ScrollView(showsIndicators: false) {
@@ -2831,6 +2887,7 @@ public struct PlayerQuranView: View {
                 }.value
                 guard !Task.isCancelled else { return }
                 loadedRows = loaded
+                translationHolders = PlayerVerseRows.translationHolders(of: currentRows)
                 reloadMarks()
             }
             .task(id: overlayRequest) {
@@ -2842,9 +2899,10 @@ public struct PlayerQuranView: View {
                     settingsRevision &+= 1
                 }
             }
+            // The player opens, and the queue closes, in the middle of a surah.
             .onChange(of: currentRows.isEmpty) { _, isEmpty in
-                guard !isEmpty, followAlongLocked, let target = activeScrollTargetId() else { return }
-                proxy.scrollTo(target, anchor: .center)
+                guard !isEmpty, followAlongLocked else { return }
+                scrollToActiveRowOnceLaidOut(proxy)
             }
             .onChange(of: activeAyah) { _, _ in
                 guard followAlongLocked, let target = activeScrollTargetId() else { return }
@@ -3167,7 +3225,6 @@ public struct PlayerQuranView: View {
         let parsedHafsKeys = PlayerVerseRows.hafsKeys(of: verse)
         let anchorKey = parsedHafsKeys[0]
         let marks = marksByRow[verse.rowKey] ?? PlayerVerseMarks()
-        let translationRecords = showTranslation ? resolveTranslationRecords(for: parsedHafsKeys) : []
         let glosses: [PlayerVerseRows.WordSlot: String] = showWordByWord
             ? PlayerVerseRows.glosses(for: verse.words) {
                 PlayerQuranContentCache.shared.wbwForVerse(engine: engine, verseKey: $0, language: language)
@@ -3281,13 +3338,8 @@ public struct PlayerQuranView: View {
 
             transliterationLine(verse)
 
-            if showTranslation && !translationRecords.isEmpty {
-                VStack(alignment: .leading, spacing: BayaanScale.vs(6)) {
-                    ForEach(Array(translationRecords.enumerated()), id: \.offset) { _, record in
-                        PlayerFormattedTranslationView(record: record, fontSize: BayaanScale.ms(translationFontSize))
-                    }
-                }
-                .padding(.top, BayaanScale.vs(8))
+            if showTranslation {
+                translationBlock(for: verse)
             }
         }
         .padding(.vertical, BayaanScale.vs(12))
@@ -3318,7 +3370,56 @@ public struct PlayerQuranView: View {
         .accessibilityIdentifier("player_verse_row_\(surahNumber)_\(displayAyahNum)")
     }
 
-    private func resolveTranslationRecords(for verseKeys: [VerseKey]) -> [PlayerVerseTranslationRecord] {
+    @ViewBuilder
+    private func translationBlock(for verse: PlayerRewayahVerseModel) -> some View {
+        let parts = PlayerVerseRows.translationParts(of: verse, holders: translationHolders)
+        if !parts.isEmpty {
+            VStack(alignment: .leading, spacing: BayaanScale.vs(6)) {
+                ForEach(Array(parts.enumerated()), id: \.offset) { _, part in
+                    translationPartView(part)
+                }
+            }
+            .padding(.top, BayaanScale.vs(8))
+        }
+    }
+
+    @ViewBuilder
+    private func translationPartView(_ part: PlayerVerseRows.TranslationPart) -> some View {
+        let records = resolveTranslationRecords(for: part.keys)
+        ForEach(Array(records.enumerated()), id: \.offset) { _, record in
+            PlayerFormattedTranslationView(record: record, fontSize: BayaanScale.ms(translationFontSize))
+        }
+        if let key = part.dividedKey {
+            Text(sharedTranslationNote(key, rows: part.dividedBetween))
+                .font(BayaanFont.ui(size: BayaanScale.ms(11), weight: .regular, language: language))
+                .foregroundStyle(theme.textSecondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityIdentifier("player_shared_translation_note")
+        }
+    }
+
+    private func sharedTranslationNote(_ key: VerseKey, rows: [String]) -> String {
+        let and = language == .ar ? " و" : " and "
+        let comma = language == .ar ? "، " : ", "
+        let list = rows.dropLast().joined(separator: comma) + and + (rows.last ?? "")
+        return BayaanPlayerStudyL10n.tWith(
+            "native:verseUnits.sharedTranslation",
+            params: [
+                TranslationParam(key: "hafs", value: key.keyString),
+                TranslationParam(
+                    key: "rewayah",
+                    value: BayaanPlayerStudyL10n.shortRewayah(displayedRewayah, engine: engine, language: language)
+                ),
+                TranslationParam(key: "verses", value: list),
+            ],
+            engine: engine,
+            language: language,
+            en: "Translation of all of Hafs {{hafs}}, which {{rewayah}} divides between verses {{verses}}.",
+            ar: "ترجمة الآية {{hafs}} برواية حفص كاملةً، وهي في رواية {{rewayah}} مقسومة بين {{verses}}."
+        )
+    }
+
+    func resolveTranslationRecords(for verseKeys: [VerseKey]) -> [PlayerVerseTranslationRecord] {
         // Trigger reactivity once bundled footnotes finish loading off `@MainActor`.
         _ = bundledTranslationReady
         guard !verseKeys.isEmpty else { return [] }
@@ -3339,24 +3440,7 @@ public struct PlayerQuranView: View {
 
         for editionId in editions {
             if editionId == "saheeh" {
-                let record: PlayerVerseTranslationRecord?
-                if verseKeys.count == 1, let only = verseKeys.first {
-                    record = PlayerBundledTranslationLookup.shared.lookup(verseKey: only) {
-                        engine.translationForVerse(verseKey: only)
-                    }
-                } else {
-                    record = PlayerBundledTranslationLookup.shared.lookupCombined(verseKeys: verseKeys) {
-                        var parts: [String] = []
-                        for hk in verseKeys {
-                            let text = engine.translationForVerse(verseKey: hk)
-                            if !text.isEmpty && !parts.contains(text) {
-                                parts.append(text)
-                            }
-                        }
-                        return parts.joined(separator: " ")
-                    }
-                }
-                if let record {
+                if let record = saheehRecord(for: verseKeys) {
                     results.append(record)
                 }
             } else {
@@ -3397,7 +3481,29 @@ public struct PlayerQuranView: View {
                 }
             }
         }
+        // An edition that is not on the device gives no text; RN falls back to Saheeh.
+        if results.isEmpty, !editions.contains("saheeh"), let record = saheehRecord(for: verseKeys) {
+            results.append(record)
+        }
         return results
+    }
+
+    private func saheehRecord(for verseKeys: [VerseKey]) -> PlayerVerseTranslationRecord? {
+        if verseKeys.count == 1, let only = verseKeys.first {
+            return PlayerBundledTranslationLookup.shared.lookup(verseKey: only) {
+                engine.translationForVerse(verseKey: only)
+            }
+        }
+        return PlayerBundledTranslationLookup.shared.lookupCombined(verseKeys: verseKeys) {
+            var parts: [String] = []
+            for hk in verseKeys {
+                let text = engine.translationForVerse(verseKey: hk)
+                if !text.isEmpty && !parts.contains(text) {
+                    parts.append(text)
+                }
+            }
+            return parts.joined(separator: " ")
+        }
     }
 
     private func highlightColor(_ kind: HighlightColorKind?) -> Color {
@@ -4108,40 +4214,6 @@ public struct PlayerReciterSwitcherSheet: View {
     }
 }
 
-// MARK: - Surah Article (`data/surahInfo.json`)
-
-enum PlayerSurahArticle {
-    private struct Entry: Decodable {
-        let text: String
-    }
-
-    private static var fileURL: URL? {
-        let fm = FileManager.default
-        var candidates: [URL] = []
-        if let resources = Bundle.main.resourceURL {
-            candidates.append(resources.appendingPathComponent("bayaan_data/data/surahInfo.json"))
-        }
-        if let support = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first {
-            candidates.append(support.appendingPathComponent("Bayaan/bayaan_data/data/surahInfo.json"))
-        }
-        return candidates.first { fm.fileExists(atPath: $0.path) }
-    }
-
-    /// Decodes the whole file: call off the main thread.
-    static func blocks(surah: UInt16) -> [TafseerTextBlock] {
-        guard let fileURL, let data = try? Data(contentsOf: fileURL) else { return [] }
-        return blocks(surah: surah, json: data)
-    }
-
-    static func blocks(surah: UInt16, json: Data) -> [TafseerTextBlock] {
-        guard let entry = try? JSONDecoder().decode([String: Entry].self, from: json)["\(surah)"] else { return [] }
-        let html = entry.text
-            .replacingOccurrences(of: "<li[^>]*>", with: "\n• ", options: .regularExpression)
-            .replacingOccurrences(of: "</li>", with: "\n")
-        return TafseerTextFormatter.parseBlocks(html)
-    }
-}
-
 // MARK: - Player Options Menu Sheet (`•••` & "Learn About Surah" Info Panel)
 
 public struct PlayerOptionsSheet: View {
@@ -4158,8 +4230,6 @@ public struct PlayerOptionsSheet: View {
     public let onJumpToVerse: (VerseKey) -> Void
 
     @State private var showSurahInfo: Bool
-    /// Nil until the article is read.
-    @State private var articleBlocks: [TafseerTextBlock]?
 
     private var localizationEngine: (any BayaanEngineProtocol)? {
         payload?.engine ?? player.ambientMixer.localizationEngine
@@ -4448,14 +4518,6 @@ public struct PlayerOptionsSheet: View {
             ? tr("common:revelation.Makkah", en: "Meccan", ar: "مكية")
             : tr("common:revelation.Madinah", en: "Medinan", ar: "مدنية")
         let numberValue = ListeningFormatting.localizeDigits("\(surah.id)", language: language)
-        let pageValue = ListeningFormatting.localizeDigits("\(surah.startPage)", language: language)
-        let juzValue = ListeningFormatting.localizeDigits("\(surah.juzStart)", language: language)
-        let descriptionText: String = {
-            if language == .ar {
-                return "سورة \(surah.nameArabic) هي السورة رقم \(numberValue) في القرآن الكريم (\(revelationValue))، تبدأ في صفحة \(pageValue) ضمن الجزء \(juzValue)، وعدد آياتها \(versesValue)."
-            }
-            return "\(surah.name) (\(surah.translatedNameEnglish)) is Surah \(surah.id) of the Noble Quran, beginning on Mushaf page \(surah.startPage) in Juz \(surah.juzStart) and spanning \(surah.versesCount) verses."
-        }()
 
         return ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 16) {
@@ -4474,23 +4536,11 @@ public struct PlayerOptionsSheet: View {
                     )
                 }
 
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(surah.nameArabic)
-                        .font(MushafFontLoader.shared.arabicReadingFont(size: 28))
-                        .foregroundStyle(theme.text)
-                        .frame(maxWidth: .infinity, alignment: .center)
-
-                    if let articleBlocks, !articleBlocks.isEmpty {
-                        surahArticle(articleBlocks)
-                    } else if articleBlocks != nil {
-                        Text(descriptionText)
-                            .font(BayaanFont.ui(size: 15, weight: .regular, language: language))
-                            .foregroundStyle(theme.text)
-                            .lineSpacing(4)
-                    }
-                }
-                .padding(16)
-                .background(theme.groupedCardColor, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                SurahInfoArticleView(surah: surah)
+                    .padding(16)
+                    .background(theme.groupedCardColor, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .accessibilityElement(children: .contain)
+                    .accessibilityIdentifier("player_surah_info_article")
 
                 Button {
                     closeSheet()
@@ -4508,40 +4558,6 @@ public struct PlayerOptionsSheet: View {
             }
             .padding(20)
         }
-        .task(id: surah.id) {
-            let id = surah.id
-            articleBlocks = nil
-            let blocks = await Task.detached(priority: .userInitiated) {
-                PlayerSurahArticle.blocks(surah: id)
-            }.value
-            guard !Task.isCancelled else { return }
-            articleBlocks = blocks
-        }
-    }
-
-    /// The article is English in every app language, as in RN.
-    private func surahArticle(_ blocks: [TafseerTextBlock]) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
-                switch block {
-                case let .heading(text):
-                    Text(text)
-                        .font(BayaanFont.ui(size: 17, weight: .bold, language: .en))
-                        .foregroundStyle(theme.text)
-                        .padding(.top, 6)
-                        .accessibilityAddTraits(.isHeader)
-                case let .quranQuote(text), let .paragraph(text):
-                    Text(text)
-                        .font(BayaanFont.ui(size: 15, weight: .regular, language: .en))
-                        .foregroundStyle(theme.text)
-                        .lineSpacing(4)
-                }
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .environment(\.layoutDirection, .leftToRight)
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("player_surah_info_article")
     }
 
     private func statPill(title: String, value: String) -> some View {
@@ -4637,9 +4653,8 @@ private struct PhoneLiveScrubberView: View {
     let player: BayaanAudioPlayer
 
     var body: some View {
-        // Exact `ProgressBar.tsx:98-109`: timeContainer (`~16pt` + `marginBottom: @ms(4)`) + `slider height: 40`
+        // The native scrubber reports its own height, which grows with the text size.
         let labelSize = BayaanScale.ms(12)
-        let totalHeight: CGFloat = 16 + BayaanScale.ms(4) + 40
         #if os(iOS)
         BayaanNativeScrubberRepresentable(
             player: player,
@@ -4649,7 +4664,6 @@ private struct PhoneLiveScrubberView: View {
             labelsOnTop: true,
             labelFontSize: labelSize
         )
-        .frame(height: totalHeight)
         #else
         BayaanFallbackScrubberView(player: player, labelsOnTop: true, labelFontSize: labelSize)
         #endif

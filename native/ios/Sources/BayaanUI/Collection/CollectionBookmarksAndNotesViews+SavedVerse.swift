@@ -234,9 +234,6 @@ internal enum SavedVerseRowDescription: Equatable, Sendable {
     }
 }
 
-/// Old name, still used by `QuickJumpBookmarkChips`.
-internal typealias SavedVerseDescription = SavedVerseRowDescription
-
 /// What opening a saved row asks of the Mushaf (`savedVerseRouteParams`).
 public struct SavedVerseOpenRequest: Hashable, Sendable {
     /// Hafs verse of the row's anchor.
