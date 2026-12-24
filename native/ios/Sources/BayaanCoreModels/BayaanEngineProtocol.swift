@@ -201,10 +201,14 @@ public protocol BayaanEngineProtocol: BayaanAudioM4Bridge, BayaanM5M6M7Bridge, B
 
     // MARK: - User Data in Rust `UserDb`
 
-    func addBookmark(_ bookmark: Bookmark)
+    /// `false` when the user database could not save it.
+    @discardableResult
+    func addBookmark(_ bookmark: Bookmark) -> Bool
     func removeBookmark(verseKey: VerseKey) -> Bool
     func listBookmarks() -> [Bookmark]
-    func upsertNote(_ note: VerseNote)
+    /// `false` when the user database could not save it, so the text must stay on screen.
+    @discardableResult
+    func upsertNote(_ note: VerseNote) -> Bool
     func getNote(for verseKey: VerseKey) -> VerseNote?
     func upsertHighlight(_ highlight: VerseHighlight)
     func highlights(forSurah surah: UInt16) -> [VerseHighlight]
@@ -2119,10 +2123,18 @@ public final class PreviewBayaanEngine: BayaanEngineProtocol, @unchecked Sendabl
 
     // MARK: - User Data
 
-    public func addBookmark(_ bookmark: Bookmark) { lock.withLock { bookmarks[bookmark.verseKey] = bookmark } }
+    @discardableResult
+    public func addBookmark(_ bookmark: Bookmark) -> Bool {
+        lock.withLock { bookmarks[bookmark.verseKey] = bookmark }
+        return true
+    }
     public func removeBookmark(verseKey: VerseKey) -> Bool { lock.withLock { bookmarks.removeValue(forKey: verseKey) != nil } }
     public func listBookmarks() -> [Bookmark] { lock.withLock { bookmarks.values.sorted { $0.createdAtMs > $1.createdAtMs } } }
-    public func upsertNote(_ note: VerseNote) { lock.withLock { notes[note.verseKey] = note } }
+    @discardableResult
+    public func upsertNote(_ note: VerseNote) -> Bool {
+        lock.withLock { notes[note.verseKey] = note }
+        return true
+    }
     public func getNote(for verseKey: VerseKey) -> VerseNote? { lock.withLock { notes[verseKey] } }
     public func upsertHighlight(_ highlight: VerseHighlight) { lock.withLock { highlights[highlight.verseKey] = highlight } }
     public func highlights(forSurah surah: UInt16) -> [VerseHighlight] {
@@ -2146,6 +2158,9 @@ public final class PreviewBayaanEngine: BayaanEngineProtocol, @unchecked Sendabl
     @discardableResult
     public func updateAppSettings(_ patch: AppSettingsPatchModel) throws -> AppSettingsSnapshotModel {
         lock.withLock {
+            let allahHighlight = patch.setAllahNameHighlight
+                ? (patch.allahNameHighlightColor ?? .none)
+                : settings.allahNameHighlightColor
             settings = AppSettingsSnapshotModel(
                 language: patch.language ?? settings.language,
                 readingThemeId: patch.readingThemeId ?? settings.readingThemeId,
@@ -2154,7 +2169,8 @@ public final class PreviewBayaanEngine: BayaanEngineProtocol, @unchecked Sendabl
                 rewayah: patch.rewayah ?? settings.rewayah,
                 tajweedEnabled: patch.tajweedEnabled ?? settings.tajweedEnabled,
                 rewayahHighlightsEnabled: patch.rewayahHighlightsEnabled ?? settings.rewayahHighlightsEnabled,
-                allahNameHighlightColor: patch.setAllahNameHighlight ? (patch.allahNameHighlightColor ?? .none) : settings.allahNameHighlightColor,
+                allahNameHighlightColor: allahHighlight,
+                chosenAllahNameHighlightColor: allahHighlight == .none ? settings.chosenAllahNameHighlightColor : allahHighlight,
                 keepScreenAwake: patch.keepScreenAwake ?? settings.keepScreenAwake,
                 arabicFontScale: patch.arabicFontScale ?? settings.arabicFontScale,
                 translationFontScale: patch.translationFontScale ?? settings.translationFontScale,

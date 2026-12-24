@@ -434,6 +434,31 @@ public struct VerseUnitModel: Hashable, Codable, Sendable, Identifiable {
     }
 }
 
+public extension Array where Element == VerseUnitModel {
+    /// The verses that a stored bookmark, highlight or note marks, where `self` is its surah in the
+    /// rewayah on screen (Rust `units_for_stored_verse`, RN `unitsForStoredVerse`). `"S:A"` marks every
+    /// verse holding words of Hafs `S:A`; `"S:A:W"` marks the one verse it was saved on.
+    func marked(byAnchor anchor: String, savedIn savedRewayah: RewayahId) -> [VerseUnitModel] {
+        let parts = anchor.split(separator: ":")
+        let hafsKey = parts.prefix(2).joined(separator: ":")
+        let holding = filter { $0.hafsKeys.contains(hafsKey) }
+        guard parts.count == 3, let word = UInt16(parts[2]), let shownRewayah = holding.first?.rewayah else {
+            return holding
+        }
+        // Hafs has no verse for a part of `S:A`, so its page does not paint the mark (`HAFS_SHOWN_UNITS`).
+        guard shownRewayah != .hafs else { return [] }
+        guard savedRewayah != .hafs else { return holding }
+        // Every verse after the first starts inside `S:A`, at the word of its own anchor.
+        let saved = holding.lastIndex { unit in
+            let start = unit.anchorKey.split(separator: ":")
+            return start.count == 3 && start.prefix(2).joined(separator: ":") == hafsKey
+                && (UInt16(start[2]) ?? 0) <= word
+        } ?? 0
+        // Where another rewayah's verse ends is not known here, so its mark runs on from `W`.
+        return savedRewayah == shownRewayah ? [holding[saved]] : Array(holding[saved...])
+    }
+}
+
 public struct VerseUnitSelectionModel: Hashable, Codable, Sendable {
     public let rewayah: RewayahId
     public let pageNumber: UInt16

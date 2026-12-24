@@ -1103,6 +1103,8 @@ public struct AppSettingsSnapshotModel: Hashable, Codable, Sendable {
     public let tajweedEnabled: Bool
     public let rewayahHighlightsEnabled: Bool
     public let allahNameHighlightColor: AllahHighlightStyle
+    /// The colour picked last, kept while the highlight is off so that switching it on brings it back.
+    public let chosenAllahNameHighlightColor: AllahHighlightStyle
     public let keepScreenAwake: Bool
     public let arabicFontScale: Float
     public let translationFontScale: Float
@@ -1135,6 +1137,7 @@ public struct AppSettingsSnapshotModel: Hashable, Codable, Sendable {
         tajweedEnabled: Bool = false,
         rewayahHighlightsEnabled: Bool = true,
         allahNameHighlightColor: AllahHighlightStyle = .none,
+        chosenAllahNameHighlightColor: AllahHighlightStyle = .gold,
         keepScreenAwake: Bool = true,
         arabicFontScale: Float = 1.0,
         translationFontScale: Float = 1.0,
@@ -1166,6 +1169,7 @@ public struct AppSettingsSnapshotModel: Hashable, Codable, Sendable {
         self.tajweedEnabled = tajweedEnabled
         self.rewayahHighlightsEnabled = rewayahHighlightsEnabled
         self.allahNameHighlightColor = allahNameHighlightColor
+        self.chosenAllahNameHighlightColor = chosenAllahNameHighlightColor
         self.keepScreenAwake = keepScreenAwake
         self.arabicFontScale = arabicFontScale
         self.translationFontScale = translationFontScale

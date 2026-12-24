@@ -450,10 +450,25 @@ extension UniFfiBayaanEngine {
         remainingSeconds: Double,
         effectiveDurationSeconds: Double
     ) -> String {
-        rawEngine.formatRemainingTime(
+        let label = rawEngine.formatRemainingTime(
             remainingSeconds: remainingSeconds,
             effectiveDurationSeconds: effectiveDurationSeconds
         )
+        // Rust writes English units ("45s", "12m", "1h"; "—" when unknown). Say them in the app
+        // language, as `RecentReciterCard.tsx` does with `t('duration.*')`.
+        let key: String
+        switch label.last {
+        case "s": key = "home:duration.seconds"
+        case "m": key = "home:duration.minutes"
+        case "h": key = "home:duration.hours"
+        default: return label
+        }
+        let localized = translateWithLocalized(
+            key: key,
+            params: [BayaanCoreModels.TranslationParam(key: "value", value: String(label.dropLast()))],
+            localizeDigits: true
+        )
+        return localized == key ? label : localized
     }
 
     @discardableResult

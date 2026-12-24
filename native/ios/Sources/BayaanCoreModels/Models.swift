@@ -327,9 +327,20 @@ public struct SearchMatchSpanModel: Hashable, Codable, Sendable {
     }
 }
 
+/// The part of an ayah a search result shows (`utils/search/verseSnippet.ts`).
+public struct SearchVerseSnippetModel: Hashable, Sendable {
+    public let text: String
+    /// Words of the ayah were left out before / after `text`.
+    public let cutStart: Bool
+    public let cutEnd: Bool
+    /// 1-based positions, among the words of `text`, of the words that matched.
+    public let matchedPositions: [UInt32]
+}
+
 public struct SearchHit: Hashable, Codable, Sendable, Identifiable {
     public var id: String { verseKey.id }
     public let verseKey: VerseKey
+    /// The whole ayah as Rust returns it. Result rows show `verseSnippet`.
     public let arabicSnippet: String
     public let translationSnippet: String
     public let pageNumber: UInt16
@@ -365,6 +376,28 @@ public struct SearchHit: Hashable, Codable, Sendable, Identifiable {
         }
         return set.sorted()
     }
+
+    /// The whole ayah up to 20 words, otherwise the 20 words from 5 before the first match, so a long
+    /// ayah neither fills the results nor hides its matched words.
+    public var verseSnippet: SearchVerseSnippetModel {
+        let maxWords = 20
+        let leadWords = 5
+        let words = arabicSnippet.split(whereSeparator: \.isWhitespace)
+        let matched = matchedPositions.filter { $0 >= 1 && Int($0) <= words.count }
+        var start = 0
+        var end = words.count
+        if words.count > maxWords {
+            let firstMatch = matched.first.map { Int($0) - 1 } ?? 0
+            end = min(words.count, max(0, firstMatch - leadWords) + maxWords)
+            start = end - maxWords
+        }
+        return SearchVerseSnippetModel(
+            text: words[start..<end].joined(separator: " "),
+            cutStart: start > 0,
+            cutEnd: end < words.count,
+            matchedPositions: matched.filter { Int($0) > start && Int($0) <= end }.map { $0 - UInt32(start) }
+        )
+    }
 }
 
 public struct WbwWord: Hashable, Codable, Sendable, Identifiable {
@@ -398,19 +431,27 @@ public struct Bookmark: Hashable, Codable, Sendable, Identifiable {
     public let pageNumber: UInt16?
     public let label: String?
     public let createdAtMs: Int64
+    /// Stored Hafs anchor: `"S:A"`, or `"S:A:W"` on a verse of `rewayahId` that is part of Hafs `S:A`.
+    public let anchor: String
+    /// The rewayah it was saved in.
+    public let rewayahId: RewayahId
 
     public init(
         id: String,
         verseKey: VerseKey,
         pageNumber: UInt16?,
         label: String?,
-        createdAtMs: Int64
+        createdAtMs: Int64,
+        anchor: String? = nil,
+        rewayahId: RewayahId = .hafs
     ) {
         self.id = id
         self.verseKey = verseKey
         self.pageNumber = pageNumber
         self.label = label
         self.createdAtMs = createdAtMs
+        self.anchor = anchor ?? verseKey.keyString
+        self.rewayahId = rewayahId
     }
 }
 
@@ -435,12 +476,25 @@ public struct VerseHighlight: Hashable, Codable, Sendable, Identifiable {
     public let verseKey: VerseKey
     public let colorHex: String
     public let updatedAtMs: Int64
+    /// Stored Hafs anchor: `"S:A"`, or `"S:A:W"` on a verse of `rewayahId` that is part of Hafs `S:A`.
+    public let anchor: String
+    /// The rewayah it was saved in.
+    public let rewayahId: RewayahId
 
-    public init(id: String, verseKey: VerseKey, colorHex: String, updatedAtMs: Int64) {
+    public init(
+        id: String,
+        verseKey: VerseKey,
+        colorHex: String,
+        updatedAtMs: Int64,
+        anchor: String? = nil,
+        rewayahId: RewayahId = .hafs
+    ) {
         self.id = id
         self.verseKey = verseKey
         self.colorHex = colorHex
         self.updatedAtMs = updatedAtMs
+        self.anchor = anchor ?? verseKey.keyString
+        self.rewayahId = rewayahId
     }
 }
 

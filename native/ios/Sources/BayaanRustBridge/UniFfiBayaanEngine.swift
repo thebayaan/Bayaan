@@ -1073,7 +1073,8 @@ public final class UniFfiBayaanEngine: BayaanCoreModels.BayaanEngineProtocol, @u
 
     // MARK: - WAL-Mode Rust `UserDb`
 
-    public func addBookmark(_ bookmark: BayaanCoreModels.Bookmark) {
+    @discardableResult
+    public func addBookmark(_ bookmark: BayaanCoreModels.Bookmark) -> Bool {
         let ffi = BayaanFFI.Bookmark(
             id: bookmark.id,
             verseKey: bookmark.verseKey.toFfi(),
@@ -1083,7 +1084,7 @@ public final class UniFfiBayaanEngine: BayaanCoreModels.BayaanEngineProtocol, @u
             createdAtMs: bookmark.createdAtMs,
             updatedAtMs: bookmark.createdAtMs
         )
-        try? engine.addBookmark(bookmark: ffi)
+        return (try? engine.addBookmark(bookmark: ffi)) != nil
     }
 
     public func removeBookmark(verseKey: BayaanCoreModels.VerseKey) -> Bool {
@@ -1091,18 +1092,21 @@ public final class UniFfiBayaanEngine: BayaanCoreModels.BayaanEngineProtocol, @u
     }
 
     public func listBookmarks() -> [BayaanCoreModels.Bookmark] {
-        (try? engine.listBookmarks().map { bm in
+        (try? engine.listFlatBookmarks().map { bm in
             BayaanCoreModels.Bookmark(
                 id: bm.id,
-                verseKey: bm.verseKey.toCoreModel(),
+                verseKey: BayaanCoreModels.VerseKey(surah: bm.surahNumber, ayah: bm.ayahNumber),
                 pageNumber: bm.pageNumber,
                 label: bm.label,
-                createdAtMs: bm.createdAtMs
+                createdAtMs: bm.createdAtMs,
+                anchor: bm.verseKey,
+                rewayahId: bm.rewayahId.toCoreModel()
             )
         }) ?? []
     }
 
-    public func upsertNote(_ note: BayaanCoreModels.VerseNote) {
+    @discardableResult
+    public func upsertNote(_ note: BayaanCoreModels.VerseNote) -> Bool {
         let ffi = BayaanFFI.VerseNote(
             id: note.id,
             verseKey: note.verseKey.toFfi(),
@@ -1111,7 +1115,7 @@ public final class UniFfiBayaanEngine: BayaanCoreModels.BayaanEngineProtocol, @u
             createdAtMs: note.updatedAtMs,
             updatedAtMs: note.updatedAtMs
         )
-        try? engine.upsertNote(note: ffi)
+        return (try? engine.upsertNote(note: ffi)) != nil
     }
 
     public func getNote(for verseKey: BayaanCoreModels.VerseKey) -> BayaanCoreModels.VerseNote? {
@@ -1141,14 +1145,22 @@ public final class UniFfiBayaanEngine: BayaanCoreModels.BayaanEngineProtocol, @u
     }
 
     public func highlights(forSurah surah: UInt16) -> [BayaanCoreModels.VerseHighlight] {
-        (try? engine.highlightsForSurah(surah: surah).map { hl in
+        guard let rows = try? engine.highlightsForSurah(surah: surah) else { return [] }
+        // `VerseHighlight` has the stored colour; only the annotated rows have the anchor and rewayah.
+        let annotated = Dictionary(
+            ((try? engine.annotatedHighlightsForSurah(surah: surah)) ?? []).map { ($0.id, $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
+        return rows.map { hl in
             BayaanCoreModels.VerseHighlight(
                 id: hl.id,
                 verseKey: hl.verseKey.toCoreModel(),
                 colorHex: hl.colorHex,
-                updatedAtMs: hl.updatedAtMs
+                updatedAtMs: hl.updatedAtMs,
+                anchor: annotated[hl.id]?.verseKey,
+                rewayahId: annotated[hl.id]?.rewayahId.toCoreModel() ?? .hafs
             )
-        }) ?? []
+        }
     }
 
     @discardableResult
@@ -1162,12 +1174,36 @@ public final class UniFfiBayaanEngine: BayaanCoreModels.BayaanEngineProtocol, @u
     }
 
     public func getAppSettings() throws -> BayaanCoreModels.AppSettingsSnapshotModel {
-        try mapError { try engine.getAppSettings().toCoreModel() }
+        try mapError { try appSettingsModel(engine.getAppSettings()) }
     }
 
     @discardableResult
     public func updateAppSettings(_ patch: BayaanCoreModels.AppSettingsPatchModel) throws -> BayaanCoreModels.AppSettingsSnapshotModel {
-        try mapError { try engine.updateAppSettings(patch: patch.toFfi()).toCoreModel() }
+        try mapError {
+            let switchesHighlightOff = patch.setAllahNameHighlight && patch.allahNameHighlightColor?.toFfi() == nil
+            if switchesHighlightOff, let color = try engine.getAppSettings().allahNameHighlightColor {
+                try engine.setPreference(
+                    key: Self.keptAllahHighlightKey,
+                    value: color.toCoreModel().rawValue,
+                    updatedAtMs: Int64(Date().timeIntervalSince1970 * 1000)
+                )
+            }
+            return try appSettingsModel(engine.updateAppSettings(patch: patch.toFfi()))
+        }
+    }
+
+    /// Rust's settings hold one nullable highlight colour, so switching the highlight off would lose the
+    /// reader's choice. It is kept here, where the RN upgrade also imports it (as a JSON string).
+    private static let keptAllahHighlightKey = "mushaf.allahNameHighlightColor"
+
+    private func appSettingsModel(
+        _ settings: BayaanFFI.FfiAppSettingsSnapshot
+    ) -> BayaanCoreModels.AppSettingsSnapshotModel {
+        var chosen = settings.allahNameHighlightColor?.toCoreModel()
+        if chosen == nil, let kept = try? engine.getPreference(key: Self.keptAllahHighlightKey) {
+            chosen = BayaanCoreModels.AllahHighlightStyle(rawValue: kept.trimmingCharacters(in: ["\""]))
+        }
+        return settings.toCoreModel(chosenAllahHighlight: chosen ?? .gold)
     }
 
     public func defaultReadingAidsForLanguage(
@@ -2504,7 +2540,9 @@ private extension BayaanFFI.AllahNameHighlightColor {
 }
 
 private extension BayaanFFI.FfiAppSettingsSnapshot {
-    func toCoreModel() -> BayaanCoreModels.AppSettingsSnapshotModel {
+    func toCoreModel(
+        chosenAllahHighlight: BayaanCoreModels.AllahHighlightStyle
+    ) -> BayaanCoreModels.AppSettingsSnapshotModel {
         BayaanCoreModels.AppSettingsSnapshotModel(
             language: language.toCoreModel(),
             readingThemeId: readingThemeId,
@@ -2514,6 +2552,7 @@ private extension BayaanFFI.FfiAppSettingsSnapshot {
             tajweedEnabled: tajweedEnabled,
             rewayahHighlightsEnabled: rewayahHighlightsEnabled,
             allahNameHighlightColor: allahNameHighlightColor?.toCoreModel() ?? .none,
+            chosenAllahNameHighlightColor: chosenAllahHighlight,
             keepScreenAwake: keepScreenAwake,
             arabicFontScale: arabicFontScale,
             translationFontScale: translationFontScale,
