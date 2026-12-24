@@ -137,6 +137,10 @@ const START_PENALTY: f32 = 0.15;
 const TIE_COST: f32 = 1e-3;
 /// Similarity at/above which spoken tokens count as the opening of a resync target word.
 const OPENING_SIMILARITY: f32 = 0.6;
+/// Similarity at/above which extra spoken tokens count as a repeat of the words around them.
+const REPEAT_SIMILARITY: f32 = 0.7;
+/// Most words back a repeat inside the running alignment is looked for.
+const REPEAT_WORDS: usize = 4;
 const OP_DIAG: u8 = 0;
 const OP_INS: u8 = 1;
 const OP_DEL: u8 = 2;
@@ -1340,7 +1344,8 @@ impl Aligner {
                     .held
                     .iter()
                     .any(|&(i, k)| i as usize == w && k != MistakeKind::Added);
-            if !prev_was_bad && (w < self.settled || w < self.status.len()) {
+            let is_repeat = self.repeats_nearby_words(start_i, run_len, w);
+            if !prev_was_bad && !is_repeat && (w < self.settled || w < self.status.len()) {
                 let idx = w as u32;
                 let kind = MistakeKind::Added;
                 let s = self
@@ -1387,6 +1392,26 @@ impl Aligner {
                 }
             }
         }
+    }
+
+    /// True when the extra tokens `hyp[start..start + len]` spoken before word `w` say again the
+    /// words leading up to the gap, or are a first attempt at `w` itself. The alignment may split
+    /// a repeated block anywhere, so the run is compared with every rotation of those words.
+    fn repeats_nearby_words(&self, start: usize, len: usize, w: usize) -> bool {
+        let run = &self.hyp_ids[start..start + len];
+        let mut rotated = Vec::new();
+        (w..=(w + 1).min(self.status.len())).any(|end| {
+            let to = self.word_off[end] as usize;
+            (end.saturating_sub(REPEAT_WORDS)..end).any(|first| {
+                let said = &self.ref_tokens[self.word_off[first] as usize..to];
+                (0..said.len()).any(|k| {
+                    rotated.clear();
+                    rotated.extend_from_slice(&said[k..]);
+                    rotated.extend_from_slice(&said[..k]);
+                    similarity(run, &rotated) >= REPEAT_SIMILARITY
+                })
+            })
+        })
     }
 
     /// Maps a resync alignment start position `abs_start` to its passage word index, snapping
@@ -2124,6 +2149,20 @@ mod tests {
                 "{chunk}: {:?}",
                 marked(&a)
             );
+        }
+    }
+
+    #[test]
+    fn repeating_the_words_just_read_is_not_an_added_word() {
+        let r = reference();
+        // The second case splits the repeated word across the two readings.
+        for (to, cut) in [((1, 7), 6), ((2, 5), 16)] {
+            let (mut a, s) = passage(&r, (to.0, 1), to);
+            let end = s + a.word_count() as u32;
+            let mut ids = speak(&r, s, s + cut);
+            ids.extend(speak(&r, s + cut - 1, end));
+            recite(&mut a, &[ids], false);
+            assert!(marked(&a).is_empty(), "{to:?}: {:?}", marked(&a));
         }
     }
 
