@@ -32,7 +32,8 @@ private final class ScriptedHifzEngine: HifzEngineBackend, @unchecked Sendable {
     var flush = Step()
     var identifySummary = IdentifySummaryModel()
     var practiceSummary = PracticeSummaryModel()
-    private var dismissals = 0
+    private var practiceStop: PracticeStopReasonKind?
+    private var dismissals: [UInt32] = []
     private var settling = false
     private var followReplaced = false
 
@@ -44,10 +45,16 @@ private final class ScriptedHifzEngine: HifzEngineBackend, @unchecked Sendable {
         get { lock.withLock { silence } }
         set { lock.withLock { silence = newValue } }
     }
+    /// Why the next practice audio steps say the take should end.
+    var practiceStopReason: PracticeStopReasonKind? {
+        get { lock.withLock { practiceStop } }
+        set { lock.withLock { practiceStop = newValue } }
+    }
     /// The time limit the last Which Ayah search was started with.
     var identifyTimeoutMs: UInt64? { lock.withLock { searchLimit } }
 
-    var dismissCount: Int { lock.withLock { dismissals } }
+    var dismissedIndices: [UInt32] { lock.withLock { dismissals } }
+    var dismissCount: Int { dismissedIndices.count }
     /// While true, a second look is still pending, so a stop with a summary waits for it.
     var isSettling: Bool {
         get { lock.withLock { settling } }
@@ -133,7 +140,7 @@ private final class ScriptedHifzEngine: HifzEngineBackend, @unchecked Sendable {
     func activeMarks() -> [HifzWordMark] { lock.withLock { followReplaced ? [] : state.marks } }
     func dismissMistake(wordIndex: UInt32) -> HifzStepDiffLe {
         lock.withLock {
-            dismissals += 1
+            dismissals.append(wordIndex)
             return HifzStepDiffLe(summary: followReplaced ? HifzSessionSummary() : finalSummary)
         }
     }
@@ -179,7 +186,10 @@ private final class ScriptedHifzEngine: HifzEngineBackend, @unchecked Sendable {
         lock.withLock { followReplaced = true }
         return [HifzWordState(index: 0, surah: 1, ayah: 1, wordInAyah: 0, arabicText: "")]
     }
-    func practiceFeedPcmChunkLe(_ pcmI16Le: Data) -> HifzPcmStepLe { HifzPcmStepLe() }
+    // As Rust on silence: no window to decode.
+    func practiceFeedPcmChunkLe(_ pcmI16Le: Data) -> HifzPcmStepLe {
+        HifzPcmStepLe(shouldStopReason: practiceStopReason)
+    }
     func practiceDrainTailWindows() -> HifzTailWindows { HifzTailWindows() }
     func practiceFeedCtcLogitsLe(_ logitsF32Le: Data, frames: UInt32, vocab: UInt32) -> PracticeUpdateModel {
         PracticeUpdateModel()
@@ -795,6 +805,116 @@ final class HifzRegressionTests: XCTestCase {
             ["\u{0627}", "\u{0628}", "\u{062C} \u{062F}", "\u{062C} \u{062F}"]
         )
     }
+
+    // @ai-start
+    // MARK: The verse with one word more for the recogniser than for the mushaf
+
+    func testMarksOnTheSplitVerseSitOnTheMushafWord() {
+        let positions = (0..<4).map { Self.mark(37, 130, UInt16($0), .wrong).wordPosition1Based }
+        XCTAssertEqual(positions, [1, 2, 3, 3])
+        XCTAssertEqual(Self.word(37, 130, 3, .mistake).wordPosition1Based, 3)
+        let entry = HifzMistakeEntry(surah: 37, ayah: 130, wordInAyah: 3, index: 3, kind: .wrong, confidence: 1)
+        XCTAssertEqual(entry.wordPosition1Based, 3)
+        XCTAssertEqual(Self.mark(37, 129, 3, .wrong).wordPosition1Based, 4)
+    }
+
+    @MainActor
+    func testTwoMarksOnOneMushafWordMakeOneRow() async throws {
+        let rig = try Rig(engine: ScriptedHifzEngine(finalSummary: Self.summary([37])))
+        defer { rig.cleanUp() }
+        await rig.startFatihaTake()
+        rig.engine.flush = .init(marks: [Self.mark(37, 130, 2, .wrong), Self.mark(37, 130, 3, .wrong)])
+        await rig.controller.stopFollowAlongAsync(reason: .user)
+        XCTAssertEqual(rig.controller.uiState.summaryPayload?.marks.map(\.wordPosition1Based), [3])
+        XCTAssertEqual(rig.log.takes.first?.words.map(\.word), [3])
+    }
+
+    @MainActor
+    func testADismissalOnTheSplitVerseReachesTheEngineWordsThatAreMarked() async throws {
+        let words = [Self.word(37, 130, 2, .revealed), Self.word(37, 130, 3, .mistake)]
+        // The reader names the first of the two engine words at that mushaf position.
+        let selection = RecitationMistakeSelection(
+            surah: 37, ayah: 130, wordPosition: 3, arabicText: "", kind: .wrong, wordIndex: 2
+        )
+        for (marked, told) in [([3], [3]), ([2, 3], [2, 3])] as [([UInt16], [UInt32])] {
+            let marks = marked.map { Self.mark(37, 130, $0, .wrong) }
+            let rig = try Rig(engine: ScriptedHifzEngine(
+                steps: [.init(snapshot: words, updates: words, marks: marks)],
+                finalSummary: Self.summary([37])
+            ))
+            defer { rig.cleanUp() }
+            rig.controller.prepareFreeRecitation(title: "", hint: nil, pageAyat: [])
+            rig.controller.startRecitation()
+            await Self.wait { rig.controller.uiState.phase == .listening }
+            rig.microphone.hear()
+            await Self.wait { rig.controller.uiState.activeMarks.count == marked.count }
+
+            rig.controller.dismissRecitationMark(selection)
+            XCTAssertEqual(rig.engine.dismissedIndices, told)
+            XCTAssertEqual(rig.controller.uiState.activeMarks, [])
+            await rig.controller.stopFollowAlongAsync(reason: .user)
+        }
+    }
+
+    // MARK: Practice ended by the engine
+
+    @MainActor
+    func testASilentPracticeTakeEndsWithoutADecodedWindow() async throws {
+        let rig = try Rig()
+        defer { rig.cleanUp() }
+        let target = PracticeTargetModel(fromSurah: 1, fromAyah: 1, toSurah: 1, toAyah: 1, mode: .correction)
+        rig.controller.startPractice(target: target)
+        await Self.wait { rig.microphone.isOpen }
+
+        rig.microphone.hear()
+        await Self.pause(0.1)
+        XCTAssertEqual(rig.controller.activeMode, .practice)
+
+        rig.engine.practiceStopReason = .notFound
+        rig.microphone.hear()
+        rig.microphone.hear()
+        await Self.wait { rig.controller.practiceState.status == .done }
+        XCTAssertEqual(rig.controller.practiceState.status, .done)
+        XCTAssertEqual(rig.controller.activeMode, .none)
+        XCTAssertFalse(rig.microphone.isOpen)
+    }
+
+    // MARK: Marks after the Mushaf closes
+
+    @MainActor
+    func testClosingTheMushafClearsTheMarksOfAFinishedTake() async throws {
+        let rig = try Rig(engine: ScriptedHifzEngine(finalSummary: Self.summary([1])))
+        defer { rig.cleanUp() }
+        rig.controller.handleDidEnterMushaf()
+        await rig.startFatihaTake()
+        rig.engine.flush = .init(updates: [Self.word(1, 1, 0, .mistake)], marks: [Self.mark(1, 1, 0, .wrong)])
+        await rig.controller.stopFollowAlongAsync(reason: .user)
+        XCTAssertEqual(rig.controller.uiState.activeMarks.count, 1)
+
+        rig.controller.handleDidLeaveMushaf()
+        XCTAssertTrue(rig.controller.uiState.activeMarks.isEmpty)
+        XCTAssertEqual(rig.controller.uiState.words.map(\.status), [.pending])
+        XCTAssertEqual(rig.controller.uiState.summaryPayload?.marks.count, 1, "The summary keeps them.")
+    }
+
+    @MainActor
+    func testATakeEndedByClosingTheMushafKeepsItsMarks() async throws {
+        let step = ScriptedHifzEngine.Step(
+            updates: [Self.word(1, 1, 0, .mistake)],
+            marks: [Self.mark(1, 1, 0, .wrong)]
+        )
+        let rig = try Rig(engine: ScriptedHifzEngine(steps: [step], finalSummary: Self.summary([1])))
+        defer { rig.cleanUp() }
+        rig.controller.handleDidEnterMushaf()
+        await rig.startFatihaTake()
+        rig.microphone.hear()
+        await Self.wait { !rig.controller.uiState.activeMarks.isEmpty }
+
+        rig.controller.handleDidLeaveMushaf()
+        await Self.wait { rig.inference.scheduledUnloads.last == 60 }
+        XCTAssertEqual(rig.controller.uiState.activeMarks.count, 1)
+    }
+    // @ai-end
 
     // MARK: Dismissed marks
 
