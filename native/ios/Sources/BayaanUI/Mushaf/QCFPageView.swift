@@ -28,6 +28,7 @@ public struct QCFPageRenderModel: Equatable {
     public let searchHighlightedWordPosition: UInt16?
     public let highlightsByVerse: [VerseKey: VerseHighlight]
     public let bookmarkedVerses: Set<VerseKey>
+    public let verseBands: MushafVerseBands
     public let themeZebraVerses: Set<VerseKey>
     public let allahNameHighlightEnabled: Bool
     public let allahNameColor: Color
@@ -70,6 +71,7 @@ public struct QCFPageRenderModel: Equatable {
         searchHighlightedWordPosition: UInt16? = nil,
         highlightsByVerse: [VerseKey: VerseHighlight] = [:],
         bookmarkedVerses: Set<VerseKey> = [],
+        verseBands: MushafVerseBands? = nil,
         themeZebraVerses: Set<VerseKey> = [],
         allahNameHighlightEnabled: Bool = false,
         allahNameColor: Color = .clear,
@@ -100,6 +102,13 @@ public struct QCFPageRenderModel: Equatable {
         self.searchHighlightedWordPosition = searchHighlightedWordPosition
         self.highlightsByVerse = highlightsByVerse
         self.bookmarkedVerses = bookmarkedVerses
+        self.verseBands = verseBands ?? MushafVerseBands(
+            activePlayingVerse: activePlayingVerse,
+            selectedVerse: selectedVerse,
+            selectedVerseKeys: selectedVerseKeys,
+            highlightsByVerse: highlightsByVerse,
+            bookmarkedVerses: bookmarkedVerses
+        )
         self.themeZebraVerses = themeZebraVerses
         self.allahNameHighlightEnabled = allahNameHighlightEnabled
         self.allahNameColor = allahNameColor
@@ -1206,15 +1215,15 @@ public final class QCFCanvasUIView: UIView, UIGestureRecognizerDelegate {
         }
 
         // Layer 0.5 & 1: Persistent highlight (`0.30`) over Bookmark Teal (`0.34`)
-        if !model.highlightsByVerse.isEmpty || !model.bookmarkedVerses.isEmpty {
+        let bands = model.verseBands
+        if !bands.highlighted.isEmpty || !bands.bookmarked.isEmpty {
             let bm = UIColor(model.themeSpec.bookmarkHighlightFill).cgColor
             drawMergedQcfBands(ctx: ctx, sortedWords: sortedWords, bandY: pillY, bandH: pillH, radius: radius) { pw in
-                let vk = pw.word.verseKey
-                if let hl = model.highlightsByVerse[vk], !hl.colorHex.isEmpty {
-                    let c = BayaanHighlightPalette.resolveCanvasColor(hexOrKey: hl.colorHex, isDark: model.themeSpec.isDark)
-                    return ("hl:\(hl.colorHex.lowercased())", UIColor(c).cgColor)
+                if let color = bands.highlightColor(wordId: pw.word.id, verseKey: pw.word.verseKey) {
+                    let c = BayaanHighlightPalette.resolveCanvasColor(hexOrKey: color, isDark: model.themeSpec.isDark)
+                    return ("hl:\(color.lowercased())", UIColor(c).cgColor)
                 }
-                if model.bookmarkedVerses.contains(vk) {
+                if bands.bookmarked.contains(wordId: pw.word.id, verseKey: pw.word.verseKey) {
                     return ("bm", bm)
                 }
                 return nil
@@ -1222,10 +1231,10 @@ public final class QCFCanvasUIView: UIView, UIGestureRecognizerDelegate {
         }
 
         // Layer 2a: Active playback verse band
-        if let activeVerse = model.activePlayingVerse {
+        if !bands.playing.isEmpty {
             let play = UIColor(model.themeSpec.activeVerseFill).cgColor
             drawMergedQcfBands(ctx: ctx, sortedWords: sortedWords, bandY: pillY, bandH: pillH, radius: radius) { pw in
-                pw.word.verseKey == activeVerse ? ("play", play) : nil
+                bands.playing.contains(wordId: pw.word.id, verseKey: pw.word.verseKey) ? ("play", play) : nil
             }
         }
 
@@ -1284,12 +1293,10 @@ public final class QCFCanvasUIView: UIView, UIGestureRecognizerDelegate {
         }
 
         // Layer 3: Multi-verse drag selection (merged seamlessly)
-        if !model.selectedVerseKeys.isEmpty || model.selectedVerse != nil {
+        if !bands.selected.isEmpty {
             let sel = UIColor(model.themeSpec.selectedVerseFill).cgColor
             drawMergedQcfBands(ctx: ctx, sortedWords: sortedWords, bandY: pillY, bandH: pillH, radius: radius) { pw in
-                let vk = pw.word.verseKey
-                let isSelected = model.selectedVerseKeys.contains(vk) || vk == model.selectedVerse
-                return isSelected ? ("sel", sel) : nil
+                bands.selected.contains(wordId: pw.word.id, verseKey: pw.word.verseKey) ? ("sel", sel) : nil
             }
         }
     }

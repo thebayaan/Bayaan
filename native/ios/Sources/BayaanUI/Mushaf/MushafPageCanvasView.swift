@@ -43,6 +43,7 @@ public struct MushafPageCanvasView: View {
     public let searchHighlightedWordPosition: UInt16?
     public let highlightsByVerse: [VerseKey: VerseHighlight]
     public let bookmarkedVerses: Set<VerseKey>
+    public let verseBands: MushafVerseBands
     public let tajweedEnabled: Bool
     public let showRewayahDiffs: Bool
     public let allahNameHighlightEnabled: Bool
@@ -104,6 +105,7 @@ public struct MushafPageCanvasView: View {
         searchHighlightedWordPosition: UInt16? = nil,
         highlightsByVerse: [VerseKey: VerseHighlight] = [:],
         bookmarkedVerses: Set<VerseKey> = [],
+        verseBands: MushafVerseBands? = nil,
         tajweedEnabled: Bool = false,
         showRewayahDiffs: Bool = true,
         allahNameHighlightEnabled: Bool = false,
@@ -161,6 +163,13 @@ public struct MushafPageCanvasView: View {
         self.searchHighlightedWordPosition = searchHighlightedWordPosition
         self.highlightsByVerse = highlightsByVerse
         self.bookmarkedVerses = bookmarkedVerses
+        self.verseBands = verseBands ?? MushafVerseBands(
+            activePlayingVerse: activePlayingVerse,
+            selectedVerse: selectedVerse,
+            selectedVerseKeys: selectedVerseKeys,
+            highlightsByVerse: highlightsByVerse,
+            bookmarkedVerses: bookmarkedVerses
+        )
         self.tajweedEnabled = tajweedEnabled
         self.showRewayahDiffs = showRewayahDiffs
         self.allahNameHighlightEnabled = allahNameHighlightEnabled
@@ -252,9 +261,9 @@ public struct MushafPageCanvasView: View {
     }
 
     private var pageHasBookmark: Bool {
-        guard !bookmarkedVerses.isEmpty else { return false }
+        guard !verseBands.bookmarked.isEmpty else { return false }
         return pageLayout.lines.contains { line in
-            line.words.contains { bookmarkedVerses.contains($0.verseKey) }
+            line.words.contains { verseBands.bookmarked.contains(wordId: $0.id, verseKey: $0.verseKey) }
         }
     }
 
@@ -324,6 +333,7 @@ public struct MushafPageCanvasView: View {
                             searchHighlightedWordPosition: searchHighlightedWordPosition,
                             highlightsByVerse: highlightsByVerse,
                             bookmarkedVerses: bookmarkedVerses,
+                            verseBands: verseBands,
                             themeZebraVerses: themeZebraVerses,
                             allahNameHighlightEnabled: allahNameHighlightEnabled,
                             allahNameColor: allahNamePalette.color(isDark: themeSpec.isDark),
@@ -385,6 +395,7 @@ public struct MushafPageCanvasView: View {
                             searchHighlightedWordPosition: searchHighlightedWordPosition,
                             highlightsByVerse: highlightsByVerse,
                             bookmarkedVerses: bookmarkedVerses,
+                            verseBands: verseBands,
                             themeZebraVerses: themeZebraVerses,
                             arabicTextWeight: arabicTextWeight,
                             pagePaddingTop: pagePaddingTop,
@@ -645,13 +656,13 @@ public struct MushafPageCanvasView: View {
         medallionSize: CGFloat,
         mushafFont: Font
     ) -> some View {
-        let isPlaying = word.verseKey == activePlayingVerse
-        let isKaraoke = isPlaying && activeWordPosition == word.position && !word.isAyahEnd
-        let isSelected = selectedVerseKeys.contains(word.verseKey) || word.verseKey == selectedVerse
+        let isPlaying = verseBands.playing.contains(wordId: word.id, verseKey: word.verseKey)
+        let isKaraoke = word.verseKey == activePlayingVerse && activeWordPosition == word.position && !word.isAyahEnd
+        let isSelected = verseBands.selected.contains(wordId: word.id, verseKey: word.verseKey)
         let isSearchFlash = word.verseKey == searchHighlightedVerse
             && (searchHighlightedWordPosition == nil || searchHighlightedWordPosition == word.position)
-        let userHighlight = highlightsByVerse[word.verseKey]
-        let isBookmarked = bookmarkedVerses.contains(word.verseKey)
+        let highlightColor = verseBands.highlightColor(wordId: word.id, verseKey: word.verseKey)
+        let isBookmarked = verseBands.bookmarked.contains(wordId: word.id, verseKey: word.verseKey)
         let isThemeZebra = themeZebraVerses.contains(word.verseKey)
         let isRewayahDiff = showRewayahDiffs && rewayah != .hafs
             && (rewayahDiffs?.wordDiffs.contains(where: { $0.wordId == word.id }) ?? false)
@@ -697,8 +708,8 @@ public struct MushafPageCanvasView: View {
                 return themeSpec.activeVerseFill
             } else if isSearchFlash {
                 return themeSpec.searchFlashFill
-            } else if let hl = userHighlight, !hl.colorHex.isEmpty {
-                return BayaanHighlightPalette.resolveCanvasColor(hexOrKey: hl.colorHex, isDark: themeSpec.isDark)
+            } else if let highlightColor {
+                return BayaanHighlightPalette.resolveCanvasColor(hexOrKey: highlightColor, isDark: themeSpec.isDark)
             } else if isBookmarked {
                 return themeSpec.bookmarkHighlightFill
             } else if isThemeZebra {

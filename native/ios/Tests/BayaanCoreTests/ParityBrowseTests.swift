@@ -215,6 +215,53 @@ final class ParityBrowseTests: XCTestCase {
         )
     }
 
+    func testBrowseTitleNamesTheRewayahItWasOpenedFor() throws {
+        let engine = try makeEngine()
+        func title(_ initialTitle: String = "Browse All", rewayatName: String?, _ language: LanguageCode) -> String {
+            BrowseRecitersText.title(
+                initialTitle: initialTitle,
+                rewayatName: rewayatName,
+                engine: engine,
+                language: language
+            )
+        }
+        engine.setLanguage(.en)
+        XCTAssertEqual(title(rewayatName: nil, .en), "Browse All")
+        XCTAssertEqual(title(rewayatName: Self.qalon, .en), "Qalun")
+        XCTAssertEqual(title("Teachers", rewayatName: Self.qalon, .en), "Teachers")
+        engine.setLanguage(.ar)
+        XCTAssertEqual(title(rewayatName: nil, .ar), "تصفّح الكل")
+        XCTAssertEqual(title(rewayatName: Self.qalon, .ar), "قالون")
+    }
+
+    func testFilteredCountUsesTheAppTexts() throws {
+        let engine = try makeEngine()
+        engine.setLanguage(.en)
+        XCTAssertEqual(
+            BrowseRecitersText.recitersFound(12, engine: engine, language: .en),
+            "12 reciters found with current filters"
+        )
+        engine.setLanguage(.ar)
+        XCTAssertEqual(
+            BrowseRecitersText.recitersFound(12, engine: engine, language: .ar),
+            "\(engine.formatNumber(12)) قارئًا مطابقًا للفلاتر الحالية"
+        )
+        XCTAssertEqual(
+            BrowseRecitersText.recitersFound(2, engine: engine, language: .ar),
+            "قارئان مطابقان للفلاتر الحالية"
+        )
+    }
+
+    func testBrowseChipsWrapOnlyInWideTabletWindows() {
+        let portrait = BrowseRecitersLayout(isTablet: true, windowWidth: 899)
+        XCTAssertFalse(portrait.wrapsChips)
+        XCTAssertEqual(portrait.tabletMargin, 24)
+        let landscape = BrowseRecitersLayout(isTablet: true, windowWidth: 900)
+        XCTAssertTrue(landscape.wrapsChips)
+        XCTAssertEqual(landscape.tabletMargin, 32)
+        XCTAssertFalse(BrowseRecitersLayout(isTablet: false, windowWidth: 932).wrapsChips)
+    }
+
     func testSurahRowIsSpokenAsOneButton() throws {
         let engine = try makeEngine()
         let surah = SurahMeta(

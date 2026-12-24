@@ -342,4 +342,94 @@ final class ParityHomeTests: XCTestCase {
         XCTAssertTrue(backend.loads.isEmpty)
         XCTAssertEqual(HomeRecents.failureNotice(engine: engine, language: .en).preset, .error)
     }
+
+    // MARK: - Feed refresh
+
+    func testHomeOwesARefreshThatLeavingTheScreenCancelled() {
+        var state = HomeFeedRefreshState()
+        let cancelled = state.start()
+        state.suspend()
+        XCTAssertTrue(state.isPending)
+        XCTAssertFalse(state.finish(generation: cancelled, loaded: true))
+        XCTAssertFalse(state.finish(generation: cancelled, loaded: false))
+        XCTAssertFalse(state.hasFailed, "A cancelled refresh is not a failure")
+        XCTAssertTrue(state.isPending)
+
+        let rerun = state.start()
+        XCTAssertFalse(state.isPending)
+        XCTAssertTrue(state.finish(generation: rerun, loaded: true))
+        state.suspend()
+        XCTAssertFalse(state.isPending, "A finished refresh is not repeated")
+    }
+
+    func testHomeFailedRefreshIsNotShownAndIsOwedOnReturn() {
+        var state = HomeFeedRefreshState()
+        let failed = state.start()
+        XCTAssertFalse(state.finish(generation: failed, loaded: false))
+        XCTAssertTrue(state.hasFailed)
+        XCTAssertTrue(state.isPending)
+
+        let retry = state.start()
+        XCTAssertFalse(state.hasFailed)
+        XCTAssertTrue(state.finish(generation: retry, loaded: true))
+        XCTAssertFalse(state.isPending)
+    }
+
+    func testHomeIgnoresARefreshThatANewerOneReplaced() {
+        var state = HomeFeedRefreshState()
+        let old = state.start()
+        let new = state.start()
+        XCTAssertFalse(state.finish(generation: old, loaded: true))
+        XCTAssertTrue(state.isRunning)
+        XCTAssertTrue(state.finish(generation: new, loaded: true))
+    }
+
+    @MainActor
+    func testHomeLibraryTokenFollowsDownloadedReciters() throws {
+        let (engine, _, _) = try makePlayer()
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("bayaan_parity_home_docs_\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let store = UserCollectionStore(engine: engine, documentsDirectory: dir)
+        let before = HomeCollectionReactivityToken(store: store)
+
+        store.recordDownloadedSurah(
+            reciterId: "rec",
+            rewayatId: "rw",
+            surahNumber: 1,
+            localFileURL: dir.appendingPathComponent("001.mp3")
+        )
+        let after = HomeCollectionReactivityToken(store: store)
+        XCTAssertEqual(after.downloadedReciterIds, ["rec"])
+        XCTAssertNotEqual(before, after)
+
+        store.deleteDownloadedSurah(reciterId: "rec", rewayatId: "rw", surahNumber: 1)
+        XCTAssertEqual(HomeCollectionReactivityToken(store: store), before)
+    }
+
+    // MARK: - Cards
+
+    @MainActor
+    func testHomeClockAttachmentStopsUpdatesFromItsOwnClock() {
+        let clock = PlaybackTimeClock()
+        var positions: [UInt64] = []
+        let attachment = HomeClockAttachment(to: clock) { position, _ in positions.append(position) }
+        clock.update(positionMs: 1_000, durationMs: 5_000)
+        XCTAssertEqual(positions, [0, 1_000])
+
+        attachment.detach()
+        clock.update(positionMs: 2_000, durationMs: 5_000)
+        XCTAssertEqual(positions, [0, 1_000])
+    }
+
+    @MainActor
+    func testHomePortraitUsesTheCataloguePhotoWhenThereIsOne() {
+        XCTAssertEqual(
+            HomeReciterPortraitView.catalogPhotoURL("https://example.com/a.jpg")?.absoluteString,
+            "https://example.com/a.jpg"
+        )
+        XCTAssertNil(HomeReciterPortraitView.catalogPhotoURL(""))
+        XCTAssertNil(HomeReciterPortraitView.catalogPhotoURL(nil))
+    }
 }

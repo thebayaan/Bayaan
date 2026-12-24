@@ -29,7 +29,7 @@ private extension EnvironmentValues {
 /// Full 1:1 Production Bayaan Audio Player (`PlayerContent/index.tsx` + `TabletPlayerLayout.tsx` +
 /// `audio_contract_reference.json:766-855`):
 ///
-/// - **Phone (`< 768pt`)**:
+/// - **Phone**:
 ///   - Edge-to-edge follow-along `PlayerQuranView` (or `PlayerUploadPlaceholderView` or inline `PlayerQueueListView`)
 ///     with word-level & verse-level active sync + word tap/long-press opening Word Study (`initialScreen: .words`,
 ///     and `wordStudyOnly: true` for unnumbered Fatiha Basmala `1:0` in Medinan/Basran rewayat).
@@ -39,7 +39,7 @@ private extension EnvironmentValues {
 ///     tappable rewayah switcher chip, 50pt Love button), forced-LTR Scrubber, forced-LTR 5-button Transport
 ///     (`-15s | Prev | Play/Pause | Next | +15s`), and exact **7 `ControlButtons`** using native `PlaybackSpeedMenu`
 ///     & `SleepTimerMenu` (`ListeningMenus.swift`).
-/// - **iPad (`>= 768pt`)**:
+/// - **iPad, or a short side of 600pt (`useResponsive.ts` `isTablet`)**:
 ///   - Adaptive `TabletPlayerLayout` (`< 900pt` stacked + floating `TransportCard`; `>= 900pt` split
 ///     `NowPlayingColumn` + switchable `Text | Queue | Reciters` panes with single-tree preservation).
 /// - **Notices & Toasts**:
@@ -225,6 +225,8 @@ public struct FullPlayerView: View {
     @State private var followAlongUserScrolled: Bool = false
 
     @State private var activeSheet: ActivePlayerSheet?
+    /// The verses the repeat options open on; nil starts at the verse being recited.
+    @State private var repeatStudioVerses: (start: VerseKey, end: VerseKey)?
     @State private var selectedVerseStudyPayload: VerseSelectionPayload?
     @State private var shareActivityURL: URL?
     @State private var cachedMushafScript: MushafScript
@@ -283,7 +285,8 @@ public struct FullPlayerView: View {
         self.onJumpToVerse = onJumpToVerse
 
         let cached = MainActor.assumeIsolated { FullPlayerSessionCache.entry(for: engine) }
-        let initialDisplay = cached?.displayOptions ?? DisplayOptionsSnapshot()
+        let initialDisplay = cached?.displayOptions
+            ?? MainActor.assumeIsolated { Self.loadPersistedDisplayOptions(from: engine) }
         self._showTranslation = State(initialValue: initialDisplay.showTranslation)
         self._showWordByWord = State(initialValue: initialDisplay.showWordByWord)
         self._arabicFontSize = State(initialValue: initialDisplay.arabicFontSize)
@@ -515,7 +518,8 @@ public struct FullPlayerView: View {
                 return BayaanAudioURLResolver.resolveOfflineSurahURL(
                     surah: s,
                     reciterId: rid,
-                    rewayatId: track.rewayahId
+                    rewayatId: track.rewayahId,
+                    unkeyedRewayatId: (try? player.engine.reciter(id: rid))?.rewayat.first?.id
                 ) != nil
             }
             return false
@@ -755,13 +759,18 @@ public struct FullPlayerView: View {
     }
 
     @MainActor
-    private func presentPlayerSheet(_ sheet: ActivePlayerSheet, replaceActive: Bool = false) {
+    private func presentPlayerSheet(
+        _ sheet: ActivePlayerSheet,
+        replaceActive: Bool = false,
+        repeatVerses: (start: VerseKey, end: VerseKey)? = nil
+    ) {
         if (sheet == .reciterSwitcher || sheet == .repeatStudio) && !supportsSurahControls {
             return
         }
         if sheet == .surahInfo && currentSurahMeta == nil {
             return
         }
+        repeatStudioVerses = repeatVerses
         if !isPhoneIdiom, let sheetCoordinator {
             let request: BayaanRegisteredSheetRequest?
             switch sheet {
@@ -771,7 +780,11 @@ public struct FullPlayerView: View {
                 request = .sleepTimer
             case .repeatStudio:
                 guard let surahNum = currentTrack?.surah, currentTrack?.source != .adhkar else { return }
-                request = .mushafRepeatOptions(surahNumber: surahNum, fromAyah: nil, toAyah: nil)
+                request = .mushafRepeatOptions(
+                    surahNumber: repeatVerses?.start.surah ?? surahNum,
+                    fromAyah: repeatVerses?.start.ayah,
+                    toAyah: repeatVerses?.end.ayah
+                )
             case .ambient:
                 request = .ambientSounds(
                     mixer: player.ambientMixer,
@@ -830,19 +843,69 @@ public struct FullPlayerView: View {
             }
         }
 
-        if isPhoneIdiom {
-            activeSheet = sheet
-            sheetCoordinator?.registerInlineOverlay(sheetId: registeredSheetId(for: sheet)) {
-                dismissActiveSheet()
-            }
-        } else if activeSheet == nil || !replaceActive {
-            activeSheet = sheet
+        if isPhoneIdiom || activeSheet == nil || !replaceActive {
+            showOwnSheet(sheet)
         } else {
             activeSheet = nil
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-                activeSheet = sheet
+                showOwnSheet(sheet)
             }
         }
+    }
+
+    /// Shows a sheet the coordinator does not host, registered so that Escape closes it before the player.
+    @MainActor
+    private func showOwnSheet(_ sheet: ActivePlayerSheet) {
+        activeSheet = sheet
+        sheetCoordinator?.registerInlineOverlay(sheetId: registeredSheetId(for: sheet)) {
+            dismissActiveSheet()
+        }
+    }
+
+    /// Repeat on a verse opens the repeat options for it, or Follow Along when the reciter has no
+    /// timings (`VerseActionsSheet.tsx` `handlePlayerRepeat`, `handleShowFollowAlong`).
+    @MainActor
+    private func openRepeatOptions(from start: VerseKey, to end: VerseKey) {
+        let canRepeat = VerseRepeatStudioSheet.canRepeat(surah: start.surah, player: player, engine: engine)
+        sheetCoordinator?.dismissActive()
+        selectedVerseStudyPayload = nil
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+            if canRepeat {
+                presentPlayerSheet(.repeatStudio, repeatVerses: (start: start, end: end))
+            } else {
+                presentPlayerSheet(.followAlongExplainer)
+            }
+        }
+    }
+
+    /// The rule of the verse sheet's own list (`VerseStudyStore`): the last edition stays selected.
+    static func togglingTranslation(_ id: String, in ids: [String]) -> [String] {
+        guard ids.contains(id) else { return ids + [id] }
+        return ids.count > 1 ? ids.filter { $0 != id } : ids
+    }
+
+    static func movingTranslation(from: Int, to: Int, in ids: [String]) -> [String] {
+        guard from != to, ids.indices.contains(from), ids.indices.contains(to) else { return ids }
+        var moved = ids
+        let id = moved.remove(at: from)
+        moved.insert(id, at: to)
+        return moved
+    }
+
+    @MainActor
+    private func saveTranslations(_ ids: [String]) {
+        _ = try? engine.updateAppSettings(AppSettingsPatchModel(activeTranslationIds: ids))
+        refreshCachedMushafScript()
+    }
+
+    @MainActor
+    private func toggleTranslation(_ id: String) {
+        saveTranslations(Self.togglingTranslation(id, in: activeTranslationIdsForDisplay))
+    }
+
+    @MainActor
+    private func moveTranslation(from: Int, to: Int) {
+        saveTranslations(Self.movingTranslation(from: from, to: to, in: activeTranslationIdsForDisplay))
     }
 
     @MainActor
@@ -872,32 +935,11 @@ public struct FullPlayerView: View {
                         closePlayer()
                         onJumpToVerse(key)
                     },
-                    onRepeatVerse: { key in
-                        sheetCoordinator.dismissActive()
-                        player.startVerseRepeatStudio(
-                            VerseRepeatStudioConfig(
-                                surahNumber: key.surah,
-                                fromAyah: key.ayah,
-                                toAyah: key.ayah,
-                                verseRepeatCount: 2,
-                                rangeRepeatCount: 1,
-                                rate: player.playbackState.playbackRate
-                            )
-                        )
-                    },
                     onRepeatRange: { start, end in
-                        sheetCoordinator.dismissActive()
-                        player.startVerseRepeatStudio(
-                            VerseRepeatStudioConfig(
-                                surahNumber: start.surah,
-                                fromAyah: start.ayah,
-                                toAyah: end.ayah,
-                                verseRepeatCount: 1,
-                                rangeRepeatCount: 2,
-                                rate: player.playbackState.playbackRate
-                            )
-                        )
-                    }
+                        openRepeatOptions(from: start, to: end)
+                    },
+                    onToggleTranslationEdition: { toggleTranslation($0) },
+                    onReorderTranslationEdition: { moveTranslation(from: $0, to: $1) }
                 )
             )
             return
@@ -920,7 +962,14 @@ public struct FullPlayerView: View {
     private var playerSurface: some View {
         ZStack {
             GeometryReader { proxy in
-                let isTabletLayout = proxy.size.width >= BayaanLayoutMetrics.tabletMinWidth
+                let insets = proxy.safeAreaInsets
+                // `proxy.size` leaves out the safe area, which includes the keyboard.
+                let isTabletLayout = BayaanTabletSidebarMetrics.isTabletShell(
+                    windowSize: CGSize(
+                        width: proxy.size.width + insets.leading + insets.trailing,
+                        height: proxy.size.height + insets.top + insets.bottom
+                    )
+                )
 
                 Group {
                     if isTabletLayout {
@@ -954,6 +1003,8 @@ public struct FullPlayerView: View {
                                     }
                                 },
                                 onDismiss: { closePlayer() },
+                                onInteractiveDragChanged: onInteractiveDragChanged,
+                                onInteractiveDragEnded: onInteractiveDragEnded,
                                 activeTranslationIds: activeTranslationIdsForDisplay,
                                 tajweedEnabled: cachedTajweedEnabled
                             )
@@ -967,6 +1018,7 @@ public struct FullPlayerView: View {
                     }
                 }
             }
+            .accessibilityHidden(isPhoneIdiom && activeSheet != nil)
 
             // iPhone in-hierarchy flush bottom sheet overlay (`AdaptiveActionSheet.tsx` 1:1):
             // Renders edge-to-edge full width & flush bottom with `isInHierarchy: true`
@@ -982,6 +1034,8 @@ public struct FullPlayerView: View {
                     .bayaanTheme(readingTheme: theme.readingThemeID, accent: theme.primaryAccent, language: language)
                     .environment(\.bayaanLanguage, language)
                     .ignoresSafeArea()
+                    .accessibilityElement(children: .contain)
+                    .accessibilityAction(.escape) { dismissActiveSheet() }
                     .transition(.identity)
                     .zIndex(100)
             }
@@ -1081,32 +1135,11 @@ public struct FullPlayerView: View {
                     closePlayer()
                     onJumpToVerse(key)
                 },
-                onRepeatVerse: { key in
-                    selectedVerseStudyPayload = nil
-                    player.startVerseRepeatStudio(
-                        VerseRepeatStudioConfig(
-                            surahNumber: key.surah,
-                            fromAyah: key.ayah,
-                            toAyah: key.ayah,
-                            verseRepeatCount: 2,
-                            rangeRepeatCount: 1,
-                            rate: player.playbackState.playbackRate
-                        )
-                    )
-                },
                 onRepeatRange: { start, end in
-                    selectedVerseStudyPayload = nil
-                    player.startVerseRepeatStudio(
-                        VerseRepeatStudioConfig(
-                            surahNumber: start.surah,
-                            fromAyah: start.ayah,
-                            toAyah: end.ayah,
-                            verseRepeatCount: 1,
-                            rangeRepeatCount: 2,
-                            rate: player.playbackState.playbackRate
-                        )
-                    )
-                }
+                    openRepeatOptions(from: start, to: end)
+                },
+                onToggleTranslationEdition: { toggleTranslation($0) },
+                onReorderTranslationEdition: { moveTranslation(from: $0, to: $1) }
             )
             .presentationDetents([.medium, .large])
             .bayaanTheme(readingTheme: theme.readingThemeID, accent: theme.primaryAccent, language: language)
@@ -1140,8 +1173,8 @@ public struct FullPlayerView: View {
         // Exact `QuranView/index.tsx:649`: `controlsHeight (~295pt) + verticalScale(60)`
         let contentBottomPadding: CGFloat = 296 + BayaanScale.vs(60)
         let cardMarginH: CGFloat = BayaanScale.ms(16)
+        // Also while paused: the verse stays highlighted (`QuranView/index.tsx:595`).
         let isFollowAlongLocked = supportsSurahControls
-            && player.isActivelyPlaying
             && player.followAlongEnabled
             && player.isFollowAlongAvailable
             && !followAlongUserScrolled
@@ -1157,8 +1190,7 @@ public struct FullPlayerView: View {
             }
             .onEnded { value in
                 guard isDismissDragEnabled else { return }
-                let velocityY = value.predictedEndTranslation.height - value.translation.height
-                onInteractiveDragEnded?(value.translation.height, velocityY)
+                onInteractiveDragEnded?(value.translation.height, value.velocity.height)
             }
 
         return ZStack {
@@ -1660,10 +1692,10 @@ public struct FullPlayerView: View {
         let speedChanged = abs(player.currentPlaybackRate - 1.0) > 0.01
         let repeatActive = player.currentRepeatMode != .off || player.repeatStudio.isActive
         let timerActive = player.isSleepTimerActive
-        let ambientActive = player.ambientMixer.isMasterEnabled || player.ambientMixer.preferredTrack != nil
+        let ambientActive = player.ambientMixer.selectedTrack != nil
         let surahControlsEnabled = supportsSurahControls
         let followAvail = surahControlsEnabled && player.isFollowAlongAvailable
-        let followLocked = followAvail && player.followAlongEnabled && !followAlongUserScrolled && player.isActivelyPlaying
+        let followLocked = followAvail && player.followAlongEnabled && !followAlongUserScrolled
         let innerCardWidth = max(0, containerWidth - (2 * BayaanScale.ms(16)) - (2 * BayaanScale.ms(14)))
         let pillSize = min(BayaanScale.ms(44), max(36, floor(innerCardWidth / 7.0)))
         let buttonRadius = BayaanScale.ms(14)
@@ -1907,7 +1939,13 @@ public struct FullPlayerView: View {
         case .sleepTimer:
             SleepTimerSheet(player: player)
         case .repeatStudio:
-            VerseRepeatStudioSheet(player: player, engine: engine)
+            VerseRepeatStudioSheet(
+                player: player,
+                engine: engine,
+                initialSurah: repeatStudioVerses?.start.surah,
+                initialFromAyah: repeatStudioVerses?.start.ayah,
+                initialToAyah: repeatStudioVerses?.end.ayah
+            )
         case .ambient:
             AmbientMixerSheet(
                 mixer: player.ambientMixer,

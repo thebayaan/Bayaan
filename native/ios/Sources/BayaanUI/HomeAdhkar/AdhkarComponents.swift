@@ -295,9 +295,11 @@ public struct AdhkarSessionPlayerView: View {
                     }
                 }
                 .frame(width: buttonSize, height: buttonSize)
-                .contentShape(Rectangle())
+                .contentShape(Rectangle().inset(by: -8))
             }
             .buttonStyle(.plain)
+            // Above the open button, and above close so that a near miss on pause does not end the session.
+            .zIndex(2)
             .accessibilityLabel(
                 isActive
                     ? AdhkarMetadataLookup.t(engine, "home:adhkar.pause", fallback: language == .ar ? "إيقاف الأذكار مؤقتًا" : "Pause adhkar")
@@ -308,9 +310,10 @@ public struct AdhkarSessionPlayerView: View {
             Button(action: onClose) {
                 BayaanIconView(.close, size: iconSize, color: theme.text.opacity(0.60))
                     .frame(width: buttonSize, height: buttonSize)
-                    .contentShape(Rectangle())
+                    .contentShape(Rectangle().inset(by: -8))
             }
             .buttonStyle(.plain)
+            .zIndex(1)
             .accessibilityLabel(
                 AdhkarMetadataLookup.t(engine, "home:adhkar.stopSession", fallback: language == .ar ? "إنهاء الأذكار" : "Stop adhkar")
             )
@@ -340,6 +343,7 @@ public struct AdhkarSessionPlayerView: View {
 public struct AdhkarPlayAllButtonView: View {
     @Environment(\.bayaanTheme) private var theme
     @Environment(\.bayaanLanguage) private var language
+    @Environment(\.isEnabled) private var isEnabled
 
     public let state: PlayAllButtonStateModel
     public let engine: (any BayaanEngineProtocol)?
@@ -355,54 +359,64 @@ public struct AdhkarPlayAllButtonView: View {
         self.action = action
     }
 
+    private var label: String {
+        switch state {
+        case .idle: return text("player:adhkar.playAll", en: "Play All", ar: "تشغيل الكل")
+        case .playing: return text("common:actions.pause", en: "Pause", ar: "إيقاف مؤقت")
+        case .paused: return text("player:adhkar.resume", en: "Resume", ar: "استئناف")
+        }
+    }
+
+    private var spokenLabel: String {
+        switch state {
+        case .idle: return text("player:adhkar.a11y.playAll", en: "Play all", ar: "تشغيل الكل")
+        case .playing: return text("player:adhkar.a11y.pauseAll", en: "Pause all", ar: "إيقاف الكل مؤقتًا")
+        case .paused: return text("player:adhkar.a11y.resumeAll", en: "Resume all", ar: "استئناف الكل")
+        }
+    }
+
+    private func text(_ key: String, en: String, ar: String) -> String {
+        let fallback = language == .ar ? ar : en
+        return engine.map { AdhkarMetadataLookup.t($0, key, fallback: fallback) } ?? fallback
+    }
+
     public var body: some View {
-        let isPlaying = state == .playing
-        let isPaused = state == .paused
-        let label: String = {
-            switch state {
-            case .idle:
-                let fallback = language == .ar ? "تشغيل الكل" : "Play All"
-                return engine.map { AdhkarMetadataLookup.t($0, "player:adhkar.playAll", fallback: fallback) } ?? fallback
-            case .playing:
-                let fallback = language == .ar ? "إيقاف مؤقت" : "Pause"
-                return engine.map { AdhkarMetadataLookup.t($0, "common:actions.pause", fallback: fallback) } ?? fallback
-            case .paused:
-                let fallback = language == .ar ? "استئناف" : "Resume"
-                return engine.map { AdhkarMetadataLookup.t($0, "player:adhkar.resume", fallback: fallback) } ?? fallback
-            }
-        }()
+        let color = isEnabled ? theme.text : theme.textSecondary
 
         Button(action: action) {
-            HStack(spacing: BayaanScale.ms(6)) {
-                if isPlaying {
-                    BayaanIconView(.pause, size: BayaanScale.ms(13), color: theme.background)
-                } else {
-                    BayaanIconView(
-                        .play,
-                        size: BayaanScale.ms(13),
-                        color: isPaused ? theme.primary : theme.background
-                    )
-                }
-
+            HStack(spacing: BayaanScale.ms(4)) {
+                BayaanIconView(state == .playing ? .pause : .play, size: BayaanScale.ms(16), color: color)
                 Text(label)
-                    .font(BayaanFont.ui(size: BayaanScale.ms(13), weight: .semibold, language: language))
-                    .foregroundStyle(isPaused ? theme.primary : theme.background)
+                    .font(BayaanFont.ui(size: BayaanScale.ms(14), weight: .medium, language: language))
+                    .foregroundStyle(color)
+                    .lineLimit(1)
+                    .fixedSize()
             }
-            .padding(.horizontal, BayaanScale.ms(14))
-            .padding(.vertical, BayaanScale.ms(8))
-            .background(
-                isPaused ? theme.primary.opacity(0.14) : theme.text,
-                in: Capsule(style: .continuous)
-            )
-            .overlay {
-                if isPaused {
-                    Capsule(style: .continuous)
-                        .strokeBorder(theme.primary.opacity(0.30), lineWidth: 1)
-                }
-            }
+            .contentShape(Rectangle().inset(by: -10))
         }
         .buttonStyle(BayaanPressScaleStyle(scaleTo: 0.96))
+        .opacity(isEnabled ? 1 : 0.5)
+        .accessibilityLabel(spokenLabel)
         .accessibilityIdentifier("adhkar_play_all_button")
+    }
+}
+
+// MARK: - Empty Adhkar List
+
+/// Shown for a list that has no adhkar or no longer exists.
+struct AdhkarNoneFoundView: View {
+    @Environment(\.bayaanTheme) private var theme
+    @Environment(\.bayaanLanguage) private var language
+
+    let engine: any BayaanEngineProtocol
+
+    var body: some View {
+        Text(AdhkarMetadataLookup.t(engine, "home:adhkar.noneFound", fallback: language == .ar ? "لم يتم العثور على أذكار" : "No adhkar found"))
+            .font(BayaanFont.ui(size: BayaanScale.ms(15), weight: .regular, language: language))
+            .foregroundStyle(theme.textSecondary)
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .accessibilityIdentifier("adhkar_none_found")
     }
 }
 
@@ -1081,6 +1095,7 @@ public struct TasbeehCounterView: View {
     @Environment(\.bayaanTheme) private var theme
     @Environment(\.bayaanLanguage) private var language
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(BayaanAnalyticsPolicyCoordinator.self) private var analytics: BayaanAnalyticsPolicyCoordinator?
 
     public static let successColor = Color(bayaanHex: "#22C55E")
 
@@ -1352,6 +1367,9 @@ public struct TasbeehCounterView: View {
             BayaanHaptics.success()
         }
         #endif
+        if nextCount == targetCount {
+            analytics?.captureAdhkar(.tasbeehCompleted(dhikrId: dhikrId, targetCount: targetCount))
+        }
     }
 
     private func scheduleDebouncedFlush() {

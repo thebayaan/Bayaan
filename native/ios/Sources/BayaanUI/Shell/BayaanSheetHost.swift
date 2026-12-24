@@ -60,7 +60,9 @@ public enum BayaanRegisteredSheetRequest {
         customReciters: [CatalogReciter]? = nil,
         selectedReciterId: String? = nil,
         onSelectReciter: ((CatalogReciter) -> Void)? = nil,
-        showChoiceMenu: Bool = false
+        showChoiceMenu: Bool = false,
+        /// Picks a reciter for this one surah. Without it the sheet is the player's Change Reciter list.
+        browseForSurah: Bool = false
     )
     // 5. select-playlist
     case selectPlaylist(track: PlaylistTrackItem)
@@ -166,10 +168,7 @@ public enum BayaanRegisteredSheetRequest {
         toAyah: UInt16? = nil
     )
     // 25. follow-along
-    case followAlong(
-        title: String? = nil,
-        onJumpToVerse: ((VerseKey) -> Void)? = nil
-    )
+    case followAlong(onJumpToVerse: ((VerseKey) -> Void)? = nil)
     // 26. recitation-intro
     case recitationIntro(
         controller: IosRecitationController,
@@ -497,6 +496,8 @@ public struct BayaanRootSheetHostModifier: ViewModifier {
     public let engine: any BayaanEngineProtocol
     public let player: BayaanAudioPlayer
     @Bindable public var collectionStore: UserCollectionStore
+    public let downloadExecutor: BayaanDownloadExecutor?
+    public let settingsStore: AppSettingsStore?
     public let onNavigateToReciter: (String) -> Void
     public let onJumpToVerse: (VerseKey) -> Void
     public let onOpenMushafStore: () -> MushafReaderStore
@@ -507,6 +508,8 @@ public struct BayaanRootSheetHostModifier: ViewModifier {
         engine: any BayaanEngineProtocol,
         player: BayaanAudioPlayer,
         collectionStore: UserCollectionStore,
+        downloadExecutor: BayaanDownloadExecutor? = nil,
+        settingsStore: AppSettingsStore? = nil,
         onNavigateToReciter: @escaping (String) -> Void,
         onJumpToVerse: @escaping (VerseKey) -> Void,
         onOpenMushafStore: @escaping () -> MushafReaderStore,
@@ -516,6 +519,8 @@ public struct BayaanRootSheetHostModifier: ViewModifier {
         self.engine = engine
         self.player = player
         self.collectionStore = collectionStore
+        self.downloadExecutor = downloadExecutor
+        self.settingsStore = settingsStore
         self.onNavigateToReciter = onNavigateToReciter
         self.onJumpToVerse = onJumpToVerse
         self.onOpenMushafStore = onOpenMushafStore
@@ -552,6 +557,43 @@ public struct BayaanRootSheetHostModifier: ViewModifier {
             }
     }
 
+    /// Notices of the screen below stay under a sheet; RN shows its toasts above sheets.
+    private var sheetNotices: some View {
+        PlayerNoticesOverlayHost(player: player, engine: engine)
+            .padding(.horizontal, BayaanLayoutMetrics.playerCardHorizontalMargin)
+            .padding(.top, 10)
+    }
+
+    private func browseRecitersSheet(
+        surahNumber: UInt16,
+        downloadExecutor: BayaanDownloadExecutor
+    ) -> some View {
+        let closeTitle = BayaanSheetHostL10n.t(
+            engine,
+            "common:actions.close",
+            language: language,
+            en: "Close",
+            ar: "إغلاق"
+        )
+        return NavigationStack {
+            BrowseAllRecitersView(
+                engine: engine,
+                player: player,
+                collectionStore: collectionStore,
+                downloadExecutor: downloadExecutor,
+                surahId: surahNumber
+            )
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(closeTitle) {
+                        coordinator.dismissActive()
+                    }
+                    .accessibilityIdentifier("browse_reciters_close")
+                }
+            }
+        }
+    }
+
     @ViewBuilder
     private func sheetContent(for request: BayaanRegisteredSheetRequest) -> some View {
         switch request {
@@ -573,7 +615,7 @@ public struct BayaanRootSheetHostModifier: ViewModifier {
         case .favoriteReciters:
             FavoriteRecitersPickerSheet(engine: engine, collectionStore: collectionStore)
 
-        case let .selectReciter(surahNumber, customReciters, selectedReciterId, onSelectReciter, showChoiceMenu):
+        case let .selectReciter(surahNumber, customReciters, selectedReciterId, onSelectReciter, showChoiceMenu, browseForSurah):
             if let onSelectReciter {
                 BayaanCustomReciterPickerSheetView(
                     engine: engine,
@@ -586,14 +628,19 @@ public struct BayaanRootSheetHostModifier: ViewModifier {
                     surahNumber: surahNumber,
                     player: player,
                     engine: engine,
+                    settingsStore: settingsStore,
                     onBrowseAllReciters: {
                         coordinator.replaceActive(
-                            with: .selectReciter(surahNumber: surahNumber, showChoiceMenu: false)
+                            with: .selectReciter(surahNumber: surahNumber, browseForSurah: true)
                         )
                     }
                 )
+            } else if browseForSurah, let downloadExecutor {
+                browseRecitersSheet(surahNumber: surahNumber, downloadExecutor: downloadExecutor)
+                    .overlay(alignment: .top) { sheetNotices }
             } else {
                 PlayerReciterSwitcherSheet(player: player, engine: engine, surahNumber: surahNumber)
+                    .overlay(alignment: .top) { sheetNotices }
             }
 
         case let .selectPlaylist(track):
@@ -762,13 +809,8 @@ public struct BayaanRootSheetHostModifier: ViewModifier {
                 initialToAyah: toAyah
             )
 
-        case let .followAlong(title, onJumpOverride):
-            BayaanFollowAlongSheetView(
-                title: title,
-                player: player,
-                engine: engine,
-                onJumpToVerse: onJumpOverride ?? onJumpToVerse
-            )
+        case .followAlong:
+            BayaanFollowAlongSheetView(engine: engine, onNavigateToReciter: onNavigateToReciter)
 
         case let .recitationIntro(controller, onConfirmDownloadAndStart, onNotNow):
             RecitationIntroSheetView(
@@ -954,6 +996,102 @@ private enum BayaanSheetHostL10n {
     }
 }
 
+// MARK: - Reciter Choice Rules (`SelectReciterSheet.tsx` & `useReciterSelection.ts`)
+
+/// The two values the choice sheet shares with Settings > Reciter Choice. They are changed through the
+/// settings store, because that screen shows the store's copy and is not told of a direct write.
+@MainActor
+struct BayaanReciterChoicePreferences {
+    let settingsStore: AppSettingsStore?
+    let engine: any BayaanEngineProtocol
+
+    var askEveryTime: Bool {
+        if let settingsStore { return settingsStore.askEveryTime }
+        let stored = (try? engine.getPreference(key: "settings.askEveryTime")) ?? nil
+        return stored != "0"
+    }
+
+    func setAskEveryTime(_ isOn: Bool) {
+        if let settingsStore {
+            settingsStore.askEveryTime = isOn
+        } else {
+            write(key: "settings.askEveryTime", value: isOn ? "1" : "0")
+        }
+    }
+
+    /// The pick becomes the default only when the sheet will not ask again.
+    func recordChoice(_ choice: ReciterChoiceAction) {
+        guard !askEveryTime else { return }
+        if let settingsStore {
+            settingsStore.defaultReciterSelection = choice
+        } else {
+            write(key: "settings.defaultReciterSelection", value: choice.rawValue)
+        }
+    }
+
+    private func write(key: String, value: String) {
+        let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
+        try? engine.setPreference(key: key, value: value, updatedAtMs: nowMs)
+    }
+}
+
+extension BayaanAudioPlayer {
+    /// The user's default reciter, else the built-in one (`resolveDefaultReciter` in `store/reciterStore.ts`).
+    var defaultCatalogReciter: CatalogReciter? {
+        let savedId = (try? engine.getAppSettings())?.defaultReciterId?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if !savedId.isEmpty, let saved = try? engine.reciter(id: savedId) {
+            return saved
+        }
+        return try? engine.reciter(id: Self.defaultReciterId)
+    }
+
+    /// Says that the default reciter has not recorded `surah`. Returns `false`, and says nothing, when
+    /// that is not why the surah did not play.
+    @discardableResult
+    func postNoticeIfDefaultReciterLacks(_ surah: SurahMeta) -> Bool {
+        guard let reciter = defaultCatalogReciter else { return false }
+        let hasSurah = reciter.rewayat.contains { stream in
+            stream.surahList.isEmpty || stream.surahTotal >= 114 || stream.surahList.contains(surah.id)
+        }
+        guard !hasSurah else { return false }
+
+        let language = engine.currentLanguage()
+        let title = BayaanSheetHostL10n.tWith(
+            engine,
+            "sheets:selectReciter.surahUnavailable",
+            params: [
+                TranslationParam(
+                    key: "reciter",
+                    value: M5Formatting.reciterDisplayName(reciter, engine: engine, language: language)
+                ),
+                TranslationParam(key: "surah", value: M5Formatting.surahDisplayName(surah, language: language)),
+            ],
+            language: language,
+            en: "{{reciter}} has not recorded {{surah}}",
+            ar: "لا توجد تلاوة لسورة {{surah}} بصوت {{reciter}}"
+        )
+        let message = BayaanSheetHostL10n.t(
+            engine,
+            "sheets:selectReciter.surahUnavailableHint",
+            language: language,
+            en: "Choose another reciter for it.",
+            ar: "اختر لها قارئًا آخر."
+        )
+        postNotice(
+            AudioNoticeModel(
+                kind: .mushafUntrackedSurah,
+                preset: .error,
+                title: title,
+                message: message,
+                surah: surah.id,
+                dedupeKey: "surah-unavailable|\(reciter.id)|\(surah.id)"
+            )
+        )
+        return true
+    }
+}
+
 /// Sheet #4 (`select-reciter` custom callback variant for System Playlists).
 /// Sheet #4 (`select-reciter` — `SelectReciterSheet.tsx` 1:1):
 /// Compact 3-option reciter choice sheet shown when tapping Play on a Surah with `askEveryTime` enabled:
@@ -966,6 +1104,7 @@ public struct BayaanSelectReciterChoiceSheetView: View {
     public let surahNumber: UInt16
     public let player: BayaanAudioPlayer
     public let engine: any BayaanEngineProtocol
+    public let settingsStore: AppSettingsStore?
     public let onBrowseAllReciters: () -> Void
 
     @State private var askEveryTime: Bool = true
@@ -975,20 +1114,28 @@ public struct BayaanSelectReciterChoiceSheetView: View {
         surahNumber: UInt16,
         player: BayaanAudioPlayer,
         engine: any BayaanEngineProtocol,
+        settingsStore: AppSettingsStore? = nil,
         onBrowseAllReciters: @escaping () -> Void
     ) {
         self.surahNumber = surahNumber
         self.player = player
         self.engine = engine
+        self.settingsStore = settingsStore
         self.onBrowseAllReciters = onBrowseAllReciters
     }
 
-    private func persistChoicePreferenceIfNeeded(_ selection: String) {
-        let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
-        try? engine.setPreference(key: "settings.askEveryTime", value: askEveryTime ? "1" : "0", updatedAtMs: nowMs)
-        if !askEveryTime {
-            try? engine.setPreference(key: "settings.defaultReciterSelection", value: selection, updatedAtMs: nowMs)
-        }
+    private var preferences: BayaanReciterChoicePreferences {
+        BayaanReciterChoicePreferences(settingsStore: settingsStore, engine: engine)
+    }
+
+    private var askEveryTimeBinding: Binding<Bool> {
+        Binding(
+            get: { askEveryTime },
+            set: { isOn in
+                askEveryTime = isOn
+                preferences.setAskEveryTime(isOn)
+            }
+        )
     }
 
     private func resolveSurahMeta() -> SurahMeta {
@@ -1078,11 +1225,12 @@ public struct BayaanSelectReciterChoiceSheetView: View {
                         #if os(iOS)
                         BayaanHaptics.impact(.light)
                         #endif
-                        persistChoicePreferenceIfNeeded("useDefault")
+                        preferences.recordChoice(.useDefault)
                         let surah = resolveSurahMeta()
                         if player.playSurahWithDefaultReciter(surah) {
                             dismiss()
                         } else {
+                            player.postNoticeIfDefaultReciterLacks(surah)
                             onBrowseAllReciters()
                         }
                     }
@@ -1095,7 +1243,7 @@ public struct BayaanSelectReciterChoiceSheetView: View {
                         #if os(iOS)
                         BayaanHaptics.impact(.light)
                         #endif
-                        persistChoicePreferenceIfNeeded("randomReciter")
+                        preferences.recordChoice(.randomReciter)
                         let surah = resolveSurahMeta()
                         if player.playSurahWithRandomReciter(surah) {
                             dismiss()
@@ -1112,7 +1260,7 @@ public struct BayaanSelectReciterChoiceSheetView: View {
                         #if os(iOS)
                         BayaanHaptics.impact(.light)
                         #endif
-                        persistChoicePreferenceIfNeeded("browseAll")
+                        preferences.recordChoice(.browseAll)
                         onBrowseAllReciters()
                     }
                 }
@@ -1121,17 +1269,10 @@ public struct BayaanSelectReciterChoiceSheetView: View {
                     Text(askEveryTimeText)
                         .font(BayaanFont.ui(size: BayaanScale.ms(15), weight: .semibold, language: language))
                         .foregroundStyle(theme.text)
+                        .accessibilityHidden(true)
                     Spacer()
-                    Toggle("", isOn: $askEveryTime)
+                    Toggle(askEveryTimeText, isOn: askEveryTimeBinding)
                         .labelsHidden()
-                        .onChange(of: askEveryTime) { _, newValue in
-                            let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
-                            try? engine.setPreference(
-                                key: "settings.askEveryTime",
-                                value: newValue ? "1" : "0",
-                                updatedAtMs: nowMs
-                            )
-                        }
                 }
                 .padding(.vertical, BayaanScale.ms(16))
                 .padding(.top, BayaanScale.ms(16))
@@ -1146,14 +1287,9 @@ public struct BayaanSelectReciterChoiceSheetView: View {
             .padding(.bottom, BayaanScale.ms(16))
         }
         .onAppear {
-            let askPref = (try? engine.getPreference(key: "settings.askEveryTime")) ?? nil
-            askEveryTime = askPref != "0"
-            if let settings = try? engine.getAppSettings(),
-               let defId = settings.defaultReciterId,
-               !defId.isEmpty,
-               let rec = try? engine.reciter(id: defId)
-            {
-                defaultReciterName = M5Formatting.reciterDisplayName(rec, engine: engine, language: language)
+            askEveryTime = preferences.askEveryTime
+            defaultReciterName = player.defaultCatalogReciter.map {
+                M5Formatting.reciterDisplayName($0, engine: engine, language: language)
             }
         }
     }
@@ -1416,6 +1552,7 @@ public struct BayaanRewayatInfoSheetView: View {
     public let engine: (any BayaanEngineProtocol)?
     public let onSelect: ((String) -> Void)?
     @State private var measuredScrollContentHeight: CGFloat = 0
+    @State private var isExplanationExpanded: Bool = false
 
     public init(
         rewayat: [CatalogRewayatStream],
@@ -1486,6 +1623,9 @@ public struct BayaanRewayatInfoSheetView: View {
 
                 ScrollView(showsIndicators: false) {
                     VStack(alignment: .leading, spacing: BayaanScale.ms(8)) {
+                        explanationSection(activeEngine: activeEngine)
+                            .padding(.horizontal, BayaanScale.ms(20))
+
                         Text(language.isRTL ? availableSectionTitle : availableSectionTitle.uppercased())
                             .font(BayaanFont.ui(size: BayaanScale.ms(11), weight: .semibold, language: language))
                             .tracking(language.isRTL ? 0 : 0.8)
@@ -1547,6 +1687,102 @@ public struct BayaanRewayatInfoSheetView: View {
                 .frame(height: min(measuredScrollContentHeight > 0 ? measuredScrollContentHeight : 220, 440))
                 .scrollDisabled(measuredScrollContentHeight > 0 && measuredScrollContentHeight <= 440)
             }
+        }
+    }
+
+    @ViewBuilder
+    private func explanationSection(activeEngine: (any BayaanEngineProtocol)?) -> some View {
+        // It quotes a hadith, so there is no second copy of it here: without the engine's text, nothing shows.
+        let explanation = BayaanSheetHostL10n.t(
+            activeEngine,
+            "sheets:rewayatInfo.explanation",
+            language: language,
+            en: "",
+            ar: ""
+        )
+        let toggleTitle = isExplanationExpanded
+            ? BayaanSheetHostL10n.t(
+                activeEngine,
+                "sheets:rewayatInfo.showLess",
+                language: language,
+                en: "show less",
+                ar: "عرض أقل"
+            )
+            : BayaanSheetHostL10n.t(
+                activeEngine,
+                "sheets:rewayatInfo.readMore",
+                language: language,
+                en: "read more",
+                ar: "اقرأ المزيد"
+            )
+
+        VStack(alignment: .leading, spacing: BayaanScale.ms(8)) {
+            BayaanRewayatIconView(size: BayaanScale.ms(60), color: theme.text)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, BayaanScale.ms(12))
+
+            if !explanation.isEmpty {
+                Text(explanation)
+                    .font(BayaanFont.ui(size: BayaanScale.ms(16), weight: .regular, language: language))
+                    .lineSpacing(BayaanLineHeight.spacing(
+                        targetLineHeight: BayaanScale.ms(24),
+                        fontSize: BayaanScale.ms(16),
+                        weight: .regular,
+                        language: language
+                    ))
+                    .foregroundStyle(theme.text)
+                    .multilineTextAlignment(.leading)
+                    .lineLimit(isExplanationExpanded ? nil : 3)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("rewayat_info_explanation")
+
+                Button {
+                    isExplanationExpanded.toggle()
+                } label: {
+                    Text(toggleTitle)
+                        .font(BayaanFont.ui(size: BayaanScale.ms(14), weight: .bold, language: language))
+                        .foregroundStyle(theme.text)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("rewayat_info_read_more")
+            }
+
+            Rectangle()
+                .fill(theme.text.opacity(0.06))
+                .frame(height: 1)
+                .padding(.vertical, BayaanScale.ms(10))
+        }
+    }
+}
+
+/// `RewayatIcon` (`components/Icons.tsx`): nested eight-pointed stars around a circle, in a 100-unit box.
+private struct BayaanRewayatIconView: View {
+    let size: CGFloat
+    let color: Color
+
+    var body: some View {
+        ZStack {
+            star(side: 70, cornerRadius: 8)
+            star(side: 50, cornerRadius: 6)
+            star(side: 30, cornerRadius: 4)
+            Circle()
+                .stroke(color, lineWidth: 2 * unit)
+                .frame(width: 16 * unit, height: 16 * unit)
+        }
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
+    }
+
+    private var unit: CGFloat { size / 100 }
+
+    private func star(side: CGFloat, cornerRadius: CGFloat) -> some View {
+        let square = RoundedRectangle(cornerRadius: cornerRadius * unit)
+            .stroke(color, lineWidth: 2 * unit)
+            .frame(width: side * unit, height: side * unit)
+        return ZStack {
+            square
+            square.rotationEffect(.degrees(45))
         }
     }
 }
@@ -1800,67 +2036,49 @@ public struct BayaanMushafReciterPickerSheetView: View {
     }
 }
 
-/// Sheet #25 (`follow-along`): Quick verse-sync follow-along control sheet.
+/// Sheet #25 (`follow-along`, `FollowAlongSheet.tsx`): the current reciter has no verse timings; these do.
 public struct BayaanFollowAlongSheetView: View {
     @Environment(\.bayaanTheme) private var theme
     @Environment(\.bayaanLanguage) private var language
     @Environment(\.dismiss) private var dismiss
 
-    public let title: String?
-    public let player: BayaanAudioPlayer
     public let engine: any BayaanEngineProtocol
-    public let onJumpToVerse: (VerseKey) -> Void
+    public let onNavigateToReciter: (String) -> Void
 
-    public init(
-        title: String? = nil,
-        player: BayaanAudioPlayer,
-        engine: any BayaanEngineProtocol,
-        onJumpToVerse: @escaping (VerseKey) -> Void
-    ) {
-        self.title = title
-        self.player = player
+    @State private var reciters: [CatalogReciter] = []
+
+    public init(engine: any BayaanEngineProtocol, onNavigateToReciter: @escaping (String) -> Void) {
         self.engine = engine
-        self.onJumpToVerse = onJumpToVerse
+        self.onNavigateToReciter = onNavigateToReciter
+    }
+
+    static func supportedReciters(
+        engine: any BayaanEngineProtocol,
+        language: LanguageCode
+    ) -> [CatalogReciter] {
+        let all = (try? engine.listRecitersSortedByName(arabic: language == .ar)) ?? []
+        return all.filter(\.hasFollowAlongTimestamps)
+    }
+
+    private var listHeight: CGFloat {
+        // `ReciterItemRowView` is an `ms(50)` portrait with `ms(8)` above and below it.
+        min(CGFloat(reciters.count) * BayaanScale.ms(66), BayaanScale.ms(400))
     }
 
     public var body: some View {
-        let activeVerse = player.activeVerseKey
-        let surahId = activeVerse?.surah ?? player.playbackState.currentTrack?.surah ?? 1
-        let resolvedTitle: String = {
-            if let custom = title?.trimmingCharacters(in: .whitespacesAndNewlines),
-               !custom.isEmpty,
-               !(language != .en && custom == "Follow Along")
-            {
-                return custom
-            }
-            return BayaanSheetHostL10n.t(
-                engine,
-                "sheets:followAlong.title",
-                language: language,
-                en: "Follow Along",
-                ar: "المتابعة مع التلاوة"
-            )
-        }()
-        let surahName: String = {
-            if let surah = try? engine.surah(number: surahId) {
-                return M5Formatting.surahDisplayName(surah, language: language)
-            }
-            let num = BayaanSheetHostL10n.formatInt(Int(surahId), engine: engine, language: language)
-            return BayaanSheetHostL10n.tWith(
-                engine,
-                "common:labels.surahNumber",
-                params: [TranslationParam(key: "number", value: num)],
-                language: language,
-                en: "Surah \(num)",
-                ar: "سورة \(num)"
-            )
-        }()
-        let openMushafLabel = BayaanSheetHostL10n.t(
+        let title = BayaanSheetHostL10n.t(
             engine,
-            "sheets:whichAyah.openMushaf",
+            "sheets:followAlong.title",
             language: language,
-            en: "Open in mushaf",
-            ar: "افتح في المصحف"
+            en: "Follow Along",
+            ar: "المتابعة مع التلاوة"
+        )
+        let description = BayaanSheetHostL10n.t(
+            engine,
+            "sheets:followAlong.description",
+            language: language,
+            en: "Verse-by-verse playback is not supported by the current reciter. Try one of these reciters instead:",
+            ar: "القارئ الحالي لا يدعم التشغيل آيةً بآية. جرّب أحد هؤلاء القرّاء بدلًا منه:"
         )
 
         BayaanActionSheetContainer(
@@ -1868,77 +2086,59 @@ public struct BayaanFollowAlongSheetView: View {
             textColor: theme.text,
             showDragIndicator: true,
             showHairlineBorder: true,
-            maxHeightFraction: 0.50
+            maxHeightFraction: 0.80
         ) {
-            VStack(spacing: BayaanScale.ms(16)) {
-                Text(resolvedTitle)
+            VStack(spacing: 0) {
+                Text(title)
                     .font(BayaanFont.ui(size: BayaanScale.ms(18), weight: .bold, language: language))
                     .foregroundStyle(theme.text)
-                    .padding(.top, BayaanScale.ms(4))
-
-                BayaanSheetGroupedCard(textColor: theme.text, cornerRadius: BayaanScale.ms(14)) {
-                    VStack(alignment: .leading, spacing: BayaanScale.ms(10)) {
-                        HStack {
-                            Image(systemName: "waveform.path.ecg")
-                                .foregroundStyle(theme.primary)
-                            Text(surahName)
-                                .font(BayaanFont.ui(size: BayaanScale.ms(15), weight: .semibold, language: language))
-                                .foregroundStyle(theme.text)
-                            Spacer()
-                            if let activeVerse {
-                                let formattedSurah = BayaanSheetHostL10n.formatInt(
-                                    Int(activeVerse.surah),
-                                    engine: engine,
-                                    language: language
-                                )
-                                let formattedAyah = BayaanSheetHostL10n.formatInt(
-                                    Int(activeVerse.ayah),
-                                    engine: engine,
-                                    language: language
-                                )
-                                let verseRef = BayaanSheetHostL10n.tWith(
-                                    engine,
-                                    "common:labels.verseKey",
-                                    params: [
-                                        TranslationParam(key: "surah", value: formattedSurah),
-                                        TranslationParam(key: "ayah", value: formattedAyah),
-                                    ],
-                                    language: language,
-                                    en: "\(formattedSurah):\(formattedAyah)",
-                                    ar: "\(formattedSurah):\(formattedAyah)"
-                                )
-                                Text(verseRef)
-                                    .font(BayaanFont.ui(size: BayaanScale.ms(13), weight: .medium, language: language))
-                                    .foregroundStyle(theme.textSecondary)
-                            }
-                        }
-
-                        Button {
-                            let target = activeVerse ?? VerseKey(surah: surahId, ayah: 1)
-                            dismiss()
-                            onJumpToVerse(target)
-                        } label: {
-                            HStack {
-                                Image(systemName: "book.pages")
-                                Text(openMushafLabel)
-                                    .font(BayaanFont.ui(size: BayaanScale.ms(15), weight: .semibold, language: language))
-                            }
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, BayaanScale.ms(12))
-                            .background(
-                                RoundedRectangle(cornerRadius: BayaanScale.ms(12), style: .continuous)
-                                    .fill(theme.primary)
-                            )
-                            .foregroundStyle(theme.onPrimary)
-                        }
-                        .buttonStyle(.plain)
-                        .bayaanPointerHover(cornerRadius: BayaanScale.ms(12))
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, BayaanScale.ms(16))
+                    .overlay(alignment: .bottom) {
+                        Rectangle()
+                            .fill(theme.text.opacity(0.06))
+                            .frame(height: 1)
                     }
-                    .padding(BayaanScale.ms(14))
-                }
-                .padding(.horizontal, BayaanScale.ms(16))
-                .padding(.bottom, BayaanScale.ms(20))
+
+                Text(description)
+                    .font(BayaanFont.ui(size: BayaanScale.ms(13), weight: .regular, language: language))
+                    .foregroundStyle(theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, BayaanScale.ms(20))
+                    .padding(.vertical, BayaanScale.ms(16))
+                    .accessibilityIdentifier("follow_along_description")
+
+                reciterList
+                    .frame(height: listHeight)
+                    .padding(.bottom, BayaanScale.ms(20))
             }
         }
+        .onAppear { refreshReciters() }
+        .onChange(of: language) { _, _ in refreshReciters() }
+    }
+
+    private var reciterList: some View {
+        ScrollView(showsIndicators: false) {
+            LazyVStack(spacing: 0) {
+                ForEach(reciters) { reciter in
+                    Button {
+                        dismiss()
+                        onNavigateToReciter(reciter.id)
+                    } label: {
+                        ReciterItemRowView(
+                            reciter: reciter,
+                            engine: engine,
+                            accessibilityIdPrefix: "follow_along_reciter"
+                        )
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+    }
+
+    private func refreshReciters() {
+        reciters = Self.supportedReciters(engine: engine, language: language)
     }
 }
