@@ -649,7 +649,9 @@ class BayaanPlaybackControllerTest {
             harness.controller.dispatchSuspending(AudioCommand.Dismiss)
             runCurrent()
 
-            assertNull(harness.controller.uiState.value.activeSource)
+            // The surah that was suspended gets the player back, paused.
+            assertEquals(AudioSourceKind.MAIN, harness.controller.uiState.value.activeSource)
+            assertFalse(harness.engine.isPlaying)
             assertEquals(listOf(surah.id), PlaybackSessionStore(prefs, io).loadSession()?.tracks?.map { it.id })
         }
     }
