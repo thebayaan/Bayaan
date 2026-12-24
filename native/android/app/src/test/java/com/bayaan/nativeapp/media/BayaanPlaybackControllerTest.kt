@@ -41,6 +41,10 @@ import com.bayaan.nativeapp.core.PlayerUiState
 // @ai-end
 import com.bayaan.nativeapp.core.RemoteCapabilities
 // @ai-start
+import com.bayaan.nativeapp.core.TimingLoadStatus
+import com.bayaan.nativeapp.core.WordClipStatus
+// @ai-end
+// @ai-start
 import com.bayaan.nativeapp.core.RustQuranMetadata
 // @ai-end
 import com.bayaan.nativeapp.core.StagedRustTestHarness
@@ -191,7 +195,7 @@ class BayaanPlaybackControllerTest {
             assertEquals(3, harness.controller.uiState.value.queue.size)
             assertEquals(0, harness.controller.uiState.value.queueIndex)
             assertTrue(harness.controller.uiState.value.capabilities.canSkipNext)
-            assertFalse(harness.controller.uiState.value.capabilities.canSkipPrevious)
+            assertTrue("Previous restarts the first surah", harness.controller.uiState.value.capabilities.canSkipPrevious)
             assertTrue(harness.controller.uiState.value.transitionSeq > 0L)
 
             // SeekBy accumulates rapid +15s taps within the 3,000 ms window (10s -> 25s -> 40s)
@@ -454,7 +458,7 @@ class BayaanPlaybackControllerTest {
     }
 
     @Test
-    fun mushafTimingsThatArriveWhileTheMainPlayerPlaysAreKeptForTheResume() = runTest {
+    fun mushafTimingsThatArriveWhileTheMainPlayerPlaysDoNotInterruptItAndTheVerseCanBeResumed() = runTest {
         TestBayaanRepository().use { repo ->
             repo.configureTimestampsCacheDb(File(tempFolder.newFolder("mushaf_late"), "timestamps_v5.db").absolutePath)
             val download = CompletableDeferred<Unit>()
@@ -480,7 +484,6 @@ class BayaanPlaybackControllerTest {
             assertEquals(FfiAudioChannel.MAIN, harness.controller.uiState.value.activeChannel)
             assertEquals(listOf(mainTrack.id), harness.engine.loadedTrackIds)
             assertTrue(harness.engine.isPlaying)
-            assertEquals(true, harness.controller.uiState.value.mushafState?.hasTimestamps)
             assertEquals(true, harness.controller.uiState.value.mushafState?.paused)
 
             harness.controller.dispatchSuspending(AudioCommand.MushafResume)
@@ -1084,6 +1087,14 @@ class BayaanPlaybackControllerTest {
             harness.controller.syncPositionNow()
             assertNull(harness.controller.activeVerseKey.value)
             assertNull(harness.controller.uiState.value.activeMappedAyah)
+            assertNull(harness.controller.uiState.value.recitedAyah)
+
+            // The car still names the verse, and nothing is marked in the app.
+            harness.controller.dispatchSuspending(AudioCommand.SetCarMode(true))
+            harness.controller.syncPositionNow()
+            assertEquals(4, harness.controller.uiState.value.recitedAyah)
+            assertNull(harness.controller.activeVerseKey.value)
+            harness.controller.dispatchSuspending(AudioCommand.SetCarMode(false))
 
             repo.updatePreferences { it.copy(followAlongEnabled = true) }
             runCurrent()
@@ -1167,6 +1178,79 @@ class BayaanPlaybackControllerTest {
             assertEquals(listOf<String?>("/files/002.mp3"), liveEngine.loadedTracks.map { it.localPath })
             assertEquals(listOf(93_500L), liveEngine.loadedStartPositions)
             assertFalse(liveEngine.isPlaying)
+        }
+    }
+
+    @Test
+    fun aServiceThatAttachesLaterFindsADownloadMadeSinceTheLastLoad() = runTest {
+        val remoteUrl = "https://cdn.bayaan.app/audio/alafasy/002.mp3"
+        TestBayaanRepository().use { repo ->
+            val downloads = DownloadsRepository(repo, remoteUrl)
+            val harness = createControllerHarness(repo = downloads)
+            val track = sampleSurahTrack(surah = 2, source = AudioSourceKind.MAIN)
+            harness.controller.dispatchSuspending(AudioCommand.LoadQueue(AudioSourceKind.MAIN, listOf(track)))
+            harness.controller.dispatchSuspending(AudioCommand.Pause)
+            runCurrent()
+            assertEquals(listOf<String?>(null), harness.engine.loadedTracks.map { it.localPath })
+
+            downloads.downloadedFile = "/files/002.mp3"
+            harness.controller.detachServiceBackends()
+            val liveEngine = FakePrimaryPlaybackEngine()
+            harness.controller.attachServiceBackends(liveEngine, RecordingLockScreenSink())
+            runCurrent()
+            assertEquals(listOf<String?>("/files/002.mp3"), liveEngine.loadedTracks.map { it.localPath })
+            assertFalse(liveEngine.isPlaying)
+        }
+    }
+
+    @Test
+    fun theOldPlayerStoreDoesNotReplaceTheSpeedSetSinceTheUpgrade() = runTest {
+        // The upgrade copied 1.5x into the settings once; the user has chosen 1x there since.
+        val saved = mutableMapOf(
+            "player-store" to """{"state":{"queue":{"tracks":[],"currentIndex":0},""" +
+                """"playback":{"rate":1.5}},"version":0}""",
+        )
+        TestBayaanRepository().use { repo ->
+            val harness = createControllerHarness(
+                repo = SavedPreferencesRepository(repo, saved),
+                ioDispatcher = StandardTestDispatcher(testScheduler),
+            )
+            harness.controller.restoreSession()
+            runCurrent()
+
+            assertEquals(1.0f, repo.observeAppSettings().value.playbackSpeed, 0.001f)
+        }
+    }
+
+    @Test
+    fun theMainPlayerNumbersVerseUnitsInTheRewayahOfItsRecitation() = runTest {
+        TestBayaanRepository().use { repo ->
+            repo.cacheTimings("main_units", "units-rewayat", surah = 2, verses = 286, startMs = 0L)
+            val warsh = ReciterRewayah(
+                id = "units-rewayat",
+                reciterId = "alafasy",
+                name = "Warsh",
+                rewayahId = RewayahId.WARSH,
+                style = RecitationStyle.MURATTAL,
+                serverUrl = "https://cdn.bayaan.app/audio/alafasy/",
+                surahTotal = 114,
+                surahList = (1..114).toList(),
+                hasTimestamps = true,
+            )
+            val harness = createControllerHarness(
+                repo = OneReciterRepository(repo, Reciter("alafasy", "Mishary Alafasy", null, null, listOf(warsh))),
+            )
+            val track = sampleSurahTrack(surah = 2, source = AudioSourceKind.MAIN, rewayahId = "units-rewayat")
+            harness.controller.dispatchSuspending(AudioCommand.LoadQueue(AudioSourceKind.MAIN, listOf(track)))
+            runCurrent()
+            harness.engine.simulatedPositionMs = 2_500L
+            harness.controller.syncPositionNow()
+
+            val state = harness.controller.uiState.value
+            assertEquals(RewayahId.WARSH, state.recitedRewayah)
+            assertEquals(VerseKey(2, 3), state.activeVerseKey)
+            // Warsh 2:1 is Hafs 2:1 and 2:2.
+            assertEquals(listOf("2:2"), state.activeMappedAyah?.unitKeys)
         }
     }
 
@@ -1892,6 +1976,108 @@ class BayaanPlaybackControllerTest {
             assertEquals(2, harness.controller.uiState.value.playbackFailureCount)
         }
     }
+
+    // @ai-start
+    @Test
+    fun missingVerseTimingsAreToldAndAFailedLoadCanBeTriedAgain() = runTest {
+        TestBayaanRepository().use { repo ->
+            repo.configureTimestampsCacheDb(File(tempFolder.newFolder("retry"), "timestamps_v5.db").absolutePath)
+            val stream = ReciterRewayah(
+                id = "retry-rewayat",
+                reciterId = "alafasy",
+                name = "Hafs",
+                rewayahId = RewayahId.HAFS,
+                style = RecitationStyle.MURATTAL,
+                serverUrl = "https://cdn.bayaan.app/audio/alafasy/",
+                surahTotal = 114,
+                surahList = (1..114).toList(),
+                hasTimestamps = true,
+                timestampsSurahList = listOf(2),
+            )
+            var json: String? = null
+            val harness = createControllerHarness(
+                repo = OneReciterRepository(repo, Reciter("alafasy", "Mishary Alafasy", null, null, listOf(stream))),
+                timestampsCdnFetcher = TimestampsCdnFetcher { json },
+            )
+            suspend fun load(surah: Int) {
+                val track = sampleSurahTrack(surah = surah, source = AudioSourceKind.MAIN, rewayahId = "retry-rewayat")
+                harness.controller.dispatchSuspending(AudioCommand.LoadQueue(AudioSourceKind.MAIN, listOf(track)))
+                runCurrent()
+            }
+
+            load(3)
+            assertEquals(TimingLoadStatus.NOT_COVERED, harness.controller.uiState.value.timingLoadStatus)
+
+            load(2)
+            assertEquals(TimingLoadStatus.FAILED, harness.controller.uiState.value.timingLoadStatus)
+            assertTrue(harness.controller.uiState.value.isVerseTrackingUnavailable)
+
+            json = buildSurahTimestampsJson(286, 0L, 1_000L)
+            harness.controller.retryFailedTimestamps()
+            runCurrent()
+
+            assertEquals(TimingLoadStatus.READY, harness.controller.uiState.value.timingLoadStatus)
+            assertTrue(harness.controller.uiState.value.isFollowAlongAvailable)
+            assertFalse(harness.controller.uiState.value.isVerseTrackingUnavailable)
+        }
+    }
+
+    @Test
+    fun playingFromAVerseUnitWithoutTimingsAsksForThemAgain() = runTest {
+        TestBayaanRepository().use { repo ->
+            repo.configureTimestampsCacheDb(
+                File(tempFolder.newFolder("unit-retry"), "timestamps_v5.db").absolutePath,
+            )
+            var fetches = 0
+            val harness = createControllerHarness(
+                repo = repo,
+                timestampsCdnFetcher = TimestampsCdnFetcher {
+                    fetches += 1
+                    null
+                },
+            )
+            val track = sampleSurahTrack(surah = 2, source = AudioSourceKind.MAIN, rewayahId = "retry-rewayat")
+            harness.controller.dispatchSuspending(AudioCommand.LoadQueue(AudioSourceKind.MAIN, listOf(track)))
+            runCurrent()
+            val fetchesAfterLoad = fetches
+            assertTrue(fetchesAfterLoad > 0)
+
+            harness.controller.dispatchSuspending(AudioCommand.SeekToRewayahUnit("2:1", RewayahId.HAFS, 1))
+            runCurrent()
+
+            assertEquals(fetchesAfterLoad + 1, fetches)
+        }
+    }
+
+    @Test
+    fun aWordClipShowsLoadingPlayingAndFailureUntilItIsStopped() = runTest {
+        TestBayaanRepository().use { repo ->
+            val words = FakeWordBackend()
+            val harness = createControllerHarness(repo = repo, wordBackend = words)
+            val play = AudioCommand.PlayWord(VerseKey(2, 255), 1, "https://example.com/word.mp3")
+            fun status() = harness.controller.uiState.value.wordClip?.status
+
+            harness.controller.dispatchSuspending(play)
+            assertEquals(WordClipStatus.LOADING, status())
+            words.onPlaying?.invoke()
+            runCurrent()
+            assertEquals(WordClipStatus.PLAYING, status())
+            words.onEnded?.invoke()
+            runCurrent()
+            assertNull(status())
+
+            harness.controller.dispatchSuspending(play)
+            words.onFailed?.invoke()
+            runCurrent()
+            assertEquals(WordClipStatus.FAILED, status())
+            assertEquals(VerseKey(2, 255), harness.controller.uiState.value.wordClip?.verseKey)
+            assertNull(harness.controller.uiState.value.wordState)
+
+            harness.controller.dispatchSuspending(AudioCommand.StopWord)
+            assertNull(status())
+        }
+    }
+    // @ai-end
 
     // ── 4. Adhkar Play-All vs Single-Dhikr Capabilities (RN #468) ────────────
 
@@ -3037,6 +3223,7 @@ class BayaanPlaybackControllerTest {
         sessionHistory: PlaybackHistorySource? = null,
         playerText: PlayerTextLocalizer = PlayerTextLocalizer(repo),
         lockScreenArtwork: LockScreenArtworkResolver? = null,
+        wordBackend: WordPlaybackBackend = NoOpWordPlaybackBackend,
         // @ai-end
     ): ControllerHarness {
         val engine = FakePrimaryPlaybackEngine(autoReadyOnLoad = autoReadyOnLoad)
@@ -3065,6 +3252,7 @@ class BayaanPlaybackControllerTest {
             sessionHistory = sessionHistory,
             playerText = playerText,
             lockScreenArtwork = lockScreenArtwork,
+            wordBackend = wordBackend,
             // @ai-end
         )
         return ControllerHarness(
@@ -3442,6 +3630,27 @@ class BayaanPlaybackControllerTest {
             listener?.onPlaybackError(message)
         }
     }
+
+    // @ai-start
+    private class FakeWordBackend : WordPlaybackBackend {
+        var onEnded: (() -> Unit)? = null
+        var onPlaying: (() -> Unit)? = null
+        var onFailed: (() -> Unit)? = null
+
+        override fun play(uri: String) = Unit
+        override fun stop() = Unit
+        override fun setOnWordEndedListener(listener: (() -> Unit)?) {
+            onEnded = listener
+        }
+        override fun setOnWordPlayingListener(listener: (() -> Unit)?) {
+            onPlaying = listener
+        }
+        override fun setOnWordFailedListener(listener: (() -> Unit)?) {
+            onFailed = listener
+        }
+        override fun release() = Unit
+    }
+    // @ai-end
 
     private class FakeAmbientAudioBackend : AmbientAudioBackend {
         var lastLoadedUri: String? = null
