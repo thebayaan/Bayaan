@@ -144,7 +144,9 @@ public struct CollectionView: View {
                     categoryCounts: categoryCounts,
                     playlists: collectionStore.playlists,
                     windowWidth: windowWidth,
-                    onAdd: { presentAddToCollectionSheet() },
+                    onUploadRecitation: { showAudioDocumentPicker = true },
+                    onCreatePlaylist: { presentCreatePlaylistSheet() },
+                    onAddFavoriteReciter: { presentFavoriteRecitersSheet() },
                     onSelectCategory: { category in
                         activeRoute = .category(category)
                     },

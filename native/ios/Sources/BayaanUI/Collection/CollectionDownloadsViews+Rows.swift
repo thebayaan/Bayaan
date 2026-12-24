@@ -1,4 +1,3 @@
-// @ai-generated
 import BayaanCoreModels
 import SwiftUI
 
@@ -23,6 +22,12 @@ enum DownloadRowPlayback {
             return rewayatId
         }
         return resolved(download.rewayatId) == resolved(track.rewayahId)
+    }
+
+    /// The rewayah a download plays. Saved without one, it holds the reciter's first; passed on as
+    /// none, the player would name it Hafs.
+    static func rewayahId(of download: DownloadedSurahModel, reciter: CatalogReciter?) -> String? {
+        download.rewayatId.isEmpty ? reciter?.rewayat.first?.id : download.rewayatId
     }
 }
 
@@ -142,6 +147,7 @@ struct DownloadTransfersSection: View {
     @Environment(\.bayaanLanguage) private var language
 
     let engine: any BayaanEngineProtocol
+    let player: BayaanAudioPlayer
     let downloadExecutor: BayaanDownloadExecutor
 
     var body: some View {
@@ -154,6 +160,7 @@ struct DownloadTransfersSection: View {
                     language: language,
                     theme: theme,
                     engine: engine,
+                    player: player,
                     downloadExecutor: downloadExecutor
                 )
                 .equatable()
@@ -185,6 +192,7 @@ struct DownloadTransferRow: View, Equatable {
     let language: LanguageCode
     let theme: BayaanTheme
     let engine: any BayaanEngineProtocol
+    let player: BayaanAudioPlayer
     let downloadExecutor: BayaanDownloadExecutor
 
     nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
@@ -259,7 +267,7 @@ struct DownloadTransferRow: View, Equatable {
                     title: title,
                     color: theme.text
                 ) {
-                    downloadExecutor.resume(taskId: item.taskId)
+                    resumeOrExplain()
                 }
             }
 
@@ -296,6 +304,18 @@ struct DownloadTransferRow: View, Equatable {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(language == .ar ? "\(label)، \(title)" : "\(label), \(title)")
+    }
+
+    /// The executor does not start a failed download again offline, so say why.
+    private func resumeOrExplain() {
+        if item.state == .failed, !downloadExecutor.isConnected(),
+           let surah = item.surahNumber.flatMap({ try? engine.surah(number: $0) })
+        {
+            player.postNotice(
+                ReciterDownloadText.failureNotice(surah: surah, isOffline: true, engine: engine, language: language)
+            )
+        }
+        downloadExecutor.resume(taskId: item.taskId)
     }
 
     private var resumeLabel: String {

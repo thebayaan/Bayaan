@@ -281,6 +281,8 @@ public final class UserCollectionStore {
     public private(set) var systemPlaylists: [SystemPlaylistLocalizedMetaModel] = []
     public private(set) var lovedTracks: [LovedTrack] = []
     public private(set) var favoriteReciterIds: Set<String> = []
+    /// The same reciters, oldest favorite first.
+    public private(set) var favoriteRecitersOrdered: [String] = []
     public private(set) var listeningHistory: [ListeningHistoryEntry] = []
     public private(set) var customReciters: [CustomReciterRecord] = []
     public private(set) var uploads: [UserAudioUpload] = []
@@ -303,6 +305,8 @@ public final class UserCollectionStore {
     /// The orphan sweep must not touch a file that is copied but not in `user_uploads` yet.
     @ObservationIgnored private var audioImportsInFlight = 0
     @ObservationIgnored private var audioImportsStarted = 0
+
+    let savedDownloads = SavedDownloads()
 
     /// Set when creating a playlist from the Add to Collection sheet failed, so that sheet can say so when it reopens.
     var hasPendingCreatePlaylistFailure = false
@@ -1943,7 +1947,8 @@ public final class UserCollectionStore {
 
     private func loadFavoriteRecitersFromEngine() {
         let favs = (try? engine.listFavoriteReciters()) ?? []
-        favoriteReciterIds = Set(favs.map(\.reciterId))
+        favoriteRecitersOrdered = favs.map(\.reciterId)
+        favoriteReciterIds = Set(favoriteRecitersOrdered)
     }
 
     private func loadLovedTracksFromEngine() {

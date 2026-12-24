@@ -65,7 +65,10 @@ enum SurahsListeningHero {
             surahId: surah,
             reciter: item.reciter,
             rewayatId: item.record.rewayatId,
-            startPositionMs: item.record.positionMs,
+            startPositionMs: HomeRecents.resumePositionMs(
+                positionMs: item.record.positionMs,
+                durationMs: item.record.durationMs
+            ),
             engine: engine,
             player: player,
             language: language

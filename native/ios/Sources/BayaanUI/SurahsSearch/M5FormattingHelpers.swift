@@ -62,28 +62,72 @@ public enum M5Formatting {
         }
     }
 
+    /// "7 verses". Surah cards pass `common:counts.ayahs`, as `SurahCard.tsx` does.
     public static func versesCountLabel(
         _ count: UInt16,
         engine: any BayaanEngineProtocol,
-        language: LanguageCode
+        language: LanguageCode,
+        key: String = "home:surahItem.verses"
     ) -> String {
         let num = formatInt(Int(count), engine: engine)
-        if language == .ar {
-            return "\(num) آية"
-        }
-        return count == 1 ? "\(num) verse" : "\(num) verses"
+        return BayaanLocalizedText.tPlural(
+            engine,
+            key,
+            count: Int64(count),
+            params: [TranslationParam(key: "count", value: num)],
+            language: language,
+            en: count == 1 ? "\(num) verse" : "\(num) verses",
+            ar: arabicCount(
+                Int(count),
+                zero: "لا توجد آيات",
+                one: "آية واحدة",
+                two: "آيتان",
+                few: "\(num) آيات",
+                other: "\(num) آية"
+            )
+        )
     }
 
     public static func surahCountLabel(
         _ count: Int,
         engine: any BayaanEngineProtocol,
-        language: LanguageCode
+        language: LanguageCode,
+        key: String = "common:counts.surahs"
     ) -> String {
         let num = formatInt(count, engine: engine)
-        if language == .ar {
-            return "\(num) سورة"
+        return BayaanLocalizedText.tPlural(
+            engine,
+            key,
+            count: Int64(count),
+            params: [TranslationParam(key: "count", value: num)],
+            language: language,
+            en: count == 1 ? "\(num) surah" : "\(num) surahs",
+            ar: arabicCount(
+                count,
+                zero: "لا توجد سور",
+                one: "سورة واحدة",
+                two: "سورتان",
+                few: "\(num) سور",
+                other: "\(num) سورة"
+            )
+        )
+    }
+
+    /// Picks the Arabic plural form of `count`; the many and other forms are the same here.
+    private static func arabicCount(
+        _ count: Int,
+        zero: String,
+        one: String,
+        two: String,
+        few: String,
+        other: String
+    ) -> String {
+        switch count {
+        case 0: return zero
+        case 1: return one
+        case 2: return two
+        default: return (3...10).contains(abs(count) % 100) ? few : other
         }
-        return count == 1 ? "\(num) surah" : "\(num) surahs"
     }
 
     /// Formats the active filter result count in Browse Reciters (`"1 reciter found"` / `"4 reciters found"`
@@ -479,7 +523,26 @@ public enum M5Formatting {
     ) -> String {
         let trimmed = rawStyle.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return "" }
-        let compact = normalizeRewayahToken(trimmed).replacingOccurrences(of: "-", with: "")
+        guard let name = knownRecitationStyleName(trimmed, engine: engine, language: language) else {
+            return trimmed.capitalized
+        }
+        guard let number = recitationStyleNumber(trimmed) else { return name }
+        return "\(name) \(ListeningFormatting.localizeDigits(number, language: language))"
+    }
+
+    /// The number that tells two recordings in one style apart ("murattal 2"); a bare "4" is a style code.
+    private static func recitationStyleNumber(_ style: String) -> String? {
+        let digits = String(style.reversed().prefix { ("0"..."9").contains($0) }.reversed())
+        guard !digits.isEmpty, digits.count < style.count else { return nil }
+        return digits
+    }
+
+    private static func knownRecitationStyleName(
+        _ style: String,
+        engine: (any BayaanEngineProtocol)?,
+        language: LanguageCode
+    ) -> String? {
+        let compact = normalizeRewayahToken(style).replacingOccurrences(of: "-", with: "")
         if compact == "4" || compact.hasPrefix("murattal") || compact.hasPrefix("muratal") {
             return localizedRecitationStyle(.murattal, optionalEngine: engine, language: language)
         }
@@ -501,35 +564,33 @@ public enum M5Formatting {
             }
             return language == .ar ? "حدر" : "Hadr"
         }
-        return trimmed.capitalized
+        return nil
     }
 
+    /// The reciter header passes `player:reciterProfile.rewayatCount`, whose Arabic forms differ.
     public static func rewayatCountLabel(
         _ count: Int,
         engine: any BayaanEngineProtocol,
-        language: LanguageCode
+        language: LanguageCode,
+        key: String = "sheets:favoriteReciters.rewayatCount"
     ) -> String {
         let num = formatInt(count, engine: engine)
-        if engine.currentLanguage() == language {
-            let key = "sheets:favoriteReciters.rewayatCount"
-            let translated = engine.translatePlural(
-                key: key,
-                count: Int64(count),
-                params: [TranslationParam(key: "count", value: num)]
+        return BayaanLocalizedText.tPlural(
+            engine,
+            key,
+            count: Int64(count),
+            params: [TranslationParam(key: "count", value: num)],
+            language: language,
+            en: count == 1 ? "\(num) rewayah" : "\(num) rewayat",
+            ar: arabicCount(
+                count,
+                zero: "لا توجد روايات",
+                one: "رواية واحدة",
+                two: "روايتان",
+                few: "\(num) روايات",
+                other: "\(num) رواية"
             )
-            if !translated.isEmpty && translated != key && !translated.hasPrefix("sheets:") && !translated.contains("{{") {
-                return translated
-            }
-        }
-        if language == .ar {
-            if count == 0 { return "لا توجد روايات" }
-            if count == 1 { return "رواية واحدة" }
-            if count == 2 { return "روايتان" }
-            let mod100 = abs(count) % 100
-            if (3...10).contains(mod100) { return "\(num) روايات" }
-            return "\(num) رواية"
-        }
-        return count == 1 ? "\(num) rewayah" : "\(num) rewayat"
+        )
     }
 
     public static func reciterRewayatSubtitle(
@@ -686,7 +747,8 @@ public enum M5Formatting {
     }
 
     public static func playlistSubtitle(_ meta: SystemPlaylistLocalizedMetaModel, language: LanguageCode) -> String? {
-        language == .ar ? meta.subtitleAr : meta.subtitleEn
+        guard language == .ar else { return meta.subtitleEn }
+        return meta.subtitleAr.map { ListeningFormatting.localizeDigits($0, language: language) }
     }
 
     public static func playlistDescription(_ meta: SystemPlaylistLocalizedMetaModel, language: LanguageCode) -> String {
@@ -700,7 +762,50 @@ public enum M5Formatting {
         language: LanguageCode
     ) -> String {
         let raw = language == .ar ? labelAr : labelEn
-        return raw.isEmpty ? (juz == 30 ? (language == .ar ? "جزء عمّ" : "Juz 'Amma") : (language == .ar ? "الجزء \(juz)" : "Juz \(juz)")) : raw
+        if !raw.isEmpty { return ListeningFormatting.localizeDigits(raw, language: language) }
+        if juz == 30 { return language == .ar ? "جزء عمّ" : "Juz 'Amma" }
+        return ListeningFormatting.localizeDigits(language == .ar ? "الجزء \(juz)" : "Juz \(juz)", language: language)
+    }
+
+    // MARK: - Verse Labels in Another Rewayah (`mushafSearchVerses.ts` `hitLabel`)
+
+    /// Names an ayah found in the Hafs text as the mushaf on screen numbers it: "Quraysh 106:5 · Warsh".
+    /// While `units` is empty, or no verse holds the first matched word: "Quraysh 106:4 · Hafs".
+    static func verseLabel(
+        surahName: String,
+        hafsKey: VerseKey,
+        positions: [UInt32],
+        rewayah: RewayahId,
+        units: [VerseUnitModel],
+        engine: (any BayaanEngineProtocol)?,
+        language: LanguageCode
+    ) -> String {
+        let reference = MushafSearchVerses.hitReference(
+            verseKey: hafsKey,
+            position: positions.min() ?? 1,
+            rewayah: rewayah,
+            units: units
+        )
+        let verse = "\(surahName) \(ListeningFormatting.localizeDigits(reference.key, language: language))"
+        guard let shown = reference.rewayah else { return verse }
+        let short = BayaanPlayerStudyL10n.shortRewayah(shown, engine: engine, language: language)
+        return "\(verse) · \(short)"
+    }
+
+    /// Verse units by surah for `verseLabel`, read off the main actor; empty for Hafs, which needs none.
+    static func loadVerseUnits(
+        rewayah: RewayahId,
+        surahs: Set<UInt16>,
+        engine: any BayaanEngineProtocol
+    ) async -> [UInt16: [VerseUnitModel]] {
+        guard rewayah != .hafs, !surahs.isEmpty else { return [:] }
+        return await Task.detached(priority: .userInitiated) {
+            var units: [UInt16: [VerseUnitModel]] = [:]
+            for surah in surahs {
+                units[surah] = (try? engine.rewayahVerseUnitsForSurah(rewayah: rewayah, surah: surah)) ?? []
+            }
+            return units
+        }.value
     }
 }
 
@@ -803,7 +908,13 @@ public struct M5FollowAlongBadge: View {
                 size: BayaanScale.ms(compact ? 9 : 10),
                 color: theme.textSecondary
             )
-            Text(language == .ar ? "متابعة" : "Follow Along")
+            Text(BayaanLocalizedText.t(
+                nil,
+                "collection:followAlongBadge",
+                language: language,
+                en: "Follow Along",
+                ar: "المتابعة مع التلاوة"
+            ))
                 .font(BayaanFont.ui(
                     size: compact ? BayaanScale.ms(8) : BayaanScale.ms(8.5),
                     weight: .medium,
@@ -1118,10 +1229,31 @@ public struct M5FeatherIconView: View {
 // MARK: - Thin Native iOS Share Sheet Presenter (`UIActivityViewController` ONLY — Zero `PHPhotoLibrary`)
 
 public enum M5ShareSheetPresenter {
+    /// Turns web links into `URL`s: the share sheet treats a `String` as text, without link actions or a preview.
+    static func shareItems(_ items: [Any]) -> [Any] {
+        items.map { item in
+            guard let text = item as? String,
+                  !text.contains(where: \.isWhitespace),
+                  let url = URL(string: text),
+                  let scheme = url.scheme?.lowercased(),
+                  scheme == "https" || scheme == "http",
+                  url.host != nil
+            else { return item }
+            return url
+        }
+    }
+
     @MainActor
     public static func present(items: [Any]) {
         #if os(iOS)
         guard !items.isEmpty else { return }
+        present(shareItems(items), retriesLeft: 20)
+        #endif
+    }
+
+    #if os(iOS)
+    @MainActor
+    private static func present(_ items: [Any], retriesLeft: Int) {
         let scene = UIApplication.shared.connectedScenes
             .compactMap { $0 as? UIWindowScene }
             .first(where: { $0.activationState == .foregroundActive })
@@ -1130,8 +1262,16 @@ public enum M5ShareSheetPresenter {
             ?? scene?.windows.first?.rootViewController
         else { return }
         var top = root
-        while let presented = top.presentedViewController {
+        while let presented = top.presentedViewController, !presented.isBeingDismissed {
             top = presented
+        }
+        if top.presentedViewController != nil, retriesLeft > 0 {
+            // UIKit drops a presentation made while the menu that asked for it is still closing.
+            Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 50_000_000)
+                present(items, retriesLeft: retriesLeft - 1)
+            }
+            return
         }
         let activity = UIActivityViewController(activityItems: items, applicationActivities: nil)
         if let pop = activity.popoverPresentationController {
@@ -1145,8 +1285,8 @@ public enum M5ShareSheetPresenter {
             pop.permittedArrowDirections = []
         }
         top.present(activity, animated: true)
-        #endif
     }
+    #endif
 }
 
 // MARK: - Safe iOS 26 Liquid Glass Surface Modifier

@@ -325,7 +325,6 @@ public func collectionRecitationStyleDisplayName(
     )
 }
 
-// @ai-start
 /// "Hafs • Murattal": the line under the reciter in `CollectionTrackRow` (`TrackItem.tsx` `renderRewayatBadge`).
 public func collectionRewayatRowLabel(
     _ stream: CatalogRewayatStream,
@@ -341,7 +340,6 @@ public func collectionRewayatRowLabel(
     let style = collectionRecitationStyleDisplayName(stream.rawStyle, engine: engine, language: language)
     return style.isEmpty ? rewayah : "\(rewayah) • \(style)"
 }
-// @ai-end
 
 public func collectionFormatStorageBytes(
     _ bytes: UInt64,
@@ -796,7 +794,6 @@ public struct CollectionReciterImageView: View {
     }
 }
 
-// @ai-start
 // MARK: - Collection Window Width
 
 private struct CollectionWindowWidthKey: EnvironmentKey {
@@ -899,7 +896,6 @@ struct CollectionLongPressButtonStyle: ButtonStyle {
             }
     }
 }
-// @ai-end
 
 // MARK: - Production `TrackItem` Row (`components/TrackItem.tsx` 1:1)
 
@@ -965,7 +961,6 @@ public struct CollectionTrackRow: View {
         self.onPress = onPress
     }
 
-    // @ai-start
     public var body: some View {
         let inset = Self.tabletInset(
             isTablet: BayaanScale.isTablet,
@@ -1199,7 +1194,6 @@ public struct CollectionTrackRow: View {
         if windowWidth < 600 { return 0 }
         return windowWidth >= TabletPlayerMetrics.expandedMinWidth ? 32 : 24
     }
-    // @ai-end
 }
 
 // MARK: - Thin System `UIActivityViewController` Share Presenter (ZERO `PHPhotoLibrary`)

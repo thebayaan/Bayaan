@@ -12,12 +12,12 @@ enum AdhkarAnalyticsEvent: Equatable {
         }
     }
 
-    var properties: [String: String] {
+    var properties: [String: AnalyticsPropertyValue] {
         switch self {
         case let .listOpened(superCategoryId, title):
-            return ["category": title.isEmpty ? superCategoryId : title]
+            return ["category": .string(title.isEmpty ? superCategoryId : title)]
         case let .tasbeehCompleted(dhikrId, targetCount):
-            return ["category": dhikrId, "count": String(targetCount)]
+            return ["category": .string(dhikrId), "count": .int(targetCount)]
         }
     }
 }

@@ -939,6 +939,10 @@ public struct HomeView: View {
     }
 
     private func resumeRecentEntry(_ entry: ListeningHistoryRecord, reciter: CatalogReciter?) {
+        let positionMs = HomeRecents.resumePositionMs(
+            positionMs: entry.positionMs,
+            durationMs: entry.durationMs
+        )
         if entry.isUserUpload {
             guard let uploadId = entry.userRecitationId, !uploadId.isEmpty else { return }
             let match = uploadsById[uploadId]
@@ -961,7 +965,7 @@ public struct HomeView: View {
                 match,
                 reciterName: artistName,
                 surahMeta: surahMeta,
-                startPositionMs: entry.positionMs > 1000 ? entry.positionMs : 0
+                startPositionMs: positionMs > 1000 ? positionMs : 0
             )
             if !started {
                 postResumeFailure()
@@ -979,7 +983,7 @@ public struct HomeView: View {
             surahId: surahId,
             reciter: resolvedReciter,
             rewayatId: entry.rewayatId,
-            startPositionMs: entry.positionMs,
+            startPositionMs: positionMs,
             engine: engine,
             player: player,
             language: language
