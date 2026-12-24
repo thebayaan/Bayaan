@@ -72,9 +72,11 @@ extension BayaanRootView {
     func shareCardSheetContent(for verseKey: VerseKey) -> some View {
         if let custom = slots.shareCardView {
             custom(verseKey)
+                .networkStatusMonitorOverlay(networkMonitor, language: language)
                 .bayaanTheme(readingTheme: readingThemeID, accent: primaryAccent, language: language)
         } else {
             defaultShareCardView(for: verseKey)
+                .networkStatusMonitorOverlay(networkMonitor, language: language)
                 .bayaanTheme(readingTheme: readingThemeID, accent: primaryAccent, language: language)
         }
     }
@@ -297,9 +299,11 @@ extension BayaanRootView {
         let appearance: BayaanAppearanceSegment = theme.isDark ? .dark : .light
         if let custom = slots.shareCardView {
             custom(verseKey)
+                .networkStatusMonitorOverlay(networkMonitor, language: language)
                 .bayaanTheme(readingTheme: themeID, accent: primaryAccent, language: language, appearanceMode: appearance)
         } else {
             defaultShareCardView(for: verseKey)
+                .networkStatusMonitorOverlay(networkMonitor, language: language)
                 .bayaanTheme(readingTheme: themeID, accent: primaryAccent, language: language, appearanceMode: appearance)
         }
     }
