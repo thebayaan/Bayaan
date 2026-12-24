@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -31,20 +32,26 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -75,6 +82,8 @@ import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.i18n.bayaanNumber
 import com.bayaan.nativeapp.i18n.bayaanPlural
 import com.bayaan.nativeapp.i18n.bayaanString
+import com.bayaan.nativeapp.ui.collection.CollectionDestructiveDialog
+import com.bayaan.nativeapp.ui.collection.CollectionTopBar
 import com.bayaan.nativeapp.ui.components.BayaanModalSheet
 import com.bayaan.nativeapp.ui.components.LocalFloatingChromeBottomPadding
 import com.bayaan.nativeapp.ui.components.icons.BayaanIcon
@@ -99,10 +108,18 @@ import com.bayaan.nativeapp.ui.theme.Bayaan
 import java.util.Locale
 import kotlin.random.Random
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+/** A downloaded surah waiting for the user to confirm its removal. */
+private data class PlaylistDownloadRemoval(
+    val surahId: Int,
+    val reciterId: String,
+    val rewayahId: String,
+)
 
 /**
  * Authoritative System Playlist Detail screen matching
@@ -131,6 +148,7 @@ fun SystemPlaylistDetailScreen(
     @Suppress("UNUSED_PARAMETER") onOpenReciter: ((String) -> Unit)? = null,
     engine: BayaanEngine? = null,
     downloadExecutor: BayaanDownloadExecutor? = null,
+    ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
     val context = LocalContext.current
     val resolvedEngine = remember(context, engine) { resolveBayaanEngine(context, engine) }
@@ -160,6 +178,12 @@ fun SystemPlaylistDetailScreen(
     var lovedSurahIds by remember(playlistId) { mutableStateOf<Set<Int>>(emptySet()) }
     var downloadedSurahIds by remember(playlistId) { mutableStateOf<Set<Int>>(emptySet()) }
     var loaded by remember(playlistId) { mutableStateOf(false) }
+    // The reciter chosen with Switch Reciter; it outlives a reload, a return and a recreation.
+    var pickedReciterId by rememberSaveable(playlistId) { mutableStateOf<String?>(null) }
+    var pickedRewayahId by rememberSaveable(playlistId) { mutableStateOf<String?>(null) }
+    var removeDownloadTarget by remember(playlistId) { mutableStateOf<PlaylistDownloadRemoval?>(null) }
+    // Held above the loading state so a restored position is kept.
+    val listState = rememberLazyListState()
     var downloadsRevision by remember(playlistId) { mutableIntStateOf(0) }
 
     LaunchedEffect(repository) {
@@ -189,7 +213,7 @@ fun SystemPlaylistDetailScreen(
             loaded = true
             return@LaunchedEffect
         }
-        withContext(Dispatchers.IO) {
+        withContext(ioDispatcher) {
             val pl = runCatching { eng.getSystemPlaylist(playlistId) }.getOrNull()
             if (pl == null) {
                 withContext(Dispatchers.Main.immediate) {
@@ -234,8 +258,14 @@ fun SystemPlaylistDetailScreen(
                 if (matchingStream != null) rec to matchingStream else null
             }
 
-            val chosenReciter = resolvedDefault?.reciter ?: capable.firstOrNull()?.first
-            val chosenRewayah = resolvedDefault?.rewayah ?: capable.firstOrNull()?.second
+            fun choose(): Pair<FfiCatalogReciter?, FfiCatalogRewayahStream?> {
+                val picked = capable.firstOrNull {
+                    it.first.id == pickedReciterId && it.second.id == pickedRewayahId
+                } ?: capable.firstOrNull { it.first.id == pickedReciterId }
+                return (picked?.first ?: resolvedDefault?.reciter ?: capable.firstOrNull()?.first) to
+                    (picked?.second ?: resolvedDefault?.rewayah ?: capable.firstOrNull()?.second)
+            }
+            val (chosenReciter, chosenRewayah) = choose()
 
             // M-04: Strictly exclude user uploads and scope loved surahs to active rewayatId
             val loved = if (chosenReciter != null && chosenRewayah != null) {
@@ -267,11 +297,15 @@ fun SystemPlaylistDetailScreen(
                 playlist = pl
                 surahs = plSurahs
                 palettesBySurah = palettes
-                activeReciter = chosenReciter
-                activeRewayah = chosenRewayah
+                // Read the pick again: one made while this load ran must not be overwritten.
+                val (reciter, rewayah) = choose()
+                activeReciter = reciter
+                activeRewayah = rewayah
                 capableReciters = capable
-                lovedSurahIds = loved
-                downloadedSurahIds = downloaded
+                if (reciter?.id == chosenReciter?.id && rewayah?.id == chosenRewayah?.id) {
+                    lovedSurahIds = loved
+                    downloadedSurahIds = downloaded
+                }
                 loaded = true
             }
         }
@@ -282,7 +316,7 @@ fun SystemPlaylistDetailScreen(
         val eng = resolvedEngine ?: return@LaunchedEffect
         val rec = activeReciter ?: return@LaunchedEffect
         val stream = activeRewayah ?: return@LaunchedEffect
-        withContext(Dispatchers.IO) {
+        withContext(ioDispatcher) {
             val loved = runCatching {
                 eng.listFavoriteSurahs()
                     .filter { fav ->
@@ -312,7 +346,7 @@ fun SystemPlaylistDetailScreen(
     ): List<AudioTrack> {
         val eng = resolvedEngine ?: return emptyList()
         val surahsSnapshot = surahs
-        return withContext(Dispatchers.IO) {
+        return withContext(ioDispatcher) {
             val artist = reciterLocalizedName(targetReciter, strings.isRtl)
             val localizedSubtitle = localizedRewayahShortName(targetRewayah, eng, strings)
             surahsSnapshot.mapNotNull { surah ->
@@ -361,6 +395,48 @@ fun SystemPlaylistDetailScreen(
             )
             if (shuffle) {
                 playerBridge.dispatch(AudioCommand.ShuffleQueue(source = AudioSourceKind.MAIN))
+            }
+        }
+    }
+
+    fun enqueueDownload(surah: SurahMeta, reciter: FfiCatalogReciter, stream: FfiCatalogRewayahStream) {
+        val executor = resolvedDownloads ?: return
+        val surahTitle = surahDisplayName(surah, strings.isRtl)
+        val reciterSubtitle = reciterLocalizedName(reciter, strings.isRtl)
+        scope.launch(Dispatchers.IO) {
+            runCatching {
+                executor.enqueueSurah(
+                    reciterId = reciter.id,
+                    rewayatId = stream.id,
+                    surah = surah.id,
+                    title = surahTitle,
+                    subtitle = reciterSubtitle,
+                )
+            }
+        }
+    }
+
+    fun deleteDownload(target: PlaylistDownloadRemoval) {
+        val eng = resolvedEngine ?: return
+        scope.launch(Dispatchers.IO) {
+            runCatching {
+                eng.deleteDownloadedSurahAndFiles(
+                    reciterId = target.reciterId,
+                    rewayatId = target.rewayahId,
+                    surahNumber = target.surahId.toUShort(),
+                    documentsDir = context.filesDir.absolutePath,
+                )
+            }
+            val updated = runCatching {
+                eng.downloadsForReciterSorted(target.reciterId)
+                    .filter { it.rewayatId == target.rewayahId }
+                    .map { it.surahNumber.toInt() }
+                    .toSet()
+            }.getOrNull() ?: return@launch
+            withContext(Dispatchers.Main.immediate) {
+                if (activeReciter?.id == target.reciterId && activeRewayah?.id == target.rewayahId) {
+                    downloadedSurahIds = updated
+                }
             }
         }
     }
@@ -421,267 +497,301 @@ fun SystemPlaylistDetailScreen(
     val canPlay = activeReciter != null && activeRewayah != null && surahs.isNotEmpty()
     val reciterDisplay = activeReciter?.let { reciterLocalizedName(it, strings.isRtl) }
 
-    LazyColumn(
+    // `CollectionStickyHeader.tsx`: the bar fades in between 80 and 120dp of scroll.
+    val density = LocalDensity.current.density
+    val stickyAlpha by remember(listState, density) {
+        derivedStateOf {
+            if (listState.firstVisibleItemIndex > 0) {
+                1f
+            } else {
+                ((listState.firstVisibleItemScrollOffset / density - 80f) / 40f).coerceIn(0f, 1f)
+            }
+        }
+    }
+
+    Box(
         modifier = modifier
             .fillMaxSize()
             .background(colors.background),
-        contentPadding = PaddingValues(bottom = bottomChromePadding + 24.dp),
     ) {
-        // SystemPlaylistHeader matching SystemPlaylistHeader.tsx 1:1 (A5A-V02, A5A-V09, A5A-V11)
-        item(key = "sp_header") {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(colors.background)
-                    .statusBarsPadding(),
-            ) {
-                // Overlay auto-mirrored back button at top=10dp, start=15dp
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = bottomChromePadding + 24.dp),
+        ) {
+            // SystemPlaylistHeader matching SystemPlaylistHeader.tsx 1:1 (A5A-V02, A5A-V09, A5A-V11)
+            item(key = "sp_header") {
                 Box(
                     modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(top = 10.dp, start = 15.dp)
-                        .size(38.dp)
-                        .clip(CircleShape)
-                        .clickable(
-                            role = Role.Button,
-                            onClickLabel = bayaanString("common:actions.back"),
-                            onClick = onBack,
-                        ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = A5FeatherIcons.ArrowLeft,
-                        contentDescription = bayaanString("common:actions.back"),
-                        tint = colors.text,
-                        modifier = Modifier.size(24.dp),
-                    )
-                }
-
-                Column(
-                    modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 40.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
+                        .background(colors.background)
+                        .statusBarsPadding(),
                 ) {
-                    // Curated badge
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = colors.textSecondary(0.10f),
+                    // Overlay auto-mirrored back button at top=10dp, start=15dp
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(top = 10.dp, start = 15.dp)
+                            .size(38.dp)
+                            .clip(CircleShape)
+                            .clickable(
+                                role = Role.Button,
+                                onClickLabel = bayaanString("common:actions.back"),
+                                onClick = onBack,
+                            ),
+                        contentAlignment = Alignment.Center,
                     ) {
-                        Text(
-                            text = bayaanString(
-                                "collection:systemPlaylist.curatedBadge",
-                                mapOf("appName" to "Bayaan"),
-                            ).let { raw -> if (strings.isRtl) raw else raw.uppercase(Locale.getDefault()) },
-                            style = type.style(11f, FontWeight.SemiBold, letterSpacing = 0.3.sp),
-                            color = colors.textSecondary,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        Icon(
+                            imageVector = A5FeatherIcons.ArrowLeft,
+                            contentDescription = bayaanString("common:actions.back"),
+                            tint = colors.text,
+                            modifier = Modifier.size(24.dp),
                         )
                     }
 
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    Text(
-                        text = title,
-                        style = type.style(24f, FontWeight.Bold, letterSpacing = (-0.5).sp),
-                        color = colors.text,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(horizontal = 20.dp),
-                    )
-
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    Text(
-                        text = description,
-                        style = type.style(14f, FontWeight.Normal, lineHeight = 20f),
-                        color = colors.textSecondary,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(horizontal = 30.dp),
-                    )
-
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    Text(
-                        text = subtitleText,
-                        style = type.style(12f, FontWeight.Medium),
-                        color = colors.textSecondary,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(horizontal = 20.dp),
-                    )
-
-                    Spacer(modifier = Modifier.height(30.dp))
-
-                    // Action row: empty start placeholder + end-aligned 42x42 rounded-12 Shuffle & Play
-                    // SystemPlaylistHeader.tsx:234-243: contentWrapper(16dp) + actionButtons(5dp) = 21dp horizontal, 5dp vertical
-                    Row(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 21.dp, vertical = 5.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
+                            .padding(top = 40.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        Spacer(modifier = Modifier.weight(1f))
+                        // Curated badge
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = colors.textSecondary(0.10f),
+                        ) {
+                            Text(
+                                text = bayaanString(
+                                    "collection:systemPlaylist.curatedBadge",
+                                    mapOf("appName" to "Bayaan"),
+                                ).let { raw -> if (strings.isRtl) raw else raw.uppercase(Locale.getDefault()) },
+                                style = type.style(11f, FontWeight.SemiBold, letterSpacing = 0.3.sp),
+                                color = colors.textSecondary,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            )
+                        }
 
+                        Spacer(modifier = Modifier.height(16.dp))
+
+                        Text(
+                            text = title,
+                            style = type.style(24f, FontWeight.Bold, letterSpacing = (-0.5).sp),
+                            color = colors.text,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(horizontal = 20.dp),
+                        )
+
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        Text(
+                            text = description,
+                            style = type.style(14f, FontWeight.Normal, lineHeight = 20f),
+                            color = colors.textSecondary,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(horizontal = 30.dp),
+                        )
+
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        Text(
+                            text = subtitleText,
+                            style = type.style(12f, FontWeight.Medium),
+                            color = colors.textSecondary,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(horizontal = 20.dp),
+                        )
+
+                        Spacer(modifier = Modifier.height(30.dp))
+
+                        // Action row: empty start placeholder + end-aligned 42x42 rounded-12 Shuffle & Play
+                        // SystemPlaylistHeader.tsx:234-243: contentWrapper(16dp) + actionButtons(5dp) = 21dp horizontal, 5dp vertical
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 21.dp, vertical = 5.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            if (canPlay) {
+                            Spacer(modifier = Modifier.weight(1f))
+
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                if (canPlay) {
+                                    Surface(
+                                        onClick = { playPlaylist(startIndex = 0, shuffle = true) },
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = colors.textSecondary(0.08f),
+                                        modifier = Modifier.size(42.dp),
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            BayaanIconImage(
+                                                icon = BayaanIcon.Shuffle,
+                                                contentDescription = bayaanString("common:actions.shuffle"),
+                                                tint = colors.text,
+                                                modifier = Modifier.size(20.dp),
+                                            )
+                                        }
+                                    }
+                                }
+
                                 Surface(
-                                    onClick = { playPlaylist(startIndex = 0, shuffle = true) },
+                                    onClick = { playPlaylist(startIndex = 0, shuffle = false) },
+                                    enabled = canPlay,
                                     shape = RoundedCornerShape(12.dp),
-                                    color = colors.textSecondary(0.08f),
+                                    color = if (canPlay) colors.text else colors.text(0.25f),
                                     modifier = Modifier.size(42.dp),
                                 ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        BayaanIconImage(
-                                            icon = BayaanIcon.Shuffle,
-                                            contentDescription = bayaanString("common:actions.shuffle"),
-                                            tint = colors.text,
-                                            modifier = Modifier.size(20.dp),
-                                        )
+                                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .padding(start = 4.dp),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            BayaanIconImage(
+                                                icon = BayaanIcon.Play,
+                                                contentDescription = bayaanString("common:actions.play"),
+                                                tint = colors.background,
+                                                modifier = Modifier.size(16.dp),
+                                            )
+                                        }
                                     }
                                 }
                             }
+                        }
+                    }
+                }
+            }
 
-                            Surface(
-                                onClick = { playPlaylist(startIndex = 0, shuffle = false) },
-                                enabled = canPlay,
-                                shape = RoundedCornerShape(12.dp),
-                                color = if (canPlay) colors.text else colors.text(0.25f),
-                                modifier = Modifier.size(42.dp),
+            if (surahs.isEmpty()) {
+                item(key = "sp_empty") {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 48.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = bayaanString("collection:playlistDetail.empty"),
+                            style = type.style(15f, FontWeight.Medium),
+                            color = colors.textSecondary,
+                        )
+                    }
+                }
+            } else {
+                // Exact SystemPlaylistDetail.tsx surah-only rows (A5A-V09)
+                items(surahs.indices.toList(), key = { idx -> "sp_surah_${surahs[idx].id}" }) { index ->
+                    val surah = surahs[index]
+                    val isCurrent = playerState.currentTrack?.surah == surah.id &&
+                        playerState.currentTrack?.reciterId == activeReciter?.id &&
+                        (activeRewayah == null || playerState.currentTrack?.rewayahId == activeRewayah?.id)
+                    val displayName = surahDisplayName(surah, strings.isRtl)
+                    val meaning = surahMeaningOrNull(surah, strings.isRtl)
+
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .combinedClickable(
+                                    onClick = { playPlaylist(startIndex = index, shuffle = false) },
+                                    onLongClick = {
+                                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        optionsTarget = surah
+                                    },
+                                )
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "${bayaanNumber(surah.id)}. $displayName",
+                                    style = type.style(15f, FontWeight.SemiBold),
+                                    color = if (isCurrent) colors.readablePrimary else colors.text,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(bottom = 4.dp),
+                                )
+                                if (meaning != null) {
+                                    Text(
+                                        text = meaning,
+                                        style = type.style(13f, FontWeight.Normal),
+                                        color = colors.textSecondary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                if (!reciterDisplay.isNullOrBlank()) {
+                                    Text(
+                                        text = bayaanString(
+                                            "collection:systemPlaylist.withReciter",
+                                            mapOf("reciter" to reciterDisplay),
+                                        ),
+                                        style = type.style(11f, FontWeight.Normal),
+                                        color = colors.textSecondary(0.80f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.padding(top = 2.dp),
+                                    )
+                                }
+                            }
+
+                            Box(
+                                modifier = Modifier.padding(start = 12.dp),
+                                contentAlignment = Alignment.Center,
                             ) {
-                                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                if (isCurrent) {
+                                    NowPlayingBars(
+                                        isPlaying = playerState.isActivelyPlaying,
+                                        paletteHexColors = palettesBySurah[surah.id].orEmpty(),
+                                    )
+                                } else {
                                     Box(
                                         modifier = Modifier
-                                            .fillMaxSize()
-                                            .padding(start = 4.dp),
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(colors.text(0.10f))
+                                            .clickable(role = Role.Button) {
+                                                playPlaylist(startIndex = index, shuffle = false)
+                                            }
+                                            .padding(horizontal = 14.dp, vertical = 8.dp),
                                         contentAlignment = Alignment.Center,
                                     ) {
-                                        BayaanIconImage(
-                                            icon = BayaanIcon.Play,
-                                            contentDescription = bayaanString("common:actions.play"),
-                                            tint = colors.background,
-                                            modifier = Modifier.size(16.dp),
+                                        Text(
+                                            text = bayaanString("common:actions.play"),
+                                            style = type.style(12f, FontWeight.Medium),
+                                            color = colors.text,
+                                            maxLines = 1,
                                         )
                                     }
                                 }
                             }
                         }
+                        HorizontalDivider(
+                            thickness = 0.5.dp,
+                            color = colors.border.copy(alpha = 0.10f),
+                        )
                     }
                 }
             }
         }
 
-        if (surahs.isEmpty()) {
-            item(key = "sp_empty") {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 48.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = bayaanString("collection:playlistDetail.empty"),
-                        style = type.style(15f, FontWeight.Medium),
-                        color = colors.textSecondary,
-                    )
-                }
-            }
-        } else {
-            // Exact SystemPlaylistDetail.tsx surah-only rows (A5A-V09)
-            items(surahs.indices.toList(), key = { idx -> "sp_surah_${surahs[idx].id}" }) { index ->
-                val surah = surahs[index]
-                val isCurrent = playerState.currentTrack?.surah == surah.id &&
-                    playerState.currentTrack?.reciterId == activeReciter?.id &&
-                    (activeRewayah == null || playerState.currentTrack?.rewayahId == activeRewayah?.id)
-                val displayName = surahDisplayName(surah, strings.isRtl)
-                val meaning = surahMeaningOrNull(surah, strings.isRtl)
-
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .combinedClickable(
-                                onClick = { playPlaylist(startIndex = index, shuffle = false) },
-                                onLongClick = {
-                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    optionsTarget = surah
-                                },
-                            )
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "${bayaanNumber(surah.id)}. $displayName",
-                                style = type.style(15f, FontWeight.SemiBold),
-                                color = if (isCurrent) colors.readablePrimary else colors.text,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(bottom = 4.dp),
-                            )
-                            if (meaning != null) {
-                                Text(
-                                    text = meaning,
-                                    style = type.style(13f, FontWeight.Normal),
-                                    color = colors.textSecondary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            if (!reciterDisplay.isNullOrBlank()) {
-                                Text(
-                                    text = bayaanString(
-                                        "collection:systemPlaylist.withReciter",
-                                        mapOf("reciter" to reciterDisplay),
-                                    ),
-                                    style = type.style(11f, FontWeight.Normal),
-                                    color = colors.textSecondary(0.80f),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.padding(top = 2.dp),
-                                )
-                            }
-                        }
-
-                        Box(
-                            modifier = Modifier.padding(start = 12.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            if (isCurrent) {
-                                NowPlayingBars(
-                                    isPlaying = playerState.isActivelyPlaying,
-                                    paletteHexColors = palettesBySurah[surah.id].orEmpty(),
-                                )
-                            } else {
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(colors.text(0.10f))
-                                        .clickable(role = Role.Button) {
-                                            playPlaylist(startIndex = index, shuffle = false)
-                                        }
-                                        .padding(horizontal = 14.dp, vertical = 8.dp),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Text(
-                                        text = bayaanString("common:actions.play"),
-                                        style = type.style(12f, FontWeight.Medium),
-                                        color = colors.text,
-                                        maxLines = 1,
-                                    )
-                                }
-                            }
-                        }
-                    }
-                    HorizontalDivider(
-                        thickness = 0.5.dp,
-                        color = colors.border.copy(alpha = 0.10f),
-                    )
-                }
-            }
+        // Composed only once visible, so the top of the page has a single back button.
+        if (stickyAlpha > 0f) {
+            CollectionTopBar(
+                title = title,
+                showBack = true,
+                onBack = onBack,
+                titleAlpha = 1f,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .alpha(stickyAlpha)
+                    .background(colors.background)
+                    // Touches on the bar must not reach the rows scrolled under it.
+                    .pointerInput(Unit) {}
+                    .testTag("system_playlist_sticky_bar"),
+            )
         }
     }
 
@@ -800,6 +910,8 @@ fun SystemPlaylistDetailScreen(
                                 .clip(RoundedCornerShape(12.dp))
                                 .background(if (isSelected) colors.sheetCard else colors.background)
                                 .clickable {
+                                    pickedReciterId = rec.id
+                                    pickedRewayahId = stream.id
                                     activeReciter = rec
                                     activeRewayah = stream
                                     reciterPickerOpen = false
@@ -928,7 +1040,7 @@ fun SystemPlaylistDetailScreen(
                 {
                     val fallbackLoved = lovedSurahIds
                     scope.launch {
-                        val next = withContext(Dispatchers.IO) {
+                        val next = withContext(ioDispatcher) {
                             runCatching {
                                 resolvedEngine.toggleLovedRecitation(
                                     surahNumber = optSurah.id.toUShort(),
@@ -965,35 +1077,10 @@ fun SystemPlaylistDetailScreen(
             downloadProgress = optDownloadTask?.progress,
             onDownloadOrRemove = if (rec != null && stream != null) {
                 {
-                    val isCurrentlyDownloaded = optSurah.id in downloadedSurahIds
-                    scope.launch(Dispatchers.IO) {
-                        if (isCurrentlyDownloaded && resolvedEngine != null) {
-                            runCatching {
-                                resolvedEngine.deleteDownloadedSurahAndFiles(
-                                    reciterId = rec.id,
-                                    rewayatId = stream.id,
-                                    surahNumber = optSurah.id.toUShort(),
-                                    documentsDir = context.filesDir.absolutePath,
-                                )
-                            }
-                            val updated = runCatching {
-                                resolvedEngine.downloadsForReciterSorted(rec.id)
-                                    .filter { it.rewayatId == stream.id }
-                                    .map { it.surahNumber.toInt() }
-                                    .toSet()
-                            }.getOrDefault(emptySet())
-                            withContext(Dispatchers.Main.immediate) { downloadedSurahIds = updated }
-                        } else if (resolvedDownloads != null) {
-                            runCatching {
-                                resolvedDownloads.enqueueSurah(
-                                    reciterId = rec.id,
-                                    rewayatId = stream.id,
-                                    surah = optSurah.id,
-                                    title = surahDisplayName(optSurah, strings.isRtl),
-                                    subtitle = reciterLocalizedName(rec, strings.isRtl),
-                                )
-                            }
-                        }
+                    if (optSurah.id in downloadedSurahIds) {
+                        removeDownloadTarget = PlaylistDownloadRemoval(optSurah.id, rec.id, stream.id)
+                    } else {
+                        enqueueDownload(optSurah, rec, stream)
                     }
                 }
             } else {
@@ -1008,6 +1095,18 @@ fun SystemPlaylistDetailScreen(
                 val payload = if (!shareUrl.isNullOrBlank()) "$shareText\n$shareUrl" else shareText
                 launchSystemShareText(context, payload)
             },
+        )
+    }
+
+    val removal = removeDownloadTarget
+    if (removal != null) {
+        CollectionDestructiveDialog(
+            title = bayaanString("sheets:downloadOptions.removeTitle"),
+            message = bayaanString("sheets:downloadOptions.removeMessage"),
+            confirmLabel = bayaanString("common:actions.remove"),
+            cancelLabel = bayaanString("common:actions.cancel"),
+            onDismiss = { removeDownloadTarget = null },
+            onConfirm = { deleteDownload(removal) },
         )
     }
 

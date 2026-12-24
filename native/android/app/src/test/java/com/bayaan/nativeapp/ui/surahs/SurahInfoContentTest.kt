@@ -8,6 +8,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.test.core.app.ApplicationProvider
 import com.bayaan.nativeapp.core.StagedRustTestHarness
 import java.io.File
+import java.io.FileNotFoundException
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -97,7 +98,8 @@ class SurahInfoContentTest {
     @Test
     fun loaderReadsOneEntryAndReturnsNullWithoutTheFile() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        assertNull(loadSurahInfoHtml(context, 18))
+        // The APK of a test build can hold the staged file, so its absence is spelled out.
+        assertNull(loadSurahInfoHtml(context, 18) { throw FileNotFoundException(it) })
 
         stageSurahInfo(context)
         val expected = JSONObject(stagedSurahInfoFile().readText())

@@ -17,6 +17,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -343,7 +344,11 @@ class ReciterDetailBehaviorTest {
         openDialog()
         composeRule.onNodeWithText(delete).performClick()
         waitFor { engine.listUserUploadsByReciter(reciter.id).isEmpty() && !file.exists() }
-        assertEquals(listOf<AudioCommand>(AudioCommand.RemoveQueueItem(1)), bridge.commands)
+        // @ai-start
+        waitFor { bridge.commands.isNotEmpty() }
+        assertEquals(listOf<AudioCommand>(AudioCommand.RemoveUploadsFromQueue(setOf("del-1"))), bridge.commands)
+        assertEquals(listOf("a", "b"), bridge.uiState.value.queue.map { it.id })
+        // @ai-end
         waitFor { composeRule.onAllNodesWithText("Delete Me").fetchSemanticsNodes().isEmpty() }
     }
 
@@ -436,7 +441,10 @@ class ReciterDetailBehaviorTest {
         assertEquals(UserUpload.trackIdFor("play-1"), played.id)
         assertEquals(stream.id, played.rewayahId)
         assertEquals(reciter.id, played.reciterId)
-        assertEquals(3, played.ayah)
+        // @ai-start
+        // The tagged verse range is not the verse being played (`utils/track.ts`).
+        assertNull(played.ayah)
+        // @ai-end
         assertTrue(File(played.localPath!!).isFile)
         waitFor {
             engine.listListeningHistory(20u).any { it.isUserUpload && it.userRecitationId == "play-1" }
@@ -462,9 +470,13 @@ class ReciterDetailBehaviorTest {
         composeRule.setContent { Shell { Page(reciter, bridge) } }
         openUploadsTab()
         waitForText("Playing One")
-        // The playing row shows the bars in place of its options icon.
+        // @ai-start
+        // The playing row shows the bars in place of its options icon; both buttons keep their name.
         val options = composeRule.onAllNodesWithContentDescription(strings.get("home:surahItem.moreOptions"))
         assertFalse(composeRule.onAllNodesWithText("Other One").fetchSemanticsNodes().isEmpty())
-        assertEquals(1, options.fetchSemanticsNodes().size)
+        assertEquals(2, options.fetchSemanticsNodes().size)
+        val bars = composeRule.onAllNodesWithTag("upload_now_playing", useUnmergedTree = true)
+        assertEquals(1, bars.fetchSemanticsNodes().size)
+        // @ai-end
     }
 }

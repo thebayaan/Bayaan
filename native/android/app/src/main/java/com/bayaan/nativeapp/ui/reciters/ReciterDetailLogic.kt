@@ -1,18 +1,50 @@
 package com.bayaan.nativeapp.ui.reciters
 
+import com.bayaan.core.ffi.FfiBuiltSurahList
 import com.bayaan.core.ffi.FfiCatalogRewayahStream
 import com.bayaan.core.ffi.FfiUserUpload
-import com.bayaan.nativeapp.core.AudioCommand
-import com.bayaan.nativeapp.core.PlayerBridge
-import com.bayaan.nativeapp.core.model.AudioSourceKind
 import com.bayaan.nativeapp.core.model.SurahMeta
 import com.bayaan.nativeapp.ui.surahs.surahDisplayName
 import com.bayaan.nativeapp.ui.uploads.UserUpload
-import com.bayaan.nativeapp.ui.uploads.queueIndicesToRemove
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.math.abs
+import kotlin.math.sign
 
-private const val QUEUE_REMOVAL_TIMEOUT_MS = 2_000L
+private const val SWIPE_FLING_DP_PER_SECOND = 1_000f
+
+/** The surah list built for one rewayah; [visibleIds] is what it shows, in order. */
+internal data class BuiltSurahs(
+    val streamId: String,
+    val list: FfiBuiltSurahList?,
+    val visibleIds: List<Int>,
+)
+
+/**
+ * Queue order for a tap on [surahId]: it, the surahs below it, then those above
+ * (`ReciterProfile.tsx` `handleSurahPress`). Null when it is not in [ids].
+ */
+internal fun rotateFromSurah(ids: List<Int>, surahId: Int): List<Int>? {
+    val index = ids.indexOf(surahId)
+    return if (index < 0) null else ids.drop(index) + ids.take(index)
+}
+
+/**
+ * Tab shown after a horizontal swipe over the list: a quarter of [widthPx] or a fling moves one tab.
+ * Leftwards is the next tab in every language, as the React Native pager is always left to right.
+ */
+internal fun swipeTargetTab(
+    current: Int,
+    tabCount: Int,
+    dragPx: Float,
+    velocityDpPerSecond: Float,
+    widthPx: Float,
+): Int {
+    val movement = when {
+        abs(velocityDpPerSecond) > SWIPE_FLING_DP_PER_SECOND -> velocityDpPerSecond
+        abs(dragPx) > widthPx / 4f -> dragPx
+        else -> 0f
+    }
+    return (current - movement.sign.toInt()).coerceIn(0, (tabCount - 1).coerceAtLeast(0))
+}
 
 private fun List<FfiCatalogRewayahStream>.namedStream(rewayat: String?): FfiCatalogRewayahStream? =
     if (rewayat.isNullOrBlank()) {
@@ -69,27 +101,3 @@ internal fun resolveUploadRewayahId(
 /** Title shown for an upload on this page, in its menu and in the player (`getUploadDisplayTitle`). */
 internal fun uploadDisplayTitle(upload: FfiUserUpload, surah: SurahMeta?, isRtl: Boolean): String =
     UserUpload.fromFfi(upload).displayTitle(surah?.let { surahDisplayName(it, isRtl) })
-
-/**
- * Takes an upload that is about to be deleted out of the play queue. The player moves on to the next
- * track, or stops when nothing is left. Commands are handled asynchronously and in no guaranteed order,
- * so each removal is confirmed before the next index is computed from the fresh queue.
- */
-internal suspend fun removeUploadFromQueue(playerBridge: PlayerBridge, uploadId: String) {
-    while (true) {
-        val state = playerBridge.uiState.value
-        // RemoveQueueItem acts on the active source, and only that source's queue is in PlayerUiState.
-        if ((state.activeSource ?: AudioSourceKind.MAIN) != AudioSourceKind.MAIN) return
-        val index = queueIndicesToRemove(state.queue, state.queueIndex, setOf(uploadId)).firstOrNull() ?: return
-        playerBridge.dispatch(
-            if (state.queue.size == 1) {
-                AudioCommand.ClearQueue(AudioSourceKind.MAIN)
-            } else {
-                AudioCommand.RemoveQueueItem(index)
-            },
-        )
-        withTimeoutOrNull(QUEUE_REMOVAL_TIMEOUT_MS) {
-            playerBridge.uiState.first { it.queue.size < state.queue.size }
-        } ?: return
-    }
-}
