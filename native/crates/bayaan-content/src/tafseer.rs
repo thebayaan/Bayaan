@@ -80,19 +80,20 @@ pub fn bundled_ibn_kathir_meta() -> TafseerEditionMeta {
 
 /// Resolves the next active tafseer ID after deleting `deleted_id` (`store/tafseerStore.ts:83-88`):
 /// if the active edition was deleted, falls back to the first remaining installed tafseer ID,
-/// or `None` when no downloaded tafaseer remain.
+/// or `None` when no downloaded tafaseer remain. Any other selection, also none, is kept.
+/// Pass `remaining_installed_ids` newest download first, as RN lists them.
 pub fn resolve_tafseer_fallback_after_delete(
     active_id: Option<&str>,
     deleted_id: &str,
     remaining_installed_ids: &[&str],
 ) -> Option<String> {
     match active_id {
-        Some(active) if active != deleted_id => Some(active.to_owned()),
-        _ => remaining_installed_ids
+        Some(active) if active == deleted_id => remaining_installed_ids
             .iter()
             .copied()
             .find(|&id| id != deleted_id)
             .map(str::to_owned),
+        kept => kept.map(str::to_owned),
     }
 }
 

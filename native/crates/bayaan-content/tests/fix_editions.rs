@@ -9,7 +9,7 @@ use bayaan_content::{
     EditionInstallState, TafseerEditionMeta, TafseerEngine, TafseerSectionNode, TafseerSpanKind,
     TafseerVerseInput, TranslationEditionMeta, TranslationEngine, TranslationVerseInput,
     plan_tafseer_chapter_download, quran_com_chapter_tafseer_url,
-    sanitize_tafseer_html,
+    resolve_tafseer_fallback_after_delete, sanitize_tafseer_html,
 };
 use bayaan_models::{TextDirection, VerseKey};
 
@@ -427,6 +427,16 @@ fn tafseer_chapter_url_requests_the_whole_surah() {
         // iOS replaces this text to request later pages.
         assert_eq!(url.matches("page=1").count(), 1, "{url}");
     }
+}
+
+// ── Selection after deleting a tafseer (f10-8) ──────────────────────────────
+
+#[test]
+fn deleting_a_tafseer_changes_only_its_own_selection() {
+    let resolve = |active| resolve_tafseer_fallback_after_delete(active, "14", &["90", "169"]);
+    assert_eq!(resolve(None), None);
+    assert_eq!(resolve(Some("169")).as_deref(), Some("169"));
+    assert_eq!(resolve(Some("14")).as_deref(), Some("90"));
 }
 
 // ── Tafseer inline spacing (c11-3, and-079#2) and newlines (c11-4) ──────────
