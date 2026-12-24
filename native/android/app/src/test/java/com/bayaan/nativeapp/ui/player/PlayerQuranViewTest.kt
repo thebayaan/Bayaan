@@ -36,6 +36,8 @@ import com.bayaan.nativeapp.core.RustQuranMetadata
 import com.bayaan.nativeapp.core.StagedRustSession
 import com.bayaan.nativeapp.core.StagedRustTestHarness
 import com.bayaan.nativeapp.core.appSettingsPatch
+import com.bayaan.nativeapp.core.model.AudioSourceKind
+import com.bayaan.nativeapp.core.model.AudioTrack
 import com.bayaan.nativeapp.core.model.LanguageCode
 import com.bayaan.nativeapp.core.model.MushafScript
 import com.bayaan.nativeapp.core.model.NumberingSystem
@@ -209,6 +211,36 @@ class PlayerQuranViewTest {
     }
 
     // ── Word-by-word grids ───────────────────────────────────────────────────
+
+    @Test
+    fun anUploadIsReadInTheRewayahItIsOrganizedUnder() = withSession { session ->
+        fun rewayahOf(name: String?) = runBlocking {
+            session.repository.resolveTrackRewayah(
+                AudioTrack(
+                    id = "upload:1",
+                    source = AudioSourceKind.MAIN,
+                    title = "",
+                    subtitle = "",
+                    artist = "",
+                    url = "",
+                    surah = 1,
+                    rewayahId = name,
+                ),
+            )
+        }
+        val names = mapOf(
+            "Hafs A'n Assem" to RewayahId.HAFS,
+            "Shu'bah A'n Assem" to RewayahId.SHUBAH,
+            "Warsh A'n Nafi'" to RewayahId.WARSH,
+            "Qalon A'n Nafi'" to RewayahId.QALUN,
+            "Aldori A'n Abi Amr" to RewayahId.DURI,
+            "Assosi A'n Abi Amr" to RewayahId.SUSI,
+            "Albizi A'n Ibn Katheer" to RewayahId.BAZZI,
+            "Qunbol A'n Ibn Katheer" to RewayahId.QUNBUL,
+        )
+        assertEquals(names, names.mapValues { rewayahOf(it.key) })
+        assertEquals(RewayahId.HAFS, rewayahOf(null))
+    }
 
     @Test
     fun aDividedVerseHasOnlyItsOwnWordsInTheGrid() = withSession { session ->

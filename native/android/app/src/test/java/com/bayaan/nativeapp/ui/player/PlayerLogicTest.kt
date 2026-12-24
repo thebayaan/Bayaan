@@ -238,18 +238,6 @@ class PlayerLogicTest {
     }
 
     @Test
-    fun ffiRewayahCanonicalSlugsMatchContentJsonKeys() {
-        assertEquals("hafs", ffiRewayahCanonicalSlug(com.bayaan.core.models.RewayahId.HAFS))
-        assertEquals("warsh", ffiRewayahCanonicalSlug(com.bayaan.core.models.RewayahId.WARSH))
-        assertEquals("qalun", ffiRewayahCanonicalSlug(com.bayaan.core.models.RewayahId.QALUN))
-        assertEquals("al-duri-abi-amr", ffiRewayahCanonicalSlug(com.bayaan.core.models.RewayahId.DURI))
-        assertEquals("al-susi", ffiRewayahCanonicalSlug(com.bayaan.core.models.RewayahId.SUSI))
-        assertEquals("shubah", ffiRewayahCanonicalSlug(com.bayaan.core.models.RewayahId.SHUBAH))
-        assertEquals("qunbul", ffiRewayahCanonicalSlug(com.bayaan.core.models.RewayahId.QUNBUL))
-        assertEquals("al-bazzi", ffiRewayahCanonicalSlug(com.bayaan.core.models.RewayahId.BAZZI))
-    }
-
-    @Test
     fun matchesFavoriteSurahMatchesRustKeyParity() = runTest {
         // Pure key-equality edge cases matching Rust `UserDb::is_favorite_surah` (`R2-MINOR-1`)
         assertTrue(

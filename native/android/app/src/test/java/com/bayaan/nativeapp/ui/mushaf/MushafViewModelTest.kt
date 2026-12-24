@@ -693,7 +693,7 @@ class MushafViewModelTest {
                 assertTrue("Expected Arabic indopak fallback toast, got $indopakAr", indopakAr.any { it in '\u0600'..'\u06FF' })
                 assertTrue("Expected Arabic qcf fallback toast, got $qcfAr", qcfAr.any { it in '\u0600'..'\u06FF' })
 
-                // 2. R3-MAJOR-2: matchSupportedRewayahSlug normalizes all 8 canonical slugs + Rust aliases
+                // 2. R3-MAJOR-2: bundledRewayahNamed resolves all 8 canonical slugs + Rust aliases
                 val expectedSlugMappings = mapOf(
                     "hafs" to RewayahId.HAFS,
                     "warsh" to RewayahId.WARSH,
@@ -712,18 +712,32 @@ class MushafViewModelTest {
                     "qunbol" to RewayahId.QUNBUL,
                     "al-bazzi" to RewayahId.BAZZI,
                     "al_bazzi" to RewayahId.BAZZI,
+                    // @ai-start
+                    // The names an upload is organized under (data/rewayat.ts).
+                    "Hafs A'n Assem" to RewayahId.HAFS,
+                    "Shu'bah A'n Assem" to RewayahId.SHUBAH,
+                    "Warsh A'n Nafi'" to RewayahId.WARSH,
+                    "Warsh A'n Nafi' Men Tariq Alazraq" to RewayahId.WARSH,
+                    "Warsh A'n Nafi' Men Tariq Abi Baker Alasbahani" to RewayahId.WARSH,
+                    "Qalon A'n Nafi'" to RewayahId.QALUN,
+                    "Qalon A'n Nafi' Men Tariq Abi Nasheet" to RewayahId.QALUN,
+                    "Aldori A'n Abi Amr" to RewayahId.DURI,
+                    "Assosi A'n Abi Amr" to RewayahId.SUSI,
+                    "Albizi A'n Ibn Katheer" to RewayahId.BAZZI,
+                    "Qunbol A'n Ibn Katheer" to RewayahId.QUNBUL,
+                    // @ai-end
                 )
                 for ((rawSlug, expectedRewayah) in expectedSlugMappings) {
                     assertEquals(
                         "Expected '$rawSlug' to resolve to $expectedRewayah",
                         expectedRewayah,
-                        matchSupportedRewayahSlug(rawSlug),
+                        session.repository.bundledRewayahNamed(rawSlug),
                     )
                 }
                 for (unbundledSlug in listOf("khalaf", "hisham", "ibn-dhakwan")) {
                     assertNull(
                         "Expected unbundled '$unbundledSlug' to return null",
-                        matchSupportedRewayahSlug(unbundledSlug),
+                        session.repository.bundledRewayahNamed(unbundledSlug),
                     )
                 }
 
