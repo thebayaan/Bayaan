@@ -309,6 +309,7 @@ extension BayaanAudioPlayer {
     }
 
     func updateActiveTimestamp(atMs ms: UInt64) {
+        defer { syncCarAyahLabel() }
         let activeSurah = readerOwnsPlayback ? mushafState.currentSurah : playbackState.currentTrack?.surah
 
         // 1. Disabled / corrupt timing numbering (`TimingNumberingMode::Disabled`, e.g. doori-269/067):
@@ -364,9 +365,6 @@ extension BayaanAudioPlayer {
                 if currentAyahTimestamp != ts {
                     currentAyahTimestamp = ts
                 }
-                if carMode && activeChannel == .main {
-                    setCarAyahLabel(mapped.displayLabel ?? mapped.primaryHafsKey)
-                }
             } else {
                 if currentMappedAyah != nil { currentMappedAyah = nil }
                 if currentAyahTimestamp != nil { currentAyahTimestamp = nil }
@@ -417,10 +415,62 @@ extension BayaanAudioPlayer {
         if currentMappedAyah != nil {
             currentMappedAyah = nil
         }
+    }
 
-        if carMode && activeChannel == .main, let next = nextAyah {
-            setCarAyahLabel("\(next.surahNumber):\(next.ayahNumber)")
+    // MARK: - Car Ayah Label
+
+    func syncCarAyahLabel() {
+        setCarAyahLabel(currentCarAyahLabel())
+    }
+
+    /// "Ayah 12 of 110" (`carAyah.ts`) in the numbers of the recitation, or nil while no verse of Main's
+    /// surah is known.
+    private func currentCarAyahLabel() -> String? {
+        guard carMode, activeChannel == .main, !isInBasmalaIntro,
+              let track = discretePlaybackState.currentTrack, !track.id.hasPrefix("upload-"),
+              let surah = track.surah
+        else { return nil }
+        let rewayah = timingDisplayRewayah
+        guard let ayah = recitedAyah(surah: surah, rewayah: rewayah),
+              let total = verseCount(surah: surah, rewayah: rewayah)
+        else { return nil }
+        let key = "player:car.ayahOf"
+        let label = engine.translateWithLocalized(
+            key: key,
+            params: [
+                TranslationParam(key: "ayah", value: String(ayah)),
+                TranslationParam(key: "total", value: String(total)),
+            ],
+            localizeDigits: true
+        )
+        return label == key ? nil : label
+    }
+
+    private func recitedAyah(surah: UInt16, rewayah: RewayahId) -> UInt16? {
+        if let mapped = currentMappedAyah {
+            guard mapped.surah == surah else { return nil }
+            return mapped.unitKeys.first.flatMap(Self.ayah(ofUnitKey:))
         }
+        // Timings handed over as verses carry Hafs numbers.
+        guard rewayah == .hafs, currentSurahMapping == nil, currentRawTimings.isEmpty,
+              let verse = currentAyahTimestamp, verse.surahNumber == surah, verse.ayahNumber > 0
+        else { return nil }
+        return verse.ayahNumber
+    }
+
+    /// The number the last Hafs verse of the surah has in `rewayah`.
+    private func verseCount(surah: UInt16, rewayah: RewayahId) -> UInt16? {
+        let lastHafsVerse = AyahTimingModel(
+            verseKey: VerseKey(surah: surah, ayah: QuranCatalog.verseCount(forSurah: surah)),
+            timestampFromMs: 0,
+            timestampToMs: 1
+        )
+        let mapping = try? engine.timingMapHafsToRewayah(rewayah: rewayah, surah: surah, timings: [lastHafsVerse])
+        return mapping?.entries.first?.unitKeys.last.flatMap(Self.ayah(ofUnitKey:))
+    }
+
+    private static func ayah(ofUnitKey key: String) -> UInt16? {
+        key.split(separator: ":").last.flatMap { UInt16($0) }
     }
 
     func updateActiveWordSegment(atMs ms: UInt64) {

@@ -129,6 +129,11 @@ public protocol BayaanAudioBridge: AnyObject, Sendable {
     func m4MushafPlayerPreviousVerse() throws -> UnifiedAudioTransition
     func m4MushafPlayerOnSurahEnded() throws -> UnifiedAudioTransition
     func m4MushafPlayerSetRate(_ rate: Float) throws -> UnifiedAudioTransition
+    /// The mushaf player's own speed, which is separate from the main player's and not saved across launches.
+    func mushafPlayerRate() throws -> Float
+    /// Follows a switch of the shown mushaf: verse labels, repeats and the lock screen use its numbering.
+    /// Playback does not move.
+    func mushafPlayerSetDisplayedRewayah(_ rewayah: RewayahId) throws -> UnifiedAudioTransition
     func m4MushafPlayerPause() throws -> UnifiedAudioTransition
     func m4MushafPlayerResume() throws -> UnifiedAudioTransition
     func m4MushafPlayerStop() throws -> UnifiedAudioTransition

@@ -226,7 +226,7 @@ extension BayaanAudioPlayer {
         syncMiniPlayerMetadata(from: idleState)
     }
 
-    // MARK: - Listening Position Save & Auto-Resume (`recentlyPlayedStore.ts` Parity)
+    // MARK: - Listening Position Save & Resume (`recentlyPlayedStore.ts` Parity)
 
     private static func historyKeys(for track: AudioTrack) -> (primaryId: String, secondaryKey: String?) {
         if track.id.hasPrefix("upload-") {
@@ -249,7 +249,8 @@ extension BayaanAudioPlayer {
             if savedPositionsByKey[entry.id] == nil {
                 savedPositionsByKey[entry.id] = entry.positionMs
             }
-            if let surah = entry.surahNumber, !entry.reciterId.isEmpty {
+            // An upload's position belongs to its own file, not to the catalogue recording it is tagged as.
+            if !entry.isUserUpload, let surah = entry.surahNumber, !entry.reciterId.isEmpty {
                 let secondary = "\(entry.reciterId):\(surah)"
                 if savedPositionsByKey[secondary] == nil {
                     savedPositionsByKey[secondary] = entry.positionMs
@@ -350,21 +351,7 @@ extension BayaanAudioPlayer {
         // The track may only carry an estimate, and Rust clamps seeks to the duration of the track.
         let savedTrack = validTracks[safeIdx]
         let knownDuration = session.durationMs > 0 ? session.durationMs : (savedTrack.durationMs ?? 0)
-        let targetTrack = AudioTrack(
-            id: savedTrack.id,
-            source: savedTrack.source,
-            title: savedTrack.title,
-            subtitle: savedTrack.subtitle,
-            artist: savedTrack.artist,
-            artworkUrl: savedTrack.artworkUrl,
-            url: savedTrack.url,
-            durationMs: knownDuration > 0 ? knownDuration : nil,
-            surah: savedTrack.surah,
-            ayah: savedTrack.ayah,
-            localPath: savedTrack.localPath,
-            reciterId: savedTrack.reciterId,
-            rewayahId: savedTrack.rewayahId
-        )
+        let targetTrack = Self.track(savedTrack, durationMs: knownDuration > 0 ? knownDuration : nil)
         var restoredTracks = validTracks
         restoredTracks[safeIdx] = targetTrack
         let nearEnd = knownDuration > 10_000 && session.positionMs + 3_000 >= knownDuration
@@ -390,7 +377,6 @@ extension BayaanAudioPlayer {
             startIndex: UInt32(safeIdx),
             autoPlay: false,
             startPositionMs: restoredPosMs,
-            allowAutoResume: false,
             recordListeningPlay: false
         )
 
@@ -597,19 +583,47 @@ extension BayaanAudioPlayer {
             repeatModeRaw: currentRepeatMode.rawValue,
             updatedAtMs: Int64(Date().timeIntervalSince1970 * 1000)
         )
-        if let data = try? JSONEncoder().encode(session) {
-            sessionPersistenceDefaults.set(data, forKey: sessionPersistenceKey)
-            if sessionPersistenceDefaults === UserDefaults.standard,
-               let jsonString = String(data: data, encoding: .utf8)
-            {
-                let engineRef = engine
-                let key = sessionPersistenceKey
-                let nowMs = session.updatedAtMs
-                historyPersistQueue.async {
-                    try? engineRef.setPreference(key: key, value: jsonString, updatedAtMs: nowMs)
-                }
+        savePersistedSession(session)
+    }
+
+    private func savePersistedSession(_ session: PersistedMainPlayerSession) {
+        guard let data = try? JSONEncoder().encode(session) else { return }
+        sessionPersistenceDefaults.set(data, forKey: sessionPersistenceKey)
+        if sessionPersistenceDefaults === UserDefaults.standard,
+           let jsonString = String(data: data, encoding: .utf8)
+        {
+            let engineRef = engine
+            let key = sessionPersistenceKey
+            let nowMs = session.updatedAtMs
+            historyPersistQueue.async {
+                try? engineRef.setPreference(key: key, value: jsonString, updatedAtMs: nowMs)
             }
         }
+    }
+
+    func removeFromPersistedSession(where isRemoved: (AudioTrack) -> Bool) {
+        guard !isReadOnlyPreview,
+              let data = sessionPersistenceDefaults.data(forKey: sessionPersistenceKey),
+              let session = try? JSONDecoder().decode(PersistedMainPlayerSession.self, from: data),
+              session.tracks.contains(where: isRemoved)
+        else { return }
+        let kept = session.tracks.filter { !isRemoved($0) }
+        guard !kept.isEmpty else {
+            clearPersistedMainSession()
+            return
+        }
+        let current = min(Int(session.currentIndex), session.tracks.count - 1)
+        let index = min(session.tracks.prefix(current).filter { !isRemoved($0) }.count, kept.count - 1)
+        let currentStays = !isRemoved(session.tracks[current])
+        savePersistedSession(PersistedMainPlayerSession(
+            tracks: kept,
+            currentIndex: UInt32(index),
+            positionMs: currentStays ? session.positionMs : 0,
+            durationMs: currentStays ? session.durationMs : 0,
+            playbackRate: session.playbackRate,
+            repeatModeRaw: session.repeatModeRaw,
+            updatedAtMs: clockMsProvider()
+        ))
     }
 
     func clearPersistedMainSession() {
@@ -665,6 +679,7 @@ extension BayaanAudioPlayer {
         lastHistoryPersistTrackId = track.id
         lastHistoryPersistWallMs = nowWallMs
 
+        updateListenClock(flush: true)
         persistTrackProgressRecord(
             track: track,
             positionMs: clampedPosMs,

@@ -1565,7 +1565,14 @@ public final class BayaanWidgetSyncBridge {
             {
                 return
             }
-            playSurahTrack(surahId: surahId, reciter: reciter, rewayatId: rewayatId, ayah: ayah, player: player)
+            playSurahTrack(
+                surahId: surahId,
+                reciter: reciter,
+                rewayatId: rewayatId,
+                ayah: ayah,
+                usesDefaultReciter: reciterId?.isEmpty != false,
+                player: player
+            )
 
         case let .playReciter(reciterId):
             playReciterDefaultSurah(reciterId: reciterId, player: player)
@@ -1580,6 +1587,7 @@ public final class BayaanWidgetSyncBridge {
                 reciter: chosen ?? defaultCommandReciter(),
                 rewayatId: nil,
                 ayah: nil,
+                usesDefaultReciter: chosen == nil,
                 player: player
             )
             if sleepMinutes > 0 {
@@ -1600,14 +1608,9 @@ public final class BayaanWidgetSyncBridge {
             let store = AdhkarPlaybackCoordinator.shared
             restoreSavedSessionIfIdle(player)
             store.bindGlobalPlayer(player, engine: engine)
-            if let session = store.session {
-                let isCurrentlyPlaying = session.status != .paused
-                if isCurrentlyPlaying != playing {
-                    store.toggle(engine: engine, player: player)
-                }
-            } else if playing {
-                let period = (try? engine.buildWidgetSnapshot(time: .now()))?.situationalAdhkarSuperId ?? "morning-adhkar"
-                store.pressPlayAll(listId: period, engine: engine, player: player)
+            // Without a session there is nothing to resume, as in RN; loading counts as playing.
+            if let session = store.session, (session.status != .paused) != playing {
+                store.toggle(engine: engine, player: player)
             }
         }
     }
@@ -1739,18 +1742,24 @@ public final class BayaanWidgetSyncBridge {
         reciter: CatalogReciter?,
         rewayatId: String?,
         ayah: UInt16?,
+        usesDefaultReciter: Bool = false,
         player: BayaanAudioPlayer
     ) {
         let clampedSurah = max(UInt16(1), min(UInt16(114), surahId))
         guard let surah = try? engine.surah(number: clampedSurah) else { return }
 
         let rewayah = reciter.flatMap {
-            Self.rewayahForCommand($0, surah: clampedSurah, rewayatId: rewayatId, hasAyah: ayah != nil)
+            // The default reciter plays as in the app. An ayah is a Hafs number and needs a Hafs recording.
+            (usesDefaultReciter && rewayatId == nil && ayah == nil
+                ? player.preferredStream(for: $0, surah: clampedSurah) : nil)
+                ?? Self.rewayahForCommand($0, surah: clampedSurah, rewayatId: rewayatId, hasAyah: ayah != nil)
         }
         player.playSurah(
             surah,
             reciterId: reciter?.id ?? BayaanAudioPlayer.defaultReciterId,
-            reciterName: reciter?.name ?? BayaanAudioPlayer.defaultReciterName,
+            reciterName: reciter.map {
+                M5Formatting.reciterDisplayName($0, engine: engine, language: engine.currentLanguage())
+            } ?? BayaanAudioPlayer.defaultReciterName,
             rewayahId: rewayah?.id ?? BayaanAudioPlayer.defaultRewayahId,
             audioBaseUrl: rewayah?.serverUrl ?? BayaanAudioPlayer.defaultAudioServer,
             rewayahSubtitle: rewayah?.displayName,
@@ -1810,44 +1819,9 @@ public final class BayaanWidgetSyncBridge {
     private func makePlaylistTrack(_ item: PlaylistTrackRecord, uploads: [UserUploadRecord]) -> AudioTrack? {
         if let uploadId = item.userRecitationId, !uploadId.isEmpty {
             guard let upload = uploads.first(where: { $0.id == uploadId }) else { return nil }
-            return makeUploadTrack(upload)
+            return UploadTrackBuilder(engine: engine).track(for: upload)
         }
         return makeCatalogTrack(surahId: item.surahNumber, reciterId: item.reciterId, rewayatId: item.rewayatId)
-    }
-
-    private func makeUploadTrack(_ upload: UserUploadRecord) -> AudioTrack? {
-        guard let fileURL = BayaanAudioURLResolver.resolveUploadedRecitationURL(localPath: upload.localPath) else {
-            return nil
-        }
-        let surahName = upload.surahNumber.flatMap { try? engine.surah(number: $0) }?.name
-        let artist = uploadArtist(upload)
-        return AudioTrack(
-            id: "upload-\(upload.id)",
-            source: .main,
-            title: upload.title ?? surahName ?? upload.originalFilename,
-            subtitle: artist,
-            artist: artist,
-            url: fileURL.absoluteString,
-            durationMs: upload.durationMs,
-            surah: upload.surahNumber,
-            ayah: upload.startVerse,
-            localPath: fileURL.path,
-            reciterId: upload.reciterId ?? upload.customReciterId,
-            rewayahId: upload.rewayah
-        )
-    }
-
-    private func uploadArtist(_ upload: UserUploadRecord) -> String {
-        let language = engine.currentLanguage()
-        if let reciterId = upload.reciterId, let reciter = try? engine.reciter(id: reciterId) {
-            return M5Formatting.reciterDisplayName(reciter, engine: engine, language: language)
-        }
-        if let customId = upload.customReciterId,
-           let custom = ((try? engine.listCustomReciters()) ?? []).first(where: { $0.id == customId })
-        {
-            return custom.name
-        }
-        return UserAudioUpload.localizedPersonalRecordingLabel(engine: engine, language: language)
     }
 
     private func makeCatalogTrack(surahId: UInt16, reciterId: String, rewayatId: String?) -> AudioTrack? {
@@ -1867,9 +1841,9 @@ public final class BayaanWidgetSyncBridge {
         return AudioTrack(
             id: "\(reciter.id)-\(rewayah.id)-\(surah.id)",
             source: .main,
-            title: surah.name,
+            title: M5Formatting.surahDisplayName(surah, language: engine.currentLanguage()),
             subtitle: rewayah.displayName,
-            artist: reciter.name,
+            artist: M5Formatting.reciterDisplayName(reciter, engine: engine, language: engine.currentLanguage()),
             url: urlString,
             durationMs: UInt64(surah.versesCount) * 8_000,
             surah: surah.id,

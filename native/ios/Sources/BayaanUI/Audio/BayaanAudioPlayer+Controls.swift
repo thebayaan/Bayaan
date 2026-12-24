@@ -6,11 +6,12 @@ extension BayaanAudioPlayer {
 
     public func setPlaybackRate(_ rate: Float) {
         let clamped = min(2.0, max(0.5, rate))
-        persistedPlaybackRate = clamped
-        persistPlaybackSpeedToEngine(clamped)
-        if activeChannel == .mushaf && mushafState.active {
+        // The reader and the main player each have their own speed.
+        if readerOwnsPlayback {
             _ = try? mushafSetRate(clamped)
         } else {
+            persistedPlaybackRate = clamped
+            persistPlaybackSpeedToEngine(clamped)
             dispatch(.setRate(rate: clamped))
         }
     }
@@ -131,9 +132,9 @@ extension BayaanAudioPlayer {
         let trackRewayah = track.rewayahId ?? ""
         let trackUploadId = uploadId ?? ""
         return persistedLovedSurahs.contains { fav in
+            // An upload is loved as itself, whatever surah it was tagged with since.
             if !trackUploadId.isEmpty {
                 return (fav.userRecitationId ?? "") == trackUploadId
-                    && fav.surahNumber == surahNum
             }
             return fav.surahNumber == surahNum
                 && (fav.reciterId ?? "") == trackReciter
@@ -151,33 +152,48 @@ extension BayaanAudioPlayer {
         }
     }
 
+    /// The surah a love is saved under, or `nil` when there is nothing to save or remove: adhkar cannot be
+    /// loved, nor can an upload without a surah (`useLoved.ts`), though an entry it already has can go.
+    private func lovedSurahNumber(for track: AudioTrack) -> UInt16? {
+        let surah = track.surah.flatMap { (1...114).contains($0) ? $0 : nil }
+        guard let uploadId = uploadRecitationId(for: track) else { return surah }
+        if let saved = persistedLovedSurahs.first(where: { $0.userRecitationId == uploadId }) {
+            return saved.surahNumber
+        }
+        if let surah = surah ?? (try? engine.listUserUploads())?.first(where: { $0.id == uploadId })?.surahNumber {
+            return surah
+        }
+        let isSaved = (try? engine.isLovedRecitation(
+            surahNumber: 0,
+            reciterId: track.reciterId,
+            rewayatId: track.rewayahId,
+            userRecitationId: uploadId
+        )) == true
+        return isSaved ? 0 : nil
+    }
+
+    /// A love that cannot be saved must not show (`CarPlaybackBridge.ts` `lovedArgs`).
+    private func toggleLove(_ track: AudioTrack) {
+        guard let surahNum = lovedSurahNumber(for: track),
+              let isNowLoved = try? engine.toggleLovedRecitation(
+                  surahNumber: surahNum,
+                  reciterId: track.reciterId,
+                  rewayatId: track.rewayahId,
+                  userRecitationId: uploadRecitationId(for: track),
+                  nowMs: clockMsProvider()
+              )
+        else { return }
+        persistedLovedSurahs = (try? engine.listFavoriteSurahs()) ?? persistedLovedSurahs
+        if isNowLoved {
+            lovedTrackIDs.insert(track.id)
+        } else {
+            lovedTrackIDs.remove(track.id)
+        }
+    }
+
     public func toggleLoveCurrentTrack() {
         guard let track = playbackState.currentTrack else { return }
-        let nowMs = clockMsProvider()
-        let uploadId = uploadRecitationId(for: track)
-        let surahNum: UInt16 = {
-            if let s = track.surah, (1...114).contains(s) {
-                return s
-            }
-            return 0
-        }()
-        // Adhkar cannot be loved, and a love that cannot be saved must not show (`CarPlaybackBridge.ts` `lovedArgs`).
-        if surahNum > 0 || uploadId != nil,
-           let isNowLoved = try? engine.toggleLovedRecitation(
-               surahNumber: surahNum,
-               reciterId: track.reciterId,
-               rewayatId: track.rewayahId,
-               userRecitationId: uploadId,
-               nowMs: nowMs
-           )
-        {
-            persistedLovedSurahs = (try? engine.listFavoriteSurahs()) ?? persistedLovedSurahs
-            if isNowLoved {
-                lovedTrackIDs.insert(track.id)
-            } else {
-                lovedTrackIDs.remove(track.id)
-            }
-        }
+        toggleLove(track)
     }
 
     public func toggleLoveTrack(id: String) {
@@ -186,30 +202,8 @@ extension BayaanAudioPlayer {
             return
         }
         if let track = queueTracks.first(where: { $0.id == id }) {
-            let uploadId = uploadRecitationId(for: track)
-            let surahNum: UInt16 = {
-                if let s = track.surah, (1...114).contains(s) {
-                    return s
-                }
-                return 0
-            }()
-            if (surahNum > 0 || uploadId != nil),
-               let isNowLoved = try? engine.toggleLovedRecitation(
-                   surahNumber: surahNum,
-                   reciterId: track.reciterId,
-                   rewayatId: track.rewayahId,
-                   userRecitationId: uploadId,
-                   nowMs: clockMsProvider()
-               )
-            {
-                persistedLovedSurahs = (try? engine.listFavoriteSurahs()) ?? persistedLovedSurahs
-                if isNowLoved {
-                    lovedTrackIDs.insert(id)
-                } else {
-                    lovedTrackIDs.remove(id)
-                }
-                return
-            }
+            toggleLove(track)
+            return
         }
         if lovedTrackIDs.contains(id) {
             lovedTrackIDs.remove(id)
@@ -242,9 +236,9 @@ extension BayaanAudioPlayer {
         let trackRewayah = track.rewayahId ?? ""
         let trackUploadId = uploadId ?? ""
         return persistedLovedSurahs.contains { fav in
+            // An upload is loved as itself, whatever surah it was tagged with since.
             if !trackUploadId.isEmpty {
                 return (fav.userRecitationId ?? "") == trackUploadId
-                    && fav.surahNumber == surahNum
             }
             return fav.surahNumber == surahNum
                 && (fav.reciterId ?? "") == trackReciter

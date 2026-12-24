@@ -16,6 +16,11 @@ const MAX_NOISE_FLOOR_DB: f32 = -32.0;
 /// Clearly audible non-hissy speech threshold (dBFS) that remains speech-like even when the
 /// adaptive ambient noise floor has drifted high.
 const CLEAR_SPEECH_DB: f32 = -36.0;
+/// Frames (4 s) whose quietest one is taken as ambient even while the gate is open: recitation dips
+/// between syllables, steady noise does not.
+const AMBIENT_WINDOW_FRAMES: u32 = 200;
+/// Frames at or below this dBFS come from a muted or not yet started microphone, not the room.
+const DIGITAL_SILENCE_DB: f32 = -90.0;
 
 /// Per-frame VAD output.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -62,6 +67,8 @@ pub struct Vad {
     speech: bool,
     run: u32,
     primed: u32,
+    window_min_db: f32,
+    window_frames: u32,
 }
 
 impl Default for Vad {
@@ -82,6 +89,8 @@ impl Vad {
             speech: false,
             run: 0,
             primed: 0,
+            window_min_db: f32::INFINITY,
+            window_frames: 0,
         }
     }
 
@@ -152,7 +161,9 @@ impl Vad {
 
         // Noise floor: fast fall, slow rise, frozen while speech is active, and capped during
         // startup priming so immediate speech right after tapping Mic never poisons `noise_db`.
-        if self.primed < 25 {
+        // Digital silence never seeds or lowers it.
+        let audible = db > DIGITAL_SILENCE_DB;
+        if audible && self.primed < 25 {
             let capped_db = db.min(PRIMING_NOISE_CEILING_DB);
             self.noise_db = if self.primed == 0 {
                 capped_db
@@ -161,9 +172,19 @@ impl Vad {
                     .min(PRIMING_NOISE_CEILING_DB)
             };
             self.primed += 1;
-        } else if !self.speech && !speechlike {
+        } else if audible && !self.speech && !speechlike {
             let rate = if db < self.noise_db { 0.2 } else { 0.01 };
             self.noise_db = (self.noise_db + (db - self.noise_db) * rate).min(MAX_NOISE_FLOOR_DB);
+        }
+        // Noise that opened the gate froze the floor above; this is what closes it again.
+        self.window_min_db = self.window_min_db.min(db);
+        self.window_frames += 1;
+        if self.window_frames == AMBIENT_WINDOW_FRAMES {
+            self.noise_db = self
+                .noise_db
+                .max(self.window_min_db.min(MAX_NOISE_FLOOR_DB));
+            self.window_min_db = f32::INFINITY;
+            self.window_frames = 0;
         }
 
         if speechlike {
@@ -310,6 +331,47 @@ mod tests {
             "emitted fbank windows must be finite"
         );
     }
+
+    // @ai-start
+    /// A 120 Hz hum at `dbfs` RMS.
+    fn hum(dbfs: f32, samples: usize) -> Vec<i16> {
+        let amp = 10f32.powf(dbfs / 20.0) * std::f32::consts::SQRT_2;
+        (0..samples)
+            .map(|i| {
+                let t = i as f32 / 16_000.0;
+                (amp * (2.0 * std::f32::consts::PI * 120.0 * t).sin() * 32767.0) as i16
+            })
+            .collect()
+    }
+
+    #[test]
+    fn steady_noise_that_starts_later_does_not_hold_the_gate_open() {
+        let mut v = Vad::default();
+        run(&mut v, &hum(-58.0, 16_000));
+        run(&mut v, &tone(0.2, 32_000, 0));
+        run(&mut v, &hum(-46.0, 20 * 16_000));
+        assert!(!v.is_speech(), "floor {}", v.noise_floor_db());
+    }
+
+    #[test]
+    fn digital_silence_at_start_does_not_sink_the_floor() {
+        let mut v = Vad::default();
+        run(&mut v, &vec![0; FRAME]);
+        run(&mut v, &hum(-46.0, 20 * 16_000));
+        assert!(!v.is_speech(), "floor {}", v.noise_floor_db());
+    }
+
+    #[test]
+    fn quiet_recitation_with_short_gaps_stays_speech() {
+        let mut v = Vad::default();
+        run(&mut v, &hum(-62.0, 16_000));
+        for _ in 0..50 {
+            run(&mut v, &hum(-45.0, 4_800));
+            assert!(v.is_speech(), "floor {}", v.noise_floor_db());
+            run(&mut v, &hum(-62.0, 1_600));
+        }
+    }
+    // @ai-end
 
     #[test]
     fn digital_silence_emits_zero_speech_and_zero_windows() {
