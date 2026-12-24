@@ -13,5 +13,19 @@
   },
   "verseUnits": {
     "sharedTranslation": "ترجمة الآية {{hafs}} برواية حفص كاملةً، وهي في رواية {{rewayah}} مقسومة بين {{verses}}."
+  },
+  "playlistColors": {
+    "indigo": "نيلي",
+    "purple": "بنفسجي",
+    "pink": "وردي",
+    "red": "أحمر",
+    "orange": "برتقالي",
+    "yellow": "أصفر",
+    "green": "أخضر",
+    "cyan": "سماوي",
+    "blue": "أزرق",
+    "lime": "ليموني",
+    "amber": "كهرماني",
+    "emerald": "زمردي"
   }
 }
