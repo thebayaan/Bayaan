@@ -332,7 +332,7 @@ pub(crate) fn load_adhkar_from_paths(paths: &ResolvedAssetPaths) -> Option<Adhka
 }
 
 /// Loads Reciters from `reciters-fallback.json` (+ optional `rewayat-slugs.json`)
-/// and merges any locally cached live API `reciters_cache.json`.
+/// and replaces them with any locally cached live API `reciters_cache.json`.
 pub(crate) fn load_reciters_from_paths(paths: &ResolvedAssetPaths) -> Option<ReciterCatalog> {
     let mut catalog = if let Some(ref fallback) = paths.reciters_fallback_json
         && fallback.is_file()
@@ -351,7 +351,7 @@ pub(crate) fn load_reciters_from_paths(paths: &ResolvedAssetPaths) -> Option<Rec
         && paths.reciters_fallback_json.as_ref() != Some(cache)
         && let Ok(json) = std::fs::read_to_string(cache)
     {
-        let _ = catalog.merge_api_json(&json);
+        let _ = catalog.replace_from_api_pages(&[json]);
     }
 
     Some(catalog)

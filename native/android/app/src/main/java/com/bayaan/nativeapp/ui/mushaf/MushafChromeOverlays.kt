@@ -5,45 +5,31 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
@@ -54,23 +40,18 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bayaan.core.ffi.FfiPageDecorations
-import com.bayaan.nativeapp.core.model.Reciter
+import com.bayaan.nativeapp.core.RustQuranMetadata
 import com.bayaan.nativeapp.core.model.RewayahId
 import com.bayaan.nativeapp.core.model.VerseKey
+import com.bayaan.nativeapp.i18n.BayaanStrings
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
-import com.bayaan.nativeapp.ui.components.AdaptiveActionSheet
-import com.bayaan.nativeapp.ui.components.AdaptiveSheetMetrics
 import com.bayaan.nativeapp.ui.components.BayaanMushafIcons
-import com.bayaan.nativeapp.ui.components.TabletSheetPresentation
 import com.bayaan.nativeapp.ui.components.icons.BayaanIcon
 import com.bayaan.nativeapp.ui.components.icons.BayaanIconImage
 import com.bayaan.nativeapp.ui.hifz.MushafRecitationOverlayState
 import com.bayaan.nativeapp.ui.hifz.RecitationAvailability
 import com.bayaan.nativeapp.ui.hifz.RecitationMicToolbarButton
-import com.bayaan.nativeapp.ui.theme.LocalBayaanColors
 import com.bayaan.nativeapp.ui.theme.ReadingThemeSpec
-
-private val SPEED_PRESETS = listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f)
 
 /**
  * Exact Android non-glass flat top bar for the Mushaf reader (`origin/develop` `main.tsx:1668-1759`).
@@ -235,6 +216,10 @@ fun MushafBottomChromeBar(
     rewayah: RewayahId = RewayahId.HAFS,
     recitationOverlayState: MushafRecitationOverlayState = MushafRecitationOverlayState.Dormant,
     onToggleRecitationMic: (() -> Unit)? = null,
+    isAudioLoading: Boolean = false,
+    activeVerseLabel: String? = activePlayingVerse?.asKeyString(),
+    isVerseTrackingUnavailable: Boolean = false,
+    isVerseNavEnabled: Boolean = !isVerseTrackingUnavailable,
 ) {
     val strings = LocalBayaanStrings.current
 
@@ -376,6 +361,11 @@ fun MushafBottomChromeBar(
                             )
                         }
 
+                        val verseNavTint = if (isVerseNavEnabled) {
+                            themeSpec.text
+                        } else {
+                            themeSpec.text.copy(alpha = 0.30f)
+                        }
                         // Strictly Visual-LTR media transport across all locales (including Arabic RTL)
                         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                             Row(
@@ -385,6 +375,7 @@ fun MushafBottomChromeBar(
                             ) {
                                 IconButton(
                                     onClick = onSkipPrevious,
+                                    enabled = isVerseNavEnabled,
                                     modifier = Modifier
                                         .size(38.dp)
                                         .testTag("mushaf_transport_prev"),
@@ -395,31 +386,44 @@ fun MushafBottomChromeBar(
                                             "reader:playerBar.previousAyah",
                                             fallback = "Previous ayah",
                                         ),
-                                        tint = themeSpec.text,
+                                        tint = verseNavTint,
                                         modifier = Modifier.size(22.dp),
                                     )
                                 }
 
                                 IconButton(
                                     onClick = onTogglePlayPause,
+                                    enabled = !isAudioLoading,
                                     modifier = Modifier
                                         .size(38.dp)
                                         .testTag("mushaf_transport_play_pause"),
                                 ) {
-                                    BayaanIconImage(
-                                        icon = if (isAudioPlaying) BayaanIcon.Pause else BayaanIcon.Play,
-                                        contentDescription = if (isAudioPlaying) strings.actionPause else strings.actionPlay,
-                                        modifier = if (isAudioPlaying) {
-                                            Modifier.size(22.dp)
-                                        } else {
-                                            Modifier.padding(start = 3.dp).size(22.dp)
-                                        },
-                                        tint = themeSpec.text,
-                                    )
+                                    if (isAudioLoading) {
+                                        val loadingLabel = strings.actionPlay
+                                        CircularProgressIndicator(
+                                            modifier = Modifier
+                                                .size(18.dp)
+                                                .semantics { contentDescription = loadingLabel },
+                                            color = themeSpec.text,
+                                            strokeWidth = 2.dp,
+                                        )
+                                    } else {
+                                        BayaanIconImage(
+                                            icon = if (isAudioPlaying) BayaanIcon.Pause else BayaanIcon.Play,
+                                            contentDescription = if (isAudioPlaying) strings.actionPause else strings.actionPlay,
+                                            modifier = if (isAudioPlaying) {
+                                                Modifier.size(22.dp)
+                                            } else {
+                                                Modifier.padding(start = 3.dp).size(22.dp)
+                                            },
+                                            tint = themeSpec.text,
+                                        )
+                                    }
                                 }
 
                                 IconButton(
                                     onClick = onSkipNext,
+                                    enabled = isVerseNavEnabled,
                                     modifier = Modifier
                                         .size(38.dp)
                                         .testTag("mushaf_transport_next"),
@@ -430,7 +434,7 @@ fun MushafBottomChromeBar(
                                             "reader:playerBar.nextAyah",
                                             fallback = "Next ayah",
                                         ),
-                                        tint = themeSpec.text,
+                                        tint = verseNavTint,
                                         modifier = Modifier.size(22.dp),
                                     )
                                 }
@@ -455,14 +459,14 @@ fun MushafBottomChromeBar(
                         }
                     }
 
-                    if (activePlayingVerse != null) {
-                        val verseLabel = buildString {
-                            if (activeSurahName.isNotBlank()) {
-                                append(activeSurahName)
-                                append(" · ")
-                            }
-                            append(activePlayingVerse.asKeyString())
-                        }
+                    val reference = if (isVerseTrackingUnavailable) {
+                        strings.get("reader:playback.trackingUnavailable", fallback = "Verse tracking unavailable")
+                    } else {
+                        activeVerseLabel?.let { localizedVerseRef(strings, it) }
+                    }
+                    val verseLabel = listOfNotNull(activeSurahName.takeIf { it.isNotBlank() }, reference)
+                        .joinToString(" · ")
+                    if (verseLabel.isNotEmpty()) {
                         Text(
                             text = verseLabel,
                             fontSize = 11.sp,
@@ -484,292 +488,12 @@ fun MushafBottomChromeBar(
     }
 }
 
-/**
- * Adaptive Material 3 Audio Options sheet (Reciter selector, playback speed, Follow-Along
- * auto-turn, and A-B repeat controls):
- * - **Phones (`min(w, h) < 600dp`):** Material 3 `ModalBottomSheet` (`20dp` top corners, hairline
- *   border, monochrome styling).
- * - **Tablets & Unfolded Foldables (`min(w, h) >= 600dp`):** Centered [AdaptiveActionSheet] card
- *   (`560.dp × 760.dp` max) tinted with [themeSpec].
- */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun MushafAudioOptionsSheet(
-    availableReciters: List<Reciter>,
-    activeReciterId: String,
-    playbackRate: Float,
-    autoPageTurnEnabled: Boolean,
-    hasActiveAbRepeat: Boolean,
-    repeatRangeStart: VerseKey?,
-    repeatRangeEnd: VerseKey?,
-    activePlayingVerse: VerseKey?,
-    themeSpec: ReadingThemeSpec,
-    onSelectReciter: (String) -> Unit,
-    onSetPlaybackRate: (Float) -> Unit,
-    onToggleAutoPageTurn: () -> Unit,
-    onConfigureAbRepeat: (VerseKey, VerseKey) -> Unit,
-    onClearAbRepeat: () -> Unit,
-    onDismiss: () -> Unit,
-    isTablet: Boolean? = null,
-) {
-    val strings = LocalBayaanStrings.current
-    val configuration = LocalConfiguration.current
-    val effectiveIsTablet = isTablet ?: AdaptiveSheetMetrics.isTabletWindow(
-        widthDp = configuration.screenWidthDp,
-        heightDp = configuration.screenHeightDp,
-    )
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val sheetShape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
-    val sheetTitle = strings.get("reader:playerBar.playbackOptions", fallback = "Playback options")
-
-    val optionsContent: @Composable () -> Unit = {
-        Text(
-            text = sheetTitle,
-            fontSize = 18.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = themeSpec.text,
-        )
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            // Playback Speed Row
-            Text(
-                text = strings.get("sheets:playbackSpeed.title", fallback = "Playback Speed").uppercase(),
-                fontSize = 11.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = themeSpec.sectionLabelColor,
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                contentPadding = PaddingValues(end = 4.dp),
-            ) {
-                items(SPEED_PRESETS) { rate ->
-                    val selected = kotlin.math.abs(playbackRate - rate) < 0.05f
-                    Surface(
-                        onClick = { onSetPlaybackRate(rate) },
-                        shape = RoundedCornerShape(10.dp),
-                        color = if (selected) themeSpec.text else themeSpec.sheetCardBackground,
-                        border = BorderStroke(
-                            1.dp,
-                            if (selected) themeSpec.text else themeSpec.sheetCardBorder,
-                        ),
-                    ) {
-                        Text(
-                            text = formatRateLabel(rate),
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = if (selected) themeSpec.pageBg else themeSpec.text,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                        )
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            // Follow-Along Auto Page Turn & Repeat Card
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = themeSpec.sheetCardBackground,
-                border = BorderStroke(1.dp, themeSpec.sheetCardBorder),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text(
-                            text = strings.get(
-                                "sheets:followAlong.title",
-                                fallback = "Follow Along",
-                            ),
-                            fontSize = 14.5.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = themeSpec.text,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Switch(
-                            checked = autoPageTurnEnabled,
-                            onCheckedChange = { onToggleAutoPageTurn() },
-                            colors = SwitchDefaults.colors(
-                                checkedThumbColor = themeSpec.pageBg,
-                                checkedTrackColor = themeSpec.text,
-                                uncheckedThumbColor = themeSpec.textSecondary,
-                                uncheckedTrackColor = themeSpec.text.copy(alpha = 0.12f),
-                                uncheckedBorderColor = Color.Transparent,
-                            ),
-                        )
-                    }
-
-                    HorizontalDivider(color = themeSpec.hairlineDivider)
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                if (hasActiveAbRepeat) {
-                                    onClearAbRepeat()
-                                } else {
-                                    val anchor = activePlayingVerse ?: VerseKey(1, 1)
-                                    onConfigureAbRepeat(anchor, anchor)
-                                }
-                            }
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = strings.get("sheets:repeat.title", fallback = "Repeat Settings"),
-                                fontSize = 14.5.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = themeSpec.text,
-                            )
-                            Text(
-                                text = if (hasActiveAbRepeat && repeatRangeStart != null && repeatRangeEnd != null) {
-                                    "${repeatRangeStart.asKeyString()} – ${repeatRangeEnd.asKeyString()}"
-                                } else {
-                                    strings.get("sheets:repeat.eachVerse", fallback = "Play each verse")
-                                },
-                                fontSize = 12.sp,
-                                color = themeSpec.textSecondary,
-                            )
-                        }
-                        Text(
-                            text = if (hasActiveAbRepeat) {
-                                strings.get("common:actions.clear", fallback = "Clear")
-                            } else {
-                                strings.get("sheets:repeat.start", fallback = "Start")
-                            },
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = themeSpec.text,
-                        )
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            // Reciter Picker List
-            Text(
-                text = strings.termReciter.uppercase(),
-                fontSize = 11.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = themeSpec.sectionLabelColor,
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = themeSpec.sheetCardBackground,
-                border = BorderStroke(1.dp, themeSpec.sheetCardBorder),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 260.dp),
-            ) {
-                LazyColumn {
-                    items(availableReciters, key = { it.id }) { reciter ->
-                        val isSelected = reciter.id == activeReciterId
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { onSelectReciter(reciter.id) }
-                                .padding(horizontal = 14.dp, vertical = 11.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                val arabicName = reciter.nameArabic
-                                Text(
-                                    text = if (strings.isRtl && !arabicName.isNullOrBlank()) {
-                                        arabicName
-                                    } else {
-                                        reciter.name
-                                    },
-                                    fontSize = 14.sp,
-                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                                    color = themeSpec.text,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            if (isSelected) {
-                                Icon(
-                                    imageVector = BayaanMushafIcons.Check,
-                                    contentDescription = null,
-                                    tint = themeSpec.text,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
-                        }
-                        HorizontalDivider(color = themeSpec.hairlineDivider)
-                    }
-                }
-            }
-    }
-
-    if (effectiveIsTablet) {
-        CompositionLocalProvider(LocalBayaanColors provides themeSpec.toBayaanColors()) {
-            AdaptiveActionSheet(
-                onDismiss = onDismiss,
-                title = null,
-                paneLabel = sheetTitle,
-                tabletPresentation = TabletSheetPresentation.CARD,
-                scrimAlpha = 0.50f,
-                sheetState = sheetState,
-                isTabletOverride = true,
-            ) {
-                optionsContent()
-            }
-        }
-    } else {
-        ModalBottomSheet(
-            onDismissRequest = onDismiss,
-            sheetState = sheetState,
-            shape = sheetShape,
-            containerColor = themeSpec.sheetBackground,
-            contentColor = themeSpec.text,
-            scrimColor = Color.Black.copy(alpha = 0.50f),
-            tonalElevation = 0.dp,
-            dragHandle = null,
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(sheetShape)
-                    .mushafSheetTopBorder(
-                        color = themeSpec.text.copy(alpha = 0.08f),
-                        cornerRadius = 20.dp,
-                    )
-                    .navigationBarsPadding()
-                    .padding(horizontal = 20.dp)
-                    .padding(bottom = 24.dp),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.CenterHorizontally)
-                        .padding(vertical = 10.dp)
-                        .width(40.dp)
-                        .height(2.5.dp)
-                        .clip(CircleShape)
-                        .background(themeSpec.dragHandleColor),
-                )
-                optionsContent()
-            }
-        }
-    }
+/** Surah name in the app's language direction, or an empty string for an unknown surah. */
+internal fun localizedSurahName(strings: BayaanStrings, surah: Int): String {
+    val meta = RustQuranMetadata.surahById(surah) ?: return ""
+    return if (strings.isRtl) meta.nameArabic else meta.name
 }
 
-private fun formatRateLabel(rate: Float): String {
-    val clean = if (rate % 1f == 0f) {
-        "${rate.toInt()}×"
-    } else {
-        "${"%.2f".format(rate).trimEnd('0').trimEnd('.')}×"
-    }
-    return clean
-}
+/** A `surah:ayah` label with the app language's digits. */
+internal fun localizedVerseRef(strings: BayaanStrings, label: String): String =
+    RustQuranMetadata.formatText(strings.language.numberingSystem, label)

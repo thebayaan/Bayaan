@@ -31,6 +31,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -51,6 +52,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.bayaan.nativeapp.core.RustQuranMetadata
 import com.bayaan.nativeapp.core.BayaanApplication
 import com.bayaan.nativeapp.core.BayaanRepository
 import com.bayaan.nativeapp.core.PlayerBridge
@@ -286,11 +288,7 @@ fun MushafScreen(
     }
 
     val currentDecorations = uiState.pageDataMap[uiState.currentPage]?.decorations
-    val activeSurahName = if (strings.isRtl) {
-        currentDecorations?.primarySurahNameAr ?: currentDecorations?.primarySurahNameEn.orEmpty()
-    } else {
-        currentDecorations?.primarySurahNameEn ?: currentDecorations?.primarySurahNameAr.orEmpty()
-    }
+    val playingSurahName = uiState.playingSurah?.let { localizedSurahName(strings, it) }.orEmpty()
 
     Box(
         modifier = modifier
@@ -335,7 +333,7 @@ fun MushafScreen(
                                         showRewayahDiffs = uiState.showRewayahDiffs,
                                         allahNameHighlightEnabled = uiState.allahNameHighlightEnabled,
                                         allahNameColor = uiState.allahNameColor,
-                                        activePlayingVerse = uiState.activePlayingVerse,
+                                        activePlayingVerses = uiState.activePlayingVerses,
                                         userAnnotations = userAnnotations,
                                         searchHighlightedVerse = uiState.searchHighlightedVerse,
                                         searchHighlightedWordPosition = uiState.searchHighlightedWordPosition,
@@ -377,7 +375,7 @@ fun MushafScreen(
                                     showRewayahDiffs = uiState.showRewayahDiffs,
                                     allahNameHighlightEnabled = uiState.allahNameHighlightEnabled,
                                     allahNameColor = uiState.allahNameColor,
-                                    activePlayingVerse = uiState.activePlayingVerse,
+                                    activePlayingVerses = uiState.activePlayingVerses,
                                     userAnnotations = userAnnotations,
                                     searchHighlightedVerse = uiState.searchHighlightedVerse,
                                     searchHighlightedWordPosition = uiState.searchHighlightedWordPosition,
@@ -412,7 +410,7 @@ fun MushafScreen(
                     showRewayahDiffs = uiState.showRewayahDiffs,
                     allahNameHighlightEnabled = uiState.allahNameHighlightEnabled,
                     allahNameColor = uiState.allahNameColor,
-                    activePlayingVerse = uiState.activePlayingVerse,
+                    activePlayingVerses = uiState.activePlayingVerses,
                     userAnnotations = userAnnotations,
                     searchHighlightedVerse = uiState.searchHighlightedVerse,
                     searchHighlightedWordPosition = uiState.searchHighlightedWordPosition,
@@ -482,7 +480,7 @@ fun MushafScreen(
         // ── Exact Flat 52dp Android Bottom Bar (`MushafPlayerBar.tsx:171-521`) ─
         MushafBottomChromeBar(
             visible = uiState.isChromeVisible,
-            activeSurahName = activeSurahName,
+            activeSurahName = playingSurahName,
             activePlayingVerse = uiState.activePlayingVerse,
             isAudioPlaying = uiState.isAudioPlaying,
             isAudioActive = uiState.isAudioActive,
@@ -499,6 +497,10 @@ fun MushafScreen(
             rewayah = uiState.rewayah,
             recitationOverlayState = recitationOverlayState,
             onToggleRecitationMic = { recitationActions.onToggleMic(uiState.currentPage) },
+            isAudioLoading = uiState.isAudioLoading,
+            activeVerseLabel = uiState.playingVerseLabel ?: uiState.activePlayingVerse?.asKeyString(),
+            isVerseTrackingUnavailable = uiState.isVerseTrackingUnavailable,
+            isVerseNavEnabled = uiState.canStepVerses,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth(),
@@ -631,25 +633,43 @@ fun MushafScreen(
     }
 
     // ── Audio Playback & A-B Repeat Options Sheet ─────────────────────────────
-    if (showAudioOptions) {
+    val pendingStart = uiState.pendingPlaybackStart
+    if (showAudioOptions || pendingStart != null) {
+        val pageVerses by produceState<Pair<VerseKey, VerseKey>?>(initialValue = null) {
+            value = viewModel.currentPageVerses()
+        }
+        val rangeStart = uiState.repeatRangeStart
+        val rangeEnd = uiState.repeatRangeEnd
+        // "Play from here" has an end but no start: its options open on the page.
+        val defaultRange = when {
+            pendingStart != null -> pendingStart to VerseKey(
+                pendingStart.surah,
+                RustQuranMetadata.maxAyahForSurah(pendingStart.surah) ?: pendingStart.ayah,
+            )
+            rangeStart != null && rangeEnd != null -> rangeStart to rangeEnd
+            else -> pageVerses
+        }
         MushafAudioOptionsSheet(
-            availableReciters = uiState.availableReciters,
-            activeReciterId = uiState.activeReciterId,
+            reciters = uiState.mushafReciters,
+            selectedRewayatId = uiState.mushafRewayatId,
             playbackRate = uiState.playbackRate,
             autoPageTurnEnabled = uiState.autoPageTurnEnabled,
             hasActiveAbRepeat = uiState.hasActiveAbRepeat,
-            repeatRangeStart = uiState.repeatRangeStart,
-            repeatRangeEnd = uiState.repeatRangeEnd,
-            activePlayingVerse = uiState.activePlayingVerse,
+            defaultRangeStart = defaultRange?.first,
+            defaultRangeEnd = defaultRange?.second,
+            defaultVerseRepeatCount = uiState.savedVerseRepeatCount,
+            defaultRangeRepeatCount = uiState.savedRangeRepeatCount,
             themeSpec = themeSpec,
             onSelectReciter = viewModel::selectReciter,
             onSetPlaybackRate = viewModel::setPlaybackRate,
             onToggleAutoPageTurn = viewModel::toggleAutoPageTurn,
-            onConfigureAbRepeat = { start, end ->
-                viewModel.configureAbRepeat(start, end, verseRepeatCount = 0, startPlaybackNow = true)
-            },
+            onPlayRange = viewModel::playSelectedRange,
             onClearAbRepeat = viewModel::clearAbRepeat,
-            onDismiss = { showAudioOptions = false },
+            onDismiss = {
+                showAudioOptions = false
+                viewModel.clearPendingPlaybackStart()
+            },
+            rewayah = uiState.rewayah,
             isTablet = isTablet,
         )
     }
@@ -691,7 +711,8 @@ fun MushafScreen(
             onToggleTranslationEdition = viewModel::toggleTranslationEdition,
             onReorderTranslationEdition = viewModel::reorderTranslationEdition,
             onRepeatVerse = { vk ->
-                viewModel.configureAbRepeat(startVerse = vk, endVerse = vk, verseRepeatCount = 0)
+                val selection = uiState.selectedVerseKeys.takeIf { vk in it } ?: setOf(vk)
+                viewModel.configureAbRepeat(startVerse = selection.min(), endVerse = selection.max())
             },
             onPlayWordAudio = { vk, pos, url -> viewModel.playWordAudio(vk, pos, url) },
         )

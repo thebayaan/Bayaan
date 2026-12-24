@@ -710,8 +710,8 @@ impl UnifiedAudioState {
     ///   stops any `Word` clip, pauses audible `Ambient` overlay tracks, switches
     ///   `active_channel` to [`AudioChannel::MicActive`], and emits
     ///   `ConfigureAudioSession { mode: AudioSessionMode::MicCapture }`.
-    /// - `active == false`: Leaves `MicActive` cleanly to [`AudioChannel::Idle`] without
-    ///   unexpectedly auto-resuming paused audio, and restores
+    /// - `active == false`: Leaves `MicActive` for the channel that still holds paused audio
+    ///   (or [`AudioChannel::Idle`]) without auto-resuming it, and restores
     ///   `ConfigureAudioSession { mode: AudioSessionMode::Playback }`.
     pub fn set_mic_active(&mut self, active: bool) -> UnifiedAudioTransition {
         if active == self.mic_active {
@@ -741,10 +741,10 @@ impl UnifiedAudioState {
         } else {
             self.mic_active = false;
             self.ambient.paused_for_mic = false;
-            if self.active_channel == AudioChannel::MicActive {
-                self.active_channel = AudioChannel::Idle;
-            }
             self.set_session_mode(AudioSessionMode::Playback, &mut effects);
+            if self.active_channel == AudioChannel::MicActive {
+                self.return_to_paused_owner(&mut effects);
+            }
         }
 
         self.build_transition(effects)
@@ -767,8 +767,16 @@ impl UnifiedAudioState {
     where
         F: FnMut(&str, u16) -> Option<SurahTimings>,
     {
-        // Route remote transport buttons to `mushaf_player` when it owns the active channel.
-        if self.active_channel == AudioChannel::Mushaf && self.mushaf_player.is_active() {
+        // Route remote transport buttons to `mushaf_player` when it owns the active channel. Play
+        // also reaches a session paused for a word clip or the microphone.
+        let plays_interrupted_mushaf = self.coordinator.has_external_owner()
+            && matches!(
+                command,
+                PlayerCommand::Play | PlayerCommand::TogglePlayPause
+            );
+        if (self.active_channel == AudioChannel::Mushaf || plays_interrupted_mushaf)
+            && self.mushaf_player.is_active()
+        {
             match command {
                 PlayerCommand::Play => return self.mushaf_resume(),
                 PlayerCommand::Pause => return self.mushaf_pause(),
@@ -818,6 +826,13 @@ impl UnifiedAudioState {
                     source: AudioSourceKind::Adhkar
                 }
         ) && self.active_channel == AudioChannel::Adhkar;
+        let was_mushaf_queue_stop = matches!(
+            command,
+            PlayerCommand::Stop
+                | PlayerCommand::ReleaseSource {
+                    source: AudioSourceKind::Mushaf
+                }
+        ) && self.active_channel == AudioChannel::Mushaf;
 
         let track_before = if self.repeat_studio.is_active() {
             self.coordinator
@@ -879,22 +894,8 @@ impl UnifiedAudioState {
 
         self.sync_active_channel_from_coordinator(will_claim_playback);
 
-        // #503 Invariant 1 / LockScreenService.clearAdhkar: when Adhkar stops cleanly and Mushaf
-        // is NOT active, restore Main's paused lock-screen entry if Main still holds a track.
-        if was_adhkar_stop
-            && self.active_channel == AudioChannel::Idle
-            && !self.mushaf_player.is_active()
-            && self.coordinator.has_main_track()
-        {
-            effects.retain(|e| {
-                !matches!(
-                    e,
-                    UnifiedAudioEffect::Coordinator(AudioEffect::ClearLockScreen)
-                )
-            });
-            let restore_fx = self.coordinator.restore_main_paused_lock_screen();
-            effects.extend(restore_fx.into_iter().map(UnifiedAudioEffect::Coordinator));
-            self.active_channel = AudioChannel::Main;
+        if was_adhkar_stop || was_mushaf_queue_stop {
+            self.restore_main_if_idle(&mut effects);
         }
 
         let mut notices = Vec::new();
@@ -987,7 +988,10 @@ impl UnifiedAudioState {
             .map(UnifiedAudioEffect::Coordinator)
             .collect();
 
-        if self.repeat_studio.is_active() && !self.mushaf_player.is_active() {
+        if self.repeat_studio.is_active()
+            && !self.mushaf_player.is_active()
+            && !self.coordinator.needs_reload(source)
+        {
             match self
                 .repeat_studio
                 .tick(source, position_ms, now_ms, enforce_seek_settle)
@@ -1183,11 +1187,14 @@ impl UnifiedAudioState {
         let coord_effects = self
             .coordinator
             .on_load_failed(source, error_message.clone());
-        let effects = coord_effects
+        let mut effects: Vec<UnifiedAudioEffect> = coord_effects
             .into_iter()
             .map(UnifiedAudioEffect::Coordinator)
             .collect();
         self.sync_active_channel_from_coordinator(false);
+        if source == AudioSourceKind::Mushaf {
+            self.restore_main_if_idle(&mut effects);
+        }
         let notices = if source != AudioSourceKind::Ambient {
             vec![playback_failure_notice(&error_message)]
         } else {
@@ -1888,10 +1895,11 @@ impl UnifiedAudioState {
     /// Marks the active Word Study clip as finished (does not resume previously paused audio).
     pub fn on_word_ended(&mut self) -> UnifiedAudioTransition {
         self.word = None;
+        let mut effects = Vec::new();
         if self.active_channel == AudioChannel::Word {
-            self.active_channel = AudioChannel::Idle;
+            self.return_to_paused_owner(&mut effects);
         }
-        self.build_transition(Vec::new())
+        self.build_transition(effects)
     }
 
     /// Explicitly stops any active Word Study clip.
@@ -1899,7 +1907,7 @@ impl UnifiedAudioState {
         let mut effects = Vec::new();
         self.stop_word_if_playing(&mut effects);
         if self.active_channel == AudioChannel::Word {
-            self.active_channel = AudioChannel::Idle;
+            self.return_to_paused_owner(&mut effects);
         }
         self.build_transition(effects)
     }
@@ -2016,6 +2024,15 @@ impl UnifiedAudioState {
         }
     }
 
+    /// Hands the channel and lock screen back to whichever source was paused for a word clip or
+    /// the microphone. Never resumes it.
+    fn return_to_paused_owner(&mut self, effects: &mut Vec<UnifiedAudioEffect>) {
+        self.sync_active_channel_from_coordinator(true);
+        self.push_lock_screen_update(effects);
+        // The paused owner may have been verse audio that was stopped in the meantime.
+        self.restore_main_if_idle(effects);
+    }
+
     fn pause_mushaf_player_for_handover(&mut self, effects: &mut Vec<UnifiedAudioEffect>) {
         self.pause_mushaf_player_if_running(effects);
     }
@@ -2054,6 +2071,24 @@ impl UnifiedAudioState {
         effects.push(UnifiedAudioEffect::Coordinator(
             AudioEffect::ClearLockScreen,
         ));
+    }
+
+    /// `LockScreenService.ts:616-629` / `clearAdhkar`: once Adhkar or queue-mode Mushaf is gone,
+    /// Main gets its paused lock-screen entry back if it still holds a track.
+    fn restore_main_if_idle(&mut self, effects: &mut Vec<UnifiedAudioEffect>) {
+        // A Mushaf session that lost ownership to Adhkar does not hold Main back.
+        if self.active_channel != AudioChannel::Idle || !self.coordinator.has_main_track() {
+            return;
+        }
+        effects.retain(|e| {
+            !matches!(
+                e,
+                UnifiedAudioEffect::Coordinator(AudioEffect::ClearLockScreen)
+            )
+        });
+        let restore_fx = self.coordinator.restore_main_paused_lock_screen();
+        effects.extend(restore_fx.into_iter().map(UnifiedAudioEffect::Coordinator));
+        self.active_channel = AudioChannel::Main;
     }
 
     fn observe_main_track_rewayah(&mut self, notices: &mut Vec<AudioNotice>) {
@@ -2228,14 +2263,19 @@ impl UnifiedAudioState {
             Some(AudioSourceKind::Main) => AudioChannel::Main,
             Some(AudioSourceKind::Mushaf) => AudioChannel::Mushaf,
             Some(AudioSourceKind::Adhkar) => AudioChannel::Adhkar,
+            None if self.coordinator.has_external_owner() => AudioChannel::Mushaf,
             Some(AudioSourceKind::Ambient) | None => AudioChannel::Idle,
         };
     }
 
     fn push_mushaf_lock_screen_if_active(&self, effects: &mut Vec<UnifiedAudioEffect>) {
-        if self.active_channel == AudioChannel::Mushaf
-            && let Some(metadata) = self.lock_screen_metadata()
-        {
+        if self.active_channel == AudioChannel::Mushaf {
+            self.push_lock_screen_update(effects);
+        }
+    }
+
+    fn push_lock_screen_update(&self, effects: &mut Vec<UnifiedAudioEffect>) {
+        if let Some(metadata) = self.lock_screen_metadata() {
             effects.push(UnifiedAudioEffect::Coordinator(
                 AudioEffect::UpdateLockScreen {
                     metadata,
@@ -2276,9 +2316,20 @@ impl UnifiedAudioState {
 
     fn build_transition_with_notices(
         &mut self,
-        effects: Vec<UnifiedAudioEffect>,
+        mut effects: Vec<UnifiedAudioEffect>,
         notices: Vec<AudioNotice>,
     ) -> UnifiedAudioTransition {
+        if self.active_channel == AudioChannel::MicActive {
+            effects.retain(|e| {
+                !matches!(
+                    e,
+                    UnifiedAudioEffect::Coordinator(AudioEffect::UpdateLockScreen { .. })
+                )
+            });
+        }
+        if !self.mushaf_player.is_active() {
+            self.coordinator.release_external_owner();
+        }
         self.transition_seq = self.transition_seq.saturating_add(1);
         self.build_snapshot(effects, notices)
     }
@@ -2443,10 +2494,18 @@ mod tests {
                 if url == "https://audio.qurancdn.com/wbw/002_255_003.mp3"
         )));
 
-        // Word ending returns cleanly to Idle without auto-resuming Adhkar/Mushaf/Main.
+        // @ai-start
+        // Word ending hands the channel back to the paused Adhkar without resuming it.
         let t_end = state.on_word_ended();
-        assert_eq!(t_end.active_channel, AudioChannel::Idle);
-        assert!(t_end.effects.is_empty());
+        assert_eq!(t_end.active_channel, AudioChannel::Adhkar);
+        assert_eq!(t_end.playback_state.status, PlaybackStatus::Paused);
+        assert!(matches!(
+            t_end.effects.as_slice(),
+            [UnifiedAudioEffect::Coordinator(
+                AudioEffect::UpdateLockScreen { metadata, .. }
+            )] if metadata.source == AudioSourceKind::Adhkar && !metadata.is_playing
+        ));
+        // @ai-end
     }
 
     #[test]
@@ -2532,11 +2591,14 @@ mod tests {
             }
         )));
 
-        // Re-enter MicActive then cleanly deactivate -> restores Playback session & Idle channel.
+        // Re-enter MicActive then cleanly deactivate -> restores Playback session & paused Main.
         let _ = state.set_mic_active(true);
         let t_mic_off = state.set_mic_active(false);
         assert!(!t_mic_off.mic_active);
-        assert_eq!(t_mic_off.active_channel, AudioChannel::Idle);
+        // @ai-start
+        assert_eq!(t_mic_off.active_channel, AudioChannel::Main);
+        assert_eq!(t_mic_off.playback_state.status, PlaybackStatus::Paused);
+        // @ai-end
         assert_eq!(t_mic_off.session_mode, AudioSessionMode::Playback);
         assert!(t_mic_off.effects.iter().any(|e| matches!(
             e,
