@@ -2986,18 +2986,6 @@ public final class LiveRustMushafStudyDataSource: MushafStudyDataSource, @unchec
         }
     }
 
-    public func getMushafWordSlots(
-        verseKey: BayaanCoreModels.VerseKey,
-        rewayah: BayaanCoreModels.RewayahId
-    ) -> [SharedPhraseText.Slot] {
-        let words = try? rustEngine.rawEngine.mushafVerseWords(
-            script: .madani1421,
-            rewayah: Self.toFfiRewayah(rewayah),
-            verseKey: BayaanFFI.VerseKey(surah: verseKey.surah, ayah: verseKey.ayah)
-        )
-        return (words ?? []).map { SharedPhraseText.Slot(position: $0.position, text: $0.text) }
-    }
-
     public func hasSimilarVerses(verseKey: BayaanCoreModels.VerseKey) -> Bool {
         let ffiKey = BayaanFFI.VerseKey(surah: verseKey.surah, ayah: verseKey.ayah)
         return (try? rustEngine.rawEngine.studyHasSimilarVerses(verseKey: ffiKey)) ?? false

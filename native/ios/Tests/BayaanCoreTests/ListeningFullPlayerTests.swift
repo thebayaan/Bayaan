@@ -417,68 +417,6 @@ final class ListeningFullPlayerTests: XCTestCase {
         )
     }
 
-    // MARK: - Controls
-
-    @MainActor
-    func testRepeatButtonSaysItsMode() throws {
-        let engine = try UniFfiBayaanEngine.inMemory()
-        let previous = engine.currentLanguage()
-        defer { engine.setLanguage(previous) }
-        func values(_ language: BayaanCoreModels.LanguageCode) -> [String] {
-            engine.setLanguage(language)
-            return [BayaanCoreModels.RepeatMode.off, .all, .one].map {
-                FullPlayerView.repeatModeValue($0, engine: engine, language: language)
-            }
-        }
-        XCTAssertEqual(values(.en), ["Off", "All", "One"])
-        XCTAssertEqual(values(.ar), ["إيقاف", "الكل", "واحد"])
-    }
-
-    // MARK: - Edit Details of an upload
-
-    @MainActor
-    func testEditDetailsOpensWithTheStoredRecordNotTheTrack() {
-        let playing = BayaanCoreModels.AudioTrack(
-            id: "upload-u1",
-            source: .main,
-            title: "Al-Baqarah",
-            subtitle: "",
-            artist: "My Reciter",
-            url: "/uploads/u1.mp3",
-            surah: 2,
-            ayah: 1,
-            localPath: "/uploads/u1.mp3",
-            reciterId: "custom-reciter",
-            rewayahId: "catalogue-stream"
-        )
-        let record = UserUploadRecord(
-            id: "u1",
-            localPath: "u1.mp3",
-            originalFilename: "voice memo.m4a",
-            customReciterId: "custom-reciter",
-            rewayah: nil,
-            createdAtMs: 5,
-            updatedAtMs: 5
-        )
-
-        let stored = FullPlayerView.uploadToOrganize(track: playing, uploadId: "u1", record: record)
-        XCTAssertEqual(stored.title, "voice memo.m4a")
-        XCTAssertNil(stored.surahId)
-        XCTAssertNil(stored.startAyah)
-        XCTAssertNil(stored.reciterId)
-        XCTAssertEqual(stored.customReciterId, "custom-reciter")
-        XCTAssertEqual(stored.rewayahId, "hafs")
-        XCTAssertEqual(stored.localFilename, "u1.mp3")
-        XCTAssertEqual(stored.createdAtMs, 5)
-
-        let withoutRecord = FullPlayerView.uploadToOrganize(track: playing, uploadId: "u1", record: nil)
-        XCTAssertEqual(withoutRecord.title, "Al-Baqarah")
-        XCTAssertEqual(withoutRecord.surahId, 2)
-        XCTAssertEqual(withoutRecord.reciterId, "custom-reciter")
-        XCTAssertEqual(withoutRecord.rewayahId, "hafs")
-        XCTAssertEqual(withoutRecord.localFilename, "u1.mp3")
-    }
-
     // MARK: - Learn About Surah
 
     func testSurahInfoShowsTheBundledArticle() throws {

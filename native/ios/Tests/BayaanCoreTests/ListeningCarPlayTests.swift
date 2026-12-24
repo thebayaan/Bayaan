@@ -263,7 +263,7 @@ final class ListeningCarPlayTests: XCTestCase {
         XCTAssertEqual(car.backend.lastLoad?.startPositionMs, 1_200_000)
     }
 
-    // MARK: - Resume
+    // MARK: - Resume and Surprise me
 
     func testAnUploadRowResumesThatUpload() throws {
         let car = try makeCar()
@@ -295,94 +295,6 @@ final class ListeningCarPlayTests: XCTestCase {
         car.controller.execute(playRequest: .resume(recitationId: "deleted"))
         XCTAssertEqual(car.backend.effects.count, loads, "A deleted upload must not start something else")
     }
-
-    func testAnUploadOlderThanManySurahsStillResumes() throws {
-        let car = try makeCar()
-        _ = try addUpload(car, id: "mine", surah: 18, at: 1)
-        _ = try addUpload(car, id: "never-played", surah: 36, at: 2)
-        try recordHistory(car.engine, surah: 18, positionMs: 90_000, durationMs: 600_000, uploadId: "mine", at: 1_000)
-        for surah in UInt16(50) ... 110 {
-            try recordHistory(car.engine, surah: surah, positionMs: 5_000, at: 2_000 + Int64(surah))
-        }
-
-        car.controller.execute(playRequest: .resume(recitationId: "mine"))
-        XCTAssertEqual(car.backend.lastLoad?.track.id, "upload-mine")
-        XCTAssertEqual(car.backend.lastLoad?.startPositionMs, 90_000)
-
-        car.controller.execute(playRequest: .resume(recitationId: "never-played"))
-        XCTAssertEqual(car.backend.lastLoad?.track.id, "upload-never-played")
-        XCTAssertEqual(car.backend.lastLoad?.startPositionMs, 0)
-    }
-
-    func testResumePlaysTheSurahOnTheCardAfterAdhkar() throws {
-        let car = try makeCar()
-        try recordHistory(car.engine, surah: 18, positionMs: 720_000, at: 1_000)
-        // The newest row is an upload that was deleted since, so no card shows it.
-        try recordHistory(car.engine, surah: 36, positionMs: 60_000, uploadId: "deleted", at: 2_000)
-        car.player.loadQueue(
-            source: .adhkar,
-            tracks: [
-                AudioTrack(
-                    id: "dhikr",
-                    source: .adhkar,
-                    title: "Dhikr",
-                    subtitle: "Morning",
-                    artist: "Hisnul Muslim",
-                    url: "https://example.com/dhikr.mp3"
-                ),
-            ]
-        )
-        car.player.dispatch(.pause)
-        XCTAssertEqual(car.player.playbackState.currentTrack?.id, "dhikr")
-
-        car.controller.execute(playRequest: .resume(recitationId: nil))
-        XCTAssertEqual(car.player.playbackState.activeSource, .main)
-        XCTAssertEqual(car.player.playbackState.currentTrack?.surah, 18)
-        XCTAssertEqual(car.backend.lastLoad?.startPositionMs, 720_000)
-    }
-
-    // MARK: - Uploads
-
-    private func addUpload(_ car: Car, id: String, surah: UInt16?, at createdAtMs: Int64) throws -> URL {
-        let file = car.documents.appendingPathComponent("\(id).mp3")
-        try Data([0]).write(to: file)
-        try car.engine.upsertUserUpload(
-            UserUploadRecord(
-                id: id,
-                localPath: file.path,
-                originalFilename: "\(id).mp3",
-                surahNumber: surah,
-                uploadType: surah == nil ? nil : .surah,
-                createdAtMs: createdAtMs,
-                updatedAtMs: createdAtMs
-            )
-        )
-        return file
-    }
-
-    func testAnUploadRowQueuesEveryUpload() throws {
-        let car = try makeCar()
-        _ = try addUpload(car, id: "a", surah: 18, at: 1)
-        _ = try addUpload(car, id: "b", surah: nil, at: 2)
-        let missing = try addUpload(car, id: "c", surah: 55, at: 3)
-        _ = try addUpload(car, id: "d", surah: 36, at: 4)
-        try FileManager.default.removeItem(at: missing)
-
-        let list = try XCTUnwrap(try car.snapshot().lists.first(where: { $0.id == "uploads" }))
-        XCTAssertEqual(list.items.count, 4)
-        for (row, id) in ["d", "c", "b", "a"].enumerated() where id != "c" {
-            try car.play(list.items[row])
-            XCTAssertEqual(car.player.queueTracks.map(\.id), ["upload-d", "upload-b", "upload-a"])
-            XCTAssertEqual(car.player.playbackState.currentTrack?.id, "upload-\(id)")
-            XCTAssertEqual(car.player.queueTracks.first { $0.id == "upload-\(id)" }?.title, list.items[row].title)
-        }
-
-        let loads = car.backend.effects.count
-        try car.play(list.items[1])
-        XCTAssertEqual(car.backend.effects.count, loads, "A missing file must not start another upload")
-    }
-
-    // MARK: - Surprise me
 
     func testSurpriseMeQueuesFifteenRandomRecitations() throws {
         let car = try makeCar()

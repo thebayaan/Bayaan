@@ -73,8 +73,6 @@ private final class HydrationLifecycleBox: @unchecked Sendable {
 @MainActor
 @Observable
 final class BayaanAppCoordinator {
-    static let shared = BayaanAppCoordinator()
-
     struct LiveRuntime {
         let rustEngine: UniFfiBayaanEngine
         var engine: any BayaanCoreModels.BayaanEngineProtocol { rustEngine }
@@ -184,7 +182,6 @@ final class BayaanAppCoordinator {
         hasScheduledInitialActiveSync = false
         upgradeCoordinator.cancel()
         runtime?.widgetSyncBridge.stopObserving()
-        runtime?.networkMonitor.stop()
 
         let bootstrap = AssetBootstrapManager()
 
@@ -383,12 +380,9 @@ final class BayaanAppCoordinator {
         )
         self.runtime = liveRuntime
 
-        // A widget, Siri or Control Center intent can launch the app in the background with no scene,
-        // where `BayaanRootView.onAppear` never runs. The session comes first: a Play command needs a
-        // queue, and a snapshot written without it would lose the paused track. `startObserving` also
-        // drains commands queued before now, such as during the legacy RN migration.
-        AdhkarPlaybackCoordinator.shared.bindGlobalPlayer(player, engine: resolvedRustEngine)
-        player.restorePersistedSessionIfNeeded()
+        // A widget or Control Center intent can launch the app in the background with no scene, where
+        // `BayaanRootView.onAppear` never runs, so commands are observed from here. This also drains
+        // commands queued before now, such as during the legacy RN migration.
         widgetSyncBridge.startObserving()
 
         #if os(iOS)
@@ -400,12 +394,15 @@ final class BayaanAppCoordinator {
         BayaanAppDelegate.onWidgetBackgroundRefresh = { [weak self] in
             guard let activeRuntime = self?.runtime else { return }
             activeRuntime.widgetSyncBridge.drainPendingTasbeeh()
+            activeRuntime.player.restorePersistedSessionIfNeeded()
             _ = activeRuntime.widgetSyncBridge.syncSnapshots(changedKinds: nil, reloadAll: true)
             _ = activeRuntime.carController.refreshSnapshot(forceNotify: false)
         }
         BayaanAppDelegate.onWidgetBackgroundRefreshAsync = { [weak self] in
             guard let activeRuntime = self?.runtime else { return }
             _ = await activeRuntime.widgetSyncBridge.drainPendingTasbeehAsync()
+            // Without a window nothing else restores it, and the snapshot would lose the paused track.
+            activeRuntime.player.restorePersistedSessionIfNeeded()
             _ = await activeRuntime.widgetSyncBridge.syncSnapshotsAsync(changedKinds: nil, reloadAll: true)
             _ = await activeRuntime.carController.refreshSnapshotAsync(forceNotify: false)
         }
@@ -422,7 +419,12 @@ final class BayaanAppCoordinator {
                     collectionStore.runUploadOrphanCheckIfDue()
                 }
             }
-            _ = try? await downloadExecutor?.runOrphanSweepAsync(bundledAssetsDir: bundledAssetsDirPath)
+            guard let downloadExecutor else { return }
+            await Self.runDownloadOrphanSweep(
+                engine: resolvedRustEngine,
+                downloadExecutor: downloadExecutor,
+                bundledAssetsDir: bundledAssetsDirPath
+            )
         }
 
         // 8. Pick up any pending iOS ShareExtension handoffs staged while app was closed (M7 B4).
@@ -530,7 +532,6 @@ final class BayaanAppCoordinator {
             isHydrated = true
             _ = try? rustEngine.applyReciterMerges()
             runtime?.catalogSyncService.scheduleLaunchSync()
-            runtime?.carController.scheduleVocabularyDonation()
             return
         }
         let token = UniFfiBayaanEngine.makeCancellationToken()
@@ -559,9 +560,10 @@ final class BayaanAppCoordinator {
             runtime.settingsStore.refreshFromEngine()
             runtime.collectionStore.refreshFromEngine()
             runtime.analyticsCoordinator.syncConsentToSDK()
+            // Any launch without a window gets here, and this sync overwrites the last snapshot.
+            runtime.player.restorePersistedSessionIfNeeded()
             runtime.widgetSyncBridge.scheduleSync(delayMilliseconds: 450)
             runtime.carController.scheduleRefresh(delayMilliseconds: 600)
-            runtime.carController.scheduleVocabularyDonation()
             runtime.catalogSyncService.scheduleLaunchSync()
 
         case let .audioTransition(transition):
@@ -583,7 +585,6 @@ final class BayaanAppCoordinator {
             let domainSet = Set(domains)
             if domainSet.contains(.settings) || domainSet.contains(.analytics) {
                 runtime.settingsStore.refreshIfNeeded(domains: domainSet)
-                AdhkarLayoutSettingsStore.shared.refreshQuranStyle(engine: runtime.rustEngine)
                 runtime.analyticsCoordinator.syncConsentToSDK()
             }
             let collectionDomains: Set<UserDataDomain> = [
@@ -602,22 +603,13 @@ final class BayaanAppCoordinator {
             if domainSet.contains(.recitationLog) {
                 runtime.hifzController.refreshRecitationHistory()
             }
-            if domainSet.contains(.favoriteReciters) || domainSet.contains(.playlists) {
-                runtime.carController.scheduleVocabularyDonation()
-            }
             runtime.widgetSyncBridge.scheduleSync(delayMilliseconds: 300)
-            // Playback saves its position every few seconds.
-            if domainSet == [.recentlyPlayed] {
-                runtime.carController.recentlyPlayedDidChange()
-            } else {
-                runtime.carController.scheduleRefresh(delayMilliseconds: 2_000)
-            }
+            runtime.carController.scheduleRefresh(delayMilliseconds: 2_000)
 
         case .catalogUpdated:
             hydrationRevision &+= 1
             runtime.widgetSyncBridge.scheduleSync(delayMilliseconds: 500)
             runtime.carController.scheduleRefresh(delayMilliseconds: 2_000)
-            runtime.carController.scheduleVocabularyDonation()
 
         case .migrationProgress, .memoryPressureHandled:
             break
@@ -793,6 +785,36 @@ final class BayaanAppCoordinator {
             || practice == .loading || practice == .listening || practice == .paused
     }
 
+    nonisolated private static func runDownloadOrphanSweep(
+        engine: UniFfiBayaanEngine,
+        downloadExecutor: BayaanDownloadExecutor,
+        bundledAssetsDir: String?
+    ) async {
+        let fm = FileManager.default
+        guard let docsDir = fm.urls(for: .documentDirectory, in: .userDomainMask).first?.path else {
+            return
+        }
+        let cachesDir = fm.urls(for: .cachesDirectory, in: .userDomainMask).first?.path
+        guard let plan = try? engine.downloadPlanOrphanSweepWithBundledAssets(
+            docsDir: docsDir,
+            cachesDir: cachesDir,
+            bundledAssetsDir: bundledAssetsDir
+        ) else {
+            return
+        }
+        // Rust lists no temporary file while a background transfer is unfinished. Asked again here for
+        // one that started while the plan was being made. Fonts do not use the background session.
+        let mayHaveLiveTransfer = await MainActor.run {
+            downloadExecutor.tasks.values.contains { $0.kind != .qcfFont && !$0.state.isTerminal }
+        }
+        for path in plan.pathsToDelete {
+            if mayHaveLiveTransfer, (path as NSString).lastPathComponent.hasPrefix("CFNetworkDownload_") {
+                continue
+            }
+            try? fm.removeItem(atPath: path)
+        }
+    }
+
     func configureAudioSession() {
         runtime?.audioSessionCoordinator.apply(mode: .playback)
     }
@@ -955,7 +977,7 @@ struct BayaanApp: App {
     @UIApplicationDelegateAdaptor(BayaanAppDelegate.self) private var appDelegate
     #endif
     @Environment(\.scenePhase) private var scenePhase
-    @State private var coordinator = BayaanAppCoordinator.shared
+    @State private var coordinator = BayaanAppCoordinator()
 
     var body: some Scene {
         WindowGroup {
