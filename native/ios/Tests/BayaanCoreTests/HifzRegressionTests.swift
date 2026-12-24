@@ -13,6 +13,7 @@ private final class ScriptedHifzEngine: HifzEngineBackend, @unchecked Sendable {
         var snapshot: [HifzWordState] = []
         var updates: [HifzWordState] = []
         var marks: [HifzWordMark] = []
+        var newMistakes: [HifzMistakeEntry] = []
     }
 
     private let lock = NSLock()
@@ -27,6 +28,21 @@ private final class ScriptedHifzEngine: HifzEngineBackend, @unchecked Sendable {
 
     var remainingSteps: Int { lock.withLock { steps.count } }
 
+    /// Marks and words that only the flush of `finishSessionLe` raises.
+    var flush = Step()
+    var identifySummary = IdentifySummaryModel()
+    var practiceSummary = PracticeSummaryModel()
+    private var dismissals = 0
+    private var settling = false
+    private var followReplaced = false
+
+    var dismissCount: Int { lock.withLock { dismissals } }
+    /// While true, a second look is still pending, so a stop with a summary waits for it.
+    var isSettling: Bool {
+        get { lock.withLock { settling } }
+        set { lock.withLock { settling = newValue } }
+    }
+
     func loadReference(path: String) -> Bool { true }
     func loadReference(bytes: Data) -> Bool { true }
     func loadSecondLookAlternatives(json: String) -> UInt32 { 0 }
@@ -38,6 +54,7 @@ private final class ScriptedHifzEngine: HifzEngineBackend, @unchecked Sendable {
         enableSecondLook: Bool
     ) -> [HifzWordState] {
         lock.withLock {
+            followReplaced = false
             let words = passageWords.enumerated().map { index, word in
                 HifzWordState(
                     index: index,
@@ -59,7 +76,10 @@ private final class ScriptedHifzEngine: HifzEngineBackend, @unchecked Sendable {
         enableSecondLook: Bool,
         checkMistakes: Bool
     ) -> [HifzWordState] {
-        lock.withLock { state = Step(isLocked: false) }
+        lock.withLock {
+            state = Step(isLocked: false)
+            followReplaced = false
+        }
         return []
     }
 
@@ -74,7 +94,7 @@ private final class ScriptedHifzEngine: HifzEngineBackend, @unchecked Sendable {
         lock.withLock {
             guard !steps.isEmpty else { return HifzStepDiffLe() }
             state = steps.removeFirst()
-            return HifzStepDiffLe(wordUpdates: state.updates)
+            return HifzStepDiffLe(wordUpdates: state.updates, newMistakes: state.newMistakes)
         }
     }
 
@@ -91,20 +111,31 @@ private final class ScriptedHifzEngine: HifzEngineBackend, @unchecked Sendable {
     func judgeFailOpenLe(wordIndex: UInt32) -> HifzStepDiffLe { HifzStepDiffLe() }
     func tickJudgeTimeoutsLe(elapsedMs: UInt64) -> HifzStepDiffLe { HifzStepDiffLe() }
     func failOpenAllPendingJudgesLe() -> HifzStepDiffLe { HifzStepDiffLe() }
-    func judgeStats() -> HifzJudgeStats { HifzJudgeStats() }
+    func judgeStats() -> HifzJudgeStats { HifzJudgeStats(pendingCount: isSettling ? 1 : 0) }
 
     func setHideText(_ hidden: Bool) -> [HifzWordState] { [] }
     func peekNextWord() -> [HifzWordState] { [] }
     func peekNextAyah() -> [HifzWordState] { [] }
     func revealedThrough() -> HifzRevealedThrough? { nil }
     func isWordRevealed(surah: UInt16, ayah: UInt16, position1Based: UInt16) -> Bool { false }
-    func activeMarks() -> [HifzWordMark] { lock.withLock { state.marks } }
-    func dismissMistake(wordIndex: UInt32) -> HifzStepDiffLe { HifzStepDiffLe() }
+    // As the live adapter: without a follow session there are no marks and the diff is empty.
+    func activeMarks() -> [HifzWordMark] { lock.withLock { followReplaced ? [] : state.marks } }
+    func dismissMistake(wordIndex: UInt32) -> HifzStepDiffLe {
+        lock.withLock {
+            dismissals += 1
+            return HifzStepDiffLe(summary: followReplaced ? HifzSessionSummary() : finalSummary)
+        }
+    }
     func setCurrentMushafPage(_ page: UInt16) {}
     func checkAutoPageTurn(script: MushafScript) -> HifzAutoPageTurn? { nil }
     func identicalAyatOf(surah: UInt16, ayah: UInt16) -> [VerseKey] { [] }
     func markAtChar(spans: [HifzLineWordCharSpan], charIndex: UInt32, marks: [HifzWordMark]) -> HifzWordMark? { nil }
-    func finishSessionLe() -> HifzStepDiffLe { HifzStepDiffLe(summary: finalSummary) }
+    func finishSessionLe() -> HifzStepDiffLe {
+        lock.withLock {
+            state.marks += flush.marks
+            return HifzStepDiffLe(wordUpdates: flush.updates, summary: finalSummary)
+        }
+    }
 
     func onInterruptionBegan(nowMs: UInt64) -> Bool { true }
     func onInterruptionEnded(nowMs: UInt64, micResumed: Bool) -> HifzStopReason? { nil }
@@ -118,16 +149,20 @@ private final class ScriptedHifzEngine: HifzEngineBackend, @unchecked Sendable {
         hintAyah: UInt16?,
         timeoutMs: UInt64,
         engineVersion: TilawaEngineVersion
-    ) -> Bool { true }
+    ) -> Bool {
+        lock.withLock { followReplaced = true }
+        return true
+    }
     func identifyFeedPcmChunkLe(_ pcmI16Le: Data) -> HifzPcmStepLe { HifzPcmStepLe() }
     func identifyDrainTailWindows() -> HifzTailWindows { HifzTailWindows() }
     func identifyFeedCtcLogitsLe(_ logitsF32Le: Data, frames: UInt32, vocab: UInt32) -> IdentifyUpdateModel {
         IdentifyUpdateModel()
     }
-    func finishIdentifySession() -> IdentifySummaryModel { IdentifySummaryModel() }
+    func finishIdentifySession() -> IdentifySummaryModel { identifySummary }
 
     func startPracticeSession(target: PracticeTargetModel) -> [HifzWordState] {
-        [HifzWordState(index: 0, surah: 1, ayah: 1, wordInAyah: 0, arabicText: "")]
+        lock.withLock { followReplaced = true }
+        return [HifzWordState(index: 0, surah: 1, ayah: 1, wordInAyah: 0, arabicText: "")]
     }
     func practiceFeedPcmChunkLe(_ pcmI16Le: Data) -> HifzPcmStepLe { HifzPcmStepLe() }
     func practiceDrainTailWindows() -> HifzTailWindows { HifzTailWindows() }
@@ -135,7 +170,7 @@ private final class ScriptedHifzEngine: HifzEngineBackend, @unchecked Sendable {
         PracticeUpdateModel()
     }
     func practiceRetryAttempt() -> [HifzWordState] { [] }
-    func finishPracticeSession() -> PracticeSummaryModel { PracticeSummaryModel() }
+    func finishPracticeSession() -> PracticeSummaryModel { practiceSummary }
 }
 
 private final class StubInference: RecitationInferenceBackend, @unchecked Sendable {
@@ -175,9 +210,14 @@ private final class StubMicrophone: AudioCaptureSource, @unchecked Sendable {
 
     var isOpen: Bool { lock.withLock { onChunk != nil } }
     var startCount: Int { lock.withLock { starts } }
+    private let isAllowed: Bool
 
-    func hasPermission() -> Bool { true }
-    func requestPermission() async -> Bool { true }
+    init(isAllowed: Bool = true) {
+        self.isAllowed = isAllowed
+    }
+
+    func hasPermission() -> Bool { isAllowed }
+    func requestPermission() async -> Bool { isAllowed }
 
     func startCapture(
         onChunkLe: @escaping @Sendable (Data) -> Void,
@@ -201,7 +241,11 @@ private final class StubTakeLog: RecitationLogDataSource, @unchecked Sendable {
     private let lock = NSLock()
     private var saved: [RecitationTakeRecordModel] = []
 
+    private var dismissedWords: [String] = []
+    private var dismissedFlags: [String] = []
+
     var takes: [RecitationTakeRecordModel] { lock.withLock { saved } }
+    var wordDismissals: [String] { lock.withLock { dismissedWords } }
 
     func logRecitationTakeV4(_ take: RecitationTakeRecordModel) throws -> Bool {
         lock.withLock { saved.append(take) }
@@ -214,13 +258,44 @@ private final class StubTakeLog: RecitationLogDataSource, @unchecked Sendable {
     func getAyahHistory(surah: UInt16, ayah: UInt16, limit: UInt32) throws -> [RecitationAyahHistoryRowModel] { [] }
     func listRecitationMistakes(includeCorrected: Bool, limit: UInt32?) throws -> [RecitationWordResultModel] { [] }
     func getWordResults(surah: UInt16, ayah: UInt16) throws -> [RecitationWordResultModel] { [] }
-    func dismissRecitationWord(takeId: String, surah: UInt16, ayah: UInt16, word: UInt16, added: Bool) throws -> Bool { true }
-    func dismissRecitationFlag(_ flag: RecitationShownFlagModel) throws {}
-    func listDismissedRecitationFlags() throws -> [String] { [] }
+    func dismissRecitationWord(takeId: String, surah: UInt16, ayah: UInt16, word: UInt16, added: Bool) throws -> Bool {
+        lock.withLock { dismissedWords.append("\(takeId) \(surah):\(ayah):\(word)") }
+        return true
+    }
+    func dismissRecitationFlag(_ flag: RecitationShownFlagModel) throws {
+        lock.withLock { dismissedFlags.append(flag.key) }
+    }
+    func listDismissedRecitationFlags() throws -> [String] { lock.withLock { dismissedFlags } }
     func getRecitationAnalyticsSummary(sinceUnixMs: Int64?) throws -> RecitationAnalyticsSummaryModel {
         RecitationAnalyticsSummaryModel()
     }
     func clearRecitationHistory() throws {}
+}
+
+/// A download that fails, or one that lasts until it is cancelled.
+private final class StubDownloader: ArtifactDownloading, @unchecked Sendable {
+    private let lock = NSLock()
+    private let waits: Bool
+    private var calls = 0
+
+    var callCount: Int { lock.withLock { calls } }
+
+    init(waits: Bool = false) {
+        self.waits = waits
+    }
+
+    func download(
+        from remoteURL: URL,
+        to destinationPartURL: URL,
+        expectedBytes: Int64,
+        onProgress: @escaping @Sendable (Int64, Int64) -> Void
+    ) async throws {
+        lock.withLock { calls += 1 }
+        if waits {
+            try await Task.sleep(nanoseconds: 30_000_000_000)
+        }
+        throw URLError(.notConnectedToInternet)
+    }
 }
 
 // MARK: - Tests
@@ -230,21 +305,25 @@ final class HifzRegressionTests: XCTestCase {
     private struct Rig {
         let controller: IosRecitationController
         let engine: ScriptedHifzEngine
-        let microphone = StubMicrophone()
+        let microphone: StubMicrophone
         let inference: StubInference
         let log = StubTakeLog()
         private let folder: URL
 
         init(
             engine: ScriptedHifzEngine = ScriptedHifzEngine(),
-            inference: StubInference = StubInference()
+            inference: StubInference = StubInference(),
+            microphone: StubMicrophone = StubMicrophone(),
+            missing: [HifzModelArtifact] = [],
+            downloader: StubDownloader? = nil
         ) throws {
             self.engine = engine
             self.inference = inference
+            self.microphone = microphone
             folder = FileManager.default.temporaryDirectory
                 .appendingPathComponent("hifz-regression-\(UUID().uuidString)", isDirectory: true)
             let models = folder.appendingPathComponent("recitation", isDirectory: true)
-            for artifact in HifzModelArtifact.v1BundleArtifacts {
+            for artifact in HifzModelArtifact.v1BundleArtifacts where !missing.contains(artifact) {
                 let file = models.appendingPathComponent(artifact.pathInsideRecitationDir)
                 try FileManager.default.createDirectory(
                     at: file.deletingLastPathComponent(),
@@ -256,7 +335,11 @@ final class HifzRegressionTests: XCTestCase {
                 try handle.close()
             }
             controller = IosRecitationController(
-                modelManager: TilawaModelManager(documentsDirectory: folder, modelsDirectory: models),
+                modelManager: TilawaModelManager(
+                    documentsDirectory: folder,
+                    modelsDirectory: models,
+                    downloader: downloader
+                ),
                 audioCapture: microphone,
                 engine: engine,
                 inference: inference,
@@ -555,6 +638,361 @@ final class HifzRegressionTests: XCTestCase {
             rows(checkMistakes: true),
             ["2:1 corrected missed 10", "2:2 mistake wrong 10", "3:1 mistake missed 99"]
         )
-        XCTAssertEqual(rows(checkMistakes: false), ["2:1 correct - 10"])
+        XCTAssertEqual(rows(checkMistakes: false), [])
+    }
+
+    // MARK: Ayat left out whole
+
+    private static func ayahMarks(_ ayah: UInt16, words: Range<UInt16>) -> [HifzWordMark] {
+        words.map { mark(1, ayah, $0, .missed) }
+    }
+
+    private static func keys(_ marks: [HifzWordMark]) -> [String] {
+        marks.map { "\($0.surah):\($0.ayah):\($0.word) \($0.kind.rawValue)" }
+    }
+
+    func testAWholeAyahLeftOutBecomesOneFlag() {
+        let oneWordAyah = HifzWordMark(surah: 2, ayah: 1, word: 0, totalWords: 1, kind: .missed, status: .mistake)
+        let marks = Self.ayahMarks(2, words: 0..<4)
+            + [Self.mark(1, 2, 0, .added)]
+            + Self.ayahMarks(3, words: 0..<3)
+            + [oneWordAyah]
+        let split = HifzSkippedAyat(splitting: marks)
+        XCTAssertEqual(split.flags.map(\.key), ["skippedAyah:1:2:0"])
+        XCTAssertEqual(split.flags.map(\.parsedKind), [.skippedAyah])
+        XCTAssertEqual(
+            Self.keys(split.marks),
+            ["1:2:0 added", "1:3:0 missed", "1:3:1 missed", "1:3:2 missed", "2:1:0 missed"]
+        )
+
+        // The reader went back and recited it: the flag stays, as in `shownV1`.
+        let corrected = (0..<4).map { Self.mark(1, 2, UInt16($0), .missed, .corrected) }
+        XCTAssertEqual(HifzSkippedAyat(splitting: corrected).flags.map(\.key), ["skippedAyah:1:2:0"])
+        XCTAssertEqual(HifzSkippedAyat(splitting: corrected).marks, [])
+    }
+
+    /// A free take in which 1:1 has one wrong word and 1:2 was left out whole.
+    @MainActor
+    private func skipTake(dismissedFlags: [String] = []) async throws -> Rig {
+        let words = [
+            Self.word(1, 1, 0, .revealed), Self.word(1, 1, 1, .mistake),
+            Self.word(1, 2, 0, .skipped), Self.word(1, 2, 1, .skipped),
+            Self.word(1, 2, 2, .skipped), Self.word(1, 2, 3, .skipped),
+        ].enumerated().map { index, word in
+            HifzWordState(
+                index: index,
+                surah: word.surah,
+                ayah: word.ayah,
+                wordInAyah: word.wordInAyah,
+                arabicText: "",
+                status: word.status
+            )
+        }
+        let marks = [Self.mark(1, 1, 1, .wrong)] + Self.ayahMarks(2, words: 0..<4)
+        let summary = HifzSessionSummary(
+            totalWords: 8,
+            attempted: 6,
+            ayahs: [
+                HifzAyahSummary(surah: 1, ayah: 1, words: 4, correct: 1, mistakes: 1, peeked: 0),
+                HifzAyahSummary(surah: 1, ayah: 2, words: 4, correct: 0, mistakes: 4, peeked: 0),
+            ]
+        )
+        let rig = try Rig(engine: ScriptedHifzEngine(
+            steps: [.init(snapshot: words, updates: words, marks: marks)],
+            finalSummary: summary
+        ))
+        for key in dismissedFlags {
+            let flag = RecitationShownFlagModel(key: key, kind: "skippedAyah", surah: 1, ayah: 2, word: 0)
+            try rig.log.dismissRecitationFlag(flag)
+        }
+        rig.controller.prepareFreeRecitation(title: "", hint: nil, pageAyat: [])
+        rig.controller.startRecitation()
+        await Self.wait { rig.controller.uiState.phase == .listening }
+        rig.microphone.hear()
+        await Self.wait { !rig.controller.uiState.activeMarks.isEmpty }
+        return rig
+    }
+
+    @MainActor
+    func testASkippedAyahIsFlaggedLiveInTheSummaryAndInTheSavedTake() async throws {
+        let rig = try await skipTake()
+        defer { rig.cleanUp() }
+        XCTAssertEqual(rig.controller.uiState.skippedAyahFlags.map(\.key), ["skippedAyah:1:2:0"])
+        XCTAssertEqual(Self.keys(rig.controller.uiState.activeMarks), ["1:1:1 wrong"])
+        XCTAssertEqual(
+            rig.controller.uiState.words.map(\.status),
+            [.revealed, .mistake, .revealed, .revealed, .revealed, .revealed]
+        )
+
+        await rig.controller.stopFollowAlongAsync(reason: .user)
+        let payload = try XCTUnwrap(rig.controller.uiState.summaryPayload)
+        XCTAssertEqual(payload.flags.map(\.key), ["skippedAyah:1:2:0"])
+        XCTAssertEqual(payload.marks.map(\.ayah), [1])
+        XCTAssertEqual(payload.ayat.map(\.ayah), [1])
+        let take = try XCTUnwrap(rig.log.takes.first)
+        XCTAssertEqual(take.flags.map(\.kind), ["possible_skipped_ayah"])
+        XCTAssertEqual(take.flags.map(\.ayah), [2])
+        XCTAssertEqual(take.ayat.map(\.ayah), [1])
+        XCTAssertEqual(take.words.map(\.ayah), [1, 1])
+
+        rig.controller.dismissShownFlag(try XCTUnwrap(payload.flags.first))
+        XCTAssertEqual(rig.controller.uiState.skippedAyahFlags, [])
+        XCTAssertEqual(rig.controller.uiState.summaryPayload?.flags, [])
+    }
+
+    @MainActor
+    func testADismissedSkippedAyahIsNotRaisedAgain() async throws {
+        let rig = try await skipTake(dismissedFlags: ["skippedAyah:1:2:0"])
+        defer { rig.cleanUp() }
+        XCTAssertEqual(rig.controller.uiState.skippedAyahFlags, [])
+        XCTAssertEqual(Self.keys(rig.controller.uiState.activeMarks), ["1:1:1 wrong"])
+        await rig.controller.stopFollowAlongAsync(reason: .user)
+        XCTAssertEqual(rig.controller.uiState.summaryPayload?.flags, [])
+        XCTAssertEqual(rig.controller.uiState.summaryPayload?.marks.map(\.ayah), [1])
+        XCTAssertEqual(rig.log.takes.first?.flags, [])
+    }
+
+    // MARK: Word text
+
+    func testWordTextFollowsTheRecogniserCount() {
+        // Placeholder letters: a lone pause mark and the ayah number are not words.
+        let text = "\u{0627}\u{0628} \u{06D6} \u{062C}\u{062F} \u{06DD}\u{0662}"
+        XCTAssertEqual(
+            HifzWordText.words(of: VerseKey(surah: 2, ayah: 181), in: text),
+            ["\u{0627}\u{0628}", "\u{062C}\u{062F}"]
+        )
+        // 37:130: the mushaf writes the last word with a space, and the recogniser counts two.
+        let split = "\u{0627} \u{0628} \u{062C} \u{062F} \u{06DD}"
+        XCTAssertEqual(
+            HifzWordText.words(of: VerseKey(surah: 37, ayah: 130), in: split),
+            ["\u{0627}", "\u{0628}", "\u{062C} \u{062F}", "\u{062C} \u{062F}"]
+        )
+    }
+
+    // MARK: Dismissed marks
+
+    /// A finished free take with two wrong words in 1:1.
+    @MainActor
+    private func twoMistakeTake(extraSteps: [ScriptedHifzEngine.Step] = []) async throws -> Rig {
+        let words = [Self.word(1, 1, 0, .mistake), Self.word(1, 1, 1, .mistake)]
+        let marks = [Self.mark(1, 1, 0, .wrong), Self.mark(1, 1, 1, .wrong)]
+        let rig = try Rig(engine: ScriptedHifzEngine(
+            steps: [.init(snapshot: words, updates: words, marks: marks)] + extraSteps,
+            finalSummary: Self.summary([1])
+        ))
+        rig.controller.prepareFreeRecitation(title: "", hint: nil, pageAyat: [])
+        rig.controller.startRecitation()
+        await Self.wait { rig.controller.uiState.phase == .listening }
+        rig.microphone.hear()
+        await Self.wait { rig.controller.uiState.activeMarks.count == 2 }
+        await rig.controller.stopFollowAlongAsync(reason: .user)
+        return rig
+    }
+
+    private static func selection(_ word: UInt16) -> RecitationMistakeSelection {
+        RecitationMistakeSelection(surah: 1, ayah: 1, wordPosition: word, arabicText: "", kind: .wrong)
+    }
+
+    @MainActor
+    func testDismissingAfterPracticeKeepsTheOtherMarksAndTheSummary() async throws {
+        let rig = try await twoMistakeTake()
+        defer { rig.cleanUp() }
+        let target = PracticeTargetModel(fromSurah: 1, fromAyah: 1, toSurah: 1, toAyah: 1, mode: .correction)
+        rig.controller.startPractice(target: target)
+        await Self.wait { rig.microphone.isOpen }
+        await rig.controller.stopPracticeAsync()
+
+        rig.controller.dismissRecitationMark(Self.selection(1))
+        XCTAssertEqual(rig.engine.dismissCount, 0)
+        XCTAssertEqual(Self.keys(rig.controller.uiState.activeMarks), ["1:1:1 wrong"])
+        XCTAssertEqual(rig.controller.uiState.words.map(\.status), [.revealed, .mistake])
+        XCTAssertEqual(rig.controller.uiState.summary.attempted, 1)
+        XCTAssertEqual(rig.controller.uiState.summaryPayload?.marks.map(\.wordPosition1Based), [2])
+        let takeId = try XCTUnwrap(rig.controller.uiState.lastTakeId)
+        XCTAssertEqual(rig.log.wordDismissals, ["\(takeId) 1:1:1"])
+    }
+
+    @MainActor
+    func testDismissingFromTheHistoryLeavesTheTakeOnThePageAlone() async throws {
+        let rig = try await twoMistakeTake()
+        defer { rig.cleanUp() }
+        rig.controller.dismissRecitationMark(RecitationMistakeSelection(
+            surah: 1, ayah: 1, wordPosition: 1, arabicText: "", kind: .wrong, takeId: "older"
+        ))
+        XCTAssertEqual(Self.keys(rig.controller.uiState.activeMarks), ["1:1:0 wrong", "1:1:1 wrong"])
+        XCTAssertEqual(rig.controller.uiState.words.map(\.status), [.mistake, .mistake])
+        XCTAssertEqual(rig.controller.uiState.summaryPayload?.marks.map(\.wordPosition1Based), [1, 2])
+        XCTAssertEqual(rig.log.wordDismissals, ["older 1:1:1"])
+    }
+
+    @MainActor
+    func testADismissalDuringATakeStaysInThatTakeAndKeepsTheWordUnmarked() async throws {
+        let words = [Self.word(1, 1, 0, .mistake)]
+        let first = ScriptedHifzEngine.Step(snapshot: words, updates: words, marks: [Self.mark(1, 1, 0, .wrong)])
+        // Heard again after the dismissal, this time as left out.
+        let skipped = [Self.word(1, 1, 0, .skipped)]
+        let again = ScriptedHifzEngine.Step(
+            snapshot: skipped,
+            updates: skipped,
+            marks: [Self.mark(1, 1, 0, .missed)],
+            newMistakes: [
+                HifzMistakeEntry(surah: 1, ayah: 1, wordInAyah: 0, index: 0, kind: .omitted, confidence: 1),
+            ]
+        )
+        let rig = try await twoMistakeTake(extraSteps: [first, again])
+        defer { rig.cleanUp() }
+        XCTAssertNotNil(rig.controller.uiState.lastTakeId)
+
+        rig.controller.prepareFreeRecitation(title: "", hint: nil, pageAyat: [])
+        XCTAssertNil(rig.controller.uiState.lastTakeId)
+        rig.controller.startRecitation()
+        await Self.wait { rig.controller.uiState.phase == .listening }
+        rig.microphone.hear()
+        await Self.wait { !rig.controller.uiState.activeMarks.isEmpty }
+        rig.controller.dismissRecitationMark(Self.selection(1))
+        XCTAssertEqual(rig.log.wordDismissals, [], "The take before keeps its mistake.")
+
+        rig.microphone.hear()
+        await Self.wait { rig.engine.remainingSteps == 0 }
+        await Self.pause(0.1)
+        XCTAssertEqual(rig.controller.uiState.activeMarks, [])
+        XCTAssertEqual(rig.controller.uiState.words.map(\.status), [.revealed])
+        XCTAssertNil(rig.controller.uiState.activeBanner)
+
+        await rig.controller.stopFollowAlongAsync(reason: .user)
+        XCTAssertEqual(rig.log.takes.last?.words.map(\.result), [.dismissed])
+        XCTAssertEqual(rig.log.wordDismissals, [])
+    }
+
+    // MARK: A stop that is still settling
+
+    @MainActor
+    func testANewSessionWaitsForTheStopInProgress() async throws {
+        let rig = try Rig(engine: ScriptedHifzEngine(finalSummary: Self.summary([1])))
+        defer { rig.cleanUp() }
+        await rig.startFatihaTake()
+        rig.engine.isSettling = true
+        rig.controller.stopRecitation()
+        await Self.wait { rig.controller.activeMode == .none }
+        rig.controller.startWhichAyah()
+        await Self.pause(0.2)
+        XCTAssertEqual(rig.microphone.startCount, 1, "The new session waits.")
+
+        rig.engine.isSettling = false
+        await Self.wait { rig.microphone.isOpen }
+        XCTAssertEqual(rig.controller.activeMode, .identify)
+        XCTAssertEqual(rig.controller.identifyState.status, .listening)
+        XCTAssertEqual(rig.log.takes.count, 1, "The first take was saved before.")
+        rig.controller.stopWhichAyah()
+    }
+
+    // MARK: Stops without a summary
+
+    @MainActor
+    func testAStopWithoutASummaryLeavesOutWhatItsOwnFlushRaised() async throws {
+        for (reason, saved) in [(HifzStopReason.background, 0), (.user, 1)] {
+            let rig = try Rig(engine: ScriptedHifzEngine(finalSummary: Self.summary([1])))
+            defer { rig.cleanUp() }
+            await rig.startFatihaTake()
+            rig.engine.flush = .init(updates: [Self.word(1, 1, 0, .mistake)], marks: [Self.mark(1, 1, 0, .wrong)])
+            await rig.controller.stopFollowAlongAsync(reason: reason)
+            XCTAssertEqual(rig.controller.uiState.activeMarks.count, saved, reason.rawValue)
+            let mistakes = rig.log.takes.first?.words.filter { $0.result == .mistake } ?? []
+            XCTAssertEqual(mistakes.count, saved, reason.rawValue)
+        }
+    }
+
+    @MainActor
+    func testATakeThatDoesNotCheckSavesItsAyatWithoutWords() async throws {
+        let rig = try Rig(engine: ScriptedHifzEngine(finalSummary: Self.summary([1])))
+        defer { rig.cleanUp() }
+        rig.controller.setCheckMistakesEnabled(false)
+        await rig.startFatihaTake()
+        await rig.controller.stopFollowAlongAsync(reason: .user)
+        XCTAssertEqual(rig.log.takes.first?.words, [])
+        XCTAssertEqual(rig.log.takes.first?.ayat.map(\.surah), [1])
+    }
+
+    // MARK: Downloads, permission and history
+
+    @MainActor
+    func testACancelledDownloadIsNotAFailure() async throws {
+        let downloader = StubDownloader(waits: true)
+        let rig = try Rig(missing: HifzModelArtifact.v1BundleArtifacts, downloader: downloader)
+        defer { rig.cleanUp() }
+        rig.controller.startModelDownload(autoStartAfter: true)
+        await Self.wait { downloader.callCount == 1 }
+        rig.controller.cancelModelDownload()
+        await Self.pause(0.2)
+        XCTAssertEqual(rig.controller.uiState.phase, .idle)
+        XCTAssertNil(rig.controller.uiState.errorMessage)
+
+        rig.controller.startWhichAyah()
+        await Self.wait { downloader.callCount == 2 }
+        rig.controller.cancelModelDownload()
+        await Self.wait { rig.controller.identifyState.status == .stopped }
+        XCTAssertEqual(rig.controller.identifyState.status, .stopped)
+        XCTAssertNil(rig.controller.identifyState.errorCode)
+    }
+
+    @MainActor
+    func testWhichAyahAndPracticeDoNotNeedTheSecondLookModel() async throws {
+        let downloader = StubDownloader()
+        let rig = try Rig(missing: [.secondLookJudge], downloader: downloader)
+        defer { rig.cleanUp() }
+        rig.controller.startWhichAyah()
+        await Self.wait { rig.microphone.isOpen }
+        XCTAssertEqual(rig.controller.identifyState.status, .listening)
+        await rig.controller.stopWhichAyahAsync()
+
+        let target = PracticeTargetModel(fromSurah: 1, fromAyah: 1, toSurah: 1, toAyah: 1, mode: .correction)
+        rig.controller.startPractice(target: target)
+        await Self.wait { rig.microphone.isOpen }
+        XCTAssertEqual(rig.controller.activeMode, .practice)
+        await rig.controller.stopPracticeAsync()
+        XCTAssertEqual(downloader.callCount, 0)
+    }
+
+    @MainActor
+    func testARefusedMicrophoneDownloadsNothing() async throws {
+        let downloader = StubDownloader()
+        let rig = try Rig(
+            microphone: StubMicrophone(isAllowed: false),
+            missing: HifzModelArtifact.v1BundleArtifacts,
+            downloader: downloader
+        )
+        defer { rig.cleanUp() }
+        rig.controller.startWhichAyah()
+        await Self.wait { rig.controller.identifyState.status == .error }
+        XCTAssertEqual(rig.controller.identifyState.errorCode, .permission)
+        XCTAssertEqual(downloader.callCount, 0)
+    }
+
+    @MainActor
+    func testWhichAyahIsNotSavedAndAPracticeWithOnlyMistakesIs() async throws {
+        let rig = try Rig()
+        defer { rig.cleanUp() }
+        rig.engine.identifySummary = IdentifySummaryModel(recitedAyat: [RecitationTakeAyahModel(surah: 1, ayah: 1)])
+        rig.controller.startWhichAyah()
+        await Self.wait { rig.microphone.isOpen }
+        await rig.controller.stopWhichAyahAsync()
+        XCTAssertEqual(rig.log.takes.count, 0)
+
+        let flag = PracticeCorrectionFlagModel(
+            kind: .possibleSubstitution,
+            shownKind: "differentWord",
+            surah: 1,
+            ayah: 1,
+            word: 0,
+            totalWords: 4,
+            source: .word,
+            key: "differentWord:1:1:0"
+        )
+        rig.engine.practiceSummary = PracticeSummaryModel(outcome: .flagged, flags: [flag])
+        let target = PracticeTargetModel(fromSurah: 1, fromAyah: 1, toSurah: 1, toAyah: 1, mode: .correction)
+        rig.controller.startPractice(target: target)
+        await Self.wait { rig.microphone.isOpen }
+        await rig.controller.stopPracticeAsync()
+        XCTAssertEqual(rig.log.takes.map(\.purpose), [.practice])
     }
 }

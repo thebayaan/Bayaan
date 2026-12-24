@@ -22,3 +22,11 @@ extension DownloadSpecModel {
         )
     }
 }
+
+extension TilawaDownloadError {
+    /// Whether `error` ends a download because the reader, or a deletion, cancelled it.
+    static func isCancellation(_ error: any Error) -> Bool {
+        if case .cancelled? = error as? TilawaDownloadError { return true }
+        return error is CancellationError || (error as? URLError)?.code == .cancelled
+    }
+}
