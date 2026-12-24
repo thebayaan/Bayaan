@@ -126,7 +126,7 @@ impl BayaanEngine {
         let Some(base) = paths.wbw_base_db else {
             return Ok(());
         };
-        let db = WbwDb::open(&base)?;
+        let db = WbwDb::open(&base, paths.search_text_db.as_deref())?;
         let mut guard = write_lock(&self.wbw, "wbw")?;
         if guard.is_none() {
             *guard = Some(db);
