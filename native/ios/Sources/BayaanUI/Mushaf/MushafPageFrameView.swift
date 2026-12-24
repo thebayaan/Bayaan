@@ -19,6 +19,8 @@ public struct MushafPageFrameView: View {
 
     @Environment(\.bayaanLanguage) private var language
     @State private var isCanvasZoomed: Bool = false
+    /// The last complete Digital Khatt page of this cell.
+    @State private var drawnPage: MushafShownPage?
 
     public let pageNumber: UInt16
     public let pageLayout: PageLayout?
@@ -45,11 +47,11 @@ public struct MushafPageFrameView: View {
     public let highlightsByVerse: [VerseKey: VerseHighlight]
     public let bookmarkedVerses: Set<VerseKey>
     public let verseBands: MushafVerseBands?
+    public let playingBasmalaSurah: UInt16?
     public let tajweedEnabled: Bool
     public let showRewayahDiffs: Bool
     public let allahNameHighlightEnabled: Bool
     public let allahNamePalette: AllahNameHighlightPalette
-    public let fontScale: Float
     public let arabicTextWeight: MushafTextWeight
     public let symmetricEdges: Bool
     public let enablePinchZoom: Bool
@@ -102,11 +104,13 @@ public struct MushafPageFrameView: View {
         highlightsByVerse: [VerseKey: VerseHighlight],
         bookmarkedVerses: Set<VerseKey>,
         verseBands: MushafVerseBands? = nil,
+        playingBasmalaSurah: UInt16? = nil,
         tajweedEnabled: Bool,
         showRewayahDiffs: Bool = true,
         allahNameHighlightEnabled: Bool,
         allahNamePalette: AllahNameHighlightPalette = .gold,
-        fontScale: Float,
+        // Not used: the setting belongs to the reading list. Goes once no caller passes it.
+        fontScale _: Float = 1.0,
         arabicTextWeight: MushafTextWeight,
         symmetricEdges: Bool = false,
         enablePinchZoom: Bool = true,
@@ -158,11 +162,11 @@ public struct MushafPageFrameView: View {
         self.highlightsByVerse = highlightsByVerse
         self.bookmarkedVerses = bookmarkedVerses
         self.verseBands = verseBands
+        self.playingBasmalaSurah = playingBasmalaSurah
         self.tajweedEnabled = tajweedEnabled
         self.showRewayahDiffs = showRewayahDiffs
         self.allahNameHighlightEnabled = allahNameHighlightEnabled
         self.allahNamePalette = allahNamePalette
-        self.fontScale = fontScale
         self.arabicTextWeight = arabicTextWeight
         self.symmetricEdges = symmetricEdges
         self.enablePinchZoom = enablePinchZoom
@@ -462,6 +466,8 @@ public struct MushafPageFrameView: View {
             let leftCornerR: CGFloat = isBook && (useSymmetric || !isRightPage) ? 40 : 0
             let rightCornerR: CGFloat = isBook && (useSymmetric || isRightPage) ? 40 : 0
 
+            let shown: MushafShownPage = shownPage(pageWidth: pageWidth, paddingHorizontal: paddingHorizontal)
+
             let pageCard = ZStack(alignment: .topLeading) {
                 // 2. Book page surface card (`top: insets.top, bottom: insets.top, radius: 40pt`)
                 if isBook {
@@ -488,10 +494,10 @@ public struct MushafPageFrameView: View {
 
                 // 3. Full-frame Mushaf Canvas (QCF 1440 or HarfBuzz Digital Khatt) drawn directly over page card
                 Group {
-                    if let layout = resolvedCanvasLayout {
+                    if let layout = shown.layout ?? qcfPlaceholderLayout {
                         MushafPageCanvasView(
                             pageLayout: layout,
-                            shapedPage: shapedPage,
+                            shapedPage: shown.shapedPage,
                             decorations: decorations,
                             rustTajweedSpans: rustTajweedSpans,
                             rewayahDiffs: rewayahDiffs,
@@ -500,8 +506,8 @@ public struct MushafPageFrameView: View {
                             themeZebraVerses: themeZebraVerses,
                             basmalaText: basmalaText,
                             surahs: surahs,
-                            renderer: renderer,
-                            rewayah: rewayah,
+                            renderer: shown.renderer,
+                            rewayah: shown.rewayah,
                             scriptOption: scriptOption,
                             themeSpec: themeSpec,
                             activePlayingVerse: activePlayingVerse,
@@ -512,12 +518,13 @@ public struct MushafPageFrameView: View {
                             searchHighlightedWordPosition: searchHighlightedWordPosition,
                             highlightsByVerse: highlightsByVerse,
                             bookmarkedVerses: bookmarkedVerses,
-                            verseBands: verseBands,
+                            // Bands name the words of their own rewayah; on the text kept from another one the verses do.
+                            verseBands: shown.rewayah == rewayah ? verseBands : nil,
+                            playingBasmalaSurah: playingBasmalaSurah,
                             tajweedEnabled: tajweedEnabled,
                             showRewayahDiffs: showRewayahDiffs,
                             allahNameHighlightEnabled: allahNameHighlightEnabled,
                             allahNamePalette: allahNamePalette,
-                            fontScale: fontScale,
                             arabicTextWeight: arabicTextWeight,
                             enablePinchZoom: enablePinchZoom && !isPhoneLandscape,
                             showInnerPageBorder: !isBook,
@@ -634,6 +641,8 @@ public struct MushafPageFrameView: View {
                             .padding(.trailing, lm.safeRight)
                             .frame(width: size.width, height: lm.cardHeight, alignment: .leading)
                     }
+                    // Every page opens at its first line, also in a pager cell that showed another page.
+                    .id(pageNumber)
                     .frame(width: size.width, height: size.height)
                 } else {
                     pageCard
@@ -643,6 +652,12 @@ public struct MushafPageFrameView: View {
         }
         // Physical book coordinates are strictly LTR regardless of RTL TabView paging or app locale (`main.tsx:302`).
         .environment(\.layoutDirection, .leftToRight)
+        .onAppear {
+            keepDrawnPage(currentPage)
+        }
+        .onChange(of: currentPage) { _, page in
+            keepDrawnPage(page)
+        }
         .onChange(of: pageNumber) { _, _ in
             if isCanvasZoomed {
                 handleCanvasZoomChanged(false)
@@ -660,8 +675,26 @@ public struct MushafPageFrameView: View {
         }
     }
 
-    private var resolvedCanvasLayout: PageLayout? {
-        if let pageLayout { return pageLayout }
+    private var currentPage: MushafShownPage {
+        MushafShownPage(layout: pageLayout, shapedPage: shapedPage, renderer: renderer, rewayah: rewayah)
+    }
+
+    /// The page to draw now: while the text, font or size changes, the page drawn before stays up.
+    private func shownPage(pageWidth: CGFloat, paddingHorizontal: CGFloat) -> MushafShownPage {
+        let metrics = DigitalKhattPageMetrics(pageWidth: pageWidth, paddingHorizontal: paddingHorizontal)
+        return currentPage.filled(from: drawnPage, pageNumber: pageNumber, lineWidth: metrics.lineWidth)
+    }
+
+    private func keepDrawnPage(_ page: MushafShownPage) {
+        if page.isDrawnDigitalKhatt {
+            drawnPage = page
+        } else if drawsQcf, drawnPage != nil {
+            drawnPage = nil
+        }
+    }
+
+    /// Mushaf 1440 draws from its own page data and does not wait for the layout.
+    private var qcfPlaceholderLayout: PageLayout? {
         if drawsQcf {
             return PageLayout(
                 pageNumber: pageNumber,
