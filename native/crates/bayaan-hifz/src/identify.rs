@@ -33,6 +33,8 @@ const MIN_SEARCH_TOKENS: usize = 6;
 /// one, and more for a short hypothesis, which many ayat share.
 const COMMIT_MIN_EDITS: f32 = 1.0;
 const COMMIT_EDITS_SCALE: f32 = 30.0;
+/// Confidence of a whole ayah named at the end of a take although other ayat contain its words.
+const WHOLE_AYAH_CONFIDENCE: f32 = 0.85;
 /// Phonemes a distant place must hold before following leaves the current one for it
 /// (`tracker.js::jumpPhonemes`).
 const JUMP_PHONEMES: u64 = 8;
@@ -822,6 +824,41 @@ fn is_separated(reference: &ReferenceIndex, ranked: &[VerifiedSpan], heard: usiz
         })
 }
 
+/// The ayah of `ranked` that was recited from its first word to its last. At the end of a take it
+/// stands before the ayat that merely contain these words, but not when another whole ayah of
+/// other wording fits as well.
+fn whole_ayah(reference: &ReferenceIndex, ranked: &[VerifiedSpan], heard: usize) -> Option<usize> {
+    let edit = 1.0 / heard.max(1) as f32;
+    let top = ranked.first()?.confidence;
+    // Confidence less the phonemes of the ayah that were not heard: "wa" before the same words.
+    let fit = |b: &VerifiedSpan| {
+        let unheard = b.active_total_len.saturating_sub(b.active_len);
+        let is_whole = b.confidence >= WHOLE_AYAH_CONFIDENCE.max(top - commit_margin(heard))
+            && b.active() == (b.surah, b.ayah)
+            && unheard <= 2
+            && b.matched_indices.first() == Some(&0)
+            && b.matched_indices.last().copied() == b.total_words.checked_sub(1);
+        is_whole.then_some(b.confidence - unheard as f32 * edit)
+    };
+    let mut best: Option<(usize, f32)> = None;
+    for (i, span) in ranked.iter().enumerate() {
+        if let Some(f) = fit(span)
+            && best.is_none_or(|(_, b)| f > b)
+        {
+            best = Some((i, f));
+        }
+    }
+    let (found, best_fit) = best?;
+    let twins = reference.identical_ayat_of(ranked[found].surah, ranked[found].ayah);
+    ranked
+        .iter()
+        .enumerate()
+        .filter(|&(i, b)| i != found && !twins.contains(&(b.surah, b.ayah)))
+        .filter_map(|(_, b)| fit(b))
+        .all(|f| best_fit - f >= edit * 0.5)
+        .then_some(found)
+}
+
 /// Whether `span` starts where a surah does after its Basmala.
 fn opens_surah(span: &VerifiedSpan) -> bool {
     span.start_ref <= 2 && (span.ayah == 1 || (span.surah == 1 && span.ayah == 2))
@@ -1066,8 +1103,12 @@ impl AyahIdentifyEngine {
 
     fn update(&mut self) -> IdentifyUpdate {
         let now_ms = self.audio_clock_ms();
-        if self.matched.is_none() && now_ms >= self.config.timeout_ms {
+        if self.matched.is_none()
+            && now_ms >= self.config.timeout_ms
+            && self.status != IdentifyStatus::NotFound
+        {
             self.status = IdentifyStatus::NotFound;
+            self.evaluate(true);
         }
         let twins = self
             .current
@@ -1191,6 +1232,14 @@ impl AyahIdentifyEngine {
                 }
             }
         }
+        let whole = if finishing && !is_separated(&self.reference, &verified, ids.len() - from) {
+            whole_ayah(&self.reference, &verified, ids.len() - from)
+        } else {
+            None
+        };
+        if let Some(found) = whole {
+            verified[..=found].rotate_right(1);
+        }
         self.last_candidates = self.candidates_of(&verified);
 
         let Some(best) = verified.first() else {
@@ -1218,7 +1267,8 @@ impl AyahIdentifyEngine {
             && best.matched_indices.last().copied() == best.total_words.checked_sub(1);
         if !(is_separated(&self.reference, &verified, ids.len() - from)
             || (bare_basmala && finishing)
-            || hinted_whole)
+            || hinted_whole
+            || whole.is_some())
         {
             return;
         }

@@ -2,6 +2,7 @@
 package com.bayaan.nativeapp.ui.study
 
 import com.bayaan.core.ffi.FfiCancellationToken
+import com.bayaan.nativeapp.analytics.BayaanAnalyticsEvents
 import com.bayaan.nativeapp.core.BayaanRepository
 import com.bayaan.nativeapp.core.StagedRustSession
 import com.bayaan.nativeapp.core.StagedRustTestHarness
@@ -13,6 +14,8 @@ import com.bayaan.nativeapp.core.model.VerseHighlight
 import com.bayaan.nativeapp.core.model.VerseKey
 import com.bayaan.nativeapp.core.model.VerseNote
 import com.bayaan.nativeapp.core.model.WbwWord
+import com.bayaan.nativeapp.ui.mushaf.EngineUnitMarksSource
+import com.bayaan.nativeapp.ui.mushaf.MushafUnitMarksSource
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
@@ -54,13 +57,66 @@ class VerseSheetStateTest {
         keys: List<VerseKey>,
         rewayah: RewayahId = RewayahId.HAFS,
         unitKeys: List<String> = emptyList(),
+        marks: MushafUnitMarksSource? = null,
     ) = VerseStudyStateController(
         initialVerseKey = keys.first(),
         initialSelectionVerseKeys = keys,
         initialUnitKeys = unitKeys,
         initialRewayah = rewayah,
         repository = repository,
+        unitMarksSource = marks,
     )
+
+    // @ai-start
+    @Test
+    fun aHighlightThatCouldNotBeStoredIsReported() = withRepository("highlight_failed") { session ->
+        var failing = false
+        val repository = object : BayaanRepository by session.repository {
+            override suspend fun setHighlight(
+                verseKey: VerseKey,
+                colorHex: String,
+                wordFrom: Int?,
+                wordTo: Int?,
+                rewayah: RewayahId?,
+                anchor: String?,
+            ): VerseHighlight? = if (failing && verseKey == VerseKey(2, 6)) {
+                null
+            } else {
+                session.repository.setHighlight(verseKey, colorHex, wordFrom, wordTo, rewayah, anchor)
+            }
+        }
+        val sheet = controller(repository, listOf(VerseKey(2, 5), VerseKey(2, 6)))
+        sheet.loadForVerse()
+        assertTrue(sheet.setHighlightColor("#FFD54F"))
+        val shown = sheet.state.value.activeHighlight
+        assertNotNull(shown)
+
+        failing = true
+        assertFalse(sheet.setHighlightColor("#B8F0C0"))
+        sheet.close()
+
+        val nothingStored = controller(
+            object : BayaanRepository by session.repository {
+                override suspend fun setHighlight(
+                    verseKey: VerseKey,
+                    colorHex: String,
+                    wordFrom: Int?,
+                    wordTo: Int?,
+                    rewayah: RewayahId?,
+                    anchor: String?,
+                ): VerseHighlight? = null
+            },
+            listOf(VerseKey(2, 5)),
+        )
+        nothingStored.loadForVerse()
+        val before = nothingStored.state.value.activeHighlight
+        assertNotNull(before)
+        assertFalse(nothingStored.setHighlightColor("#B8F0C0"))
+        // The mark that is still stored stays shown.
+        assertEquals(before, nothingStored.state.value.activeHighlight)
+        nothingStored.close()
+    }
+    // @ai-end
 
     @Test
     fun pagingNeverChangesWhatTheMenuActsOn() = withRepository("paging") { session ->
@@ -298,40 +354,37 @@ class VerseSheetStateTest {
             sheet.close()
         }
 
+    // @ai-start
     @Test
-    fun editingANoteChangesOnlyItsText() = withRepository("note") { session ->
-        val note = VerseNote(
-            id = "range",
-            verseKey = VerseKey(2, 5),
-            body = "old",
-            tags = emptyList(),
-            createdAtMs = 1L,
-            updatedAtMs = 1L,
-        )
-        val updates = mutableListOf<Pair<String, String>>()
+    fun addNoteNeverWritesOverTheNotesAVerseHas() = withRepository("note") { session ->
+        val verse = VerseKey(2, 6)
+        val first = requireNotNull(session.repository.addNote(listOf(verse), "first"))
+        var added = 0
         var isFull = false
         val repository = object : BayaanRepository by session.repository {
-            override suspend fun getNoteForVerse(verseKey: VerseKey) = note
-
-            override suspend fun updateNote(noteId: String, body: String): VerseNote? {
-                if (isFull) return null
-                updates += noteId to body
-                return note.copy(body = body)
-            }
-
             override suspend fun addNote(
                 verseKeys: List<VerseKey>,
                 body: String,
                 tags: List<String>,
                 rewayah: RewayahId?,
                 anchors: List<String>?,
-            ): VerseNote? = error("an open note is edited, not added again")
+            ): VerseNote? {
+                if (isFull) return null
+                added++
+                return session.repository.addNote(verseKeys, body, tags, rewayah, anchors)
+            }
         }
-        val sheet = controller(repository, listOf(VerseKey(2, 6)))
+        val sheet = controller(repository, listOf(verse))
         sheet.loadForVerse()
-        sheet.updateNoteDraft("new")
+        assertEquals("", sheet.state.value.noteDraft)
+        sheet.updateNoteDraft("second")
         assertNotNull(sheet.saveNote())
-        assertEquals("range" to "new", updates.single())
+        // A second tap on Save while the sheet closes.
+        assertNotNull(sheet.saveNote())
+        assertEquals(1, added)
+        val notes = session.repository.observeNotes().first()
+        assertEquals(setOf("first", "second"), notes.map { it.body }.toSet())
+        assertEquals("first", notes.single { it.id == first.id }.body)
 
         // Nothing was stored: the draft stays for another try.
         isFull = true
@@ -340,6 +393,30 @@ class VerseSheetStateTest {
         assertEquals("lost?", sheet.state.value.noteDraft)
         sheet.close()
     }
+
+    @Test
+    fun theTranslationShownIsReportedAsViewed() = withRepository("viewed") { session ->
+        val viewed = mutableListOf<Map<String, Any?>>()
+        val events = BayaanAnalyticsEvents { event, properties ->
+            if (event == "translation_viewed") viewed += properties
+        }
+        for (id in listOf("saheeh", "fr.hamidullah")) {
+            VerseStudyStateController(
+                initialVerseKey = VerseKey(1, 1),
+                initialSelectedTranslationIds = listOf(id),
+                repository = session.repository,
+                analytics = { events },
+            ).use { it.trackTranslationViewed() }
+        }
+        assertEquals(
+            listOf(
+                mapOf("translation_id" to "saheeh", "language" to "English"),
+                mapOf("translation_id" to "fr.hamidullah", "language" to "fr"),
+            ),
+            viewed,
+        )
+    }
+    // @ai-end
 
     @Test
     fun marksAreSavedOnTheRewayahsOwnVerse() = withRepository("marks") { session ->
@@ -398,10 +475,59 @@ class VerseSheetStateTest {
         hafs.loadForVerse()
         hafs.toggleBookmark(pageNumber = 2)
         assertEquals(
-            listOf(Triple(VerseKey(2, 5), RewayahId.HAFS, null), Triple(VerseKey(2, 6), RewayahId.HAFS, null)),
+            listOf(Triple(VerseKey(2, 5), RewayahId.HAFS, "2:5"), Triple(VerseKey(2, 6), RewayahId.HAFS, "2:6")),
             saved,
         )
         hafs.close()
+    }
+
+    @Test
+    fun aMarkOnOnePartOfADividedVerseStaysOnThatPart() = withRepository("parts") { session ->
+        val repository = session.repository
+        val marks = EngineUnitMarksSource { session.nativeEngine.engine }
+        suspend fun warsh(ayah: Int) =
+            controller(repository, listOf(VerseKey(1, 7)), RewayahId.WARSH, listOf("1:$ayah"), marks).also { it.loadForVerse() }
+        suspend fun hafs() = controller(repository, listOf(VerseKey(1, 7)), marks = marks).also { it.loadForVerse() }
+
+        // Warsh 1:6 and 1:7 are the two parts of Hafs 1:7.
+        warsh(7).run {
+            assertTrue(toggleBookmark(pageNumber = 1))
+            assertTrue(setHighlightColor("#FFF3B0"))
+            close()
+        }
+        warsh(7).run {
+            assertTrue(state.value.isBookmarked)
+            assertNotNull(state.value.activeHighlight)
+            close()
+        }
+        warsh(6).run {
+            assertFalse(state.value.isBookmarked)
+            assertNull(state.value.activeHighlight)
+            close()
+        }
+        hafs().run {
+            assertFalse("Hafs has no verse that is this part", state.value.isBookmarked)
+            assertNull(state.value.activeHighlight)
+            assertTrue(toggleBookmark(pageNumber = 1))
+            close()
+        }
+        // The Hafs bookmark marks both parts; the part's own stays when Hafs takes its own away.
+        warsh(6).run {
+            assertTrue(state.value.isBookmarked)
+            close()
+        }
+        hafs().run {
+            assertFalse(toggleBookmark(pageNumber = 1))
+            close()
+        }
+        assertEquals(listOf("1:7:5"), repository.observeBookmarks().first().map { it.anchor })
+        warsh(7).run {
+            assertFalse(toggleBookmark(pageNumber = 1))
+            clearHighlight()
+            close()
+        }
+        assertTrue(repository.observeBookmarks().first().isEmpty())
+        assertTrue(repository.observeHighlights().first().isEmpty())
     }
 
     @Test

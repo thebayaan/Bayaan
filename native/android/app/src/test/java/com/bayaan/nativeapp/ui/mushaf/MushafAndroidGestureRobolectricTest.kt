@@ -28,9 +28,11 @@ import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
 import androidx.test.core.app.ApplicationProvider
 import com.bayaan.nativeapp.core.InMemoryPlayerBridge
 import com.bayaan.nativeapp.core.StagedRustTestHarness
+import com.bayaan.nativeapp.core.appSettingsPatch
 import com.bayaan.nativeapp.core.model.LanguageCode
 import com.bayaan.nativeapp.core.model.MushafRenderer
 import com.bayaan.nativeapp.core.model.MushafScript
@@ -480,6 +482,50 @@ class MushafAndroidGestureRobolectricTest {
             )
         }
     }
+
+    // @ai-start
+    @Test
+    fun theVerticalListGoesBackIntoTheEndOfThePageBefore() {
+        StagedRustTestHarness.openHydratedSession(
+            tempRoot = tempFolder.newFolder("list_back"),
+            ioDispatcher = Dispatchers.Unconfined,
+            seedSampleTranslationsAndTafseer = false,
+        ).use { session ->
+            runBlocking {
+                session.repository.updateAppSettings(
+                    appSettingsPatch().copy(viewMode = "list", scrollDirection = "vertical"),
+                )
+            }
+            val catalog = session.repository.getReadingThemeCatalog()
+            val i18n = BayaanLocalizationController(
+                rustBridge = UniFfiRustI18nBridge { session.nativeEngine.engine },
+                initialLanguage = LanguageCode.EN,
+            )
+            composeRule.setContent {
+                BayaanLocalizationProvider(controller = i18n) {
+                    BayaanTheme(readingTheme = catalog.defaultLight, themeCatalog = catalog) {
+                        MushafScreen(
+                            initialPage = 4,
+                            initialHighlightedVerse = null,
+                            repository = session.repository,
+                            playerBridge = InMemoryPlayerBridge(),
+                            onNavigateBack = {},
+                        )
+                    }
+                }
+            }
+            composeRule.waitUntil(timeoutMillis = 10_000L) {
+                composeRule.onAllNodesWithTag("reading_list_row_2:17").fetchSemanticsNodes().isNotEmpty()
+            }
+
+            composeRule.onRoot().performTouchInput { swipeDown(startY = height * 0.25f, endY = height * 0.95f) }
+            composeRule.waitForIdle()
+
+            // Page 3 ends with 2:16.
+            composeRule.onNodeWithTag("reading_list_row_2:16").assertIsDisplayed()
+        }
+    }
+    // @ai-end
 
     @Test
     fun arabicRtlBookModeUsesPhysicalOuterEdgesAndSearchHistoryPersistsUnderMushafScope() {

@@ -142,7 +142,8 @@ public enum QCFPreparedLayoutBuilder {
                         ? Self.prepareSurahBannerOffMain(
                             surahNumber: surahNum ?? 1,
                             lineWidth: lineWidth,
-                            lineHeight: height
+                            lineHeight: height,
+                            yInContent: yTop - padTop
                         )
                         : nil
                     preparedLines.append(
@@ -245,8 +246,10 @@ public enum QCFPreparedLayoutBuilder {
     private static func prepareSurahBannerOffMain(
         surahNumber: UInt16,
         lineWidth: CGFloat,
-        lineHeight: CGFloat
+        lineHeight: CGFloat,
+        yInContent: CGFloat
     ) -> QCFPreparedSurahBanner {
+        let topInset = MushafPageGeometry.surahHeaderTopInset(yInContent: yInContent, lineHeight: lineHeight)
         let resolver = BayaanAssetResolver.shared
         var scaledDivider = lineHeight
         var dividerFont: CTFont?
@@ -263,10 +266,18 @@ public enum QCFPreparedLayoutBuilder {
                     scaledDivider = 100.0 * (lineWidth / adv.width)
                 }
                 if let f = resolver.ctFont(filename: "quran-common.ttf", size: scaledDivider) {
-                    let bbox = CTFontGetBoundingRectsForGlyphs(f, .horizontal, &gid, nil, 1)
+                    var scaledAdvance = CGSize.zero
+                    CTFontGetAdvancesForGlyphs(f, .horizontal, &gid, &scaledAdvance, 1)
+                    let baseline = MushafPageGeometry.surahHeaderBaseline(
+                        topInset: topInset,
+                        lineHeight: lineHeight,
+                        ascent: CTFontGetAscent(f),
+                        descent: CTFontGetDescent(f)
+                    )
                     dividerFont = f
                     dividerGlyph = gid
-                    dividerOffset = CGPoint(x: -(bbox.origin.x + bbox.width * 0.5), y: -(bbox.origin.y + bbox.height * 0.5))
+                    // From the centre of the inset slot, y up.
+                    dividerOffset = CGPoint(x: -scaledAdvance.width * 0.5, y: (topInset + lineHeight) * 0.5 - baseline)
                 }
             }
         }
@@ -290,6 +301,7 @@ public enum QCFPreparedLayoutBuilder {
         }
 
         return QCFPreparedSurahBanner(
+            topInset: topInset,
             dividerFont: dividerFont,
             dividerGlyph: dividerGlyph,
             dividerOffset: dividerOffset,

@@ -96,6 +96,8 @@ data class MushafPageRenderData(
 data class MushafUserAnnotations(
     val bookmarkedVerses: Set<VerseKey> = emptySet(),
     val highlightsByVerse: Map<VerseKey, VerseHighlight> = emptyMap(),
+    /** Bookmarks and highlights by word in a rewayah other than Hafs; they replace the two above. */
+    val unitMarks: MushafUnitMarks? = null,
     val selectedVerseKeys: Set<VerseKey> = emptySet(),
     val selectedWordIds: Set<Long> = emptySet(),
     /** The words being recited, for a rewayah whose verses differ from Hafs; else empty. */
@@ -117,6 +119,8 @@ data class MushafPageAnnotations(
     val themeZebraVerses: Set<VerseKey> = emptySet(),
     val bookmarkedVerses: Set<VerseKey> = emptySet(),
     val highlightsByVerse: Map<VerseKey, VerseHighlight> = emptyMap(),
+    /** Bookmarks and highlights by word in a rewayah other than Hafs; they replace the two above. */
+    val unitMarks: MushafUnitMarks? = null,
     val selectedVerseKeys: Set<VerseKey> = emptySet(),
     val selectedWordIds: Set<Long> = emptySet(),
     /** The words being recited, for a rewayah whose verses differ from Hafs; else empty. */
@@ -188,6 +192,7 @@ fun MushafPageFrame(
             themeZebraVerses = pageData?.themeZebraVerses.orEmpty(),
             bookmarkedVerses = userAnnotations.bookmarkedVerses,
             highlightsByVerse = userAnnotations.highlightsByVerse,
+            unitMarks = userAnnotations.unitMarks,
             selectedVerseKeys = userAnnotations.selectedVerseKeys,
             selectedWordIds = userAnnotations.selectedWordIds,
             playingWordIds = userAnnotations.playingWordIds,

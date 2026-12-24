@@ -9,7 +9,11 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import com.bayaan.core.ffi.FfiCancellationToken
 import com.bayaan.nativeapp.core.StagedRustSession
 import com.bayaan.nativeapp.core.StagedRustTestHarness
@@ -27,6 +31,7 @@ import com.bayaan.nativeapp.ui.theme.BayaanTheme
 import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -50,6 +55,7 @@ class VerseActionsSheetTest {
     private fun withSheet(
         name: String,
         isDark: Boolean = false,
+        screen: VerseSheetScreen = VerseSheetScreen.WORD_STUDY,
         gateway: (VerseStudyGateway) -> VerseStudyGateway,
         block: () -> Unit,
     ) {
@@ -77,7 +83,7 @@ class VerseActionsSheetTest {
                             onPlayVerse = {},
                             onJumpToVerse = {},
                             onDismiss = {},
-                            initialScreen = VerseSheetScreen.WORD_STUDY,
+                            initialScreen = screen,
                             readingTheme = theme,
                             studyGateway = studyGateway,
                         )
@@ -133,6 +139,31 @@ class VerseActionsSheetTest {
         }
         composeRule.onNodeWithText("I'rab books", substring = true).assertIsSelected()
     }
+
+    // @ai-start
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
+    fun theTabletNoteCardStaysAboveTheKeyboard() = withSheet(
+        name = "keyboard",
+        screen = VerseSheetScreen.NOTE,
+        gateway = { it },
+    ) {
+        waitForText("Save Note")
+        val window = requireNotNull((ShadowDialog.getLatestDialog() as? ComponentDialog)?.window)
+        val keyboardPx = 400
+        composeRule.runOnUiThread {
+            val insets = WindowInsetsCompat.Builder()
+                .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, keyboardPx))
+                .setVisible(WindowInsetsCompat.Type.ime(), true)
+                .build()
+            ViewCompat.dispatchApplyWindowInsets(window.decorView, insets)
+        }
+        composeRule.waitForIdle()
+        val save = composeRule.onNodeWithText("Save Note").performScrollTo().fetchSemanticsNode()
+        val visibleHeight = window.decorView.height - keyboardPx
+        assertTrue("Save ends at ${save.boundsInRoot.bottom}", save.boundsInRoot.bottom <= visibleHeight)
+    }
+    // @ai-end
 
     @Test
     fun systemBarIconsFollowTheSheetNotTheDevice() = withSheet(

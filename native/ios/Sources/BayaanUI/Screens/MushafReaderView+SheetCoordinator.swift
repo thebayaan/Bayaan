@@ -141,7 +141,14 @@ extension MushafReaderView {
                 onReorderTranslationEdition: { from, to in
                     store.reorderTranslationEdition(fromIndex: from, toIndex: to)
                 },
-                onShareVerseCard: onShareVerseCard
+                onShareVerseCard: onShareVerseCard,
+                onTranslationsChanged: { ids in
+                    store.applySavedTranslationIds(ids)
+                },
+                onOpenVerseWords: { target, positions in
+                    pendingWordTarget = (target, positions.compactMap { UInt16(exactly: $0) })
+                    coordinator.dismissActive()
+                }
             ),
             replaceActive: coordinator.activeSheet != nil,
             onDismiss: {

@@ -11,6 +11,7 @@ import com.bayaan.nativeapp.core.model.LanguageCode
 import com.bayaan.nativeapp.core.model.MushafScript
 import com.bayaan.nativeapp.core.model.PageLayout
 import com.bayaan.nativeapp.core.model.RewayahId
+import com.bayaan.nativeapp.core.model.TafseerEdition
 import com.bayaan.nativeapp.core.model.TextDirection
 import com.bayaan.nativeapp.core.model.VerseKey
 import com.bayaan.nativeapp.i18n.BayaanStrings
@@ -172,6 +173,21 @@ class RewayahVerseStudyTest {
         warsh.close()
     }
 
+    // @ai-start
+    @Test
+    fun aSharedPhraseAfterJoinedWordsQuotesItsOwnWords() = withRepository("joined-phrase") { session ->
+        val gateway = RustVerseStudyGateway(session.repository)
+        // Phrase 15774 is words 10 to 13 of 2:181, whose third word fills two slots of the mushaf.
+        val source = VerseKey(2, 181)
+        val group = gateway.getSharedPhrases(source).single { it.phraseId == 15774L }
+        assertEquals(source, group.sourceVerseKey)
+        assertEquals(10 to 13, group.sourceFrom to group.sourceTo)
+        val lastWords = session.repository.loadHafsWords(listOf(source)).getValue(source)
+            .filter { !it.isAyahEnd }.takeLast(4).joinToString(" ") { it.text }
+        assertEquals(lastWords, gateway.getPhraseText(source, group.sourceFrom, group.sourceTo, RewayahId.HAFS))
+    }
+    // @ai-end
+
     @Test
     fun everySimilarVerseHasItsText() = withRepository("similar") { session ->
         val sheet = controller(session.repository, RewayahId.HAFS, listOf(VerseKey(55, 13)))
@@ -328,6 +344,43 @@ class RewayahVerseStudyTest {
         assertEquals("حفص ٢:٢٥٥", hafsVerseRef(arabic.localizeDigits("2:255"), RewayahId.WARSH, arabic))
         assertEquals("2:255", hafsVerseRef("2:255", RewayahId.HAFS, arabic))
     }
+
+    // @ai-start
+    @Test
+    fun tafaseerInTheAppLanguageComeFirstUnderTheirTitlesAndLanguageNames() {
+        val arabic = BayaanStrings(
+            language = LanguageCode.AR,
+            resolver = object : StringResolver {
+                override fun translate(key: String): String = when (key) {
+                    "home:tafseerNames.169" -> "تفسير ابن كثير (مختصر)"
+                    "home:tafseerNames.16" -> "التفسير الميسر"
+                    "home:languages.ar" -> "العربية"
+                    "home:languages.en" -> "الإنجليزية"
+                    "home:languages.ku" -> "الكردية"
+                    else -> key
+                }
+
+                override fun translateWith(key: String, params: Map<String, String>): String = key
+                override fun translatePlural(key: String, count: Long, params: Map<String, String>): String = key
+                override fun formatNumber(value: Long): String = value.toString()
+            },
+        )
+        fun edition(id: String, language: String) =
+            TafseerEdition(id, language, "name $id", "English $id", "", "text", TextDirection.LTR)
+
+        val sorted = sortedTafaseer(
+            arabic,
+            listOf(edition("169", "english"), edition("16", "arabic"), edition("999", "Arabic")),
+        )
+
+        assertEquals(listOf("999", "16"), sorted.take(2).map { it.identifier }.sortedDescending())
+        assertEquals("169", sorted.last().identifier)
+        assertEquals("العربية", tafseerLanguageName(arabic, "Arabic"))
+        assertEquals("الإنجليزية", tafseerLanguageName(arabic, "en"))
+        assertEquals("الكردية", tafseerLanguageName(arabic, "kurdish"))
+        assertEquals("Tajik", tafseerLanguageName(arabic, "Tajik"))
+    }
+    // @ai-end
 
     @Test
     fun resultTextFollowsTheMushafFontAndTheAllahNameColour() {

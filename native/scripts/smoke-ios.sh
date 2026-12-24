@@ -1,0 +1,92 @@
+#!/usr/bin/env bash
+# Starts a simulator build of the app, opens its main screens one after another and saves a
+# screenshot of each. Fails when the app does not start or stops running on a screen.
+#
+# Prerequisites (macOS with Xcode): a Debug build for the simulator. The `-Bayaan…` launch
+# arguments it uses exist only in Debug builds.
+#
+# Usage:
+#   ./scripts/smoke-ios.sh <path/to/Bayaan.app> <output-dir> [device-name]
+#
+# Output: one PNG for each screen, plus the crash reports of a run that failed.
+
+set -euo pipefail
+
+if [[ $# -lt 2 ]]; then
+  echo "Usage: $0 <path/to/Bayaan.app> <output-dir> [device-name]" >&2
+  exit 1
+fi
+
+APP="$1"
+OUT="$2"
+DEVICE="${3:-iPhone}"
+SETTLE_SECONDS="${SETTLE_SECONDS:-7}"
+REPORTS="$HOME/Library/Logs/DiagnosticReports"
+
+mkdir -p "$OUT"
+BUNDLE_ID="$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist")"
+
+# The first available device of the newest iOS runtime whose name starts with DEVICE.
+UDID="$(xcrun simctl list devices available -j | python3 -c '
+import json, re, sys
+runtimes = json.load(sys.stdin)["devices"]
+version = lambda name: [int(part) for part in re.findall(r"\d+", name.split("SimRuntime.")[-1])]
+for runtime in sorted((r for r in runtimes if "iOS" in r), key=version, reverse=True):
+    for device in runtimes[runtime]:
+        if device["name"].startswith(sys.argv[1]):
+            print(device["udid"])
+            print(device["name"], runtime.split(".")[-1], file=sys.stderr)
+            sys.exit()
+sys.exit("no simulator named " + sys.argv[1])
+' "$DEVICE")"
+
+started_at="$(mktemp)"
+xcrun simctl boot "$UDID" 2>/dev/null || true
+xcrun simctl bootstatus "$UDID" -b >/dev/null
+trap 'xcrun simctl shutdown "$UDID" >/dev/null 2>&1 || true; rm -f "$started_at"' EXIT
+xcrun simctl install "$UDID" "$APP"
+
+failed=0
+
+# open_screen <name> [launch argument...]
+open_screen() {
+  local name="$1" pid
+  shift
+  xcrun simctl terminate "$UDID" "$BUNDLE_ID" >/dev/null 2>&1 || true
+  if ! pid="$(xcrun simctl launch "$UDID" "$BUNDLE_ID" "$@" | awk '{print $NF}')" || [[ -z "$pid" ]]; then
+    echo "::error::The app did not start for '$name'"
+    failed=1
+    return
+  fi
+  sleep "$SETTLE_SECONDS"
+  xcrun simctl io "$UDID" screenshot "$OUT/$name.png" >/dev/null 2>&1 || true
+  # A simulator app is a process of the Mac.
+  if kill -0 "$pid" 2>/dev/null; then
+    echo "ok      $name"
+  else
+    echo "::error::The app stopped running on '$name'"
+    failed=1
+  fi
+}
+
+SETTLE_SECONDS=15 open_screen 01-first-start
+open_screen 02-home -BayaanStartTab home -BayaanLanguage en
+open_screen 03-surahs -BayaanStartTab surahs
+open_screen 04-search -BayaanStartTab search
+open_screen 05-collection -BayaanStartTab collection
+open_screen 06-settings -BayaanStartTab settings
+open_screen 07-adhkar -BayaanStartTab adhkar
+open_screen 08-reciters -BayaanStartTab reciters
+open_screen 09-player -BayaanStartTab player
+open_screen 10-mushaf-page-1 -BayaanStartMushafPage 1
+open_screen 11-mushaf-page-42 -BayaanStartMushafPage 42
+open_screen 12-mushaf-verse -BayaanOpenURL 'bayaan://quran/18/10'
+open_screen 13-mushaf-warsh -BayaanOpenURL 'bayaan://quran/2/255?rewayah=warsh'
+open_screen 14-home-arabic -BayaanStartTab home -BayaanLanguage ar
+open_screen 15-settings-arabic -BayaanStartTab settings
+open_screen 16-mushaf-arabic -BayaanStartMushafPage 3
+
+if [[ "$failed" -ne 0 ]]; then
+  find "$REPORTS" -name 'Bayaan*' -newer "$started_at" -exec cp {} "$OUT/" \; 2>/dev/null || true
+  exit 1
+fi

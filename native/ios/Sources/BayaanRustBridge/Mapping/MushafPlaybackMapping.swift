@@ -22,7 +22,11 @@ extension BayaanFFI.FfiMushafPlaybackSnapshot {
             versePlayCount: versePlayCount,
             rangePlayCount: rangePlayCount,
             ignoredStartVerseKey: ignoredStartVerseKey,
-            reciterId: reciterId
+            reciterId: reciterId,
+            rangeStartSurah: rangeStartSurah,
+            rangeStartAyah: rangeStartAyah,
+            rangeEndSurah: rangeEndSurah,
+            rangeEndAyah: rangeEndAyah
         )
     }
 }

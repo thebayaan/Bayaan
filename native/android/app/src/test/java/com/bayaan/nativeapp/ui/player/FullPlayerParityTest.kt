@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -29,6 +30,7 @@ import androidx.compose.ui.test.hasProgressBarRangeInfo
 import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -47,6 +49,7 @@ import com.bayaan.nativeapp.core.PlayerActions
 import com.bayaan.nativeapp.core.PlayerUiState
 import com.bayaan.nativeapp.core.RepeatStudioUiState
 import com.bayaan.nativeapp.core.RustBayaanRepository
+import com.bayaan.nativeapp.core.SleepTimerState
 import com.bayaan.nativeapp.core.UniFfiBayaanNativeEngine
 import com.bayaan.nativeapp.core.model.AudioSourceKind
 import com.bayaan.nativeapp.core.model.AudioTrack
@@ -60,6 +63,7 @@ import com.bayaan.nativeapp.i18n.UniFfiRustI18nBridge
 import com.bayaan.nativeapp.ui.components.LocalBayaanRepository
 import com.bayaan.nativeapp.ui.player.sheets.PlaybackSpeed
 import com.bayaan.nativeapp.ui.player.sheets.RepeatStudioSheet
+import com.bayaan.nativeapp.ui.player.sheets.SleepTimerSheet
 import com.bayaan.nativeapp.ui.theme.BayaanTheme
 import com.bayaan.nativeapp.ui.theme.ReadingThemeCatalog
 import com.bayaan.nativeapp.ui.uploads.UserUpload
@@ -190,6 +194,35 @@ class FullPlayerParityTest {
         composeRule.onNodeWithContentDescription("Follow along").assertIsNotSelected().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Verse-by-verse playback is not supported", substring = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun theSleepSheetMarksNothingBetweenTwoLengths() = withEngine { engine, i18n ->
+        var timer by mutableStateOf(SleepTimerState(true, 52 * 60_000L, durationMinutes = 60))
+        composeRule.setContent {
+            Shell(engine, i18n) { SleepTimerSheet(timer, onChoice = {}, onDismiss = {}) }
+        }
+        composeRule.onNodeWithText("60 min").assertIsNotSelected()
+        timer = timer.copy(remainingMs = 46 * 60_000L, selectedOptionKey = "45")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("45 min").assertIsSelected()
+        composeRule.onNodeWithText("60 min").assertIsNotSelected()
+    }
+
+    @Test
+    fun theSleepMenuTicksNothingBetweenTwoLengths() = withEngine { engine, i18n ->
+        val timer = SleepTimerState(true, 52 * 60_000L, durationMinutes = 60)
+        composeRule.setContent {
+            Shell(engine, i18n) {
+                SleepTimerMenu(timer, LanguageCode.EN, onChoice = {}) { open ->
+                    Text("Open timer", modifier = Modifier.clickable(onClick = open))
+                }
+            }
+        }
+        composeRule.onNodeWithText("Open timer").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("60 min").assertExists()
+        assertEquals(0, composeRule.onAllNodesWithText("\u2713", useUnmergedTree = true).fetchSemanticsNodes().size)
     }
 
     @Test

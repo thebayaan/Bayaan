@@ -115,9 +115,6 @@ extension MushafReaderView {
             )
         }
         if ui.phase == .paused {
-            if ui.isHeld {
-                return language == .ar ? "تم إيقاف التلاوة مؤقتًا" : "Recitation held"
-            }
             return RecitationL10n.tr(
                 "reader:recitation.paused",
                 engine: engine,
@@ -135,22 +132,7 @@ extension MushafReaderView {
                 ar: "جارٍ تحديد موضعك…"
             )
         }
-        let place = recitationPlace(ui)
-        let positionLabel: String = {
-            if let w = place {
-                let surahMeta = store.surahs.first { $0.id == w.surah }
-                let surahName: String = {
-                    if let meta = surahMeta {
-                        let candidate = language == .ar ? meta.nameArabic : meta.name
-                        if !candidate.isEmpty { return candidate }
-                    }
-                    let num = RecitationL10n.formatNumber(Int(w.surah), engine: engine, language: language)
-                    return language == .ar ? "سورة \(num)" : "Surah \(num)"
-                }()
-                let surahStr = RecitationL10n.formatNumber(Int(w.surah), engine: engine, language: language)
-                let ayahStr = RecitationL10n.formatNumber(Int(w.ayah), engine: engine, language: language)
-                return "\(surahName) \(surahStr):\(ayahStr)"
-            }
+        guard let place = recitationPlace(ui) else {
             return RecitationL10n.tr(
                 "sheets:whichAyah.following",
                 engine: engine,
@@ -158,15 +140,30 @@ extension MushafReaderView {
                 en: "Following the recitation",
                 ar: "يتابع التلاوة"
             )
-        }()
-        let markCount = activeRecitationMarks.count
-        if markCount > 0 {
-            let countStr = RecitationL10n.formatNumber(markCount, engine: engine, language: language)
-            return language == .ar
-                ? "\(positionLabel) · \(countStr) للمراجعة"
-                : "\(positionLabel) · \(countStr) to check"
         }
-        return positionLabel
+        return recitationBarLabel(place)
+    }
+
+    /// Surah and verse only, as in `useRecitationStatusText`.
+    private func recitationBarLabel(_ place: VerseKey) -> String {
+        let surah = RecitationL10n.formatNumber(Int(place.surah), engine: engine, language: language)
+        let ayah = RecitationL10n.formatNumber(Int(place.ayah), engine: engine, language: language)
+        let meta = store.surahs.first { $0.id == place.surah }
+        var name = (language == .ar ? meta?.nameArabic : meta?.name) ?? ""
+        if name.isEmpty {
+            name = language == .ar ? "سورة \(surah)" : "Surah \(surah)"
+        }
+        return RecitationL10n.tr(
+            "reader:recitation.barLabel",
+            params: [
+                TranslationParam(key: "surah", value: name),
+                TranslationParam(key: "verseKey", value: "\(surah):\(ayah)"),
+            ],
+            engine: engine,
+            language: language,
+            en: "{{surah}} {{verseKey}}",
+            ar: "{{surah}} {{verseKey}}"
+        )
     }
 
     func wireRecitationAutoPageTurn() {
@@ -263,7 +260,10 @@ extension MushafReaderView {
             recitedVerse: recitedVerse,
             isLocked: ui.isLocked,
             isTakeActive: isRecitationListening,
-            checksMistakes: ui.activeTakeChecksMistakes
+            checksMistakes: ui.activeTakeChecksMistakes,
+            summaryAyahs: ui.summary.ayahs,
+            hidesText: store.effectiveRecitationHideText(isRecitationActive: isRecitationListening),
+            revealedThrough: ui.revealedThrough
         )
     }
 

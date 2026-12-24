@@ -197,6 +197,12 @@ public enum MushafPlaybackNoticeEvaluator {
         return nil
     }
 
+    /// Whether the bar names the repeat: a range, or an endless one. A verse repeated two or three times
+    /// is not a "Loop" (the word names the endless choice, `MushafPlayerOptionsSheet.tsx`).
+    static func namesRepeat(start: VerseKey, end: VerseKey, verseRepeat: Int, rangeRepeat: Int) -> Bool {
+        start != end || verseRepeat == 0 || rangeRepeat == 0
+    }
+
     public static func formatPlaybackInfo(
         surahName: String?,
         verseKey: VerseKey?,
@@ -296,6 +302,14 @@ public enum MushafPlaybackNoticeEvaluator {
     ) -> (start: VerseKey, end: VerseKey)? {
         guard !numbering.isHafsFallback else { return nil }
         return (numbering.firstVerse(holding: start), numbering.lastVerse(holding: end))
+    }
+}
+
+extension MushafReaderStore {
+    /// The start is still loading: a tap on Pause would end it before it is heard, so the button waits
+    /// (`disabled={isLoading}`, `MushafPlayerBar.tsx`). Buffering within a surah keeps Pause usable.
+    var isAudioStarting: Bool {
+        isAudioLoading && player.playbackState.status == .loading
     }
 }
 
@@ -689,11 +703,18 @@ public struct MushafToolbarView: View {
     private var displayedRepeatRange: (start: VerseKey, end: VerseKey)? {
         guard store.hasActiveAbRepeat, let start = store.repeatRangeStart, let end = store.repeatRangeEnd
         else { return nil }
-        return MushafPlaybackNoticeEvaluator.repeatRange(
+        let shown = MushafPlaybackNoticeEvaluator.repeatRange(
             fromHafs: start,
             to: end,
             numbering: PlaybackRangeNumbering(rewayah: store.rewayah, engine: store.engine)
         )
+        guard let shown, MushafPlaybackNoticeEvaluator.namesRepeat(
+            start: shown.start,
+            end: shown.end,
+            verseRepeat: store.verseRepeatCount,
+            rangeRepeat: store.rangeRepeatCount
+        ) else { return nil }
+        return shown
     }
 
     // MARK: - State 2: Active Audio (`Stop / LTR-Preserved Prev-PlayPause-Next / Options`)
@@ -777,6 +798,7 @@ public struct MushafToolbarView: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .disabled(store.isAudioStarting)
                     .accessibilityLabel(
                         store.isAudioPlaying
                             ? tr("common:actions.pause", en: "Pause", ar: "إيقاف مؤقت")

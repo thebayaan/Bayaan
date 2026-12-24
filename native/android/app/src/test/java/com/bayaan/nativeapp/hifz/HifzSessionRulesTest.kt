@@ -297,6 +297,24 @@ class HifzSessionRulesTest {
         assertEquals(RecitationInferenceBackend.LEAVE_MUSHAF_UNLOAD_MS, inference.scheduledUnloadDelays.last())
     }
 
+    @Test
+    fun aStopWithoutASummaryDoesNotJudgeTheHalfSaidWord() = sessionTest {
+        val controller = controller()
+        listen(controller)
+        controller.hear(said(0, 1, 2))
+        engine.flushedMark = mark(3)
+        controller.stopRecitationAndAwait(HifzStopReason.BACKGROUND)
+        assertTrue(controller.uiState.value.activeMarks.isEmpty())
+        assertEquals(0, engine.drainTailCalls)
+        assertTrue(log.loggedTakes.single().words.none { it.result == RecitationWordResultKind.MISTAKE })
+
+        // A stop the reader asked for does settle it.
+        listen(controller)
+        controller.hear(said(0, 1, 2))
+        controller.stopRecitationAndAwait()
+        assertEquals(1, controller.uiState.value.activeMarks.size)
+    }
+
     // ── Models ────────────────────────────────────────────────────────────────
 
     @Test
@@ -720,6 +738,19 @@ class HifzSessionRulesTest {
         runCurrent()
         assertFalse(controller.practiceState.value.isListening)
         assertNotNull(controller.practiceState.value.summary)
+    }
+
+    @Test
+    fun practiceStopsWhenTheAudioStepSaysSo() = sessionTest {
+        engine.pcmWindows = 0
+        val controller = controller()
+        controller.startPractice(ayah, fatiha1)
+        runCurrent()
+        engine.pcmStopReason = PracticeStopReason.NOT_FOUND
+        controller.processPcmFrameLeForTest(frame)
+        runCurrent()
+        assertFalse(controller.practiceState.value.isListening)
+        assertEquals("not_found", log.loggedTakes.single().stopReason)
     }
 
     @Test

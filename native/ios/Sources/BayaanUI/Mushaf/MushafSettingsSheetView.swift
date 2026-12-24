@@ -1,7 +1,7 @@
 import BayaanCoreModels
 import SwiftUI
 
-private let settingsSampleVerse = "بِسْمِ ٱللَّهِ ٱلرَّحْمَـٰنِ ٱلرَّحِيمِ ۝١"
+private let settingsSampleVerse = "بِسْمِ ٱللَّهِ ٱلرَّحْمَـٰنِ ٱلرَّحِيمِ"
 
 /// 1:1 Production `origin/develop` Mushaf Settings (`components/MushafSettingsContent.tsx`
 /// & `components/sheets/MushafLayoutPanel.tsx`):
@@ -33,8 +33,7 @@ public struct MushafSettingsSheetView: View {
     @State private var showDiffLegend: Bool = false
     @State private var showClearHistoryAlert: Bool = false
     @State private var showRemoveModelAlert: Bool = false
-    @State private var qcfStats: QcfCacheStatsModel?
-    @State private var qcfActionMessage: String?
+    @State private var sampleWidth: CGFloat = 0
 
     public init(
         store: MushafReaderStore,
@@ -345,6 +344,15 @@ public struct MushafSettingsSheetView: View {
         store.localizedShortRewayahLabel(id)
     }
 
+    /// `RECITATION_AVAILABLE` (`recitationAvailability.ts`): the platform, not the rewayah.
+    private var showsRecitationSection: Bool {
+        #if os(iOS)
+        return true
+        #else
+        return false
+        #endif
+    }
+
     private var isHafs: Bool {
         store.rewayah == .hafs
     }
@@ -354,7 +362,7 @@ public struct MushafSettingsSheetView: View {
         if !bundled.isEmpty { return bundled }
         return RewayahId.allCases.map { rew in
             RewayahTaxonomyEntryModel(
-                slug: rew.rawValue,
+                slug: Self.taxonomySlug(rew),
                 bundledId: rew,
                 qariId: "",
                 hasTextData: true,
@@ -373,9 +381,27 @@ public struct MushafSettingsSheetView: View {
 
     private var currentRewayahLongLabel: String {
         if let entry = availableTaxonomyEntries.first(where: { $0.bundledId == store.rewayah }) {
-            return isRTL ? entry.longNameArabic : entry.longNameEn
+            return longLabel(entry)
         }
         return isRTL ? store.rewayah.displayNameArabic : store.rewayah.displayNameEn
+    }
+
+    private static func taxonomySlug(_ id: RewayahId) -> String {
+        switch id {
+        case .duri: return "al-duri-abi-amr"
+        case .susi: return "al-susi"
+        case .bazzi: return "al-bazzi"
+        default: return id.rawValue
+        }
+    }
+
+    /// `getLongLabel` and `getDescription` (`RewayahIdentity.ts`).
+    private func longLabel(_ entry: RewayahTaxonomyEntryModel) -> String {
+        t("content:rewayah.long.\(entry.slug)", fallbackEn: entry.longNameEn, fallbackAr: entry.longNameArabic)
+    }
+
+    private func rewayahDescription(_ entry: RewayahTaxonomyEntryModel) -> String {
+        t("content:rewayah.description.\(entry.slug)", fallback: "")
     }
 
     private func localizedWeightLabel(_ weight: MushafTextWeight) -> String {
@@ -471,7 +497,7 @@ public struct MushafSettingsSheetView: View {
     public var body: some View {
         // Use canonical app chrome (`#f4f3ec` light / `#050b10` dark) so selecting Parchment,
         // Sage, Sepia, or OLED never washes Mushaf Settings in the reading-paper tint (`M8-02`).
-        let theme = MushafReadingThemeSpec.spec(for: store.themeSpec.isDark ? .darkNavy : .cream)
+        let theme = store.themeSpec.chrome
         let titleText = t("settings:mushafSettings.title", fallback: "Mushaf Settings")
         let readingThemeTitle = t("settings:layout.readingTheme", fallback: "Reading Theme")
         let backLabel = t("common:actions.back", fallback: "Back")
@@ -587,11 +613,8 @@ public struct MushafSettingsSheetView: View {
             set: { store.setShowRewayahDiffs($0) }
         )
         let transliterationBinding = Binding<Bool>(
-            get: { isHafs && store.showTransliterationInVerseMode },
-            set: { next in
-                guard isHafs else { return }
-                store.showTransliterationInVerseMode = next
-            }
+            get: { store.showTransliterationInVerseMode },
+            set: { store.showTransliterationInVerseMode = $0 }
         )
         let readingThemeTitle = t("settings:layout.readingTheme", fallback: "Reading Theme")
         let madani1421Label = t("settings:mushafSettings.fonts.dkV2.label", fallback: "Madani 1421")
@@ -762,12 +785,11 @@ public struct MushafSettingsSheetView: View {
                     BayaanSheetCardDivider(textColor: theme.text, hairline: true)
                     singleLineCheckRow(
                         title: t("settings:mushafSettings.transliteration", fallback: "Transliteration"),
-                        selected: isHafs && store.wbwShowTransliteration,
-                        disabled: !isHafs,
+                        selected: store.wbwShowTransliteration,
+                        disabled: false,
                         theme: theme,
                         identifier: "settings_wbw_transliteration"
                     ) {
-                        guard isHafs else { return }
                         store.wbwShowTransliteration.toggle()
                     }
                 }
@@ -785,39 +807,11 @@ public struct MushafSettingsSheetView: View {
                                 onIncrement: { setFontSizeLevel(fontSizeLevel + 1) }
                             )
 
-                            let sampleTajweed = store.rustSampleTajweedSpans(
-                                text: settingsSampleVerse,
-                                verseKey: VerseKey(surah: 1, ayah: 1),
-                                darkMode: theme.isDark
-                            )
-                            let sampleAllah = store.rustSampleAllahSpans(darkMode: theme.isDark)
-                            let preview = TajweedSpanRenderer.attributedString(
-                                text: settingsSampleVerse,
-                                tajweedSpans: sampleTajweed,
-                                allahNameSpans: sampleAllah,
-                                defaultColor: theme.text,
-                                isDarkMode: theme.isDark,
-                                tajweedEnabled: store.effectiveTajweedEnabled,
-                                highlightDivineNames: store.allahNameHighlightEnabled,
-                                divineNameColor: store.allahNamePalette.color(isDark: theme.isDark)
-                            )
-                            // `.leading` inside `.rightToLeft` pins the Arabic Basmalah flush to the
-                            // physical RIGHT edge in both LTR and RTL app modes (`M8-05`).
-                            Text(preview)
-                                .font(
-                                    MushafFontLoader.shared.digitalKhattReadingFont(
-                                        for: store.renderer,
-                                        rewayah: store.rewayah,
-                                        size: BayaanScale.ms(Self.actualFontSize(forDisplayLevel: fontSizeLevel))
-                                    )
-                                )
-                                .multilineTextAlignment(.leading)
-                                .frame(maxWidth: .infinity, alignment: .leading)
+                            arabicSizeSample(theme: theme)
                                 .padding(.vertical, BayaanScale.vs(10))
                                 .padding(.horizontal, BayaanScale.ms(8))
                                 .padding(.top, BayaanScale.vs(5))
                                 .opacity(0.80)
-                                .environment(\.layoutDirection, .rightToLeft)
                         }
                         .padding(.horizontal, BayaanScale.ms(14))
                     }
@@ -828,19 +822,17 @@ public struct MushafSettingsSheetView: View {
                             HStack {
                                 Text(t("settings:mushafSettings.transliteration", fallback: "Transliteration"))
                                     .font(BayaanFont.ui(size: BayaanScale.ms(13.5), weight: .medium, language: activeLanguage))
-                                    .foregroundStyle(theme.text.opacity(isHafs ? 0.85 : 0.35))
+                                    .foregroundStyle(theme.text.opacity(0.85))
                                 Spacer()
                                 Toggle(t("settings:mushafSettings.transliteration", fallback: "Transliteration"), isOn: transliterationBinding)
                                     .labelsHidden()
                                     .tint(theme.text.opacity(0.65))
                                     .scaleEffect(0.80)
-                                    .disabled(!isHafs)
-                                    .opacity(isHafs ? 1.0 : 0.45)
                                     .accessibilityIdentifier("settings_show_transliteration_toggle")
                             }
                             .padding(.vertical, BayaanScale.vs(8))
 
-                            if isHafs && store.showTransliterationInVerseMode {
+                            if store.showTransliterationInVerseMode {
                                 BayaanSheetCardDivider(textColor: theme.text, hairline: true)
                                 fontSizeStepperRow(
                                     label: t("settings:mushafSettings.fontSize", fallback: "Font Size"),
@@ -941,6 +933,9 @@ public struct MushafSettingsSheetView: View {
                                         .foregroundStyle(textTertiaryColor(for: theme))
                                 }
                                 Spacer()
+                                if selected {
+                                    BayaanExtendedIconView(.featherCheck, size: BayaanScale.ms(18), color: theme.text.opacity(0.70))
+                                }
                             }
                             .padding(.horizontal, BayaanScale.ms(14))
                             .padding(.vertical, BayaanScale.vs(12))
@@ -1055,8 +1050,9 @@ public struct MushafSettingsSheetView: View {
                 }
                 .padding(.top, BayaanScale.vs(16))
 
-                // 9. RECITATION (`MushafSettingsContent.tsx:617-697,1326-1360`, iOS Hafs-only)
-                if store.isRecitationAvailable {
+                // 9. RECITATION (`MushafSettingsContent.tsx:617-697,1326-1360`). Shown under every rewayah: it
+                //    holds the model and the history. Only the mic is Hafs only.
+                if showsRecitationSection {
                     sectionHeader(t("settings:mushafSettings.recitationHeader", fallback: "Recitation"), theme: theme)
                     BayaanSheetGroupedCard(textColor: theme.text) {
                         VStack(alignment: .leading, spacing: BayaanScale.vs(6)) {
@@ -1155,7 +1151,7 @@ public struct MushafSettingsSheetView: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(t("settings:mushafSettings.tajweedColoring", fallback: "Tajweed Coloring"))
                                 .font(BayaanFont.ui(size: BayaanScale.ms(13.5), weight: .semibold, language: activeLanguage))
-                                .foregroundStyle(isHafs ? theme.text : theme.textSecondary.opacity(0.55))
+                                .foregroundStyle(theme.text)
                             Text(
                                 isHafs
                                     ? t("settings:mushafSettings.tajweedDescription", fallback: "Highlight rules with colors")
@@ -1200,7 +1196,6 @@ public struct MushafSettingsSheetView: View {
 
                         Button {
                             _ = store.setRenderer(format)
-                            refreshQcfStatsIfNeeded()
                         } label: {
                             HStack(spacing: BayaanScale.ms(12)) {
                                 monochromeRadio(selected: isSelected, disabled: isDisabled, theme: theme)
@@ -1232,11 +1227,6 @@ public struct MushafSettingsSheetView: View {
                     }
                 }
                 .padding(.top, BayaanScale.vs(16))
-
-                if store.renderer == .qcfV2 {
-                    qcfCacheManagementCard(theme: theme)
-                        .padding(.top, BayaanScale.vs(8))
-                }
 
                 // 11. REWAYAH (`MushafSettingsContent.tsx:1439-1472`)
                 sectionHeader(t("settings:mushafSettings.rewayahHeader", fallback: "Rewayah"), theme: theme)
@@ -1290,11 +1280,59 @@ public struct MushafSettingsSheetView: View {
         }
         .onAppear {
             store.syncPersistedSettingsFromEngine()
-            refreshQcfStatsIfNeeded()
         }
     }
 
     // MARK: - Sub-Components
+
+    /// Verse 1:1 of the open rewayah, drawn as the list view draws it, so Text Thickness, tajweed and the
+    /// divine name show on the sample.
+    private func arabicSizeSample(theme: MushafReadingThemeSpec) -> some View {
+        let fatihah = VerseKey(surah: 1, ayah: 1)
+        let sample = SettingsArabicSample(
+            verseText: try? store.engine.verseArabicText(rewayah: store.rewayah, verseKey: fatihah),
+            hafsFallback: store.rewayah == .hafs ? settingsSampleVerse : "",
+            numbersBasmala: store.rendererResolution.countsFatihahBasmala
+        )
+        let tajweed = store.rustSampleTajweedSpans(text: sample.text, darkMode: theme.isDark)
+        let allah = ReadingListBasmala.divineName(in: sample.text).map {
+            AllahNameSpanModel(startByte: 0, endByte: 0, startChar: UInt32($0.lowerBound), endChar: UInt32($0.upperBound))
+        }
+        let words = sample.words.map { word in
+            ReadingListArabicWord(
+                text: word.text,
+                isKaraoke: false,
+                tajweedSpans: TajweedSpanRenderer.sliceTajweedSpans(tajweed, startChar: word.start, endChar: word.end),
+                allahSpans: TajweedSpanRenderer.sliceAllahSpans(allah.map { [$0] } ?? [], startChar: word.start, endChar: word.end)
+            )
+        }
+        return VStack(spacing: 0) {
+            // Measured apart from the text, which takes the width it is given.
+            GeometryReader { proxy in
+                Color.clear
+                    .onAppear { sampleWidth = proxy.size.width }
+                    .onChange(of: proxy.size.width) { _, width in sampleWidth = width }
+            }
+            .frame(height: 0)
+            ReadingListArabicTextView(
+                words: words,
+                ayahMedallionText: sample.ayahMedallion,
+                fontFilename: BayaanSurahHeaderGlyphs.fontFilename(for: store.renderer, rewayah: store.rewayah),
+                fontSize: BayaanScale.ms(Self.actualFontSize(forDisplayLevel: fontSizeLevel)),
+                availableWidth: sampleWidth,
+                isCentered: false,
+                textColor: theme.text,
+                karaokeFillColor: theme.activeWordFill,
+                divineNameColor: store.allahNamePalette.color(isDark: theme.isDark),
+                isDark: theme.isDark,
+                tajweedEnabled: store.effectiveTajweedEnabled,
+                highlightDivineNames: store.allahNameHighlightEnabled,
+                arabicTextWeight: store.arabicTextWeight,
+                onTap: {},
+                onLongPress: nil
+            )
+        }
+    }
 
     private func readingThemeRowLabel(theme: MushafReadingThemeSpec) -> some View {
         let labelText = activeAppearanceMode == .system
@@ -1655,83 +1693,6 @@ public struct MushafSettingsSheetView: View {
         }
     }
 
-    private func qcfCacheManagementCard(theme: MushafReadingThemeSpec) -> some View {
-        BayaanSheetGroupedCard(textColor: theme.text) {
-            VStack(alignment: .leading, spacing: 10) {
-                Text(t("settings:mushafSettings.fonts.qcfV2.label", fallback: "Mushaf 1440"))
-                    .font(BayaanFont.ui(size: BayaanScale.ms(13.5), weight: .semibold, language: activeLanguage))
-                    .foregroundStyle(theme.text)
-                if let stats = qcfStats {
-                    let mb = Double(stats.diskBytes) / (1024.0 * 1024.0)
-                    let mbText = store.engine.formatDecimal(language: activeLanguage, value: mb, decimals: 1)
-                    let pagesText = store.engine.localizeDigits(
-                        language: activeLanguage,
-                        text: "\(stats.downloadedPagesOnDisk) / 604"
-                    )
-                    let lruText = store.engine.localizeDigits(
-                        language: activeLanguage,
-                        text: "\(stats.loadedTypefaces)/\(stats.capacity)"
-                    )
-                    let mbFormatted = t(
-                        "content:units.mb",
-                        params: [TranslationParam(key: "value", value: mbText)],
-                        fallbackEn: "\(mbText) MB",
-                        fallbackAr: "\(mbText) ميغابايت"
-                    )
-                    Text("\(pagesText) (\(mbFormatted)) · \(lruText)")
-                        .font(BayaanFont.ui(size: BayaanScale.ms(11.5), weight: .regular, language: activeLanguage))
-                        .foregroundStyle(theme.textSecondary.opacity(0.75))
-                } else {
-                    Text(t("settings:mushafSettings.fonts.qcfV2.description", fallback: "The 1441H Madinah print, glyph for glyph"))
-                        .font(BayaanFont.ui(size: BayaanScale.ms(11.5), weight: .regular, language: activeLanguage))
-                        .foregroundStyle(theme.textSecondary.opacity(0.75))
-                }
-
-                HStack(spacing: 8) {
-                    Button {
-                        QCFV4FontCache.shared.clearMemoryCache()
-                        QCFPreparedLayoutCache.shared.clear()
-                        qcfActionMessage = t("settings:storage.clearCacheSuccess", fallback: "Cache has been cleared.")
-                        refreshQcfStatsIfNeeded()
-                    } label: {
-                        Text(t("settings:storage.clearCacheTitle", fallback: "Clear cache"))
-                            .font(BayaanFont.ui(size: BayaanScale.ms(12), weight: .semibold, language: activeLanguage))
-                            .foregroundStyle(theme.text)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 8)
-                            .background(theme.text.opacity(0.08), in: RoundedRectangle(cornerRadius: 9))
-                    }
-                    .buttonStyle(.plain)
-
-                    Button {
-                        let docs = QCFV4FontCache.defaultDocumentsDirectory().path
-                        let report = store.dataSource?.qcfSweepLegacyFonts(documentsDir: docs)
-                        let removed = (report?.removedLegacyFiles ?? 0) + (report?.removedStaleParts ?? 0)
-                        qcfActionMessage = removed > 0
-                            ? store.engine.localizeDigits(language: activeLanguage, text: "\(removed)")
-                            : t("settings:storage.clearCacheSuccess", fallback: "Cache has been cleared.")
-                        refreshQcfStatsIfNeeded()
-                    } label: {
-                        Text(t("common:actions.clear", fallback: "Clear"))
-                            .font(BayaanFont.ui(size: BayaanScale.ms(12), weight: .semibold, language: activeLanguage))
-                            .foregroundStyle(theme.text)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 8)
-                            .background(theme.text.opacity(0.08), in: RoundedRectangle(cornerRadius: 9))
-                    }
-                    .buttonStyle(.plain)
-                }
-
-                if let msg = qcfActionMessage {
-                    Text(msg)
-                        .font(BayaanFont.ui(size: BayaanScale.ms(11.5), weight: .medium, language: activeLanguage))
-                        .foregroundStyle(theme.textSecondary)
-                }
-            }
-            .padding(BayaanScale.ms(14))
-        }
-    }
-
     private func rewayahDiffsCard(binding: Binding<Bool>, theme: MushafReadingThemeSpec) -> some View {
         BayaanSheetGroupedCard(textColor: theme.text) {
             VStack(alignment: .leading, spacing: 10) {
@@ -1864,12 +1825,15 @@ public struct MushafSettingsSheetView: View {
                             HStack(spacing: BayaanScale.ms(12)) {
                                 monochromeRadio(selected: selected, disabled: false, theme: theme)
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text(isRTL ? entry.longNameArabic : entry.longNameEn)
+                                    Text(longLabel(entry))
                                         .font(BayaanFont.ui(size: BayaanScale.ms(13.5), weight: selected ? .bold : .medium, language: activeLanguage))
                                         .foregroundStyle(theme.text)
-                                    Text(isRTL ? entry.longNameEn : entry.longNameArabic)
-                                        .font(BayaanFont.ui(size: BayaanScale.ms(11.5), weight: .regular, language: isRTL ? .en : .ar))
-                                        .foregroundStyle(textTertiaryColor(for: theme))
+                                    if !rewayahDescription(entry).isEmpty {
+                                        Text(rewayahDescription(entry))
+                                            .font(BayaanFont.ui(size: BayaanScale.ms(11.5), weight: .regular, language: activeLanguage))
+                                            .foregroundStyle(textTertiaryColor(for: theme))
+                                            .multilineTextAlignment(.leading)
+                                    }
                                 }
                                 Spacer()
                             }
@@ -1903,12 +1867,14 @@ public struct MushafSettingsSheetView: View {
                         HStack(spacing: BayaanScale.ms(12)) {
                             monochromeRadio(selected: false, disabled: true, theme: theme)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(isRTL ? entry.longNameArabic : entry.longNameEn)
+                                Text(longLabel(entry))
                                     .font(BayaanFont.ui(size: BayaanScale.ms(13), weight: .medium, language: activeLanguage))
                                     .foregroundStyle(theme.textSecondary.opacity(0.45))
-                                Text(isRTL ? entry.longNameEn : entry.longNameArabic)
-                                    .font(BayaanFont.ui(size: BayaanScale.ms(11), weight: .regular, language: isRTL ? .en : .ar))
-                                    .foregroundStyle(theme.textSecondary.opacity(0.35))
+                                if !rewayahDescription(entry).isEmpty {
+                                    Text(rewayahDescription(entry))
+                                        .font(BayaanFont.ui(size: BayaanScale.ms(11), weight: .regular, language: activeLanguage))
+                                        .foregroundStyle(theme.textSecondary.opacity(0.35))
+                                }
                             }
                             Spacer()
                         }
@@ -1933,7 +1899,7 @@ public struct MushafSettingsSheetView: View {
     }
 
     private func previewUnavailableAccessibilityLabel(_ entry: RewayahTaxonomyEntryModel) -> String {
-        let name = isRTL ? entry.longNameArabic : entry.longNameEn
+        let name = longLabel(entry)
         return t(
             "settings:mushafSettings.previewUnavailableLabel",
             params: [TranslationParam(key: "name", value: name)],
@@ -1943,23 +1909,23 @@ public struct MushafSettingsSheetView: View {
 
     private func tajweedRainbowPill(theme: MushafReadingThemeSpec) -> some View {
         let colors = TajweedRule.gradientPreviewColors(isDarkMode: theme.isDark)
-        let effectiveOn = store.effectiveTajweedEnabled
+        // The saved choice, under any rewayah; the line beside it says the colours are Hafs only.
+        let isOn = store.tajweedEnabled
         return Button {
-            guard isHafs else { return }
             store.setTajweedEnabled(!store.tajweedEnabled)
         } label: {
             HStack(spacing: BayaanScale.ms(6)) {
                 LinearGradient(colors: colors, startPoint: .leading, endPoint: .trailing)
                     .frame(width: BayaanScale.ms(50), height: BayaanScale.ms(8))
                     .clipShape(Capsule())
-                    .opacity(effectiveOn ? 1.0 : 0.25)
+                    .opacity(isOn ? 1.0 : 0.25)
                 Text(
-                    effectiveOn
+                    isOn
                         ? t("settings:mushafSettings.on", fallback: "ON")
                         : t("settings:mushafSettings.off", fallback: "OFF")
                 )
                 .font(BayaanFont.ui(size: BayaanScale.ms(13), weight: .semibold, language: activeLanguage))
-                .foregroundStyle(effectiveOn ? theme.text : theme.textSecondary)
+                .foregroundStyle(isOn ? theme.text : theme.textSecondary)
                 .lineLimit(1)
                 .fixedSize(horizontal: true, vertical: false)
                 .frame(minWidth: BayaanScale.ms(30))
@@ -1970,24 +1936,16 @@ public struct MushafSettingsSheetView: View {
                 theme.text.opacity(0.04),
                 in: RoundedRectangle(cornerRadius: BayaanScale.ms(16), style: .continuous)
             )
-            .opacity(isHafs ? 1.0 : 0.50)
         }
         .buttonStyle(.plain)
-        .disabled(!isHafs)
         .accessibilityLabel(t("settings:mushafSettings.tajweedColoring", fallback: "Tajweed Coloring"))
         .accessibilityValue(
-            effectiveOn
+            isOn
                 ? t("settings:mushafSettings.on", fallback: "ON")
                 : t("settings:mushafSettings.off", fallback: "OFF")
         )
         .accessibilityAddTraits(.isToggle)
         .accessibilityIdentifier("settings_tajweed_toggle")
-    }
-
-    private func refreshQcfStatsIfNeeded() {
-        guard store.renderer == .qcfV2 else { return }
-        let docs = QCFV4FontCache.defaultDocumentsDirectory().path
-        qcfStats = store.dataSource?.qcfCacheStats(documentsDir: docs)
     }
 
     private func helperFootnote(_ text: String, theme: MushafReadingThemeSpec) -> some View {

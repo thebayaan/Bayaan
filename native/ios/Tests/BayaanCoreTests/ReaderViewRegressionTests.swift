@@ -38,28 +38,6 @@ final class ReaderViewRegressionTests: XCTestCase {
 
     // MARK: - Typed verse numbers
 
-    /// Checks numbers against the Hafs counts, like the engine's parser.
-    private func hafsParser(_ input: String) -> NavigationCommand? {
-        let folded = input.replacingOccurrences(of: "٢", with: "2")
-        for prefix in ["al-baqarah ", "surah 2 ", "2:", "2 : ", "2/"] where folded.hasPrefix(prefix) {
-            guard let ayah = UInt16(folded.dropFirst(prefix.count)), (1...286).contains(ayah) else { return nil }
-            return .verse(VerseKey(surah: 2, ayah: ayah))
-        }
-        if folded.hasPrefix("page ") { return UInt16(folded.dropFirst(5)).map { .page($0) } }
-        return nil
-    }
-
-    func testTypedVerseIsReadWithoutTheHafsCounts() {
-        for query in ["2:299", " 2 : 299", "2/299", "2-299", "2 - 299", "al-baqarah 299", "surah 2 299", "٢:٢٩٩"] {
-            let typed = MushafSearchVerses.typedVerse(in: query, parse: hafsParser)
-            XCTAssertEqual(typed?.surah, 2, query)
-            XCTAssertEqual(typed?.ayah, 299, query)
-        }
-        for query in ["", "255", "page 42", "kursi", "al-baqarah", "99:1", "2:", "2:1234567"] {
-            XCTAssertNil(MushafSearchVerses.typedVerse(in: query, parse: hafsParser), query)
-        }
-    }
-
     func testTypedNumberNamesTheVerseOfTheShownRewayah() throws {
         let units = Self.warshBaqarah
         func target(_ ayah: Int, _ rewayah: RewayahId = .warsh) -> MushafVerseTarget? {
@@ -347,15 +325,17 @@ final class ReaderViewLiveDataTests: XCTestCase {
     }
 
     private func anchor(_ query: String, _ rewayah: RewayahId, _ engine: UniFfiBayaanEngine) throws -> String? {
-        let typed = try XCTUnwrap(
-            MushafSearchVerses.typedVerse(in: query) { engine.parseNavigationCommand(input: $0, script: .madani1421) },
-            query
-        )
+        guard let typed = MushafSearchVerses.typedVerse(
+            in: query,
+            script: .madani1421,
+            rewayah: rewayah,
+            engine: engine
+        ) else { return nil }
         return MushafSearchVerses.queryTarget(
             surah: typed.surah,
             ayah: typed.ayah,
             rewayah: rewayah,
-            units: rewayah == .hafs ? [] : try engine.rewayahVerseUnitsForSurah(rewayah: rewayah, surah: typed.surah)
+            units: try engine.rewayahVerseUnitsForSurah(rewayah: rewayah, surah: typed.surah)
         )?.anchor
     }
 
@@ -373,8 +353,13 @@ final class ReaderViewLiveDataTests: XCTestCase {
         XCTAssertNil(try anchor("2:286", .duri, engine))
         XCTAssertEqual(try anchor("112:5", .bazzi, engine), "112:4")
         XCTAssertEqual(try anchor("2:255", .shubah, engine), "2:255")
-        XCTAssertEqual(try anchor("2:286", .hafs, engine), "2:286")
-        XCTAssertNil(try anchor("106:5", .hafs, engine))
+        // Hafs numbers are the navigation parser's own.
+        XCTAssertNil(try anchor("2:286", .hafs, engine))
+        // The quick jump's rows carry the Hafs key and the number of the shown rewayah.
+        let rows = QuickJumpParser.parse(rawQuery: "2:285", rewayah: .warsh, engine: engine)
+        guard case let .verse(key, _, label, _)? = rows.first else { return XCTFail("no verse row") }
+        XCTAssertEqual(key, VerseKey(surah: 2, ayah: 286))
+        XCTAssertTrue(label.hasSuffix(" 2:285"), label)
     }
 
     func testHitLabelsInWarsh() throws {
@@ -744,14 +729,20 @@ final class ReaderViewRecitationFollowTests: XCTestCase {
         verse: VerseKey?,
         isLocked: Bool = true,
         isTakeActive: Bool = true,
-        checksMistakes: Bool = true
+        checksMistakes: Bool = true,
+        summaryAyahs: [HifzAyahSummary] = [],
+        hidesText: Bool = false,
+        through: HifzRevealedThrough? = nil
     ) -> [String: HifzWordStatus] {
         RecitationFollow.wordStatuses(
             words: words,
             recitedVerse: verse,
             isLocked: isLocked,
             isTakeActive: isTakeActive,
-            checksMistakes: checksMistakes
+            checksMistakes: checksMistakes,
+            summaryAyahs: summaryAyahs,
+            hidesText: hidesText,
+            revealedThrough: through
         )
     }
 
@@ -805,6 +796,49 @@ final class ReaderViewRecitationFollowTests: XCTestCase {
         XCTAssertNil(statuses(passage, verse: verse, checksMistakes: false)["2:6:1"])
     }
 
+    func testVersesOfAnEarlierPassageKeepTheirTint() {
+        func summary(_ surah: UInt16, _ ayah: UInt16, correct: Int) -> HifzAyahSummary {
+            HifzAyahSummary(surah: surah, ayah: ayah, words: 2, correct: correct, mistakes: 2 - correct, peeked: 0)
+        }
+        let passage = words(113, 1, [.revealed, .current])
+        // 112:2 was skipped whole, so it was not recited; 113:1 is the verse being recited.
+        let take = [summary(112, 1, correct: 2), summary(112, 2, correct: 0), summary(113, 1, correct: 1)]
+        let verse = VerseKey(surah: 113, ayah: 1)
+        XCTAssertEqual(
+            statuses(passage, verse: verse, summaryAyahs: take),
+            ["112:1:1": .revealed, "112:1:2": .revealed, "113:1:1": .current]
+        )
+        // While the next passage looks for its place, the earlier verses stay.
+        XCTAssertEqual(
+            statuses([], verse: nil, isLocked: false, summaryAyahs: [summary(112, 1, correct: 2)]),
+            ["112:1:1": .revealed, "112:1:2": .revealed]
+        )
+        XCTAssertTrue(statuses(passage, verse: nil, isTakeActive: false, summaryAyahs: take).isEmpty)
+    }
+
+    // @ai-start
+    func testARecitedVerseKeepsItsTintWhenTheReaderGoesBackBeforeIt() {
+        // The passage starts again at 112:1, so 112:2 is waiting in it, recited earlier in the take.
+        let passage = words(112, 1, [.revealed, .current]) + words(112, 2, [.pending], from: 2)
+        let take = [HifzAyahSummary(surah: 112, ayah: 2, words: 2, correct: 2, mistakes: 0, peeked: 0)]
+        XCTAssertEqual(
+            statuses(passage, verse: VerseKey(surah: 112, ayah: 1), summaryAyahs: take),
+            ["112:2:1": .revealed, "112:2:2": .revealed, "112:1:1": .current]
+        )
+    }
+
+    func testTheEarlierTintShowsNoHiddenWord() {
+        // Half of 112:2 was recited before the reader left it; a tinted word would be drawn.
+        let take = [HifzAyahSummary(surah: 112, ayah: 2, words: 2, correct: 1, mistakes: 0, peeked: 0)]
+        let through = HifzRevealedThrough(surah: 112, ayah: 2, position: 1)
+        XCTAssertEqual(
+            statuses([], verse: nil, summaryAyahs: take, hidesText: true, through: through),
+            ["112:2:1": .revealed]
+        )
+        XCTAssertTrue(statuses([], verse: nil, summaryAyahs: take, hidesText: true).isEmpty)
+    }
+    // @ai-end
+
     func testNothingStaysOnThePageAfterTheTake() {
         let passage = words(2, 5, [.revealed, .current])
         XCTAssertTrue(statuses(passage, verse: nil, isTakeActive: false).isEmpty)
@@ -831,6 +865,27 @@ final class ReaderViewRecitationFollowTests: XCTestCase {
         let reciting = bands.reciting(VerseKey(surah: 2, ayah: 5))
         XCTAssertEqual(reciting.playing.verseKeys, [VerseKey(surah: 2, ayah: 5)])
         XCTAssertEqual(reciting.selected, selected)
+    }
+}
+
+// MARK: - Keys and vertical scroll of the reader
+
+final class ReaderViewKeyAndScrollTests: XCTestCase {
+    func testOptionSpaceActsOnTheMushafsOwnPlaybackOnly() {
+        func action(active: Bool, loading: Bool = false, ended: Bool = false) -> MushafReaderView.PlaybackKeyAction {
+            MushafReaderView.playbackKeyAction(isMushafActive: active, isLoading: loading, hasEnded: ended)
+        }
+        // A surah of the main player is not the Mushaf's: the options of the page open.
+        XCTAssertEqual(action(active: false), .openOptions)
+        XCTAssertEqual(action(active: true), .toggle)
+        XCTAssertEqual(action(active: true, loading: true), .ignore)
+        XCTAssertEqual(action(active: true, ended: true), .openOptions)
+    }
+
+    func testThemeBandsInTheVerticalScrollAreForMushaf1440Only() {
+        XCTAssertTrue(MushafContinuousPageView.showsThemeZebra(showThemes: true, drawsQcf: true))
+        XCTAssertFalse(MushafContinuousPageView.showsThemeZebra(showThemes: true, drawsQcf: false))
+        XCTAssertFalse(MushafContinuousPageView.showsThemeZebra(showThemes: false, drawsQcf: true))
     }
 }
 

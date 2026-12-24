@@ -174,6 +174,12 @@ extension MushafReaderView {
             .onChange(of: store.activePlayingVerse) { _, nextVerse in
                 store.followActivePlayingVersePageIfNeeded(nextVerse)
             }
+            // A resume changes no verse: back to the page being recited (`useMushafAutoPageTurn.ts`).
+            .onChange(of: store.isAudioPlaying) { _, isPlaying in
+                if isPlaying {
+                    store.followActivePlayingVersePageIfNeeded(store.activePlayingVerse)
+                }
+            }
     }
 
     /// Microphone access that is off asks for Settings; every other failure is a notice.
@@ -266,6 +272,7 @@ extension MushafReaderView {
         }
         wireRecitationAutoPageTurn()
         syncReaderKeyboardLayer()
+        store.followActivePlayingVersePageIfNeeded(store.activePlayingVerse)
         #if DEBUG
         applyDebugRecitationSheetLaunchArgIfPresent()
         #endif

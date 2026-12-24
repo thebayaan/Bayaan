@@ -26,6 +26,8 @@ public struct QCFPreparedWord: @unchecked Sendable {
 
 /// Pre-resolved Surah header ornament & calligraphic name glyphs computed OFF-main.
 public struct QCFPreparedSurahBanner: @unchecked Sendable {
+    /// How far the frame and the name sit down in the line's slot.
+    public let topInset: CGFloat
     public let dividerFont: CTFont?
     public let dividerGlyph: CGGlyph
     public let dividerOffset: CGPoint

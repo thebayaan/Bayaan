@@ -8,6 +8,7 @@ import android.graphics.RectF
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -23,6 +24,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.absolutePadding
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -36,6 +38,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.AbsoluteRoundedCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
@@ -66,6 +69,7 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -127,9 +131,9 @@ private val HTML_TAG_REGEX = Regex("""<[^>]+>""")
  * - Ornamental `SurahDivider` (`quran-common.ttf` + `surah-name-qcf.ttf`) + centered Basmala directly on pageBg.
  * - Flat hairline-separated verse rows directly on `themeSpec.pageBg` (ZERO bordered cards, ZERO teal bookmark fill).
  * - Header row: 6dp pill badge + subtle 12dp bookmark/note indicators + `...` menu ONLY.
- * - Continuous RTL Arabic text with exact character-offset tap -> Word Study (natural spacing, ZERO 13dp gaps).
+ * - Continuous RTL Arabic text (natural spacing, ZERO 13dp gaps): a tap on it toggles the bars.
  * - Inline WBW REPLACES the Arabic verse with borderless `WBWVerseView` columns (ZERO duplication/chips/speakers).
- * - Tappable unnumbered Fatiha Basmala words opening `wordStudyOnly = true`.
+ * - Word-by-word words of the unnumbered Fatiha Basmala open `wordStudyOnly = true`.
  * - 18sp translations with clickable inline superscript footnote numbers + italic `11sp` source attribution.
  */
 @OptIn(ExperimentalLayoutApi::class)
@@ -160,6 +164,8 @@ fun VerseByVerseScreen(
     onOpenVerseActions: (VerseKey) -> Unit,
     onNavigatePage: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    /** Marks by verse of a rewayah other than Hafs; they replace the three sets of Hafs verses. */
+    unitMarks: MushafUnitMarks? = null,
     script: MushafScript = MushafScript.MADANI_1421,
     showTransliteration: Boolean = false,
     isAudioPlaying: Boolean = true,
@@ -184,6 +190,10 @@ fun VerseByVerseScreen(
     isJumpTarget: Boolean = true,
     /** The surah on this page the last jump asked for. */
     askedSurah: Int? = null,
+    /** Set where the list is one page of a sideways pager: it then names its surahs and juz, in this design. */
+    pageDesign: MushafPageDesign? = null,
+    /** The page is reached from the one below it, by scrolling up. */
+    startsAtEnd: Boolean = false,
 ) {
     val strings = LocalBayaanStrings.current
     val arabicFont = rememberStudyArabicFontFamily(studyArabicScript(script, rewayah))
@@ -195,7 +205,7 @@ fun VerseByVerseScreen(
     // A page keeps its place until a jump goes to it: then it starts at the verse or surah asked for, or its top.
     val searchedRow = entries.rowIndexOf(searchHighlightedVerse, searchHighlightedUnitKey)
     val listState = rememberSaveable(pageNumber, saver = LazyListState.Saver) {
-        LazyListState(firstVisibleItemIndex = searchedRow ?: 0)
+        LazyListState(firstVisibleItemIndex = searchedRow ?: if (startsAtEnd) PAST_THE_LAST_ITEM else 0)
     }
     val followedJump = rememberSaveable(pageNumber) { mutableIntStateOf(0) }
     val recitedRowAtSurahJump = remember(pageNumber) { mutableIntStateOf(-1) }
@@ -203,6 +213,14 @@ fun VerseByVerseScreen(
         entries.indexOfFirst { it is VerseByVerseDisplayEntry.VerseRow && it.holdsAny(activePlayingVerses, playingUnitKeys) }
     } else {
         -1
+    }
+    // A page loaded ahead waits at the edge the reader will come from. A jump can put it on their other side;
+    // scrolling into it moves nothing.
+    val wait = remember(listState) { PageWait(startsAtEnd, jumpCount) }
+    LaunchedEffect(listState, startsAtEnd, jumpCount) {
+        if (jumpCount != wait.jumpCount && wait.atEnd && !startsAtEnd && !isJumpTarget) listState.scrollToItem(0)
+        wait.atEnd = startsAtEnd
+        wait.jumpCount = jumpCount
     }
     LaunchedEffect(
         listState,
@@ -243,10 +261,17 @@ fun VerseByVerseScreen(
         emptyMap()
     }
 
+    val isBook = pageDesign == MushafPageDesign.BOOK
+    // The book's card stays clear of the system bars; its text stays where the other design has it.
+    val cardTop = if (isBook) statusBarHeight else 0.dp
+    val cardBottom = if (isBook) navigationBarHeight else 0.dp
+    val isRoundedBothSides = LocalConfiguration.current.screenWidthDp > 680
+    val textTop = contentPadding.calculateTopPadding() + 8.dp + extraInset(statusBarHeight)
+    val textBottom = contentPadding.calculateBottomPadding() + 28.dp + extraInset(navigationBarHeight)
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(themeSpec.pageBg),
+            .background(if (isBook) themeSpec.edgeBg else themeSpec.pageBg),
         contentAlignment = Alignment.TopCenter,
     ) {
         if (isLoading && entries.isEmpty()) {
@@ -265,12 +290,19 @@ fun VerseByVerseScreen(
                 state = listState,
                 modifier = Modifier
                     .widthIn(max = 680.dp)
-                    .fillMaxSize(),
+                    .fillMaxSize()
+                    .then(
+                        if (isBook) {
+                            Modifier.bookCard(pageNumber, themeSpec, isRoundedBothSides, cardTop, cardBottom)
+                        } else {
+                            Modifier
+                        },
+                    ),
                 contentPadding = PaddingValues(
                     start = 12.dp,
                     end = 12.dp,
-                    top = contentPadding.calculateTopPadding() + 8.dp + extraInset(statusBarHeight),
-                    bottom = contentPadding.calculateBottomPadding() + 28.dp + extraInset(navigationBarHeight),
+                    top = (textTop - cardTop).coerceAtLeast(8.dp),
+                    bottom = (textBottom - cardBottom).coerceAtLeast(8.dp),
                 ),
             ) {
                 itemsIndexed(
@@ -281,7 +313,11 @@ fun VerseByVerseScreen(
                             is VerseByVerseDisplayEntry.VerseRow -> "v_${entry.readingVerse.rowKey}_$index"
                         }
                     },
-                ) { _, entry ->
+                ) { index, entry ->
+                    // Part of the first item, so rows keep their indices.
+                    if (index == 0 && pageDesign != null) {
+                        ReadingListPageLabels(entries, pageNumber, themeSpec)
+                    }
                     when (entry) {
                         is VerseByVerseDisplayEntry.SurahHeader -> {
                             ReadingListSurahDivider(
@@ -298,6 +334,7 @@ fun VerseByVerseScreen(
 
                         is VerseByVerseDisplayEntry.VerseRow -> {
                             val rowKeys = remember(entry.readingVerse) { entry.hafsVerseKeys() }
+                            val unitKey = entry.readingVerse.unitKey.orEmpty()
                             // The basmala that opens the Fatiha is no verse of this rewayah.
                             val isNumbered = !entry.readingVerse.isUnnumberedBasmala
                             FlatReadingListVerseRow(
@@ -318,15 +355,21 @@ fun VerseByVerseScreen(
                                 wbwShowTranslation = wbwShowTranslation,
                                 wbwShowTransliteration = wbwShowTransliteration,
                                 isPlayingVerse = isAudioPlaying && entry.holdsAny(activePlayingVerses, playingUnitKeys),
-                                isBookmarked = rowKeys.any(bookmarkedVerses::contains),
-                                hasNote = rowKeys.any(notedVerses::contains),
-                                highlight = if (isNumbered) rowKeys.firstNotNullOfOrNull(highlightsByVerse::get) else null,
+                                isBookmarked = unitMarks?.bookmarkedUnitKeys?.contains(unitKey)
+                                    ?: rowKeys.any(bookmarkedVerses::contains),
+                                hasNote = unitMarks?.notedUnitKeys?.contains(unitKey)
+                                    ?: rowKeys.any(notedVerses::contains),
+                                highlight = when {
+                                    !isNumbered -> null
+                                    unitMarks != null -> unitMarks.highlightByUnitKey[unitKey]
+                                    else -> rowKeys.firstNotNullOfOrNull(highlightsByVerse::get)
+                                },
                                 isSelected = entry.holdsAny(selectedVerseKeys, selectedUnitKeys),
                                 isSearchFlash = entry.holdsAny(
                                     setOfNotNull(searchHighlightedVerse),
                                     listOfNotNull(searchHighlightedUnitKey),
                                 ),
-                                // Its words open Word Study alone: there are no actions for it.
+                                // Its word-by-word words open Word Study alone: there are no actions for it.
                                 onWordTap = { verseKey, position -> onWordTap(verseKey, position, !isNumbered) },
                                 onTap = onToggleChrome,
                                 onOpenActions = {
@@ -432,6 +475,80 @@ internal fun List<VerseByVerseDisplayEntry>.rowIndexOf(verseKey: VerseKey?, unit
 internal fun List<VerseByVerseDisplayEntry>.surahHeaderIndexOf(surah: Int?): Int? =
     indexOfFirst { it is VerseByVerseDisplayEntry.SurahHeader && it.banner.surahNumber.toInt() == surah }
         .takeIf { it >= 0 }
+
+/** Where a page of the vertical pager was left waiting, and at which jump. */
+private class PageWait(var atEnd: Boolean, var jumpCount: Int)
+
+/** An index no page reaches: the list brings it back to its end, also when the rows arrive later. */
+private const val PAST_THE_LAST_ITEM = 10_000
+
+/** The surahs a page is named after: those that open on it, else the one it continues. */
+internal fun List<VerseByVerseDisplayEntry>.pageLabelSurahs(): List<Int> =
+    filterIsInstance<VerseByVerseDisplayEntry.SurahHeader>()
+        .map { it.banner.surahNumber.toInt() }
+        .distinct()
+        .ifEmpty { listOfNotNull(firstNotNullOfOrNull { (it as? VerseByVerseDisplayEntry.VerseRow)?.verseKey?.surah }) }
+
+/** The surah and juz line at the top of a page (`ReadingPageView.tsx`). */
+@Composable
+private fun ReadingListPageLabels(
+    entries: List<VerseByVerseDisplayEntry>,
+    pageNumber: Int,
+    themeSpec: ReadingThemeSpec,
+) {
+    val strings = LocalBayaanStrings.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 4.dp, end = 4.dp, bottom = 8.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = entries.pageLabelSurahs().joinToString(" \u00B7 ") { localizedSurahName(strings, it) },
+            fontSize = 12.sp,
+            color = themeSpec.textSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false),
+        )
+        Text(
+            text = strings.juzLabel(RustQuranMetadata.juzForPage(pageNumber)),
+            fontSize = 12.sp,
+            color = themeSpec.textSecondary,
+            maxLines = 1,
+        )
+    }
+}
+
+/** The page card of the Book design: rounded on its outer edge, on both where there is room beside it. */
+private fun Modifier.bookCard(
+    pageNumber: Int,
+    themeSpec: ReadingThemeSpec,
+    isRoundedBothSides: Boolean,
+    top: Dp,
+    bottom: Dp,
+): Modifier {
+    val roundLeft = isRoundedBothSides || pageNumber % 2 == 0
+    val roundRight = isRoundedBothSides || pageNumber % 2 == 1
+    val leftCorner = if (roundLeft) 40.dp else 0.dp
+    val rightCorner = if (roundRight) 40.dp else 0.dp
+    val shape = AbsoluteRoundedCornerShape(
+        topLeft = leftCorner,
+        topRight = rightCorner,
+        bottomRight = rightCorner,
+        bottomLeft = leftCorner,
+    )
+    return absolutePadding(
+        left = if (roundLeft) 10.dp else 0.dp,
+        top = top,
+        right = if (roundRight) 10.dp else 0.dp,
+        bottom = bottom,
+    )
+        .clip(shape)
+        .background(themeSpec.pageBg)
+        .border(1.dp, themeSpec.edgeBorderColor, shape)
+}
 
 /** The caller's padding already allows for a 24dp system bar; a taller one (cutout, 3 buttons) needs the rest. */
 private fun extraInset(systemBar: Dp): Dp = (systemBar - 24.dp).coerceAtLeast(0.dp)
@@ -740,7 +857,8 @@ private fun FlatReadingListVerseRow(
                     textWeight = arabicTextWeight,
                     tajweedEnabled = tajweedEnabled && rewayah == RewayahId.HAFS,
                     allahNameColor = allahNameColor,
-                    onWordTap = onWordTap,
+                    // As in RN, this text takes no word taps: Word Study opens from the word-by-word grid.
+                    onWordTap = { _, _ -> onTap() },
                     onTap = onTap,
                     onLongPress = onOpenActions,
                     textAlign = if (onOpenActions != null) TextAlign.Start else TextAlign.Center,

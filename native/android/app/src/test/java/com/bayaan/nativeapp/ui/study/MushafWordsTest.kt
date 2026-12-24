@@ -10,6 +10,7 @@ import com.bayaan.nativeapp.core.BayaanRepository
 import com.bayaan.nativeapp.core.RustQuranMetadata
 import com.bayaan.nativeapp.core.StagedRustTestHarness
 import com.bayaan.nativeapp.core.model.LanguageCode
+import com.bayaan.nativeapp.core.model.MushafLineType
 import com.bayaan.nativeapp.core.model.MushafScript
 import com.bayaan.nativeapp.core.model.NumberingSystem
 import com.bayaan.nativeapp.core.model.RewayahId
@@ -99,7 +100,22 @@ class MushafWordsTest {
         for (rewayah in RewayahId.entries.filter { it != RewayahId.HAFS }) {
             val verses = repo.versesOf(rewayah, 1..TOTAL_MUSHAF_PAGES)
             val rows = verses.groupBy { it.verseKey.surah }.values.flatMap { buildPlayerRows(it) }
-            assertEquals("$rewayah", verses.flatMap { it.words }, rows.flatMap { it.words })
+            // @ai-start
+            // Against the page layout, which has each word once also when its verse crosses a page.
+            val layout = (1..TOTAL_MUSHAF_PAGES).flatMap { page ->
+                repo.getMushafPage(page, MushafScript.MADANI_1421, rewayah).lines
+                    .filter { it.lineType == MushafLineType.AYAH }
+                    .flatMap { it.words }
+                    .filter { it.text.isNotBlank() }
+                    .map { it.id }
+            }
+            val shown = rows.flatMap { it.words }.filter { !it.isAyahEnd }.map { it.wordId.toLong() }
+            assertEquals("$rewayah repeats a word", shown.distinct(), shown)
+            assertEquals("$rewayah", layout.toSet(), rows.flatMap { it.words }.mapTo(HashSet()) { it.wordId.toLong() })
+            for (row in rows.filter { it.label != null }) {
+                assertEquals("$rewayah ${row.key} repeats its end marker", 1, row.words.count { it.isAyahEnd })
+            }
+            // @ai-end
 
             val covered = rows.flatMap { row ->
                 requireNotNull(hafsPartsOf(row.words, hafs)) { "$rewayah ${row.key}" }

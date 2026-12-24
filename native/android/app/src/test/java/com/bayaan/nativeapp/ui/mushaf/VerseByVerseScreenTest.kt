@@ -137,6 +137,11 @@ class VerseByVerseScreenTest {
         wordByWord: Boolean = false,
         onTap: () -> Unit = {},
         onOpen: (VerseByVerseDisplayEntry.VerseRow) -> Unit = {},
+        // @ai-start
+        onWordTap: (VerseKey) -> Unit = {},
+        pageDesign: MushafPageDesign? = null,
+        startsAtEnd: Boolean = false,
+        // @ai-end
     ) {
         val i18n = remember {
             BayaanLocalizationController(
@@ -170,7 +175,7 @@ class VerseByVerseScreenTest {
                         selectedVerseKeys = selected,
                         searchHighlightedVerse = jumpTarget,
                         contentPadding = PaddingValues(12.dp),
-                        onWordTap = { _, _, _ -> },
+                        onWordTap = { verseKey, _, _ -> onWordTap(verseKey) },
                         onOpenVerseActions = {},
                         onNavigatePage = {},
                         isAudioPlaying = isAudioPlaying,
@@ -184,6 +189,8 @@ class VerseByVerseScreenTest {
                         jumpCount = jumpCount,
                         isJumpTarget = isJumpTarget,
                         askedSurah = askedSurah,
+                        pageDesign = pageDesign,
+                        startsAtEnd = startsAtEnd,
                     )
                 }
             }
@@ -283,6 +290,32 @@ class VerseByVerseScreenTest {
         composeRule.waitForIdle()
         row("2:16").assertIsDisplayed()
         row("2:6").assertDoesNotExist()
+    }
+
+    @Test
+    fun aPageWaitingAtItsEndMovesToItsTopOnlyForAJump() = withSession { session ->
+        val rows = entries(session, 3)
+        var startsAtEnd by mutableStateOf(true)
+        var jumps by mutableStateOf(1)
+        composeRule.setContent {
+            VerseList(session, 3, rows, jumpCount = jumps, isJumpTarget = false, startsAtEnd = startsAtEnd)
+        }
+        composeRule.waitForIdle()
+        row("2:16").assertIsDisplayed()
+
+        // The reader scrolls up into the page.
+        startsAtEnd = false
+        composeRule.waitForIdle()
+        row("2:16").assertIsDisplayed()
+
+        // It waits above the page being read again, then a jump goes to a page above it.
+        startsAtEnd = true
+        composeRule.waitForIdle()
+        startsAtEnd = false
+        jumps = 2
+        composeRule.waitForIdle()
+        row("2:6").assertIsDisplayed()
+        row("2:16").assertDoesNotExist()
     }
 
     @Test
@@ -426,6 +459,62 @@ class VerseByVerseScreenTest {
         composeRule.waitForIdle()
         assertEquals(1, opened.size)
     }
+
+    // @ai-start
+    @Test
+    fun aTapOnTheVerseTextTogglesTheBarsToo() = withSession { session ->
+        val rows = entries(session, 3)
+        var taps = 0
+        var studied = 0
+        composeRule.setContent {
+            VerseList(session, 3, rows, onTap = { taps += 1 }, onWordTap = { studied += 1 })
+        }
+        composeRule.waitForIdle()
+        // Right-to-left text: a line's first word is at its right edge.
+        composeRule.onNodeWithTag("reading_list_arabic_verse_2:6", useUnmergedTree = true)
+            .performTouchInput { click(Offset(right - 30f, centerY)) }
+        composeRule.waitForIdle()
+        assertEquals(1, taps)
+        assertEquals(0, studied)
+    }
+
+    @Test
+    fun aPageOfASidewaysListNamesItsJuz() = withSession { session ->
+        val rows = entries(session, 50)
+        var design by mutableStateOf<MushafPageDesign?>(null)
+        composeRule.setContent { VerseList(session, 50, rows, pageDesign = design) }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Juz 3").assertDoesNotExist()
+
+        design = MushafPageDesign.BOOK
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Juz 3").assertIsDisplayed()
+
+        design = MushafPageDesign.FULLSCREEN
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Juz 3").assertIsDisplayed()
+    }
+
+    @Test
+    fun aPageIsNamedAfterTheSurahsThatOpenOnIt() = withSession { session ->
+        assertEquals(listOf(2), entries(session, 3).pageLabelSurahs())
+        assertEquals(listOf(112, 113, 114), entries(session, 604).pageLabelSurahs())
+    }
+
+    @Test
+    fun aPageReachedFromBelowStartsAtItsEnd() = withSession { session ->
+        val rows = entries(session, 3)
+        var loaded by mutableStateOf(emptyList<VerseByVerseDisplayEntry>())
+        composeRule.setContent {
+            VerseList(session, 3, loaded, isLoading = loaded.isEmpty(), startsAtEnd = true)
+        }
+        composeRule.waitForIdle()
+        loaded = rows
+        composeRule.waitForIdle()
+        row("2:16").assertIsDisplayed()
+        row("2:6").assertDoesNotExist()
+    }
+    // @ai-end
 
     @Test
     fun theRecitedBasmalaIsLit() = withSession { session ->
