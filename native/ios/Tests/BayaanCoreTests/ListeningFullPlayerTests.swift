@@ -365,7 +365,81 @@ final class ListeningFullPlayerTests: XCTestCase {
         )
     }
 
+    func testTheUnnumberedBasmalaHasTheMeaningsAndTranslationOfHafs11() throws {
+        let engine = try makeBundledEngine()
+        let rows = try loadedRows(engine, surah: 1, rewayah: .warsh).verses
+        let basmala = try XCTUnwrap(rows.first)
+        let verseKey = BayaanCoreModels.VerseKey(surah: 1, ayah: 1)
+        XCTAssertTrue(basmala.isUnnumberedBasmala)
+        XCTAssertEqual(basmala.words.map(\.verseKey), Array(repeating: verseKey, count: 4))
+        XCTAssertEqual(basmala.words.map(\.position), [1, 2, 3, 4])
+
+        let glosses = PlayerVerseRows.glosses(for: basmala.words) {
+            engine.wbwForVerse(verseKey: $0, language: .en)
+        }
+        XCTAssertEqual(glosses.values.filter { !$0.isEmpty }.count, 4)
+
+        let holders = PlayerVerseRows.translationHolders(of: rows)
+        XCTAssertEqual(PlayerVerseRows.wordByWordHafsKeys(of: basmala, holders: holders), "1:1")
+        XCTAssertEqual(
+            PlayerVerseRows.translationParts(of: basmala, holders: holders),
+            [PlayerVerseRows.TranslationPart(keys: [verseKey])]
+        )
+        XCTAssertTrue(
+            DigitalKhattBasmalaGlyphs.isCanonicalHafsBasmala(try loadedRows(engine, surah: 2, rewayah: .hafs).basmala)
+        )
+    }
+
+    func testTheWordUnderStudyIsMarkedOnlyWhereItWasOpened() {
+        let studied = word(1, 7, 5)
+        let fromRow = PlayerVerseRows.studyPayload(for: warshFatihaEnd[1], rewayah: .warsh, word: studied)
+        XCTAssertTrue(PlayerVerseRows.isStudied(studied, by: fromRow, inBasmala: false))
+        XCTAssertFalse(PlayerVerseRows.isStudied(word(1, 7, 4), by: fromRow, inBasmala: false))
+        XCTAssertFalse(PlayerVerseRows.isStudied(studied, by: fromRow, inBasmala: true))
+        XCTAssertFalse(PlayerVerseRows.isStudied(studied, by: nil, inBasmala: false))
+        // The verse's own sheet marks no word.
+        let hub = PlayerVerseRows.studyPayload(for: warshFatihaEnd[1], rewayah: .warsh)
+        XCTAssertFalse(PlayerVerseRows.isStudied(studied, by: hub, inBasmala: false))
+    }
+
+    @MainActor
+    func testTranslationsOfSeveralHafsVersesStandOnTheirOwnLines() throws {
+        let engine = try makeBundledEngine()
+        let view = PlayerQuranView(
+            surahNumber: 2,
+            activeAyah: nil,
+            followAlongLocked: false,
+            showTranslation: true,
+            engine: engine,
+            onTapVerse: {},
+            onTapAyahPlay: { _ in }
+        )
+        let keys = [BayaanCoreModels.VerseKey(surah: 2, ayah: 1), BayaanCoreModels.VerseKey(surah: 2, ayah: 2)]
+        let html = try XCTUnwrap(view.resolveTranslationRecords(for: keys).first).rawHtml
+        XCTAssertEqual(html.components(separatedBy: "\n").count, 2, html)
+    }
+
     // MARK: - Reciter switcher
+
+    @MainActor
+    func testReciterSwitcherListsOnlyTheRewayahSearchedFor() throws {
+        let engine = try makeBundledEngine()
+        func streams(_ reciter: CatalogReciter, _ query: String) -> [CatalogRewayatStream] {
+            PlayerReciterSwitcherSheet.streams(of: reciter, matching: query) { _ in "" }
+        }
+        let reciters = PlayerReciterSwitcherSheet.reciters(matching: "warsh", engine: engine)
+        let mixed = try XCTUnwrap(reciters.first { reciter in
+            reciter.rewayat.contains { $0.rawName.contains("Warsh") }
+                && reciter.rewayat.contains { $0.rawName.contains("Hafs") }
+        })
+        let warsh = streams(mixed, "warsh")
+        XCTAssertFalse(warsh.isEmpty)
+        XCTAssertTrue(warsh.allSatisfy { $0.rawName.contains("Warsh") }, "\(warsh.map(\.rawName))")
+        XCTAssertEqual(streams(mixed, "\(mixed.name) warsh").map(\.id), warsh.map(\.id))
+        XCTAssertEqual(streams(mixed, mixed.name).count, mixed.rewayat.count)
+        XCTAssertEqual(streams(mixed, "").count, mixed.rewayat.count)
+        XCTAssertEqual(streams(mixed, "zzzz").count, mixed.rewayat.count)
+    }
 
     @MainActor
     func testReciterSwitcherSearchFindsArabicNamesTypedWithoutHamza() throws {

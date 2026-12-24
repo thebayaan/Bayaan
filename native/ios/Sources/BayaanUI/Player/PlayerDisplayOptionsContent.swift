@@ -44,30 +44,17 @@ public struct PlayerDisplayOptionsContent: View {
             .accessibilityIdentifier("display_option_translation_toggle")
 
             Toggle(isOn: $showWordByWord) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(
-                        BayaanPlayerStudyL10n.t(
-                            "settings:mushafSettings.wordByWord",
-                            engine: engine,
-                            language: language,
-                            en: "Word by Word",
-                            ar: "كلمة بكلمة"
-                        )
+                Text(
+                    BayaanPlayerStudyL10n.t(
+                        "settings:mushafSettings.wordByWord",
+                        engine: engine,
+                        language: language,
+                        en: "Word by Word",
+                        ar: "كلمة بكلمة"
                     )
-                    .font(BayaanFont.ui(size: 14.5, weight: .semibold, language: language))
-                    .foregroundStyle(theme.text)
-                    Text(
-                        BayaanPlayerStudyL10n.t(
-                            "sheets:wordView.tapWord",
-                            engine: engine,
-                            language: language,
-                            en: "Tap a word to study it",
-                            ar: "اضغط على كلمة لدراستها"
-                        )
-                    )
-                    .font(BayaanFont.ui(size: 11.5, weight: .regular, language: language))
-                    .foregroundStyle(theme.textSecondary)
-                }
+                )
+                .font(BayaanFont.ui(size: 14.5, weight: .semibold, language: language))
+                .foregroundStyle(theme.text)
             }
             .tint(theme.readableAccent())
             .accessibilityIdentifier("display_option_wbw_toggle")

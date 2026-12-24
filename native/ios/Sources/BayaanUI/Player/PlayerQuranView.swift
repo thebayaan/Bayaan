@@ -6,7 +6,7 @@ import SwiftUI
 /// Follow-along Quran verse list (`QuranView/index.tsx` + `VerseItem.tsx` + `BasmalaHeader.tsx`):
 /// - Renders the rewayah's own verses lazily.
 /// - Word-level & verse-level active sync via `RtlFlowLayout`.
-/// - Tapping or long-pressing an Arabic word opens Word Study (`initialScreen: .words`).
+/// - Long-pressing a word of the word-by-word grid opens Word Study (`initialScreen: .words`).
 /// - Unnumbered Fatiha Basmala (`1:0` in Medinan/Basran rewayat: Warsh/Qalun/Al-Duri/Al-Susi) omits
 ///   verse badge & options button, and opens Word Study with `wordStudyOnly: true`.
 public struct PlayerQuranView: View {
@@ -16,6 +16,7 @@ public struct PlayerQuranView: View {
     @Environment(\.playerStudyService) private var studyService
     @Environment(\.playerTranslationFontSize) var translationFontSize
     @Environment(\.playerVerseTrackingUnavailable) private var isTrackingUnavailable
+    @Environment(\.playerStudiedWord) var studiedWord
 
     public let surahNumber: UInt16
     public let activeAyah: UInt16?
@@ -39,6 +40,8 @@ public struct PlayerQuranView: View {
     public let onTapRewayahUnitPlay: ((String, UInt16) -> Void)?
     public let onOpenVerseStudy: ((VerseSelectionPayload) -> Void)?
     public let onUserScrolledManually: (() -> Void)?
+    /// Set while the reader has scrolled away from the recitation.
+    public let onRecenter: (() -> Void)?
 
     @State private var loadedRows: PlayerVerseRows.Load = .loading
     @State private var loadAttempt = 0
@@ -46,6 +49,8 @@ public struct PlayerQuranView: View {
     @State var translationHolders: [VerseKey: [String]] = [:]
     @State var bundledTranslationReady: Bool = PlayerBundledTranslationLookup.shared.isLoaded
     @State var lastVerseLongPressUptimeNs: UInt64 = 0
+    @State var lastWordLongPressUptimeNs: UInt64 = 0
+    @State var listWidth: CGFloat = 0
     @State private var isAtTop = true
     @State private var surahHeaderHeight: CGFloat = 0
     @State var textStyle = PlayerTextStyle()
@@ -83,7 +88,8 @@ public struct PlayerQuranView: View {
         onTapAyahPlay: @escaping (UInt16) -> Void,
         onTapRewayahUnitPlay: ((String, UInt16) -> Void)? = nil,
         onOpenVerseStudy: ((VerseSelectionPayload) -> Void)? = nil,
-        onUserScrolledManually: (() -> Void)? = nil
+        onUserScrolledManually: (() -> Void)? = nil,
+        onRecenter: (() -> Void)? = nil
     ) {
         self.surahNumber = surahNumber
         self.activeAyah = activeAyah
@@ -107,6 +113,7 @@ public struct PlayerQuranView: View {
         self.onTapRewayahUnitPlay = onTapRewayahUnitPlay
         self.onOpenVerseStudy = onOpenVerseStudy
         self.onUserScrolledManually = onUserScrolledManually
+        self.onRecenter = onRecenter
     }
 
     @MainActor
@@ -115,15 +122,6 @@ public struct PlayerQuranView: View {
             for: textStyle.renderer,
             rewayah: displayedRewayah,
             size: BayaanScale.ms(arabicFontSize)
-        )
-    }
-
-    @MainActor
-    var basmalaDigitalKhattFont: Font {
-        MushafFontLoader.shared.digitalKhattReadingFont(
-            for: textStyle.renderer,
-            rewayah: displayedRewayah,
-            size: BayaanScale.ms(26)
         )
     }
 
@@ -137,6 +135,15 @@ public struct PlayerQuranView: View {
     }
 
     var basmalaScrollId: String { "basmala" }
+
+    var basmalaTajweedSpans: [LineTajweedSpanModel] {
+        overlays.key == rowsKey ? overlays.basmalaTajweed : []
+    }
+
+    /// A verse is being followed. The basmala intro is none (`activeRowKey`, `QuranView/index.tsx`).
+    private var isTrackingVerse: Bool {
+        activeAyah != nil || !activeUnitKeys.isEmpty
+    }
 
     private func isRewayahVerseActive(_ verse: PlayerRewayahVerseModel) -> Bool {
         if displayedRewayah != .hafs, !activeUnitKeys.isEmpty, let unitKey = verse.unitKey {
@@ -187,7 +194,7 @@ public struct PlayerQuranView: View {
             .modifier(
                 PlayerPullDownToClose(isAtTop: isAtTop) {
                     // Nothing to unlock from until a verse is being followed (`index.tsx:723`).
-                    guard isBasmalaActive || activeAyah != nil || !activeUnitKeys.isEmpty else { return }
+                    guard isTrackingVerse else { return }
                     onUserScrolledManually?()
                 }
             )
@@ -249,7 +256,35 @@ public struct PlayerQuranView: View {
                 }
             }
             .accessibilityIdentifier("player_quran_scroll")
+            .overlay(alignment: .bottomTrailing) {
+                if let onRecenter, isTrackingVerse {
+                    recenterButton(onRecenter)
+                }
+            }
         }
+    }
+
+    /// Back to the verse being recited, without leaving immersive mode.
+    private func recenterButton(_ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            BayaanIconView(.locate, size: 20, color: theme.text)
+                .frame(width: BayaanScale.ms(40), height: BayaanScale.ms(40))
+                .background(theme.card, in: Circle())
+                .shadow(color: Color.black.opacity(0.25), radius: 4, x: 0, y: 2)
+        }
+        .buttonStyle(.plain)
+        .padding(.trailing, BayaanScale.ms(16))
+        .padding(.bottom, BayaanScale.vs(16))
+        .accessibilityLabel(
+            BayaanPlayerStudyL10n.t(
+                "player:a11y.followAlong",
+                engine: engine,
+                language: language,
+                en: "Follow along",
+                ar: "المتابعة مع التلاوة"
+            )
+        )
+        .accessibilityIdentifier("player_recenter_button")
     }
 
     @ViewBuilder
@@ -261,10 +296,11 @@ public struct PlayerQuranView: View {
             failedView
         case let .ready(_, verses, basmala):
             surahDivider
-                .onGeometryChange(for: CGFloat.self) { geo in
-                    geo.size.height
-                } action: { height in
-                    surahHeaderHeight = height
+                .onGeometryChange(for: CGSize.self) { geo in
+                    geo.size
+                } action: { size in
+                    surahHeaderHeight = size.height
+                    listWidth = size.width
                 }
             if !basmala.isEmpty {
                 basmalaHeader(basmala)

@@ -13,6 +13,10 @@ private struct PlayerVerseTrackingUnavailableKey: EnvironmentKey {
     static let defaultValue = false
 }
 
+private struct PlayerStudiedWordKey: EnvironmentKey {
+    static let defaultValue: VerseSelectionPayload? = nil
+}
+
 /// Moves and releases the player surface; both take the drag's distance, the end also its velocity in pt/s.
 @MainActor
 struct PlayerPullDownAction {
@@ -102,6 +106,12 @@ extension EnvironmentValues {
     var playerTranslationFontSize: CGFloat {
         get { self[PlayerTranslationFontSizeKey.self] }
         set { self[PlayerTranslationFontSizeKey.self] = newValue }
+    }
+
+    /// The verse sheet the player has open, for the box around the word under study.
+    var playerStudiedWord: VerseSelectionPayload? {
+        get { self[PlayerStudiedWordKey.self] }
+        set { self[PlayerStudiedWordKey.self] = newValue }
     }
 
     var playerVerseTrackingUnavailable: Bool {
