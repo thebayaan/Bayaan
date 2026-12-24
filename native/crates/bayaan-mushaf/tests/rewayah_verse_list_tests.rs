@@ -1,10 +1,10 @@
 // @ai-generated
-//! Verse-list rows and word tokens of the non-Hafs rewayat, over the bundled data.
+//! Verse-list rows, word tokens and names of the non-Hafs rewayat, over the bundled data.
 
 use std::path::PathBuf;
 
 use bayaan_models::{MushafScript, NumberingSystem, RewayahId};
-use bayaan_mushaf::{MemoryTier, MushafEngine, TajweedConfig};
+use bayaan_mushaf::{MemoryTier, MushafEngine, TajweedConfig, resolve_rewayah_taxonomy};
 
 const SCRIPT: MushafScript = MushafScript::Madani1421;
 
@@ -157,4 +157,41 @@ fn word_with_an_inline_marker_is_not_a_marker_token() {
         .expect("Warsh page 1");
     let decorations = bayaan_mushaf::extract_page_decorations(&layout, None, NumberingSystem::Arab);
     assert_eq!(decorations.ayah_medallions.len(), 7);
+}
+
+#[test]
+fn taxonomy_resolves_catalog_slugs_and_names() {
+    for (input, slug) in [
+        ("al-duri-amr", "al-duri-abi-amr"),
+        ("Al-Duri (Abu Amr)", "al-duri-abi-amr"),
+        ("Aldori A'n Abi Amr", "al-duri-abi-amr"),
+        ("al-duri-kisai", "al-duri-al-kisai"),
+        ("Al-Duri (al-Kisa'i)", "al-duri-al-kisai"),
+        ("AlDorai A'n Al-Kisa'ai", "al-duri-al-kisai"),
+        ("Shu'bah", "shubah"),
+        ("Shu'bah A'n Assem", "shubah"),
+        ("Ibn Dhakwan", "ibn-dhakwan"),
+        ("Khalaf (Hamzah)", "khalaf-an-hamzah"),
+        ("Abu al-Harith", "abu-al-harith"),
+        ("Abu Al-Harith A'n Al-Kisa'i", "abu-al-harith"),
+        ("Warsh A'n Nafi' Men Tariq Alazraq", "warsh"),
+        ("Warsh A'n Nafi' Men Tariq Abi Baker Alasbahani", "warsh"),
+        ("Qalon A'n Nafi' Men Tariq Abi Nasheet", "qalun"),
+        ("Albizi and Qunbol A'n Ibn Katheer", "al-bazzi"),
+        ("Idris A'n Khalaf Al-Bazzar", "idris"),
+        ("Ishaq A'n Khalaf Al-Bazzar", "ishaq"),
+    ] {
+        assert_eq!(
+            resolve_rewayah_taxonomy(input).map(|e| e.slug),
+            Some(slug),
+            "{input}"
+        );
+    }
+    // A recording of two rewayat is neither of them.
+    assert!(resolve_rewayah_taxonomy("Rowis and Rawh A'n Yakoob Al Hadrami").is_none());
+    assert!(resolve_rewayah_taxonomy("Ruwais & Rawh").is_none());
+
+    let duri = resolve_rewayah_taxonomy("al-duri-abi-amr").expect("al-Duri");
+    assert_eq!(duri.short_name_en, "Al-Duri (Abu Amr)");
+    assert_eq!(duri.short_name_arabic, "الدوري (أبو عمرو)");
 }

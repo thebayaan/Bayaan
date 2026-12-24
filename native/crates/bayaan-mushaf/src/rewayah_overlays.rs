@@ -125,9 +125,9 @@ pub const REWAYAH_TAXONOMY: [RewayahTaxonomyEntry; 20] = [
         qari_id: "abuAmr",
         has_text_data: true,
         has_diff_data: true,
-        short_name_en: "Al-Duri",
+        short_name_en: "Al-Duri (Abu Amr)",
         long_name_en: "Al-Duri 'an Abi 'Amr",
-        short_name_arabic: "الدوري",
+        short_name_arabic: "الدوري (أبو عمرو)",
         long_name_arabic: "الدوري عن أبي عمرو",
     },
     RewayahTaxonomyEntry {
@@ -192,7 +192,7 @@ pub const REWAYAH_TAXONOMY: [RewayahTaxonomyEntry; 20] = [
         qari_id: "kisai",
         has_text_data: false,
         has_diff_data: false,
-        short_name_en: "Al-Duri (Al-Kisa'i)",
+        short_name_en: "Al-Duri (al-Kisa'i)",
         long_name_en: "Al-Duri 'an Al-Kisa'i",
         short_name_arabic: "الدوري (الكسائي)",
         long_name_arabic: "الدوري عن الكسائي",
@@ -203,7 +203,7 @@ pub const REWAYAH_TAXONOMY: [RewayahTaxonomyEntry; 20] = [
         qari_id: "kisai",
         has_text_data: false,
         has_diff_data: false,
-        short_name_en: "Abu Al-Harith",
+        short_name_en: "Abu al-Harith",
         long_name_en: "Abu Al-Harith 'an Al-Kisa'i",
         short_name_arabic: "أبو الحارث",
         long_name_arabic: "أبو الحارث عن الكسائي",
@@ -281,30 +281,55 @@ pub const fn all_rewayah_taxonomy() -> &'static [RewayahTaxonomyEntry; 20] {
     &REWAYAH_TAXONOMY
 }
 
-/// Resolves a canonical slug or legacy/registry alias into one of the 20 [`RewayahTaxonomyEntry`] records.
+/// Resolves a canonical slug, legacy/registry alias, reciter-catalog slug, or catalog name
+/// (`"Al-Duri (Abu Amr)"`, `"Shu'bah A'n Assem"`) into one of the 20 [`RewayahTaxonomyEntry`] records.
 pub fn resolve_rewayah_taxonomy(input: &str) -> Option<&'static RewayahTaxonomyEntry> {
-    let norm = input.trim().to_ascii_lowercase();
+    let norm = input
+        .to_ascii_lowercase()
+        .replace(['\'', '(', ')'], "")
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join("-");
     let canonical = match norm.as_str() {
         "hafs" | "hafs-an-assem" => "hafs",
         "shubah" | "shouba" | "shubah-an-assem" => "shubah",
-        "al-bazzi" | "bazzi" | "albizi-an-ibn-katheer" => "al-bazzi",
+        "al-bazzi"
+        | "bazzi"
+        | "albizi-an-ibn-katheer"
+        | "al-bazzi-qunbul"
+        | "albizi-and-qunbol-an-ibn-katheer" => "al-bazzi",
         "qunbul" | "qumbul" | "qunbol" | "qunbol-an-ibn-katheer" => "qunbul",
-        "warsh" | "warsh-an-nafi" | "warsh-azraq" | "warsh-asbahani" => "warsh",
-        "qalun" | "qalon" | "qaloon" | "qalon-an-nafi" | "qalon-nasheet" => "qalun",
-        "al-duri-abi-amr" | "duri" | "doori" | "al-duri" | "aldori-an-abi-amr" => "al-duri-abi-amr",
+        "warsh"
+        | "warsh-an-nafi"
+        | "warsh-azraq"
+        | "warsh-asbahani"
+        | "warsh-an-nafi-men-tariq-alazraq"
+        | "warsh-an-nafi-men-tariq-abi-baker-alasbahani" => "warsh",
+        "qalun"
+        | "qalon"
+        | "qaloon"
+        | "qalon-an-nafi"
+        | "qalon-nasheet"
+        | "qalon-an-nafi-men-tariq-abi-nasheet" => "qalun",
+        "al-duri-abi-amr" | "duri" | "doori" | "al-duri" | "aldori-an-abi-amr" | "al-duri-amr"
+        | "al-duri-abu-amr" => "al-duri-abi-amr",
         "al-susi" | "susi" | "soosi" | "assosi-an-abi-amr" => "al-susi",
         "hisham" | "hesham-an-ibn-amer" => "hisham",
         "ibn-dhakwan" | "ibn-thakwan-an-ibn-amer" => "ibn-dhakwan",
-        "khalaf-an-hamzah" | "khalaf" => "khalaf-an-hamzah",
+        "khalaf-an-hamzah" | "khalaf" | "khalaf-hamzah" => "khalaf-an-hamzah",
         "khallad" | "khallad-an-hamzah" => "khallad",
-        "al-duri-al-kisai" | "aldorai-an-alkisaai" => "al-duri-al-kisai",
-        "abu-al-harith" | "abu-al-harith-an-alkisai" => "abu-al-harith",
+        "al-duri-al-kisai" | "aldorai-an-alkisaai" | "al-duri-kisai" | "aldorai-an-al-kisaai" => {
+            "al-duri-al-kisai"
+        }
+        "abu-al-harith" | "abu-al-harith-an-alkisai" | "abu-al-harith-an-al-kisai" => {
+            "abu-al-harith"
+        }
         "ibn-jammaz" | "ibn-jammaz-an-abi-jafar" => "ibn-jammaz",
         "ibn-wardan" | "ibn-wardan-an-abi-jafar" => "ibn-wardan",
         "rawh" | "rawh-an-yaqub" => "rawh",
         "ruwais" | "ruways" | "ruwais-an-yaqub" => "ruwais",
-        "idris" | "idris-an-khalaf" => "idris",
-        "ishaq" | "ishaq-an-khalaf" => "ishaq",
+        "idris" | "idris-an-khalaf" | "idris-an-khalaf-al-bazzar" => "idris",
+        "ishaq" | "ishaq-an-khalaf" | "ishaq-an-khalaf-al-bazzar" => "ishaq",
         _ => return None,
     };
     REWAYAH_TAXONOMY.iter().find(|e| e.slug == canonical)
