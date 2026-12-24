@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import com.bayaan.core.ffi.FfiLineAllahNameSpans
 import com.bayaan.core.ffi.FfiPageDecorations
 import com.bayaan.core.ffi.FfiPageRewayahDiffs
+import com.bayaan.core.ffi.FfiPositionedGlyph
 import com.bayaan.core.ffi.FfiRewayahSilahSpan
 import com.bayaan.core.ffi.FfiShapedLine
 import com.bayaan.core.ffi.FfiShapedPage
@@ -134,6 +135,14 @@ fun MushafCanvas(
     val strings = LocalBayaanStrings.current
     val pageRecitation = rememberPageRecitation(recitation, rewayah, themeSpec)
 
+    // Draws the marks the IndoPak font has no glyph for.
+    val markFont = remember(renderer, rewayah) {
+        if (renderer.effectiveFor(rewayah) != MushafRenderer.DK_INDOPAK || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            null
+        } else {
+            MushafFontLoader.loadDkNativeFont(context, MushafRenderer.DK_V2, RewayahId.HAFS).platformFont as? PlatformFont
+        }
+    }
     val fontHandle = remember(renderer, rewayah, shapedPage?.lines?.firstOrNull()?.fontFamily) {
         MushafFontLoader.loadDkNativeFont(
             context = context,
@@ -279,6 +288,7 @@ fun MushafCanvas(
                     padBottomPx = padBottomDp * density,
                     density = density,
                     fontHandle = fontHandle,
+                    hasMarkFont = markFont != null,
                     defaultTextArgb = defaultTextArgb,
                     tajweedAllowed = tajweedAllowed,
                     showRewayahDiffs = showRewayahDiffs && rewayah != RewayahId.HAFS,
@@ -576,6 +586,16 @@ fun MushafCanvas(
                                     platformFont = platformFont,
                                     paint = glyphPaint,
                                 )
+                                if (markFont != null && slot.markBatches.isNotEmpty()) {
+                                    drawGlyphBatchesApi31(
+                                        canvas = canvas,
+                                        batches = slot.markBatches,
+                                        fontSizePx = slot.fontSizePx,
+                                        strokeWidthPx = strokeWidthPx,
+                                        platformFont = markFont,
+                                        paint = glyphPaint,
+                                    )
+                                }
                             }
                             if (slot.hasTextWords || !drawsGlyphs) {
                                 drawTextWords(
@@ -1172,6 +1192,8 @@ private class PreparedDkLine(
     val words: List<PreparedDkWord>,
     val hasTextWords: Boolean,
     val glyphBatches: List<PreparedGlyphBatch>,
+    /** Marks the line font lacks, drawn with the Madani font. */
+    val markBatches: List<PreparedGlyphBatch>,
 )
 
 @Immutable
@@ -1190,6 +1212,7 @@ private fun prepareDkPage(
     padBottomPx: Float,
     density: Float,
     fontHandle: DkNativeFontHandle,
+    hasMarkFont: Boolean,
     defaultTextArgb: Int,
     tajweedAllowed: Boolean,
     showRewayahDiffs: Boolean,
@@ -1299,7 +1322,7 @@ private fun prepareDkPage(
             }
         }
 
-        val textWordIds = wordIdsWithMissingGlyphs(line)
+        val textWordIds = wordIdsWithMissingGlyphs(line, hasMarkFont)
         // Pack consecutive same-color Rust glyphs into flat IntArray/FloatArray batches
         val glyphBatches = buildGlyphBatches(
             line = line,
@@ -1310,6 +1333,20 @@ private fun prepareDkPage(
             clusterColorMap = clusterColorMap,
             textWordIds = textWordIds,
         )
+        val markBatches = if (hasMarkFont) {
+            buildGlyphBatches(
+                line = line,
+                xShiftPx = xShiftPx,
+                baselineYPx = baselineYPx,
+                density = density,
+                defaultTextArgb = defaultTextArgb,
+                clusterColorMap = clusterColorMap,
+                textWordIds = textWordIds,
+                glyphs = line.fallbackGlyphs,
+            )
+        } else {
+            emptyList()
+        }
 
         val preparedWords = buildPreparedWords(
             line = line,
@@ -1339,6 +1376,7 @@ private fun prepareDkPage(
                 words = preparedWords,
                 hasTextWords = preparedWords.any { it.fallback != null },
                 glyphBatches = glyphBatches,
+                markBatches = markBatches,
             ),
         )
     }
@@ -1354,14 +1392,17 @@ private fun prepareDkPage(
 private const val INDOPAK_MISSING_CHARACTERS = "\u06E5\u06D7\u06E0\u06EC\u06E7\u065C\u06E3\u08F3"
 
 /**
- * Words with a character their font has no glyph for. The engine leaves such a mark out of the
- * line's glyphs, or gives glyph 0, which prints a question mark in the IndoPak font. These words are
- * drawn as text, where the system fonts supply the mark.
+ * Words with a character their font has no glyph for, to draw as text, where the system fonts supply it.
+ * With [hasMarkFont] the engine's [FfiShapedLine.fallbackGlyphs] draw those characters instead; without
+ * them the mark would be left out, or print as the question mark that is glyph 0 of the IndoPak font.
  */
-internal fun wordIdsWithMissingGlyphs(line: FfiShapedLine): Set<UInt> {
+internal fun wordIdsWithMissingGlyphs(line: FfiShapedLine, hasMarkFont: Boolean = false): Set<UInt> {
     val words = line.glyphs.mapNotNullTo(HashSet()) { glyph -> glyph.wordId?.takeIf { glyph.glyphId.toInt() == 0 } }
     if (line.fontFamily?.contains("IndoPak", ignoreCase = true) == true) {
-        line.words.filter { word -> word.text.any { it in INDOPAK_MISSING_CHARACTERS } }.mapTo(words) { it.wordId }
+        val drawn = if (hasMarkFont) line.fallbackGlyphs.mapNotNullTo(HashSet()) { it.wordId } else emptySet()
+        line.words
+            .filter { word -> word.wordId !in drawn && word.text.any { it in INDOPAK_MISSING_CHARACTERS } }
+            .mapTo(words) { it.wordId }
     }
     return words
 }
@@ -1375,8 +1416,8 @@ internal fun buildGlyphBatches(
     clusterColorMap: Map<Int, Int>,
     /** Words left out because they are drawn as text. */
     textWordIds: Set<UInt> = emptySet(),
+    glyphs: List<FfiPositionedGlyph> = line.glyphs,
 ): List<PreparedGlyphBatch> {
-    val glyphs = line.glyphs
     if (glyphs.isEmpty()) return emptyList()
 
     val batches = ArrayList<PreparedGlyphBatch>(4)

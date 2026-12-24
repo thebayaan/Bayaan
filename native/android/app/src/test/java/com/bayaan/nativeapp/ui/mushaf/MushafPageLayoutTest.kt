@@ -154,6 +154,13 @@ class MushafPageLayoutTest {
                 val drawn = batches.sumOf { it.glyphCount }
                 assertEquals(line.glyphs.count { g -> g.glyphId.toInt() != 0 && asText.none { it == g.wordId } }, drawn)
             }
+            for (line in ayahLines(MushafRenderer.DK_INDOPAK, page)) {
+                // With the Madani font at hand the engine's own glyphs draw every such character.
+                assertTrue(wordIdsWithMissingGlyphs(line, hasMarkFont = true).isEmpty())
+                assertTrue(line.fallbackGlyphs.none { it.glyphId.toInt() == 0 })
+                val characters = line.words.sumOf { word -> word.text.count { it in "\u06E5\u06D7\u06E0\u06EC\u06E7\u065C\u06E3\u08F3" } }
+                assertEquals("page $page line ${line.lineNumber}", characters, line.fallbackGlyphs.size)
+            }
             for (line in ayahLines(MushafRenderer.DK_V2, page)) {
                 assertTrue(wordIdsWithMissingGlyphs(line).isEmpty())
             }
