@@ -28,6 +28,7 @@ extension WordStudyContentView {
                                 .bayaanPointerHover(cornerRadius: 16)
                         }
                         .buttonStyle(.plain)
+                        .accessibilityAddTraits(selected ? .isSelected : [])
                     }
                 }
             }
@@ -108,7 +109,7 @@ extension WordStudyContentView {
             if store.wordStudyShowAll {
                 wholeVerseCompactCards
             } else {
-                focusedWordCard
+                trackedWordCard
             }
 
             Text(

@@ -58,37 +58,24 @@ struct SearchVerseUnits: Sendable {
 /// Verse numbers of the mushaf search in the numbering of the rewayah on screen. "2:254" typed in a
 /// Warsh mushaf is the verse that page marks 254, never Hafs 2:254.
 enum MushafSearchVerses {
-    /// The verse a query names by number ("2:254", "2-254", "surah 2 254", "البقرة ٢٥٤"), whether or
-    /// not it exists; `nil` when the query is no verse number.
-    ///
-    /// The navigation parser checks the number against the Hafs counts, so it only names the surah
-    /// here: it is asked for verse 1, which every surah has.
+    /// The verse a query names in a rewayah other than Hafs ("2:254", "2-254", "البقرة ٢٥٤", a
+    /// nickname), by that rewayah's own numbers; `nil` for Hafs and when the rewayah has no such verse.
     static func typedVerse(
         in query: String,
-        parse: (String) -> NavigationCommand?
+        script: MushafScript,
+        rewayah: RewayahId,
+        engine: any BayaanEngineProtocol
     ) -> (surah: UInt16, ayah: Int)? {
-        let trimmed = query.split(whereSeparator: \.isWhitespace).joined(separator: " ")
-        let digits = trimmed.reversed().prefix { digit($0) != nil }.reversed().compactMap { digit($0) }
-        guard !digits.isEmpty, digits.count <= 6 else { return nil }
-
-        var prefix = String(trimmed.dropLast(digits.count))
-        if let separator = prefix.lastIndex(where: { $0 != " " }), prefix[separator] == "-" {
-            let surah = prefix[..<separator].filter { $0 != " " }
-            if !surah.isEmpty, surah.allSatisfy({ digit($0) != nil }) {
-                prefix = "\(surah):"
-            }
-        }
-        guard !prefix.isEmpty, case let .verse(first)? = parse(prefix + "1"), first.ayah == 1 else {
-            return nil
-        }
-        return (first.surah, digits.reduce(0) { $0 * 10 + $1 })
-    }
-
-    private static func digit(_ character: Character) -> Int? {
-        guard let scalar = character.unicodeScalars.first, character.unicodeScalars.count == 1,
-              scalar.properties.generalCategory == .decimalNumber
+        guard rewayah != .hafs, !query.isEmpty,
+              let parsed = engine.parseNavigationCommandForRewayah(
+                  input: QuickJumpParser.coordinateSpelling(query),
+                  script: script,
+                  rewayah: rewayah
+              ),
+              case .navigate(.verse(_)) = parsed.command,
+              let shown = parsed.rewayahVerse
         else { return nil }
-        return character.wholeNumberValue
+        return (shown.surah, Int(shown.ayah))
     }
 
     /// Verse `surah`:`ayah` of the rewayah on screen; `nil` when that rewayah has no such verse, and

@@ -86,7 +86,8 @@ final class ListeningFullPlayerTests: XCTestCase {
         _ unitKey: String,
         hafsKeys: [String],
         anchor: String,
-        words: [BayaanCoreModels.WbwWord]
+        words: [BayaanCoreModels.WbwWord],
+        translationParts: [ReadingTranslationPartModel] = []
     ) -> PlayerRewayahVerseModel {
         PlayerRewayahVerseModel(
             verseKey: words[0].verseKey,
@@ -98,7 +99,8 @@ final class ListeningFullPlayerTests: XCTestCase {
             hafsKeys: hafsKeys,
             hafsAnchor: anchor,
             arabicText: "",
-            words: words
+            words: words,
+            translationParts: translationParts
         )
     }
 
@@ -201,9 +203,18 @@ final class ListeningFullPlayerTests: XCTestCase {
     }
 
     func testARowHoldingTheEndOfOneVerseKeepsTheNextTranslationAfterItsNote() {
+        func part(_ hafsKey: String, owned: Bool, shared: Bool) -> ReadingTranslationPartModel {
+            ReadingTranslationPartModel(hafsKey: hafsKey, ownedHere: owned, shared: shared)
+        }
         let rows = [
-            row("2:1", hafsKeys: ["2:1"], anchor: "2:1", words: [word(2, 1, 1)]),
-            row("2:2", hafsKeys: ["2:1", "2:2"], anchor: "2:1:2", words: [word(2, 1, 2), word(2, 2, 1)]),
+            row(
+                "2:1", hafsKeys: ["2:1"], anchor: "2:1", words: [word(2, 1, 1)],
+                translationParts: [part("2:1", owned: true, shared: true)]
+            ),
+            row(
+                "2:2", hafsKeys: ["2:1", "2:2"], anchor: "2:1:2", words: [word(2, 1, 2), word(2, 2, 1)],
+                translationParts: [part("2:1", owned: false, shared: true), part("2:2", owned: true, shared: false)]
+            ),
         ]
         let holders = PlayerVerseRows.translationHolders(of: rows)
         let first = BayaanCoreModels.VerseKey(surah: 2, ayah: 1)
@@ -233,6 +244,26 @@ final class ListeningFullPlayerTests: XCTestCase {
         let records = view.resolveTranslationRecords(for: [BayaanCoreModels.VerseKey(surah: 1, ayah: 7)])
         XCTAssertEqual(records.map(\.editionName), ["Saheeh International"])
         XCTAssertFalse(records.first?.rawHtml.isEmpty ?? true)
+    }
+
+    @MainActor
+    func testTheClearQuranShowsNoFootnoteMarkersThatOpenNothing() throws {
+        let engine = try makeBundledEngine()
+        let view = PlayerQuranView(
+            surahNumber: 2,
+            activeAyah: nil,
+            followAlongLocked: false,
+            showTranslation: true,
+            activeTranslationIds: ["clear-quran"],
+            engine: engine,
+            onTapVerse: {},
+            onTapAyahPlay: { _ in }
+        )
+        let records = view.resolveTranslationRecords(for: [BayaanCoreModels.VerseKey(surah: 2, ayah: 248)])
+        XCTAssertEqual(records.map(\.editionName), ["The Clear Quran"])
+        let html = records.first?.rawHtml ?? ""
+        XCTAssertTrue(html.contains("Ark"), html)
+        XCTAssertFalse(html.contains("<sup"), html)
     }
 
     func testAPlayerVerseIsSavedUnderItsOwnHafsAnchor() throws {
@@ -334,6 +365,34 @@ final class ListeningFullPlayerTests: XCTestCase {
         )
     }
 
+    // MARK: - Reciter switcher
+
+    @MainActor
+    func testReciterSwitcherSearchFindsArabicNamesTypedWithoutHamza() throws {
+        let engine = try makeBundledEngine()
+        for (typed, written) in [("احمد", "أحمد"), ("ابراهيم", "إبراهيم")] {
+            let found = PlayerReciterSwitcherSheet.reciters(matching: typed, engine: engine)
+            XCTAssertTrue(found.contains { $0.nameArabic?.contains(written) == true }, typed)
+        }
+        XCTAssertGreaterThan(
+            PlayerReciterSwitcherSheet.reciters(matching: "", engine: engine).count,
+            PlayerReciterSwitcherSheet.reciters(matching: "احمد", engine: engine).count
+        )
+    }
+
+    @MainActor
+    func testReciterSwitcherSearchRanksCommonLatinSpellings() throws {
+        let engine = try makeBundledEngine()
+        for (typed, name) in [
+            ("sudais", "Abdulrahman Alsudaes"),
+            ("husary", "Mahmoud Khalil Al-Hussary"),
+            ("alafasy", "Mishary Alafasi"),
+            ("muaiqly", "Maher Al Meaqli"),
+        ] {
+            XCTAssertEqual(PlayerReciterSwitcherSheet.reciters(matching: typed, engine: engine).first?.name, name, typed)
+        }
+    }
+
     // MARK: - Play from Here
 
     @MainActor
@@ -414,6 +473,86 @@ final class ListeningFullPlayerTests: XCTestCase {
         XCTAssertEqual(seeks(), [])
         XCTAssertEqual(player.playbackState.currentTrack?.id, "from-here-112")
         XCTAssertEqual(player.activeNotice?.message, "The player is now on another surah.")
+    }
+
+    // MARK: - Verse tracking
+
+    @MainActor
+    func testTheVerseListSaysWhenASurahCannotBeFollowed() throws {
+        let engine = try makeBundledEngine()
+        _ = try engine.rawEngine.loadRecitersJson(json: """
+        [{"id": "tracking-reciter", "name": "Tracking Test", "rewayat": [
+          {"id": "tracking-timed", "name": "Hafs", "server": "https://example.invalid/a", "has_timestamps": true},
+          {"id": "tracking-untimed", "name": "Warsh", "server": "https://example.invalid/b", "has_timestamps": false}
+        ]}]
+        """)
+        let player = BayaanAudioPlayer(
+            engine: engine,
+            backend: FullPlayerSeekBackend(),
+            audioSessionCoordinator: BayaanAudioSessionCoordinator(enableHardwareSession: false)
+        )
+        func play(_ rewayatId: String) {
+            let track = BayaanCoreModels.AudioTrack(
+                id: rewayatId,
+                source: .main,
+                title: "Surah 112",
+                subtitle: "",
+                artist: "Reciter",
+                url: "https://example.invalid/112.mp3",
+                durationMs: 17_000,
+                surah: 112,
+                reciterId: "tracking-reciter",
+                rewayahId: rewayatId
+            )
+            player.loadQueue(source: .main, tracks: [track], startIndex: 0, autoPlay: false)
+        }
+        func isUnavailable() -> Bool {
+            FullPlayerView.isVerseTrackingUnavailable(player: player)
+        }
+
+        player.followAlongEnabled = true
+        play("tracking-timed")
+        player.applyCdnTimestampsJson(
+            rewayahId: "tracking-timed",
+            surah: 112,
+            json: """
+            {"ayahs":[
+                {"ayah_number":1,"timestamp_from":0,"timestamp_to":4200},
+                {"ayah_number":2,"timestamp_from":4200,"timestamp_to":8900},
+                {"ayah_number":3,"timestamp_from":8900,"timestamp_to":12400},
+                {"ayah_number":4,"timestamp_from":12400,"timestamp_to":17000}
+            ]}
+            """
+        )
+        XCTAssertFalse(isUnavailable())
+
+        // The load ended with no timings.
+        player.clearLoadedTimings()
+        XCTAssertTrue(isUnavailable())
+        player.followAlongEnabled = false
+        XCTAssertFalse(isUnavailable())
+        player.followAlongEnabled = true
+
+        // Numbering that cannot be established, once no set vote is pending.
+        func disabled(needsSetClass: Bool) -> SurahTimingMappingModel {
+            SurahTimingMappingModel(
+                surah: 112,
+                mode: .disabled,
+                reciterRewayahSlug: nil,
+                reason: "test",
+                needsSetClass: needsSetClass,
+                hasBasmalaIntro: false,
+                entries: []
+            )
+        }
+        player.currentSurahMapping = disabled(needsSetClass: true)
+        XCTAssertFalse(isUnavailable())
+        player.currentSurahMapping = disabled(needsSetClass: false)
+        XCTAssertTrue(isUnavailable())
+
+        // A reciter without verse timings has nothing to report.
+        play("tracking-untimed")
+        XCTAssertFalse(isUnavailable())
     }
 
     // MARK: - Annotation marks

@@ -268,7 +268,7 @@ public struct RecitationIntroSheetView: View {
                 }
             }
 
-            if let err = modelState.lastError, !err.isEmpty {
+            if let err = modelState.downloadErrorText(engine: eng, language: language) {
                 Text(err)
                     .font(BayaanFont.ui(size: BayaanScale.ms(12), weight: .medium, language: language))
                     .foregroundStyle(palette.red.foreground)

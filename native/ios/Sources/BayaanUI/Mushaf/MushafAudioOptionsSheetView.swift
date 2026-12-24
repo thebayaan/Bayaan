@@ -196,7 +196,7 @@ public struct MushafAudioOptionsSheetView: View {
     }
 
     public var body: some View {
-        let theme = store.themeSpec
+        let theme = store.themeSpec.chrome
         let rowBg = theme.text.opacity(0.06)
         let activeChipBg = theme.text.opacity(0.15)
         // Exact `styles/colorSchemes.ts` `textTertiary` (`#48646b` light / `#888888` dark)
@@ -556,27 +556,31 @@ public struct MushafAudioOptionsSheetView: View {
         selectedRewayatId = store.availableReciters.first { $0.id == rowId }?.rewayahId
     }
 
+    /// What the pickers open on (`pickerDefaults`, `playbackRangePicker.ts`): the range that is set, else
+    /// the verses of the page on screen. The verse being recited does not move it.
+    nonisolated static func openingRange(
+        stored: (start: VerseKey, end: VerseKey)?,
+        pageVerses: [VerseKey]
+    ) -> (start: VerseKey, end: VerseKey)? {
+        if let stored { return stored }
+        let verses = pageVerses.filter { $0.ayah > 0 }
+        guard let first = verses.first, let last = verses.last else { return nil }
+        return (first, last)
+    }
+
     /// The stored ranges and the page hold Hafs verses; the pickers show the mushaf's own numbers.
     private func seedInitialRange() {
+        var stored: (start: VerseKey, end: VerseKey)?
         if store.hasActiveAbRepeat || store.isAudioActive,
            let rangeStart = store.repeatRangeStart,
            let rangeEnd = store.repeatRangeEnd {
-            setRange(fromHafs: rangeStart, to: rangeEnd)
-            return
+            stored = (rangeStart, rangeEnd)
         }
-        if let active = store.activePlayingVerse {
-            let lastAyah = QuranCatalog.verseCount(forSurah: active.surah)
-            setRange(fromHafs: active, to: VerseKey(surah: active.surah, ayah: lastAyah))
-            return
-        }
-        if let layout = store.loadedPages[store.currentPage] {
-            let keys = layout.lines.flatMap { $0.words.map(\.verseKey) }.filter { $0.ayah > 0 }
-            if let first = keys.first, let last = keys.last {
-                setRange(fromHafs: first, to: last)
-                return
-            }
-        }
-        if let primary = MushafMetadata.primarySurahForPage(store.currentPage, surahs: store.surahs, script: store.script) {
+        let lines = store.loadedPages[store.currentPage]?.lines ?? []
+        let pageVerses = lines.flatMap { $0.words.map(\.verseKey) }
+        if let range = Self.openingRange(stored: stored, pageVerses: pageVerses) {
+            setRange(fromHafs: range.start, to: range.end)
+        } else if let primary = MushafMetadata.primarySurahForPage(store.currentPage, surahs: store.surahs, script: store.script) {
             setRange(
                 fromHafs: VerseKey(surah: primary.id, ayah: 1),
                 to: VerseKey(surah: primary.id, ayah: primary.versesCount)

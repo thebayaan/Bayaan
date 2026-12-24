@@ -14,12 +14,12 @@ extension QuickJumpSheetView {
 
     /// The verse number typed in the search; `nil` for Hafs, where the navigation parser reads it.
     private var typedVerse: (surah: UInt16, ayah: Int)? {
-        guard store.rewayah != .hafs, !trimmedQuery.isEmpty else { return nil }
-        let engine = store.engine
-        let script = store.script
-        return MushafSearchVerses.typedVerse(in: trimmedQuery) {
-            engine.parseNavigationCommand(input: $0, script: script)
-        }
+        MushafSearchVerses.typedVerse(
+            in: trimmedQuery,
+            script: store.script,
+            rewayah: store.rewayah,
+            engine: store.engine
+        )
     }
 
     private var parsedResults: [QuickJumpResult] {
@@ -27,6 +27,7 @@ extension QuickJumpSheetView {
             rawQuery: trimmedQuery,
             script: store.script,
             surahs: store.surahs,
+            rewayah: store.rewayah,
             engine: store.engine
         )
     }

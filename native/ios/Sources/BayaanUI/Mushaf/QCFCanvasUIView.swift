@@ -295,10 +295,8 @@ public final class QCFCanvasUIView: UIView, UIGestureRecognizerDelegate {
 
     private func drawMergedQcfBands(
         ctx: CGContext,
+        line: QCFPreparedLine,
         sortedWords: [QCFPreparedWord],
-        bandY: CGFloat,
-        bandH: CGFloat,
-        radius: CGFloat,
         resolve: (QCFPreparedWord) -> (key: String, color: CGColor)?
     ) {
         var activeKey: String? = nil
@@ -308,12 +306,7 @@ public final class QCFCanvasUIView: UIView, UIGestureRecognizerDelegate {
 
         func flushRun() {
             guard let color = activeColor, runMaxX > runMinX else { return }
-            fillRoundedRect(
-                ctx: ctx,
-                rect: CGRect(x: runMinX, y: bandY, width: max(4, runMaxX - runMinX), height: bandH),
-                radius: radius,
-                color: color
-            )
+            fillRoundedRect(ctx: ctx, rect: bandRect(line, minX: runMinX, maxX: runMaxX), radius: 4, color: color)
             activeKey = nil
             activeColor = nil
         }
@@ -337,21 +330,25 @@ public final class QCFCanvasUIView: UIView, UIGestureRecognizerDelegate {
         flushRun()
     }
 
+    private func bandRect(_ line: QCFPreparedLine, minX: CGFloat, maxX: CGFloat) -> CGRect {
+        MushafPageGeometry.qcfBandRect(
+            minX: minX, maxX: maxX, yTop: line.yTop, lineHeight: line.height, fontSize: line.fontSize
+        )
+    }
+
     private func drawLineHighlights(
         ctx: CGContext,
         line: QCFPreparedLine,
         model: QCFPageRenderModel,
         addedMarkWordKeys: Set<String>
     ) {
-        let pillY = line.yTop
-        let pillH = line.height
         let radius: CGFloat = 4
         let sortedWords = line.words.sorted { $0.x < $1.x }
 
         // Layer 0: Theme zebra stripe
         if !model.themeZebraVerses.isEmpty {
             let zebra = UIColor(model.themeSpec.themeZebraFill).cgColor
-            drawMergedQcfBands(ctx: ctx, sortedWords: sortedWords, bandY: pillY, bandH: pillH, radius: radius) { pw in
+            drawMergedQcfBands(ctx: ctx, line: line, sortedWords: sortedWords) { pw in
                 model.themeZebraVerses.contains(pw.word.verseKey) ? ("zebra", zebra) : nil
             }
         }
@@ -360,7 +357,7 @@ public final class QCFCanvasUIView: UIView, UIGestureRecognizerDelegate {
         let bands = model.verseBands
         if !bands.highlighted.isEmpty || !bands.bookmarked.isEmpty {
             let bm = UIColor(model.themeSpec.bookmarkHighlightFill).cgColor
-            drawMergedQcfBands(ctx: ctx, sortedWords: sortedWords, bandY: pillY, bandH: pillH, radius: radius) { pw in
+            drawMergedQcfBands(ctx: ctx, line: line, sortedWords: sortedWords) { pw in
                 if let color = bands.highlightColor(wordId: pw.word.id, verseKey: pw.word.verseKey) {
                     let c = BayaanHighlightPalette.resolveCanvasColor(hexOrKey: color, isDark: model.themeSpec.isDark)
                     return ("hl:\(color.lowercased())", UIColor(c).cgColor)
@@ -375,7 +372,7 @@ public final class QCFCanvasUIView: UIView, UIGestureRecognizerDelegate {
         // Layer 2a: Active playback verse band
         if !bands.playing.isEmpty {
             let play = UIColor(model.themeSpec.activeVerseFill).cgColor
-            drawMergedQcfBands(ctx: ctx, sortedWords: sortedWords, bandY: pillY, bandH: pillH, radius: radius) { pw in
+            drawMergedQcfBands(ctx: ctx, line: line, sortedWords: sortedWords) { pw in
                 bands.playing.contains(wordId: pw.word.id, verseKey: pw.word.verseKey) ? ("play", play) : nil
             }
         }
@@ -390,7 +387,7 @@ public final class QCFCanvasUIView: UIView, UIGestureRecognizerDelegate {
         )
         if searchFlash.verse != nil {
             let flash = UIColor(model.themeSpec.selectedVerseFill).cgColor
-            drawMergedQcfBands(ctx: ctx, sortedWords: sortedWords, bandY: pillY, bandH: pillH, radius: radius) { pw in
+            drawMergedQcfBands(ctx: ctx, line: line, sortedWords: sortedWords) { pw in
                 searchFlash.holds(wordId: pw.word.id, verseKey: pw.word.verseKey) ? ("flash", flash) : nil
             }
         }
@@ -398,7 +395,7 @@ public final class QCFCanvasUIView: UIView, UIGestureRecognizerDelegate {
         // Layer 2b.5: Recitation whole-ayah flags (`skippedAyah` / `similarAyah`, `useRecitationLineHighlights.ts:44-55`)
         if !model.recitationFlaggedAyahs.isEmpty {
             let flagColor = Self.mistakeAyahFlagCGColor(isDark: model.themeSpec.isDark)
-            drawMergedQcfBands(ctx: ctx, sortedWords: sortedWords, bandY: pillY, bandH: pillH, radius: radius) { pw in
+            drawMergedQcfBands(ctx: ctx, line: line, sortedWords: sortedWords) { pw in
                 model.recitationFlaggedAyahs.contains(pw.word.verseKey) ? ("recFlag", flagColor) : nil
             }
         }
@@ -409,7 +406,7 @@ public final class QCFCanvasUIView: UIView, UIGestureRecognizerDelegate {
         _ = addedMarkWordKeys
         for pw in sortedWords {
             let vk = pw.word.verseKey
-            let pillRect = CGRect(x: pw.x, y: pillY, width: max(4, pw.width), height: pillH)
+            let pillRect = bandRect(line, minX: pw.x, maxX: pw.x + pw.width)
             let isPlaying = vk == model.activePlayingVerse
             let isKaraoke = isPlaying && model.activeWordPosition == pw.word.position && !pw.word.isAyahEnd
             let isWordSearchFlash = searchFlash.matches(
@@ -444,7 +441,7 @@ public final class QCFCanvasUIView: UIView, UIGestureRecognizerDelegate {
         // Layer 3: Multi-verse drag selection (merged seamlessly)
         if !bands.selected.isEmpty {
             let sel = UIColor(model.themeSpec.selectedVerseFill).cgColor
-            drawMergedQcfBands(ctx: ctx, sortedWords: sortedWords, bandY: pillY, bandH: pillH, radius: radius) { pw in
+            drawMergedQcfBands(ctx: ctx, line: line, sortedWords: sortedWords) { pw in
                 bands.selected.contains(wordId: pw.word.id, verseKey: pw.word.verseKey) ? ("sel", sel) : nil
             }
         }
@@ -474,7 +471,8 @@ public final class QCFCanvasUIView: UIView, UIGestureRecognizerDelegate {
         guard let primaryFont = line.primaryDrawFont, !line.words.isEmpty else { return }
         let monoFont = line.monoDrawFont ?? primaryFont
         let size = line.fontSize
-        let simulatedWeightOffset = model.arabicTextWeight.strokeWidth(fontSize: size) * 0.55
+        let strokeWidth = model.arabicTextWeight.strokeWidth(fontSize: size)
+        let primaryIsColor = model.primaryVariant != .v4Mono
 
         ctx.saveGState()
         // CoreGraphics `saveGState()` does NOT save/restore `textMatrix`: reset to `.identity` so
@@ -495,11 +493,21 @@ public final class QCFCanvasUIView: UIView, UIGestureRecognizerDelegate {
         func flushBatch() {
             guard !batchGlyphs.isEmpty else { return }
             ctx.setFillColor(currentColor)
-            CTFontDrawGlyphs(currentFont, &batchGlyphs, &batchPositions, batchGlyphs.count, ctx)
-            if simulatedWeightOffset > 0 {
-                var shifted = batchPositions.map { CGPoint(x: $0.x + simulatedWeightOffset, y: $0.y) }
+            // `QCFPage.tsx`: a colour glyph cannot be stroked, so it is thickened by a shifted copy under
+            // it; the plain outlines of the mono font take a real stroke of the whole width.
+            let isColorFont = primaryIsColor && CFEqual(currentFont, primaryFont)
+            if strokeWidth > 0 && isColorFont {
+                var shifted = batchPositions.map { CGPoint(x: $0.x + strokeWidth * 0.55, y: $0.y) }
                 CTFontDrawGlyphs(currentFont, &batchGlyphs, &shifted, batchGlyphs.count, ctx)
+            } else if strokeWidth > 0 {
+                ctx.setLineWidth(strokeWidth)
+                ctx.setLineJoin(.round)
+                ctx.setLineCap(.round)
+                ctx.setStrokeColor(currentColor)
+                ctx.setTextDrawingMode(.fillStroke)
             }
+            CTFontDrawGlyphs(currentFont, &batchGlyphs, &batchPositions, batchGlyphs.count, ctx)
+            ctx.setTextDrawingMode(.fill)
             batchGlyphs.removeAll(keepingCapacity: true)
             batchPositions.removeAll(keepingCapacity: true)
         }
@@ -595,13 +603,15 @@ public final class QCFCanvasUIView: UIView, UIGestureRecognizerDelegate {
         let fontSize = max(10, line.fontSize)
         let dotWidth = max(1.5, fontSize * 0.07)
         let color = Self.mistakeCGColor(isDark: model.themeSpec.isDark)
-        let bandBottom = line.yTop + line.height
+        // Underlines and carets hang from the foot of the band.
+        let bandBottom = bandRect(line, minX: 0, maxX: 0).maxY
 
         for pw in line.words where !pw.word.isAyahEnd {
+            let band = bandRect(line, minX: pw.x, maxX: pw.x + pw.width)
             if marksByWordKey[pw.wordKey] != nil {
                 let y = bandBottom - dotWidth * 0.5
-                let startX = pw.x + dotWidth
-                let endX = pw.x + pw.width - dotWidth
+                let startX = band.minX + dotWidth
+                let endX = band.maxX - dotWidth
                 if endX > startX {
                     ctx.saveGState()
                     ctx.setStrokeColor(color)
@@ -645,7 +655,7 @@ public final class QCFCanvasUIView: UIView, UIGestureRecognizerDelegate {
         textColor: CGColor
     ) {
         let centerX = xOrigin + width * 0.5
-        let centerY = yTop + lineHeight * 0.5
+        let centerY = yTop + (banner.topInset + lineHeight) * 0.5
 
         if let dividerFont = banner.dividerFont, banner.dividerGlyph != 0 {
             ctx.saveGState()

@@ -7,6 +7,13 @@ import Foundation
 import SwiftUI
 import XCTest
 
+@MainActor
+private final class PagesChromeSilentBackend: AudioExecutionBackend {
+    func execute(effect: BayaanCoreModels.AudioEffect) {}
+    func configureRemoteCommands(handler: @escaping @MainActor (BayaanCoreModels.PlayerCommand) -> Void) {}
+    func currentPositionMs() -> UInt64 { 0 }
+}
+
 final class PagesChromeRegressionTests: XCTestCase {
     // MARK: - Text weight
 
@@ -276,5 +283,178 @@ final class PagesChromeRegressionTests: XCTestCase {
         XCTAssertEqual(noticed(skipped: nil, glass: false), .tracked)
         XCTAssertEqual(noticed(skipped: "2:5", glass: false), .disabled)
         XCTAssertEqual(noticed(skipped: nil, glass: true), .disabled)
+    }
+
+    // MARK: - Phone landscape
+
+    func testAPhoneInLandscapeFillsTheWidthBetweenTheCutouts() {
+        func width(_ screen: CGSize, side: CGFloat) -> CGFloat {
+            MushafPageFrameView.computePhoneLandscapeMetrics(
+                viewportSize: screen, safeTop: 0, safeBottom: 21, safeLeft: side, safeRight: side,
+                pageNumber: 3, lineCount: 15
+            ).pageWidth
+        }
+        XCTAssertEqual(width(CGSize(width: 956, height: 440), side: 62), 832)
+        XCTAssertEqual(width(CGSize(width: 852, height: 393), side: 59), 734)
+    }
+
+    func testPhoneLandscapeKeepsTheOneSidedBookEdge() {
+        func symmetric(requested: Bool, landscapePhone: Bool, tablet: Bool, page: CGFloat, view: CGFloat) -> Bool {
+            MushafPageFrameView.usesSymmetricEdges(
+                isBook: true, requested: requested, isPhoneLandscape: landscapePhone, isTablet: tablet,
+                pageWidth: page, viewWidth: view
+            )
+        }
+        XCTAssertFalse(symmetric(requested: true, landscapePhone: true, tablet: false, page: 832, view: 956))
+        XCTAssertTrue(symmetric(requested: false, landscapePhone: false, tablet: true, page: 720, view: 820))
+        XCTAssertFalse(symmetric(requested: false, landscapePhone: false, tablet: true, page: 590, view: 590))
+    }
+
+    // MARK: - Mushaf 1440 surah frame and highlight bands
+
+    func testASurahFrameBelowTheFirstLineMovesDown() {
+        let inset = MushafPageGeometry.surahHeaderTopInset(yInContent: 82, lineHeight: 41)
+        XCTAssertEqual(inset, 3.28, accuracy: 0.001)
+        XCTAssertEqual(
+            MushafPageGeometry.surahHeaderBaseline(topInset: inset, lineHeight: 41, ascent: 35.43, descent: 8.87),
+            38.71, accuracy: 0.001
+        )
+        XCTAssertEqual(MushafPageGeometry.surahHeaderTopInset(yInContent: 0, lineHeight: 41), 0)
+        XCTAssertEqual(
+            MushafPageGeometry.surahHeaderBaseline(topInset: 0, lineHeight: 41, ascent: 35.43, descent: 8.87),
+            35.43, accuracy: 0.001
+        )
+    }
+
+    func testABandSitsInsideItsLineAndPastItsWords() {
+        let band = MushafPageGeometry.qcfBandRect(minX: 50, maxX: 90, yTop: 100, lineHeight: 40, fontSize: 22)
+        XCTAssertEqual(band.minX, 48.68, accuracy: 0.001)
+        XCTAssertEqual(band.minY, 101.6, accuracy: 0.001)
+        XCTAssertEqual(band.width, 42.64, accuracy: 0.001)
+        XCTAssertEqual(band.height, 36.8, accuracy: 0.001)
+    }
+
+    // MARK: - Tajweed colours
+
+    func testDarkThemesKeepTheTajweedColoursOfTheSpans() {
+        let span = LineTajweedSpanModel(
+            ruleKey: "ham_wasl", colorHex: "#AAAAAA", colorArgb: 0xFFAAAAAA, startChar: 0, endChar: 1
+        )
+        let text = TajweedSpanRenderer.attributedString(
+            text: "ab", tajweedSpans: [span], defaultColor: .white, isDarkMode: true
+        )
+        XCTAssertEqual(text.runs.first?.swiftUI.foregroundColor, Color(argb: 0xFFAAAAAA))
+        XCTAssertEqual(TajweedRule.qalaqah.color(isDarkMode: true), Color(argb: 0xFF57CFFF))
+    }
+
+    func testOnlyTheSettingsGradientIsLightenedInTheDark() {
+        XCTAssertEqual(TajweedRule.gradientPreviewHexes(isDarkMode: false).first, 0xFFBF0100)
+        XCTAssertEqual(TajweedRule.gradientPreviewHexes(isDarkMode: true).first, 0xFFF80100)
+        XCTAssertEqual(TajweedRule.gradientPreviewHexes(isDarkMode: true).count, 7)
+    }
+
+    // MARK: - Sheet colours and icons
+
+    func testSheetsTakeTheAppColoursNotThePaper() {
+        XCTAssertEqual(MushafReadingThemeSpec.spec(for: .sand).chrome.backgroundHex, 0xFFF4F3EC)
+        XCTAssertEqual(MushafReadingThemeSpec.spec(for: .trueBlackOled).chrome.backgroundHex, 0xFF050B10)
+    }
+
+    func testTheMakkahCutOutsAreOpaque() {
+        let details = BayaanIconRegistry.spec(for: .makkah, filled: false).layers.filter(\.usesSecondaryColor)
+        XCTAssertEqual(details.count, 4)
+        XCTAssertTrue(details.allSatisfy { $0.fillOpacity == nil && $0.opacity == 1 })
+    }
+
+    // MARK: - Player bar and Playback Settings
+
+    func testOnlyARangeOrAnEndlessRepeatIsNamed() {
+        let kursi = VerseKey(surah: 2, ayah: 255)
+        func named(_ end: VerseKey, verse: Int, range: Int) -> Bool {
+            MushafPlaybackNoticeEvaluator.namesRepeat(start: kursi, end: end, verseRepeat: verse, rangeRepeat: range)
+        }
+        XCTAssertFalse(named(kursi, verse: 2, range: 1))
+        XCTAssertTrue(named(kursi, verse: 0, range: 1))
+        XCTAssertTrue(named(kursi, verse: 1, range: 0))
+        XCTAssertTrue(named(VerseKey(surah: 2, ayah: 256), verse: 1, range: 2))
+    }
+
+    /// The surah is known while the timings load, the button waits, and Play from Here leaves a range for
+    /// Playback Settings to open on.
+    @MainActor
+    func testAStartingRecitationKnowsItsSurahAndRange() throws {
+        let engine = try UniFfiBayaanEngine.inMemory()
+        let player = BayaanAudioPlayer(engine: engine, backend: PagesChromeSilentBackend())
+        let store = MushafReaderStore(
+            engine: engine,
+            player: player,
+            dataSource: LiveRustMushafStudyAdapter(rust: engine),
+            initialPage: 1,
+            deferInitialLoad: true
+        )
+        XCTAssertFalse(store.isAudioStarting)
+
+        store.playMushafFromVerse(VerseKey(surah: 2, ayah: 1))
+        XCTAssertNil(store.activePlayingVerse)
+        XCTAssertEqual(player.mushafState.currentSurah, 2)
+        XCTAssertTrue(store.isAudioStarting)
+
+        store.playMushafSelection(startVerse: VerseKey(surah: 2, ayah: 255))
+        XCTAssertEqual(store.repeatRangeStart, VerseKey(surah: 2, ayah: 255))
+        XCTAssertEqual(store.repeatRangeEnd, VerseKey(surah: 2, ayah: 286))
+
+        store.stopPlayback()
+        XCTAssertFalse(store.isAudioStarting)
+    }
+
+    func testPlaybackSettingsOpenOnThePageUnlessARangeIsSet() throws {
+        let page = [VerseKey(surah: 2, ayah: 0), VerseKey(surah: 2, ayah: 253), VerseKey(surah: 2, ayah: 256)]
+        let onPage = try XCTUnwrap(MushafAudioOptionsSheetView.openingRange(stored: nil, pageVerses: page))
+        XCTAssertEqual(onPage.start, VerseKey(surah: 2, ayah: 253))
+        XCTAssertEqual(onPage.end, VerseKey(surah: 2, ayah: 256))
+        let set = (start: VerseKey(surah: 3, ayah: 1), end: VerseKey(surah: 3, ayah: 9))
+        let stored = try XCTUnwrap(MushafAudioOptionsSheetView.openingRange(stored: set, pageVerses: page))
+        XCTAssertEqual(stored.start, set.start)
+        XCTAssertEqual(stored.end, set.end)
+        XCTAssertNil(MushafAudioOptionsSheetView.openingRange(stored: nil, pageVerses: []))
+    }
+
+    func testANoticeIsSpokenWithItsReason() {
+        XCTAssertEqual(
+            MushafToastBannerView.spokenLabel(title: "Recitation stopped", message: "No connection"),
+            "Recitation stopped. No connection"
+        )
+        XCTAssertEqual(MushafToastBannerView.spokenLabel(title: "Saved", message: nil), "Saved")
+    }
+
+    // MARK: - Mushaf Settings
+
+    func testTheSizeSampleCutsTheVerseIntoWords() {
+        let warsh = SettingsArabicSample(verseText: "ab cde", hafsFallback: "", numbersBasmala: false)
+        XCTAssertEqual(warsh.words.map(\.text), ["ab", "cde"])
+        XCTAssertEqual(warsh.words.map(\.start), [0, 3])
+        XCTAssertEqual(warsh.words.map(\.end), [2, 6])
+        XCTAssertNil(warsh.ayahMedallion)
+
+        let hafs = SettingsArabicSample(verseText: nil, hafsFallback: "x y", numbersBasmala: true)
+        XCTAssertEqual(hafs.text, "x y")
+        XCTAssertEqual(hafs.ayahMedallion, "\u{06DD}\u{0661}")
+        XCTAssertTrue(SettingsArabicSample(verseText: nil, hafsFallback: "", numbersBasmala: false).words.isEmpty)
+    }
+
+    func testEveryRewayahHasALongNameAndADescription() throws {
+        let engine = try UniFfiBayaanEngine.inMemory()
+        let slugs = [
+            "hafs", "shubah", "al-bazzi", "qunbul", "warsh", "qalun", "al-duri-abi-amr", "al-susi", "hisham",
+            "ibn-dhakwan", "khalaf-an-hamzah", "khallad", "al-duri-al-kisai", "abu-al-harith", "ibn-jammaz",
+            "ibn-wardan", "rawh", "ruwais", "idris", "ishaq",
+        ]
+        for slug in slugs {
+            for key in ["content:rewayah.long.\(slug)", "content:rewayah.description.\(slug)"] {
+                let text = engine.translateLocalized(key, localizeDigits: true)
+                XCTAssertFalse(text.isEmpty, key)
+                XCTAssertNotEqual(text, key)
+            }
+        }
     }
 }
