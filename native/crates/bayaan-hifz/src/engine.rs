@@ -1089,11 +1089,8 @@ impl HifzPipeline {
         for i in 0..self.session.len() {
             let st = self.session.state(i);
             live_ayahs.insert((st.surah, st.ayah));
-            if matches!(
-                st.status,
-                WordStatus::Revealed | WordStatus::Mistake | WordStatus::Skipped
-            ) {
-                word_outcomes.insert((st.surah, st.ayah, st.word_in_ayah), (st.status, st.peeked));
+            if let Some(status) = self.session.settled_status(i) {
+                word_outcomes.insert((st.surah, st.ayah, st.word_in_ayah), (status, st.peeked));
                 if seen_ayahs.insert((st.surah, st.ayah)) {
                     ayah_order.push((st.surah, st.ayah));
                 }
@@ -3302,16 +3299,13 @@ impl HifzPipeline {
         }
         for i in 0..self.session.len() {
             let st = self.session.state(i);
-            if matches!(
-                st.status,
-                WordStatus::Revealed | WordStatus::Mistake | WordStatus::Skipped
-            ) {
+            if let Some(status) = self.session.settled_status(i) {
                 if !self.take_archive.ayah_order.contains(&(st.surah, st.ayah)) {
                     self.take_archive.ayah_order.push((st.surah, st.ayah));
                 }
                 self.take_archive
                     .word_outcomes
-                    .insert((st.surah, st.ayah, st.word_in_ayah), (st.status, st.peeked));
+                    .insert((st.surah, st.ayah, st.word_in_ayah), (status, st.peeked));
             }
         }
         for &entry in self.session.all_log_entries() {
@@ -6448,6 +6442,44 @@ mod tests {
         assert!(marked(&pipe).is_empty());
         assert!(pipe.set_hide_text(false).is_empty());
         assert!(pipe.set_mode(HifzMode::HideAll).is_empty());
+    }
+    // @ai-end
+
+    // @ai-start
+    #[test]
+    fn going_back_to_the_first_ayah_keeps_the_later_ones_in_the_take() {
+        let ref_idx = Arc::new(ReferenceIndex::from_json_bytes(MINI).expect("ref"));
+        let mut pipe = second_look_pipe(&ref_idx, (1, 3));
+        let _ = feed(
+            &mut pipe,
+            &ctc_logits_for(&recited(&ref_idx, 0..10, &[], &[])),
+        );
+        assert_eq!(pipe.summary().attempted, 10);
+        let again = ctc_logits_for(&recited(&ref_idx, 0..4, &[], &[]));
+        let mut restarted = false;
+        for chunk in again.chunks(VOCAB_SIZE * 8) {
+            restarted |= pipe.push_ctc_logits(chunk).restarted_at.is_some();
+        }
+        assert!(restarted);
+        assert_eq!(pipe.snapshot()[9].status, WordStatus::Pending);
+
+        let ayahs = |summary: &SessionSummary| -> Vec<u16> {
+            summary.ayahs.iter().map(|a| a.ayah).collect()
+        };
+        let summary = pipe.finish().summary;
+        assert_eq!(ayahs(&summary), [1, 2, 3], "{summary:?}");
+        assert_eq!(
+            (summary.attempted, summary.correct),
+            (10, 10),
+            "{summary:?}"
+        );
+
+        // With an earlier passage in the take the report is put together from the archive.
+        pipe.take_archive.peeks = 1;
+        assert_eq!(ayahs(&pipe.summary()), [1, 2, 3]);
+        assert_eq!(pipe.summary().attempted, 10);
+        pipe.archive_current_session();
+        assert_eq!(pipe.take_archive.word_outcomes.len(), 10);
     }
     // @ai-end
 }

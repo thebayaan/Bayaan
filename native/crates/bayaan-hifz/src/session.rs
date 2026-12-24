@@ -157,6 +157,14 @@ impl RevealSource for PassageRevealSource<'_> {
     }
 }
 
+/// Whether a word's verdict is in.
+fn is_settled(status: WordStatus) -> bool {
+    matches!(
+        status,
+        WordStatus::Revealed | WordStatus::Mistake | WordStatus::Skipped
+    )
+}
+
 /// The rows the reader is shown: one a word, red marks and added ones apart. Dismissed rows are
 /// left out, a standing mistake beats a corrected one, and otherwise the later row wins
 /// (`v1/marks.ts::shownV1`). The log itself keeps every row, as new mistakes are read off its growth.
@@ -187,6 +195,9 @@ pub struct HifzSession {
     anchor: usize,
     meta: Vec<WordMeta>,
     status: Vec<WordStatus>,
+    /// What a word had settled as when going back made it pending again. The report still
+    /// counts it: a take never loses what was recited.
+    cleared: Vec<Option<WordStatus>>,
     peeked: Vec<bool>,
     hint: Option<usize>,
     peek_words: u32,
@@ -228,6 +239,7 @@ impl HifzSession {
             anchor: 0,
             meta,
             status,
+            cleared: vec![None; n],
             peeked: vec![false; n],
             hint: None,
             peek_words: 0,
@@ -465,6 +477,26 @@ impl HifzSession {
         self.dismissed_earlier.push((index, added));
     }
 
+    /// How word `i` counts in the report: its settled status, or the one it had before the
+    /// reader went back over it. `None` when it was never settled.
+    #[must_use]
+    pub(crate) fn settled_status(&self, i: usize) -> Option<WordStatus> {
+        self.status
+            .get(i)
+            .copied()
+            .filter(|&s| is_settled(s))
+            .or_else(|| self.cleared.get(i).copied().flatten())
+    }
+
+    fn make_pending(&mut self, i: usize) {
+        if let Some(slot) = self.status.get_mut(i) {
+            if is_settled(*slot) {
+                self.cleared[i] = Some(*slot);
+            }
+            *slot = WordStatus::Pending;
+        }
+    }
+
     /// Applies aligner events; changed words are appended to `diffs` (deduplicated per call).
     pub fn apply(&mut self, events: &[AlignEvent], now_ms: u64, diffs: &mut Vec<WordState>) {
         let mut touched: Vec<usize> = Vec::new();
@@ -485,8 +517,12 @@ impl HifzSession {
                     } else {
                         u.status
                     };
-                    if let Some(slot) = self.status.get_mut(i) {
-                        *slot = status;
+                    if i < self.status.len() {
+                        if status == WordStatus::Pending {
+                            self.make_pending(i);
+                        } else {
+                            self.status[i] = status;
+                        }
                         note(i, &mut touched);
                         if status == WordStatus::Revealed {
                             self.last_progress_ms = now_ms;
@@ -571,7 +607,7 @@ impl HifzSession {
                     }
                     for i in start..self.status.len() {
                         if self.status[i] != WordStatus::Pending && i != start {
-                            self.status[i] = WordStatus::Pending;
+                            self.make_pending(i);
                             note(i, &mut touched);
                         }
                     }
@@ -764,6 +800,13 @@ impl HifzSession {
             changed = true;
             diffs.push(self.state(i));
         }
+        if !added
+            && let Some(Some(kept)) = self.cleared.get_mut(i)
+            && matches!(*kept, WordStatus::Mistake | WordStatus::Skipped)
+        {
+            *kept = WordStatus::Revealed;
+            changed = true;
+        }
         changed
     }
 
@@ -842,12 +885,12 @@ impl HifzSession {
     /// Words correct without a peek / with a peek / wrong / skipped (unresolved).
     fn tally(&self) -> (u32, u32, u32, u32) {
         let (mut clean, mut peeked, mut wrong, mut skipped) = (0, 0, 0, 0);
-        for (i, s) in self.status.iter().enumerate() {
-            match s {
-                WordStatus::Revealed if self.peeked[i] => peeked += 1,
-                WordStatus::Revealed => clean += 1,
-                WordStatus::Mistake => wrong += 1,
-                WordStatus::Skipped => skipped += 1,
+        for i in 0..self.len() {
+            match self.settled_status(i) {
+                Some(WordStatus::Revealed) if self.peeked[i] => peeked += 1,
+                Some(WordStatus::Revealed) => clean += 1,
+                Some(WordStatus::Mistake) => wrong += 1,
+                Some(WordStatus::Skipped) => skipped += 1,
                 _ => {}
             }
         }
@@ -882,10 +925,10 @@ impl HifzSession {
                 }
             };
             row.words += 1;
-            match self.status[i] {
-                WordStatus::Revealed if self.peeked[i] => row.peeked += 1,
-                WordStatus::Revealed => row.correct += 1,
-                WordStatus::Mistake | WordStatus::Skipped => row.mistakes += 1,
+            match self.settled_status(i) {
+                Some(WordStatus::Revealed) if self.peeked[i] => row.peeked += 1,
+                Some(WordStatus::Revealed) => row.correct += 1,
+                Some(WordStatus::Mistake | WordStatus::Skipped) => row.mistakes += 1,
                 _ => {}
             }
         }
@@ -1215,6 +1258,47 @@ mod tests {
             (WordMarkKind::Missed, 200)
         );
         assert_eq!(s.summary().mistake_log.len(), 1);
+    }
+
+    /// What the aligner sends when the reader goes back from word `upto` to the start.
+    fn go_back(s: &mut HifzSession, upto: u32) {
+        let mut events: Vec<AlignEvent> = (0..upto).map(|i| upd(i, WordStatus::Pending)).collect();
+        events.push(upd(0, WordStatus::Current));
+        events.push(AlignEvent::Restart { index: 0 });
+        s.apply(&events, 100, &mut Vec::new());
+    }
+
+    fn read(s: &mut HifzSession, words: std::ops::Range<u32>) {
+        let events: Vec<AlignEvent> = words.map(|i| upd(i, WordStatus::Revealed)).collect();
+        s.apply(&events, 0, &mut Vec::new());
+    }
+
+    fn ayahs_of(summary: &SessionSummary) -> Vec<u16> {
+        summary.ayahs.iter().map(|a| a.ayah).collect()
+    }
+
+    #[test]
+    fn repeating_an_earlier_ayah_keeps_the_later_ones_in_the_report() {
+        let mut s = session(HifzMode::HideAll);
+        read(&mut s, 0..10);
+        go_back(&mut s, 10);
+        read(&mut s, 0..4);
+        let sum = s.summary();
+        assert_eq!((sum.attempted, sum.correct), (10, 10));
+        assert_eq!(ayahs_of(&sum), [1, 2, 3]);
+        assert_eq!(s.state(5).status, WordStatus::Pending);
+    }
+
+    #[test]
+    fn a_mistake_gone_back_over_stays_in_the_report_until_dismissed() {
+        let mut s = session(HifzMode::HideAll);
+        read(&mut s, 0..8);
+        s.apply(&[upd(8, WordStatus::Mistake), wrong(8)], 0, &mut Vec::new());
+        // A bare restart, without the aligner's updates before it.
+        s.apply(&[AlignEvent::Restart { index: 0 }], 100, &mut Vec::new());
+        assert_eq!((s.summary().attempted, s.summary().wrong), (9, 1));
+        assert!(s.dismiss_mistake(8, &mut Vec::new()));
+        assert_eq!((s.summary().correct, s.summary().wrong), (9, 0));
     }
 
     // @ai-end
