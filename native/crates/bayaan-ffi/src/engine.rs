@@ -419,7 +419,7 @@ impl BayaanEngine {
 
         let wbw_overlay_dir = discovered.wbw_overlay_dir.clone();
         let wbw = match &discovered.wbw_base_db {
-            Some(path) => Some(WbwDb::open(path)?),
+            Some(path) => Some(WbwDb::open(path, discovered.search_text_db.as_deref())?),
             None => None,
         };
 
@@ -803,7 +803,7 @@ impl BayaanEngine {
         *write_lock(&self.word_study, "word_study")? = new_ws;
 
         let new_wbw = match &paths.wbw_base_db {
-            Some(p) => Some(WbwDb::open(p)?),
+            Some(p) => Some(WbwDb::open(p, paths.search_text_db.as_deref())?),
             None => None,
         };
         *write_lock(&self.wbw, "wbw")? = new_wbw;
@@ -8328,7 +8328,7 @@ impl BayaanEngine {
         let Some(base) = paths.wbw_base_db else {
             return Ok(());
         };
-        let db = WbwDb::open(&base)?;
+        let db = WbwDb::open(&base, paths.search_text_db.as_deref())?;
         let mut guard = write_lock(&self.wbw, "wbw")?;
         if guard.is_none() {
             *guard = Some(db);
