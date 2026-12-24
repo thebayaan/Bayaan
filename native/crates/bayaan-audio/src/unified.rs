@@ -867,6 +867,11 @@ impl UnifiedAudioState {
             {
                 Some(1) // stop if track changed, else on_manual_seek(0)
             }
+            PlayerCommand::Play | PlayerCommand::TogglePlayPause
+                if self.repeat_studio.is_active() =>
+            {
+                Some(2) // stop if track changed (Play on a finished track moves the queue)
+            }
             _ => None,
         };
         if repeat_studio_cmd_action == Some(0) {
@@ -880,14 +885,14 @@ impl UnifiedAudioState {
                 .map(UnifiedAudioEffect::Coordinator),
         );
 
-        if repeat_studio_cmd_action == Some(1) && self.repeat_studio.is_active() {
+        if matches!(repeat_studio_cmd_action, Some(1 | 2)) && self.repeat_studio.is_active() {
             let track_after = self
                 .coordinator
                 .queue_for(self.repeat_studio.source())
                 .and_then(|(q, _)| q.current_track().map(|t| t.id.clone()));
             if track_after != track_before {
                 self.repeat_studio.stop();
-            } else {
+            } else if repeat_studio_cmd_action == Some(1) {
                 self.repeat_studio.on_manual_seek(0);
             }
         }
@@ -990,7 +995,7 @@ impl UnifiedAudioState {
 
         if self.repeat_studio.is_active()
             && !self.mushaf_player.is_active()
-            && !self.coordinator.needs_reload(source)
+            && !self.coordinator.ignores_position(source)
         {
             match self
                 .repeat_studio
@@ -1120,7 +1125,7 @@ impl UnifiedAudioState {
                 self.repeat_studio.stop();
                 let mut effects: Vec<UnifiedAudioEffect> = self
                     .coordinator
-                    .complete_repeat_studio_and_pause(source)
+                    .complete_repeat_studio_at_track_end(source)
                     .into_iter()
                     .map(UnifiedAudioEffect::Coordinator)
                     .collect();
@@ -1140,11 +1145,10 @@ impl UnifiedAudioState {
                     return self.build_transition(effects);
                 }
                 RepeatStudioAction::CompleteAndPause => {
-                    // Primary pause transition (`PlaybackStatus::Paused`): let native ambient sync
-                    // honor `ambientMixer.pauseWithMain` (`MINOR-2`) rather than hard-pausing ambient.
+                    // Leave ambient to the native sync, which fades it out on `Ended`.
                     let effects: Vec<UnifiedAudioEffect> = self
                         .coordinator
-                        .complete_repeat_studio_and_pause(source)
+                        .complete_repeat_studio_at_track_end(source)
                         .into_iter()
                         .map(UnifiedAudioEffect::Coordinator)
                         .collect();
@@ -2244,6 +2248,8 @@ impl UnifiedAudioState {
                 source, auto_play, ..
             } => *auto_play && *source != AudioSourceKind::Ambient,
             PlayerCommand::ActivateSource { source } => *source != AudioSourceKind::Ambient,
+            PlayerCommand::SkipNext => self.coordinator.skip_starts_main(true),
+            PlayerCommand::SkipPrevious => self.coordinator.skip_starts_main(false),
             _ => false,
         }
     }
@@ -2770,7 +2776,7 @@ mod tests {
             .expect("end of surah sleep timer");
         let t_sleep_eof = state.on_track_ended_at(AudioSourceKind::Main, Some(13_000));
         assert!(!state.repeat_studio_snapshot().active);
-        assert_eq!(t_sleep_eof.playback_state.status, PlaybackStatus::Paused);
+        assert_eq!(t_sleep_eof.playback_state.status, PlaybackStatus::Ended);
         assert_eq!(t_sleep_eof.playback_state.repeat_mode, RepeatMode::Off);
         assert!(!t_sleep_eof.ambient_mixer.any_playing());
 
