@@ -37,6 +37,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -52,7 +53,6 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bayaan.nativeapp.core.model.SurahMeta
-import com.bayaan.nativeapp.core.model.VerseKey
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.ui.components.icons.BayaanIcon
 import com.bayaan.nativeapp.ui.components.icons.BayaanIconImage
@@ -94,7 +94,7 @@ private data class ScopeChipModel(
 @Composable
 internal fun TabletSearchResultsView(
     payload: UniversalSearchPayload,
-    hydratedSnippets: Map<VerseKey, SearchHydratedVerseData>,
+    hydratedSnippets: Map<SnippetKey, SearchHydratedVerseData>,
     surahById: Map<Int, SurahMeta>,
     visibleVerseCount: Int,
     showHafsNote: Boolean,
@@ -109,6 +109,7 @@ internal fun TabletSearchResultsView(
     onShowMoreVerses: () -> Unit,
     onPlaySurah: ((SurahMeta) -> Unit)? = null,
     onSurahOptions: ((SurahMeta) -> Unit)? = null,
+    awaitingAssets: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val colors = Bayaan.colors
@@ -135,8 +136,14 @@ internal fun TabletSearchResultsView(
     }
 
     val scrollState = rememberScrollState()
-    LaunchedEffect(payload.query, effectiveScope) {
-        scrollState.scrollTo(0)
+    // Another query or scope starts at the top; coming back to the same one keeps its offset.
+    var scrolledKey by rememberSaveable { mutableStateOf<String?>(null) }
+    val scrollKey = "${effectiveScope.name}|${payload.query}"
+    LaunchedEffect(scrollKey) {
+        if (scrolledKey != null && scrolledKey != scrollKey) {
+            scrollState.scrollTo(0)
+        }
+        scrolledKey = scrollKey
     }
 
     val scopes = buildList {
@@ -166,7 +173,7 @@ internal fun TabletSearchResultsView(
                 ScopeChipModel(
                     scope = TabletSearchScope.AYAHS,
                     label = strings.get("common:terms.ayahs", fallback = "Ayahs"),
-                    count = textOutcome?.ayahCount ?: verseHits.size,
+                    count = textOutcome?.ayahCount?.takeIf { verseHits.isNotEmpty() },
                 ),
             )
         }
@@ -187,13 +194,15 @@ internal fun TabletSearchResultsView(
             .testTag("tablet_search_results"),
     ) {
         val availableWidth = maxWidth
-        val twoColumn = availableWidth >= TABLET_TWO_COLUMN_MIN_WIDTH
+        // The size class is the window's (`useResponsive.ts:37-46`), not the pane's beside the sidebar.
+        val twoColumn = LocalConfiguration.current.screenWidthDp >= TABLET_TWO_COLUMN_MIN_WIDTH.value
         val topSurahs = remember(surahHits, topHit) {
             surahHits.filter { it != topHit }.take(TABLET_ALL_SURAH_LIMIT)
         }
         val shelfReciters = remember(reciterHits, topHit) {
             reciterHits.filter { it != topHit }.take(TABLET_ALL_RECITER_LIMIT)
         }
+        val topCardWidth = minOf((availableWidth - TABLET_PANE_MARGIN * 2) * 0.40f, TABLET_TOP_CARD_MAX_WIDTH)
         val sideBySide = twoColumn && topHit != null && topSurahs.isNotEmpty()
 
         Column(
@@ -257,11 +266,7 @@ internal fun TabletSearchResultsView(
                                 horizontalArrangement = Arrangement.spacedBy(TABLET_COLUMN_GAP),
                                 verticalAlignment = Alignment.Top,
                             ) {
-                                Column(
-                                    modifier = Modifier
-                                        .weight(0.40f)
-                                        .widthIn(max = TABLET_TOP_CARD_MAX_WIDTH),
-                                ) {
+                                Column(modifier = Modifier.width(topCardWidth)) {
                                     TabletSectionHeader(
                                         title = strings.get("home:search.topResult", fallback = "Top result"),
                                     )
@@ -275,7 +280,7 @@ internal fun TabletSearchResultsView(
                                         onSurahOptions = onSurahOptions,
                                     )
                                 }
-                                Column(modifier = Modifier.weight(0.60f)) {
+                                Column(modifier = Modifier.weight(1f)) {
                                     TabletSectionHeader(
                                         title = strings.get("common:terms.surahs", fallback = "Surahs"),
                                         onSeeAll = if (surahHits.size > topSurahs.size) {
@@ -362,26 +367,28 @@ internal fun TabletSearchResultsView(
                                     null
                                 },
                             )
-                            if (textOutcome?.kind == SearchQuranMatchKind.ALL_WORDS) {
-                                Text(
-                                    text = strings.get(
-                                        "reader:quranSearch.allWordsNote",
-                                        fallback = "No ayah has these words in this order. These ayahs have all of them:",
-                                    ),
-                                    style = Bayaan.type.style(14f, FontWeight.Medium),
-                                    color = colors.text,
-                                    modifier = Modifier.padding(bottom = 8.dp),
-                                )
-                            } else if (showHafsNote) {
-                                Text(
-                                    text = strings.get(
-                                        "reader:quranSearch.hafsNote",
-                                        fallback = "Searched in the Hafs text",
-                                    ),
-                                    style = Bayaan.type.style(14f, FontWeight.Medium),
-                                    color = colors.text,
-                                    modifier = Modifier.padding(bottom = 8.dp),
-                                )
+                            if (verseHits.isNotEmpty()) {
+                                if (textOutcome?.kind == SearchQuranMatchKind.ALL_WORDS) {
+                                    Text(
+                                        text = strings.get(
+                                            "reader:quranSearch.allWordsNote",
+                                            fallback = "No ayah has these words in this order. These ayahs have all of them:",
+                                        ),
+                                        style = Bayaan.type.style(14f, FontWeight.Medium),
+                                        color = colors.text,
+                                        modifier = Modifier.padding(bottom = 8.dp),
+                                    )
+                                } else if (showHafsNote) {
+                                    Text(
+                                        text = strings.get(
+                                            "reader:quranSearch.hafsNote",
+                                            fallback = "Searched in the Hafs text",
+                                        ),
+                                        style = Bayaan.type.style(14f, FontWeight.Medium),
+                                        color = colors.text,
+                                        modifier = Modifier.padding(bottom = 8.dp),
+                                    )
+                                }
                             }
                             for (root in rootSuggestions) {
                                 QuranRootSuggestionRow(
@@ -393,7 +400,7 @@ internal fun TabletSearchResultsView(
                             for (hit in previewHits) {
                                 VerseHitRow(
                                     hit = hit,
-                                    hydrated = hydratedSnippets[hit.verseKey],
+                                    hydrated = hydratedSnippets[hit.snippetKey()],
                                     surah = surahById[hit.verseKey.surah],
                                     quranFont = quranFont,
                                     onClick = { onSelectVerse(hit) },
@@ -402,6 +409,13 @@ internal fun TabletSearchResultsView(
                                 )
                             }
                         }
+                    }
+
+                    if (payload.quranFailed) {
+                        QuranSearchFailureRow(
+                            awaitingAssets = awaitingAssets,
+                            modifier = Modifier.padding(horizontal = TABLET_PANE_MARGIN - 16.dp),
+                        )
                     }
 
                     // Reciters horizontal shelf (up to 12 tiles + See All)
@@ -548,10 +562,10 @@ internal fun TabletSearchResultsView(
                     ) {
                         Column(
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .widthIn(max = TABLET_AYAH_COLUMN_MAX_WIDTH),
+                                .widthIn(max = TABLET_AYAH_COLUMN_MAX_WIDTH)
+                                .fillMaxWidth(),
                         ) {
-                            if (textOutcome != null && (verseHits.isNotEmpty() || rootSuggestions.isNotEmpty())) {
+                            if (textOutcome != null && verseHits.isNotEmpty()) {
                                 QuranSectionHeaderRow(
                                     ayahCount = textOutcome.ayahCount,
                                     occurrenceCount = textOutcome.occurrenceCount,
@@ -570,7 +584,7 @@ internal fun TabletSearchResultsView(
                             for (hit in displayed) {
                                 VerseHitRow(
                                     hit = hit,
-                                    hydrated = hydratedSnippets[hit.verseKey],
+                                    hydrated = hydratedSnippets[hit.snippetKey()],
                                     surah = surahById[hit.verseKey.surah],
                                     quranFont = quranFont,
                                     onClick = { onSelectVerse(hit) },
@@ -599,8 +613,8 @@ internal fun TabletSearchResultsView(
                     ) {
                         Column(
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .widthIn(max = TABLET_AYAH_COLUMN_MAX_WIDTH),
+                                .widthIn(max = TABLET_AYAH_COLUMN_MAX_WIDTH)
+                                .fillMaxWidth(),
                         ) {
                             for (adhkar in payload.adhkarMatches) {
                                 AdhkarSearchRow(
