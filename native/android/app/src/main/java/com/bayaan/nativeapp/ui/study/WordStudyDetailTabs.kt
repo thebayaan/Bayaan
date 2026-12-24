@@ -735,7 +735,7 @@ fun ReadingsStudyTab(
         )
 
         shown.forEach { reading ->
-            val position = wbwPositionOf(verseKey, reading.slot?.position ?: return@forEach)
+            val position = reading.slot?.position ?: return@forEach
             StudyCard(palette = palette) {
                 Column(
                     modifier = Modifier
