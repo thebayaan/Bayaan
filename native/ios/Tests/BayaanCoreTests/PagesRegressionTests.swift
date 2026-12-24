@@ -333,4 +333,13 @@ final class PagesRegressionTests: XCTestCase {
             XCTAssertEqual(shaped.lines.filter { $0.lineType == .basmallah }.map(\.surahNumber), [surah], "page \(page)")
         }
     }
+
+    // MARK: - Reading theme in the player
+
+    func testReadingSurfaceUsesTheChosenReadingTheme() {
+        let app = BayaanTheme(readingThemeID: .parchment)
+        XCTAssertEqual(app.backgroundRGBA, BayaanRGBA(hex: "#f4f3ec"))
+        XCTAssertEqual(app.readingSurface.backgroundRGBA, BayaanRGBA(hex: "#f5e6c8"))
+        XCTAssertEqual(app.readingSurface.textRGBA, BayaanRGBA(hex: "#2c1810"))
+    }
 }
