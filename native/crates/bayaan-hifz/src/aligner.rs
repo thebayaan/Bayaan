@@ -339,6 +339,8 @@ pub struct Aligner {
     last_end_frame: u32,
     /// Words whose tentative status was published but are not settled.
     tentative_to: usize,
+    /// Set by [`Self::close_before`]: no word from this index on is judged.
+    closing: Option<usize>,
     /// Latest DP average edit cost per pending hypothesis token (`0.0` = exact, `> 0.55` = poor).
     last_avg_cost: f32,
     /// Latest fraction of pending hypothesis tokens aligned as `Exact` or `Close` (`0..=1`).
@@ -379,6 +381,7 @@ impl Aligner {
             mistakes: Vec::new(),
             last_end_frame: 0,
             tentative_to: 0,
+            closing: None,
             last_avg_cost: 0.0,
             last_exact_fraction: 1.0,
         }
@@ -564,6 +567,25 @@ impl Aligner {
         if !self.hyp.is_empty() {
             self.align(out, true);
         }
+    }
+
+    /// The reader left this passage with what they said from `frame` on (a basmala): settles
+    /// what came before, within the surah they were in, without looking for another place.
+    pub(crate) fn close_before(&mut self, frame: u32, out: &mut Vec<AlignEvent>) {
+        self.hyp.retain(|h| h.start < frame);
+        let surah_of = |w: usize| {
+            self.reference
+                .word_ref(self.first_global + w as u32)
+                .map(|r| r.surah)
+        };
+        // Sounds after a surah's last word ("amin") are no mistake on the next surah.
+        let surah = surah_of(self.settled.saturating_sub(1));
+        let end = (self.settled..self.status.len())
+            .find(|&w| surah_of(w) != surah)
+            .unwrap_or(self.status.len());
+        self.closing = Some(end);
+        self.on_pause(out);
+        self.closing = None;
     }
 
     /// End of session: settle everything that was recited.
@@ -793,7 +815,7 @@ impl Aligner {
 
     /// Core: align the pending hypothesis and publish changes.
     fn align(&mut self, out: &mut Vec<AlignEvent>, settle_all: bool) {
-        let n = self.status.len();
+        let n = self.closing.unwrap_or(self.status.len());
         if n == 0 || self.settled >= n {
             self.hyp.clear();
             return;
@@ -813,7 +835,7 @@ impl Aligner {
 
         // Poor local alignment (or a long unconsumed tail) → try a restart / far-jump resync
         // before judging any word. A failed attempt clobbers the DP workspace: recompute.
-        if m >= self.cfg.resync_tokens {
+        if m >= self.cfg.resync_tokens && self.closing.is_none() {
             let attempted = if avg_cost > 0.48 || m >= 24 {
                 if self.try_resync(avg_cost, out) {
                     return;

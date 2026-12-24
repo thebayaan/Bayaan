@@ -46,6 +46,8 @@ public struct MushafPageFrameView: View {
     public let selectedVerseKeys: Set<VerseKey>
     public let searchHighlightedVerse: VerseKey?
     public let searchHighlightedWordPosition: UInt16?
+    public let searchHighlightedWords: Set<UInt16>
+    public let searchHighlightedWordIds: ClosedRange<UInt32>?
     public let highlightsByVerse: [VerseKey: VerseHighlight]
     public let bookmarkedVerses: Set<VerseKey>
     public let verseBands: MushafVerseBands?
@@ -103,6 +105,8 @@ public struct MushafPageFrameView: View {
         selectedVerseKeys: Set<VerseKey> = [],
         searchHighlightedVerse: VerseKey? = nil,
         searchHighlightedWordPosition: UInt16? = nil,
+        searchHighlightedWords: Set<UInt16> = [],
+        searchHighlightedWordIds: ClosedRange<UInt32>? = nil,
         highlightsByVerse: [VerseKey: VerseHighlight],
         bookmarkedVerses: Set<VerseKey>,
         verseBands: MushafVerseBands? = nil,
@@ -159,6 +163,8 @@ public struct MushafPageFrameView: View {
         self.selectedVerseKeys = selectedVerseKeys
         self.searchHighlightedVerse = searchHighlightedVerse
         self.searchHighlightedWordPosition = searchHighlightedWordPosition
+        self.searchHighlightedWords = searchHighlightedWords
+        self.searchHighlightedWordIds = searchHighlightedWordIds
         self.highlightsByVerse = highlightsByVerse
         self.bookmarkedVerses = bookmarkedVerses
         self.verseBands = verseBands
@@ -515,6 +521,9 @@ public struct MushafPageFrameView: View {
                             selectedVerseKeys: selectedVerseKeys,
                             searchHighlightedVerse: searchHighlightedVerse,
                             searchHighlightedWordPosition: searchHighlightedWordPosition,
+                            searchHighlightedWords: searchHighlightedWords,
+                            // Like the bands below, word ids are those of the reader's rewayah.
+                            searchHighlightedWordIds: shown.rewayah == rewayah ? searchHighlightedWordIds : nil,
                             highlightsByVerse: highlightsByVerse,
                             bookmarkedVerses: bookmarkedVerses,
                             // Bands name the words of their own rewayah; on the text kept from another one the verses do.

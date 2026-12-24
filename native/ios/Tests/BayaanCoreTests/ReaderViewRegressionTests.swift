@@ -262,6 +262,55 @@ final class ReaderViewRegressionTests: XCTestCase {
         XCTAssertNil(outside.destination(rewayah: .hafs, units: []))
     }
 
+    func testReopenedHitFlashesTheWordsOfItsOwnVerseOnly() {
+        let json = """
+        [{"type":"verse","label":"x","timestamp":1,"surahId":2,"verse":255,
+          "flash":{"verseKey":"2:255","positions":[1,3,70000]}}]
+        """
+        let item = MushafSearchHistoryItem.decode(json).first
+        XCTAssertEqual(item?.flashWords(of: VerseKey(surah: 2, ayah: 255)), [1, 3])
+        XCTAssertEqual(item?.flashWords(of: VerseKey(surah: 2, ayah: 256)), [])
+        XCTAssertEqual(historyPage(3).flashWords(of: VerseKey(surah: 2, ayah: 255)), [])
+    }
+
+    // MARK: - A Quran search without rows
+
+    func testSearchSaysSearchingThenFailedOnlyForAQuranQuery() {
+        func status(rows: Bool = false, quran: Bool = true, answered: Bool, failed: Bool = false) -> MushafQuranStatus {
+            MushafQuranStatus(hasRows: rows, isQuranQuery: quran, answered: answered, failed: failed)
+        }
+        XCTAssertEqual(status(answered: false), .searching)
+        // A failure of the query before does not show while the next one runs.
+        XCTAssertEqual(status(answered: false, failed: true), .searching)
+        XCTAssertEqual(status(answered: true, failed: true), .failed)
+        XCTAssertEqual(status(answered: true), .idle)
+        // The last rows stay on screen while the next search runs.
+        XCTAssertEqual(status(rows: true, answered: false), .idle)
+        XCTAssertEqual(status(quran: false, answered: false), .idle)
+        XCTAssertEqual(status(quran: false, answered: true, failed: true), .idle)
+    }
+
+    func testRecentReadChipsKeepThePlaceOfEachEntry() {
+        let surah = SurahMeta(
+            id: 18,
+            name: "Al-Kahf",
+            nameArabic: "الكهف",
+            translatedNameEnglish: "The Cave",
+            revelationPlace: .makkah,
+            versesCount: 110,
+            startPage: 293,
+            endPage: 304,
+            juzStart: 15
+        )
+        let places = [
+            MushafRecentRead(surahId: nil, page: 42, timestamp: 3),
+            MushafRecentRead(surahId: 18, page: 293, timestamp: 2),
+        ]
+        let chips = QuickJumpRecentReadChips.chips(of: places, surahs: [surah])
+        XCTAssertEqual(chips.map(\.index), [1])
+        XCTAssertEqual(chips.map(\.page), [293])
+    }
+
     func testVerseOfAnotherRewayahIsSavedByItsHafsLocation() throws {
         let target = try XCTUnwrap(
             MushafSearchVerses.queryTarget(surah: 2, ayah: 254, rewayah: .warsh, units: Self.warshBaqarah)
@@ -845,6 +894,52 @@ extension ReaderViewLiveDataTests {
         first.openLink(MushafDeepLinkTarget(page: 1, verseKey: fatiha7))
         XCTAssertEqual(first.searchHighlightedVerse, fatiha7)
         XCTAssertNil(first.searchHighlightedWordIds)
+    }
+
+    @MainActor
+    func testASearchLinkFlashesItsMatchedWords() throws {
+        let kursi = VerseKey(surah: 2, ayah: 255)
+        let store = try makeStore()
+        store.openLink(MushafDeepLinkTarget(verseKey: kursi, flashWords: [3, 4]))
+        XCTAssertNil(store.selectedHit)
+        XCTAssertEqual(store.searchHighlightedVerse, kursi)
+        XCTAssertEqual(store.searchHighlightedWords, [3, 4])
+        XCTAssertNil(store.searchHighlightedWordPosition)
+
+        // Word 8 is in the second Warsh verse of Ayat al-Kursi.
+        let warsh = try makeStore()
+        warsh.openLink(MushafDeepLinkTarget(verseKey: kursi, rewayahHint: .warsh, flashWords: [8]))
+        XCTAssertEqual(warsh.searchHighlightedVerse, kursi)
+        XCTAssertEqual(warsh.searchHighlightedWords, [8])
+        let units = try warsh.engine.rewayahVerseUnitsForSurah(rewayah: .warsh, surah: 2)
+        let second = try XCTUnwrap(units.first { $0.ayah == 254 })
+        XCTAssertEqual(warsh.searchHighlightedWordIds, second.firstWordId...second.lastWordId)
+
+        // Warsh 2:1 starts at Hafs 2:1, so the words of Hafs 2:2 stay with their own verse.
+        let joined = VerseKey(surah: 2, ayah: 2)
+        warsh.flashVerse(joined, word: 1, flashWords: [1], units: units)
+        XCTAssertEqual(warsh.searchHighlightedVerse, joined)
+        XCTAssertEqual(warsh.searchHighlightedWords, [1])
+        XCTAssertNil(warsh.searchHighlightedWordIds)
+    }
+
+    @MainActor
+    func testALinkToAPageKeepsThePlaceBeingRead() throws {
+        let store = try makeStore()
+        store.onPageSettled(10)
+        store.openLink(MushafDeepLinkTarget(page: 100))
+        XCTAssertEqual(store.currentPage, 100)
+        XCTAssertEqual(store.recentReads.map(\.page), [100, 10])
+    }
+
+    @MainActor
+    func testASurahOpenedByNameNamesTheHeaderOfASharedPage() throws {
+        let store = try makeStore()
+        store.onPageSettled(604)
+        XCTAssertEqual(store.headerSurahId, 114)
+        store.openLink(MushafDeepLinkTarget(page: 604, surahId: 113))
+        XCTAssertEqual(store.headerSurahId, 113)
+        XCTAssertNil(store.searchHighlightedVerse)
     }
 
     func testQuickJumpSurahListHasJuzHeadingsExceptInRevelationOrder() throws {

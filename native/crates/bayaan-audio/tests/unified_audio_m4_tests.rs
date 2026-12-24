@@ -79,6 +79,8 @@ fn make_mushaf_cfg(surah: u16, start_ayah: u16) -> MushafPlaybackConfig {
         rate: 1.0,
         reciter_rewayah_name: Some("Hafs A'n Assem".to_owned()),
         mushaf_rewayah: RewayahId::Hafs,
+        start_unit: None,
+        range_units: None,
     }
 }
 

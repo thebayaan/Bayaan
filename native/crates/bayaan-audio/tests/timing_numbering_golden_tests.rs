@@ -809,3 +809,61 @@ fn major1_post_timeout_background_vote_upgrades_verdict_while_preserving_failure
         "failed background vote (< 3 observations) must preserve 5-min retry cooldown"
     );
 }
+
+// @ai-start
+#[test]
+fn catalog_display_names_and_slugs_resolve_to_their_rewayah() {
+    for entry in bayaan_content::CANONICAL_REWAYAT_REGISTRY {
+        for name in [entry.display_name, entry.slug] {
+            let resolved = CanonicalRewayah::resolve_from_name(name);
+            // The combined Ruwais and Rawh recording is no single rewayah.
+            if entry.slug == "ruwais-rawh" {
+                assert_eq!(resolved, None, "{name}");
+                continue;
+            }
+            let resolved = resolved.unwrap_or_else(|| panic!("{name} is unresolved"));
+            assert_eq!(resolved.to_rewayah_id(), entry.mushaf_rewayah, "{name}");
+        }
+    }
+    for (name, expected) in [
+        ("Ibn Dhakwan", CanonicalRewayah::IbnDhakwan),
+        ("Khalaf (Hamzah)", CanonicalRewayah::KhalafAnHamzah),
+        ("Al-Duri (al-Kisa'i)", CanonicalRewayah::AlDuriAlKisai),
+        ("Abu al-Harith", CanonicalRewayah::AbuAlHarith),
+        ("Ibn Jammaz", CanonicalRewayah::IbnJammaz),
+        ("Ibn Wardan", CanonicalRewayah::IbnWardan),
+    ] {
+        assert_eq!(CanonicalRewayah::resolve_from_name(name), Some(expected));
+        assert_eq!(expected.short_label_en(), name);
+    }
+}
+
+#[test]
+fn a_duri_display_name_tracks_in_rewayah_numbering() {
+    let name = "Al-Duri (Abu Amr)";
+    let entries: Vec<RawAyahTimestamp> = (1..=7)
+        .map(|ayah| RawAyahTimestamp {
+            surah_number: 1,
+            ayah_number: ayah,
+            timestamp_from_ms: u64::from(ayah) * 1_000,
+            timestamp_to_ms: u64::from(ayah) * 1_000 + 900,
+            duration_ms: 900,
+        })
+        .collect();
+    let decision = decide_surah_numbering(
+        SurahNumberingInput {
+            reciter_rewayah: CanonicalRewayah::resolve_from_name(name),
+            surah: 1,
+            entries: &entries,
+            set_class: Some(TimingSetClass::Riwayah),
+        },
+        &RewayahVerseMapService::new(),
+    );
+    assert_eq!(decision.mode, TimingNumberingMode::Riwayah);
+
+    let track = resolve_track_rewayah(Some(name), None, true);
+    assert_eq!(track.rewayah, RewayahId::Duri);
+    assert!(!track.is_fallback);
+    assert_eq!(track.short_label, name);
+}
+// @ai-end

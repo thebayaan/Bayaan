@@ -142,7 +142,21 @@ extension LiveRustMushafStudyDataSource {
                         wordId: g.wordId
                     )
                 },
-                tajweedSpans: line.tajweedSpans.map(mapTajweedSpan)
+                tajweedSpans: line.tajweedSpans.map(mapTajweedSpan),
+                fallbackGlyphs: line.fallbackGlyphs.map { g in
+                    PositionedGlyphModel(
+                        glyphId: g.glyphId,
+                        cluster: g.cluster,
+                        xAdvance: g.xAdvance,
+                        yAdvance: g.yAdvance,
+                        xOffset: g.xOffset,
+                        yOffset: g.yOffset,
+                        x: g.x,
+                        y: g.y,
+                        wordId: g.wordId
+                    )
+                },
+                fallbackFontFamily: line.fallbackFontFamily
             )
         }
         return ShapedPageModel(

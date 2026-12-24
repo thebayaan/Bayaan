@@ -656,6 +656,129 @@ final class StudyStoreRegressionTests: XCTestCase {
         }
     }
 
+    // MARK: - Removing marks
+
+    @MainActor
+    func testRemovingAMarkFromARewayahVerseTakesEveryRowThatMarksItAndNoOther() throws {
+        let engine = try openEngine()
+        let hafs17 = VerseKey(surah: 1, ayah: 7)
+        // A Hafs row marks Warsh 1:6 and 1:7; "1:7:1" marks 1:6 alone and "1:7:5" 1:7 alone.
+        for (anchor, rewayah) in [("1:7", RewayahId.hafs), ("1:7:1", .warsh), ("1:7:5", .warsh)] {
+            try engine.addFlatBookmark(
+                FlatBookmarkModel(
+                    id: "bm-\(anchor)", verseKey: anchor, surahNumber: 1, ayahNumber: 7,
+                    pageNumber: 1, label: "Al-Fatihah", rewayahId: rewayah, createdAtMs: 1, updatedAtMs: 1
+                )
+            )
+            try engine.upsertAnnotatedHighlight(
+                AnnotatedHighlightModel(
+                    id: "hl-\(anchor)", verseKey: anchor, surahNumber: 1, ayahNumber: 7, color: .blue,
+                    pageNumber: 1, rewayahId: rewayah, createdAtMs: 1, updatedAtMs: 1
+                )
+            )
+        }
+
+        let sixth = sheet(engine, .warsh, ["1:6"], [hafs17])
+        XCTAssertTrue(sixth.isBookmarked)
+        sixth.toggleBookmark(pageNumber: 1)
+        sixth.clearHighlight()
+
+        XCTAssertFalse(sixth.isBookmarked)
+        XCTAssertNil(sixth.activeHighlight)
+        XCTAssertEqual(try engine.listFlatBookmarks().map(\.verseKey), ["1:7:5"])
+        XCTAssertEqual(try engine.annotatedHighlightsForSurah(1).map(\.verseKey), ["1:7:5"])
+    }
+
+    // MARK: - The other translations and the note of a divided verse
+
+    @MainActor
+    func testTranslationScreenListsTheEditionsThatAreNotSelected() throws {
+        let engine = try openEngine()
+        let store = VerseStudyStore(
+            initialVerseKey: VerseKey(surah: 2, ayah: 255),
+            engine: engine,
+            dataSource: LiveRustMushafStudyAdapter(rust: engine)
+        )
+        store.loadForVerse()
+        XCTAssertTrue(store.shownOtherTranslations.isEmpty)
+
+        store.openScreen(.translation)
+        let others = store.shownOtherTranslations.map(\.editionId)
+        XCTAssertTrue(others.contains("clear-quran"))
+        XCTAssertFalse(others.contains("saheeh"))
+
+        store.toggleTranslationEdition("clear-quran")
+        XCTAssertFalse(store.shownOtherTranslations.map(\.editionId).contains("clear-quran"))
+
+        store.navigateBack()
+        XCTAssertTrue(store.shownOtherTranslations.isEmpty)
+    }
+
+    @MainActor
+    func testTafsirOfADividedVerseIsNotCalledATranslation() throws {
+        let engine = try openEngine()
+        let store = VerseStudyStore(
+            initialVerseKey: VerseKey(surah: 2, ayah: 255),
+            rewayah: .warsh,
+            unitKeys: ["2:253"],
+            hafsKeys: [VerseKey(surah: 2, ayah: 255)],
+            engine: engine,
+            dataSource: LiveRustMushafStudyAdapter(rust: engine)
+        )
+        store.loadForVerse()
+        store.openScreen(.tafseer)
+        XCTAssertEqual(
+            store.pagerNotes(language: .en),
+            ["Tafsir of all of Hafs 2:255, which Warsh divides between verses 2:253 and 2:254."]
+        )
+        store.openScreen(.translation)
+        XCTAssertEqual(
+            store.pagerNotes(language: .en),
+            ["Translation of all of Hafs 2:255, which Warsh divides between verses 2:253 and 2:254."]
+        )
+    }
+
+    // MARK: - Tafsir spans
+
+    func testJoinedTafsirPassagesKeepTheKindOfEachRun() {
+        let quote = TafseerInlineSpanModel(kind: .quranQuote, text: "b")
+        func passage(_ ayah: UInt16) -> VerseTafseerModel {
+            VerseTafseerModel(
+                editionId: "169", editionName: "Ibn Kathir", language: "en", direction: .ltr,
+                surahNumber: 2, fromAyah: ayah, toAyah: ayah, groupVerseKey: "2:\(ayah)",
+                rawHtml: "", plainText: "b", sections: [.paragraph(spans: [quote])]
+            )
+        }
+        let joined = TafseerPassages.joined([passage(1), passage(2)]) { first, _ in "Hafs \(first.ayah)" }
+        XCTAssertEqual(
+            joined?.sections,
+            [.heading(text: "Hafs 1"), .paragraph(spans: [quote]), .heading(text: "Hafs 2"), .paragraph(spans: [quote])]
+        )
+        XCTAssertEqual(
+            TafseerSectionNodeModel.paragraph(text: "a"),
+            .paragraph(spans: [TafseerInlineSpanModel(kind: .text, text: "a")])
+        )
+    }
+
+    // MARK: - Root search
+
+    @MainActor
+    func testAFailedRootLookupPublishesNothingAndIsReportedAsFailed() async throws {
+        struct Failure: Error {}
+        let store = VerseStudyStore(initialVerseKey: VerseKey(surah: 1, ayah: 1), engine: try openEngine())
+        var published = 0
+
+        store.runRootLookup({ throw Failure() }, publish: { _, _ in published += 1 })
+        await store.rootSearchTask?.value
+        XCTAssertEqual(store.rootSearchState, .failed)
+        XCTAssertEqual(published, 0)
+
+        store.runRootLookup({ RootLookup() }, publish: { _, _ in published += 1 })
+        await store.rootSearchTask?.value
+        XCTAssertEqual(store.rootSearchState, .done)
+        XCTAssertEqual(published, 1)
+    }
+
     // MARK: - Shared phrase text
 
     func testSharedPhraseTextUsesTheSourceVerse() {

@@ -91,7 +91,8 @@ extension LiveRustHifzEngineBackend {
             fbankWindowsF32Le: step.fbankWindowsF32Le,
             windowCount: Int(step.windowCount),
             wordUpdates: step.wordUpdates.map { mapWordState($0, passageLookup: passageLookup) },
-            judgeRequests: step.judgeRequests.map(mapJudgeRequestLe)
+            judgeRequests: step.judgeRequests.map(mapJudgeRequestLe),
+            shouldStopReason: step.shouldStopReason.map(mapPracticeStopReason)
         )
     }
 

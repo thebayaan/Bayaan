@@ -1844,21 +1844,22 @@ public final class IosRecitationController {
         ) {
             liveDismissedMarks.append(mark)
         }
-        uiState.activeMarks.removeAll {
+        let dismissed = uiState.activeMarks.filter {
             $0.surah == mark.surah
                 && $0.ayah == mark.ayah
                 && $0.wordPosition1Based == mark.wordPosition
                 && ($0.kind == .added) == mark.isAddedMark
         }
+        uiState.activeMarks.removeAll { dismissed.contains($0) }
 
         // The engine holds the follow-along take only until another session starts, and a take that
         // has ended only loses this one mark.
-        if activeMode == .followAlong,
-           let wordIdx = mark.wordIndex ?? uiState.words.first(where: {
-               $0.surah == mark.surah && $0.ayah == mark.ayah && $0.wordPosition1Based == mark.wordPosition
-           })?.index {
-            let diff = engine.dismissMistake(wordIndex: UInt32(wordIdx), added: mark.isAddedMark)
-            applyDiff(diff, emitHaptics: false)
+        let engineWords = activeMode == .followAlong ? engineWordIndices(of: mark, marked: dismissed) : []
+        if !engineWords.isEmpty {
+            for index in engineWords {
+                let diff = engine.dismissMistake(wordIndex: UInt32(index), added: mark.isAddedMark)
+                applyDiff(diff, emitHaptics: false)
+            }
             publishMarks(engine.activeMarks())
         }
         uiState.words = unmarked(uiState.words)
@@ -1870,6 +1871,17 @@ public final class IosRecitationController {
         if let takeId = mark.takeId ?? uiState.lastTakeId {
             saveDismissal(of: mark, takeId: takeId)
         }
+    }
+
+    /// The engine's words that hold a dismissed mark. Two of them can be one mushaf word, so the
+    /// mushaf position alone does not say which.
+    private func engineWordIndices(of mark: RecitationMistakeSelection, marked: [HifzWordMark]) -> [Int] {
+        let words = uiState.words.filter { $0.surah == mark.surah && $0.ayah == mark.ayah }
+        let markedWords = Set(marked.map(\.word))
+        let indices = words.filter { markedWords.contains($0.wordInAyah) }.map(\.index)
+        if !indices.isEmpty { return indices }
+        let byPosition = mark.wordIndex ?? words.first { $0.wordPosition1Based == mark.wordPosition }?.index
+        return byPosition.map { [$0] } ?? []
     }
 
     /// Takes the mark's row out of the summary, when the summary is the one of `takeId`.
@@ -2835,13 +2847,30 @@ public final class IosRecitationController {
     /// Stops the running session, or cancels one that is still starting, and closes the microphone at
     /// once, because no other screen has a control to stop it. Then schedules the shorter 60 s
     /// (`LEAVE_MUSHAF_UNLOAD_MS`) idle unload (`components/mushaf/RecitationMicButton.tsx`).
+    ///
+    /// A follow-along take that closing the mushaf ends keeps its marks until the next take. One that had
+    /// already ended does not show them again (`services/recitation/RecitationTrackingService.ts`).
     public func handleDidLeaveMushaf() {
         isMushafOnScreen = false
         cancelPendingAutoStart()
+        let isTakeRunning = activeMode == .followAlong || isStoppingFollowAlong
         stopActiveSessionForSystemReason(.mushafClosed) { [weak self] in
             guard let self, !self.isMushafOnScreen, self.activeMode == .none else { return }
+            if !isTakeRunning { self.clearTakeFromPage() }
             self.inference.scheduleIdleUnload(afterSeconds: Self.leaveMushafUnloadSeconds)
         }
+    }
+
+    /// Removes what the last take drew. The passage and the saved take stay.
+    private func clearTakeFromPage() {
+        clearMarks()
+        uiState.words = uiState.words.map { word in
+            var plain = word
+            plain.status = .pending
+            return plain
+        }
+        uiState.revealedThrough = nil
+        uiState.activeBanner = nil
     }
 
     /// Restores the default 300 s idle unload window when returning to the Mushaf screen.
@@ -3208,23 +3237,27 @@ public final class IosRecitationController {
 
             case .practice:
                 let step = self.engine.practiceFeedPcmChunkLe(pcmLe, nowMs: nowMs)
-                guard step.windowCount > 0,
-                      self.inference.isTilawaLoaded,
-                      let out = self.inference.inferTilawaLe(
-                        fbankWindowsLe: step.fbankWindowsF32Le,
-                        windowCount: step.windowCount
-                      )
-                else {
-                    return
+                if step.windowCount > 0,
+                   self.inference.isTilawaLoaded,
+                   let out = self.inference.inferTilawaLe(
+                    fbankWindowsLe: step.fbankWindowsF32Le,
+                    windowCount: step.windowCount
+                   ) {
+                    let update = self.engine.practiceFeedCtcLogitsLe(
+                        out.logitsLe,
+                        frames: UInt32(out.frames),
+                        vocab: vocab
+                    )
+                    Task { @MainActor [weak self] in
+                        guard let self, self.activeMode == .practice else { return }
+                        self.applyPracticeUpdate(update)
+                    }
                 }
-                let update = self.engine.practiceFeedCtcLogitsLe(
-                    out.logitsLe,
-                    frames: UInt32(out.frames),
-                    vocab: vocab
-                )
-                Task { @MainActor [weak self] in
-                    guard let self, self.activeMode == .practice else { return }
-                    self.applyPracticeUpdate(update)
+                // Silence decodes no window, so only the audio step can end such a take.
+                if let reason = step.shouldStopReason {
+                    Task { @MainActor [weak self] in
+                        self?.stopPracticeAsTold(reason)
+                    }
                 }
 
             case .none:
@@ -3365,14 +3398,21 @@ public final class IosRecitationController {
             }
         }
         if let reason = update.shouldStopReason {
-            let mapped: HifzStopReason = switch reason {
-            case .completed: .completed
-            case .notFound: .notFound
-            case .user: .user
-            }
-            Task { @MainActor [weak self] in
-                await self?.stopPracticeAsync(reason: mapped)
-            }
+            stopPracticeAsTold(reason)
+        }
+    }
+
+    /// Ends the practice take with the reason the engine gave.
+    private func stopPracticeAsTold(_ reason: PracticeStopReasonKind) {
+        let mapped: HifzStopReason = switch reason {
+        case .completed: .completed
+        case .notFound: .notFound
+        case .user: .user
+        }
+        Task { @MainActor [weak self] in
+            // Every later chunk says the same, and must not reach a newer session.
+            guard let self, self.activeMode == .practice else { return }
+            await self.stopPracticeAsync(reason: mapped)
         }
     }
 
@@ -3744,8 +3784,9 @@ public final class IosRecitationController {
         reason: HifzStopReason
     ) -> RecitationSummaryPayload {
         let ayat = recitedAyat(in: summary)
-        var summaryMarks: [RecitationSummaryMarkItem] = checkMistakesForTake ? marks.map { m in
-            RecitationSummaryMarkItem(
+        var summaryMarks: [RecitationSummaryMarkItem] = []
+        for m in checkMistakesForTake ? marks : [] {
+            let item = RecitationSummaryMarkItem(
                 surah: m.surah,
                 ayah: m.ayah,
                 wordPosition1Based: m.wordPosition1Based,
@@ -3753,7 +3794,17 @@ public final class IosRecitationController {
                 status: m.status,
                 takeId: takeId
             )
-        } : []
+            // Two of the recogniser's words can be one mushaf word, which gets one row.
+            let same = summaryMarks.firstIndex {
+                $0.surah == item.surah && $0.ayah == item.ayah
+                    && $0.wordPosition1Based == item.wordPosition1Based && $0.kind == item.kind
+            }
+            if let same {
+                if item.status == .mistake { summaryMarks[same] = item }
+            } else {
+                summaryMarks.append(item)
+            }
+        }
         // Include non-dismissed mistakeLog items (e.g. self-corrected words) if marks list didn't already cover them.
         // NEVER resurrect live-dismissed marks (`entry.dismissed` or `isMarkDismissed`) as `.corrected`!
         if checkMistakesForTake {
