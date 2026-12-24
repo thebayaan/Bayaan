@@ -1,0 +1,11 @@
+{
+  "adhkar": {
+    "playbackPosition": "Playback position"
+  },
+  "upgrade": {
+    "failed": "Couldn't finish updating your library. Your previous data is safe. Please try again.",
+    "diskFull": "There isn't enough free storage to update your library. Free up some space, then try again.",
+    "continueWithoutOldData": "Open Bayaan without the old data",
+    "continueHint": "Your old data stays on this phone. You can import it later in Settings > Data Migration."
+  }
+}

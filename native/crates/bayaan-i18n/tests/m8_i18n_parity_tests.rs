@@ -6,11 +6,11 @@ use std::collections::BTreeMap;
 use bayaan_i18n::{
     BUNDLED_LOCALE_SHA256, CORE_NAMESPACES, EXPECTED_AR_LEAF_KEYS, EXPECTED_EN_AR_BASE_KEYS,
     EXPECTED_EN_LEAF_KEYS, EXPECTED_NAMESPACE_COUNTS, IOS_SHIPPED_LANGUAGES, LanguagePreference,
-    LocaleStore, PluralCategory, audit_en_ar_parity, bundled_locale_json, bundled_locale_sha256,
-    default_show_english_reading_aids, default_show_transliteration, interpolate, is_rtl_language,
-    language_change_requires_restart, latin_letter_spacing, plural_category,
-    resolve_device_language, resolve_language_preference, resolve_shipped_language,
-    split_namespace_key,
+    LocaleStore, NATIVE_NAMESPACE, PluralCategory, audit_en_ar_parity, audit_namespace,
+    bundled_locale_json, bundled_locale_sha256, default_show_english_reading_aids,
+    default_show_transliteration, interpolate, is_rtl_language, language_change_requires_restart,
+    latin_letter_spacing, plural_category, resolve_device_language, resolve_language_preference,
+    resolve_shipped_language, split_namespace_key,
 };
 use bayaan_models::LanguageCode;
 
@@ -483,3 +483,17 @@ fn all_m8_settings_credits_onboarding_storage_and_theme_keys_resolve_in_en_and_a
         }
     }
 }
+
+// @ai-start
+#[test]
+fn native_only_texts_exist_in_both_languages() -> Result<(), bayaan_models::BayaanError> {
+    let report = audit_namespace(NATIVE_NAMESPACE)?;
+    assert!(report.en_key_count > 0);
+    assert!(report.is_clean(), "{report:?}");
+    for lang in [LanguageCode::En, LanguageCode::Ar] {
+        let text = LocaleStore::bundled_en_ar(lang).t("native:upgrade.failed");
+        assert!(!text.is_empty() && !text.contains("upgrade.failed"));
+    }
+    Ok(())
+}
+// @ai-end
