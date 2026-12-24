@@ -41,6 +41,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -71,14 +73,15 @@ import com.bayaan.nativeapp.core.PlayerActions
 import com.bayaan.nativeapp.core.PlayerBridge
 import com.bayaan.nativeapp.core.PlayerUiState
 import com.bayaan.nativeapp.core.appSettingsPatch
+import com.bayaan.nativeapp.core.model.AudioSourceKind
 import com.bayaan.nativeapp.core.model.LanguageCode
+import com.bayaan.nativeapp.core.model.PlaybackStatus
 import com.bayaan.nativeapp.core.model.RewayahId
 import com.bayaan.nativeapp.core.model.VerseKey
 import com.bayaan.nativeapp.core.toFfi
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.ui.collection.CollectionDestination
 import com.bayaan.nativeapp.ui.components.BayaanBottomTabBar
-import com.bayaan.nativeapp.ui.components.BayaanTabletSidebar
 import com.bayaan.nativeapp.ui.components.LocalBayaanRepository
 import com.bayaan.nativeapp.ui.components.LocalFloatingChromeBottomPadding
 import com.bayaan.nativeapp.ui.components.TabBarItem
@@ -91,8 +94,6 @@ import com.bayaan.nativeapp.ui.player.MiniPlayerBar
 import com.bayaan.nativeapp.ui.player.PlaybackFailureNotice
 import com.bayaan.nativeapp.ui.player.TabletDockedPlayer
 import com.bayaan.nativeapp.ui.settings.AppearanceMode
-import com.bayaan.nativeapp.ui.settings.ContentManagerPage
-import com.bayaan.nativeapp.ui.settings.RustSettingsBridge
 import com.bayaan.nativeapp.ui.settings.SettingsRoutes
 import com.bayaan.nativeapp.ui.theme.Bayaan
 import com.bayaan.nativeapp.ui.theme.BayaanDimens
@@ -105,9 +106,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
-
-/** The page of translations and tafsirs, opened from a verse: Back returns to the verse. */
-internal const val CONTENT_MANAGER_ROUTE = "${BayaanRoutes.SETTINGS}/${SettingsRoutes.TRANSLATIONS}"
 
 /**
  * Strictly the 5 `origin/develop` top-level tabs hosted inside the single root `NavHost`
@@ -232,6 +230,7 @@ sealed interface DeepLinkTarget {
         val categoryId: String? = null,
         val dhikrId: String? = null,
         val openSaved: Boolean = false,
+        val focusInList: Boolean = false,
     ) : DeepLinkTarget
 
     data object AdhkarPlaying : DeepLinkTarget
@@ -250,9 +249,9 @@ sealed interface DeepLinkTarget {
 /**
  * Single-stack Navigation Compose root host for Bayaan (`origin/develop` strict 5-tab shell):
  *
- * - Owns ONE floating capsule tab bar (`55.dp`, `100.dp` radius, `10.dp` side margins) overlaid at
- *   the bottom, shown strictly on the 5 top-level routes (`Home`, `Surahs`, `Search`,
- *   `Collection`, `Settings`) on phones (`min(widthDp, heightDp) < 600dp`).
+ * - Owns ONE floating capsule tab bar (at least `55.dp`, `100.dp` radius, `10.dp` side margins)
+ *   overlaid at the bottom on phones (`min(widthDp, heightDp) < 600dp`): on the 5 tabs and the
+ *   pages pushed from them, not on the reader, its pages or the share card.
  * - The floating capsule mini-player sits `8.dp` above the tab bar and is hidden on `mushaf`,
  *   `share`, and on tablets/unfolded foldables (which dock the player in [BayaanTabletSidebar]).
  * - Full-screen stack routes (`mushaf`, `adhkar`, `reciters`, `browse-reciters`, `browse-surahs`,
@@ -286,9 +285,6 @@ fun BayaanNavHost(
     enableColdMushafRestore: Boolean = true,
     hasIncomingLaunchIntent: Boolean = false,
     onRouteChanged: ((String?) -> Unit)? = null,
-    /** Never called: a link's `theme` only styles the web page, it does not change the app's setting. */
-    @Suppress("UNUSED_PARAMETER")
-    onDeepLinkThemeHint: ((FfiDeepLinkThemeHint) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -300,13 +296,11 @@ fun BayaanNavHost(
 
     var showFullPlayer by rememberSaveable { mutableStateOf(false) }
     var openFullPlayerOnQueue by rememberSaveable { mutableStateOf(false) }
-    var lastSelectedTab by rememberSaveable { mutableStateOf(BayaanRoutes.HOME) }
     var collectionDestination by remember { mutableStateOf<CollectionDestination>(CollectionDestination.Hub) }
     var collectionNavNonce by rememberSaveable { mutableLongStateOf(0L) }
     var coldRestoreEvaluated by rememberSaveable { mutableStateOf(false) }
     var settingsNavNonce by rememberSaveable { mutableLongStateOf(0L) }
     var persistLastScreenReady by remember { mutableStateOf(false) }
-    var showReadingSettings by remember { mutableStateOf(false) }
     // Set by a player link that found no track: the previous session may still be loading.
     var awaitingRestoredPlayer by remember { mutableStateOf(false) }
     // Section on show inside Collection, once the screen reports it.
@@ -315,24 +309,22 @@ fun BayaanNavHost(
     var collectionShowsHomePlaylist by rememberSaveable { mutableStateOf(false) }
     val tabStacks = rememberTabStackNavigator(navController)
 
-    val hasCurrentTrack = playerUiState.currentTrack != null
+    // Adhkar replacing the Quran also closes the full player.
+    val hasCurrentTrack = playerUiState.hasQuranTrack
     val fullPlayerVisible = showFullPlayer && hasCurrentTrack
     LaunchedEffect(hasCurrentTrack, showFullPlayer) {
         // Otherwise the next track would open the player by itself.
         if (!hasCurrentTrack) showFullPlayer = false
     }
-    LaunchedEffect(fullPlayerVisible) {
-        if (!fullPlayerVisible) showReadingSettings = false
-    }
 
-    val navigateToMushafPageWithWord: (Int, VerseKey?, Int?) -> Unit = remember(navController) {
-        { page, verse, wordPosition ->
+    val navigateToMushafPageWithWord: (Int, VerseKey?, Int?, RewayahId?) -> Unit = remember(navController) {
+        { page, verse, wordPosition, rewayah ->
             showFullPlayer = false
             val safePage = page.coerceIn(1, BayaanRoutes.MUSHAF_TOTAL_PAGES)
             val hasMushafOnBackStack =
                 BayaanRoutes.routeBase(navController.currentDestination?.route) == "mushaf" ||
                     runCatching { navController.getBackStackEntry(BayaanRoutes.MUSHAF_PATTERN) }.isSuccess
-            navController.navigate(BayaanRoutes.mushaf(safePage, verse, wordPosition)) {
+            navController.navigate(BayaanRoutes.mushaf(safePage, verse, wordPosition, rewayah)) {
                 if (hasMushafOnBackStack) {
                     popUpTo(BayaanRoutes.MUSHAF_PATTERN) { inclusive = true }
                 }
@@ -342,7 +334,7 @@ fun BayaanNavHost(
     }
 
     val navigateToMushafPage: (Int, VerseKey?) -> Unit = remember(navigateToMushafPageWithWord) {
-        { page, verse -> navigateToMushafPageWithWord(page, verse, null) }
+        { page, verse -> navigateToMushafPageWithWord(page, verse, null, null) }
     }
 
     val navigateToVerse: (VerseKey) -> Unit = remember(repository, prefs.mushafScript, navigateToMushafPage) {
@@ -378,7 +370,6 @@ fun BayaanNavHost(
                 // Collection saves its own stack. A past link must not decide where it starts anew.
                 if (route == BayaanRoutes.COLLECTION) collectionDestination = CollectionDestination.Hub
                 tabStacks.selectTab(route)
-                lastSelectedTab = route
             }
         }
     }
@@ -428,8 +419,8 @@ fun BayaanNavHost(
         }
     }
 
-    val openAdhkarTarget: (String?, String?, Boolean) -> Unit = remember(navController) {
-        { categoryId, dhikrId, openSaved ->
+    val navigateToAdhkar: (String?, String?, Boolean, Boolean) -> Unit = remember(navController) {
+        { categoryId, dhikrId, openSaved, focusInList ->
             showFullPlayer = false
             val alreadyOnAdhkar = BayaanRoutes.routeBase(navController.currentDestination?.route) == BayaanRoutes.ADHKAR
             navController.navigate(
@@ -437,6 +428,7 @@ fun BayaanNavHost(
                     categoryId = categoryId,
                     dhikrId = dhikrId,
                     openSaved = openSaved,
+                    focusInList = focusInList,
                 ),
             ) {
                 if (alreadyOnAdhkar) {
@@ -445,6 +437,10 @@ fun BayaanNavHost(
                 launchSingleTop = true
             }
         }
+    }
+
+    val openAdhkarTarget: (String?, String?, Boolean) -> Unit = remember(navigateToAdhkar) {
+        { categoryId, dhikrId, openSaved -> navigateToAdhkar(categoryId, dhikrId, openSaved, false) }
     }
 
     val openUploadsWithOrganize: (String?) -> Unit = remember(navController) {
@@ -472,7 +468,17 @@ fun BayaanNavHost(
             showFullPlayer = false
             showCollectionAt(destination)
             tabStacks.openTabAtRoot(BayaanRoutes.COLLECTION)
-            lastSelectedTab = BayaanRoutes.COLLECTION
+        }
+    }
+
+    val openSettingsPage: (String) -> Unit = remember(navController, selectTab) {
+        { route ->
+            showFullPlayer = false
+            if (route == SettingsRoutes.TRANSLATIONS) {
+                navController.navigate(BayaanRoutes.settingsPage(route)) { launchSingleTop = true }
+            } else {
+                selectTab(BayaanRoutes.SETTINGS)
+            }
         }
     }
 
@@ -486,6 +492,7 @@ fun BayaanNavHost(
         openUploadsWithOrganize,
         openBrowseReciters,
         openCollectionDestination,
+        openSettingsPage,
     ) {
         BayaanNavActions(
             back = { navController.popBackStack() },
@@ -507,6 +514,10 @@ fun BayaanNavHost(
                 showFullPlayer = false
                 navController.navigate(BayaanRoutes.systemPlaylist(playlistId)) { launchSingleTop = true }
             },
+            openPlaylist = { playlistId ->
+                showFullPlayer = false
+                navController.navigate(BayaanRoutes.playlist(playlistId)) { launchSingleTop = true }
+            },
             openAdhkar = { category -> openAdhkarTarget(category, null, false) },
             openAdhkarTarget = openAdhkarTarget,
             openUploads = { openUploadsWithOrganize(null) },
@@ -515,9 +526,7 @@ fun BayaanNavHost(
             openShareCard = { verse, end ->
                 navController.navigate(BayaanRoutes.shareCard(verse, end)) { launchSingleTop = true }
             },
-            openPlayerReadingSettings = {
-                if (showFullPlayer) showReadingSettings = true
-            },
+            openSettingsPage = openSettingsPage,
         )
     }
 
@@ -574,16 +583,23 @@ fun BayaanNavHost(
         withContext(Dispatchers.Main.immediate) {
             when (val target = pendingDeepLink) {
                 is DeepLinkTarget.MushafPage -> {
+                    // The reader does not take a link's rewayah from its route yet.
                     target.rewayah?.let { rw ->
                         runCatching {
                             repository.updateAppSettings(appSettingsPatch(rewayah = rw.toFfi()))
                         }
                     }
                     val page = target.page ?: runCatching { repository.getLastReadPage() }.getOrDefault(1)
-                    navigateToMushafPage(page.coerceIn(1, BayaanRoutes.MUSHAF_TOTAL_PAGES), null)
+                    navigateToMushafPageWithWord(
+                        page.coerceIn(1, BayaanRoutes.MUSHAF_TOTAL_PAGES),
+                        null,
+                        null,
+                        target.rewayah,
+                    )
                     onDeepLinkConsumed()
                 }
                 is DeepLinkTarget.QuranVerse -> {
+                    // The reader does not take a link's rewayah from its route yet.
                     target.rewayah?.let { rw ->
                         runCatching {
                             repository.updateAppSettings(appSettingsPatch(rewayah = rw.toFfi()))
@@ -598,6 +614,7 @@ fun BayaanNavHost(
                         target.wordPosition.takeIf {
                             target.rewayah == null || target.rewayah == RewayahId.HAFS
                         },
+                        target.rewayah,
                     )
                     onDeepLinkConsumed()
                 }
@@ -611,15 +628,21 @@ fun BayaanNavHost(
                     onDeepLinkConsumed()
                 }
                 is DeepLinkTarget.Adhkar -> {
-                    navActions.openAdhkarTarget(
+                    navigateToAdhkar(
                         target.categoryId,
                         target.dhikrId,
                         target.openSaved,
+                        target.focusInList,
                     )
                     onDeepLinkConsumed()
                 }
                 DeepLinkTarget.AdhkarPlaying -> {
-                    val activeSession = playerUiState.adhkarSession
+                    // The session outlives its audio: a stopped or finished one is not playing.
+                    val activeSession = playerUiState.adhkarSession.takeIf {
+                        playerUiState.activeSource == AudioSourceKind.ADHKAR &&
+                            playerUiState.status != PlaybackStatus.ENDED &&
+                            playerUiState.status != PlaybackStatus.IDLE
+                    }
                     if (activeSession != null) {
                         val dhikrId = activeSession.currentTrack?.id
                             ?.trim()
@@ -682,13 +705,12 @@ fun BayaanNavHost(
                     onDeepLinkConsumed()
                 }
                 DeepLinkTarget.OpenPlayer -> {
-                    if (playerUiState.currentTrack != null) {
+                    if (playerUiState.hasQuranTrack) {
                         openFullPlayerOnQueue = false
                         showFullPlayer = true
                     } else {
                         showFullPlayer = false
                         tabStacks.goToHomeRoot()
-                        lastSelectedTab = BayaanRoutes.HOME
                         awaitingRestoredPlayer = true
                     }
                     onDeepLinkConsumed()
@@ -701,7 +723,7 @@ fun BayaanNavHost(
     LaunchedEffect(awaitingRestoredPlayer) {
         if (!awaitingRestoredPlayer) return@LaunchedEffect
         val restored = withTimeoutOrNull(RESTORED_PLAYER_WAIT_MS) {
-            snapshotFlow { playerUiState }.first { it.currentTrack != null && !it.isLoadingTrack }
+            snapshotFlow { playerUiState }.first { it.hasQuranTrack && !it.isLoadingTrack }
         }
         // A restored session is paused. A playing track was just started by the user.
         if (restored != null &&
@@ -730,15 +752,14 @@ fun BayaanNavHost(
         }
     }
 
-    // Track active tab + persist `lastScreenWasMushaf` strictly in Rust UserDb + notify host (orientation).
+    // Persist `lastScreenWasMushaf` strictly in Rust UserDb + notify host (orientation).
     LaunchedEffect(currentRoute, persistLastScreenReady) {
         if (currentRoute != null) {
             onRouteChanged?.invoke(currentRoute)
         }
-        if (currentRoute != null && BayaanRoutes.isTopLevel(currentRoute)) {
-            lastSelectedTab = currentRoute
-        }
-        if (persistLastScreenReady && currentRoute != null) {
+        if (persistLastScreenReady && currentRoute != null &&
+            BayaanRoutes.routeBase(currentRoute) != BayaanRoutes.SETTINGS_PAGE
+        ) {
             val isMushaf = BayaanRoutes.routeBase(currentRoute) == "mushaf"
             if (appSettings.lastScreenWasMushaf != isMushaf) {
                 runCatching {
@@ -766,8 +787,10 @@ fun BayaanNavHost(
     val canExpandRail = TabletLayout.usesLabelledRail(widthDp, collapsed = false)
     val labelledRail = TabletLayout.usesLabelledRail(widthDp, collapsed = sidebarCollapsed)
     val chrome = BayaanRoutes.chromeFor(currentRoute, isTablet)
-    val showMini = chrome.showMiniPlayer && miniPlayerState.isVisible
+    val showMini = chrome.showMiniPlayer && miniPlayerState.showsQuranPlayer
     val isMushafRoute = BayaanRoutes.routeBase(currentRoute) == "mushaf"
+    val coversShell = BayaanRoutes.coversShell(currentRoute)
+    val activeTab = activeTabKey(currentRoute, tabStacks.ownerTab())
     val tabs = TopLevelTab.all
     val tabItems = remember(strings) {
         tabs.map { tab ->
@@ -781,13 +804,15 @@ fun BayaanNavHost(
 
     val density = LocalDensity.current
     val navInset: Dp = with(density) { WindowInsets.navigationBars.getBottom(density).toDp() }
+    // Taller than the minimum at large font sizes.
+    var tabBarHeight by remember { mutableStateOf(BayaanDimens.TabBarHeight) }
     val contentBottom: Dp = if (isTablet) {
         if (isMushafRoute) 0.dp else navInset
     } else {
         when {
-            chrome.showTabBar && showMini -> navInset + BayaanDimens.TabBarHeight +
+            chrome.showTabBar && showMini -> navInset + tabBarHeight +
                 BayaanDimens.MiniPlayerGapAboveTabBar + BayaanDimens.MiniPlayerHeight + 8.dp
-            chrome.showTabBar -> navInset + BayaanDimens.TabBarHeight + 8.dp
+            chrome.showTabBar -> navInset + tabBarHeight + 8.dp
             showMini -> navInset + BayaanDimens.MiniPlayerHeight + 16.dp
             isMushafRoute -> 0.dp
             else -> navInset
@@ -812,11 +837,8 @@ fun BayaanNavHost(
         )
     }
 
-    val openContentManager: () -> Unit = remember(navController) {
-        {
-            showFullPlayer = false
-            navController.navigate(CONTENT_MANAGER_ROUTE) { launchSingleTop = true }
-        }
+    val openContentManager: () -> Unit = remember(openSettingsPage) {
+        { openSettingsPage(SettingsRoutes.TRANSLATIONS) }
     }
     val outerPlayerShell = LocalPlayerShell.current
     val playerShell = remember(outerPlayerShell, navController, navActions, openContentManager, context) {
@@ -852,20 +874,22 @@ fun BayaanNavHost(
                 .background(Bayaan.colors.background),
         ) {
             Row(modifier = Modifier.fillMaxSize()) {
-                if (isTablet && !isMushafRoute) {
-                    val activeSidebarKey = tabs.firstOrNull {
-                        it.route == BayaanRoutes.routeBase(currentRoute)
-                    }?.route ?: lastSelectedTab
-                    BayaanTabletSidebar(
+                if (isTablet && !coversShell) {
+                    BayaanShellSidebar(
                         items = tabItems,
-                        selectedKey = activeSidebarKey,
-                        onSelect = { item -> onTabPress(item.key) },
+                        currentRoute = currentRoute,
+                        ownerTab = activeTab,
+                        visibleSection = visibleCollectionDestination,
+                        requestedSection = collectionDestination,
+                        actions = navActions,
+                        onTabPress = onTabPress,
+                        showHomeRoot = tabStacks::showHomeRootKeepingTabs,
                         labelled = labelledRail,
                         widthDp = widthDp,
                         canToggleCollapse = canExpandRail && onToggleSidebarCollapsed != null,
                         onToggleCollapsed = onToggleSidebarCollapsed,
                         modifier = Modifier.testTag("bayaan_tablet_sidebar"),
-                        dockedPlayer = if (miniPlayerState.isVisible) {
+                        dockedPlayer = if (miniPlayerState.showsQuranPlayer) {
                             {
                                 TabletDockedPlayer(
                                     state = miniPlayerState,
@@ -911,9 +935,11 @@ fun BayaanNavHost(
                     if (chrome.showTabBar) {
                         BayaanBottomTabBar(
                             items = tabItems,
-                            selectedKey = tabs.firstOrNull { it.route == currentRoute }?.route,
+                            selectedKey = activeTab,
                             onSelect = { item -> onTabPress(item.key) },
-                            modifier = Modifier.testTag("bayaan_bottom_tab_bar"),
+                            modifier = Modifier
+                                .testTag("bayaan_bottom_tab_bar")
+                                .onSizeChanged { tabBarHeight = with(density) { it.height.toDp() } },
                         )
                     }
                 }
@@ -971,7 +997,9 @@ fun BayaanNavHost(
                 exit = slideOutVertically(targetOffsetY = { it }) + fadeOut(),
                 modifier = Modifier
                     .testTag("bayaan_full_player_overlay")
-                    .semantics { paneTitle = fullPlayerPaneTitle },
+                    .semantics { paneTitle = fullPlayerPaneTitle }
+                    // Taps on empty parts of the player must not reach the pages and bars behind it.
+                    .pointerInput(Unit) {},
             ) {
                 val dismiss: () -> Unit = { showFullPlayer = false }
                 if (fullPlayerWithQueueSlot != null) {
@@ -987,13 +1015,6 @@ fun BayaanNavHost(
                         onQueueShownChange = { openFullPlayerOnQueue = it },
                     )
                 }
-            }
-
-            if (fullPlayerVisible && showReadingSettings) {
-                PlayerReadingSettingsSheet(
-                    repository = repository,
-                    onDismiss = { showReadingSettings = false },
-                )
             }
         }
     }
@@ -1025,24 +1046,6 @@ private fun BayaanNavGraph(
         composable(BayaanRoutes.SETTINGS) {
             key(currentSettingsNonce) { screens.settings(scope) }
         }
-        composable(CONTENT_MANAGER_ROUTE) {
-            val context = LocalContext.current
-            val app = context.applicationContext as? BayaanApplication
-            val bridge = remember(context, scope.repository) {
-                RustSettingsBridge.forContext(context, scope.repository)
-            }
-            DisposableEffect(bridge) {
-                // The application's own bridge lives on.
-                onDispose { if (app == null) bridge.close() }
-            }
-            ContentManagerPage(
-                repository = scope.repository,
-                bridge = bridge,
-                downloads = app?.downloadsController,
-                onBack = scope.actions.back,
-            )
-        }
-
         composable(BayaanRoutes.RECITERS) {
             val slot = screens.reciters
             if (slot != null) {
@@ -1119,6 +1122,17 @@ private fun BayaanNavGraph(
         }
 
         composable(
+            route = BayaanRoutes.PLAYLIST_PATTERN,
+            arguments = listOf(navArgument(BayaanRoutes.ARG_PLAYLIST_ID) { type = NavType.StringType }),
+        ) { entry ->
+            PlaylistPageDestination(
+                scope = scope,
+                playlistId = entry.arguments?.getString(BayaanRoutes.ARG_PLAYLIST_ID).orEmpty(),
+                collection = screens.collection,
+            )
+        }
+
+        composable(
             route = BayaanRoutes.RECITER_DETAIL_PATTERN,
             arguments = listOf(
                 navArgument(BayaanRoutes.ARG_RECITER_ID) { type = NavType.StringType },
@@ -1168,12 +1182,17 @@ private fun BayaanNavGraph(
                     type = NavType.BoolType
                     defaultValue = false
                 },
+                navArgument(BayaanRoutes.ARG_FOCUS) {
+                    type = NavType.BoolType
+                    defaultValue = false
+                },
             ),
         ) { entry ->
             val args = BayaanRoutes.parseAdhkarArgs(
                 categoryId = entry.arguments?.getString(BayaanRoutes.ARG_CATEGORY),
                 dhikrId = entry.arguments?.getString(BayaanRoutes.ARG_DHIKR_ID),
                 openSaved = entry.arguments?.getBoolean(BayaanRoutes.ARG_SAVED) ?: false,
+                focusInList = entry.arguments?.getBoolean(BayaanRoutes.ARG_FOCUS) ?: false,
             )
             screens.adhkar(scope, args)
         }
@@ -1223,6 +1242,13 @@ private fun BayaanNavGraph(
         }
 
         composable(
+            route = BayaanRoutes.SETTINGS_PAGE_PATTERN,
+            arguments = listOf(navArgument(BayaanRoutes.ARG_SETTINGS_ROUTE) { type = NavType.StringType }),
+        ) { entry ->
+            screens.settingsPage(scope, entry.arguments?.getString(BayaanRoutes.ARG_SETTINGS_ROUTE).orEmpty())
+        }
+
+        composable(
             route = BayaanRoutes.MUSHAF_PATTERN,
             arguments = listOf(
                 navArgument(BayaanRoutes.ARG_PAGE) {
@@ -1241,6 +1267,11 @@ private fun BayaanNavGraph(
                     type = NavType.IntType
                     defaultValue = 0
                 },
+                navArgument(BayaanRoutes.ARG_REWAYAH) {
+                    type = NavType.StringType
+                    nullable = true
+                    defaultValue = null
+                },
             ),
             // Exact origin/develop RTL parity (`ANDROID_SPEC.md` §3.2):
             // Slide from left in Arabic RTL vs slide from right in LTR.
@@ -1256,6 +1287,7 @@ private fun BayaanNavGraph(
                 surah = entry.arguments?.getInt(BayaanRoutes.ARG_SURAH),
                 ayah = entry.arguments?.getInt(BayaanRoutes.ARG_AYAH),
                 word = entry.arguments?.getInt(BayaanRoutes.ARG_WORD)?.takeIf { it > 0 },
+                rewayah = entry.arguments?.getString(BayaanRoutes.ARG_REWAYAH),
             )
             screens.mushaf(scope, args)
         }

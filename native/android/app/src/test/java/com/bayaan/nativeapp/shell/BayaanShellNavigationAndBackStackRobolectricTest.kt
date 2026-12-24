@@ -286,8 +286,8 @@ class BayaanShellNavigationAndBackStackRobolectricTest {
             composeRule.onNodeWithTag("bayaan_bottom_tab_bar").assertDoesNotExist()
             composeRule.onNodeWithText("Al-Fatihah").assertIsDisplayed()
 
-            // Switch tab on tablet sidebar
-            composeRule.onNodeWithText("Collection").performClick()
+            // The labelled sidebar lists Collection's sections; each opens the Collection tab.
+            composeRule.onNodeWithTag("sidebar_item_loved").performClick()
             composeRule.waitForIdle()
             composeRule.onNodeWithTag("screen_collection").assertIsDisplayed()
 

@@ -84,6 +84,21 @@ internal class TabStackNavigator(
         dropParkedHomeChild()
     }
 
+    /**
+     * Home's first screen, for Adhkar picked in the sidebar: the pages of the tab on show are kept,
+     * the pages left open over Home are dropped.
+     */
+    fun showHomeRootKeepingTabs() {
+        popFullScreenRoutes()
+        if (ownerTab() == BayaanRoutes.HOME) {
+            popToRoot(BayaanRoutes.HOME)
+        } else {
+            navController.popBackStack(BayaanRoutes.HOME, inclusive = false, saveState = true)
+        }
+        dropParkedHomeChild()
+        homeChild.value = null
+    }
+
     private fun popToRoot(route: String) {
         val popped = navController.popBackStack(route, inclusive = false)
         if (!popped && route == BayaanRoutes.HOME && navController.currentDestination?.route != BayaanRoutes.HOME) {
@@ -102,7 +117,7 @@ internal class TabStackNavigator(
         }
     }
 
-    /** The Mushaf and the share card cover the tabs, so they are never kept in a tab's stack. */
+    /** The reader, its pages and the share card cover the tabs, so no tab's stack keeps them. */
     private fun popFullScreenRoutes() {
         FULL_SCREEN_PATTERNS.forEach { pattern ->
             navController.popBackStack(pattern, inclusive = true)
@@ -145,7 +160,11 @@ internal class TabStackNavigator(
     }
 
     private companion object {
-        val FULL_SCREEN_PATTERNS = listOf(BayaanRoutes.MUSHAF_PATTERN, BayaanRoutes.SHARE_CARD_PATTERN)
+        val FULL_SCREEN_PATTERNS = listOf(
+            BayaanRoutes.MUSHAF_PATTERN,
+            BayaanRoutes.SHARE_CARD_PATTERN,
+            BayaanRoutes.SETTINGS_PAGE_PATTERN,
+        )
     }
 }
 
