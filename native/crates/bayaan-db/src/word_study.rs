@@ -51,6 +51,9 @@ pub struct SharedPhraseGroup {
     /// The verse the phrase is quoted from. It is often not the verse that was asked about.
     pub source_verse_key: VerseKey,
     /// 1-based word positions in `source_verse_key`, never in the verse that was asked about.
+    /// They are QUL positions. To show the phrase in a rewayah, read that rewayah's mushaf words
+    /// at [`bayaan_quran::qul_to_dk_positions`]; the word-by-word table has Hafs text only.
+    /// The range can run past the last word, onto the verse-end marker.
     pub source_from: u16,
     pub source_to: u16,
     pub surahs_count: u16,

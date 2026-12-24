@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 
 use bayaan_db::{IrabDb, IrabVerseBooksGroup, WbwDb, WordStudyConnections, WordStudyDb};
 use bayaan_models::VerseKey;
+use bayaan_quran::qul_to_dk_positions;
 use rusqlite::Connection;
 
 fn key(text: &str) -> VerseKey {
@@ -293,6 +294,85 @@ fn shared_phrase_source_range_indexes_the_source_verse() {
     assert_ne!(
         phrase,
         words(open_verse, group.source_from, group.source_to)
+    );
+}
+
+/// The mushaf words of a phrase, read at its Digital Khatt slots.
+fn mushaf_phrase(words_db: &str, verse: VerseKey, from: u16, to: u16) -> Option<Vec<String>> {
+    let path = asset(&format!("mushaf/digitalkhatt/{words_db}"))?;
+    let conn = Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
+        .expect("open mushaf words");
+    let words = (from..=to)
+        .flat_map(|position| qul_to_dk_positions(verse, position))
+        .map(|slot| {
+            conn.query_row(
+                "SELECT text FROM words WHERE surah = ?1 AND ayah = ?2 AND word = ?3",
+                (verse.surah, verse.ayah, slot),
+                |row| row.get(0),
+            )
+            .expect("slot")
+        })
+        .collect();
+    Some(words)
+}
+
+/// Phrase 3629 is read differently in Warsh, so its text must come from the rewayah on screen.
+#[test]
+fn shared_phrase_text_depends_on_the_rewayah() {
+    let Some(db) = real_word_study() else { return };
+    let groups = db.shared_phrases_for_verse(key("31:30")).expect("phrases");
+    let group = groups
+        .iter()
+        .find(|g| g.phrase_id == 3629)
+        .expect("phrase 3629");
+    assert_eq!(group.source_verse_key, key("22:62"));
+    assert_eq!((group.source_from, group.source_to), (6, 8));
+
+    let phrase = |words_db| {
+        mushaf_phrase(
+            words_db,
+            group.source_verse_key,
+            group.source_from,
+            group.source_to,
+        )
+    };
+    let (Some(hafs), Some(warsh)) = (phrase("digital-khatt-v2.db"), phrase("dk_words_warsh.db"))
+    else {
+        return;
+    };
+    // The verb is "they call" in Hafs and "you call" in Warsh.
+    assert!(hafs[2].starts_with('\u{064A}'), "{}", hafs[2]);
+    assert!(warsh[2].starts_with('\u{062A}'), "{}", warsh[2]);
+}
+
+/// Phrase 15774 comes from 2:181, where the mushaf has one slot more than the phrase positions.
+#[test]
+fn shared_phrase_positions_map_to_mushaf_slots() {
+    let Some(db) = real_word_study() else { return };
+    let groups = db.shared_phrases_for_verse(key("8:17")).expect("phrases");
+    let group = groups
+        .iter()
+        .find(|g| g.phrase_id == 15774)
+        .expect("phrase 15774");
+    assert_eq!(group.source_verse_key, key("2:181"));
+    let here = group
+        .matches
+        .iter()
+        .find(|m| m.matched_verse_key == key("8:17"))
+        .expect("range in 8:17");
+    let range = &here.word_ranges[0];
+
+    let words_db = "digital-khatt-v2.db";
+    let source = mushaf_phrase(
+        words_db,
+        group.source_verse_key,
+        group.source_from,
+        group.source_to,
+    );
+    assert_eq!(source.as_ref().map_or(4, Vec::len), 4);
+    assert_eq!(
+        source,
+        mushaf_phrase(words_db, key("8:17"), range.from, range.to)
     );
 }
 
