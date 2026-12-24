@@ -13,6 +13,8 @@ use bayaan_hifz::tokens::{BLANK, VOCAB_SIZE, WORD_BOUNDARY, id_of};
 const REF: &[u8] = include_bytes!("fixtures/ref-identify.json");
 
 const ISTIADHA: &str = "ءaعUذuبiلAهiمiنaشaيطAنiرaجIم";
+/// The wording that names As-Sami' Al-'Alim after Allah.
+const LONG_ISTIADHA: &str = "ءaعUذuبiلAهiسaمIعiلعaلIمiمiنaشaيطAنiرaجIم";
 
 type Ayah = (u16, u16);
 
@@ -46,9 +48,8 @@ fn logits(tokens: &[u8]) -> Vec<f32> {
     out
 }
 
-fn istiadha() -> Vec<u8> {
-    ISTIADHA
-        .chars()
+fn phrase(text: &str) -> Vec<u8> {
+    text.chars()
         .filter_map(id_of)
         .filter(|&t| t != WORD_BOUNDARY)
         .collect()
@@ -115,16 +116,42 @@ fn surah(number: u16, ayat: std::ops::RangeInclusive<u16>) -> Vec<Ayah> {
 #[test]
 fn istiadha_is_not_placed_as_quran_text() {
     let h = Harness::new();
-    let heard = h.hear(&[istiadha(), h.phonemes(&[(112, 1), (112, 2)])].concat());
+    let heard = h.hear(&[phrase(ISTIADHA), h.phonemes(&[(112, 1), (112, 2)])].concat());
     assert_eq!(heard.summary.matched, Some((112, 1)));
     assert!(heard.path.iter().all(|a| a.0 == 112), "{:?}", heard.path);
     assert!(heard.recited().iter().all(|a| a.0 == 112));
 
-    for len in [14, istiadha().len()] {
-        let alone = h.hear(&istiadha()[..len]);
+    for len in [14, phrase(ISTIADHA).len()] {
+        let alone = h.hear(&phrase(ISTIADHA)[..len]);
         assert_eq!(alone.summary.matched, None, "{len} phonemes");
         assert!(alone.path.is_empty() && alone.recited().is_empty());
     }
+}
+
+#[test]
+fn longer_istiadha_is_not_placed_as_quran_text() {
+    let h = Harness::new();
+    let long = phrase(LONG_ISTIADHA);
+    let opening = h.hear(&[long.clone(), h.phonemes(&[(112, 1), (112, 2)])].concat());
+    assert!(
+        opening.path.iter().all(|a| a.0 == 112),
+        "{:?}",
+        opening.path
+    );
+    assert!(opening.recited().iter().all(|a| a.0 == 112));
+    assert_eq!(h.hear(&long).summary.matched, None);
+
+    let between = h.hear(
+        &[
+            h.phonemes(&surah(107, 1..=7)),
+            long,
+            h.phonemes(&surah(108, 1..=3)),
+        ]
+        .concat(),
+    );
+    let want = [surah(107, 1..=7), surah(108, 1..=3)].concat();
+    assert_eq!(between.path, want);
+    assert_eq!(between.recited(), want);
 }
 
 #[test]

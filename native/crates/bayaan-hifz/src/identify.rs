@@ -12,7 +12,7 @@ use std::sync::Arc;
 use crate::ctc::{CtcDecoder, DecodedToken};
 use crate::engine::{AudioFrontend, PcmStep, istiadha_phonemes};
 use crate::reference::ReferenceIndex;
-use crate::tokens::{VOCAB_SIZE, WORD_BOUNDARY, confusable, is_vowel};
+use crate::tokens::{VOCAB_SIZE, WORD_BOUNDARY, confusable, id_of, is_vowel};
 
 /// Default timeout before "Which Ayah?" finishes as `NotFound` (`AyahIdentifyService.ts`).
 pub const IDENTIFY_TIMEOUT_MS: u64 = 20_000;
@@ -788,6 +788,15 @@ pub(crate) fn align_suffix_phrase(
 
 // ── Streaming AyahIdentifyEngine ────────────────────────────────────────────
 
+/// The Isti'adha as a take opens: naming As-Sami' Al-'Alim, and plain.
+fn istiadha_forms() -> [Vec<u8>; 2] {
+    let long = "ءaعUذuبiلAهiسaمIعiلعaلIمiمiنaشaيطAنiرaجIم";
+    [
+        long.chars().filter_map(id_of).collect(),
+        istiadha_phonemes(),
+    ]
+}
+
 /// Confidence lead that amounts to the required edits over `heard` phonemes.
 fn commit_margin(heard: usize) -> f32 {
     let heard = heard.max(1) as f32;
@@ -1094,16 +1103,19 @@ impl AyahIdentifyEngine {
         let ids = self.hyp_ids();
         // The Isti'adha is not Quran, but parts of it are (`2:67`, `16:98`, `23:98`): place nothing
         // until something else follows it.
-        let istiadha = istiadha_phonemes();
-        let mut from = 0usize;
-        if let Some((_, end)) = align_prefix_phrase(&istiadha, &ids, PHRASE_MAX_COST) {
-            from = end;
-        }
+        let istiadha = istiadha_forms();
+        let mut from = istiadha
+            .iter()
+            .filter_map(|phrase| align_prefix_phrase(phrase, &ids, PHRASE_MAX_COST))
+            .min_by(|a, b| a.0.total_cmp(&b.0))
+            .map_or(0, |(_, end)| end);
         if ids.len() - from < min_tokens
             || (from == 0
                 && (0..=2usize).any(|skip| {
                     ids.len() >= skip + MIN_SEARCH_TOKENS
-                        && opens_phrase(&istiadha, &ids[skip..], PHRASE_MAX_COST / 2.0)
+                        && istiadha
+                            .iter()
+                            .any(|phrase| opens_phrase(phrase, &ids[skip..], PHRASE_MAX_COST / 2.0))
                 }))
         {
             self.last_candidates.clear();
@@ -1220,8 +1232,9 @@ impl AyahIdentifyEngine {
     /// distant one clearly fits better for a while.
     fn follow(&mut self, min_tokens: usize, finishing: bool) {
         let basmala = self.basmala_phonemes();
-        let istiadha = istiadha_phonemes();
-        for (phrase, is_basmala) in [(&istiadha, false), (&basmala, true)] {
+        let [long, plain] = istiadha_forms();
+        let phrases = [(&long, false), (&plain, false), (&basmala, true)];
+        for (phrase, is_basmala) in phrases {
             if let Some(end) = self.finished_phrase(phrase, &self.hyp_ids()) {
                 self.hyp.drain(..end);
                 self.rival = None;
@@ -1232,7 +1245,10 @@ impl AyahIdentifyEngine {
         if ids.len() < min_tokens {
             return;
         }
-        if self.phrase_in_progress(&istiadha, &ids) || self.phrase_in_progress(&basmala, &ids) {
+        if phrases
+            .iter()
+            .any(|&(phrase, _)| self.phrase_in_progress(phrase, &ids))
+        {
             self.rival = None;
             return;
         }
