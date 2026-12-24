@@ -264,12 +264,6 @@ impl HifzSession {
         &self.log
     }
 
-    /// Number of non-dismissed mistake log entries currently recorded in this session segment.
-    #[must_use]
-    pub(crate) fn active_log_len(&self) -> usize {
-        self.log.iter().filter(|e| !e.dismissed).count()
-    }
-
     /// Whether unrecited text is currently hidden (`recitationHideText`).
     #[must_use]
     pub fn is_hide_text(&self) -> bool {

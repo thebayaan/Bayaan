@@ -737,6 +737,11 @@ pub struct HifzPipeline {
     pending_checks: Vec<PendingJudgeCheck>,
     /// Second-look verification telemetry.
     judge_stats: JudgeStats,
+    /// Log entries of `session` already taken into `unreported` or a returned diff.
+    reported_log_len: usize,
+    /// Mistakes no returned [`StepDiff`] has carried yet: raised during [`Self::push_pcm`], whose
+    /// [`PcmStep`] has no place for them, or in a diff that was not handed out.
+    unreported: Vec<MistakeLogEntry>,
 }
 
 impl HifzPipeline {
@@ -808,6 +813,8 @@ impl HifzPipeline {
             deferred_checks: Vec::with_capacity(CHECK_QUEUE_CAP),
             pending_checks: Vec::with_capacity(CHECK_QUEUE_CAP),
             judge_stats: JudgeStats::default(),
+            reported_log_len: 0,
+            unreported: Vec::new(),
         })
     }
 
@@ -861,6 +868,8 @@ impl HifzPipeline {
             deferred_checks: Vec::with_capacity(CHECK_QUEUE_CAP),
             pending_checks: Vec::with_capacity(CHECK_QUEUE_CAP),
             judge_stats: JudgeStats::default(),
+            reported_log_len: 0,
+            unreported: Vec::new(),
         })
     }
 
@@ -935,6 +944,8 @@ impl HifzPipeline {
             deferred_checks: Vec::with_capacity(CHECK_QUEUE_CAP),
             pending_checks: Vec::with_capacity(CHECK_QUEUE_CAP),
             judge_stats: JudgeStats::default(),
+            reported_log_len: 0,
+            unreported: Vec::new(),
         }
     }
 
@@ -1497,6 +1508,7 @@ impl HifzPipeline {
                 if let Some(reloc_diff) = self.try_relocate_locked(true) {
                     word_updates = reloc_diff.word_updates;
                     judge_requests = reloc_diff.judge_requests;
+                    self.unreported.extend(reloc_diff.new_mistakes);
                     return PcmStep {
                         level: fe.level,
                         is_speech: fe.is_speech,
@@ -1509,7 +1521,8 @@ impl HifzPipeline {
                 }
                 if self.aligner.last_avg_cost() > 0.56 && self.aligner.last_exact_fraction() < 0.44
                 {
-                    let _ = self.drop_lock_to_acquire(None);
+                    let dropped = self.drop_lock_to_acquire(None);
+                    self.unreported.extend(dropped.new_mistakes);
                     return PcmStep {
                         level: fe.level,
                         is_speech: fe.is_speech,
@@ -1533,6 +1546,7 @@ impl HifzPipeline {
             if let Some(roll_diff) = self.maybe_extend_free_follow_window() {
                 word_updates = roll_diff.word_updates;
                 judge_requests = roll_diff.judge_requests;
+                self.unreported.extend(roll_diff.new_mistakes);
             }
         } else if !self.deferred_checks.is_empty() {
             self.promote_deferred_judge_checks(&mut word_updates, &mut judge_requests, false);
@@ -1546,6 +1560,7 @@ impl HifzPipeline {
             }
         }
         judge_requests.extend(expired.judge_requests);
+        self.unreported.extend(expired.new_mistakes);
         let audio_ms = self.audio_clock_ms();
         self.session.tick(audio_ms, &mut word_updates);
 
@@ -1609,7 +1624,7 @@ impl HifzPipeline {
         if expired_checks.is_empty() {
             return StepDiff {
                 word_updates: promoted_words,
-                new_mistakes: Vec::new(),
+                new_mistakes: self.take_new_mistakes(),
                 judge_requests: promoted_reqs,
                 restarted_at: None,
                 summary: self.summary(),
@@ -1701,7 +1716,9 @@ impl HifzPipeline {
             // `settled >= word_count` (ensuring `aligner.rs:777` never discards incoming tokens).
             if self.aligner.word_count() > 0 && self.aligner.settled() >= self.aligner.word_count()
             {
-                let _ = self.maybe_extend_free_follow_window();
+                if let Some(roll_diff) = self.maybe_extend_free_follow_window() {
+                    self.unreported.extend(roll_diff.new_mistakes);
+                }
             }
         }
         self.ev_scratch.clear();
@@ -1750,17 +1767,39 @@ impl HifzPipeline {
         diff
     }
 
-    fn noop_step_diff(&self) -> StepDiff {
+    /// Every live mistake no returned diff has carried yet, oldest first.
+    fn take_new_mistakes(&mut self) -> Vec<MistakeLogEntry> {
+        self.collect_unreported();
+        let mut out = std::mem::take(&mut self.unreported);
+        let dismissed = self.dismissed_mistakes();
+        out.retain(|e| {
+            !e.dismissed
+                && !dismissed.iter().any(|d| {
+                    (d.surah, d.ayah, d.word_in_ayah, d.kind == MistakeKind::Added)
+                        == (e.surah, e.ayah, e.word_in_ayah, e.kind == MistakeKind::Added)
+                })
+        });
+        out
+    }
+
+    fn collect_unreported(&mut self) {
+        let log = self.session.all_log_entries();
+        self.unreported
+            .extend(log.iter().skip(self.reported_log_len));
+        self.reported_log_len = log.len();
+    }
+
+    fn noop_step_diff(&mut self) -> StepDiff {
         StepDiff {
             word_updates: Vec::new(),
-            new_mistakes: Vec::new(),
+            new_mistakes: self.take_new_mistakes(),
             judge_requests: Vec::new(),
             restarted_at: None,
             summary: self.summary(),
         }
     }
 
-    fn noop_judge_step(&self) -> JudgeStep {
+    fn noop_judge_step(&mut self) -> JudgeStep {
         JudgeStep {
             diff: self.noop_step_diff(),
             answer: Answer::Neither,
@@ -3172,6 +3211,9 @@ impl HifzPipeline {
     /// monotonic `revealed_through` from the current `self.session` into `self.take_archive`
     /// before switching segments (mid-take Basmala, Surah relocation, or window continuation).
     fn archive_current_session(&mut self) {
+        // The session is replaced next, and its log with it.
+        self.collect_unreported();
+        self.reported_log_len = 0;
         if let Some(r) = self.session.revealed_through() {
             self.take_archive.revealed_through =
                 Some(advance_revealed(self.take_archive.revealed_through, r));
@@ -3265,7 +3307,8 @@ impl HifzPipeline {
         // Finalize any still-open judge checks on the outgoing window before archiving so real
         // mistakes near the boundary are preserved (while soft-held suspects release cleanly).
         if !self.deferred_checks.is_empty() || !self.pending_checks.is_empty() {
-            let _ = self.fail_open_all_pending();
+            let closed = self.fail_open_all_pending();
+            self.unreported.extend(closed.new_mistakes);
         }
 
         let pending_tokens = self.aligner.pending_hyp_tokens();
@@ -3772,7 +3815,6 @@ impl HifzPipeline {
 
     /// `promote` wakes the judge for deferred checks that are ready, or for all when `Some(true)`.
     fn apply_events_inner(&mut self, promote: Option<bool>) -> StepDiff {
-        let prev_live_log_len = self.session.active_log_len();
         let audio_ms = self.audio_clock_ms();
         self.record_timeline_events(audio_ms);
         let mut word_updates = Vec::new();
@@ -3809,17 +3851,7 @@ impl HifzPipeline {
         if let Some(force) = promote {
             self.promote_deferred_judge_checks(&mut word_updates, &mut judge_requests, force);
         }
-        let live_mistakes: Vec<MistakeLogEntry> = self
-            .session
-            .all_log_entries()
-            .iter()
-            .filter(|e| !e.dismissed)
-            .copied()
-            .collect();
-        let new_mistakes = live_mistakes
-            .get(prev_live_log_len..)
-            .unwrap_or(&[])
-            .to_vec();
+        let new_mistakes = self.take_new_mistakes();
         let summary = self.summary();
         StepDiff {
             word_updates,
@@ -5948,6 +5980,33 @@ mod tests {
         let summary = pipe.finish().summary;
         assert!(!summary.mistake_log.iter().any(slipped));
         assert_eq!(pipe.dismissed_mistakes().len(), 1);
+    }
+    // @ai-end
+
+    // @ai-start
+    #[test]
+    fn a_mistake_shown_during_a_pcm_step_is_reported_by_the_next_diff() {
+        let ref_idx = Arc::new(ReferenceIndex::from_json_bytes(MINI).expect("ref"));
+        let mut pipe = second_look_pipe(&ref_idx, (1, 5));
+        let _ = pipe.push_pcm(&voiced_pcm(20.0));
+        let requests = feed(
+            &mut pipe,
+            &slow_logits_for(&recited(&ref_idx, 0..9, &[2], &[])),
+        );
+        assert!(requests.iter().any(|r| r.word_index == 2), "word 2 waits");
+
+        // The check times out inside the next audio step.
+        let _ = pipe.push_pcm(&voiced_pcm(2.5));
+        assert_eq!(pipe.snapshot()[2].status, WordStatus::Mistake);
+
+        let now = pipe.audio_clock_ms();
+        let diff = pipe.expire_timed_out_checks(now);
+        assert!(
+            diff.new_mistakes.iter().any(|m| m.index == 2),
+            "{:?}",
+            diff.new_mistakes
+        );
+        assert!(pipe.expire_timed_out_checks(now).new_mistakes.is_empty());
     }
     // @ai-end
 }
