@@ -681,7 +681,11 @@ pub fn read_all_migratable_mmkv_stores(
     };
 
     for store_id in MMKV_MIGRATABLE_STORE_IDS {
-        let store = read_mmkv_store_dir(primary_dir, fallback_dir, store_id)?;
+        // A store MMKV itself could not have decoded starts out empty in the RN app too.
+        let store = match read_mmkv_store_dir(primary_dir, fallback_dir, store_id) {
+            Err(BayaanError::SerializationError { .. }) => MmkvStoreData::missing(store_id),
+            other => other?,
+        };
         match store_id {
             MMKV_STORE_I18N => snapshot.i18n = extract_i18n(&store),
             MMKV_STORE_TABLET_SIDEBAR => snapshot.tablet_sidebar = extract_tablet_sidebar(&store),

@@ -34,14 +34,17 @@ use serde_json::{Map, Value};
 use crate::async_storage::{
     IOS_ASYNC_STORAGE_LEGACY_FALLBACK_SUBPATHS, IOS_ASYNC_STORAGE_MANIFEST_FILENAME,
     read_android_rk_storage as read_rk_storage_kv, read_ios_async_storage_with_fallbacks,
+    saved_repeat_counts_from_v0,
 };
 use crate::mmkv_v4::{
     MMKV_MIGRATABLE_STORE_IDS, MmkvMigrationSnapshot, read_all_migratable_mmkv_stores,
 };
 use crate::rn_annotations::canonicalize_persisted_rewayah_id;
-use crate::sqlite::{column_exists, lock_mutex, map_sqlite_err, open_read_only, table_exists};
+use crate::sqlite::{
+    column_exists, lock_mutex, map_sqlite_err, open_legacy_read_only, table_exists,
+};
 use crate::user::{USER_DB_SCHEMA_VERSION, UserDb};
-use crate::user_dates::{epoch_ms_to_ymd, parse_ymd};
+use crate::user_dates::{epoch_ms_to_local_ymd, parse_ymd};
 use crate::user_v2::{
     ANALYTICS_CONSENT_KEY, ANALYTICS_KHATMAH_CURRENT_KEY, CATALOG_LAST_SEEN_VERSION_KEY,
     DownloadPackKind, DownloadStatus, RecentSearchItem, RecentSearchItemKind,
@@ -186,6 +189,131 @@ pub const APP_GROUP_USER_DEFAULTS_KEYS: [&str; 9] = [
 const RECENT_SEARCH_ITEMS_SCOPE: &str = "__recent_items__";
 const MUSHAF_SEARCH_HISTORY_SCOPE: &str = "mushaf";
 const COMMAND_QUEUE_FRESH_TTL_MS: i64 = 60_000;
+
+/// `user_meta` key prefix (+ stage name) of the row counts a stage left behind when it committed.
+const IMPORTED_COUNTS_META_PREFIX: &str = "migration_v2_imported_counts:";
+/// `user_meta` key of the legacy sources that could not be read and were skipped, with the reason.
+const SKIPPED_SOURCES_META_KEY: &str = "migration_v2_skipped_sources";
+/// `user_meta` key prefix (+ source tag) of the widget taps already added to the counts.
+const APPLIED_TASBEEH_META_PREFIX: &str = "migration_v2_pending_tasbeeh_applied_items:";
+/// Widget queue source tags.
+const IOS_APP_GROUP_SOURCE: &str = "ios_app_group";
+const ANDROID_WIDGETS_SOURCE: &str = "android_widgets";
+
+/// Preference iOS restores its paused main queue from on launch
+/// (`BayaanAudioPlayer.sessionPersistenceKey`).
+pub const MAIN_PLAYER_SESSION_PREF_KEY: &str = "bayaan.mainPlayerSession.v1";
+/// Preference holding the main player's repeat mode as a bare word: `off`, `one` or `all`.
+pub const REPEAT_MODE_PREF_KEY: &str = "player.repeatMode";
+
+/// Verified category, the table its rows are imported into, and the stage that writes them.
+const IMPORTED_CATEGORIES: [(&str, &str, MigrationStage); 25] = [
+    ("bookmarks", "bookmarks", MigrationStage::VerseAnnotations),
+    ("notes", "verse_notes", MigrationStage::VerseAnnotations),
+    (
+        "highlights",
+        "verse_highlights",
+        MigrationStage::VerseAnnotations,
+    ),
+    ("playlists", "playlists", MigrationStage::Playlists),
+    (
+        "playlist_items",
+        "playlist_items",
+        MigrationStage::Playlists,
+    ),
+    ("favorite_adhkar", "favorite_adhkar", MigrationStage::Adhkar),
+    (
+        "tasbih_daily_counts",
+        "tasbih_daily_counts",
+        MigrationStage::Adhkar,
+    ),
+    (
+        "tasbih_daily_counts",
+        "tasbih_daily_counts",
+        MigrationStage::WidgetsAndAppGroup,
+    ),
+    (
+        "custom_reciters",
+        "custom_reciters",
+        MigrationStage::Uploads,
+    ),
+    ("user_uploads", "user_uploads", MigrationStage::Uploads),
+    (
+        "recitation_takes",
+        "recitation_takes",
+        MigrationStage::RecitationLog,
+    ),
+    (
+        "recitation_take_ayat",
+        "recitation_take_ayat",
+        MigrationStage::RecitationLog,
+    ),
+    (
+        "recitation_word_results",
+        "recitation_word_results",
+        MigrationStage::RecitationLog,
+    ),
+    (
+        "recitation_dismissed_flags",
+        "recitation_dismissed_flags",
+        MigrationStage::RecitationLog,
+    ),
+    (
+        "timestamps_cached_surahs",
+        "migrated_cached_surahs",
+        MigrationStage::TimestampsCache,
+    ),
+    (
+        "timestamps_ayahs",
+        "migrated_ayah_timestamps",
+        MigrationStage::TimestampsCache,
+    ),
+    (
+        "tafaseer_editions",
+        "migrated_tafseer_metadata",
+        MigrationStage::OfflineEditions,
+    ),
+    (
+        "tafaseer_verses",
+        "migrated_tafaseer",
+        MigrationStage::OfflineEditions,
+    ),
+    (
+        "translation_editions",
+        "migrated_translation_metadata",
+        MigrationStage::OfflineEditions,
+    ),
+    (
+        "translation_verses",
+        "migrated_translations",
+        MigrationStage::OfflineEditions,
+    ),
+    (
+        "favorite_reciters",
+        "favorite_reciters",
+        MigrationStage::KeyValueAndMmkv,
+    ),
+    (
+        "favorite_surahs",
+        "favorite_surahs",
+        MigrationStage::KeyValueAndMmkv,
+    ),
+    (
+        "listening_history",
+        "listening_history",
+        MigrationStage::KeyValueAndMmkv,
+    ),
+    (
+        "downloaded_surahs",
+        "downloaded_surahs",
+        MigrationStage::KeyValueAndMmkv,
+    ),
+    (
+        "khatmah_plans",
+        "khatmah_plans",
+        MigrationStage::KeyValueAndMmkv,
+    ),
+];
 
 // ── Classification, Discovery & Platform Path Structs ───────────────────────
 
@@ -419,6 +547,7 @@ pub fn load_ios_rn_v2_bundle(
     paths: &IosMigrationPaths,
     migrated_at_ms: i64,
 ) -> BayaanResult<RnV2MigrationBundle> {
+    let mut unreadable_sources = BTreeMap::new();
     let primary_async = Path::new(paths.async_storage_dir.trim());
     let mut fallback_owned: Vec<PathBuf> = Vec::new();
     if !paths.documents_dir.trim().is_empty() {
@@ -434,7 +563,15 @@ pub fn load_ios_rn_v2_bundle(
     let async_kv = if paths.async_storage_dir.trim().is_empty() && fallback_refs.is_empty() {
         BTreeMap::new()
     } else {
-        read_ios_async_storage_with_fallbacks(primary_async, &fallback_refs)?.entries
+        match read_ios_async_storage_with_fallbacks(primary_async, &fallback_refs) {
+            Ok(report) => report.entries,
+            // `RCTAsyncLocalStorage` starts a new manifest when it cannot parse the saved one.
+            Err(BayaanError::SerializationError { message }) => {
+                unreadable_sources.insert("async_storage".to_owned(), message);
+                BTreeMap::new()
+            }
+            Err(e) => return Err(e),
+        }
     };
 
     let mmkv_fallback: Option<PathBuf> = paths
@@ -455,12 +592,10 @@ pub fn load_ios_rn_v2_bundle(
         mmkv_snapshot_to_json_map(&snapshot)
     };
 
-    Ok(build_ios_rn_v2_bundle(
-        paths,
-        async_kv,
-        mmkv_values,
-        migrated_at_ms,
-    ))
+    Ok(RnV2MigrationBundle {
+        unreadable_sources,
+        ..build_ios_rn_v2_bundle(paths, async_kv, mmkv_values, migrated_at_ms)
+    })
 }
 
 /// Discovers and reads all legacy Android React Native v2.x storage sources (`IR-AND-001`) in
@@ -509,7 +644,10 @@ pub fn load_android_rn_v2_bundle(
 
 /// Lightweight, read-only filesystem probe returning `true` if any migratable iOS React Native
 /// v2.x storage source exists (one of the 8 user SQLite DBs, `RCTAsyncLocalStorage_V1` manifest,
-/// one of the 6 migratable MMKV stores, or non-empty App Group widget/share defaults).
+/// or one of the 6 migratable MMKV stores).
+///
+/// App Group widget and share keys alone are no evidence of RN data: the native widgets and
+/// share extension write the same keys.
 ///
 /// Explicitly ignores bundled/retired SQLite DBs and disposable MMKV cache stores.
 pub fn has_ios_rn_v2_legacy_data(paths: &IosMigrationPaths) -> bool {
@@ -567,19 +705,13 @@ pub fn has_ios_rn_v2_legacy_data(paths: &IosMigrationPaths) -> bool {
         }
     }
 
-    if let Some(ref json) = paths.app_group_defaults_json {
-        let (drainable, _) = classify_widget_prefs_keys(json);
-        if !drainable.is_empty() {
-            return true;
-        }
-    }
-
     false
 }
 
 /// Lightweight, read-only filesystem probe returning `true` if any migratable Android React Native
-/// v2.x storage source (`IR-AND-001`) exists (one of the 8 user SQLite DBs, `RKStorage`, one of
-/// the 6 migratable MMKV stores, or non-empty drainable widget prefs).
+/// v2.x storage source (`IR-AND-001`) exists (one of the 8 user SQLite DBs, `RKStorage`, or one
+/// of the 6 migratable MMKV stores). Widget keys alone are no evidence of RN data: the native
+/// widgets write the same keys to the same file.
 pub fn has_android_rn_v2_legacy_data(paths: &AndroidMigrationPaths) -> bool {
     if !paths.sqlite_dir.trim().is_empty() {
         let sqlite_dir = Path::new(paths.sqlite_dir.trim());
@@ -621,13 +753,6 @@ pub fn has_android_rn_v2_legacy_data(paths: &AndroidMigrationPaths) -> bool {
             if dir.join(store_id).is_file() {
                 return true;
             }
-        }
-    }
-
-    if let Some(ref json) = paths.widgets_prefs_json {
-        let (drainable, _) = classify_widget_prefs_keys(json);
-        if !drainable.is_empty() {
-            return true;
         }
     }
 
@@ -873,6 +998,10 @@ pub struct RnV2MigrationBundle {
     /// System/App locale list (Android `current_system_locales` or iOS `AppleLanguages`).
     #[serde(default)]
     pub current_system_locales: Vec<String>,
+    /// Sources found damaged while the bundle was loaded (`source -> reason`). They count as
+    /// empty, as they did in the RN app.
+    #[serde(default)]
+    pub unreadable_sources: BTreeMap<String, String>,
 }
 
 /// Detailed summary of every category migrated from React Native v2 -> Bayaan 4.0.
@@ -1193,7 +1322,8 @@ pub fn migrate_persisted_rewayah_id(raw: &str) -> &'static str {
 /// Classifies keys inside an Android `bayaan_widgets.xml` JSON object into
 /// `(drainable_keys, preserved_config_keys)` so Android callers know which transient
 /// widget keys to clear after verification passes while leaving `config.<appWidgetId>`
-/// entries untouched in `SharedPreferences`.
+/// entries untouched in `SharedPreferences`. Queued analytics events (`pendingEvents`) are not
+/// imported, so they are not drainable: the live widget sync sends them.
 pub fn classify_widget_prefs_keys(raw_json: &str) -> (Vec<String>, Vec<String>) {
     let mut drainable = Vec::new();
     let mut preserved_configs = Vec::new();
@@ -1209,8 +1339,6 @@ pub fn classify_widget_prefs_keys(raw_json: &str) -> (Vec<String>, Vec<String>) 
                 | "widgets.pendingTasbeeh"
                 | "adhkarSession"
                 | "widgets.adhkarSession"
-                | "pendingEvents"
-                | "widgets.pendingEvents"
                 | "bayaanShareKey"
         ) {
             drainable.push(key.clone());
@@ -1359,7 +1487,9 @@ impl UserDb {
         let total_stages = MigrationStage::ALL.len() as u32;
 
         // Pre-compute the merged KV map & effective language/consent once (read-only).
-        let merged_kv = collect_legacy_kv_map(bundle)?;
+        let mut skipped_sources = bundle.unreadable_sources.clone();
+        let bundle = &without_damaged_user_databases(bundle, &mut skipped_sources)?;
+        let merged_kv = collect_legacy_kv_map(bundle, &mut skipped_sources)?;
 
         for stage in MigrationStage::ALL {
             check_cancel(cancel)?;
@@ -1393,10 +1523,15 @@ impl UserDb {
                     self.run_stage_offline_editions(bundle, &mut report)?;
                 }
                 MigrationStage::KeyValueAndMmkv => {
-                    self.run_stage_key_value_and_mmkv(bundle, &merged_kv, &mut report)?;
+                    self.run_stage_key_value_and_mmkv(
+                        bundle,
+                        &merged_kv,
+                        &skipped_sources,
+                        &mut report,
+                    )?;
                 }
                 MigrationStage::WidgetsAndAppGroup => {
-                    self.run_stage_widgets_and_app_group(bundle, &merged_kv, &mut report)?;
+                    self.run_stage_widgets_and_app_group(bundle, &mut report)?;
                 }
                 MigrationStage::Finalize => {
                     self.run_stage_finalize(bundle, &merged_kv)?;
@@ -1861,23 +1996,186 @@ impl UserDb {
     /// Reads an arbitrary key from `user_meta`.
     pub fn get_migration_meta(&self, key: &str) -> BayaanResult<Option<String>> {
         let conn = lock_mutex(&self.conn, "user")?;
-        conn.query_row("SELECT value FROM user_meta WHERE key = ?1", [key], |row| {
-            row.get::<_, String>(0)
-        })
-        .optional()
-        .map_err(map_sqlite_err)
+        read_user_meta(&conn, key)
     }
 
     /// Upserts a key into `user_meta`.
     pub fn set_migration_meta(&self, key: &str, value: &str) -> BayaanResult<()> {
         let conn = lock_mutex(&self.conn, "user")?;
-        conn.execute(
-            "INSERT INTO user_meta (key, value) VALUES (?1, ?2)
-             ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-            params![key, value],
-        )
-        .map_err(map_sqlite_err)?;
+        write_user_meta(&conn, key, value)
+    }
+
+    /// Number of `pendingTasbeeh` items in a widget preferences JSON that the import has already
+    /// added to the counts, or 0 unless that is all of them. When it is, the live queue can be
+    /// cleared, also when an earlier run did the adding.
+    pub fn count_applied_pending_tasbeeh(&self, raw_json: &str) -> BayaanResult<usize> {
+        let Ok(Value::Object(map)) = serde_json::from_str::<Value>(raw_json) else {
+            return Ok(0);
+        };
+        let conn = lock_mutex(&self.conn, "user")?;
+        for (key, source_tag) in [
+            ("widgets.pendingTasbeeh", IOS_APP_GROUP_SOURCE),
+            ("pendingTasbeeh", ANDROID_WIDGETS_SOURCE),
+        ] {
+            let Some(items) = map.get(key).map(parse_json_array_or_stringified_array) else {
+                continue;
+            };
+            let applied =
+                read_user_meta(&conn, &format!("{APPLIED_TASBEEH_META_PREFIX}{source_tag}"))?;
+            let count = items.len();
+            if count > 0
+                && applied.is_some_and(|raw| {
+                    serde_json::from_str::<Vec<Value>>(&raw)
+                        .is_ok_and(|applied| unapplied_pending_tasbeeh(&applied, items).is_empty())
+                })
+            {
+                return Ok(count);
+            }
+        }
+        Ok(0)
+    }
+
+    /// Empties the staging copies of imported tafaseer, translations and verse timings, which the
+    /// live databases hold once they have been synced and verified. The journal still says the
+    /// stages ran, so a later run does not import them again.
+    pub fn clear_migrated_offline_staging(&self) -> BayaanResult<()> {
+        self.ensure_migration_tables()?;
+        let mut conn = lock_mutex(&self.conn, "user")?;
+        let tx = conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(map_sqlite_err)?;
+        let mut removed = 0usize;
+        for table in [
+            "migrated_tafaseer",
+            "migrated_tafseer_metadata",
+            "migrated_translations",
+            "migrated_translation_metadata",
+            "migrated_ayah_timestamps",
+            "migrated_cached_surahs",
+        ] {
+            removed += tx
+                .execute(&format!("DELETE FROM {table}"), [])
+                .map_err(map_sqlite_err)?;
+        }
+        tx.commit().map_err(map_sqlite_err)?;
+        if removed > 0 {
+            // Gives the space back. When it cannot (a full disk, say) the pages are reused.
+            let _ = conn.execute_batch("VACUUM; PRAGMA wal_checkpoint(TRUNCATE);");
+        }
         Ok(())
+    }
+
+    /// Turns the queue saved in the imported `player-store` into the paused session the native
+    /// main player restores on launch (`BayaanAudioPlayer.PersistedMainPlayerSession` JSON), as
+    /// `restoreSession.ts` did: every url is chosen afresh, uploads that were deleted are left
+    /// out, and there is no session when the current track is one of them.
+    ///
+    /// `stream_url` gives the catalogue's url for a `(reciter_id, rewayat_id, surah)`.
+    pub fn build_rn_main_player_session(
+        &self,
+        stream_url: impl Fn(&str, Option<&str>, u16) -> Option<String>,
+        now_ms: i64,
+    ) -> BayaanResult<Option<String>> {
+        let conn = lock_mutex(&self.conn, "user")?;
+        let saved: Option<String> = conn
+            .query_row(
+                "SELECT value_json FROM user_preferences WHERE key = 'player-store'",
+                [],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(map_sqlite_err)?;
+        let Some((state, _)) = saved.and_then(|raw| unwrap_zustand_state_with_version(&raw).ok())
+        else {
+            return Ok(None);
+        };
+        let queue = state.get("queue");
+        let Some(saved_tracks) = queue
+            .and_then(|q| q.get("tracks"))
+            .and_then(Value::as_array)
+        else {
+            return Ok(None);
+        };
+        let text = |v: &Value, key: &str| {
+            v.get(key)
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_owned)
+        };
+        let seconds = |v: Option<&Value>, key: &str| {
+            v.and_then(|v| v.get(key))
+                .and_then(Value::as_f64)
+                .map_or(0, seconds_or_ms_to_ms)
+        };
+        // Links to the servers the audio has left: RN drops the whole queue.
+        if saved_tracks.iter().any(|t| {
+            text(t, "url").is_some_and(|u| u.contains("mp3quran.net") || u.contains("supabase.co"))
+        }) {
+            return Ok(None);
+        }
+        let saved_index = queue
+            .and_then(|q| q.get("currentIndex"))
+            .and_then(Value::as_u64)
+            .unwrap_or(0);
+
+        let mut tracks = Vec::new();
+        let mut current = None;
+        for (i, saved_track) in saved_tracks.iter().enumerate() {
+            let Some(track) = session_track(&conn, saved_track, &text, &stream_url)? else {
+                continue;
+            };
+            if u64::try_from(i).ok() == Some(saved_index) {
+                current = Some((tracks.len(), saved_track));
+            }
+            tracks.push(track);
+        }
+        let Some((current_index, current_track)) = current else {
+            return Ok(None);
+        };
+
+        let playback = state.get("playback");
+        let mut position_ms = seconds(playback, "position");
+        let mut duration_ms = seconds(playback, "duration");
+        if position_ms == 0 && text(current_track, "userRecitationId").is_none() {
+            // Some RN builds saved 0:00 after a restore while the recent card kept the real place.
+            let recent: Option<(i64, i64)> = conn
+                .query_row(
+                    "SELECT position_ms, duration_ms
+                       FROM (SELECT * FROM listening_history ORDER BY updated_at_ms DESC LIMIT 1)
+                      WHERE is_user_upload = 0 AND reciter_id = ?1 AND rewayat_id = ?2
+                        AND CAST(surah_number AS TEXT) = ?3",
+                    params![
+                        text(current_track, "reciterId").unwrap_or_default(),
+                        text(current_track, "rewayatId").unwrap_or_default(),
+                        text(current_track, "surahId").unwrap_or_default(),
+                    ],
+                    |row| Ok((row.get(0)?, row.get(1)?)),
+                )
+                .optional()
+                .map_err(map_sqlite_err)?;
+            if let Some((position, duration)) = recent.filter(|&(p, d)| p > 0 && p < d) {
+                position_ms = position;
+                duration_ms = duration;
+            }
+        }
+        let rate = playback
+            .and_then(|p| p.get("rate"))
+            .and_then(Value::as_f64)
+            .filter(|r| r.is_finite() && *r > 0.0)
+            .unwrap_or(1.0);
+        Ok(Some(
+            serde_json::json!({
+                "tracks": tracks,
+                "currentIndex": current_index,
+                "positionMs": position_ms,
+                "durationMs": duration_ms,
+                "playbackRate": rate,
+                "repeatModeRaw": legacy_repeat_mode(&state.to_string()).unwrap_or("off"),
+                "updatedAtMs": now_ms,
+            })
+            .to_string(),
+        ))
     }
 
     /// Reconciles `tasbih_daily_counts` rows imported without catalog repeat targets
@@ -1954,182 +2252,53 @@ impl UserDb {
     /// Verifies that every legacy source database, AsyncStorage/MMKV category, reciter
     /// merge invariant, rewayah canonicalization invariant, migration journal stage, and
     /// on-disk media directory matches the migrated [`UserDb`] state.
+    ///
+    /// A category passes when its rows are there now, or were there when its stage committed:
+    /// rows missing since then were removed by the user, not lost by the import.
     pub fn verify_rn_v2_migration(
         &self,
         bundle: &RnV2MigrationBundle,
     ) -> BayaanResult<MigrationVerificationReport> {
         self.ensure_migration_tables()?;
 
-        let merged_kv = collect_legacy_kv_map(bundle)?;
+        let bundle = &without_damaged_user_databases(bundle, &mut BTreeMap::new())?;
+        let merged_kv = collect_legacy_kv_map(bundle, &mut BTreeMap::new())?;
         let expected = compute_source_expected_counts(bundle, &merged_kv)?;
         let journal = self.list_migration_journal()?;
         let migration_completed = self.is_full_v2_migration_completed()?;
 
         let conn = lock_mutex(&self.conn, "user")?;
+        let imported = read_imported_counts(&conn, &journal)?;
 
         let mut categories = Vec::new();
         let mut mismatches = Vec::new();
 
-        let mut check_cat = |name: &str, src: usize, migrated: usize, note: Option<String>| {
-            let ok = migrated >= src;
-            if !ok {
+        for (name, source_count) in expected.by_category() {
+            let table = IMPORTED_CATEGORIES
+                .iter()
+                .find(|(category, _, _)| *category == name)
+                .map_or(name, |(_, table, _)| table);
+            let mut migrated_count = count_table_rows(&conn, table)?;
+            let imported_count = imported.get(name).copied().unwrap_or(0);
+            // The staging copies are removed once the live databases are verified.
+            if table.starts_with("migrated_") && migrated_count < imported_count {
+                migrated_count = imported_count.min(source_count.max(migrated_count));
+            }
+            let passed = migrated_count >= source_count || imported_count >= source_count;
+            if !passed {
                 mismatches.push(format!(
-                    "category '{name}' count mismatch: source={src}, migrated={migrated}"
+                    "category '{name}' count mismatch: source={source_count}, migrated={migrated_count}"
                 ));
             }
             categories.push(CategoryVerification {
                 category: name.to_owned(),
-                source_count: src,
-                migrated_count: migrated,
-                passed: ok,
-                note,
+                source_count,
+                migrated_count,
+                passed,
+                note: (passed && migrated_count < source_count)
+                    .then(|| "rows removed after the import".to_owned()),
             });
-        };
-
-        check_cat(
-            "bookmarks",
-            expected.bookmarks,
-            count_table_rows(&conn, "bookmarks")?,
-            None,
-        );
-        check_cat(
-            "notes",
-            expected.notes,
-            count_table_rows(&conn, "verse_notes")?,
-            None,
-        );
-        check_cat(
-            "highlights",
-            expected.highlights,
-            count_table_rows(&conn, "verse_highlights")?,
-            None,
-        );
-        check_cat(
-            "playlists",
-            expected.playlists,
-            count_table_rows(&conn, "playlists")?,
-            None,
-        );
-        check_cat(
-            "playlist_items",
-            expected.playlist_items,
-            count_table_rows(&conn, "playlist_items")?,
-            None,
-        );
-        check_cat(
-            "favorite_adhkar",
-            expected.favorite_adhkar,
-            count_table_rows(&conn, "favorite_adhkar")?,
-            None,
-        );
-        check_cat(
-            "tasbih_daily_counts",
-            expected.tasbih_daily_counts,
-            count_table_rows(&conn, "tasbih_daily_counts")?,
-            None,
-        );
-        check_cat(
-            "custom_reciters",
-            expected.custom_reciters,
-            count_table_rows(&conn, "custom_reciters")?,
-            None,
-        );
-        check_cat(
-            "user_uploads",
-            expected.user_uploads,
-            count_table_rows(&conn, "user_uploads")?,
-            None,
-        );
-        check_cat(
-            "recitation_takes",
-            expected.recitation_takes,
-            count_table_rows(&conn, "recitation_takes")?,
-            None,
-        );
-        check_cat(
-            "recitation_take_ayat",
-            expected.recitation_take_ayat,
-            count_table_rows(&conn, "recitation_take_ayat")?,
-            None,
-        );
-        check_cat(
-            "recitation_word_results",
-            expected.recitation_word_results,
-            count_table_rows(&conn, "recitation_word_results")?,
-            None,
-        );
-        check_cat(
-            "recitation_dismissed_flags",
-            expected.recitation_dismissed_flags,
-            count_table_rows(&conn, "recitation_dismissed_flags")?,
-            None,
-        );
-        check_cat(
-            "timestamps_cached_surahs",
-            expected.timestamps_cached_surahs,
-            count_table_rows(&conn, "migrated_cached_surahs")?,
-            None,
-        );
-        check_cat(
-            "timestamps_ayahs",
-            expected.timestamps_ayahs,
-            count_table_rows(&conn, "migrated_ayah_timestamps")?,
-            None,
-        );
-        check_cat(
-            "tafaseer_editions",
-            expected.tafaseer_editions,
-            count_table_rows(&conn, "migrated_tafseer_metadata")?,
-            None,
-        );
-        check_cat(
-            "tafaseer_verses",
-            expected.tafaseer_verses,
-            count_table_rows(&conn, "migrated_tafaseer")?,
-            None,
-        );
-        check_cat(
-            "translation_editions",
-            expected.translation_editions,
-            count_table_rows(&conn, "migrated_translation_metadata")?,
-            None,
-        );
-        check_cat(
-            "translation_verses",
-            expected.translation_verses,
-            count_table_rows(&conn, "migrated_translations")?,
-            None,
-        );
-        check_cat(
-            "favorite_reciters",
-            expected.favorite_reciters,
-            count_table_rows(&conn, "favorite_reciters")?,
-            None,
-        );
-        check_cat(
-            "favorite_surahs",
-            expected.favorite_surahs,
-            count_table_rows(&conn, "favorite_surahs")?,
-            None,
-        );
-        check_cat(
-            "listening_history",
-            expected.listening_history,
-            count_table_rows(&conn, "listening_history")?,
-            None,
-        );
-        check_cat(
-            "downloaded_surahs",
-            expected.downloaded_surahs,
-            count_table_rows(&conn, "downloaded_surahs")?,
-            None,
-        );
-        check_cat(
-            "khatmah_plans",
-            expected.khatmah_plans,
-            count_table_rows(&conn, "khatmah_plans")?,
-            None,
-        );
+        }
 
         // Post-condition 1: ZERO legacy merged reciter from_ids remain in UserDb tables
         for rule in RECITER_MERGES {
@@ -2351,7 +2520,7 @@ impl UserDb {
         if let Some(ref path) = bundle.verse_annotations_db
             && path.is_file()
         {
-            let legacy = open_read_only(path)?;
+            let legacy = open_legacy_read_only(path)?;
             bookmarks = read_legacy_annotations_bookmarks(&legacy, &mut skipped)?;
             notes = read_legacy_annotations_notes(&legacy, &mut skipped)?;
             highlights = read_legacy_annotations_highlights(&legacy, &mut skipped)?;
@@ -2483,7 +2652,7 @@ impl UserDb {
         if let Some(ref path) = bundle.playlists_db
             && path.is_file()
         {
-            let legacy = open_read_only(path)?;
+            let legacy = open_legacy_read_only(path)?;
             if table_exists(&legacy, "user_playlists")? {
                 let mut stmt = legacy
                     .prepare(
@@ -2651,7 +2820,7 @@ impl UserDb {
         if let Some(ref path) = bundle.adhkar_db
             && path.is_file()
         {
-            let legacy = open_read_only(path)?;
+            let legacy = open_legacy_read_only(path)?;
             if table_exists(&legacy, "dhikr_favorites")? {
                 let mut stmt = legacy
                     .prepare("SELECT dhikr_id, created_at FROM dhikr_favorites")
@@ -2713,7 +2882,7 @@ impl UserDb {
                 continue;
             }
             let ts_ms = normalize_timestamp_ms(updated_opt.unwrap_or(0));
-            let date_ymd = epoch_ms_to_ymd(ts_ms);
+            let date_ymd = epoch_ms_to_local_ymd(&tx, ts_ms)?;
             let changed = tx
                 .execute(
                     "INSERT OR IGNORE INTO tasbih_daily_counts (
@@ -2760,7 +2929,7 @@ impl UserDb {
         if let Some(ref path) = bundle.uploads_db
             && path.is_file()
         {
-            let legacy = open_read_only(path)?;
+            let legacy = open_legacy_read_only(path)?;
             if table_exists(&legacy, "custom_reciters")? {
                 let mut stmt = legacy
                     .prepare("SELECT id, name, image_uri, created_at FROM custom_reciters")
@@ -2902,11 +3071,18 @@ impl UserDb {
                 }
                 _ => None,
             };
+            // RN stores the display name picked in the Organize sheet ("Warsh A'n Nafi'"), and so
+            // do the native upload screens. Only the old slugs have a new form.
             let canonical_rewayah = rewayah_opt
                 .as_deref()
                 .map(str::trim)
                 .filter(|s| !s.is_empty())
-                .map(migrate_persisted_rewayah_id);
+                .map(|raw| {
+                    REWAYAH_PERSISTED_ID_MIGRATIONS_ALL_8
+                        .iter()
+                        .find(|(legacy, _)| raw.eq_ignore_ascii_case(legacy))
+                        .map_or(raw, |(_, canonical)| canonical)
+                });
 
             let changed = tx
                 .execute(
@@ -2977,7 +3153,7 @@ impl UserDb {
         if let Some(ref path) = bundle.recitation_log_db
             && path.is_file()
         {
-            let legacy = open_read_only(path)?;
+            let legacy = open_legacy_read_only(path)?;
 
             // v1+: takes
             if table_exists(&legacy, "takes")? {
@@ -3269,8 +3445,8 @@ impl UserDb {
             .as_deref()
             .filter(|p| p.is_file() && is_allowed_timestamps_v5_path(p));
 
-        let checksum = match valid_v5_path {
-            Some(p) => file_input_checksum(stage_name, p)?,
+        let mut checksum = match valid_v5_path {
+            Some(p) => cache_input_checksum(stage_name, p)?,
             None => sha256_hex(format!("{stage_name}:absent").as_bytes()),
         };
 
@@ -3278,65 +3454,18 @@ impl UserDb {
             return Ok(());
         }
 
-        let mut cached_surahs = Vec::new();
-        let mut ayah_rows = Vec::new();
-
-        if let Some(path) = valid_v5_path {
-            let legacy = open_read_only(path)?;
-            if table_exists(&legacy, "cached_surahs")? {
-                let has_data_version = column_exists(&legacy, "cached_surahs", "data_version")?;
-                let dv_col = if has_data_version {
-                    "data_version"
-                } else {
-                    "0"
-                };
-                let sql = format!(
-                    "SELECT rewayat_id, surah_number, source, fetched_at, {dv_col}
-                       FROM cached_surahs"
-                );
-                let mut stmt = legacy.prepare(&sql).map_err(map_sqlite_err)?;
-                let rows = stmt
-                    .query_map([], |row| {
-                        Ok((
-                            row.get::<_, String>(0)?,
-                            row.get::<_, i64>(1)?,
-                            row.get::<_, String>(2)?,
-                            row.get::<_, i64>(3)?,
-                            row.get::<_, i64>(4)?,
-                        ))
-                    })
-                    .map_err(map_sqlite_err)?;
-                for row in rows {
-                    cached_surahs.push(row.map_err(map_sqlite_err)?);
-                }
-
-                // Only import ayah_timestamps that have a matching committed cached_surahs row!
-                if table_exists(&legacy, "ayah_timestamps")? {
-                    let mut stmt = legacy
-                        .prepare(
-                            "SELECT a.rewayat_id, a.surah_number, a.ayah_number,
-                                    a.timestamp_from, a.timestamp_to, a.duration_ms
-                               FROM ayah_timestamps a
-                              INNER JOIN cached_surahs c
-                                 ON c.rewayat_id = a.rewayat_id AND c.surah_number = a.surah_number",
-                        )
-                        .map_err(map_sqlite_err)?;
-                    let rows = stmt
-                        .query_map([], |row| {
-                            Ok((
-                                row.get::<_, String>(0)?,
-                                row.get::<_, i64>(1)?,
-                                row.get::<_, i64>(2)?,
-                                row.get::<_, i64>(3)?,
-                                row.get::<_, i64>(4)?,
-                                row.get::<_, i64>(5)?,
-                            ))
-                        })
-                        .map_err(map_sqlite_err)?;
-                    for row in rows {
-                        ayah_rows.push(row.map_err(map_sqlite_err)?);
-                    }
-                }
+        // Verse timings are downloaded again when missing: a file that cannot be read is skipped.
+        let (
+            LegacyTimestamps {
+                cached_surahs,
+                ayahs: ayah_rows,
+            },
+            unreadable,
+        ) = read_cache_source(valid_v5_path, read_legacy_timestamps)?;
+        if unreadable.is_some() {
+            checksum = sha256_hex(format!("{checksum}:unreadable").as_bytes());
+            if self.stage_already_committed(stage_name, &checksum)? {
+                return Ok(());
             }
         }
 
@@ -3395,6 +3524,7 @@ impl UserDb {
             imported_rows += changed;
         }
 
+        record_skipped_sources(&tx, unreadable.as_deref().map(|e| ("timestamps_v5.db", e)))?;
         record_journal_completed(
             &tx,
             stage_name,
@@ -3414,133 +3544,48 @@ impl UserDb {
         report: &mut RnV2FullMigrationReport,
     ) -> BayaanResult<()> {
         let stage_name = MigrationStage::OfflineEditions.as_str();
-        let taf_sig = match bundle.tafaseer_db.as_deref() {
-            Some(p) if p.is_file() => file_input_checksum("tafaseer", p)?,
-            _ => "none".to_owned(),
+        let tafaseer_db = bundle.tafaseer_db.as_deref().filter(|p| p.is_file());
+        let translations_db = bundle.translations_db.as_deref().filter(|p| p.is_file());
+        let mut taf_sig = match tafaseer_db {
+            Some(p) => cache_input_checksum("tafaseer", p)?,
+            None => "none".to_owned(),
         };
-        let tr_sig = match bundle.translations_db.as_deref() {
-            Some(p) if p.is_file() => file_input_checksum("translations", p)?,
-            _ => "none".to_owned(),
+        let mut tr_sig = match translations_db {
+            Some(p) => cache_input_checksum("translations", p)?,
+            None => "none".to_owned(),
         };
-        let checksum = sha256_hex(format!("{stage_name}:{taf_sig}:{tr_sig}").as_bytes());
+        let mut checksum = sha256_hex(format!("{stage_name}:{taf_sig}:{tr_sig}").as_bytes());
 
         if self.stage_already_committed(stage_name, &checksum)? {
             return Ok(());
         }
 
-        let mut taf_meta = Vec::new();
-        let mut taf_verses = Vec::new();
-        if let Some(ref path) = bundle.tafaseer_db
-            && path.is_file()
-        {
-            let legacy = open_read_only(path)?;
-            if table_exists(&legacy, "tafseer_metadata")? {
-                let mut stmt = legacy
-                    .prepare(
-                        "SELECT identifier, name, english_name, language, direction, downloaded_at, verse_count
-                           FROM tafseer_metadata",
-                    )
-                    .map_err(map_sqlite_err)?;
-                let rows = stmt
-                    .query_map([], |row| {
-                        Ok((
-                            row.get::<_, String>(0)?,
-                            row.get::<_, String>(1)?,
-                            row.get::<_, String>(2)?,
-                            row.get::<_, String>(3)?,
-                            row.get::<_, Option<String>>(4)?,
-                            row.get::<_, i64>(5)?,
-                            row.get::<_, i64>(6)?,
-                        ))
-                    })
-                    .map_err(map_sqlite_err)?;
-                for row in rows {
-                    taf_meta.push(row.map_err(map_sqlite_err)?);
-                }
-            }
-            if table_exists(&legacy, "tafaseer")? {
-                let has_group = column_exists(&legacy, "tafaseer", "group_verse_key")?;
-                let has_from = column_exists(&legacy, "tafaseer", "from_ayah")?;
-                let has_to = column_exists(&legacy, "tafaseer", "to_ayah")?;
-                let g_col = if has_group { "group_verse_key" } else { "NULL" };
-                let f_col = if has_from { "from_ayah" } else { "NULL" };
-                let t_col = if has_to { "to_ayah" } else { "NULL" };
-                let sql = format!(
-                    "SELECT identifier, verse_key, surah_number, ayah_number, text, {g_col}, {f_col}, {t_col}
-                       FROM tafaseer"
-                );
-                let mut stmt = legacy.prepare(&sql).map_err(map_sqlite_err)?;
-                let rows = stmt
-                    .query_map([], |row| {
-                        Ok((
-                            row.get::<_, String>(0)?,
-                            row.get::<_, String>(1)?,
-                            row.get::<_, i64>(2)?,
-                            row.get::<_, i64>(3)?,
-                            row.get::<_, String>(4)?,
-                            row.get::<_, Option<String>>(5)?,
-                            row.get::<_, Option<i64>>(6)?,
-                            row.get::<_, Option<i64>>(7)?,
-                        ))
-                    })
-                    .map_err(map_sqlite_err)?;
-                for row in rows {
-                    taf_verses.push(row.map_err(map_sqlite_err)?);
-                }
-            }
+        // Editions can be downloaded again: a file that cannot be read is skipped, and does not
+        // keep the other file's editions from being imported.
+        let (
+            LegacyTafaseer {
+                editions: taf_meta,
+                verses: taf_verses,
+            },
+            taf_unreadable,
+        ) = read_cache_source(tafaseer_db, read_legacy_tafaseer)?;
+        let (
+            LegacyTranslations {
+                editions: tr_meta,
+                verses: tr_verses,
+            },
+            tr_unreadable,
+        ) = read_cache_source(translations_db, read_legacy_translations)?;
+        if taf_unreadable.is_some() {
+            taf_sig.push_str(":unreadable");
         }
-
-        let mut tr_meta = Vec::new();
-        let mut tr_verses = Vec::new();
-        if let Some(ref path) = bundle.translations_db
-            && path.is_file()
-        {
-            let legacy = open_read_only(path)?;
-            if table_exists(&legacy, "translation_metadata")? {
-                let mut stmt = legacy
-                    .prepare(
-                        "SELECT identifier, name, english_name, language, direction, downloaded_at, verse_count
-                           FROM translation_metadata",
-                    )
-                    .map_err(map_sqlite_err)?;
-                let rows = stmt
-                    .query_map([], |row| {
-                        Ok((
-                            row.get::<_, String>(0)?,
-                            row.get::<_, String>(1)?,
-                            row.get::<_, String>(2)?,
-                            row.get::<_, String>(3)?,
-                            row.get::<_, Option<String>>(4)?,
-                            row.get::<_, i64>(5)?,
-                            row.get::<_, i64>(6)?,
-                        ))
-                    })
-                    .map_err(map_sqlite_err)?;
-                for row in rows {
-                    tr_meta.push(row.map_err(map_sqlite_err)?);
-                }
-            }
-            if table_exists(&legacy, "translations")? {
-                let mut stmt = legacy
-                    .prepare(
-                        "SELECT identifier, verse_key, surah_number, ayah_number, text
-                           FROM translations",
-                    )
-                    .map_err(map_sqlite_err)?;
-                let rows = stmt
-                    .query_map([], |row| {
-                        Ok((
-                            row.get::<_, String>(0)?,
-                            row.get::<_, String>(1)?,
-                            row.get::<_, i64>(2)?,
-                            row.get::<_, i64>(3)?,
-                            row.get::<_, String>(4)?,
-                        ))
-                    })
-                    .map_err(map_sqlite_err)?;
-                for row in rows {
-                    tr_verses.push(row.map_err(map_sqlite_err)?);
-                }
+        if tr_unreadable.is_some() {
+            tr_sig.push_str(":unreadable");
+        }
+        if taf_unreadable.is_some() || tr_unreadable.is_some() {
+            checksum = sha256_hex(format!("{stage_name}:{taf_sig}:{tr_sig}").as_bytes());
+            if self.stage_already_committed(stage_name, &checksum)? {
+                return Ok(());
             }
         }
 
@@ -3684,6 +3729,15 @@ impl UserDb {
             imported_rows += changed;
         }
 
+        record_skipped_sources(
+            &tx,
+            [
+                ("tafaseer.db", taf_unreadable.as_deref()),
+                ("translations.db", tr_unreadable.as_deref()),
+            ]
+            .into_iter()
+            .filter_map(|(source, reason)| Some((source, reason?))),
+        )?;
         record_journal_completed(
             &tx,
             stage_name,
@@ -3701,12 +3755,17 @@ impl UserDb {
         &self,
         bundle: &RnV2MigrationBundle,
         kv: &BTreeMap<String, String>,
+        skipped_sources: &BTreeMap<String, String>,
         report: &mut RnV2FullMigrationReport,
     ) -> BayaanResult<()> {
         let stage_name = MigrationStage::KeyValueAndMmkv.as_str();
         let checksum = compute_kv_mmkv_stage_checksum(bundle, kv);
 
-        if self.stage_already_committed(stage_name, &checksum)? {
+        // Once the whole import has finished, this stage never runs again: it would bring back
+        // the favourites, downloads and history the user has removed since.
+        if self.stage_already_committed(stage_name, &checksum)?
+            || self.stage_committed_and_finalized(stage_name)?
+        {
             return Ok(());
         }
 
@@ -3716,6 +3775,12 @@ impl UserDb {
             .map_err(map_sqlite_err)?;
 
         let before_total = report_row_sum(report);
+        record_skipped_sources(
+            &tx,
+            skipped_sources
+                .iter()
+                .map(|(source, reason)| (source.as_str(), reason.as_str())),
+        )?;
 
         // 1. Fixed Key #1: `mushaf-settings` (v22) with legacy fallbacks `mushaf-settings-storage` / `mushaf-storage`
         //    Combine with authoritative MMKV `mushaf-session.lastReadPage` when available.
@@ -3857,7 +3922,7 @@ impl UserDb {
             )?;
         }
 
-        // 10. Fixed Key #5: `ambient-store` (strip `isEnabled`; fallback `ambient-storage`)
+        // 10. Fixed Key #5: `ambient-store` (volume only; fallback `ambient-storage`)
         if let Some(raw) = kv
             .get("ambient-store")
             .or_else(|| kv.get("ambient-storage"))
@@ -3877,6 +3942,10 @@ impl UserDb {
             let normalized = normalize_player_store_json(raw, report);
             report.preferences_imported +=
                 insert_pref_if_absent(&tx, "player-store", &normalized, bundle.migrated_at_ms)?;
+            if let Some(mode) = legacy_repeat_mode(&normalized) {
+                report.preferences_imported +=
+                    insert_pref_if_absent(&tx, REPEAT_MODE_PREF_KEY, mode, bundle.migrated_at_ms)?;
+            }
         }
         if let Some(raw) = kv.get("mushaf-player-store") {
             let normalized = normalize_mushaf_player_store_json(raw, report);
@@ -4019,7 +4088,6 @@ impl UserDb {
     fn run_stage_widgets_and_app_group(
         &self,
         bundle: &RnV2MigrationBundle,
-        kv: &BTreeMap<String, String>,
         report: &mut RnV2FullMigrationReport,
     ) -> BayaanResult<()> {
         let stage_name = MigrationStage::WidgetsAndAppGroup.as_str();
@@ -4033,8 +4101,6 @@ impl UserDb {
             return Ok(());
         }
 
-        let consent_granted = is_analytics_consent_granted(kv);
-
         let mut conn = lock_mutex(&self.conn, "user")?;
         let tx = conn
             .transaction_with_behavior(TransactionBehavior::Immediate)
@@ -4045,9 +4111,8 @@ impl UserDb {
         if let Some(ref ios_json) = bundle.app_group_defaults_json {
             let _summary = drain_widget_and_app_group_json(
                 &tx,
-                "ios_app_group",
+                IOS_APP_GROUP_SOURCE,
                 ios_json,
-                consent_granted,
                 bundle.migrated_at_ms,
                 report,
             )?;
@@ -4056,9 +4121,8 @@ impl UserDb {
         if let Some(ref android_json) = bundle.widgets_prefs_json {
             let _summary = drain_widget_and_app_group_json(
                 &tx,
-                "android_widgets",
+                ANDROID_WIDGETS_SOURCE,
                 android_json,
-                consent_granted,
                 bundle.migrated_at_ms,
                 report,
             )?;
@@ -4117,6 +4181,22 @@ impl UserDb {
         Ok(())
     }
 
+    /// Whether `stage` was committed, from whatever input, by an import that ran to its end.
+    fn stage_committed_and_finalized(&self, stage: &str) -> BayaanResult<bool> {
+        if !self.is_full_v2_migration_completed()? {
+            return Ok(false);
+        }
+        let conn = lock_mutex(&self.conn, "user")?;
+        conn.query_row(
+            "SELECT EXISTS(
+                SELECT 1 FROM migration_journal WHERE stage = ?1 AND status = 'completed'
+             )",
+            [stage],
+            |row| row.get(0),
+        )
+        .map_err(map_sqlite_err)
+    }
+
     fn stage_already_committed(&self, stage: &str, expected_checksum: &str) -> BayaanResult<bool> {
         let conn = lock_mutex(&self.conn, "user")?;
         let row: Option<(String, String)> = conn
@@ -4157,6 +4237,70 @@ fn record_journal_completed(
             i64::try_from(rows_imported).unwrap_or(i64::MAX),
             updated_at,
         ],
+    )
+    .map_err(map_sqlite_err)?;
+
+    // What the user removes later must not look like rows the import lost.
+    let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
+    for (category, table, _) in IMPORTED_CATEGORIES
+        .iter()
+        .filter(|(_, _, s)| s.as_str() == stage)
+    {
+        counts.insert(category, count_table_rows(tx, table)?);
+    }
+    if !counts.is_empty() {
+        write_user_meta(
+            tx,
+            &format!("{IMPORTED_COUNTS_META_PREFIX}{stage}"),
+            &serde_json::to_string(&counts).unwrap_or_default(),
+        )?;
+    }
+    Ok(())
+}
+
+/// Rows each category held when its stage committed.
+///
+/// A stage commits its rows and its journal entry together, so a completed stage that recorded no
+/// counts (an earlier build) did import everything.
+fn read_imported_counts(
+    conn: &Connection,
+    journal: &[MigrationJournalEntry],
+) -> BayaanResult<BTreeMap<&'static str, usize>> {
+    let mut out = BTreeMap::new();
+    for entry in journal.iter().filter(|e| e.status == "completed") {
+        let recorded = read_user_meta(
+            conn,
+            &format!("{IMPORTED_COUNTS_META_PREFIX}{}", entry.stage),
+        )?
+        .and_then(|raw| serde_json::from_str::<BTreeMap<String, usize>>(&raw).ok());
+        for &(category, _, _) in IMPORTED_CATEGORIES
+            .iter()
+            .filter(|(_, _, s)| s.as_str() == entry.stage)
+        {
+            let count = match recorded {
+                Some(ref counts) => counts.get(category).copied().unwrap_or(0),
+                None => usize::MAX,
+            };
+            let known = out.entry(category).or_insert(0);
+            *known = count.max(*known);
+        }
+    }
+    Ok(out)
+}
+
+fn read_user_meta(conn: &Connection, key: &str) -> BayaanResult<Option<String>> {
+    conn.query_row("SELECT value FROM user_meta WHERE key = ?1", [key], |row| {
+        row.get(0)
+    })
+    .optional()
+    .map_err(map_sqlite_err)
+}
+
+fn write_user_meta(conn: &Connection, key: &str, value: &str) -> BayaanResult<()> {
+    conn.execute(
+        "INSERT INTO user_meta (key, value) VALUES (?1, ?2)
+         ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+        params![key, value],
     )
     .map_err(map_sqlite_err)?;
     Ok(())
@@ -4496,16 +4640,372 @@ fn normalize_highlight_color_hex(raw: &str) -> String {
     }
 }
 
+// ── Offline Cache Sources (`timestamps_v5.db`, `tafaseer.db`, `translations.db`) ──
+
+/// Whether reading a legacy source failed for a reason that can pass, so that trying again is
+/// better than going on without it.
+fn is_passing_error(err: &BayaanError) -> bool {
+    let (BayaanError::DatabaseError { message } | BayaanError::IoError { message }) = err else {
+        return true;
+    };
+    let lower = message.to_ascii_lowercase();
+    [
+        "is locked",
+        "is full",
+        "no space left",
+        "out of memory",
+        "too many open files",
+    ]
+    .iter()
+    .any(|cause| lower.contains(cause))
+}
+
+/// Whether SQLite says the file itself is corrupt, so that no later try can read it either. A file
+/// that is locked, protected or on a failing disk is not: its data must not be given up.
+fn is_damaged_database(err: &BayaanError) -> bool {
+    matches!(err, BayaanError::DatabaseError { message }
+        if message.contains("malformed") || message.contains("not a database"))
+}
+
+/// `bundle` without the user databases that are corrupt, which are noted in `skipped_sources`.
+///
+/// The RN app could not read such a file either, and failing on it would keep the user out of the
+/// app for good. The file stays where it is.
+fn without_damaged_user_databases(
+    bundle: &RnV2MigrationBundle,
+    skipped_sources: &mut BTreeMap<String, String>,
+) -> BayaanResult<RnV2MigrationBundle> {
+    let mut usable = bundle.clone();
+    for (source, path) in [
+        ("verse-annotations.db", &mut usable.verse_annotations_db),
+        ("playlists.db", &mut usable.playlists_db),
+        ("adhkar.db", &mut usable.adhkar_db),
+        ("uploads.db", &mut usable.uploads_db),
+        ("recitation-log.db", &mut usable.recitation_log_db),
+    ] {
+        let Some(file) = path.as_deref().filter(|p| p.is_file()) else {
+            continue;
+        };
+        match read_every_row(file) {
+            Err(e) if is_damaged_database(&e) => {
+                skipped_sources.insert(source.to_owned(), e.to_string());
+                *path = None;
+            }
+            // The stage that needs the file reports any other error.
+            _ => {}
+        }
+    }
+    Ok(usable)
+}
+
+/// Reads all tables of a legacy database to its last row, which finds damage on any page they use.
+fn read_every_row(path: &Path) -> BayaanResult<()> {
+    let conn = open_legacy_read_only(path)?;
+    let tables: Vec<String> = conn
+        .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND sql NOT LIKE 'CREATE VIRTUAL%'")
+        .map_err(map_sqlite_err)?
+        .query_map([], |row| row.get(0))
+        .map_err(map_sqlite_err)?
+        .collect::<Result<_, _>>()
+        .map_err(map_sqlite_err)?;
+    for table in tables {
+        let sql = format!("SELECT * FROM \"{}\"", table.replace('"', "\"\""));
+        let mut stmt = conn.prepare(&sql).map_err(map_sqlite_err)?;
+        let columns = stmt.column_count();
+        let mut rows = stmt.query([]).map_err(map_sqlite_err)?;
+        while let Some(row) = rows.next().map_err(map_sqlite_err)? {
+            for column in 0..columns {
+                row.get_ref(column).map_err(map_sqlite_err)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Reads a legacy cache database whose contents can be downloaded again. When it cannot be read
+/// it counts as empty, and the reason is returned beside it: the RN app ran without it too.
+fn read_cache_source<T: Default>(
+    path: Option<&Path>,
+    read: impl FnOnce(&Path) -> BayaanResult<T>,
+) -> BayaanResult<(T, Option<String>)> {
+    let Some(path) = path else {
+        return Ok((T::default(), None));
+    };
+    match read(path) {
+        Ok(rows) => Ok((rows, None)),
+        Err(e) if is_passing_error(&e) => Err(e),
+        Err(e) => Ok((T::default(), Some(e.to_string()))),
+    }
+}
+
+/// [`file_input_checksum`] of a cache database; a file whose bytes cannot be read has a fixed one.
+fn cache_input_checksum(tag: &str, path: &Path) -> BayaanResult<String> {
+    match file_input_checksum(tag, path) {
+        Err(e) if !is_passing_error(&e) => Ok(sha256_hex(format!("{tag}:unreadable").as_bytes())),
+        other => other,
+    }
+}
+
+/// Records which legacy sources a stage skipped, and why.
+fn record_skipped_sources<'a>(
+    tx: &rusqlite::Transaction<'_>,
+    skipped: impl IntoIterator<Item = (&'a str, &'a str)>,
+) -> BayaanResult<()> {
+    let mut skipped = skipped.into_iter().peekable();
+    if skipped.peek().is_none() {
+        return Ok(());
+    }
+    let mut all: BTreeMap<String, String> = read_user_meta(tx, SKIPPED_SOURCES_META_KEY)?
+        .and_then(|raw| serde_json::from_str(&raw).ok())
+        .unwrap_or_default();
+    for (source, reason) in skipped {
+        all.insert(source.to_owned(), reason.to_owned());
+    }
+    write_user_meta(
+        tx,
+        SKIPPED_SOURCES_META_KEY,
+        &serde_json::to_string(&all).unwrap_or_default(),
+    )
+}
+
+/// Rows of `timestamps_v5.db`: `cached_surahs`, and the `ayah_timestamps` of those surahs.
+#[derive(Default)]
+struct LegacyTimestamps {
+    cached_surahs: Vec<(String, i64, String, i64, i64)>,
+    ayahs: Vec<(String, i64, i64, i64, i64, i64)>,
+}
+
+fn read_legacy_timestamps(path: &Path) -> BayaanResult<LegacyTimestamps> {
+    let mut cached_surahs = Vec::new();
+    let mut ayah_rows = Vec::new();
+    let legacy = open_legacy_read_only(path)?;
+    if table_exists(&legacy, "cached_surahs")? {
+        let has_data_version = column_exists(&legacy, "cached_surahs", "data_version")?;
+        let dv_col = if has_data_version {
+            "data_version"
+        } else {
+            "0"
+        };
+        let sql = format!(
+            "SELECT rewayat_id, surah_number, source, fetched_at, {dv_col}
+               FROM cached_surahs"
+        );
+        let mut stmt = legacy.prepare(&sql).map_err(map_sqlite_err)?;
+        let rows = stmt
+            .query_map([], |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, i64>(1)?,
+                    row.get::<_, String>(2)?,
+                    row.get::<_, i64>(3)?,
+                    row.get::<_, i64>(4)?,
+                ))
+            })
+            .map_err(map_sqlite_err)?;
+        for row in rows {
+            cached_surahs.push(row.map_err(map_sqlite_err)?);
+        }
+
+        // Only import ayah_timestamps that have a matching committed cached_surahs row!
+        if table_exists(&legacy, "ayah_timestamps")? {
+            let mut stmt = legacy
+                .prepare(
+                    "SELECT a.rewayat_id, a.surah_number, a.ayah_number,
+                            a.timestamp_from, a.timestamp_to, a.duration_ms
+                       FROM ayah_timestamps a
+                      INNER JOIN cached_surahs c
+                         ON c.rewayat_id = a.rewayat_id AND c.surah_number = a.surah_number",
+                )
+                .map_err(map_sqlite_err)?;
+            let rows = stmt
+                .query_map([], |row| {
+                    Ok((
+                        row.get::<_, String>(0)?,
+                        row.get::<_, i64>(1)?,
+                        row.get::<_, i64>(2)?,
+                        row.get::<_, i64>(3)?,
+                        row.get::<_, i64>(4)?,
+                        row.get::<_, i64>(5)?,
+                    ))
+                })
+                .map_err(map_sqlite_err)?;
+            for row in rows {
+                ayah_rows.push(row.map_err(map_sqlite_err)?);
+            }
+        }
+    }
+    Ok(LegacyTimestamps {
+        cached_surahs,
+        ayahs: ayah_rows,
+    })
+}
+
+type LegacyEditionMeta = (String, String, String, String, Option<String>, i64, i64);
+
+/// Rows of `tafaseer.db`.
+#[derive(Default)]
+struct LegacyTafaseer {
+    editions: Vec<LegacyEditionMeta>,
+    #[allow(clippy::type_complexity)]
+    verses: Vec<(
+        String,
+        String,
+        i64,
+        i64,
+        String,
+        Option<String>,
+        Option<i64>,
+        Option<i64>,
+    )>,
+}
+
+fn read_legacy_tafaseer(path: &Path) -> BayaanResult<LegacyTafaseer> {
+    let mut taf_meta = Vec::new();
+    let mut taf_verses = Vec::new();
+    let legacy = open_legacy_read_only(path)?;
+    if table_exists(&legacy, "tafseer_metadata")? {
+        let mut stmt = legacy
+            .prepare(
+                "SELECT identifier, name, english_name, language, direction, downloaded_at, verse_count
+                   FROM tafseer_metadata",
+            )
+            .map_err(map_sqlite_err)?;
+        let rows = stmt
+            .query_map([], |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, String>(2)?,
+                    row.get::<_, String>(3)?,
+                    row.get::<_, Option<String>>(4)?,
+                    row.get::<_, i64>(5)?,
+                    row.get::<_, i64>(6)?,
+                ))
+            })
+            .map_err(map_sqlite_err)?;
+        for row in rows {
+            taf_meta.push(row.map_err(map_sqlite_err)?);
+        }
+    }
+    if table_exists(&legacy, "tafaseer")? {
+        let has_group = column_exists(&legacy, "tafaseer", "group_verse_key")?;
+        let has_from = column_exists(&legacy, "tafaseer", "from_ayah")?;
+        let has_to = column_exists(&legacy, "tafaseer", "to_ayah")?;
+        let g_col = if has_group { "group_verse_key" } else { "NULL" };
+        let f_col = if has_from { "from_ayah" } else { "NULL" };
+        let t_col = if has_to { "to_ayah" } else { "NULL" };
+        let sql = format!(
+            "SELECT identifier, verse_key, surah_number, ayah_number, text, {g_col}, {f_col}, {t_col}
+               FROM tafaseer"
+        );
+        let mut stmt = legacy.prepare(&sql).map_err(map_sqlite_err)?;
+        let rows = stmt
+            .query_map([], |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, i64>(2)?,
+                    row.get::<_, i64>(3)?,
+                    row.get::<_, String>(4)?,
+                    row.get::<_, Option<String>>(5)?,
+                    row.get::<_, Option<i64>>(6)?,
+                    row.get::<_, Option<i64>>(7)?,
+                ))
+            })
+            .map_err(map_sqlite_err)?;
+        for row in rows {
+            taf_verses.push(row.map_err(map_sqlite_err)?);
+        }
+    }
+    Ok(LegacyTafaseer {
+        editions: taf_meta,
+        verses: taf_verses,
+    })
+}
+
+/// Rows of `translations.db`.
+#[derive(Default)]
+struct LegacyTranslations {
+    editions: Vec<LegacyEditionMeta>,
+    verses: Vec<(String, String, i64, i64, String)>,
+}
+
+fn read_legacy_translations(path: &Path) -> BayaanResult<LegacyTranslations> {
+    let mut tr_meta = Vec::new();
+    let mut tr_verses = Vec::new();
+    let legacy = open_legacy_read_only(path)?;
+    if table_exists(&legacy, "translation_metadata")? {
+        let mut stmt = legacy
+            .prepare(
+                "SELECT identifier, name, english_name, language, direction, downloaded_at, verse_count
+                   FROM translation_metadata",
+            )
+            .map_err(map_sqlite_err)?;
+        let rows = stmt
+            .query_map([], |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, String>(2)?,
+                    row.get::<_, String>(3)?,
+                    row.get::<_, Option<String>>(4)?,
+                    row.get::<_, i64>(5)?,
+                    row.get::<_, i64>(6)?,
+                ))
+            })
+            .map_err(map_sqlite_err)?;
+        for row in rows {
+            tr_meta.push(row.map_err(map_sqlite_err)?);
+        }
+    }
+    if table_exists(&legacy, "translations")? {
+        let mut stmt = legacy
+            .prepare(
+                "SELECT identifier, verse_key, surah_number, ayah_number, text
+                   FROM translations",
+            )
+            .map_err(map_sqlite_err)?;
+        let rows = stmt
+            .query_map([], |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, i64>(2)?,
+                    row.get::<_, i64>(3)?,
+                    row.get::<_, String>(4)?,
+                ))
+            })
+            .map_err(map_sqlite_err)?;
+        for row in rows {
+            tr_verses.push(row.map_err(map_sqlite_err)?);
+        }
+    }
+    Ok(LegacyTranslations {
+        editions: tr_meta,
+        verses: tr_verses,
+    })
+}
+
 // ── AsyncStorage / Zustand / RKStorage / MMKV Helpers ───────────────────────
 
-fn collect_legacy_kv_map(bundle: &RnV2MigrationBundle) -> BayaanResult<BTreeMap<String, String>> {
+fn collect_legacy_kv_map(
+    bundle: &RnV2MigrationBundle,
+    skipped_sources: &mut BTreeMap<String, String>,
+) -> BayaanResult<BTreeMap<String, String>> {
     let mut kv: BTreeMap<String, String> = BTreeMap::new();
 
     // 1. Read Android RKStorage (if provided)
     if let Some(ref rk_path) = bundle.android_rk_storage_db
         && rk_path.is_file()
     {
-        read_android_rk_storage(rk_path, &mut kv)?;
+        match read_android_rk_storage(rk_path, &mut kv) {
+            // Android deletes a database in this state and AsyncStorage starts empty: the RN app
+            // had already lost these values. Going on without them keeps everything else.
+            Err(e) if is_damaged_database(&e) => {
+                skipped_sources.insert("RKStorage".to_owned(), e.to_string());
+            }
+            other => other?,
+        }
     }
 
     // 2. Layer pre-decoded iOS RCTAsyncLocalStorage_V1 map (skipping disposable catalog caches)
@@ -4800,6 +5300,8 @@ fn import_mushaf_settings_json(
         "rewayah",
         "showRewayahDiffs",
         "recitationHideText",
+        "recitationCheckMistakes",
+        "recitationMistakeHaptics",
         "recentPages",
     ];
     for key in pref_keys {
@@ -4905,7 +5407,7 @@ fn import_recently_played_json(
             .unwrap_or(migrated_at_ms);
 
         let id = if let Some(uid) = upload_id {
-            format!("upload:{uid}")
+            format!("upload-{uid}")
         } else {
             format!("{reciter_id}:{rewayat_id}:{surah_i}")
         };
@@ -5467,7 +5969,7 @@ fn import_khatmah_json(
     {
         started_iso[..10].to_owned()
     } else {
-        epoch_ms_to_ymd(migrated_at_ms)
+        epoch_ms_to_local_ymd(tx, migrated_at_ms)?
     };
     let completed_count = parsed
         .get("surahsCompleted")
@@ -5510,27 +6012,65 @@ fn import_khatmah_json(
     Ok(())
 }
 
+/// The text that finds a `SearchHistoryItem` (`MushafSearchView.tsx`) again: native history rows
+/// are put back in the search field. A verse is named by its Hafs location (the label of a verse
+/// searched in another rewayah carries that rewayah's number), anything else by its label.
+fn mushaf_search_history_query(item: &Value) -> String {
+    let surah = item.get("surahId").and_then(Value::as_u64);
+    let verse = item.get("verse").and_then(Value::as_u64);
+    if let Some(anchor) = item.get("anchor").and_then(Value::as_str) {
+        let mut parts = anchor.split(':');
+        if let (Some(s), Some(a)) = (parts.next(), parts.next()) {
+            return format!("{s}:{a}");
+        }
+    } else if let (Some(s), Some(a)) = (surah, verse) {
+        return format!("{s}:{a}");
+    }
+    item.get("label")
+        .and_then(Value::as_str)
+        .map(|label| label.trim().to_owned())
+        .unwrap_or_default()
+}
+
 fn import_mushaf_search_history_json(
     tx: &rusqlite::Transaction<'_>,
     raw: &str,
     migrated_at_ms: i64,
     report: &mut RnV2FullMigrationReport,
 ) -> BayaanResult<()> {
-    let Ok(queries) = serde_json::from_str::<Vec<String>>(raw) else {
+    let Ok(items) = serde_json::from_str::<Vec<Value>>(raw) else {
+        report.skipped_invalid += 1;
         return Ok(());
     };
-    for (idx, q) in queries.into_iter().take(10).enumerate() {
-        let trimmed = q.trim();
-        if trimmed.is_empty() {
+    for (idx, item) in items.iter().take(10).enumerate() {
+        let query = match item {
+            Value::String(s) => s.trim().to_owned(),
+            other => mushaf_search_history_query(other),
+        };
+        if query.is_empty() {
+            report.skipped_invalid += 1;
             continue;
         }
-        let norm = trimmed.to_lowercase();
-        let ts = migrated_at_ms.saturating_sub(idx as i64);
+        let ts = item
+            .get("timestamp")
+            .and_then(Value::as_i64)
+            .filter(|&t| t > 0)
+            .map_or_else(
+                || migrated_at_ms.saturating_sub(idx as i64),
+                normalize_timestamp_ms,
+            );
+        let payload = item.is_object().then(|| item.to_string());
         let changed = tx
             .execute(
                 "INSERT OR IGNORE INTO search_history (scope, query, query_norm, payload_json, updated_at_ms)
-                 VALUES (?1, ?2, ?3, NULL, ?4)",
-                params![MUSHAF_SEARCH_HISTORY_SCOPE, trimmed, &norm, ts],
+                 VALUES (?1, ?2, ?3, ?4, ?5)",
+                params![
+                    MUSHAF_SEARCH_HISTORY_SCOPE,
+                    &query,
+                    query.to_lowercase(),
+                    payload,
+                    ts
+                ],
             )
             .map_err(map_sqlite_err)?;
         report.search_history_imported += changed;
@@ -5870,11 +6410,7 @@ fn compute_stage9_drainable_checksum(
             // ephemeral widget keys like `widgets.adhkarSession`, `widgets.playbackOverride`, etc.).
             if matches!(
                 k.as_str(),
-                "widgets.pendingTasbeeh"
-                    | "pendingTasbeeh"
-                    | "widgets.pendingEvents"
-                    | "pendingEvents"
-                    | "bayaanShareKey"
+                "widgets.pendingTasbeeh" | "pendingTasbeeh" | "bayaanShareKey"
             ) {
                 filtered.insert(k, v);
             }
@@ -5891,11 +6427,57 @@ fn compute_stage9_drainable_checksum(
     )
 }
 
+fn tasbeeh_item_count(item: &Value) -> i64 {
+    item.get("count")
+        .and_then(Value::as_i64)
+        .unwrap_or(0)
+        .max(0)
+}
+
+/// What `current` holds beyond the items of an earlier state of the same queue that were already
+/// applied. The widget only ever adds to the count of the last item or appends an item, and drops
+/// the items of earlier days (`appendPending`); any other queue is a new one.
+fn unapplied_pending_tasbeeh(applied: &[Value], current: Vec<Value>) -> Vec<Value> {
+    let field = |item: &Value, key: &str| item.get(key).cloned().unwrap_or(Value::Null);
+    let is_reset = |item: &Value| item.get("reset").and_then(Value::as_bool).unwrap_or(false);
+    let days: Vec<Value> = current.iter().map(|item| field(item, "day")).collect();
+    let applied: Vec<&Value> = applied
+        .iter()
+        .filter(|item| days.contains(&field(item, "day")))
+        .collect();
+    let Some(last) = applied.len().checked_sub(1) else {
+        return current;
+    };
+    let continues = applied.len() <= current.len()
+        && applied.iter().zip(&current).enumerate().all(|(i, (a, c))| {
+            let (before, now) = (tasbeeh_item_count(a), tasbeeh_item_count(c));
+            field(a, "dhikrId") == field(c, "dhikrId")
+                && field(a, "day") == field(c, "day")
+                && is_reset(a) == is_reset(c)
+                && (now == before || (i == last && !is_reset(c) && now > before))
+        });
+    if !continues {
+        return current;
+    }
+    let last_applied = tasbeeh_item_count(applied[last]);
+    let mut rest = Vec::new();
+    for (i, mut item) in current.into_iter().enumerate().skip(last) {
+        if i == last {
+            let more = tasbeeh_item_count(&item) - last_applied;
+            if more == 0 {
+                continue;
+            }
+            item["count"] = Value::from(more);
+        }
+        rest.push(item);
+    }
+    rest
+}
+
 fn drain_widget_and_app_group_json(
     tx: &rusqlite::Transaction<'_>,
     source_tag: &str,
     raw_json: &str,
-    analytics_consent_granted: bool,
     migrated_at_ms: i64,
     report: &mut RnV2FullMigrationReport,
 ) -> BayaanResult<WidgetPrefsDrainSummary> {
@@ -5919,28 +6501,26 @@ fn drain_widget_and_app_group_json(
         match key.as_str() {
             "widgets.pendingTasbeeh" | "pendingTasbeeh" => {
                 let items = parse_json_array_or_stringified_array(value);
-                // Dedicated per-queue atomic idempotency guard inside the SAME `BEGIN IMMEDIATE`
-                // transaction: prevents double-counting additive `pendingTasbeeh` taps on
-                // crash-resume even if unrelated widget keys or other queues change before resume.
+                // The taps are added to the counts, so remember in this same transaction which ones
+                // were. If the app is killed before the live queue is cleared, the next run sees
+                // the same queue again, perhaps with more taps at its end.
                 let canonical_items = serde_json::to_string(&items).unwrap_or_default();
-                let queue_fingerprint = sha256_hex(canonical_items.as_bytes());
-                let guard_meta_key = format!(
-                    "migration_v2_pending_tasbeeh_applied:{source_tag}:{queue_fingerprint}"
+                let applied_key = format!("{APPLIED_TASBEEH_META_PREFIX}{source_tag}");
+                let applied: Vec<Value> = read_user_meta(tx, &applied_key)?
+                    .and_then(|raw| serde_json::from_str(&raw).ok())
+                    .unwrap_or_default();
+                // Marker of a queue applied by a build that kept only its fingerprint.
+                let fingerprint_key = format!(
+                    "migration_v2_pending_tasbeeh_applied:{source_tag}:{}",
+                    sha256_hex(canonical_items.as_bytes())
                 );
-                let already_applied: Option<String> = tx
-                    .query_row(
-                        "SELECT value FROM user_meta WHERE key = ?1",
-                        [&guard_meta_key],
-                        |row| row.get(0),
-                    )
-                    .optional()
-                    .map_err(map_sqlite_err)?;
-                if already_applied.is_some() {
-                    summary.drained_keys.push(key.clone());
-                    continue;
-                }
+                let new_items = if read_user_meta(tx, &fingerprint_key)?.is_some() {
+                    Vec::new()
+                } else {
+                    unapplied_pending_tasbeeh(&applied, items)
+                };
 
-                for item in items {
+                for item in new_items {
                     let Some(dhikr_id) = item
                         .get("dhikrId")
                         .and_then(Value::as_str)
@@ -5959,7 +6539,7 @@ fn drain_widget_and_app_group_json(
                     let date_ymd = if parse_ymd(day_raw).is_ok() {
                         day_raw.trim().to_owned()
                     } else {
-                        epoch_ms_to_ymd(migrated_at_ms)
+                        epoch_ms_to_local_ymd(tx, migrated_at_ms)?
                     };
                     let reset = item.get("reset").and_then(Value::as_bool).unwrap_or(false);
 
@@ -5991,12 +6571,7 @@ fn drain_widget_and_app_group_json(
                     summary.pending_tasbeeh_applied += 1;
                     report.widget_pending_tasbeeh_drained += 1;
                 }
-                tx.execute(
-                    "INSERT INTO user_meta (key, value) VALUES (?1, '1')
-                     ON CONFLICT(key) DO UPDATE SET value = '1'",
-                    [&guard_meta_key],
-                )
-                .map_err(map_sqlite_err)?;
+                write_user_meta(tx, &applied_key, &canonical_items)?;
                 summary.drained_keys.push(key.clone());
             }
             "widgets.adhkarSession" | "adhkarSession" => {
@@ -6011,26 +6586,6 @@ fn drain_widget_and_app_group_json(
                     summary.adhkar_session_preserved = true;
                     summary.drained_keys.push(key.clone());
                 }
-            }
-            "widgets.pendingEvents" | "pendingEvents" => {
-                let events = parse_json_array_or_stringified_array(value);
-                if analytics_consent_granted && !events.is_empty() {
-                    let count = events.len();
-                    let encoded =
-                        serde_json::to_string(&events).unwrap_or_else(|_| "[]".to_owned());
-                    let inserted = insert_pref_if_absent(
-                        tx,
-                        "widgets.drained_pending_events",
-                        &encoded,
-                        migrated_at_ms,
-                    )?;
-                    if inserted > 0 {
-                        report.preferences_imported += inserted;
-                        report.widget_pending_events_drained += count;
-                        summary.pending_events_drained += count;
-                    }
-                }
-                summary.drained_keys.push(key.clone());
             }
             "widgets.artworkRequests" | "artworkRequests" => {
                 let encoded = value_to_canonical_json_string(value);
@@ -6146,6 +6701,8 @@ fn drain_widget_and_app_group_json(
                     summary.drained_keys.push(key.clone());
                 }
             }
+            // `pendingEvents` stays in the live queue: the widget sync sends each event once, when
+            // analytics is ready and the user has consented.
             _ => {}
         }
     }
@@ -6247,14 +6804,12 @@ fn normalize_ambient_store_json(raw: &str) -> String {
     let Some(mut obj) = state.as_object().cloned() else {
         return raw.to_owned();
     };
-    // Intentionally strip `isEnabled` so ambient audio never auto-starts on launch.
+    // RN never saves whether ambient sound was on, and always starts with it off; the sound it
+    // saves is only the last one picked, even after "None". The native mixer reads a saved sound
+    // as switched on, so only the volume carries over.
     obj.remove("isEnabled");
-    // Lift legacy/alias `selectedSound` -> `origin/develop` canonical `currentSound`.
-    if !obj.contains_key("currentSound")
-        && let Some(sound) = obj.get("selectedSound").cloned()
-    {
-        obj.insert("currentSound".to_owned(), sound);
-    }
+    obj.remove("selectedSound");
+    obj.insert("currentSound".to_owned(), Value::Null);
     serde_json::json!({ "state": obj, "version": 0 }).to_string()
 }
 
@@ -6428,6 +6983,117 @@ fn normalize_player_store_json(raw: &str, report: &mut RnV2FullMigrationReport) 
     serde_json::json!({ "state": obj, "version": version }).to_string()
 }
 
+/// One track of a saved RN queue (`types/audio.ts`) as a native `AudioTrack`, or `None` when
+/// there is nothing left to play it from.
+fn session_track(
+    conn: &Connection,
+    saved: &Value,
+    text: &impl Fn(&Value, &str) -> Option<String>,
+    stream_url: &impl Fn(&str, Option<&str>, u16) -> Option<String>,
+) -> BayaanResult<Option<Value>> {
+    let saved_url = text(saved, "url").unwrap_or_default();
+    let reciter_id = text(saved, "reciterId");
+    let mut rewayah_id = text(saved, "rewayatId");
+    let surah = text(saved, "surahId")
+        .and_then(|s| s.parse::<u16>().ok())
+        .filter(|s| (1..=114).contains(s));
+    let is_remote = |url: &str| url.starts_with("https://") || url.starts_with("http://");
+
+    let (id, url, local_path) = if let Some(upload_id) = text(saved, "userRecitationId") {
+        let upload: Option<(String, Option<String>)> = conn
+            .query_row(
+                "SELECT local_path, rewayah FROM user_uploads WHERE id = ?1",
+                [&upload_id],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .optional()
+            .map_err(map_sqlite_err)?;
+        let Some((file, rewayah)) = upload else {
+            return Ok(None);
+        };
+        rewayah_id = rewayah;
+        let id = format!("upload-{upload_id}");
+        (id, format!("user-recitations/{file}"), Some(file))
+    } else {
+        let (Some(reciter), Some(surah)) = (reciter_id.as_deref(), surah) else {
+            return Ok(None);
+        };
+        let rewayat = rewayah_id.as_deref();
+        let downloaded: Option<String> = conn
+            .query_row(
+                "SELECT local_path FROM downloaded_surahs
+                  WHERE reciter_id = ?1 AND rewayat_id = ?2 AND surah_number = ?3
+                    AND local_path <> ''",
+                params![reciter, rewayat.unwrap_or(""), i64::from(surah)],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(map_sqlite_err)?;
+        let without_query = |url: &str| url.split('?').next().unwrap_or_default().to_owned();
+        let best = stream_url(reciter, rewayat, surah);
+        let url = match best {
+            // The same file, perhaps replaced since (`?v=`), or a saved local path, which is dead.
+            Some(best)
+                if !is_remote(&saved_url) || without_query(&best) == without_query(&saved_url) =>
+            {
+                best
+            }
+            _ if is_remote(&saved_url) => saved_url,
+            _ => match downloaded.clone() {
+                Some(file) => file,
+                None => return Ok(None),
+            },
+        };
+        let id = match rewayat {
+            Some(rewayat) => format!("{reciter}-{rewayat}-{surah}"),
+            None => format!("{reciter}:{surah}"),
+        };
+        (id, url, downloaded)
+    };
+
+    let mut track = serde_json::json!({
+        "id": id,
+        "source": "main",
+        "title": text(saved, "title").unwrap_or_default(),
+        "subtitle": "",
+        "artist": text(saved, "artist").unwrap_or_default(),
+        "url": url,
+    });
+    let duration_ms = saved
+        .get("duration")
+        .and_then(Value::as_f64)
+        .map(seconds_or_ms_to_ms)
+        .filter(|&ms| ms > 0);
+    for (key, value) in [
+        (
+            "artworkUrl",
+            text(saved, "artwork")
+                .filter(|a| is_remote(a))
+                .map(Value::from),
+        ),
+        ("durationMs", duration_ms.map(Value::from)),
+        ("surah", surah.map(Value::from)),
+        ("localPath", local_path.map(Value::from)),
+        ("reciterId", reciter_id.map(Value::from)),
+        ("rewayahId", rewayah_id.map(Value::from)),
+    ] {
+        if let Some(value) = value {
+            track[key] = value;
+        }
+    }
+    Ok(Some(track))
+}
+
+/// `player-store.settings.repeatMode` as the native player names it.
+fn legacy_repeat_mode(player_store: &str) -> Option<&'static str> {
+    let (state, _) = unwrap_zustand_state_with_version(player_store).ok()?;
+    match state.get("settings")?.get("repeatMode")?.as_str()? {
+        "track" => Some("one"),
+        "queue" => Some("all"),
+        _ => None,
+    }
+}
+
 fn normalize_mushaf_player_store_json(raw: &str, report: &mut RnV2FullMigrationReport) -> String {
     let Ok((state, version)) = unwrap_zustand_state_with_version(raw) else {
         return raw.to_owned();
@@ -6440,12 +7106,11 @@ fn normalize_mushaf_player_store_json(raw: &str, report: &mut RnV2FullMigrationR
         return remapped.to_string();
     };
     if version < 1 {
-        if let Some(v) = obj.remove("verseRepeatCount") {
-            obj.entry("savedVerseRepeatCount".to_owned()).or_insert(v);
-        }
-        if let Some(v) = obj.remove("rangeRepeatCount") {
-            obj.entry("savedRangeRepeatCount".to_owned()).or_insert(v);
-        }
+        let (verse, range) = saved_repeat_counts_from_v0(&Value::Object(obj.clone()));
+        obj.remove("verseRepeatCount");
+        obj.remove("rangeRepeatCount");
+        obj.insert("savedVerseRepeatCount".to_owned(), Value::from(verse));
+        obj.insert("savedRangeRepeatCount".to_owned(), Value::from(range));
     }
     serde_json::json!({ "state": obj, "version": 1 }).to_string()
 }
@@ -6541,6 +7206,40 @@ struct ExpectedSourceCounts {
     khatmah_plans: usize,
 }
 
+impl ExpectedSourceCounts {
+    fn by_category(&self) -> [(&'static str, usize); 24] {
+        [
+            ("bookmarks", self.bookmarks),
+            ("notes", self.notes),
+            ("highlights", self.highlights),
+            ("playlists", self.playlists),
+            ("playlist_items", self.playlist_items),
+            ("favorite_adhkar", self.favorite_adhkar),
+            ("tasbih_daily_counts", self.tasbih_daily_counts),
+            ("custom_reciters", self.custom_reciters),
+            ("user_uploads", self.user_uploads),
+            ("recitation_takes", self.recitation_takes),
+            ("recitation_take_ayat", self.recitation_take_ayat),
+            ("recitation_word_results", self.recitation_word_results),
+            (
+                "recitation_dismissed_flags",
+                self.recitation_dismissed_flags,
+            ),
+            ("timestamps_cached_surahs", self.timestamps_cached_surahs),
+            ("timestamps_ayahs", self.timestamps_ayahs),
+            ("tafaseer_editions", self.tafaseer_editions),
+            ("tafaseer_verses", self.tafaseer_verses),
+            ("translation_editions", self.translation_editions),
+            ("translation_verses", self.translation_verses),
+            ("favorite_reciters", self.favorite_reciters),
+            ("favorite_surahs", self.favorite_surahs),
+            ("listening_history", self.listening_history),
+            ("downloaded_surahs", self.downloaded_surahs),
+            ("khatmah_plans", self.khatmah_plans),
+        ]
+    }
+}
+
 fn compute_source_expected_counts(
     bundle: &RnV2MigrationBundle,
     kv: &BTreeMap<String, String>,
@@ -6551,7 +7250,7 @@ fn compute_source_expected_counts(
     if let Some(ref p) = bundle.verse_annotations_db
         && p.is_file()
     {
-        let conn = open_read_only(p)?;
+        let conn = open_legacy_read_only(p)?;
         let mut ignored = 0usize;
         let bms = read_legacy_annotations_bookmarks(&conn, &mut ignored)?;
         let unique_bm_keys: HashSet<&str> = bms.iter().map(|b| b.verse_key.as_str()).collect();
@@ -6569,7 +7268,7 @@ fn compute_source_expected_counts(
     if let Some(ref p) = bundle.playlists_db
         && p.is_file()
     {
-        let conn = open_read_only(p)?;
+        let conn = open_legacy_read_only(p)?;
         let mut valid_pids = HashSet::new();
         if table_exists(&conn, "user_playlists")? {
             let mut stmt = conn
@@ -6618,11 +7317,16 @@ fn compute_source_expected_counts(
     }
 
     // 3. adhkar.db + pendingTasbeeh keys
-    let mut tasbih_keys: HashSet<(String, String)> = HashSet::new();
+    //
+    // A dhikr_counts row (or a tap without a day) is filed under a day that depends on the device
+    // time zone, which may have changed since the import. So it only counts when no dated tap
+    // names the same dhikr: the two may have become one row.
+    let mut dated_taps: HashSet<(String, String)> = HashSet::new();
+    let mut undated_ids: HashSet<String> = HashSet::new();
     if let Some(ref p) = bundle.adhkar_db
         && p.is_file()
     {
-        let conn = open_read_only(p)?;
+        let conn = open_legacy_read_only(p)?;
         if table_exists(&conn, "dhikr_favorites")? {
             let mut stmt = conn
                 .prepare("SELECT dhikr_id FROM dhikr_favorites")
@@ -6638,22 +7342,15 @@ fn compute_source_expected_counts(
         }
         if table_exists(&conn, "dhikr_counts")? {
             let mut stmt = conn
-                .prepare("SELECT dhikr_id, count, last_updated FROM dhikr_counts")
+                .prepare("SELECT dhikr_id, count FROM dhikr_counts")
                 .map_err(map_sqlite_err)?;
             let rows = stmt
-                .query_map([], |r| {
-                    Ok((
-                        r.get::<_, String>(0)?,
-                        r.get::<_, i64>(1)?,
-                        r.get::<_, Option<i64>>(2)?,
-                    ))
-                })
+                .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)))
                 .map_err(map_sqlite_err)?;
             for r in rows {
-                let (dk, cnt, upd) = r.map_err(map_sqlite_err)?;
+                let (dk, cnt) = r.map_err(map_sqlite_err)?;
                 if !dk.trim().is_empty() && cnt >= 0 {
-                    let ymd = epoch_ms_to_ymd(normalize_timestamp_ms(upd.unwrap_or(0)));
-                    tasbih_keys.insert((dk, ymd));
+                    undated_ids.insert(dk);
                 }
             }
         }
@@ -6676,30 +7373,34 @@ fn compute_source_expected_counts(
                             .filter(|s| !s.is_empty())
                         {
                             let day_raw = item.get("day").and_then(Value::as_str).unwrap_or("");
-                            let ymd = if parse_ymd(day_raw).is_ok() {
-                                day_raw.trim().to_owned()
+                            if parse_ymd(day_raw).is_ok() {
+                                dated_taps.insert((id.to_owned(), day_raw.trim().to_owned()));
                             } else {
-                                epoch_ms_to_ymd(bundle.migrated_at_ms)
-                            };
-                            tasbih_keys.insert((id.to_owned(), ymd));
+                                undated_ids.insert(id.to_owned());
+                            }
                         }
                     }
                 }
             }
         }
     }
-    exp.tasbih_daily_counts = tasbih_keys.len();
+    undated_ids.retain(|id| !dated_taps.iter().any(|(dated, _)| dated == id));
+    exp.tasbih_daily_counts = dated_taps.len() + undated_ids.len();
 
     // 4. uploads.db
     if let Some(ref p) = bundle.uploads_db
         && p.is_file()
     {
-        let conn = open_read_only(p)?;
+        let conn = open_legacy_read_only(p)?;
         if table_exists(&conn, "custom_reciters")? {
-            exp.custom_reciters = count_table_rows(&conn, "custom_reciters")?;
+            exp.custom_reciters = count_rows_where(&conn, "custom_reciters", "TRIM(id) <> ''")?;
         }
         if table_exists(&conn, "uploaded_recitations")? {
-            exp.user_uploads = count_table_rows(&conn, "uploaded_recitations")?;
+            exp.user_uploads = count_rows_where(
+                &conn,
+                "uploaded_recitations",
+                "TRIM(id) <> '' AND TRIM(file_path) <> ''",
+            )?;
         }
     }
 
@@ -6707,7 +7408,7 @@ fn compute_source_expected_counts(
     if let Some(ref p) = bundle.recitation_log_db
         && p.is_file()
     {
-        let conn = open_read_only(p)?;
+        let conn = open_legacy_read_only(p)?;
         let mut take_ids = HashSet::new();
         if table_exists(&conn, "takes")? {
             let mut stmt = conn
@@ -6751,58 +7452,68 @@ fn compute_source_expected_counts(
             }
         }
         if table_exists(&conn, "dismissed_flags")? {
-            exp.recitation_dismissed_flags = count_table_rows(&conn, "dismissed_flags")?;
+            exp.recitation_dismissed_flags =
+                count_rows_where(&conn, "dismissed_flags", "TRIM(key) <> ''")?;
         }
     }
 
-    // 6. timestamps_v5.db (strictly ignoring v3/v4!)
-    if let Some(ref p) = bundle.timestamps_v5_db
-        && p.is_file()
-        && is_allowed_timestamps_v5_path(p)
-    {
-        let conn = open_read_only(p)?;
-        if table_exists(&conn, "cached_surahs")? {
-            exp.timestamps_cached_surahs = count_table_rows(&conn, "cached_surahs")?;
-            if table_exists(&conn, "ayah_timestamps")? {
-                let cnt: i64 = conn
-                    .query_row(
-                        "SELECT COUNT(*) FROM ayah_timestamps a
-                          INNER JOIN cached_surahs c
-                             ON c.rewayat_id = a.rewayat_id AND c.surah_number = a.surah_number",
-                        [],
-                        |r| r.get(0),
-                    )
-                    .map_err(map_sqlite_err)?;
-                exp.timestamps_ayahs = usize::try_from(cnt.max(0)).unwrap_or(0);
+    // 6-8. Offline caches (strictly ignoring timestamps v3/v4!). One that cannot be read was
+    // skipped by the import, so nothing is expected from it.
+    let timestamps_db = bundle
+        .timestamps_v5_db
+        .as_deref()
+        .filter(|p| p.is_file() && is_allowed_timestamps_v5_path(p));
+    ((exp.timestamps_cached_surahs, exp.timestamps_ayahs), _) =
+        read_cache_source(timestamps_db, |p| {
+            let conn = open_legacy_read_only(p)?;
+            if !table_exists(&conn, "cached_surahs")? {
+                return Ok((0, 0));
             }
-        }
-    }
+            const VALID_SURAH: &str = "TRIM(rewayat_id) <> '' AND surah_number BETWEEN 1 AND 114";
+            let surahs = count_rows_where(&conn, "cached_surahs", VALID_SURAH)?;
+            let ayahs = if table_exists(&conn, "ayah_timestamps")? {
+                count_rows_where(
+                    &conn,
+                    "ayah_timestamps",
+                    &format!(
+                        "{VALID_SURAH} AND ayah_number >= 0
+                         AND (rewayat_id, surah_number) IN
+                             (SELECT rewayat_id, surah_number FROM cached_surahs)"
+                    ),
+                )?
+            } else {
+                0
+            };
+            Ok((surahs, ayahs))
+        })?;
 
-    // 7. tafaseer.db
-    if let Some(ref p) = bundle.tafaseer_db
-        && p.is_file()
-    {
-        let conn = open_read_only(p)?;
-        if table_exists(&conn, "tafseer_metadata")? {
-            exp.tafaseer_editions = count_table_rows(&conn, "tafseer_metadata")?;
+    let count_editions = |meta_table: &'static str, verse_table: &'static str| {
+        move |p: &Path| {
+            let conn = open_legacy_read_only(p)?;
+            let count = |table: &str, valid: &str| {
+                if table_exists(&conn, table)? {
+                    count_rows_where(&conn, table, valid)
+                } else {
+                    Ok(0)
+                }
+            };
+            Ok((
+                count(meta_table, "TRIM(identifier) <> ''")?,
+                count(
+                    verse_table,
+                    "TRIM(identifier) <> '' AND TRIM(verse_key) <> ''",
+                )?,
+            ))
         }
-        if table_exists(&conn, "tafaseer")? {
-            exp.tafaseer_verses = count_table_rows(&conn, "tafaseer")?;
-        }
-    }
-
-    // 8. translations.db
-    if let Some(ref p) = bundle.translations_db
-        && p.is_file()
-    {
-        let conn = open_read_only(p)?;
-        if table_exists(&conn, "translation_metadata")? {
-            exp.translation_editions = count_table_rows(&conn, "translation_metadata")?;
-        }
-        if table_exists(&conn, "translations")? {
-            exp.translation_verses = count_table_rows(&conn, "translations")?;
-        }
-    }
+    };
+    ((exp.tafaseer_editions, exp.tafaseer_verses), _) = read_cache_source(
+        bundle.tafaseer_db.as_deref().filter(|p| p.is_file()),
+        count_editions("tafseer_metadata", "tafaseer"),
+    )?;
+    ((exp.translation_editions, exp.translation_verses), _) = read_cache_source(
+        bundle.translations_db.as_deref().filter(|p| p.is_file()),
+        count_editions("translation_metadata", "translations"),
+    )?;
 
     // 9. AsyncStorage / MMKV expected canonical counts
     if let Some(raw) = kv
@@ -6906,7 +7617,7 @@ fn compute_source_expected_counts(
                 _ => continue,
             };
             let id = match up {
-                Some(uid) => format!("upload:{uid}"),
+                Some(uid) => format!("upload-{uid}"),
                 None => format!("{rid}:{rw}:{surah_i}"),
             };
             unique_ids.insert(id);
@@ -6991,7 +7702,11 @@ fn is_allowed_timestamps_v5_path(path: &Path) -> bool {
 }
 
 fn count_table_rows(conn: &Connection, table: &str) -> BayaanResult<usize> {
-    let sql = format!("SELECT COUNT(*) FROM \"{table}\"");
+    count_rows_where(conn, table, "1")
+}
+
+fn count_rows_where(conn: &Connection, table: &str, condition: &str) -> BayaanResult<usize> {
+    let sql = format!("SELECT COUNT(*) FROM \"{table}\" WHERE {condition}");
     let count: i64 = conn
         .query_row(&sql, [], |r| r.get(0))
         .map_err(map_sqlite_err)?;
@@ -7049,16 +7764,8 @@ fn compute_kv_mmkv_stage_checksum(
         buf.push_str(i18n_prefs);
         buf.push(';');
     }
-    for loc in &bundle.current_system_locales {
-        buf.push_str("loc:");
-        buf.push_str(loc);
-        buf.push(';');
-    }
-    if let Some(ref docs) = bundle.documents_dir {
-        buf.push_str("docs:");
-        buf.push_str(&docs.to_string_lossy());
-        buf.push(';');
-    }
+    // The system locales and the documents path are left out: they change by themselves, and the
+    // legacy data has not changed when they do.
     sha256_hex(buf.as_bytes())
 }
 
