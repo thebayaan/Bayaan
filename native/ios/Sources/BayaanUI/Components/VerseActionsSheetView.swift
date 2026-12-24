@@ -757,6 +757,7 @@ public struct VerseActionsSheetView: View {
                 translations: store.shownTranslations,
                 availableEditions: store.availableTranslations,
                 selectedEditionIds: store.selectedTranslationIds,
+                otherTranslations: store.shownOtherTranslations,
                 fontScale: store.fontScale,
                 themeSpec: themeSpec,
                 engine: engine,
@@ -889,6 +890,7 @@ public struct VerseActionsSheetView: View {
             themeSpec: themeSpec,
             initialSelectedPosition: selected,
             engine: engine,
+            dataSource: store.dataSource,
             onPlayWordAudio: { word in
                 playWordClip(word)
             },

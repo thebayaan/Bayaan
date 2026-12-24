@@ -917,6 +917,20 @@ final class LiveRustMushafStudyAdapter: MushafStudyDataSource, @unchecked Sendab
         }
     }
 
+    // @ai-start
+    private static func tafseerSpan(_ span: BayaanFFI.FfiTafseerInlineSpan) -> TafseerInlineSpanModel {
+        let kind: TafseerSpanKindModel
+        switch span.kind {
+        case .text: kind = .text
+        case .narrator: kind = .narrator
+        case .hadith: kind = .hadith
+        case .quranQuote: kind = .quranQuote
+        case .reference: kind = .reference
+        }
+        return TafseerInlineSpanModel(kind: kind, text: span.text)
+    }
+    // @ai-end
+
     func getVerseTafseer(verseKey: BayaanCoreModels.VerseKey, editionId: String) -> VerseTafseerModel {
         if let first = try? rust.getVerseTafaseer(
             surah: verseKey.surah,
@@ -926,7 +940,9 @@ final class LiveRustMushafStudyAdapter: MushafStudyDataSource, @unchecked Sendab
             let nodes: [TafseerSectionNodeModel] = first.sections.map { node in
                 switch node {
                 case .heading(_, let text): return .heading(text: text)
-                case .paragraph(let spans): return .paragraph(text: spans.map(\.text).joined())
+                // @ai-start
+                case .paragraph(let spans): return .paragraph(spans: spans.map(Self.tafseerSpan))
+                // @ai-end
                 }
             }
             return VerseTafseerModel(
