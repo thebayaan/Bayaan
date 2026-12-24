@@ -71,6 +71,22 @@ final class ListeningRootTests: XCTestCase {
         })
     }
 
+    // MARK: - Recitation links
+
+    func testALinkForAnUnknownReciterIsIgnored() {
+        func isIgnored(_ slug: String, surah: Int?) -> Bool {
+            RootLinks.isUnknownRecitation(
+                .reciter(slug: slug, surah: surah),
+                hasReciter: { $0 == "known" }
+            )
+        }
+        XCTAssertTrue(isIgnored("removed", surah: 2))
+        XCTAssertFalse(isIgnored("known", surah: 2))
+        XCTAssertFalse(isIgnored(" known ", surah: 2))
+        XCTAssertFalse(isIgnored("removed", surah: nil), "A profile link still opens its page")
+        XCTAssertFalse(isIgnored("browse", surah: 2))
+    }
+
     // MARK: - Go to Reciter
 
     func testGoToReciterStaysInTheTabOnShow() {
