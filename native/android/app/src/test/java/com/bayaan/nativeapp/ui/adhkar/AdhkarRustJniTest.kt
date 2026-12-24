@@ -29,6 +29,7 @@ import com.bayaan.nativeapp.media.BayaanPlaybackController
 import com.bayaan.nativeapp.media.NoOpLockScreenSink
 import com.bayaan.nativeapp.media.PrimaryPlaybackEngine
 import java.io.File
+import java.util.Calendar
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -1273,4 +1274,161 @@ class AdhkarRustJniTest {
             runCatching { nativeEngine.close() }
         }
     }
+
+    // @ai-start
+    private fun localMs(dayOffset: Int, hour: Int): Long = Calendar.getInstance().apply {
+        timeInMillis = 1_760_000_000_000L
+        set(Calendar.HOUR_OF_DAY, hour)
+        set(Calendar.MINUTE, 0)
+        set(Calendar.SECOND, 0)
+        set(Calendar.MILLISECOND, 0)
+        add(Calendar.DAY_OF_MONTH, dayOffset)
+    }.timeInMillis
+
+    /** Runs [block] on a hydrated store whose clock reads `clock[0]`. */
+    private fun withClockedStore(
+        name: String,
+        clock: LongArray,
+        block: suspend (AdhkarStore, RustAdhkarBackend, RecordingPlayerBridge) -> Unit,
+    ) = runBlocking {
+        StagedRustTestHarness.openHydratedSession(
+            tempRoot = tempFolder.newFolder(name),
+            ioDispatcher = Dispatchers.Unconfined,
+            seedSampleTranslationsAndTafseer = false,
+        ).use { session ->
+            val backend = RustAdhkarBackend(session.nativeEngine.engine)
+            val bridge = RecordingPlayerBridge()
+            val store = AdhkarStore(
+                backend = backend,
+                playerBridge = bridge,
+                clockMs = { clock[0] },
+                ioDispatcher = Dispatchers.Unconfined,
+            )
+            store.hydrate(LanguageCode.EN, heroSeed = 1L)
+            try {
+                block(store, backend, bridge)
+            } finally {
+                store.disposeUiMirror()
+            }
+        }
+    }
+
+    private fun RecordingPlayerBridge.emit(status: PlaybackStatus, dhikrId: String) = setState(
+        PlayerUiState(
+            activeSource = AudioSourceKind.ADHKAR,
+            status = status,
+            currentTrack = AudioTrack(
+                id = "adhkar:$dhikrId",
+                source = AudioSourceKind.ADHKAR,
+                title = "Morning",
+                subtitle = "Dhikr",
+                artist = "Adhkar",
+                url = "clip.mp3",
+            ),
+            positionMs = 1_000L,
+            durationMs = 10_000L,
+        ),
+    )
+
+    @Test
+    fun expiredPausedSessionIsDroppedWhileTheProcessLives() {
+        val clock = longArrayOf(localMs(0, 8))
+        withClockedStore("adhkar_stale_paused", clock) { store, backend, bridge ->
+            store.pressPlayAll(listId = "morning-adhkar", isSaved = false, artistLabel = "Adhkar")
+            val dhikrId = store.state.value.session!!.items[0].dhikrId
+            bridge.emit(PlaybackStatus.PLAYING, dhikrId)
+            bridge.emit(PlaybackStatus.PAUSED, dhikrId)
+            assertEquals(FfiAdhkarPlaybackStatus.PAUSED, store.coordinator.session.value?.status)
+
+            clock[0] = localMs(0, 14)
+            store.coordinator.dropStaleSession()
+            assertNotNull("Still the morning window at 14:00", store.coordinator.session.value)
+            assertNotNull(store.coordinator.hydrateSessionIfNeeded())
+
+            clock[0] = localMs(0, 17)
+            val coordinator = AdhkarSessionRuntime.existingForBridge(bridge)
+            assertEquals(store.coordinator, coordinator)
+            coordinator!!.dropStaleSession()
+            assertNull(store.coordinator.session.value)
+            assertNull(store.state.value.session)
+            assertNull(backend.getPreference(ADHKAR_SESSION_PREF_KEY))
+            assertTrue(bridge.commands.last() is AudioCommand.Stop)
+        }
+    }
+
+    @Test
+    fun hydratingAgainAfterExpiryReturnsNoSession() {
+        val clock = longArrayOf(localMs(0, 8))
+        withClockedStore("adhkar_stale_rehydrate", clock) { store, backend, bridge ->
+            store.pressPlayAll(listId = "morning-adhkar", isSaved = false, artistLabel = "Adhkar")
+            val dhikrId = store.state.value.session!!.items[0].dhikrId
+            bridge.emit(PlaybackStatus.PLAYING, dhikrId)
+            bridge.emit(PlaybackStatus.PAUSED, dhikrId)
+            clock[0] = localMs(0, 17)
+            assertNull(store.coordinator.hydrateSessionIfNeeded())
+            assertNull(backend.getPreference(ADHKAR_SESSION_PREF_KEY))
+        }
+    }
+
+    @Test
+    fun playingSessionIsNeverDroppedAsStale() {
+        val clock = longArrayOf(localMs(0, 8))
+        withClockedStore("adhkar_stale_playing", clock) { store, _, bridge ->
+            store.pressPlayAll(listId = "morning-adhkar", isSaved = false, artistLabel = "Adhkar")
+            bridge.emit(PlaybackStatus.PLAYING, store.state.value.session!!.items[0].dhikrId)
+            clock[0] = localMs(0, 17)
+            store.onResume()
+            assertEquals(FfiAdhkarPlaybackStatus.PLAYING, store.coordinator.session.value?.status)
+        }
+        val unknownBridge = RecordingPlayerBridge()
+        assertNull("The lookup must not create a coordinator", AdhkarSessionRuntime.existingForBridge(unknownBridge))
+    }
+
+    @Test
+    fun firstTasbeehTapOfANewDayStartsFromZero() {
+        val clock = longArrayOf(localMs(0, 22))
+        withClockedStore("adhkar_midnight_tap", clock) { store, backend, _ ->
+            val ids = store.loadSuperCategory("morning-adhkar")!!.categoryGroups.flatMap { it.adhkar }.map { it.id }
+            for (step in 1..33) {
+                assertEquals(step, store.incrementTasbeeh(ids[0], "morning-adhkar", 33))
+            }
+            store.incrementTasbeeh(ids[1], "morning-adhkar", 3)
+
+            clock[0] = localMs(1, 7)
+            assertEquals(1, store.incrementTasbeeh(ids[0], "morning-adhkar", 33))
+            assertEquals(1, store.countFor(ids[0], "morning-adhkar"))
+            assertEquals(0, store.countFor(ids[1], "morning-adhkar"))
+            val key = store.countKeyFor(ids[0], "morning-adhkar")
+            val today = backend.getAdhkarDailySummary(AdhkarLocalTime.now(clock[0]))
+            assertEquals(1u, today.entries.first { it.dhikrKey == key }.count)
+            assertEquals(2, store.incrementTasbeeh(ids[0], "morning-adhkar", 33))
+        }
+    }
+
+    @Test
+    fun resumeOnANewDayLoadsThatDaysTasbeehCounts() {
+        val clock = longArrayOf(localMs(0, 22))
+        withClockedStore("adhkar_midnight_resume", clock) { store, backend, _ ->
+            val ids = store.loadSuperCategory("morning-adhkar")!!.categoryGroups.flatMap { it.adhkar }.map { it.id }
+            store.incrementTasbeeh(ids[0], "morning-adhkar", 3)
+            store.refreshCountsForToday()
+            assertEquals("Same day keeps the counts", 1, store.countFor(ids[0], "morning-adhkar"))
+
+            clock[0] = localMs(1, 7)
+            // Counted by the widget while the screen was in the background.
+            backend.incrementAdhkarProgress(
+                store.countKeyFor(ids[1], "morning-adhkar"),
+                AdhkarLocalTime.now(clock[0]),
+                3u,
+            )
+            store.refreshCountsForToday()
+            assertEquals(0, store.countFor(ids[0], "morning-adhkar"))
+            assertEquals(1, store.countFor(ids[1], "morning-adhkar"))
+
+            clock[0] = localMs(2, 7)
+            store.resetTasbeeh(ids[0], "morning-adhkar")
+            assertEquals("A reset also starts the new day", 0, store.countFor(ids[1], "morning-adhkar"))
+        }
+    }
+    // @ai-end
 }

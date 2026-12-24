@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use bayaan_ffi::{BayaanEngine, FfiCustomReciter, FfiDownloadedSurah, FfiMemoryTier};
-use bayaan_models::{BayaanError, LanguageCode, RewayahId, VerseKey};
+use bayaan_models::{BayaanError, LanguageCode, MushafScript, RewayahId, VerseKey};
 
 const END_OF_AYAH: char = '\u{06DD}';
 
@@ -138,5 +138,32 @@ fn custom_reciters_are_found_without_exact_spelling() -> Result<(), BayaanError>
             .search_custom_reciters("زيد".to_owned(), None)?
             .is_empty()
     );
+    Ok(())
+}
+
+/// The IndoPak font lacks eight marks. An app that never hears of them leaves Quranic marks out.
+#[test]
+fn marks_the_indopak_font_lacks_reach_the_apps() -> Result<(), BayaanError> {
+    let engine = engine()?;
+    let mut marks = 0;
+    for page in 1..=12 {
+        let shaped =
+            engine.shape_mushaf_page(MushafScript::IndoPak, page, 1080.0, 0.0, false, false)?;
+        for line in &shaped.lines {
+            assert_eq!(
+                line.fallback_font_family.is_some(),
+                !line.fallback_glyphs.is_empty(),
+                "page {page} line {}",
+                line.line_number
+            );
+            assert_ne!(line.fallback_font_family, Some(String::new()));
+            for glyph in &line.fallback_glyphs {
+                assert_ne!(glyph.glyph_id, 0);
+                assert!(line.words.iter().any(|w| Some(w.word_id) == glyph.word_id));
+            }
+            marks += line.fallback_glyphs.len();
+        }
+    }
+    assert!(marks > 0, "these pages have marks the font lacks");
     Ok(())
 }

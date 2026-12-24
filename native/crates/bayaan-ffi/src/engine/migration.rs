@@ -8,6 +8,7 @@ use bayaan_content::{
     AVAILABLE_TAFASEER, TafseerEditionMeta, TafseerVerseInput, TranslationEditionMeta,
     TranslationVerseInput, direction_for_language,
 };
+use bayaan_db::user_migrate::MAIN_PLAYER_SESSION_PREF_KEY;
 use bayaan_db::{
     MigratedTafseerEdition, MigratedTranslationEdition, RawAyahTiming, RnV2MigrationBundle,
 };
@@ -31,13 +32,13 @@ use super::{
     hydrate_timing_numbering_service, lock_state, read_lock,
 };
 
-/// `user_meta` key that is `"0"` from the start of an upgrade until its migrated settings are
-/// applied, then `"1"`. The settings are applied after the last journaled stage commits, so the
-/// journal alone cannot tell whether that happened.
-const SETTINGS_HYDRATED_META_KEY: &str = "migration_v2_settings_hydrated";
+/// `user_meta` key saying whether the last import got to fill in the live settings.
+const LIVE_HYDRATION_META_KEY: &str = "migration_v2_live_hydration";
+const LIVE_HYDRATION_PENDING: &str = "pending";
 
 /// `user_meta` key prefixes marking migrated editions the user has deleted since the upgrade.
-/// Their staged copies stay in `UserDb`, so without a mark they would look lost.
+/// Until the import is verified their staged copies stay in `UserDb`, so without a mark they
+/// would look lost.
 const DELETED_TAFSEER_META_PREFIX: &str = "migration_v2_deleted_tafseer:";
 const DELETED_TRANSLATION_META_PREFIX: &str = "migration_v2_deleted_translation:";
 
@@ -95,9 +96,8 @@ impl BayaanEngine {
         let now_ms = current_unix_ms();
         let paths: bayaan_db::IosMigrationPaths = (&request).into();
         let cancel_flag = cancel.as_deref().map(FfiCancellationToken::atomic_flag);
-        self.user_db
-            .set_migration_meta(SETTINGS_HYDRATED_META_KEY, "0")?;
-        let report = self
+        let was_complete = self.begin_migration_run()?;
+        let mut report = self
             .user_db
             .migrate_ios_rn_v2(&paths, now_ms, cancel_flag, |update| {
                 self.emit_event(FfiEngineEvent::MigrationProgress {
@@ -111,6 +111,11 @@ impl BayaanEngine {
             &request.current_apple_languages,
             now_ms,
             &cancel,
+        )?;
+        self.settle_resumed_migration(
+            was_complete,
+            request.app_group_defaults_json.as_deref(),
+            &mut report,
         )?;
 
         self.emit_all_migration_user_data_changed();
@@ -158,22 +163,26 @@ impl BayaanEngine {
         let now_ms = current_unix_ms();
         let paths: bayaan_db::AndroidMigrationPaths = (&request).into();
         let cancel_flag = cancel.as_deref().map(FfiCancellationToken::atomic_flag);
-        self.user_db
-            .set_migration_meta(SETTINGS_HYDRATED_META_KEY, "0")?;
-        let report = self
-            .user_db
-            .migrate_android_rn_v2(&paths, now_ms, cancel_flag, |update| {
-                self.emit_event(FfiEngineEvent::MigrationProgress {
-                    stage: update.stage_name,
-                    completed_stages: update.completed_stages,
-                    total_stages: update.total_stages,
-                });
-            })?;
+        let was_complete = self.begin_migration_run()?;
+        let mut report =
+            self.user_db
+                .migrate_android_rn_v2(&paths, now_ms, cancel_flag, |update| {
+                    self.emit_event(FfiEngineEvent::MigrationProgress {
+                        stage: update.stage_name,
+                        completed_stages: update.completed_stages,
+                        total_stages: update.total_stages,
+                    });
+                })?;
 
         self.finalize_live_post_migration_hydration(
             &request.current_system_locales,
             now_ms,
             &cancel,
+        )?;
+        self.settle_resumed_migration(
+            was_complete,
+            request.widgets_prefs_json.as_deref(),
+            &mut report,
         )?;
 
         self.emit_all_migration_user_data_changed();
@@ -208,19 +217,16 @@ impl BayaanEngine {
         if !self.user_db.is_full_v2_migration_completed()? {
             return Ok(false);
         }
-        let settings_hydrated = match self
-            .user_db
-            .get_migration_meta(SETTINGS_HYDRATED_META_KEY)?
-        {
-            Some(value) => value == "1",
+        let settings_filled_in = match self.user_db.get_migration_meta(LIVE_HYDRATION_META_KEY)? {
+            Some(state) => state != LIVE_HYDRATION_PENDING,
             // Upgraded by a build without this marker. If that run was cut short before the
-            // settings were applied, there are none.
+            // settings were filled in, there are none.
             None => self
                 .user_db
                 .get_preference(APP_SETTINGS_PREF_KEY)?
                 .is_some(),
         };
-        if !settings_hydrated {
+        if !settings_filled_in {
             return Ok(false);
         }
         let has_offline_content = self.user_db.count_migrated_timestamp_cached_surahs()? > 0
@@ -545,7 +551,8 @@ impl BayaanEngine {
     /// 1. Live `TafseerEngine` / `TranslationEngine` / `LocalTimestampCacheDb` sync (BLOCKER-2)
     /// 2. Canonical `app:settings:v1` / `mushaf:session:v1` / `BayaanUI` pref hydration
     /// 3. Live `TimingNumberingService` reload from `timing-set-rewayah`
-    /// 4. Catalog `tasbih_daily_counts` target reconciliation when `AdhkarEngine` is available
+    /// 4. Mushaf reciter, repeat counts and paused queue of the RN players
+    /// 5. Catalog `tasbih_daily_counts` target reconciliation when `AdhkarEngine` is available
     fn finalize_live_post_migration_hydration(
         &self,
         current_locales: &[String],
@@ -559,6 +566,8 @@ impl BayaanEngine {
         {
             self.set_language(lang);
         }
+
+        self.project_migrated_player_choices(now_ms)?;
 
         // Reload in-memory `TimingNumberingService` from the newly migrated `timing-set-rewayah` map.
         let refreshed_timing = hydrate_timing_numbering_service(&self.user_db);
@@ -583,13 +592,110 @@ impl BayaanEngine {
                 .reconcile_tasbih_targets_from_catalog(&target_map);
         }
 
+        Ok(())
+    }
+
+    /// Carries the player choices saved by the RN app over to the preferences the native players
+    /// read, unless the user has already made one here: the Mushaf reciter and repeat counts
+    /// (`mushaf-player-store`) and the paused main queue (`player-store`).
+    fn project_migrated_player_choices(&self, now_ms: i64) -> Result<(), BayaanError> {
+        let set_if_absent = |key: &str, value: &str| -> Result<(), BayaanError> {
+            if self.user_db.get_preference(key)?.is_none() {
+                self.user_db.set_preference(key, value, now_ms)?;
+            }
+            Ok(())
+        };
+        let mushaf_player = self
+            .user_db
+            .get_preference("mushaf-player-store")?
+            .and_then(|raw| serde_json::from_str::<serde_json::Value>(&raw).ok());
+        let mushaf_state = mushaf_player.as_ref().and_then(|v| v.get("state"));
+        for (saved_key, pref_key) in [
+            ("savedVerseRepeatCount", "ui.mushafSavedVerseRepeatCount"),
+            ("savedRangeRepeatCount", "ui.mushafSavedRangeRepeatCount"),
+        ] {
+            if let Some(count) = mushaf_state
+                .and_then(|s| s.get(saved_key))
+                .and_then(serde_json::Value::as_u64)
+            {
+                set_if_absent(pref_key, &count.to_string())?;
+            }
+        }
+
+        // Without the catalogue there is nothing to resolve; that must not fail the import.
+        let _ = self.ensure_reciters();
+        let guard = read_lock(&self.reciters, "reciters")?;
+        let catalog = guard.as_ref();
+        if let Some((reciter, _)) = mushaf_state
+            .and_then(|s| s.get("rewayatId"))
+            .and_then(serde_json::Value::as_str)
+            .and_then(|rewayat_id| catalog?.find_rewayat(rewayat_id))
+        {
+            set_if_absent("ui.mushafPlayerReciterId", &reciter.id)?;
+        }
+
+        if self
+            .user_db
+            .get_preference(MAIN_PLAYER_SESSION_PREF_KEY)?
+            .is_none()
+            && let Some(session) = self.user_db.build_rn_main_player_session(
+                |reciter_id, rewayat_id, surah| {
+                    catalog?.surah_audio_url(reciter_id, surah, rewayat_id).ok()
+                },
+                now_ms,
+            )?
+        {
+            self.user_db
+                .set_preference(MAIN_PLAYER_SESSION_PREF_KEY, &session, now_ms)?;
+        }
+        Ok(())
+    }
+
+    /// Notes that a run has started, until [`Self::settle_resumed_migration`] ends it: rows alone
+    /// do not finish an import when the app is killed before the live settings are filled in.
+    ///
+    /// Returns whether an earlier run had already finished.
+    fn begin_migration_run(&self) -> Result<bool, BayaanError> {
+        let was_complete = self.is_rn_v2_migration_completed()?;
+        if !was_complete {
+            self.user_db
+                .set_migration_meta(LIVE_HYDRATION_META_KEY, LIVE_HYDRATION_PENDING)?;
+        }
+        Ok(was_complete)
+    }
+
+    /// Settles what an earlier run of the import left open.
+    ///
+    /// - A run that was interrupted may have added the widget's queued taps to the counts without
+    ///   the app getting to clear the queue. They are reported as drained, so that it does now.
+    /// - Once a run has finished, the live databases hold the offline content and the user may
+    ///   have deleted some of it since. The staging copies must not make that look like a loss.
+    fn settle_resumed_migration(
+        &self,
+        was_complete: bool,
+        widget_json: Option<&str>,
+        report: &mut bayaan_db::RnV2FullMigrationReport,
+    ) -> Result<(), BayaanError> {
+        if was_complete {
+            return self.user_db.clear_migrated_offline_staging();
+        }
+        if report.widget_pending_tasbeeh_drained == 0
+            && let Some(json) = widget_json
+        {
+            report.widget_pending_tasbeeh_drained =
+                self.user_db.count_applied_pending_tasbeeh(json)?;
+        }
         self.user_db
-            .set_migration_meta(SETTINGS_HYDRATED_META_KEY, "1")
+            .set_migration_meta(LIVE_HYDRATION_META_KEY, "done")
     }
 
     /// Verifies that every migrated offline tafseer edition, translation edition, and cached surah
     /// timestamp is actually readable from the live `TafseerEngine`, `TranslationEngine`, and
     /// `LocalTimestampCacheDb` (preventing false-positive `passed == true` if live engines lack data).
+    ///
+    /// Once the import is verified, the staging copies this compares with are removed: they are a
+    /// second copy of the text, and what is missing from the live databases later was deleted by
+    /// the user.
     fn verify_live_migrated_content(
         &self,
         report: &mut bayaan_db::MigrationVerificationReport,
@@ -742,6 +848,9 @@ impl BayaanEngine {
             }
         }
 
+        if report.passed {
+            self.user_db.clear_migrated_offline_staging()?;
+        }
         Ok(())
     }
 }

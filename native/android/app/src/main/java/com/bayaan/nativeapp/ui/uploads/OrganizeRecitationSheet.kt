@@ -44,7 +44,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -82,6 +85,7 @@ fun OrganizeRecitationSheet(
     modifier: Modifier = Modifier,
     onDelete: (() -> Unit)? = null,
     ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    errorMessage: String? = null,
 ) {
     val configuration = LocalConfiguration.current
     val isTablet = AdaptiveSheetMetrics.isTabletWindow(
@@ -112,6 +116,7 @@ fun OrganizeRecitationSheet(
                     onSave = onSave,
                     onDelete = onDelete,
                     ioDispatcher = ioDispatcher,
+                    errorMessage = errorMessage,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 20.dp, vertical = 16.dp),
@@ -130,6 +135,7 @@ fun OrganizeRecitationSheet(
                 onSave = onSave,
                 onDelete = onDelete,
                 ioDispatcher = ioDispatcher,
+                errorMessage = errorMessage,
                 modifier = Modifier.fillMaxWidth(),
             )
         }
@@ -155,6 +161,7 @@ fun OrganizeRecitationContent(
     initialMoreOptionsExpanded: Boolean = false,
     onDelete: (() -> Unit)? = null,
     ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    errorMessage: String? = null,
 ) {
     val strings = LocalBayaanStrings.current
     val colors = Bayaan.colors
@@ -355,6 +362,18 @@ fun OrganizeRecitationContent(
             )
         }
         HorizontalDivider(color = colors.text(0.06f), thickness = 1.dp)
+
+        if (errorMessage != null) {
+            Text(
+                text = errorMessage,
+                style = type.style(13f, FontWeight.Medium),
+                color = colors.error,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 12.dp)
+                    .semantics { liveRegion = LiveRegionMode.Polite },
+            )
+        }
 
         // Flat borderless File Info row with neutral 36dp circle + Feather music icon + bottom divider
         Row(
@@ -588,7 +607,7 @@ fun OrganizeRecitationContent(
                     )
                     OrganizeFlatInput(
                         value = titleText,
-                        onValueChange = { titleText = it },
+                        onValueChange = { titleText = capUploadTitle(it) },
                         placeholder = strings.get("sheets:organize.titlePlaceholder", "e.g., Morning Adhkar"),
                         isError = titleText.isBlank(),
                         modifier = Modifier.fillMaxWidth(),

@@ -1,5 +1,6 @@
 package com.bayaan.nativeapp.ui.settings
 
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -51,6 +52,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import com.bayaan.core.ffi.BayaanEngine
 import com.bayaan.core.ffi.FfiAllahNameHighlightOption
 import com.bayaan.core.ffi.FfiReadingAidsPatch
@@ -223,6 +225,33 @@ fun MushafSettingsPage(
         "content:rewayah.long.${activeRewayah.canonicalSlug}",
         fallback = activeRewayah.displayName,
     )
+
+    /** Changes the rewayah, then says whether it worked, even if the page was left meanwhile. */
+    fun chooseRewayah(requested: RewayahId) {
+        val requestedName = strings.get(
+            "content:rewayah.short.${requested.canonicalSlug}",
+            fallback = requested.shortLabel,
+        )
+        val nowReading = strings.get("settings:mushafSettings.rewayahNotice.nowReading") + ": " + requestedName
+        val failed = strings.format(
+            "settings:mushafSettings.fallback.title",
+            mapOf("rewayah" to requestedName),
+        ) + "\n" + strings.format(
+            "settings:mushafSettings.rewayahNotice.stillShowing",
+            mapOf("rewayah" to rewayahShortName),
+        )
+        val appContext = context.applicationContext
+        bridge.setMushafScriptAndRewayah(prefs.mushafScript, requested) { succeeded ->
+            ContextCompat.getMainExecutor(appContext).execute {
+                if (succeeded) {
+                    Toast.makeText(appContext, nowReading, Toast.LENGTH_SHORT).show()
+                } else {
+                    Toast.makeText(appContext, failed, Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
     val madani1421Label = strings.get("settings:mushafSettings.fonts.dkV2.label")
     val previewArabicFont = rememberMushafFontFamily(
         script = resolveUnicodePreviewScript(prefs.mushafScript),
@@ -500,7 +529,7 @@ fun MushafSettingsPage(
                 checked = allahEnabled,
                 onCheckedChange = { enabled ->
                     bridge.update { cur ->
-                        cur.copy(allahHighlight = if (enabled) AllahHighlight.GOLD else AllahHighlight.OFF)
+                        cur.copy(allahHighlight = if (enabled) cur.lastAllahHighlight else AllahHighlight.OFF)
                     }
                 },
                 modifier = Modifier.testTag("mushaf_allah_highlight_toggle"),
@@ -511,7 +540,9 @@ fun MushafSettingsPage(
                     rustOptions = allahOptions,
                     active = settings.allahHighlight,
                     isDark = colors.isDark,
-                    onSelect = { chosen -> bridge.update { it.copy(allahHighlight = chosen) } },
+                    onSelect = { chosen ->
+                        bridge.update { it.copy(allahHighlight = chosen, lastAllahHighlight = chosen) }
+                    },
                 )
             }
         }
@@ -786,7 +817,7 @@ fun MushafSettingsPage(
                         selected = selected,
                         enabled = true,
                         onClick = {
-                            bridge.setMushafScriptAndRewayah(prefs.mushafScript, rewayah)
+                            if (!selected) chooseRewayah(rewayah)
                             rewayahExpanded = false
                         },
                         modifier = Modifier.testTag("mushaf_rewayah_${rewayah.canonicalSlug}"),

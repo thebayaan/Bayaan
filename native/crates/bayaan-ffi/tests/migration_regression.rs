@@ -279,7 +279,10 @@ fn rerunning_the_import_restores_editions_missing_from_the_live_databases() {
     device.write_legacy_editions();
     let paths = device.android_paths();
     let engine = device.launch();
-    run_import(&engine, &paths);
+    // The staged copies are kept until the import has been verified.
+    engine
+        .migrate_android_rn_v2(paths.clone(), None)
+        .expect("import");
     engine
         .delete_downloaded_translation(PICKTHALL.to_owned())
         .expect("delete translation");
@@ -499,7 +502,7 @@ fn an_upgrade_finished_by_an_earlier_build_does_not_run_again() {
     Connection::open(device.path("app/bayaan_user.db"))
         .expect("open user db")
         .execute(
-            "DELETE FROM user_meta WHERE key = 'migration_v2_settings_hydrated'",
+            "DELETE FROM user_meta WHERE key = 'migration_v2_live_hydration'",
             [],
         )
         .expect("forget the marker");

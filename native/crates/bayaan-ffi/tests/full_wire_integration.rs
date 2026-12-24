@@ -689,7 +689,12 @@ fn synthetic_user_db_v2_and_rk_storage_migration() {
         .expect("rk migration");
     assert_eq!(rk_report.favorite_reciters_imported, 1);
 
-    let json_report = engine
+    // @ai-start
+    // In a database of its own: a finished import does not take in key-value data again, which
+    // would bring back what the user has removed since.
+    let json_engine = BayaanEngine::in_memory().expect("in-memory engine");
+    // @ai-end
+    let json_report = json_engine
         .migrate_rn_v2_json(
             r#"{"extra_preferences":{"migratedKey":"true"},"migrated_at_ms":1000}"#.into(),
         )

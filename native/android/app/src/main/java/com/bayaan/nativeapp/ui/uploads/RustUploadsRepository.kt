@@ -81,6 +81,11 @@ interface UploadsRepository {
     fun lovedUploadIds(): Set<String> = listUploads().filter { isLovedUpload(it) }.map { it.id }.toSet()
     fun toggleLovedUpload(upload: UserUpload, nowMs: Long = System.currentTimeMillis()): Boolean
     fun listPlaylists(): List<UploadPlaylistSummary> = emptyList()
+
+    /**
+     * Returns true when [upload] is in the playlist afterwards, also if it already was there, and
+     * false when the call failed.
+     */
     fun addUploadToPlaylist(
         playlistId: String,
         upload: UserUpload,
@@ -232,10 +237,9 @@ class RustUploadsRepository(
         engine.shareExtensionPostImportAction(importedUploadIds)
 
     override fun isLovedUpload(upload: UserUpload): Boolean {
-        val validSurah = (upload.surahNumber ?: 1).coerceIn(1, TOTAL_SURAHS).toUShort()
         return runCatching {
             engine.isLovedRecitation(
-                surahNumber = validSurah,
+                surahNumber = upload.surahNumberOrZero(),
                 reciterId = upload.reciterId ?: upload.customReciterId,
                 rewayatId = upload.rewayah,
                 userRecitationId = upload.id,
@@ -250,9 +254,8 @@ class RustUploadsRepository(
     }.getOrDefault(emptySet())
 
     override fun toggleLovedUpload(upload: UserUpload, nowMs: Long): Boolean {
-        val validSurah = (upload.surahNumber ?: 1).coerceIn(1, TOTAL_SURAHS).toUShort()
         return engine.toggleLovedRecitation(
-            surahNumber = validSurah,
+            surahNumber = upload.surahNumberOrZero(),
             reciterId = upload.reciterId ?: upload.customReciterId,
             rewayatId = upload.rewayah,
             userRecitationId = upload.id,
@@ -277,11 +280,10 @@ class RustUploadsRepository(
         nowMs: Long,
     ): Boolean = runCatching {
         val existingCount = runCatching { engine.listPlaylistTracks(playlistId).size }.getOrDefault(0)
-        val surahNum = (upload.surahNumber ?: 1).coerceIn(1, TOTAL_SURAHS).toUShort()
         val track = FfiPlaylistTrack(
             id = "plitem_${nowMs}_${UUID.randomUUID().toString().take(8)}",
             playlistId = playlistId,
-            surahNumber = surahNum,
+            surahNumber = upload.surahNumberOrZero(),
             reciterId = upload.reciterId ?: upload.customReciterId ?: "upload",
             rewayatId = upload.rewayah,
             userRecitationId = upload.id,
@@ -289,6 +291,7 @@ class RustUploadsRepository(
             addedAtMs = nowMs,
         )
         engine.addPlaylistTrackDedup(track, nowMs)
+        true
     }.getOrDefault(false)
 
     override fun createPlaylist(
@@ -376,6 +379,10 @@ class RustUploadsRepository(
         runCatching {
             engine.canonicalRewayatRegistry().map(UploadRewayahOption::fromFfi)
         }.getOrDefault(emptyList())
+
+    /** Surah stored for loved and playlist rows; 0 when the upload has none, so it never reads as Al-Fatihah. */
+    private fun UserUpload.surahNumberOrZero(): UShort =
+        (surahNumber?.takeIf { it in 1..TOTAL_SURAHS } ?: 0).toUShort()
 
     private fun deleteDiskPaths(paths: List<String>): Int {
         var deleted = 0

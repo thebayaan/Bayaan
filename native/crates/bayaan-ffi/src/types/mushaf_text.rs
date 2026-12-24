@@ -296,6 +296,14 @@ pub struct FfiShapedLine {
     pub words: Vec<FfiShapedWordRun>,
     pub glyphs: Vec<FfiPositionedGlyph>,
     pub tajweed_spans: Vec<FfiTajweedSpan>,
+    /// Marks that `font_family` has no glyph for, positioned like `glyphs`. Their ids belong to
+    /// `fallback_font_family`: draw them after `glyphs`, in that font, at `effective_font_size`.
+    /// Leaving them out drops Quranic marks from IndoPak pages.
+    #[uniffi(default = [])]
+    pub fallback_glyphs: Vec<FfiPositionedGlyph>,
+    /// The font of `fallback_glyphs`; `None` when there are none.
+    #[uniffi(default = None)]
+    pub fallback_font_family: Option<String>,
 }
 
 impl FfiShapedLine {
@@ -359,6 +367,8 @@ impl FfiShapedLine {
             words,
             glyphs: line.glyphs.iter().map(Into::into).collect(),
             tajweed_spans,
+            fallback_glyphs: line.fallback_glyphs.iter().map(Into::into).collect(),
+            fallback_font_family: line.fallback_font_family.clone(),
         }
     }
 }
