@@ -924,14 +924,13 @@ impl MushafPlaybackController {
         }
 
         let url = build_surah_audio_url(&self.server_url, &self.rewayat_id, surah);
+        // Verse 1 too starts at its own entry, after any isti'adha / basmala intro.
         let seek_ms = if self.numbering_mode == TimingNumberingMode::Disabled {
             0
-        } else if resolved_entry_ayah > 1 {
+        } else {
             self.timing_for_ayah(resolved_entry_ayah)
                 .map(|t| t.start_ms)
                 .unwrap_or(0)
-        } else {
-            0
         };
         self.position_ms = seek_ms;
         if seek_ms > 0 {
@@ -1155,6 +1154,12 @@ impl MushafPlaybackController {
         }
         self.verse_play_count = 1;
 
+        if self.in_basmala_intro
+            && let Some(first) = self.timestamps.iter().find(|t| t.ayah != 0)
+        {
+            return self.jump_to_ayah_in_current_surah(first.ayah);
+        }
+
         // Enforce active A-B range end before advancing past it (`mushafPlayerStore.ts:951-973`).
         if let Some(end) = self.range_end {
             let at_or_past_end = self.current_surah > end.surah
@@ -1208,6 +1213,10 @@ impl MushafPlaybackController {
     {
         if !self.active || self.is_loading() || self.numbering_mode == TimingNumberingMode::Disabled
         {
+            return Vec::new();
+        }
+        // No verse precedes the intro (`MushafAudioService.ts` seekToPreviousAyah).
+        if self.in_basmala_intro {
             return Vec::new();
         }
         self.verse_play_count = 1;
@@ -1461,7 +1470,7 @@ impl MushafPlaybackController {
             .into_iter()
             .next()
             .unwrap_or_else(|| format!("{}:{clamped}", self.current_surah));
-        vec![
+        let mut effects = vec![
             MushafPlayerEffect::SeekToMs {
                 position_ms: seek_ms,
                 surah: self.current_surah,
@@ -1472,7 +1481,11 @@ impl MushafPlaybackController {
                 ayah: clamped,
                 verse_key: primary_key,
             },
-        ]
+        ];
+        if std::mem::take(&mut self.in_basmala_intro) {
+            effects.push(MushafPlayerEffect::EmitBasmalaIntro { surah: 0 });
+        }
+        effects
     }
 
     fn max_entry_ayah_for_current_surah(&self) -> u16 {
@@ -1758,7 +1771,12 @@ mod tests {
                 .any(|e| matches!(e, MushafPlayerEffect::LoadSurahAudio { .. }))
         );
 
-        // Basmala intro before 4000ms
+        // @ai-start
+        // The seek to verse 1 lands first.
+        assert!(ctrl.tick(4_000).is_empty());
+        assert!(ctrl.tick(4_100).is_empty());
+        // @ai-end
+        // Back in the Basmala intro before 4000ms
         let intro = ctrl.tick(1000);
         assert!(matches!(
             intro.first(),
@@ -1871,7 +1889,7 @@ mod tests {
             MushafPlayerEffect::LoadSurahAudio {
                 surah: 2,
                 ayah: 1,
-                seek_ms: 0,
+                seek_ms: 4_000,
                 ..
             }
         )));
@@ -2361,6 +2379,11 @@ mod tests {
             },
             Some(short_timings),
         );
+        // @ai-start
+        // The seek to verse 1 lands first.
+        assert!(ctrl.tick(145).is_empty());
+        assert!(ctrl.tick(195).is_empty());
+        // @ai-end
         // Pass 1 end at 535 ms -> seeks back to 140 ms (verse_play_count 1 -> 2).
         let rep1 = ctrl.tick(535);
         assert!(matches!(
@@ -2823,6 +2846,50 @@ mod tests {
             &ctrl.complete_timing_vote("rw", TimingSetClass::Unknown)
         ));
         assert!(!ctrl.is_active());
+    }
+
+    #[test]
+    fn playback_from_verse_1_starts_at_the_verse_without_a_basmala_flash() {
+        let mut ctrl = MushafPlaybackController::new();
+        let fx = ctrl.start(session_config(2, None, HAFS), Some(sample_timings()));
+        assert_eq!(loaded(&fx), Some((2, 1, 4_000)));
+        assert_eq!(ctrl.position_ms(), 4_000);
+        // The old position is still reported until the seek lands.
+        assert!(ctrl.tick(0).is_empty());
+        assert!(!ctrl.snapshot().in_basmala_intro);
+    }
+
+    #[test]
+    fn next_in_the_basmala_intro_goes_to_verse_1_and_previous_does_nothing() {
+        let mut ctrl = MushafPlaybackController::new();
+        let mut config = session_config(2, Some(((2, 1), (2, 3))), HAFS);
+        config.start_ayah = 3;
+        ctrl.start(config, Some(sample_timings()));
+        ctrl.tick(15_000);
+        ctrl.tick(15_100);
+        // Scrubbed back before verse 1.
+        assert_eq!(
+            ctrl.tick(500),
+            vec![MushafPlayerEffect::EmitBasmalaIntro { surah: 2 }]
+        );
+        assert!(ctrl.previous_verse().is_empty());
+        let fx = ctrl.next_verse();
+        assert!(
+            matches!(
+                fx.as_slice(),
+                [
+                    MushafPlayerEffect::SeekToMs {
+                        position_ms: 4_000,
+                        surah: 2,
+                        ayah: 1
+                    },
+                    MushafPlayerEffect::EmitAyah { ayah: 1, .. },
+                    MushafPlayerEffect::EmitBasmalaIntro { surah: 0 },
+                ]
+            ),
+            "{fx:?}"
+        );
+        assert!(!ctrl.snapshot().in_basmala_intro);
     }
 
     #[test]
