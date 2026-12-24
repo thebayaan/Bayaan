@@ -26,6 +26,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -60,32 +61,22 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.bayaan.core.ffi.BayaanEngine
-import com.bayaan.core.ffi.FfiBrowseRecitersFilter
-import com.bayaan.core.ffi.FfiDeepLinkRoute
-import com.bayaan.core.ffi.FfiReciterBrowseSortMode
-import com.bayaan.nativeapp.core.AudioCommand
 import com.bayaan.nativeapp.core.BayaanApplication
 import com.bayaan.nativeapp.core.BayaanRepository
-import com.bayaan.nativeapp.core.model.AudioSourceKind
-import com.bayaan.nativeapp.core.model.AudioTrack
+import com.bayaan.nativeapp.core.PlayerBridge
 import com.bayaan.nativeapp.core.model.RewayahId
 import com.bayaan.nativeapp.core.model.SurahMeta
 import com.bayaan.nativeapp.core.model.VerseKey
-import com.bayaan.nativeapp.i18n.BayaanStrings
+import com.bayaan.nativeapp.data.download.BayaanDownloadExecutor
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.ui.components.LocalFloatingChromeBottomPadding
 import com.bayaan.nativeapp.ui.components.TabletLayout
 import com.bayaan.nativeapp.ui.hifz.RecitationAvailability
 import com.bayaan.nativeapp.ui.hifz.ReciteToSearchRow
-import com.bayaan.nativeapp.ui.reciters.localizedRewayahShortName
-import com.bayaan.nativeapp.ui.reciters.reciterLocalizedName
+import com.bayaan.nativeapp.ui.reciters.rememberSurahPlaybackChooser
 import com.bayaan.nativeapp.ui.surahs.A5FeatherIcons
-import com.bayaan.nativeapp.ui.surahs.SurahOptionsModalSheet
-import com.bayaan.nativeapp.ui.surahs.launchSystemShareText
-import com.bayaan.nativeapp.ui.surahs.surahDisplayName
 import com.bayaan.nativeapp.ui.theme.Bayaan
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -132,6 +123,10 @@ fun SearchScreen(
     debounceMs: Long = UNIVERSAL_SEARCH_DEBOUNCE_MS,
     initialQuery: String = "",
     initialSearchActive: Boolean = false,
+    onBrowseRecitersForSurah: (SurahMeta) -> Unit = { onOpenBrowseReciters() },
+    onOpenQuranHit: ((VerseKey, List<Int>) -> Unit)? = null,
+    playerBridge: PlayerBridge? = null,
+    downloadExecutor: BayaanDownloadExecutor? = null,
 ) {
     // Kept in public signature for binary/source compatibility with MainActivity & BayaanDestinations
     // while strictly enforcing origin/develop's no-RFC-024 boundary on Universal Search.
@@ -160,8 +155,17 @@ fun SearchScreen(
         (resolvedGateway as? RustUniversalSearchGateway)?.let { runCatching { it.engine }.getOrNull() }
             ?: (appContext as? BayaanApplication)?.nativeEngine?.engine
     }
-    val resolvedPlayerBridge = remember(appContext) {
-        (appContext as? BayaanApplication)?.playerBridge
+    val resolvedPlayerBridge = remember(playerBridge, appContext) {
+        playerBridge ?: (appContext as? BayaanApplication)?.playerBridge
+    }
+    // Follows the "Reciter choice" setting and hosts its Select Reciter sheet.
+    val chooser = resolvedPlayerBridge?.let { bridge ->
+        rememberSurahPlaybackChooser(
+            repository = repository,
+            playerBridge = bridge,
+            onBrowseRecitersForSurah = onBrowseRecitersForSurah,
+            engine = resolvedEngine,
+        )
     }
     val bottomChromePadding = LocalFloatingChromeBottomPadding.current
     var surahOptionsTarget by remember { mutableStateOf<SurahMeta?>(null) }
@@ -179,25 +183,23 @@ fun SearchScreen(
 
     var surahsById by remember { mutableStateOf<Map<Int, SurahMeta>>(emptyMap()) }
     var recitersById by remember { mutableStateOf<Map<String, SearchReciterItem>>(emptyMap()) }
-    var systemPlaylists by remember { mutableStateOf<List<SearchSystemPlaylistTile>>(emptyList()) }
     var recentItems by remember { mutableStateOf<List<SearchRecentItem>>(emptyList()) }
     var recentsLoaded by remember { mutableStateOf(false) }
 
     val holder: SearchResultsHolder = viewModel()
     val phoneListState = rememberLazyListState()
+    // Above the Explore/search crossfade, which disposes Explore while searching.
+    val exploreScrollState = rememberScrollState()
     val isHydrated by repository.isHydrated.collectAsStateWithLifecycle()
 
     // Initial hydration from Rust (`surahs`, `listSystemPlaylistsLocalized`, `recentSearchItemsList`,
     // and full 224+ reciters catalog for instant recent-row rendering), repeated once the bundled
     // assets are unpacked. An empty answer never replaces a filled one.
     LaunchedEffect(resolvedGateway, isHydrated) {
+        holder.storePlaylists(loadOrDefault(emptyList()) { resolvedGateway.loadSystemPlaylists() })
         val loadedSurahs = loadOrDefault(emptyList()) { resolvedGateway.loadSurahs() }
         if (loadedSurahs.isNotEmpty()) {
             surahsById = loadedSurahs.associateBy { it.id }
-        }
-        val loadedPlaylists = loadOrDefault(emptyList()) { resolvedGateway.loadSystemPlaylists() }
-        if (loadedPlaylists.isNotEmpty()) {
-            systemPlaylists = loadedPlaylists
         }
         val loadedReciters = loadOrDefault(emptyMap()) { resolvedGateway.loadRecitersById() }
         if (loadedReciters.isNotEmpty()) {
@@ -205,6 +207,16 @@ fun SearchScreen(
         }
         loadOrDefault(null) { resolvedGateway.listRecentItems() }?.let { recentItems = it }
         recentsLoaded = true
+    }
+
+    // The numbers the recent ayahs have in the mushaf's rewayah, kept with that rewayah so another
+    // one never shows them.
+    var recentUnits by remember { mutableStateOf<Pair<RewayahId, Map<String, Int>>?>(null) }
+    LaunchedEffect(recentItems, prefs.rewayah, isHydrated, resolvedEngine) {
+        val rewayah = prefs.rewayah
+        val engine = resolvedEngine
+        if (rewayah == RewayahId.HAFS || engine == null) return@LaunchedEffect
+        recentUnits = rewayah to loadRecentUnitAyahs(recentItems, rewayah, engine, repository)
     }
 
     // Debounced Universal Search wired strictly to Rust `searchUniversal` + `FfiCancellationToken`.
@@ -346,8 +358,7 @@ fun SearchScreen(
         }
     }
 
-    fun handleSelectSurah(surah: SurahMeta) {
-        dismissKeyboard()
+    fun recordSurahRecent(surah: SurahMeta) {
         recordRecent(
             SearchRecentItem(
                 kind = SearchRecentKind.SURAH,
@@ -357,6 +368,11 @@ fun SearchScreen(
                 timestampMs = System.currentTimeMillis(),
             ),
         )
+    }
+
+    fun handleSelectSurah(surah: SurahMeta) {
+        dismissKeyboard()
+        recordSurahRecent(surah)
         onOpenSurah(surah)
     }
 
@@ -374,6 +390,15 @@ fun SearchScreen(
         onOpenReciter(reciter.id)
     }
 
+    /** Opens an ayah with the words the search matched, where the reader can take them. */
+    fun openVerse(verseKey: VerseKey, positions: List<Int>) {
+        if (onOpenQuranHit != null) {
+            onOpenQuranHit(verseKey, positions.distinct().sorted())
+        } else {
+            onOpenVerse(verseKey)
+        }
+    }
+
     fun handleSelectVerse(hit: SearchVerseHit) {
         dismissKeyboard()
         val label = formatLocalizedVerseLabel(hit.verseKey, surahsById[hit.verseKey.surah], strings)
@@ -386,7 +411,7 @@ fun SearchScreen(
                 timestampMs = System.currentTimeMillis(),
             ),
         )
-        onOpenVerse(hit.verseKey)
+        openVerse(hit.verseKey, hit.matchedWordPositions())
     }
 
     fun handleSelectRoot(root: SearchRootInfo) {
@@ -398,30 +423,15 @@ fun SearchScreen(
         }
     }
 
-    // M-03: Default Play & Options handlers so Tablet TopResultCard/rows and Phone long-press
-    // ALWAYS work even when MainActivity leaves callbacks null.
+    // Play without a chosen reciter, from a phone long-press and the tablet buttons
+    // (`SearchView.tsx:550-604`): remembered like an opened surah, then the "Reciter choice" rule.
     val effectivePlaySurah: (SurahMeta) -> Unit = { surah ->
         dismissKeyboard()
+        recordSurahRecent(surah)
         if (onPlaySurah != null) {
             onPlaySurah(surah)
         } else {
-            scope.launch {
-                val track = buildDefaultSearchSurahTrack(
-                    surah = surah,
-                    engine = resolvedEngine,
-                    repository = repository,
-                    preferredReciterId = prefs.reciterId,
-                    strings = strings,
-                ) ?: return@launch
-                resolvedPlayerBridge?.dispatch(
-                    AudioCommand.LoadQueue(
-                        source = AudioSourceKind.MAIN,
-                        tracks = listOf(track),
-                        startIndex = 0,
-                        autoPlay = true,
-                    ),
-                )
-            }
+            chooser?.play(surah)
         }
     }
     val effectiveSurahOptions: (SurahMeta) -> Unit = { surah ->
@@ -477,13 +487,17 @@ fun SearchScreen(
                 modifier = Modifier.fillMaxSize(),
             ) { inSearchMode ->
                 if (!inSearchMode) {
-                    ExploreBentoView(
-                        playlists = systemPlaylists,
-                        onOpenBrowseReciters = onOpenBrowseReciters,
-                        onOpenBrowseSurahs = onOpenBrowseSurahs,
-                        onOpenSystemPlaylist = onOpenSystemPlaylist,
-                        bottomContentPadding = bottomPadding,
-                    )
+                    // Composed only with its tiles: an emptier grid would clamp the restored offset.
+                    if (holder.playlistsLoaded) {
+                        ExploreBentoView(
+                            playlists = holder.systemPlaylists,
+                            onOpenBrowseReciters = onOpenBrowseReciters,
+                            onOpenBrowseSurahs = onOpenBrowseSurahs,
+                            onOpenSystemPlaylist = onOpenSystemPlaylist,
+                            bottomContentPadding = bottomPadding,
+                            scrollState = exploreScrollState,
+                        )
+                    }
                 } else if (trimmedQuery.isEmpty()) {
                     SearchIdleContent(
                         isTablet = isTablet,
@@ -494,6 +508,8 @@ fun SearchScreen(
                         surahGlyphFont = surahGlyphFont,
                         recitationAvailable = recitationAvailable,
                         bottomContentPadding = bottomPadding,
+                        rewayah = prefs.rewayah,
+                        verseUnitAyahs = recentUnits?.takeIf { it.first == prefs.rewayah }?.second.orEmpty(),
                         onReciteToSearch = {
                             dismissKeyboard()
                             onReciteToSearch()
@@ -505,7 +521,7 @@ fun SearchScreen(
                             val parsed = VerseKey.parse(recent.targetId)
                             if (parsed != null) {
                                 recordRecent(recent.copy(timestampMs = System.currentTimeMillis()))
-                                onOpenVerse(parsed)
+                                openVerse(parsed, recent.positions)
                             }
                         },
                         onClearAllRecents = ::clearAllRecents,
@@ -612,7 +628,7 @@ fun SearchScreen(
                             uthmaniLemmaFont = uthmaniLemmaFont,
                             bottomContentPadding = bottomPadding,
                             onSelectSurah = ::handleSelectSurah,
-                            onLongPressSurah = effectiveSurahOptions,
+                            onLongPressSurah = effectivePlaySurah,
                             onSelectReciter = ::handleSelectReciter,
                             onSelectAdhkar = { adhkar ->
                                 dismissKeyboard()
@@ -629,64 +645,17 @@ fun SearchScreen(
         }
     }
 
-    // Built-in Surah Options Modal Sheet for M-03 default onSurahOptions handling
-    val optSurah = surahOptionsTarget
-    if (optSurah != null) {
-        val shareText = strings.format(
-            key = "sheets:options.shareListenSurah",
-            params = mapOf(
-                "surah" to surahDisplayName(optSurah, strings.isRtl),
-                "appName" to "Bayaan",
-            ),
-        )
-        val shareUrl = remember(optSurah.id, resolvedEngine) {
-            resolvedEngine?.let { eng ->
-                runCatching {
-                    eng.buildUniversalLinkUrl(
-                        FfiDeepLinkRoute.QuranSurah(optSurah.id.toUShort(), null, null, null),
-                    )
-                }.getOrNull()
-            }
-        }
-        SurahOptionsModalSheet(
-            surah = optSurah,
-            onDismiss = { surahOptionsTarget = null },
-            onPlayNow = { effectivePlaySurah(optSurah) },
-            onOpenInMushaf = { handleSelectSurah(optSurah) },
-            onPlayNext = resolvedPlayerBridge?.let { bridge ->
-                {
-                    scope.launch {
-                        val track = buildDefaultSearchSurahTrack(
-                            surah = optSurah,
-                            engine = resolvedEngine,
-                            repository = repository,
-                            preferredReciterId = prefs.reciterId,
-                            strings = strings,
-                        ) ?: return@launch
-                        bridge.dispatch(AudioCommand.PlayNext(track = track))
-                    }
-                }
-            },
-            onAddToQueue = resolvedPlayerBridge?.let { bridge ->
-                {
-                    scope.launch {
-                        val track = buildDefaultSearchSurahTrack(
-                            surah = optSurah,
-                            engine = resolvedEngine,
-                            repository = repository,
-                            preferredReciterId = prefs.reciterId,
-                            strings = strings,
-                        ) ?: return@launch
-                        bridge.dispatch(AudioCommand.AddToQueue(tracks = listOf(track)))
-                    }
-                }
-            },
-            onShare = {
-                val payloadText = if (!shareUrl.isNullOrBlank()) "$shareText\n$shareUrl" else shareText
-                launchSystemShareText(context, payloadText)
-            },
-        )
-    }
+    SearchSurahOptionsHost(
+        surah = surahOptionsTarget,
+        engine = resolvedEngine,
+        repository = repository,
+        playerBridge = resolvedPlayerBridge,
+        onDismiss = { surahOptionsTarget = null },
+        onPlay = effectivePlaySurah,
+        onOpenInMushaf = ::handleSelectSurah,
+        onBrowseRecitersForSurah = onBrowseRecitersForSurah,
+        downloadExecutor = downloadExecutor,
+    )
 }
 
 /** [block]'s answer, or [default] when it fails. Cancellation is rethrown so a stale load stops. */
@@ -696,63 +665,6 @@ private suspend fun <T> loadOrDefault(default: T, block: suspend () -> T): T = t
     throw cancelled
 } catch (_: Throwable) {
     default
-}
-
-private suspend fun buildDefaultSearchSurahTrack(
-    surah: SurahMeta,
-    engine: BayaanEngine?,
-    repository: BayaanRepository,
-    preferredReciterId: String,
-    strings: BayaanStrings,
-): AudioTrack? = withContext(Dispatchers.IO) {
-    if (engine != null) {
-        val explicit = preferredReciterId.takeIf { it.isNotBlank() }?.let { id ->
-            runCatching { engine.getReciter(id) }.getOrNull()
-        }
-        val reciter = explicit?.takeIf { r -> r.rewayat.any { s -> s.surahList.any { it.toInt() == surah.id } } }
-            ?: runCatching {
-                engine.browseReciters(
-                    filter = FfiBrowseRecitersFilter(
-                        surahId = surah.id.toUShort(),
-                        query = null,
-                        teacher = null,
-                        student = null,
-                        styles = emptyList(),
-                        rewayatChipKeys = emptyList(),
-                        sortBy = FfiReciterBrowseSortMode.FEATURED,
-                    ),
-                    arabic = strings.isRtl,
-                    cancel = null,
-                ).firstOrNull()
-            }.getOrNull()
-            ?: return@withContext null
-        val stream = reciter.rewayat.firstOrNull { s -> s.surahList.any { it.toInt() == surah.id } }
-            ?: reciter.rewayat.firstOrNull()
-            ?: return@withContext null
-        val localPath = repository.resolveLocalSurahPath(reciter.id, stream.id, surah.id)
-        val url = localPath ?: runCatching {
-            engine.buildSurahAudioUrl(reciter.id, stream.id, surah.id.toUShort())
-        }.getOrDefault("")
-        if (url.isBlank()) return@withContext null
-        AudioTrack(
-            id = "${reciter.id}:${stream.id}:${surah.id}",
-            source = AudioSourceKind.MAIN,
-            title = surahDisplayName(surah, strings.isRtl),
-            subtitle = localizedRewayahShortName(stream, engine, strings),
-            artist = reciterLocalizedName(reciter, strings.isRtl),
-            url = url,
-            localPath = localPath,
-            artworkUrl = reciter.imageUrl,
-            surah = surah.id,
-            reciterId = reciter.id,
-            rewayahId = stream.id,
-        )
-    } else {
-        val fallbackId = preferredReciterId.takeIf { it.isNotBlank() }
-            ?: repository.getReciters().firstOrNull()?.id
-            ?: return@withContext null
-        runCatching { repository.buildSurahTrack(surah.id, fallbackId, null) }.getOrNull()
-    }
 }
 
 /**
@@ -873,6 +785,8 @@ private fun SearchIdleContent(
     surahGlyphFont: androidx.compose.ui.text.font.FontFamily,
     recitationAvailable: Boolean,
     bottomContentPadding: Dp,
+    rewayah: RewayahId,
+    verseUnitAyahs: Map<String, Int>,
     onReciteToSearch: () -> Unit,
     onSelectSurah: (SurahMeta) -> Unit,
     onSelectReciter: (SearchReciterItem) -> Unit,
@@ -980,6 +894,8 @@ private fun SearchIdleContent(
                                 item = recent,
                                 surahById = surahsById,
                                 onClick = { onSelectRecentVerse(recent) },
+                                rewayah = rewayah,
+                                unitAyah = verseUnitAyahs[recent.targetId],
                             )
                         }
                     }

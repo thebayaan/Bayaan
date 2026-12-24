@@ -2,12 +2,24 @@
 package com.bayaan.nativeapp.ui.reciters
 
 import android.app.Application
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.SaverScope
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextReplacement
+import com.bayaan.core.ffi.FfiBrowseRecitersFilter
+import com.bayaan.core.ffi.FfiCatalogReciter
+import com.bayaan.core.ffi.FfiReciterBrowseSortMode
 import java.util.concurrent.CopyOnWriteArrayList
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -17,7 +29,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** Picking a reciter for a surah in Browse Reciters. */
+/** Picking a reciter for a surah, and what the grid keeps, in Browse Reciters. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "w411dp-h915dp-xxhdpi")
 class RecitersBrowseUiRobolectricTest {
@@ -81,4 +93,143 @@ class RecitersBrowseUiRobolectricTest {
         assertEquals(listOf(abdulbasitId to warsh.id), pickAbdulbasit(shell, initialTeacher = teacher))
         assertEquals(warsh.id, savedRewayatIdForReciter(shell.engine, abdulbasitId))
     }
+
+    // @ai-start
+    private val showBrowse = mutableStateOf(true)
+
+    private fun setBrowseContent(shell: ReciterUiTestShell) {
+        composeRule.setContent {
+            shell.Content {
+                val holder = rememberSaveableStateHolder()
+                val show by showBrowse
+                if (show) {
+                    holder.SaveableStateProvider("browse") {
+                        RecitersScreen(
+                            repository = shell.session.repository,
+                            onOpenReciter = {},
+                            engine = shell.engine,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    /** What the NavHost does when a reciter page covers the screen and is then left again. */
+    private fun leaveAndReturn() {
+        showBrowse.value = false
+        composeRule.waitForIdle()
+        showBrowse.value = true
+        composeRule.waitForIdle()
+    }
+
+    private fun alphabetical(
+        shell: ReciterUiTestShell,
+        styles: List<String> = emptyList(),
+    ): List<FfiCatalogReciter> = shell.engine.browseReciters(
+        filter = FfiBrowseRecitersFilter(
+            surahId = null,
+            query = null,
+            teacher = null,
+            student = null,
+            styles = styles,
+            rewayatChipKeys = emptyList(),
+            sortBy = FfiReciterBrowseSortMode.ALPHABETICAL,
+        ),
+        arabic = false,
+        cancel = null,
+    )
+
+    private fun card(reciter: FfiCatalogReciter) =
+        hasText(reciterLocalizedName(reciter, false)) and !hasSetTextAction()
+
+    private fun countOf(text: String): Int =
+        composeRule.onAllNodes(hasText(text)).fetchSemanticsNodes().size
+
+    private fun waitForText(text: String) {
+        composeRule.waitUntil(10_000L) { countOf(text) > 0 }
+    }
+
+    private fun waitForCard(reciter: FfiCatalogReciter) {
+        composeRule.waitUntil(10_000L) {
+            composeRule.onAllNodes(card(reciter)).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    @Test
+    fun theFilterSaverRoundTripsAndDefaultsAnUnknownSort() {
+        val filters = ReciterAdvancedFilters(
+            styles = setOf("murattal", "mojawwad"),
+            rewayatKeys = setOf("warsh-an-nafi"),
+            sortBy = FfiReciterBrowseSortMode.FAVORITES,
+        )
+        val saved = with(ReciterAdvancedFiltersSaver) { SaverScope { true }.save(filters) }!!
+        assertEquals(filters, ReciterAdvancedFiltersSaver.restore(saved))
+
+        val unknownSort = (saved as List<*>).toMutableList().also { it[2] = "NEWEST" }
+        assertEquals(
+            filters.copy(sortBy = ReciterAdvancedFilters().sortBy),
+            ReciterAdvancedFiltersSaver.restore(unknownSort),
+        )
+    }
+
+    @Test
+    fun aStyleFilterSurvivesLeavingTheScreen() = ReciterUiTestShell.use(tempFolder.newFolder()) { shell ->
+        val all = alphabetical(shell)
+        val styled = alphabetical(shell, styles = listOf("mojawwad"))
+        val found = shell.strings.plural("home:browse.recitersFound", styled.size.toLong())
+        val apply = shell.strings.get("common:actions.apply")
+        setBrowseContent(shell)
+        waitForCard(all.first())
+
+        composeRule.onNodeWithTag("reciters_filter_button").performClick()
+        composeRule.onNodeWithText(shell.strings.get("common:styles.mojawwad")).performClick()
+        composeRule.onNodeWithText(apply).performClick()
+        waitForText(found)
+        composeRule.waitUntil(10_000L) { countOf(apply) == 0 }
+        assertEquals("badge", 1, countOf("1"))
+
+        leaveAndReturn()
+
+        waitForText(found)
+        assertEquals("badge after returning", 1, countOf("1"))
+        composeRule.onNode(card(styled.first())).assertIsDisplayed()
+    }
+
+    @Test
+    fun clearingASearchStartsAtTheTop() = ReciterUiTestShell.use(tempFolder.newFolder()) { shell ->
+        val all = alphabetical(shell)
+        val mishary = all.first { it.name.contains("Mishary", ignoreCase = true) }
+        setBrowseContent(shell)
+        waitForCard(all.first())
+
+        composeRule.onNodeWithTag("reciters_search_input").performTextReplacement("mishary")
+        composeRule.waitUntil(10_000L) {
+            composeRule.onAllNodes(card(all.first())).fetchSemanticsNodes().isEmpty() &&
+                composeRule.onAllNodes(card(mishary)).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("reciters_search_input").performTextReplacement("")
+
+        // Without the scroll the grid stays at the old first card and this one is never composed.
+        waitForCard(all.first())
+        composeRule.onNode(card(all.first())).assertIsDisplayed()
+    }
+
+    @Test
+    fun theScrollPositionSurvivesLeavingTheScreen() = ReciterUiTestShell.use(tempFolder.newFolder()) { shell ->
+        val all = alphabetical(shell)
+        val index = all.size / 2
+        setBrowseContent(shell)
+        waitForCard(all.first())
+        composeRule.onNode(hasScrollToIndexAction()).performScrollToIndex(index)
+        composeRule.waitForIdle()
+        composeRule.onNode(card(all[index])).assertIsDisplayed()
+
+        leaveAndReturn()
+
+        waitForCard(all[index])
+        composeRule.onNode(card(all[index])).assertIsDisplayed()
+        assertEquals(0, composeRule.onAllNodes(card(all.first())).fetchSemanticsNodes().size)
+    }
+    // @ai-end
 }

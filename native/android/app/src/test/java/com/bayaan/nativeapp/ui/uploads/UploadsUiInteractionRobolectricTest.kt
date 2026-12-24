@@ -6,19 +6,29 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
+import com.bayaan.core.ffi.FfiPlaylistTrack
+import com.bayaan.core.ffi.FfiUploadTypePatch
 import com.bayaan.nativeapp.core.AudioCommand
 import com.bayaan.nativeapp.core.InMemoryPlayerBridge
 import com.bayaan.nativeapp.core.PlayerBridge
@@ -193,8 +203,12 @@ class UploadsUiInteractionRobolectricTest {
             composeRule.waitForIdle()
             composeRule.onNodeWithText("Add to Collection").performClick()
             composeRule.waitForIdle()
-            composeRule.onNodeWithText("My Uploads").performClick()
-            composeRule.waitForIdle()
+            // @ai-start
+            // The shared picker reads and writes on the IO dispatcher.
+            waitForText("My Uploads")
+            composeRule.onNodeWithText("My Uploads").performScrollTo().performClick()
+            waitForPickerToClose()
+            // @ai-end
             assertEquals(
                 "Upload must be inserted into Rust playlist_items",
                 1,
@@ -399,6 +413,65 @@ class UploadsUiInteractionRobolectricTest {
         composeRule.waitForIdle()
     }
 
+    // @ai-start
+    // The picker writes its state after an IO hop; under Robolectric the main looper can miss that
+    // write, so the waits flush it.
+    private fun waitForText(text: String) = composeRule.waitUntil(10_000L) {
+        Snapshot.sendApplyNotifications()
+        composeRule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
+    }
+
+    private fun waitForPickerToClose() {
+        composeRule.waitUntil(10_000L) {
+            Snapshot.sendApplyNotifications()
+            composeRule.onAllNodesWithTag("playlist_picker_loved").fetchSemanticsNodes().isEmpty()
+        }
+        composeRule.waitForIdle()
+    }
+
+    @Test
+    fun addToCollectionOffersLovedAndKeepsAMigratedPlaylistRowSingle() {
+        withHarness("ui_collection_loved") { session, repo, i18n, fontProvider ->
+            val engine = session.nativeEngine.engine
+            val reciterId = repo.listCatalogReciters(arabic = false).first().id
+            val upload = seedUpload(repo).copy(reciterId = reciterId).also(repo::upsertUpload)
+            val playlist = repo.createPlaylist("My Uploads")!!
+            // A playlist row as imported from the React Native app: an upload has no rewayah.
+            engine.addPlaylistTrackDedup(
+                FfiPlaylistTrack(
+                    id = "rn-item",
+                    playlistId = playlist.id,
+                    surahNumber = 2.toUShort(),
+                    reciterId = reciterId,
+                    rewayatId = null,
+                    userRecitationId = upload.id,
+                    orderIndex = 0u,
+                    addedAtMs = 1L,
+                ),
+                1L,
+            )
+            showUploads(session, i18n, fontProvider, repo)
+
+            openOptions()
+            clickText("Add to Collection")
+            waitForText("My Uploads")
+            composeRule.onNodeWithTag("playlist_picker_loved").assertIsOff().performClick()
+            composeRule.waitUntil(5_000L) {
+                runCatching { composeRule.onNodeWithTag("playlist_picker_loved").assertIsOn() }.isSuccess
+            }
+            assertTrue(repo.isLovedUpload(upload))
+
+            composeRule.onNodeWithText("My Uploads").performScrollTo().performClick()
+            waitForPickerToClose()
+            assertEquals(1, engine.listPlaylistTracks(playlist.id).size)
+
+            // The list is reloaded on close, so the row menu knows the upload is loved now.
+            openOptions()
+            assertPresent("Remove from Loved")
+        }
+    }
+    // @ai-end
+
     private fun assertAbsent(text: String) {
         assertEquals(text, 0, composeRule.onAllNodesWithText(text).fetchSemanticsNodes().size)
     }
@@ -456,7 +529,16 @@ class UploadsUiInteractionRobolectricTest {
                 override fun toggleLovedUpload(upload: UserUpload, nowMs: Long): Boolean = error("locked")
                 override fun deleteUploadsCascade(uploadIds: List<String>): UploadDeletionReport = error("locked")
             }
-            showUploads(session, i18n, fontProvider, broken)
+            val bridge = InMemoryPlayerBridge()
+            bridge.dispatch(
+                AudioCommand.LoadQueue(
+                    source = AudioSourceKind.MAIN,
+                    tracks = listOf(trackFor("upload-upl-01")),
+                    startIndex = 0,
+                    autoPlay = true,
+                ),
+            )
+            showUploads(session, i18n, fontProvider, broken, bridge)
             openOptions()
             clickText("Add to Loved")
             assertPresent("An unexpected error occurred. Please try again.")
@@ -467,6 +549,7 @@ class UploadsUiInteractionRobolectricTest {
             clickText("Delete")
             assertAbsent("Delete Recitation")
             composeRule.onNodeWithText("2. Al-Baqarah").assertIsDisplayed()
+            assertEquals("A failed delete keeps the queue", listOf("upload-upl-01"), bridge.uiState.value.queue.map { it.id })
         }
     }
 
@@ -573,30 +656,32 @@ class UploadsUiInteractionRobolectricTest {
     }
 
     @Test
-    fun confirmedDeletionFinishesAfterLeavingTheScreenEvenIfThePlayerNeverAnswers() {
+    fun confirmedDeletionFinishesAfterLeavingTheScreenAndSendsOneQueueCommand() {
         withHarness("ui_delete_and_leave") { session, repo, i18n, fontProvider ->
             val upload = seedUpload(repo)
+            val held = ArrayDeque<Runnable>()
+            var holding = false
+            val dispatcher = object : CoroutineDispatcher() {
+                override fun dispatch(context: CoroutineContext, block: Runnable) {
+                    if (holding) held.add(block) else block.run()
+                }
+            }
+            val commands = mutableListOf<AudioCommand>()
             val player = InMemoryPlayerBridge()
-            player.dispatch(
-                AudioCommand.LoadQueue(
-                    source = AudioSourceKind.MAIN,
-                    tracks = listOf(trackFor(UserUpload.trackIdFor(upload.id))),
-                    startIndex = 0,
-                    autoPlay = true,
-                ),
-            )
-            val silentBridge = object : PlayerBridge by player {
-                override fun dispatch(command: AudioCommand) = Unit
+            val recording = object : PlayerBridge by player {
+                override fun dispatch(command: AudioCommand) {
+                    commands += command
+                }
             }
             var showScreen by mutableStateOf(true)
             composeRule.setContent {
                 TestShell(session, i18n, fontProvider) {
                     if (showScreen) {
                         UploadsScreen(
-                            playerBridge = silentBridge,
+                            playerBridge = recording,
                             onBack = {},
                             repository = repo,
-                            ioDispatcher = Dispatchers.Unconfined,
+                            ioDispatcher = dispatcher,
                         )
                     }
                 }
@@ -604,15 +689,216 @@ class UploadsUiInteractionRobolectricTest {
             composeRule.waitForIdle()
             openOptions()
             clickText("Delete")
-            composeRule.mainClock.autoAdvance = false
-            composeRule.onNodeWithText("Delete").performClick()
-            composeRule.mainClock.advanceTimeBy(500L)
-            assertAbsent("Delete Recitation")
-            assertNotNull("Still waiting for the player", repo.getUpload(upload.id))
+            holding = true
+            clickText("Delete")
+            assertNotNull("The delete is still pending", repo.getUpload(upload.id))
+            assertTrue("The queue is only touched after the delete", commands.isEmpty())
 
             showScreen = false
-            composeRule.mainClock.advanceTimeBy(3_000L)
+            composeRule.waitForIdle()
+            holding = false
+            composeRule.runOnIdle { while (held.isNotEmpty()) held.removeFirst().run() }
+            composeRule.waitForIdle()
+
             assertNull(repo.getUpload(upload.id))
+            assertEquals(listOf<AudioCommand>(AudioCommand.RemoveUploadsFromQueue(setOf(upload.id))), commands)
+        }
+    }
+
+    @Test
+    fun addToQueueOnAnEmptyQueuePlaysAndRecordsTheUpload() {
+        withHarness("ui_queue_empty") { session, repo, i18n, fontProvider ->
+            val upload = seedUpload(repo)
+            val bridge = InMemoryPlayerBridge()
+            showUploads(session, i18n, fontProvider, repo, bridge)
+            openOptions()
+            clickText("Add to Queue")
+
+            assertEquals(UserUpload.trackIdFor(upload.id), bridge.uiState.value.currentTrack?.id)
+            val card = session.nativeEngine.engine.listListeningHistory(10u).single()
+            assertEquals(upload.id, card.userRecitationId)
+        }
+    }
+
+    private fun showSheet(
+        session: StagedRustSession,
+        i18n: BayaanLocalizationController,
+        fontProvider: LocaleFontProvider,
+        repository: UploadsRepository,
+        upload: UserUpload,
+        onSave: (UploadOrganizeDraft) -> Unit,
+    ) {
+        composeRule.setContent {
+            TestShell(session, i18n, fontProvider) {
+                OrganizeRecitationContent(
+                    upload = upload,
+                    repository = repository,
+                    onCancel = {},
+                    onSave = onSave,
+                    ioDispatcher = Dispatchers.Unconfined,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+    }
+
+    private fun clickScrolled(text: String, index: Int = 0) {
+        composeRule.onAllNodesWithText(text)[index].performScrollTo().performClick()
+        composeRule.waitForIdle()
+    }
+
+    @Test
+    fun untaggedUploadCanBeSavedWithPartialTags() {
+        withHarness("ui_partial_tags") { session, repo, i18n, fontProvider ->
+            val upload = seedUpload(repo).copy(
+                surahNumber = null,
+                startVerse = null,
+                endVerse = null,
+                uploadType = null,
+                rewayah = null,
+                style = null,
+                recordingType = null,
+            )
+            repo.upsertUpload(upload)
+            var saved: UploadOrganizeDraft? = null
+            showSheet(session, i18n, fontProvider, repo, upload) { saved = it }
+
+            // No type chosen: no reciter section, and nothing to save yet.
+            assertAbsent("RECITER")
+            assertAbsent("Studio")
+            clickScrolled("Save")
+            assertNull(saved)
+
+            // "Surah" is both the chip and, once chosen, the section label.
+            clickScrolled("Surah")
+            assertPresent("RECITER")
+            clickScrolled("Studio")
+            clickScrolled("Save")
+            assertEquals(UploadType.SURAH, saved!!.uploadType)
+            assertNull(saved!!.surahNumber)
+            assertEquals(UploadRecordingType.STUDIO, saved!!.recordingType)
+        }
+    }
+
+    @Test
+    fun tappingTheSelectedTypeReturnsTheUploadToUntagged() {
+        withHarness("ui_untag") { session, repo, i18n, fontProvider ->
+            val upload = seedUpload(repo)
+            var saved: UploadOrganizeDraft? = null
+            showSheet(session, i18n, fontProvider, repo, upload) { saved = it }
+
+            clickScrolled("Surah")
+            assertAbsent("Verse range (optional)")
+            clickScrolled("Save")
+            assertNull(saved!!.uploadType)
+            assertEquals(FfiUploadTypePatch.Clear, saved!!.toFfiUpdate().uploadType)
+        }
+    }
+
+    @Test
+    fun otherUploadNeedsNeitherTitleNorCategory() {
+        withHarness("ui_other_category") { session, repo, i18n, fontProvider ->
+            val upload = seedUpload(repo).copy(
+                surahNumber = null,
+                startVerse = null,
+                endVerse = null,
+                uploadType = null,
+            )
+            repo.upsertUpload(upload)
+            var saved: UploadOrganizeDraft? = null
+            showSheet(session, i18n, fontProvider, repo, upload) { saved = it }
+
+            clickScrolled("Other")
+            // As in React Native, only a surah has a recording type.
+            assertAbsent("Studio")
+            // Nothing is preselected and the empty title does not block saving.
+            clickScrolled("Save")
+            assertEquals(UploadType.OTHER, saved!!.uploadType)
+            assertEquals("", saved!!.title)
+            assertNull(saved!!.category)
+
+            composeRule.onAllNodes(hasSetTextAction())[0].performTextInput("Talk")
+            composeRule.waitForIdle()
+            clickScrolled("Lecture")
+            clickScrolled("Save")
+            assertEquals("Talk", saved!!.title)
+            assertEquals(UploadCategory.LECTURE, saved!!.category)
+
+            clickScrolled("Lecture")
+            clickScrolled("Save")
+            assertNull(saved!!.category)
+        }
+    }
+
+    @Test
+    fun rowsWithoutAReciterShowUntaggedOnlyWhenTheyHaveNoType() {
+        withHarness("ui_subtitles") { session, repo, i18n, fontProvider ->
+            seedUpload(repo)
+            showUploads(session, i18n, fontProvider, repo)
+            assertPresent("baqarah_fajr")
+            assertAbsent("Untagged")
+        }
+    }
+
+    @Test
+    fun learnAboutSurahIsOfferedOnlyWithASurahAndOpensTheSheet() {
+        withHarness("ui_surah_info") { session, repo, i18n, fontProvider ->
+            repo.upsertUpload(
+                seedUpload(repo, id = "upl-none").copy(surahNumber = null, startVerse = null, endVerse = null, uploadType = null),
+            )
+            repo.upsertUpload(seedUpload(repo, id = "upl-two").copy(createdAtMs = 1L))
+            showUploads(session, i18n, fontProvider, repo)
+            val rows = repo.listUploads().map { it.id }
+
+            openOptions(rows.indexOf("upl-none"))
+            assertAbsent("Learn About Surah")
+            clickText("Add to Queue")
+
+            openOptions(rows.indexOf("upl-two"))
+            clickText("Learn About Surah")
+            assertPresent("About Al-Baqarah")
+        }
+    }
+
+    @Test
+    fun sheetOfASharedFileIsNotShownAgainOnReturn() {
+        withHarness("ui_share_once") { session, repo, i18n, fontProvider ->
+            val first = seedUpload(repo, id = "upl-first")
+            val second = seedUpload(repo, id = "upl-second")
+            var shown by mutableStateOf(true)
+            var organizeId by mutableStateOf(first.id)
+            composeRule.setContent {
+                TestShell(session, i18n, fontProvider) {
+                    // What the navigation host does for a destination that is left and returned to.
+                    val saved = rememberSaveableStateHolder()
+                    if (shown) {
+                        saved.SaveableStateProvider("uploads") {
+                            UploadsScreen(
+                                playerBridge = InMemoryPlayerBridge(),
+                                onBack = {},
+                                repository = repo,
+                                initialOrganizeUploadId = organizeId,
+                                ioDispatcher = Dispatchers.Unconfined,
+                            )
+                        }
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+            assertPresent("Edit Details")
+            clickText("Cancel")
+            assertAbsent("Edit Details")
+
+            shown = false
+            composeRule.waitForIdle()
+            shown = true
+            composeRule.waitForIdle()
+            assertPresent("2. Al-Baqarah")
+            assertAbsent("Edit Details")
+
+            organizeId = second.id
+            composeRule.waitForIdle()
+            assertPresent("Edit Details")
         }
     }
 

@@ -12,15 +12,18 @@ import android.os.ParcelFileDescriptor
 import android.provider.OpenableColumns
 import androidx.test.core.app.ApplicationProvider
 import com.bayaan.core.ffi.BayaanEngine
+import com.bayaan.core.ffi.FfiListeningHistoryEntry
 import com.bayaan.core.ffi.FfiShareExtensionPostImportAction
 import com.bayaan.nativeapp.core.AudioCommand
 import com.bayaan.nativeapp.core.InMemoryPlayerBridge
 import com.bayaan.nativeapp.core.StagedRustTestHarness
 import com.bayaan.nativeapp.core.model.AudioSourceKind
+import com.bayaan.nativeapp.migration.AndroidUpgradeMigrator
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -229,6 +232,19 @@ class RustUploadsUserDbTest {
             val outsideFile = File(filesDir, "must_keep.db").apply {
                 writeBytes(ByteArray(256) { 0x77 })
             }
+            // @ai-start
+            // The sweep only trusts a table that has rows.
+            val tracked = File(uploadsDir, "tracked.mp3").apply { writeBytes(ByteArray(8) { 1 }) }
+            repo.upsertUpload(
+                UserUpload(
+                    id = "tracked",
+                    localPath = tracked.name,
+                    originalFilename = tracked.name,
+                    createdAtMs = 1L,
+                    updatedAtMs = 1L,
+                ),
+            )
+            // @ai-end
 
             val firstRun = repo.runOrphanCheckIfDue(nowMs = 1_700_000_000_000L)
             assertTrue("First orphan sweep must run", firstRun.ran)
@@ -368,6 +384,138 @@ class RustUploadsUserDbTest {
             assertTrue(upload.localPath.endsWith(".mp3"))
             assertEquals(listOf(upload.localPath), userRecitationsDir(repo.filesDir).list()!!.toList())
         }
+
+    private fun recording(repo: RustUploadsRepository, name: String): File =
+        File(userRecitationsDir(repo.filesDir).apply { mkdirs() }, name).apply { writeBytes(ByteArray(32) { 7 }) }
+
+    @Test
+    fun recordingsSurviveWhileTheTableIsEmpty() = withRepository("empty_table") { _, repo, _ ->
+        val first = recording(repo, "one.mp3")
+        val second = recording(repo, "two.m4a")
+        val start = 1_700_000_000_000L
+        val week = 8L * 24L * 60L * 60L * 1_000L
+
+        val run = repo.runOrphanCheckIfDue(start)
+        assertFalse(run.ran)
+        assertTrue(first.isFile && second.isFile)
+
+        // One new upload must not make the older recordings look like leftovers.
+        recording(repo, "new.mp3")
+        repo.upsertUpload(untaggedUpload("new"))
+        assertFalse(repo.runOrphanCheckIfDue(start + week).ran)
+        assertTrue(first.isFile && second.isFile)
+
+        // Deleting on request still works.
+        val report = repo.deleteUploadsCascade(listOf("new"))
+        assertEquals(1, report.filesDeletedFromDisk)
+        repo.deleteAllUploadsCascade()
+        assertTrue(first.isFile && second.isFile)
+    }
+
+    @Test
+    fun anEmptyTableWithOnlyUnfinishedCopiesIsStillSwept() = withRepository("only_parts") { _, repo, _ ->
+        val part = recording(repo, "half.mp3.part")
+        val run = repo.runOrphanCheckIfDue(1_700_000_000_000L)
+        assertTrue(run.ran)
+        assertFalse(part.exists())
+    }
+
+    @Test
+    fun nothingIsSweptUntilTheImportIsVerified() = withRepository("unverified") { _, repo, _ ->
+        recording(repo, "kept.mp3")
+        repo.upsertUpload(untaggedUpload("kept"))
+        val unlisted = recording(repo, "not-imported.mp3")
+        fun verificationState(value: String) =
+            engine.setPreference(AndroidUpgradeMigrator.PREF_ANDROID_VERIFICATION_STATE, value, 1L)
+
+        for (state in listOf(
+            AndroidUpgradeMigrator.VERIFICATION_STATE_PENDING,
+            AndroidUpgradeMigrator.VERIFICATION_STATE_SKIPPED,
+        )) {
+            verificationState(state)
+            assertFalse(state, repo.runOrphanCheckIfDue(1_700_000_000_000L).ran)
+            assertTrue(state, unlisted.isFile)
+        }
+
+        verificationState(AndroidUpgradeMigrator.VERIFICATION_STATE_VERIFIED)
+        assertTrue(repo.runOrphanCheckIfDue(1_700_000_000_000L).ran)
+        assertFalse(unlisted.exists())
+    }
+
+    @Test
+    fun organizeUploadCanSavePartialTagsAndReturnToUntagged() = withRepository("partial") { _, repo, _ ->
+        repo.upsertUpload(untaggedUpload("partial"))
+        val surahOnly = repo.organizeUpload("partial", UploadOrganizeDraft(uploadType = UploadType.SURAH))!!
+        assertEquals(UploadType.SURAH, surahOnly.uploadType)
+        assertNull(surahOnly.surahNumber)
+
+        repo.organizeUpload(
+            "partial",
+            UploadOrganizeDraft(uploadType = UploadType.OTHER, title = "x", category = UploadCategory.LECTURE),
+        )
+        val cleared = repo.organizeUpload("partial", UploadOrganizeDraft())!!
+        assertNull(cleared.uploadType)
+        assertNull(cleared.surahNumber)
+        assertNull(cleared.title)
+        assertNull(cleared.category)
+    }
+
+    // @ai-start
+    @Test
+    fun aSurahUploadCanBeSavedWithOnlyAReciter() = withRepository("reciter_only") { _, repo, _ ->
+        repo.upsertUpload(untaggedUpload("reciter"))
+        val reciterId = repo.listCatalogReciters(arabic = false).first().id
+        val saved = repo.organizeUpload(
+            "reciter",
+            UploadOrganizeDraft(uploadType = UploadType.SURAH, reciterId = reciterId),
+        )!!
+        assertEquals(reciterId, saved.reciterId)
+        assertNull(saved.surahNumber)
+    }
+    // @ai-end
+
+    @Test
+    fun anOtherUploadWithoutACategoryKeepsNone() = withRepository("no_category") { _, repo, _ ->
+        val upload = untaggedUpload("nocat").copy(uploadType = UploadType.OTHER, title = "Talk")
+        repo.upsertUpload(upload)
+        val saved = repo.organizeUpload(
+            "nocat",
+            UploadOrganizeDraft.fromUpload(upload).copy(recordingType = UploadRecordingType.STUDIO),
+        )!!
+        assertNull(saved.category)
+        assertEquals("Talk", saved.title)
+    }
+
+    @Test
+    fun playingAnImportedUploadKeepsOneHistoryCard() = withRepository("one_card") { _, repo, _ ->
+        val upload = untaggedUpload("card").copy(surahNumber = 2, uploadType = UploadType.SURAH)
+        repo.upsertUpload(upload)
+        // The upgrade from the React Native app stores the card under `upload:<id>`.
+        engine.recordListeningHistory(
+            FfiListeningHistoryEntry(
+                id = "upload:card",
+                reciterId = "upload",
+                rewayatId = null,
+                surahNumber = 2u.toUShort(),
+                positionMs = 500uL,
+                durationMs = 1_000uL,
+                isUserUpload = true,
+                userRecitationId = "card",
+                titleOverride = null,
+                artistOverride = null,
+                playCount = 1u,
+                updatedAtMs = 1L,
+            ),
+            true,
+        )
+
+        repo.recordUploadPlayback(upload, "Al-Baqarah", "Unknown", nowMs = 2L)
+
+        val card = engine.listListeningHistory(10u).single()
+        assertEquals("upload-card", card.id)
+        assertTrue(card.isUserUpload)
+        assertEquals("card", card.userRecitationId)
+    }
 
     /** Another app's provider: serves one dot-named audio file, and errors for the `bad-*` paths. */
     class FakeAudioProvider : ContentProvider() {

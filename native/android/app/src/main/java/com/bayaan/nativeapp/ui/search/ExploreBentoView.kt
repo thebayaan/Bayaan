@@ -1,5 +1,7 @@
 package com.bayaan.nativeapp.ui.search
 
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -21,6 +23,7 @@ internal fun ExploreBentoView(
     onOpenSystemPlaylist: (String) -> Unit,
     bottomContentPadding: Dp,
     modifier: Modifier = Modifier,
+    scrollState: ScrollState = rememberScrollState(),
 ) {
     val inputs = remember(playlists) {
         playlists.map { tile ->
@@ -47,6 +50,7 @@ internal fun ExploreBentoView(
         scrollable = true,
         containerTestTag = "search_explore_bento",
         modifier = modifier,
+        scrollState = scrollState,
     )
 }
 

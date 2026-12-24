@@ -3,6 +3,7 @@ package com.bayaan.nativeapp.ui.search
 
 import android.app.Application
 import android.content.Context
+import android.content.Intent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
@@ -17,6 +18,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
@@ -31,6 +33,10 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.test.core.app.ApplicationProvider
 import com.bayaan.core.ffi.FfiCancellationToken
+import com.bayaan.core.ffi.FfiVerseUnit
+import com.bayaan.core.models.DownloadSpec
+import com.bayaan.nativeapp.core.AudioCommand
+import com.bayaan.nativeapp.core.BUILT_IN_DEFAULT_RECITER_ID
 import com.bayaan.nativeapp.core.BayaanRepository
 import com.bayaan.nativeapp.core.StagedRustSession
 import com.bayaan.nativeapp.core.StagedRustTestHarness
@@ -38,19 +44,29 @@ import com.bayaan.nativeapp.core.model.LanguageCode
 import com.bayaan.nativeapp.core.model.RewayahId
 import com.bayaan.nativeapp.core.model.SearchMatchSpan
 import com.bayaan.nativeapp.core.model.VerseKey
+import com.bayaan.nativeapp.data.download.BayaanDownloadExecutor
+import com.bayaan.nativeapp.data.download.DownloadEnqueuePolicy
+import com.bayaan.nativeapp.data.download.DownloadWorkScheduler
 import com.bayaan.nativeapp.i18n.BayaanLocalizationController
 import com.bayaan.nativeapp.i18n.BayaanLocalizationProvider
 import com.bayaan.nativeapp.i18n.LocaleFontProvider
 import com.bayaan.nativeapp.i18n.UniFfiRustI18nBridge
 import com.bayaan.nativeapp.ui.components.LocalBayaanRepository
+import com.bayaan.nativeapp.ui.reciters.resolveDefaultReciterPlayback
 import com.bayaan.nativeapp.ui.reciters.LocalReciterSyncImageLoad
+import com.bayaan.nativeapp.ui.reciters.RecordingPlayerBridge
+import com.bayaan.nativeapp.ui.reciters.SurahPlaybackTarget
+import com.bayaan.nativeapp.ui.reciters.reciterHasSurah
+import com.bayaan.nativeapp.ui.settings.RustSettingsBridge
 import com.bayaan.nativeapp.ui.theme.BayaanTheme
 import java.io.File
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
+import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
@@ -60,6 +76,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -95,6 +112,33 @@ class SearchScreenBehaviorTest {
 
     private lateinit var nav: NavHostController
 
+    // @ai-start
+    private lateinit var session: StagedRustSession
+
+    /** What the screen calls out to, and what a test hands it. */
+    private class Host {
+        val player = RecordingPlayerBridge()
+        val browsedSurahs = CopyOnWriteArrayList<Int>()
+        val openedVerses = CopyOnWriteArrayList<VerseKey>()
+        val openedHits = CopyOnWriteArrayList<Pair<VerseKey, List<Int>>>()
+    }
+
+    private class NoopWorkScheduler : DownloadWorkScheduler {
+        override fun enqueue(
+            spec: DownloadSpec,
+            title: String,
+            requireUnmetered: Boolean,
+            initialDelayMs: Long,
+            policy: DownloadEnqueuePolicy,
+            subtitle: String,
+        ) = Unit
+
+        override fun cancel(taskId: String) = Unit
+    }
+
+    private var host = Host()
+    // @ai-end
+
     private fun withSearch(
         query: String,
         paneWidth: Dp? = null,
@@ -102,6 +146,11 @@ class SearchScreenBehaviorTest {
         searchActive: Boolean = true,
         repositoryOf: (BayaanRepository) -> BayaanRepository = { it },
         prepare: suspend (RecordingGateway) -> Unit = {},
+        // @ai-start
+        /** Gives the screen the Rust gateway itself, from which it takes the engine. */
+        engineBacked: Boolean = false,
+        takesQuranHits: Boolean = false,
+        // @ai-end
         block: (RecordingGateway) -> Unit,
     ) {
         val context = ApplicationProvider.getApplicationContext<Context>()
@@ -110,10 +159,10 @@ class SearchScreenBehaviorTest {
             ioDispatcher = Dispatchers.Unconfined,
             seedSampleTranslationsAndTafseer = false,
         ).use { session: StagedRustSession ->
+            this.session = session
             StagedRustTestHarness.stageFontsIntoContext(context, session.assetsDir)
-            val gateway = RecordingGateway(
-                RustUniversalSearchGateway(session.nativeEngine.engine, Dispatchers.Unconfined),
-            )
+            val rustGateway = RustUniversalSearchGateway(session.nativeEngine.engine, Dispatchers.Unconfined)
+            val gateway = RecordingGateway(rustGateway)
             runBlocking {
                 if (rewayah != null) {
                     session.repository.updatePreferences { it.copy(rewayah = rewayah) }
@@ -127,6 +176,17 @@ class SearchScreenBehaviorTest {
             )
             val fonts = LocaleFontProvider(File(context.filesDir, "bayaan_data/fonts"), context.assets)
             val catalog = session.repository.getReadingThemeCatalog()
+            // @ai-start
+            val executor = BayaanDownloadExecutor(
+                engineProvider = { session.nativeEngine.engine },
+                documentsDir = session.documentsDir,
+                cachesDir = tempFolder.newFolder(),
+                scheduler = NoopWorkScheduler(),
+                okHttpClient = OkHttpClient(),
+                engineEvents = session.nativeEngine.engineEvents,
+                ioDispatcher = Dispatchers.Unconfined,
+            )
+            // @ai-end
             composeRule.setContent {
                 CompositionLocalProvider(
                     LocalBayaanRepository provides repository,
@@ -145,9 +205,22 @@ class SearchScreenBehaviorTest {
                                         SearchScreen(
                                             repository = repository,
                                             onOpenPage = {},
-                                            onOpenVerse = { nav.navigate("away") },
+                                            onOpenVerse = {
+                                                host.openedVerses += it
+                                                nav.navigate("away")
+                                            },
                                             onOpenSurah = {},
-                                            searchGateway = gateway,
+                                            searchGateway = if (engineBacked) rustGateway else gateway,
+                                            // @ai-start
+                                            onBrowseRecitersForSurah = { host.browsedSurahs += it.id },
+                                            onOpenQuranHit = if (takesQuranHits) {
+                                                { key, words -> host.openedHits += key to words }
+                                            } else {
+                                                null
+                                            },
+                                            playerBridge = host.player,
+                                            downloadExecutor = executor,
+                                            // @ai-end
                                             recitationAvailable = false,
                                             debounceMs = 0L,
                                             initialQuery = query,
@@ -549,4 +622,262 @@ class SearchScreenBehaviorTest {
         val row = composeRule.onNodeWithTag("tablet_search_surah_${surah.id}").getUnclippedBoundsInRoot()
         assertTrue("Surahs start beside the card", row.left >= card.right)
     }
+
+    // @ai-start
+    // ── Playing a surah without a chosen reciter ─────────────────────────────
+
+    private val engine get() = session.nativeEngine.engine
+
+    private fun setReciterChoice(askEveryTime: Boolean, selection: String) {
+        val settings = RustSettingsBridge(session.repository, { engine }, Dispatchers.Unconfined)
+        settings.update { it.copy(askEveryTime = askEveryTime, defaultReciterSelection = selection) }
+        settings.close()
+    }
+
+    private suspend fun setDefaultReciter(id: String) {
+        session.repository.updatePreferences { it.copy(reciterId = id) }
+    }
+
+    private fun reciterWithout(surahId: Int): String =
+        engine.listRecitersSortedByName(false).first { !reciterHasSurah(it, surahId) }.id
+
+    private fun recentSurahs(gateway: UniversalSearchGateway): List<String> =
+        runBlocking { gateway.listRecentItems() }
+            .filter { it.kind == SearchRecentKind.SURAH }
+            .map { it.targetId }
+
+    /** Runs the main looper between checks: results arrive there, outside composition. */
+    private fun waitFor(condition: () -> Boolean) = composeRule.waitUntil(10_000L) {
+        composeRule.waitForIdle()
+        condition()
+    }
+
+    private fun longClick(tag: String) {
+        composeRule.onNodeWithTag(tag).performSemanticsAction(SemanticsActions.OnLongClick)
+        composeRule.waitForIdle()
+    }
+
+    private fun textCount(text: String): Int = composeRule.onAllNodesWithText(text).fetchSemanticsNodes().size
+
+    private fun clickText(text: String) {
+        composeRule.onNodeWithText(text).performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+    }
+
+    private fun assertMulkIsTheTopResult(gateway: UniversalSearchGateway) {
+        val top = runBlocking { gateway.searchUniversal("mulk") }.catalogHits.first()
+        assertEquals(67, (top as UniversalCatalogHitItem.Surah).surah.id)
+    }
+
+    @Test
+    fun aLongPressOnAPhoneAsksForTheReciterAndRemembersTheSurah() =
+        withSearch("mulk", engineBacked = true) { gateway ->
+            longClick("search_surah_row_67")
+
+            waitFor { count("select_reciter_ask") == 1 }
+            assertTrue(host.player.commands.isEmpty())
+            assertEquals("No options sheet on a phone", 0, count("surah_option_learn_about"))
+            assertEquals(listOf("67"), recentSurahs(gateway))
+        }
+
+    @Test
+    @Config(sdk = [34], application = Application::class, qualifiers = "w1280dp-h800dp-xhdpi")
+    fun theTabletPlayButtonFollowsBrowseAll() =
+        withSearch("mulk", engineBacked = true, prepare = {
+            assertMulkIsTheTopResult(it)
+            setReciterChoice(askEveryTime = false, selection = "browseAll")
+        }) { gateway ->
+            click("tablet_top_result_play")
+
+            assertEquals(listOf(67), host.browsedSurahs.toList())
+            assertTrue(host.player.commands.isEmpty())
+            assertEquals(listOf("67"), recentSurahs(gateway))
+        }
+
+    @Test
+    fun aDefaultReciterWithoutTheSurahIsNotReplacedByAnother() =
+        withSearch("mulk", engineBacked = true, prepare = {
+            setReciterChoice(askEveryTime = false, selection = "useDefault")
+            setDefaultReciter(reciterWithout(67))
+        }) {
+            longClick("search_surah_row_67")
+
+            waitFor { host.browsedSurahs.isNotEmpty() }
+            assertEquals(listOf(67), host.browsedSurahs.toList())
+            assertTrue(host.player.commands.isEmpty())
+        }
+
+    @Test
+    fun useDefaultPlaysTheDefaultReciterOnALongPress() =
+        withSearch("mulk", engineBacked = true, prepare = {
+            setReciterChoice(askEveryTime = false, selection = "useDefault")
+        }) {
+            longClick("search_surah_row_67")
+
+            waitFor { host.player.commands.isNotEmpty() }
+            val load = host.player.commands.single() as AudioCommand.LoadQueue
+            assertEquals(BUILT_IN_DEFAULT_RECITER_ID, load.tracks.single().reciterId)
+            assertEquals(67, load.tracks.single().surah)
+        }
+
+    // ── Tablet surah options ─────────────────────────────────────────────────
+
+    private fun openTopResultOptions() {
+        click("tablet_top_result_more")
+        waitFor { textCount("Play Now") == 1 }
+    }
+
+    @Test
+    @Config(sdk = [34], application = Application::class, qualifiers = "w1280dp-h800dp-xhdpi")
+    fun theTabletOptionsActOnTheDefaultReciter() =
+        withSearch("mulk", engineBacked = true, prepare = { assertMulkIsTheTopResult(it) }) {
+            val play = resolveDefaultReciterPlayback(engine, "", 67) as SurahPlaybackTarget.Play
+            openTopResultOptions()
+            assertEquals(1, textCount("Download"))
+            assertEquals(1, textCount("Add to Collection"))
+            assertEquals(1, textCount("Share"))
+
+            clickText("Share")
+            val chooser = shadowOf(ApplicationProvider.getApplicationContext<Application>()).nextStartedActivity
+            @Suppress("DEPRECATION")
+            val sent = chooser.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)!!.getStringExtra(Intent.EXTRA_TEXT)!!
+            val link = "https://app.thebayaan.com/reciter/${play.reciter.slug}/67?rewayah=${play.stream.id}"
+            assertTrue("Shared: $sent", sent.endsWith("\n$link"))
+
+            openTopResultOptions()
+            clickText("Add to Loved")
+            waitFor {
+                engine.listFavoriteSurahs().any {
+                    it.surahNumber.toInt() == 67 && it.reciterId == play.reciter.id && it.rewayatId == play.stream.id
+                }
+            }
+
+            openTopResultOptions()
+            assertEquals(1, textCount("Remove from Loved"))
+            clickText("Add to Collection")
+            waitFor { count("playlist_picker_loved") == 1 }
+        }
+
+    @Test
+    @Config(sdk = [34], application = Application::class, qualifiers = "w1280dp-h800dp-xhdpi")
+    fun theTabletOptionsOfferNothingTheDefaultReciterHasNotRecorded() =
+        withSearch("mulk", engineBacked = true, prepare = {
+            assertMulkIsTheTopResult(it)
+            setDefaultReciter(reciterWithout(67))
+        }) {
+            openTopResultOptions()
+            listOf("Add to Loved", "Download", "Add to Collection", "Share").forEach {
+                assertEquals(it, 0, textCount(it))
+            }
+
+            clickText("Add to Queue")
+            waitFor { host.browsedSurahs.isNotEmpty() }
+            assertEquals(listOf(67), host.browsedSurahs.toList())
+            assertTrue(host.player.commands.isEmpty())
+        }
+
+    // ── Opening an ayah ──────────────────────────────────────────────────────
+
+    @Test
+    fun openingAHitSendsItsMatchedWords() = withSearch("الشيطان", takesQuranHits = true) { gateway ->
+        val hit = hits(gateway, "الشيطان").first()
+        val words = hit.matchedWordPositions().distinct().sorted()
+        assertTrue("The case needs matched words", words.isNotEmpty())
+        scrollListTo(hitTag(hit))
+        click(hitTag(hit))
+
+        assertEquals(listOf(hit.verseKey to words), host.openedHits.toList())
+        assertTrue(host.openedVerses.isEmpty())
+    }
+
+    private suspend fun RecordingGateway.seedRecentAyah(key: String, positions: List<Int>) {
+        pushRecentItem(SearchRecentItem(SearchRecentKind.VERSE, key, positions, null, 1L))
+    }
+
+    @Test
+    fun aRecentAyahSendsItsMatchedWordsInOrder() =
+        withSearch("", takesQuranHits = true, prepare = { it.seedRecentAyah("2:255", listOf(2, 1)) }) {
+            click("search_recent_verse_2:255")
+            assertEquals(listOf(VerseKey(2, 255) to listOf(1, 2)), host.openedHits.toList())
+        }
+
+    // ── Recent ayahs in another rewayah ──────────────────────────────────────
+
+    @Test
+    fun aRecentAyahIsNumberedAsTheMushafNumbersIt() =
+        withSearch(
+            query = "",
+            rewayah = RewayahId.WARSH,
+            engineBacked = true,
+            prepare = { it.seedRecentAyah("106:4", listOf(5)) },
+        ) {
+            waitFor { textCount("Quraysh 106:5 · Warsh") == 1 }
+        }
+
+    @Test
+    fun aRecentAyahWhoseVersesFailToLoadSaysItIsHafs() =
+        withSearch(
+            query = "",
+            rewayah = RewayahId.WARSH,
+            engineBacked = true,
+            repositoryOf = { real ->
+                object : BayaanRepository by real {
+                    override suspend fun rewayahVerseUnitsForSurah(
+                        rewayah: RewayahId,
+                        surah: Int,
+                    ): List<FfiVerseUnit> = error("no units")
+                }
+            },
+            prepare = { it.seedRecentAyah("106:4", listOf(1)) },
+        ) {
+            composeRule.waitForIdle()
+            assertEquals(1, textCount("Quraysh 106:4 · Hafs"))
+        }
+
+    // ── The Explore position ─────────────────────────────────────────────────
+
+    private fun lastExploreTile(gateway: UniversalSearchGateway): String {
+        val tiles = runBlocking { gateway.loadSystemPlaylists() }
+        val left = tiles.filter { it.column == SearchBentoColumn.LEFT }.maxByOrNull { it.order }!!
+        return "explore_tile_${left.id}"
+    }
+
+    private fun topOf(tag: String): Float =
+        composeRule.onNodeWithTag(tag).getUnclippedBoundsInRoot().top.value
+
+    /** Scrolls Explore to [tile] and returns where it then is. */
+    private fun scrollExploreTo(tile: String): Float {
+        val start = topOf("explore_tile_all_reciters")
+        composeRule.onNodeWithTag(tile).performScrollTo()
+        composeRule.waitForIdle()
+        assertTrue("The case needs a scrolled grid", topOf("explore_tile_all_reciters") < start)
+        return topOf(tile)
+    }
+
+    @Test
+    fun aCancelledSearchKeepsTheExplorePosition() = withSearch("", searchActive = false) { gateway ->
+        val tile = lastExploreTile(gateway)
+        val top = scrollExploreTo(tile)
+
+        composeRule.onNodeWithTag("search_input_field").performSemanticsAction(SemanticsActions.RequestFocus)
+        composeRule.waitForIdle()
+        assertEquals(0, count(tile))
+        click("search_cancel_button")
+
+        composeRule.onNodeWithTag(tile).assertIsDisplayed()
+        assertEquals(top, topOf(tile), 1f)
+    }
+
+    @Test
+    fun comingBackToExploreKeepsItsPosition() = withSearch("", searchActive = false) { gateway ->
+        val tile = lastExploreTile(gateway)
+        val top = scrollExploreTo(tile)
+
+        awayAndBack()
+
+        composeRule.onNodeWithTag(tile).assertIsDisplayed()
+        assertEquals(top, topOf(tile), 1f)
+    }
+    // @ai-end
 }
+

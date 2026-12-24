@@ -1,5 +1,8 @@
 package com.bayaan.nativeapp.ui.collection
 
+import android.content.Context
+import android.util.Log
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -50,6 +53,7 @@ import com.bayaan.nativeapp.core.BayaanApplication
 import com.bayaan.nativeapp.core.BayaanRepository
 import com.bayaan.nativeapp.core.PlayerBridge
 import com.bayaan.nativeapp.core.model.AudioSourceKind
+import com.bayaan.nativeapp.core.model.AudioTrack
 import com.bayaan.nativeapp.core.model.VerseKey
 import com.bayaan.nativeapp.data.download.BayaanDownloadExecutor
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
@@ -57,12 +61,23 @@ import com.bayaan.nativeapp.ui.components.LocalFloatingChromeBottomPadding
 import com.bayaan.nativeapp.ui.components.icons.BayaanIcon
 import com.bayaan.nativeapp.ui.components.icons.BayaanIconImage
 import com.bayaan.nativeapp.ui.navigation.LocalCollectionDestinationObserver
+import com.bayaan.nativeapp.ui.reciters.PlaylistPickerDialog
+import com.bayaan.nativeapp.ui.resilience.NetworkStatusMonitor
+import com.bayaan.nativeapp.ui.surahs.SurahInfoSheet
+import com.bayaan.nativeapp.ui.surahs.launchSystemShareText
+import com.bayaan.nativeapp.ui.surahs.toAppSurahMeta
 import com.bayaan.nativeapp.ui.settings.DownloadsController
 import com.bayaan.nativeapp.ui.theme.Bayaan
 import java.io.File
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Production Android Collection tab achieving 100% behavioral & visual parity with
@@ -245,7 +260,21 @@ fun CollectionScreen(
             onOpenSavedVerse(verseKey, rewayahId, pageNumber)
         } else if (rewayahId != null && controller != null) {
             scope.launch {
-                controller.applySavedRewayah(rewayahId)
+                val message = when (controller.applySavedRewayah(rewayahId)) {
+                    SavedRewayahResult.UNCHANGED -> null
+                    SavedRewayahResult.CHANGED -> strings.format(
+                        key = "reader:savedRewayah.opening",
+                        params = mapOf("rewayah" to controller.rewayahShortLabel(rewayahId)),
+                    )
+                    SavedRewayahResult.FAILED -> strings.format(
+                        key = "reader:savedRewayah.switchFailed",
+                        params = mapOf("rewayah" to controller.rewayahShortLabel(rewayahId)),
+                    ) + " " + strings.format(
+                        key = "reader:savedRewayah.showingInstead",
+                        params = mapOf("rewayah" to controller.rewayahShortLabel(controller.uiState.value.activeRewayah)),
+                    )
+                }
+                if (message != null) Toast.makeText(context.applicationContext, message, Toast.LENGTH_SHORT).show()
                 onOpenVerse(verseKey)
             }
         } else {
@@ -360,13 +389,10 @@ fun CollectionScreen(
     if (showQuickFavoriteReciters && controller != null) {
         FavoriteRecitersPickerSheet(
             catalogReciters = state.catalogReciters,
-            initialSelectedIds = state.favoriteReciterIds,
+            selectedIds = state.favoriteReciterIds,
             onRankReciters = { q, list -> controller.rankReciters(q, list) },
             onDismiss = { showQuickFavoriteReciters = false },
-            onSave = { selectedIds ->
-                showQuickFavoriteReciters = false
-                scope.launch { controller.setFavoriteRecitersBatch(selectedIds) }
-            },
+            onToggle = { id -> scope.launch { controller.toggleFavoriteReciter(id) } },
         )
     }
 }
@@ -460,6 +486,31 @@ internal fun PhoneCollectionHub(
     }
 }
 
+private fun PlayerBridge.loadQueue(queue: PlayableQueue<AudioTrack>) {
+    if (queue.tracks.isEmpty()) return
+    dispatch(
+        AudioCommand.LoadQueue(
+            source = AudioSourceKind.MAIN,
+            tracks = queue.tracks,
+            startIndex = queue.startIndex,
+            autoPlay = true,
+        ),
+    )
+}
+
+/** Result of a note write. A failed one is reported by the editor, which stays open. */
+private inline fun noteSaved(write: () -> Boolean): Boolean =
+    try {
+        write()
+    } catch (cancel: CancellationException) {
+        throw cancel
+    } catch (error: Exception) {
+        Log.w("CollectionScreen", "Saving a note failed", error)
+        false
+    }
+
+private const val LOVED_DOWNLOAD_BATCH = "loved"
+
 /** [scope] belongs to the Collection screen: a write must go on after its destination has closed. */
 @Composable
 private fun CollectionDestinationHost(
@@ -476,6 +527,99 @@ private fun CollectionDestinationHost(
     onOpenSavedVerse: (VerseKey, FfiRewayahId?, Int?) -> Unit,
     onOpenReciter: (String) -> Unit,
 ) {
+    val context = LocalContext.current
+    val appContext = context.applicationContext
+    val strings = LocalBayaanStrings.current
+    val engine = remember(controller) { controller?.engineOrNull() }
+
+    val networkMonitor = remember(appContext) { NetworkStatusMonitor(appContext) }
+    DisposableEffect(networkMonitor) {
+        networkMonitor.start()
+        onDispose { networkMonitor.close() }
+    }
+    val isOffline = !networkMonitor.status.collectAsStateWithLifecycle().value.isConnected
+
+    val batches = controller?.downloadBatches
+    val runningDownloads = batches?.running?.collectAsStateWithLifecycle()?.value.orEmpty()
+
+    /** Queues in a process scope, so leaving the screen drops nothing and the result is still told. */
+    fun download(
+        key: String,
+        kind: CollectionDownloadKind,
+        name: String,
+        select: suspend () -> CollectionDownloadSelection,
+    ) {
+        val downloader = controller ?: return
+        downloader.downloadBatches.start(
+            key,
+            CollectionDownloadRequest(
+                kind = kind,
+                name = name,
+                appContext = appContext,
+                strings = strings,
+                isOffline = { isDeviceOffline(appContext) },
+                select = select,
+                enqueue = downloader::enqueueBulkSurahDownloads,
+            ),
+        )
+    }
+
+    fun downloadOne(reciterId: String, rewayatId: String?, surahNumber: Int, surahName: String) {
+        download("single:$reciterId:$surahNumber:${rewayatId.orEmpty()}", CollectionDownloadKind.SINGLE, surahName) {
+            CollectionDownloadSelection(listOf(Triple(reciterId, rewayatId, surahNumber)))
+        }
+    }
+
+    fun downloadPlaylist(playlistId: String, items: List<ResolvedPlaylistTrack>?) {
+        val name = state.playlists.firstOrNull { it.id == playlistId }?.name.orEmpty()
+        download(playlistId, CollectionDownloadKind.PLAYLIST, name) {
+            val tracks = items ?: controller?.loadPlaylistTracks(playlistId).orEmpty()
+            CollectionDownloadSelection(
+                items = tracks
+                    .filter { it.isCatalogRecitation && !it.isDownloaded }
+                    .map { Triple(it.reciterId, it.rewayatId, it.surahNumber) },
+                listIsEmpty = tracks.isEmpty(),
+            )
+        }
+    }
+
+    // Only the track and whether it plays: position updates would redraw every list.
+    val played by remember(playerBridge) {
+        playerBridge?.uiState
+            ?.map { it.currentTrack to it.isActivelyPlaying }
+            ?.distinctUntilChanged()
+            ?: flowOf<Pair<AudioTrack?, Boolean>>(null to false)
+    }.collectAsStateWithLifecycle(initialValue = playedNow(playerBridge))
+    val playedSurah = played.first?.surah
+    val palette = remember(engine, playedSurah) {
+        if (engine == null || playedSurah == null) {
+            emptyList()
+        } else {
+            runCatching { engine.meshPaletteForSurah(playedSurah.toUShort()).colors }.getOrDefault(emptyList())
+        }
+    }
+    val nowPlaying = CollectionNowPlaying(played.first, played.second, palette)
+
+    var pickerTarget by remember { mutableStateOf<CollectionTrackRef?>(null) }
+    var infoSurahNumber by rememberSaveable { mutableStateOf<Int?>(null) }
+    val trackMenu = CollectionTrackMenuCallbacks(
+        onToggleLove = controller?.let { loved ->
+            { ref ->
+                scope.launch {
+                    loved.toggleLovedRecitation(ref.surahNumber, ref.reciterId, ref.rewayatId, ref.uploadId)
+                }
+            }
+        },
+        onAddToCollection = engine?.let { { ref -> pickerTarget = ref } },
+        onShare = { ref ->
+            val surah = state.surahs.firstOrNull { it.id.toInt() == ref.surahNumber }
+            val surahName = if (strings.isRtl) surah?.nameArabic else surah?.name
+            recitationShareText(strings, state.catalogReciters, ref, surahName.orEmpty())
+                ?.let { launchSystemShareText(context, it) }
+        },
+        onLearnAboutSurah = { number -> infoSurahNumber = number },
+    )
+
     when (destination) {
         CollectionDestination.Hub -> Unit
 
@@ -547,21 +691,15 @@ private fun CollectionDestinationHost(
                 onOpenVerse = onOpenVerse,
                 onOpenSavedVerse = onOpenSavedVerse,
                 onCreateNote = { surah, fromAyah, toAyah, text ->
-                    scope.launch {
-                        controller?.addMultiVerseNote(
-                            surahNumber = surah,
-                            startAyah = fromAyah,
-                            endAyah = toAyah,
-                            content = text,
-                        )
-                    }
+                    noteSaved { controller?.addNoteInActiveRewayah(surah, fromAyah, toAyah, text) != null }
                 },
                 onUpdateNote = { noteId, text ->
-                    scope.launch { controller?.updateNote(noteId, text) }
+                    noteSaved { controller?.updateNote(noteId, text) == true }
                 },
                 onDeleteNote = { noteId ->
                     scope.launch { controller?.deleteNote(noteId) }
                 },
+                ayahCountForSurah = { surah -> controller?.verseUnits(surah)?.maxOfOrNull { it.ayah.toInt() } },
             )
         }
 
@@ -580,18 +718,9 @@ private fun CollectionDestinationHost(
                 onDeletePlaylist = { id ->
                     scope.launch { controller?.deletePlaylist(id) }
                 },
-                onDownloadPlaylist = { playlistId ->
-                    scope.launch {
-                        val tracks = controller?.loadPlaylistTracks(playlistId).orEmpty()
-                        val pending = tracks
-                            .filter { !it.isUpload && !it.isDownloaded && it.reciterId.isNotBlank() }
-                            .map { Triple(it.reciterId, it.rewayatId, it.surahNumber) }
-                        if (pending.isNotEmpty()) {
-                            controller?.enqueueBulkSurahDownloads(pending)
-                        }
-                    }
-                },
+                onDownloadPlaylist = { playlistId -> downloadPlaylist(playlistId, null) },
                 pickNextColor = { controller?.pickNextPlaylistColor() ?: CANONICAL_PLAYLIST_COLORS.first() },
+                runningDownloads = runningDownloads,
             )
         }
 
@@ -621,17 +750,17 @@ private fun CollectionDestinationHost(
                 onPlayTracks = { items, startIndex ->
                     val bridge = playerBridge ?: return@PlaylistDetailScreen
                     scope.launch {
-                        val audioTracks = items.mapNotNull { controller?.buildAudioTrackForPlaylistItem(it) }
-                        if (audioTracks.isNotEmpty()) {
-                            bridge.dispatch(
-                                AudioCommand.LoadQueue(
-                                    source = AudioSourceKind.MAIN,
-                                    tracks = audioTracks,
-                                    startIndex = startIndex.coerceIn(0, audioTracks.lastIndex),
-                                    autoPlay = true,
-                                ),
-                            )
-                        }
+                        val rows = items.map { controller?.buildAudioTrackForPlaylistItem(it) }
+                        // Starting the next row would play something the user did not tap.
+                        if (rows.getOrNull(startIndex) == null) return@launch
+                        bridge.loadQueue(queueFromIndex(rows, startIndex))
+                    }
+                },
+                onPlayAllTracks = { items ->
+                    val bridge = playerBridge ?: return@PlaylistDetailScreen
+                    scope.launch {
+                        val rows = items.map { controller?.buildAudioTrackForPlaylistItem(it) }
+                        bridge.loadQueue(queueFromIndex(rows, 0))
                     }
                 },
                 onShuffleTracks = { items ->
@@ -684,35 +813,22 @@ private fun CollectionDestinationHost(
                     }
                 },
                 onDownloadTrack = { item ->
-                    scope.launch {
-                        controller?.enqueueSurahDownload(
-                            reciterId = item.reciterId,
-                            rewayatId = item.rewayatId,
-                            surahNumber = item.surahNumber,
-                            title = item.surahName,
-                            subtitle = item.reciterDisplayName,
-                        )
-                    }
+                    downloadOne(item.reciterId, item.rewayatId, item.surahNumber, item.surahName)
                 },
-                onDownloadPlaylist = { items ->
-                    scope.launch {
-                        val pending = items
-                            .filter { !it.isUpload && !it.isDownloaded && it.reciterId.isNotBlank() }
-                            .map { Triple(it.reciterId, it.rewayatId, it.surahNumber) }
-                        if (pending.isNotEmpty()) {
-                            controller?.enqueueBulkSurahDownloads(pending)
-                        }
-                    }
-                },
+                onDownloadPlaylist = { items -> downloadPlaylist(destination.playlistId, items) },
                 onUpdatePlaylist = { name, colorHex ->
                     scope.launch { controller?.updatePlaylist(destination.playlistId, name, colorHex) }
                 },
                 onDeletePlaylist = {
-                    onBack()
-                    scope.launch {
-                        controller?.deletePlaylist(destination.playlistId)
+                    // Started before leaving, and not to be cut short by it.
+                    scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                        withContext(NonCancellable) { controller?.deletePlaylist(destination.playlistId) }
                     }
+                    onBack()
                 },
+                nowPlaying = nowPlaying,
+                menu = trackMenu,
+                runningDownload = runningDownloads[destination.playlistId],
                 onOpenReciter = onOpenReciter,
                 onRankReciters = { query, candidates ->
                     controller?.rankReciters(query, candidates) ?: candidates
@@ -729,8 +845,8 @@ private fun CollectionDestinationHost(
                 onRemoveFavoriteReciter = { reciterId ->
                     scope.launch { controller?.removeFavoriteReciter(reciterId) }
                 },
-                onSaveFavoriteRecitersBatch = { reciterIds ->
-                    scope.launch { controller?.setFavoriteRecitersBatch(reciterIds) }
+                onToggleFavoriteReciter = { reciterId ->
+                    scope.launch { controller?.toggleFavoriteReciter(reciterId) }
                 },
                 onRankReciters = { query, candidates ->
                     controller?.rankReciters(query, candidates) ?: candidates
@@ -746,17 +862,16 @@ private fun CollectionDestinationHost(
                 onPlayLovedAt = { items, startIndex ->
                     val bridge = playerBridge ?: return@LovedSurahsScreen
                     scope.launch {
-                        val tracks = items.mapNotNull { controller?.buildAudioTrackForLoved(it) }
-                        if (tracks.isNotEmpty()) {
-                            bridge.dispatch(
-                                AudioCommand.LoadQueue(
-                                    source = AudioSourceKind.MAIN,
-                                    tracks = tracks,
-                                    startIndex = startIndex.coerceIn(0, tracks.lastIndex),
-                                    autoPlay = true,
-                                ),
-                            )
-                        }
+                        val rows = items.map { controller?.buildAudioTrackForLoved(it) }
+                        if (rows.getOrNull(startIndex) == null) return@launch
+                        bridge.loadQueue(queueFromIndex(rows, startIndex))
+                    }
+                },
+                onPlayAllLoved = { items ->
+                    val bridge = playerBridge ?: return@LovedSurahsScreen
+                    scope.launch {
+                        val rows = items.map { controller?.buildAudioTrackForLoved(it) }
+                        bridge.loadQueue(queueFromIndex(rows, 0))
                     }
                 },
                 onShuffleLoved = { items ->
@@ -786,25 +901,16 @@ private fun CollectionDestinationHost(
                 },
                 onDownloadTrack = { item ->
                     val rid = item.reciterId ?: return@LovedSurahsScreen
-                    scope.launch {
-                        controller?.enqueueSurahDownload(
-                            reciterId = rid,
-                            rewayatId = item.rewayatId,
-                            surahNumber = item.surahNumber,
-                            title = item.surahName,
-                            subtitle = item.reciterDisplayName,
-                        )
-                    }
+                    downloadOne(rid, item.rewayatId, item.surahNumber, item.surahName)
                 },
                 onDownloadAllLoved = { items ->
-                    scope.launch {
-                        val pending = items.mapNotNull { item ->
-                            val rid = item.reciterId ?: return@mapNotNull null
-                            Triple(rid, item.rewayatId, item.surahNumber)
-                        }
-                        if (pending.isNotEmpty()) {
-                            controller?.enqueueBulkSurahDownloads(pending)
-                        }
+                    download(LOVED_DOWNLOAD_BATCH, CollectionDownloadKind.LOVED, "") {
+                        CollectionDownloadSelection(
+                            items.mapNotNull { item ->
+                                val rid = item.reciterId ?: return@mapNotNull null
+                                Triple(rid, item.rewayatId, item.surahNumber)
+                            },
+                        )
                     }
                 },
                 onRemoveFromLoved = { item ->
@@ -821,6 +927,9 @@ private fun CollectionDestinationHost(
                     scope.launch { controller?.clearAllLovedSurahs() }
                 },
                 onOpenReciter = onOpenReciter,
+                nowPlaying = nowPlaying,
+                menu = trackMenu,
+                runningDownload = runningDownloads[LOVED_DOWNLOAD_BATCH],
             )
         }
 
@@ -928,6 +1037,10 @@ private fun CollectionDestinationHost(
                 onDeleteAllDownloads = {
                     scope.launch { controller?.deleteAllDownloads() }
                 },
+                nowPlaying = nowPlaying,
+                menu = trackMenu,
+                lovedTracks = state.lovedTracks,
+                isOffline = isOffline,
             )
         }
 
@@ -1054,12 +1167,48 @@ private fun CollectionDestinationHost(
                     }
                 },
                 onDeleteAllForReciter = {
-                    onBack()
-                    scope.launch {
-                        controller?.deleteReciterDownloads(destination.reciterId)
+                    scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                        withContext(NonCancellable) { controller?.deleteReciterDownloads(destination.reciterId) }
                     }
+                    onBack()
                 },
+                nowPlaying = nowPlaying,
+                menu = trackMenu,
+                lovedTracks = state.lovedTracks,
+                isOffline = isOffline,
             )
         }
     }
+
+    pickerTarget?.let { ref ->
+        PlaylistPickerDialog(
+            surahId = ref.surahNumber,
+            reciterId = ref.reciterId.orEmpty(),
+            // As in React Native, an upload is stored without a rewayah: its own id names it.
+            rewayatId = ref.rewayatId.takeIf { ref.uploadId == null },
+            onDismiss = {
+                pickerTarget = null
+                // Loved can have changed in the sheet.
+                controller?.requestRefresh()
+            },
+            engine = engine,
+            userRecitationId = ref.uploadId,
+        )
+    }
+
+    infoSurahNumber?.let { number ->
+        state.surahs.firstOrNull { it.id.toInt() == number }?.let { surah ->
+            SurahInfoSheet(surah = surah.toAppSurahMeta(), onDismiss = { infoSurahNumber = null })
+        }
+    }
 }
+
+/** A function of its own: composition must not read a flow's value itself. */
+private fun playedNow(bridge: PlayerBridge?): Pair<AudioTrack?, Boolean> =
+    bridge?.uiState?.value?.let { it.currentTrack to it.isActivelyPlaying } ?: (null to false)
+
+private fun isDeviceOffline(context: Context): Boolean =
+    NetworkStatusMonitor(context).use { monitor ->
+        monitor.start()
+        !monitor.status.value.isConnected
+    }

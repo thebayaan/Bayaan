@@ -2,7 +2,6 @@ package com.bayaan.nativeapp.ui.settings
 
 import android.content.res.Resources
 import androidx.appcompat.app.AppCompatDelegate
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -12,6 +11,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
@@ -148,7 +149,7 @@ fun LanguageSettingsPage(
             modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
         )
 
-        SettingsGroupedCard {
+        SettingsGroupedCard(modifier = Modifier.selectableGroup()) {
             LanguageRadioRow(
                 title = strings.get("common:language.system"),
                 subtitle = strings.get("common:language.systemDescription"),
@@ -196,7 +197,7 @@ private fun LanguageRadioRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clickable(role = Role.RadioButton, onClick = onClick)
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
             .heightIn(min = 56.dp)
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,

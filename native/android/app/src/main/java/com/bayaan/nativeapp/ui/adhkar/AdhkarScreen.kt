@@ -52,6 +52,7 @@ import com.bayaan.nativeapp.core.BayaanRepository
 import com.bayaan.nativeapp.core.PlayerBridge
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.i18n.bayaanString
+import com.bayaan.nativeapp.ui.components.LocalFloatingChromeBottomPadding
 import com.bayaan.nativeapp.ui.theme.Bayaan
 import com.bayaan.nativeapp.widget.WidgetUpdater
 import java.io.File
@@ -232,6 +233,7 @@ fun AdhkarScreen(
     fun setRouteStack(next: List<AdhkarRoute>) {
         val kept = adhkarStackStateKeys(next).toSet()
         adhkarStackStateKeys(routeStack).filterNot { it in kept }.forEach(routeStateHolder::removeState)
+        if (opensOrClosesAdhkarReader(routeStack, next)) store.clearArmedRepeat()
         routeStack = next
     }
 
@@ -272,7 +274,7 @@ fun AdhkarScreen(
     }
 
     fun pushRoute(route: AdhkarRoute) {
-        routeStack = routeStack + route
+        setRouteStack(routeStack + route)
     }
 
     // A failed catalog load shows the hub's error and Retry whatever level was restored.
@@ -305,7 +307,7 @@ fun AdhkarScreen(
                         val activeDhikrId = stripAdhkarTrackPrefix(
                             session.items.getOrNull(session.index.toInt())?.dhikrId,
                         )
-                        routeStack = routeStack + adhkarListRoutes(session.listId, activeDhikrId)
+                        setRouteStack(routeStack + adhkarListRoutes(session.listId, activeDhikrId))
                     },
                     onToggleSessionPlayPause = {
                         val session = uiState.session
@@ -522,6 +524,7 @@ fun AdhkarHubContent(
     onRetry: () -> Unit = {},
 ) {
     val colors = Bayaan.colors
+    val bottomChrome = LocalFloatingChromeBottomPadding.current
     val title = bayaanString("common:terms.adhkar")
     val otherHeader = bayaanString("player:adhkar.otherSection")
     val errorFallback = bayaanString("common:status.error")
@@ -634,7 +637,7 @@ fun AdhkarHubContent(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(
                     top = 4.dp,
-                    bottom = 36.dp,
+                    bottom = 36.dp + bottomChrome,
                 ),
             ) {
                 // Permanent top header slot so dynamically appearing session pill or SavedAdhkarHero

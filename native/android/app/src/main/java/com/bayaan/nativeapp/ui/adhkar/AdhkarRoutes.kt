@@ -29,6 +29,10 @@ internal fun adhkarRouteStateKey(depth: Int, route: AdhkarRoute): String = when 
 internal fun adhkarStackStateKeys(stack: List<AdhkarRoute>): List<String> =
     stack.mapIndexed(::adhkarRouteStateKey)
 
+/** Whether the change from [previous] to [next] opens or closes a reader; each reader starts afresh. */
+internal fun opensOrClosesAdhkarReader(previous: List<AdhkarRoute>, next: List<AdhkarRoute>): Boolean =
+    previous != next && (previous.lastOrNull() is AdhkarRoute.Reader || next.lastOrNull() is AdhkarRoute.Reader)
+
 /**
  * The levels above the hub that show [dhikrId] of [listId], as a person would open them by hand:
  * the list, then its reader (`openPlayingDhikr.ts:43-83`). Without a dhikr only the list opens.

@@ -2,7 +2,9 @@
 package com.bayaan.nativeapp.ui.adhkar
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AdhkarRoutesTest {
@@ -68,5 +70,16 @@ class AdhkarRoutesTest {
             adhkarRouteStateKey(1, AdhkarRoute.CategoryDetail("morning-adhkar", "83")),
             adhkarRouteStateKey(1, AdhkarRoute.CategoryDetail("morning-adhkar", "84")),
         )
+    }
+
+    @Test
+    fun readerOpenedOrClosedIsNoticedInBothDirections() {
+        val list = hubOnly + AdhkarRoute.CategoryDetail("morning-adhkar")
+        val reader = hubOnly + adhkarListRoutes("morning-adhkar", "83")
+        assertTrue(opensOrClosesAdhkarReader(list, reader))
+        assertTrue(opensOrClosesAdhkarReader(reader, list))
+        assertTrue(opensOrClosesAdhkarReader(reader, hubOnly + adhkarListRoutes("saved", "83")))
+        assertFalse(opensOrClosesAdhkarReader(reader, reader))
+        assertFalse(opensOrClosesAdhkarReader(hubOnly, list))
     }
 }

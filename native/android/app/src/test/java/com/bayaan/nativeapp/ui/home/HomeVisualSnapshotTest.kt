@@ -781,7 +781,8 @@ class HomeVisualSnapshotTest {
                 engine.isLovedRecitation(18u, hist.reciterId, hist.rewayatId, null),
             )
 
-            // 2. Long-press -> Add to collection -> Create playlist -> select playlist -> track added
+            // @ai-start
+            // 2. Long-press -> Add to collection -> Create playlist -> track added, sheet closed
             composeRule.onNodeWithTag("home_recent_card_snap-hist-1").performTouchInput { longClick() }
             composeRule.waitForIdle()
             composeRule.onNodeWithTag("home_card_action_collection").performClick()
@@ -792,9 +793,9 @@ class HomeVisualSnapshotTest {
 
             val createdPlaylist = engine.listPlaylists().firstOrNull { it.name == "Evening Reflections" }
             assertNotNull("Creating playlist in Add-to-Collection sheet must persist in Rust UserDb", createdPlaylist)
-            composeRule.onNodeWithText("Evening Reflections").performClick()
-            composeRule.waitForIdle()
             assertEquals(1, engine.listPlaylistTracks(createdPlaylist!!.id).size)
+            composeRule.onNodeWithTag("home_create_playlist_input").assertDoesNotExist()
+            // @ai-end
 
             // 3. Long-press -> Remove from recents -> deleted from Rust UserDb
             composeRule.onNodeWithTag("home_recent_card_snap-hist-1").performTouchInput { longClick() }

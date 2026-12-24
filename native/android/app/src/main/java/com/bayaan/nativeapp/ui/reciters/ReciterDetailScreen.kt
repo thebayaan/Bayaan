@@ -5,15 +5,21 @@ import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.animate
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -29,10 +35,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -42,8 +48,11 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -55,12 +64,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -69,7 +82,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.bayaan.core.ffi.BayaanEngine
-import com.bayaan.core.ffi.FfiBuiltSurahList
 import com.bayaan.core.ffi.FfiCatalogReciter
 import com.bayaan.core.ffi.FfiCatalogRewayahStream
 import com.bayaan.core.ffi.FfiDeepLinkRoute
@@ -85,6 +97,7 @@ import com.bayaan.core.models.RecitationStyle
 import com.bayaan.nativeapp.core.AudioCommand
 import com.bayaan.nativeapp.core.BayaanRepository
 import com.bayaan.nativeapp.core.PlayerBridge
+import com.bayaan.nativeapp.core.uploadId
 import com.bayaan.nativeapp.core.model.AudioSourceKind
 import com.bayaan.nativeapp.core.model.AudioTrack
 import com.bayaan.nativeapp.core.model.SurahMeta
@@ -101,16 +114,17 @@ import com.bayaan.nativeapp.ui.components.TabletSheetPresentation
 import com.bayaan.nativeapp.ui.components.icons.BayaanIcon
 import com.bayaan.nativeapp.ui.components.icons.BayaanIconImage
 import com.bayaan.nativeapp.ui.mushaf.rememberSurahNamesGlyphFontFamily
+import com.bayaan.nativeapp.ui.resilience.NetworkStatusMonitor
 import com.bayaan.nativeapp.ui.surahs.A5FeatherIcons
 import com.bayaan.nativeapp.ui.surahs.JuzStickyHeader
 import com.bayaan.nativeapp.ui.surahs.NowPlayingBars
 import com.bayaan.nativeapp.ui.surahs.SurahCard
-import com.bayaan.nativeapp.ui.surahs.SurahControlsBar
+import com.bayaan.nativeapp.ui.surahs.SurahInfoSheet
 import com.bayaan.nativeapp.ui.surahs.SurahGlyphMap
 import com.bayaan.nativeapp.ui.surahs.SurahListRow
 import com.bayaan.nativeapp.ui.surahs.SurahOptionsDropdownMenu
 import com.bayaan.nativeapp.ui.surahs.SurahOptionsModalSheet
-import com.bayaan.nativeapp.ui.surahs.SurahTableHeader
+import com.bayaan.nativeapp.ui.surahs.activeSurahTitleStyle
 import com.bayaan.nativeapp.ui.surahs.launchSystemShareText
 import com.bayaan.nativeapp.ui.surahs.resolveBayaanEngine
 import com.bayaan.nativeapp.ui.surahs.resolveDownloadExecutor
@@ -124,6 +138,7 @@ import com.bayaan.nativeapp.ui.uploads.UploadImporter
 import com.bayaan.nativeapp.ui.uploads.UserUpload
 import java.io.File
 import java.util.Locale
+import kotlin.math.roundToInt
 import kotlin.random.Random
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -238,6 +253,20 @@ fun ReciterDetailScreen(
 
     var selectedTabIndex by rememberSaveable(reciterId) { mutableIntStateOf(1) }
     var tabInitialized by rememberSaveable(reciterId) { mutableStateOf(false) }
+    // The rewayah tab chosen last. It stays in force while My Uploads is shown.
+    var selectedRewayahIndex by rememberSaveable(reciterId) { mutableIntStateOf(1) }
+    var built by remember(reciterId) { mutableStateOf<BuiltSurahs?>(null) }
+    // Saved with the back-stack entry, so returning to the page keeps the scroll position.
+    val listState = rememberLazyListState()
+    var batchCodes by rememberSaveable(reciterId) { mutableStateOf(listOf<String>()) }
+    var batchMessage by rememberSaveable(reciterId) { mutableStateOf<Pair<String, String>?>(null) }
+    var enqueuingRewayat by remember(reciterId) { mutableStateOf(emptySet<String>()) }
+    var removeDownloadTarget by remember { mutableStateOf<Pair<SurahMeta, FfiCatalogRewayahStream>?>(null) }
+    val networkMonitor = remember(context) { NetworkStatusMonitor(context) }
+    DisposableEffect(networkMonitor) {
+        networkMonitor.start()
+        onDispose { networkMonitor.close() }
+    }
 
     var isListView by rememberSaveable { mutableStateOf(true) }
     var sortModeName by rememberSaveable { mutableStateOf(FfiSurahSortMode.ASC.name) }
@@ -256,6 +285,10 @@ fun ReciterDetailScreen(
     var organizeUploadTarget by remember { mutableStateOf<FfiUserUpload?>(null) }
     var playlistPickerTarget by remember { mutableStateOf<SurahMeta?>(null) }
     var deleteUploadTarget by remember { mutableStateOf<FfiUserUpload?>(null) }
+    var uploadPlaylistTarget by remember { mutableStateOf<FfiUserUpload?>(null) }
+    // The loved state of the upload whose options are open, by upload id; null until it is read.
+    var optionsUploadLoved by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
+    var surahInfoId by rememberSaveable(reciterId) { mutableStateOf<Int?>(null) }
     var isImportingUpload by remember { mutableStateOf(false) }
     // Saved with the back-stack entry: returning to this page must not start the linked surah again.
     var deepLinkHandledKey by rememberSaveable(reciterId, initialSurahId, initialStartSeconds, initialRewayatId) {
@@ -263,6 +296,8 @@ fun ReciterDetailScreen(
     }
     var downloadsRevision by remember(reciterId) { mutableIntStateOf(0) }
     var uploadsRevision by remember(reciterId) { mutableIntStateOf(0) }
+    var lovedRevision by remember(reciterId) { mutableIntStateOf(0) }
+    var favoritesRevision by remember(reciterId) { mutableIntStateOf(0) }
 
     // R2-M1 & R2-m1: Observe Rust UserDataChanged push events so deletions from Collection -> Downloads
     // or upload mutations immediately refresh authoritative Rust UserDb state on this screen.
@@ -274,6 +309,12 @@ fun ReciterDetailScreen(
                 }
                 if (FfiUserDataDomain.UPLOADS in event.domains) {
                     uploadsRevision += 1
+                }
+                if (FfiUserDataDomain.LOVED_TRACKS in event.domains) {
+                    lovedRevision += 1
+                }
+                if (FfiUserDataDomain.FAVORITE_RECITERS in event.domains) {
+                    favoritesRevision += 1
                 }
             }
         }
@@ -325,13 +366,7 @@ fun ReciterDetailScreen(
                     ?.takeIf { it.isNotEmpty() }
                     ?: resolved.rewayat
                 val fav = runCatching { eng.isFavoriteReciter(resolved.id) }.getOrDefault(false)
-                // M-04: Exclude userRecitationId upload favorites so catalog surahs stay isolated
-                val loved = runCatching {
-                    eng.listFavoriteSurahs()
-                        .filter { it.userRecitationId.isNullOrBlank() && it.reciterId == resolved.id }
-                        .map { "${it.surahNumber}:${it.rewayatId.orEmpty()}" }
-                        .toSet()
-                }.getOrDefault(emptySet())
+                val loved = readLovedSurahKeys(eng, resolved.id).orEmpty()
                 val downloaded = runCatching {
                     eng.downloadsForReciterSorted(resolved.id)
                         .map { "${it.surahNumber}:${it.rewayatId}" }
@@ -398,6 +433,7 @@ fun ReciterDetailScreen(
                 uploads = hydrated.uploads
                 if (!tabInitialized) {
                     selectedTabIndex = hydrated.initialTab
+                    selectedRewayahIndex = hydrated.initialTab.coerceAtLeast(1)
                     tabInitialized = true
                 }
                 loaded = true
@@ -449,10 +485,37 @@ fun ReciterDetailScreen(
         }
     }
 
-    val currentReciter = reciter
-    val activeRewayah: FfiCatalogRewayahStream? = remember(sortedRewayat, selectedTabIndex) {
-        if (selectedTabIndex <= 0) null else sortedRewayat.getOrNull(selectedTabIndex - 1)
+    // Hearts, the loved filter and the star also change from the player, which covers this page.
+    LaunchedEffect(lovedRevision, reciter?.id, resolvedEngine) {
+        if (lovedRevision == 0) return@LaunchedEffect
+        val currentRec = reciter ?: return@LaunchedEffect
+        val eng = resolvedEngine ?: return@LaunchedEffect
+        readLovedSurahKeys(eng, currentRec.id)?.let { lovedSurahKeys = it }
     }
+    LaunchedEffect(favoritesRevision, reciter?.id, resolvedEngine) {
+        if (favoritesRevision == 0) return@LaunchedEffect
+        val currentRec = reciter ?: return@LaunchedEffect
+        val eng = resolvedEngine ?: return@LaunchedEffect
+        withContext(Dispatchers.IO) { runCatching { eng.isFavoriteReciter(currentRec.id) }.getOrNull() }
+            ?.let { isFavoriteReciter = it }
+    }
+
+    LaunchedEffect(uploadOptionsTarget?.id, resolvedEngine) {
+        optionsUploadLoved = null
+        val upload = uploadOptionsTarget ?: return@LaunchedEffect
+        val eng = resolvedEngine ?: return@LaunchedEffect
+        optionsUploadLoved = withContext(Dispatchers.IO) {
+            upload.id to RustUploadsRepository(engine = eng, filesDir = context.filesDir)
+                .isLovedUpload(UserUpload.fromFfi(upload))
+        }
+    }
+
+    val currentReciter = reciter
+    val activeRewayah: FfiCatalogRewayahStream? =
+        sortedRewayat.getOrNull(selectedRewayahIndex.coerceIn(1, sortedRewayat.size.coerceAtLeast(1)) - 1)
+
+    // Null until the list of this stream is built.
+    fun readyList(streamId: String): BuiltSurahs? = built?.takeIf { it.streamId == streamId }
 
     suspend fun buildTracksForRewayah(
         targetReciter: FfiCatalogReciter,
@@ -564,9 +627,8 @@ fun ReciterDetailScreen(
     fun toggleLoveSurah(surahId: Int, stream: FfiCatalogRewayahStream) {
         val eng = resolvedEngine ?: return
         val targetReciter = currentReciter ?: return
-        val fallbackLoved = lovedSurahKeys
         scope.launch {
-            val refreshed = withContext(Dispatchers.IO) {
+            withContext(Dispatchers.IO) {
                 runCatching {
                     eng.toggleLovedRecitation(
                         surahNumber = surahId.toUShort(),
@@ -575,121 +637,186 @@ fun ReciterDetailScreen(
                         userRecitationId = null,
                         nowMs = System.currentTimeMillis(),
                     )
-                    eng.listFavoriteSurahs()
-                        .filter { it.userRecitationId.isNullOrBlank() && it.reciterId == targetReciter.id }
-                        .map { "${it.surahNumber}:${it.rewayatId.orEmpty()}" }
-                        .toSet()
-                }.getOrDefault(fallbackLoved)
-            }
-            withContext(Dispatchers.Main.immediate) {
-                lovedSurahKeys = refreshed
-            }
-        }
-    }
-
-    fun downloadSingleSurah(surah: SurahMeta, stream: FfiCatalogRewayahStream) {
-        val targetReciter = currentReciter ?: return
-        val executor = resolvedDownloads
-        val eng = resolvedEngine
-        // B-02: Snapshot Compose state on Main before entering Dispatchers.IO
-        val currentlyDownloaded = isSurahDownloaded(surah.id, stream.id)
-        val surahTitle = surahDisplayName(surah, strings.isRtl)
-        val reciterArtist = reciterLocalizedName(targetReciter, strings.isRtl)
-        scope.launch(Dispatchers.IO) {
-            if (currentlyDownloaded) {
-                if (eng != null) {
-                    runCatching {
-                        eng.deleteDownloadedSurahAndFiles(
-                            reciterId = targetReciter.id,
-                            rewayatId = stream.id,
-                            surahNumber = surah.id.toUShort(),
-                            documentsDir = context.filesDir.absolutePath,
-                        )
-                    }
-                    val updated = runCatching {
-                        eng.downloadsForReciterSorted(targetReciter.id)
-                            .map { "${it.surahNumber}:${it.rewayatId}" }
-                            .toSet()
-                    }.getOrDefault(emptySet())
-                    withContext(Dispatchers.Main.immediate) { downloadedSurahKeys = updated }
-                }
-            } else if (executor != null) {
-                runCatching {
-                    executor.enqueueSurah(
-                        reciterId = targetReciter.id,
-                        rewayatId = stream.id,
-                        surah = surah.id,
-                        title = surahTitle,
-                        subtitle = reciterArtist,
-                    )
                 }
             }
+            readLovedSurahKeys(eng, targetReciter.id)?.let { lovedSurahKeys = it }
         }
     }
 
-    // Active downloads scoped strictly to the active Rewayah tab (B-02, R2-m4)
-    val activeRewayahDownloads = remember(activeDownloadTasks, currentReciter?.id, activeRewayah?.id) {
-        val recId = currentReciter?.id ?: return@remember emptyList()
-        val rewId = activeRewayah?.id ?: return@remember emptyList()
-        val prefix = if (rewId.isBlank()) "surah:$recId:" else "surah:$recId:$rewId:"
-        activeDownloadTasks.values.filter { task ->
-            task.isActive && if (rewId.isBlank()) {
-                task.taskId.startsWith(prefix) && !task.taskId.removePrefix(prefix).contains(':')
-            } else {
-                task.taskId.startsWith(prefix)
-            }
+    // A download waits in the queue for a connection; say why nothing moves.
+    fun warnIfOffline() {
+        if (!networkMonitor.status.value.isConnected) {
+            Toast.makeText(context, strings.get("common:status.offline"), Toast.LENGTH_SHORT).show()
         }
     }
 
-    fun downloadAllVisible(stream: FfiCatalogRewayahStream, surahIds: List<Int>) {
+    fun startDownload(surah: SurahMeta, stream: FfiCatalogRewayahStream) {
         val targetReciter = currentReciter ?: return
         val executor = resolvedDownloads ?: return
-        // B-02: Snapshot Compose state on Main before launching IO; cancel active batch if running!
-        val activeToCancel = activeRewayahDownloads.map { it.taskId }
-        if (activeToCancel.isNotEmpty()) {
-            scope.launch(Dispatchers.IO) {
-                activeToCancel.forEach { taskId ->
-                    runCatching { executor.cancel(taskId) }
-                }
-            }
-            return
-        }
-        val toEnqueue = surahIds
-            .filter { sid -> !isSurahDownloaded(sid, stream.id) }
-            .map { sid ->
-                val surah = surahsById[sid]
-                val localizedTitle = surah?.let { surahDisplayName(it, strings.isRtl) }
-                    ?: strings.format(
-                        "common:labels.surahNumber",
-                        mapOf("number" to strings.formatNumber(sid)),
-                    )
-                sid to localizedTitle
-            }
-        val artist = reciterLocalizedName(targetReciter, strings.isRtl)
+        // B-02: Snapshot Compose state on Main before entering Dispatchers.IO
+        val surahTitle = surahDisplayName(surah, strings.isRtl)
+        val reciterArtist = reciterLocalizedName(targetReciter, strings.isRtl)
+        warnIfOffline()
         scope.launch(Dispatchers.IO) {
-            toEnqueue.forEach { (sid, localizedTitle) ->
-                runCatching {
-                    executor.enqueueSurah(
-                        reciterId = targetReciter.id,
-                        rewayatId = stream.id,
-                        surah = sid,
-                        title = localizedTitle,
-                        subtitle = artist,
-                    )
-                }
+            // A paused download of this surah is resumed by the executor.
+            runCatching {
+                executor.enqueueSurah(
+                    reciterId = targetReciter.id,
+                    rewayatId = stream.id,
+                    surah = surah.id,
+                    title = surahTitle,
+                    subtitle = reciterArtist,
+                )
             }
         }
     }
 
-    var orderedVisibleSurahIds by remember { mutableStateOf<List<Int>>(emptyList()) }
+    fun removeDownload(surah: SurahMeta, stream: FfiCatalogRewayahStream) {
+        val targetReciter = currentReciter ?: return
+        val eng = resolvedEngine ?: return
+        scope.launch {
+            // Confirmed by the user: leaving the page must not drop it.
+            val updated = withContext(NonCancellable + Dispatchers.IO) {
+                runCatching {
+                    eng.deleteDownloadedSurahAndFiles(
+                        reciterId = targetReciter.id,
+                        rewayatId = stream.id,
+                        surahNumber = surah.id.toUShort(),
+                        documentsDir = context.filesDir.absolutePath,
+                    )
+                }
+                runCatching {
+                    eng.downloadsForReciterSorted(targetReciter.id)
+                        .map { "${it.surahNumber}:${it.rewayatId}" }
+                        .toSet()
+                }.getOrNull()
+            }
+            if (updated != null) downloadedSurahKeys = updated
+        }
+    }
+
+    fun downloadOrRemove(surah: SurahMeta, stream: FfiCatalogRewayahStream) {
+        if (isSurahDownloaded(surah.id, stream.id)) {
+            removeDownloadTarget = surah to stream
+        } else {
+            startDownload(surah, stream)
+        }
+    }
+
+    fun batchFor(rewayatId: String): ReciterDownloadBatch? =
+        batchCodes.firstNotNullOfOrNull { code ->
+            ReciterDownloadBatch.decode(code)?.takeIf { it.rewayatId == rewayatId }
+        }
+
+    fun dropBatch(rewayatId: String) {
+        batchCodes = batchCodes.filterNot { ReciterDownloadBatch.decode(it)?.rewayatId == rewayatId }
+    }
+
+    fun saveBatch(batch: ReciterDownloadBatch) {
+        dropBatch(batch.rewayatId)
+        batchCodes = batchCodes + batch.encode()
+    }
+
+    /** Task ids of the surahs the downloads list holds, for batches that outlived the process. */
+    fun downloadedTaskIds(): Set<String> {
+        val recId = currentReciter?.id ?: return emptySet()
+        return downloadedSurahKeys.mapNotNullTo(HashSet()) { key ->
+            key.substringBefore(':').toIntOrNull()
+                ?.let { canonicalSurahTaskId(recId, key.substringAfter(':'), it) }
+        }
+    }
+
+    // "Download all": a tap starts this rewayah's batch, a tap while it runs stops it.
+    fun downloadAllVisible(stream: FfiCatalogRewayahStream) {
+        val targetReciter = currentReciter ?: return
+        val executor = resolvedDownloads ?: return
+        if (stream.id in enqueuingRewayat) return
+        val tasks = executor.tasks.value
+        val running = batchFor(stream.id)?.takeIf { batchSummary(tasks, it).isRunning }
+        if (running != null) {
+            saveBatch(running.copy(cancelled = true))
+            val unfinished = running.taskIds.filter { tasks[it]?.isTerminal == false }
+            scope.launch(Dispatchers.IO) { runCatching { executor.cancelAll(unfinished) } }
+            return
+        }
+        val visibleIds = readyList(stream.id)?.visibleIds.orEmpty()
+        if (visibleIds.isEmpty()) return
+        val missing = visibleIds.filterNot { isSurahDownloaded(it, stream.id) }
+        if (missing.isEmpty()) {
+            batchMessage = strings.get("player:reciterProfile.downloadAll.alreadyTitle") to
+                strings.get("player:reciterProfile.downloadAll.alreadyMessage")
+            return
+        }
+        fun taskId(surahId: Int) = canonicalSurahTaskId(targetReciter.id, stream.id, surahId)
+        val (underWay, toEnqueue) = missing.partition { tasks[taskId(it)]?.isActive == true }
+        val labelled = toEnqueue.map { sid ->
+            val title = surahsById[sid]?.let { surahDisplayName(it, strings.isRtl) }
+                ?: strings.format("common:labels.surahNumber", mapOf("number" to strings.formatNumber(sid)))
+            sid to title
+        }
+        val artist = reciterLocalizedName(targetReciter, strings.isRtl)
+        warnIfOffline()
+        enqueuingRewayat = enqueuingRewayat + stream.id
+        // Saved before the queueing, which finishes even when the page is left during it. Ignored here
+        // until then: the executor still lists how these ids ended last time.
+        saveBatch(ReciterDownloadBatch(stream.id, missing.map { taskId(it) }))
+        scope.launch {
+            var unqueued = 0
+            val queued = withContext(Dispatchers.IO) {
+                labelled.flatMap { (sid, title) ->
+                    runCatching {
+                        executor.enqueueSurah(
+                            reciterId = targetReciter.id,
+                            rewayatId = stream.id,
+                            surah = sid,
+                            title = title,
+                            subtitle = artist,
+                        ).map { it.taskId }
+                    }.getOrElse {
+                        unqueued += 1
+                        emptyList()
+                    }
+                }
+            }
+            enqueuingRewayat = enqueuingRewayat - stream.id
+            val taskIds = underWay.map { taskId(it) } + queued
+            if (taskIds.isNotEmpty()) {
+                saveBatch(ReciterDownloadBatch(stream.id, taskIds, unqueued = unqueued))
+            } else if (unqueued > 0) {
+                dropBatch(stream.id)
+                batchMessage = strings.get("player:reciterProfile.downloadAll.errorTitle") to
+                    strings.get("player:reciterProfile.downloadAll.errorMessage")
+            }
+        }
+    }
+
+    // Tell how a batch ended, one message at a time.
+    LaunchedEffect(loaded, activeDownloadTasks, batchCodes, enqueuingRewayat, downloadedSurahKeys, batchMessage) {
+        if (!loaded || batchMessage != null) return@LaunchedEffect
+        val targetReciter = currentReciter ?: return@LaunchedEffect
+        val executor = resolvedDownloads ?: return@LaunchedEffect
+        val downloaded = downloadedTaskIds()
+        for (batch in batchCodes.mapNotNull { ReciterDownloadBatch.decode(it) }) {
+            if (batch.rewayatId in enqueuingRewayat) continue
+            // The executor's own value: the collected one can lag behind an enqueue.
+            val summary = batchSummary(executor.tasks.value, batch, downloaded)
+            if (!summary.isFinished) continue
+            dropBatch(batch.rewayatId)
+            val message = batchNotice(summary, reciterLocalizedName(targetReciter, strings.isRtl), strings)
+            if (message != null) {
+                batchMessage = message
+                break
+            }
+        }
+    }
 
     fun playAll(shuffle: Boolean) {
         val targetReciter = currentReciter ?: return
-        val stream = activeRewayah ?: sortedRewayat.firstOrNull() ?: return
+        val stream = activeRewayah ?: return
         // M-06 & R2-M3: Honor visible/filtered surah list and pass canonical unshuffled tracks
         // with a random startIndex so Rust PlaybackQueue::shuffle snapshots canonical original_order
         // for lossless UnshuffleQueue.
-        val ids = orderedVisibleSurahIds.ifEmpty { stream.surahList.map { it.toInt() } }
+        val ids = readyList(stream.id)?.visibleIds.orEmpty()
         if (ids.isEmpty()) return
         scope.launch {
             val rawTracks = buildTracksForRewayah(targetReciter, stream, ids)
@@ -715,19 +842,19 @@ fun ReciterDetailScreen(
 
     fun playFromSurah(surahId: Int, stream: FfiCatalogRewayahStream, orderedIds: List<Int>) {
         val targetReciter = currentReciter ?: return
+        val ids = rotateFromSurah(orderedIds, surahId) ?: return
         scope.launch {
-            val tracks = buildTracksForRewayah(targetReciter, stream, orderedIds)
-            val idx = tracks.indexOfFirst { it.surah == surahId }.coerceAtLeast(0)
-            if (tracks.isNotEmpty()) {
-                playerBridge.dispatch(
-                    AudioCommand.LoadQueue(
-                        source = AudioSourceKind.MAIN,
-                        tracks = tracks,
-                        startIndex = idx,
-                        autoPlay = true,
-                    ),
-                )
-            }
+            val tracks = buildTracksForRewayah(targetReciter, stream, ids)
+            // Never start another surah in place of a tapped one that has no audio.
+            if (tracks.firstOrNull()?.surah != surahId) return@launch
+            playerBridge.dispatch(
+                AudioCommand.LoadQueue(
+                    source = AudioSourceKind.MAIN,
+                    tracks = tracks,
+                    startIndex = 0,
+                    autoPlay = true,
+                ),
+            )
         }
     }
 
@@ -786,20 +913,36 @@ fun ReciterDetailScreen(
         val eng = resolvedEngine ?: return
         val targetReciter = currentReciter ?: return
         scope.launch {
-            // Confirmed by the user: leaving the page must not stop it between the queue and the file.
+            // Confirmed by the user: leaving the page must not stop it between the file and the queue.
             val refreshed = withContext(NonCancellable) {
-                removeUploadFromQueue(playerBridge, upload.id)
-                withContext(Dispatchers.IO) {
+                val isDeleted = withContext(Dispatchers.IO) {
                     runCatching {
                         RustUploadsRepository(engine = eng, filesDir = context.filesDir)
                             .deleteUploadsCascade(listOf(upload.id))
-                        eng.listUserUploadsByReciter(targetReciter.id)
-                    }.getOrNull()
+                    }.isSuccess
+                }
+                if (!isDeleted) return@withContext null
+                playerBridge.dispatch(AudioCommand.RemoveUploadsFromQueue(setOf(upload.id)))
+                withContext(Dispatchers.IO) {
+                    runCatching { eng.listUserUploadsByReciter(targetReciter.id) }.getOrNull()
                 }
             }
             withContext(Dispatchers.Main.immediate) {
                 if (refreshed != null) uploads = refreshed else showErrorToast()
             }
+        }
+    }
+
+    fun toggleLoveUpload(upload: FfiUserUpload) {
+        val eng = resolvedEngine ?: return
+        scope.launch {
+            val isToggled = withContext(NonCancellable + Dispatchers.IO) {
+                runCatching {
+                    RustUploadsRepository(engine = eng, filesDir = context.filesDir)
+                        .toggleLovedUpload(UserUpload.fromFfi(upload))
+                }.isSuccess
+            }
+            if (!isToggled) showErrorToast()
         }
     }
 
@@ -948,16 +1091,15 @@ fun ReciterDetailScreen(
         ?: sortedRewayat.maxOfOrNull { it.surahTotal.toInt() }
         ?: 0
 
-    // Compute active download stats for the Download action button (strictly authoritative Rust UserDb)
-    val streamSurahIds = remember(activeRewayah) { activeRewayah?.surahList?.map { it.toInt() }.orEmpty() }
-    val allDownloadedForActiveStream = remember(streamSurahIds, downloadedSurahKeys, activeRewayah?.id) {
-        val stream = activeRewayah ?: return@remember false
-        streamSurahIds.isNotEmpty() && streamSurahIds.all { isSurahDownloaded(it, stream.id) }
-    }
-    val batchDownloadProgress: Float? = remember(activeRewayahDownloads) {
-        if (activeRewayahDownloads.isEmpty()) null
-        else activeRewayahDownloads.map { it.progress }.average().toFloat()
-    }
+    // Download button: "Downloaded" speaks for the surahs shown, the ring for this rewayah's batch.
+    val shownIds = activeRewayah?.let { readyList(it.id) }?.visibleIds.orEmpty()
+    val allShownDownloaded = activeRewayah != null && shownIds.isNotEmpty() &&
+        shownIds.all { isSurahDownloaded(it, activeRewayah.id) }
+    val batchDownloadProgress: Float? = activeRewayah
+        ?.takeIf { it.id !in enqueuingRewayat }
+        ?.let { batchFor(it.id) }
+        ?.takeIf { batchSummary(activeDownloadTasks, it).isRunning }
+        ?.let { batchProgress(activeDownloadTasks, it, downloadedTaskIds()) }
 
     BoxWithConstraints(
         modifier = modifier
@@ -983,8 +1125,6 @@ fun ReciterDetailScreen(
         }
 
         // Compute Rust-built Surah list for active Rewayah tab (with optional search & loved filter)
-        var builtSurahList by remember { mutableStateOf<FfiBuiltSurahList?>(null) }
-
         LaunchedEffect(
             resolvedEngine,
             activeRewayah?.id,
@@ -998,8 +1138,7 @@ fun ReciterDetailScreen(
             val eng = resolvedEngine
             val stream = activeRewayah
             if (eng == null || stream == null) {
-                builtSurahList = null
-                orderedVisibleSurahIds = emptyList()
+                built = null
                 return@LaunchedEffect
             }
             val filterLoved = lovedFilterOnly
@@ -1008,7 +1147,7 @@ fun ReciterDetailScreen(
             val listViewSnapshot = isListView
             val sortSnapshot = sortMode
             val cols = if (listViewSnapshot) 1u else cardColumns.toUInt()
-            val (built, visibleIds) = withContext(Dispatchers.IO) {
+            val (list, listedIds) = withContext(Dispatchers.IO) {
                 val baseIds = stream.surahList.map { it.toInt() }.let { ids ->
                     if (filterLoved) {
                         ids.filter { sid ->
@@ -1052,172 +1191,148 @@ fun ReciterDetailScreen(
                 }
             }
             withContext(Dispatchers.Main.immediate) {
-                builtSurahList = built
-                orderedVisibleSurahIds = visibleIds
+                built = BuiltSurahs(stream.id, list, listedIds)
             }
         }
 
+        val pinnedIndex = if (useSplitLayout) 0 else 1
+
+        fun selectTab(index: Int) {
+            selectedTabIndex = index
+            if (index > 0) {
+                selectedRewayahIndex = index
+                val chosenStream = sortedRewayat.getOrNull(index - 1)
+                if (chosenStream != null && resolvedEngine != null) {
+                    scope.launch(Dispatchers.IO) {
+                        saveReciterRewayahPreference(resolvedEngine, currentReciter.id, chosenStream.id)
+                    }
+                }
+            }
+            // With rows scrolled under the pinned section, the new tab starts at its top.
+            val scrolledPast = listState.firstVisibleItemIndex > pinnedIndex ||
+                (listState.firstVisibleItemIndex == pinnedIndex && listState.firstVisibleItemScrollOffset > 0)
+            if (scrolledPast) {
+                scope.launch { listState.scrollToItem(pinnedIndex) }
+            }
+        }
+
+        fun toggleSearch() {
+            if (selectedTabIndex == 0) {
+                // Search looks through surahs, so it opens on the rewayah in force.
+                if (sortedRewayat.isEmpty()) return
+                selectTab(selectedRewayahIndex.coerceIn(1, sortedRewayat.size))
+                showSearch = true
+            } else {
+                showSearch = !showSearch
+                if (!showSearch) surahSearchQuery = ""
+            }
+        }
+
+        // A swipe over the rows changes tab; only the rows follow the finger.
+        var swipeOffset by remember { mutableFloatStateOf(0f) }
+        val swipeState = rememberDraggableState { delta -> swipeOffset += delta }
+        val density = LocalDensity.current
+        val listWidthPx = with(density) { listPaneWidthDp.dp.toPx() }
+        val swipeModifier = Modifier.draggable(
+            state = swipeState,
+            orientation = Orientation.Horizontal,
+            onDragStarted = { swipeOffset = 0f },
+            onDragStopped = { velocity ->
+                val target = swipeTargetTab(
+                    current = selectedTabIndex,
+                    tabCount = sortedRewayat.size + 1,
+                    dragPx = swipeOffset,
+                    velocityDpPerSecond = velocity / density.density,
+                    widthPx = listWidthPx,
+                )
+                if (target != selectedTabIndex) {
+                    selectTab(target)
+                    swipeOffset = 0f
+                } else {
+                    animate(swipeOffset, 0f) { value, _ -> swipeOffset = value }
+                }
+            },
+        )
+        val rowModifier = Modifier.graphicsLayer { translationX = swipeOffset }
+
+        // Until the first list is built a spinner stands in for the whole list, so that the restored
+        // scroll position is not clamped against a list that has no rows yet.
+        val isFirstListPending = activeRewayah != null && built == null
+
         val listContent: LazyListScope.() -> Unit = {
-            // Rewayat Tab Bar (Tab 0 = My Uploads, Tabs 1..N = localized "<Rewayah> · <Style>")
-            item(key = "rewayat_tabs") {
-                RewayatTabBar(
+            stickyHeader(key = "reciter_pinned_section") {
+                ReciterPinnedSection(
                     rewayat = sortedRewayat,
                     selectedTabIndex = selectedTabIndex,
-                    horizontalPadding = rewayatTabHorizontalPadding,
+                    onSelectTab = { selectTab(it) },
                     engine = resolvedEngine,
-                    onSelectTab = { idx ->
-                        selectedTabIndex = idx
-                        val chosenStream = if (idx > 0) sortedRewayat.getOrNull(idx - 1) else null
-                        if (chosenStream != null && resolvedEngine != null) {
-                            scope.launch(Dispatchers.IO) {
-                                saveReciterRewayahPreference(resolvedEngine, currentReciter.id, chosenStream.id)
-                            }
-                        }
-                    },
+                    pageMargin = pageMargin,
+                    tabHorizontalPadding = rewayatTabHorizontalPadding,
+                    tableHorizontalInset = tableHorizontalInset,
+                    sortMode = sortMode,
+                    isListView = isListView,
+                    onSelectSort = ::selectSort,
+                    onToggleViewMode = { persistViewMode(!isListView) },
+                    lovedFilterActive = lovedFilterOnly,
+                    onToggleLovedFilter = { lovedFilterOnly = !lovedFilterOnly },
+                    showSearch = showSearch,
+                    searchQuery = surahSearchQuery,
+                    onSearchQueryChange = { surahSearchQuery = it },
+                    onCloseSearch = { showSearch = false },
+                    showTableHeader = useTableColumns &&
+                        activeRewayah?.let { readyList(it.id) }?.visibleIds?.isNotEmpty() == true,
                 )
             }
 
             if (selectedTabIndex == 0) {
-                // Tab 0: My Uploads (m-01 & R2-m1: hide sort buttons per ReciterProfile.tsx:1384; keep view toggle)
-                item(key = "uploads_controls") {
-                    SurahControlsBar(
-                        sortMode = sortMode,
-                        isListView = isListView,
-                        onSelectSort = ::selectSort,
-                        onToggleViewMode = { persistViewMode(!isListView) },
-                        useReciterSortLabels = true,
-                        showSortOptions = false,
-                        showLovedFilter = false,
-                        modifier = Modifier.padding(horizontal = pageMargin, vertical = 2.dp),
-                    )
-                }
                 item(key = "uploads_section") {
-                    UploadsTabSection(
-                        uploads = uploads,
-                        surahsById = surahsById,
-                        palettesBySurah = palettesBySurah,
-                        isListView = isListView,
-                        cardColumns = cardColumns,
-                        horizontalPadding = pageMargin,
-                        currentTrackId = playerState.currentTrack?.id,
-                        isActivelyPlaying = playerState.isActivelyPlaying,
-                        engine = resolvedEngine,
-                        onPlayUpload = { upload -> playUpload(upload, uploads) },
-                        onShowUploadOptions = { upload -> uploadOptionsTarget = upload },
-                        onRequestImportUpload = when {
-                            onRequestImportUploadForReciter != null -> {
-                                { onRequestImportUploadForReciter(currentReciter.id) }
-                            }
-                            resolvedEngine != null -> ::pickUploadForReciter
-                            else -> onRequestImportUpload
-                        },
-                        isImportingUpload = isImportingUpload,
-                    )
+                    Column(modifier = rowModifier) {
+                        UploadsTabSection(
+                            uploads = uploads,
+                            surahsById = surahsById,
+                            palettesBySurah = palettesBySurah,
+                            isListView = isListView,
+                            cardColumns = cardColumns,
+                            horizontalPadding = pageMargin,
+                            currentUploadId = playerState.currentTrack?.uploadId,
+                            isActivelyPlaying = playerState.isActivelyPlaying,
+                            engine = resolvedEngine,
+                            onPlayUpload = { upload -> playUpload(upload, uploads) },
+                            onShowUploadOptions = { upload -> uploadOptionsTarget = upload },
+                            onRequestImportUpload = when {
+                                onRequestImportUploadForReciter != null -> {
+                                    { onRequestImportUploadForReciter(currentReciter.id) }
+                                }
+                                resolvedEngine != null -> ::pickUploadForReciter
+                                else -> onRequestImportUpload
+                            },
+                            isImportingUpload = isImportingUpload,
+                        )
+                    }
                 }
             } else {
                 val stream = activeRewayah
-                // Text-only 3-button sort + bare filled heart + bare grid/list toggle (A5B-V07, A5B-R2-V02)
-                // On-demand search field ONLY shown when showSearch == true (A5B-V03)
-                item(key = "surah_controls_and_search") {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = pageMargin, vertical = 2.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        SurahControlsBar(
-                            sortMode = sortMode,
-                            isListView = isListView,
-                            onSelectSort = ::selectSort,
-                            onToggleViewMode = { persistViewMode(!isListView) },
-                            useReciterSortLabels = true,
-                            showLovedFilter = true,
-                            lovedFilterActive = lovedFilterOnly,
-                            onToggleLovedFilter = { lovedFilterOnly = !lovedFilterOnly },
-                        )
-                        if (showSearch) {
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = colors.text(0.04f),
-                                border = BorderStroke(1.dp, colors.text(0.06f)),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(40.dp),
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .padding(horizontal = 12.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    Icon(
-                                        imageVector = A5FeatherIcons.Search,
-                                        contentDescription = null,
-                                        tint = colors.text(0.60f),
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                    Box(
-                                        modifier = Modifier.weight(1f),
-                                        contentAlignment = Alignment.CenterStart,
-                                    ) {
-                                        if (surahSearchQuery.isEmpty()) {
-                                            Text(
-                                                text = bayaanString("player:reciterProfile.searchPlaceholder"),
-                                                style = type.style(15f, FontWeight.Medium),
-                                                color = colors.text(0.50f),
-                                            )
-                                        }
-                                        BasicTextField(
-                                            value = surahSearchQuery,
-                                            onValueChange = { surahSearchQuery = it },
-                                            singleLine = true,
-                                            textStyle = type.style(15f, FontWeight.Medium).copy(color = colors.text),
-                                            cursorBrush = SolidColor(colors.readablePrimary),
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .testTag("reciter_profile_search_input"),
-                                        )
-                                    }
-                                    Box(
-                                        modifier = Modifier
-                                            .size(28.dp)
-                                            .clip(CircleShape)
-                                            .clickable {
-                                                if (surahSearchQuery.isNotEmpty()) {
-                                                    surahSearchQuery = ""
-                                                } else {
-                                                    showSearch = false
-                                                }
-                                            },
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Icon(
-                                            imageVector = A5FeatherIcons.Close,
-                                            contentDescription = bayaanString("common:actions.close"),
-                                            tint = colors.textSecondary,
-                                            modifier = Modifier.size(15.dp),
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
+                val ready = stream?.let { readyList(it.id) }
+                val rows = ready?.list?.items.orEmpty()
+                val visibleIds = ready?.visibleIds.orEmpty()
 
-                if (useTableColumns && orderedVisibleSurahIds.isNotEmpty()) {
-                    item(key = "surah_table_header") {
-                        SurahTableHeader(
-                            modifier = Modifier.padding(horizontal = tableHorizontalInset),
-                        )
-                    }
-                }
-
-                val rows = builtSurahList?.items.orEmpty()
-                if (stream == null || orderedVisibleSurahIds.isEmpty()) {
-                    item(key = "no_surahs") {
+                if (stream != null && ready == null) {
+                    // Another rewayah's list is being built: neither the old rows nor "none".
+                    item(key = "surahs_loading") {
                         Box(
                             modifier = Modifier
+                                .fillParentMaxHeight()
+                                .fillMaxWidth()
+                                .padding(top = 48.dp),
+                            contentAlignment = Alignment.TopCenter,
+                        ) {
+                            CircularProgressIndicator(color = colors.readablePrimary)
+                        }
+                    }
+                } else if (stream == null || visibleIds.isEmpty()) {
+                    item(key = "no_surahs") {
+                        Box(
+                            modifier = rowModifier
                                 .fillMaxWidth()
                                 .padding(vertical = 48.dp, horizontal = 24.dp),
                             contentAlignment = Alignment.Center,
@@ -1240,150 +1355,156 @@ fun ReciterDetailScreen(
                     rows.forEachIndexed { rowIdx, row ->
                         when (row) {
                             is FfiSurahListRow.JuzHeader -> {
-                                stickyHeader(key = "rp_${row.key}") {
+                                // Scrolls with the rows, so that it does not push the pinned section away.
+                                item(key = "rp_${row.key}") {
                                     JuzStickyHeader(
                                         header = row,
+                                        modifier = rowModifier,
                                         horizontalPadding = pageMargin,
                                     )
                                 }
                             }
                             is FfiSurahListRow.SurahRow -> {
                                 item(key = "rp_${row.key}") {
-                                    if (isListView) {
-                                        val sid = row.surahIds.firstOrNull()?.toInt()
-                                        val surah = sid?.let { surahsById[it] }
-                                        if (surah != null) {
-                                            val isCurrent = playerState.currentTrack?.surah == surah.id &&
-                                                playerState.currentTrack?.reciterId == currentReciter.id &&
-                                                (playerState.currentTrack?.rewayahId == null ||
-                                                    playerState.currentTrack?.rewayahId == stream.id)
-                                            val nextIsSurahRow = rows.getOrNull(rowIdx + 1) is FfiSurahListRow.SurahRow
-                                            SurahListRow(
-                                                surah = surah,
-                                                paletteHexColors = palettesBySurah[surah.id].orEmpty(),
-                                                onClick = { playFromSurah(surah.id, stream, orderedVisibleSurahIds) },
-                                                modifier = Modifier.padding(horizontal = tableHorizontalInset),
-                                                onLongClick = { optionsTarget = surah },
-                                                onOptionsClick = {
-                                                    if (isTablet) {
-                                                        dropdownSurahId = surah.id
+                                    Column(modifier = rowModifier) {
+                                        if (isListView) {
+                                            val sid = row.surahIds.firstOrNull()?.toInt()
+                                            val surah = sid?.let { surahsById[it] }
+                                            if (surah != null) {
+                                                val isCurrent = playerState.currentTrack?.surah == surah.id &&
+                                                    playerState.currentTrack?.reciterId == currentReciter.id &&
+                                                    (playerState.currentTrack?.rewayahId == null ||
+                                                        playerState.currentTrack?.rewayahId == stream.id)
+                                                val nextIsSurahRow = rows.getOrNull(rowIdx + 1) is FfiSurahListRow.SurahRow
+                                                SurahListRow(
+                                                    surah = surah,
+                                                    paletteHexColors = palettesBySurah[surah.id].orEmpty(),
+                                                    onClick = { playFromSurah(surah.id, stream, visibleIds) },
+                                                    modifier = Modifier.padding(horizontal = tableHorizontalInset),
+                                                    onLongClick = { optionsTarget = surah },
+                                                    onOptionsClick = {
+                                                        if (isTablet) {
+                                                            dropdownSurahId = surah.id
+                                                        } else {
+                                                            optionsTarget = surah
+                                                        }
+                                                    },
+                                                    isCurrentTrack = isCurrent,
+                                                    isCurrentlyPlaying = isCurrent && playerState.isActivelyPlaying,
+                                                    isLoved = isSurahLoved(surah.id, stream.id),
+                                                    isDownloaded = isSurahDownloaded(surah.id, stream.id),
+                                                    downloadProgress = surahDownloadProgress(surah.id, stream.id),
+                                                    tableColumns = useTableColumns,
+                                                    optionsDropdownContent = if (isTablet && dropdownSurahId == surah.id) {
+                                                        {
+                                                            SurahOptionsDropdownMenu(
+                                                                expanded = true,
+                                                                onDismiss = { dropdownSurahId = null },
+                                                                onPlayNow = { playFromSurah(surah.id, stream, visibleIds) },
+                                                                onOpenInMushaf = { onOpenSurah(surah) },
+                                                                onPlayNext = {
+                                                                    scope.launch {
+                                                                        val track = buildTracksForRewayah(currentReciter, stream, listOf(surah.id)).firstOrNull()
+                                                                            ?: return@launch
+                                                                        playerBridge.dispatch(AudioCommand.PlayNext(track = track))
+                                                                    }
+                                                                },
+                                                                onAddToQueue = {
+                                                                    scope.launch {
+                                                                        val track = buildTracksForRewayah(currentReciter, stream, listOf(surah.id)).firstOrNull()
+                                                                            ?: return@launch
+                                                                        playerBridge.dispatch(AudioCommand.AddToQueue(tracks = listOf(track)))
+                                                                    }
+                                                                },
+                                                                isLoved = isSurahLoved(surah.id, stream.id),
+                                                                onToggleLove = { toggleLoveSurah(surah.id, stream) },
+                                                                onAddToPlaylist = { playlistPickerTarget = surah },
+                                                                isDownloaded = isSurahDownloaded(surah.id, stream.id),
+                                                                isDownloading = surahDownloadProgress(surah.id, stream.id) != null,
+                                                                downloadProgress = surahDownloadProgress(surah.id, stream.id),
+                                                                onDownloadOrRemove = { downloadOrRemove(surah, stream) },
+                                                                onLearnAboutSurah = { surahInfoId = surah.id },
+                                                                onShare = {
+                                                                    val msg = strings.format(
+                                                                        "sheets:homeCardOptions.shareRecitation",
+                                                                        mapOf(
+                                                                            "reciter" to displayName,
+                                                                            "surah" to surahDisplayName(surah, strings.isRtl),
+                                                                            "appName" to "Bayaan",
+                                                                        ),
+                                                                    )
+                                                                    val link = resolvedEngine?.let { eng ->
+                                                                        runCatching {
+                                                                            eng.buildUniversalLinkUrl(
+                                                                                FfiDeepLinkRoute.ReciterRecitation(
+                                                                                    slug = currentReciter.slug,
+                                                                                    surah = surah.id.toUShort(),
+                                                                                    rewayahId = stream.id,
+                                                                                    startSeconds = null,
+                                                                                ),
+                                                                            )
+                                                                        }.getOrNull()
+                                                                    }
+                                                                    launchSystemShareText(
+                                                                        context,
+                                                                        if (!link.isNullOrBlank()) "$msg\n$link" else msg,
+                                                                    )
+                                                                },
+                                                            )
+                                                        }
                                                     } else {
-                                                        optionsTarget = surah
-                                                    }
-                                                },
-                                                isCurrentTrack = isCurrent,
-                                                isCurrentlyPlaying = isCurrent && playerState.isActivelyPlaying,
-                                                isLoved = isSurahLoved(surah.id, stream.id),
-                                                isDownloaded = isSurahDownloaded(surah.id, stream.id),
-                                                downloadProgress = surahDownloadProgress(surah.id, stream.id),
-                                                tableColumns = useTableColumns,
-                                                optionsDropdownContent = if (isTablet && dropdownSurahId == surah.id) {
-                                                    {
-                                                        SurahOptionsDropdownMenu(
-                                                            expanded = true,
-                                                            onDismiss = { dropdownSurahId = null },
-                                                            onPlayNow = { playFromSurah(surah.id, stream, orderedVisibleSurahIds) },
-                                                            onOpenInMushaf = { onOpenSurah(surah) },
-                                                            onPlayNext = {
-                                                                scope.launch {
-                                                                    val track = buildTracksForRewayah(currentReciter, stream, listOf(surah.id)).firstOrNull()
-                                                                        ?: return@launch
-                                                                    playerBridge.dispatch(AudioCommand.PlayNext(track = track))
-                                                                }
-                                                            },
-                                                            onAddToQueue = {
-                                                                scope.launch {
-                                                                    val track = buildTracksForRewayah(currentReciter, stream, listOf(surah.id)).firstOrNull()
-                                                                        ?: return@launch
-                                                                    playerBridge.dispatch(AudioCommand.AddToQueue(tracks = listOf(track)))
-                                                                }
-                                                            },
-                                                            isLoved = isSurahLoved(surah.id, stream.id),
-                                                            onToggleLove = { toggleLoveSurah(surah.id, stream) },
-                                                            onAddToPlaylist = { playlistPickerTarget = surah },
-                                                            isDownloaded = isSurahDownloaded(surah.id, stream.id),
-                                                            isDownloading = surahDownloadProgress(surah.id, stream.id) != null,
-                                                            onDownloadOrRemove = { downloadSingleSurah(surah, stream) },
-                                                            onShare = {
-                                                                val msg = strings.format(
-                                                                    "sheets:homeCardOptions.shareRecitation",
-                                                                    mapOf(
-                                                                        "reciter" to displayName,
-                                                                        "surah" to surahDisplayName(surah, strings.isRtl),
-                                                                        "appName" to "Bayaan",
-                                                                    ),
-                                                                )
-                                                                val link = resolvedEngine?.let { eng ->
-                                                                    runCatching {
-                                                                        eng.buildUniversalLinkUrl(
-                                                                            FfiDeepLinkRoute.ReciterRecitation(
-                                                                                slug = currentReciter.slug,
-                                                                                surah = surah.id.toUShort(),
-                                                                                rewayahId = stream.id,
-                                                                                startSeconds = null,
-                                                                            ),
-                                                                        )
-                                                                    }.getOrNull()
-                                                                }
-                                                                launchSystemShareText(
-                                                                    context,
-                                                                    if (!link.isNullOrBlank()) "$msg\n$link" else msg,
-                                                                )
-                                                            },
-                                                        )
-                                                    }
-                                                } else {
-                                                    null
-                                                },
-                                            )
-                                            // A5B-V08, A5B-V09 & A5B-R2-V02: No dividers on phone; table row
-                                            // hairlines indented to the title column (`pageMargin + 68dp`) per SurahList/index.tsx:534-539.
-                                            if (useTableColumns && nextIsSurahRow) {
-                                                HorizontalDivider(
-                                                    thickness = 0.5.dp,
-                                                    color = colors.text(0.10f),
-                                                    modifier = Modifier.padding(
-                                                        start = pageMargin + 68.dp,
-                                                        end = pageMargin,
-                                                    ),
+                                                        null
+                                                    },
                                                 )
-                                            }
-                                        }
-                                    } else {
-                                        val horizontalCardGap = if (!isTablet && cardColumns == 2) {
-                                            ((listPaneWidthDp - pageMargin.value * 2f) * 0.04f).coerceAtLeast(12f).dp
-                                        } else {
-                                            12.dp
-                                        }
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(start = pageMargin, end = pageMargin, bottom = 12.dp),
-                                            horizontalArrangement = Arrangement.spacedBy(horizontalCardGap),
-                                        ) {
-                                            for (col in 0 until cardColumns) {
-                                                val sid = row.surahIds.getOrNull(col)?.toInt()
-                                                val surah = sid?.let { surahsById[it] }
-                                                if (surah != null) {
-                                                    // M-04: Scope card-view isCurrent check by rewayahId too
-                                                    val isCurrent = playerState.currentTrack?.surah == surah.id &&
-                                                        playerState.currentTrack?.reciterId == currentReciter.id &&
-                                                        (playerState.currentTrack?.rewayahId == null ||
-                                                            playerState.currentTrack?.rewayahId == stream.id)
-                                                    SurahCard(
-                                                        surah = surah,
-                                                        paletteHexColors = palettesBySurah[surah.id].orEmpty(),
-                                                        onClick = { playFromSurah(surah.id, stream, orderedVisibleSurahIds) },
-                                                        onLongClick = { optionsTarget = surah },
-                                                        onOptionsClick = { optionsTarget = surah },
-                                                        isCurrentTrack = isCurrent,
-                                                        isCurrentlyPlaying = isCurrent && playerState.isActivelyPlaying,
-                                                        isLoved = isSurahLoved(surah.id, stream.id),
-                                                        isDownloaded = isSurahDownloaded(surah.id, stream.id),
-                                                        modifier = Modifier.weight(1f),
+                                                // A5B-V08, A5B-V09 & A5B-R2-V02: No dividers on phone; table row
+                                                // hairlines indented to the title column (`pageMargin + 68dp`) per SurahList/index.tsx:534-539.
+                                                if (useTableColumns && nextIsSurahRow) {
+                                                    HorizontalDivider(
+                                                        thickness = 0.5.dp,
+                                                        color = colors.text(0.10f),
+                                                        modifier = Modifier.padding(
+                                                            start = pageMargin + 68.dp,
+                                                            end = pageMargin,
+                                                        ),
                                                     )
-                                                } else {
-                                                    Spacer(modifier = Modifier.weight(1f))
+                                                }
+                                            }
+                                        } else {
+                                            val horizontalCardGap = if (!isTablet && cardColumns == 2) {
+                                                ((listPaneWidthDp - pageMargin.value * 2f) * 0.04f).coerceAtLeast(12f).dp
+                                            } else {
+                                                12.dp
+                                            }
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(start = pageMargin, end = pageMargin, bottom = 12.dp),
+                                                horizontalArrangement = Arrangement.spacedBy(horizontalCardGap),
+                                            ) {
+                                                for (col in 0 until cardColumns) {
+                                                    val sid = row.surahIds.getOrNull(col)?.toInt()
+                                                    val surah = sid?.let { surahsById[it] }
+                                                    if (surah != null) {
+                                                        // M-04: Scope card-view isCurrent check by rewayahId too
+                                                        val isCurrent = playerState.currentTrack?.surah == surah.id &&
+                                                            playerState.currentTrack?.reciterId == currentReciter.id &&
+                                                            (playerState.currentTrack?.rewayahId == null ||
+                                                                playerState.currentTrack?.rewayahId == stream.id)
+                                                        SurahCard(
+                                                            surah = surah,
+                                                            paletteHexColors = palettesBySurah[surah.id].orEmpty(),
+                                                            onClick = { playFromSurah(surah.id, stream, visibleIds) },
+                                                            onLongClick = { optionsTarget = surah },
+                                                            onOptionsClick = { optionsTarget = surah },
+                                                            isCurrentTrack = isCurrent,
+                                                            isCurrentlyPlaying = isCurrent && playerState.isActivelyPlaying,
+                                                            isLoved = isSurahLoved(surah.id, stream.id),
+                                                            isDownloaded = isSurahDownloaded(surah.id, stream.id),
+                                                            modifier = Modifier.weight(1f),
+                                                        )
+                                                    } else {
+                                                        Spacer(modifier = Modifier.weight(1f))
+                                                    }
                                                 }
                                             }
                                         }
@@ -1420,95 +1541,129 @@ fun ReciterDetailScreen(
                             avatarSizeDp = 240,
                             horizontalMargin = pageMargin,
                             isFavorite = isFavoriteReciter,
-                            allDownloaded = allDownloadedForActiveStream,
+                            allDownloaded = allShownDownloaded,
                             downloadProgress = batchDownloadProgress,
                             onPlayAll = { playAll(shuffle = false) },
                             onShuffle = { playAll(shuffle = true) },
                             onToggleFavorite = ::toggleFavorite,
-                            onDownloadAll = {
-                                activeRewayah?.let { downloadAllVisible(it, orderedVisibleSurahIds) }
-                            },
+                            onDownloadAll = { activeRewayah?.let { downloadAllVisible(it) } },
                         )
                     }
-                    LazyColumn(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .statusBarsPadding(),
-                        contentPadding = PaddingValues(
-                            top = heroColumnTopInset,
-                            bottom = bottomChromePadding + 24.dp,
-                        ),
-                        content = listContent,
-                    )
+                    if (isFirstListPending) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight(),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            CircularProgressIndicator(color = colors.readablePrimary)
+                        }
+                    } else {
+                        // Padding, not content padding: rows must not show above the pinned section.
+                        LazyColumn(
+                            state = listState,
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .statusBarsPadding()
+                                .padding(top = heroColumnTopInset)
+                                .then(swipeModifier)
+                                .testTag("reciter_profile_list"),
+                            contentPadding = PaddingValues(bottom = bottomChromePadding + 24.dp),
+                            content = listContent,
+                        )
+                    }
                 }
                 ReciterProfileTopBar(
                     onBack = onBack,
                     onShare = { shareReciterProfile(currentReciter) },
-                    onToggleSearch = {
-                        showSearch = !showSearch
-                        if (!showSearch) surahSearchQuery = ""
-                    },
+                    onToggleSearch = { toggleSearch() },
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .statusBarsPadding(),
                 )
             }
         } else {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = bottomChromePadding + 24.dp),
-            ) {
-                item(key = "reciter_top_bar") {
-                    ReciterProfileTopBar(
-                        onBack = onBack,
-                        onShare = { shareReciterProfile(currentReciter) },
-                        onToggleSearch = {
-                            showSearch = !showSearch
-                            if (!showSearch) surahSearchQuery = ""
-                        },
-                        modifier = Modifier.statusBarsPadding(),
-                    )
-                }
-                item(key = "reciter_hero") {
-                    if (isTablet) {
-                        TabletReciterHero(
-                            reciter = currentReciter,
-                            displayName = displayName,
-                            surahCount = totalSurahsForHeader,
-                            rewayatCount = sortedRewayat.size,
-                            avatarSizeDp = if (paneWidthDp >= 900f) 240 else 200,
-                            horizontalMargin = pageMargin,
-                            isFavorite = isFavoriteReciter,
-                            allDownloaded = allDownloadedForActiveStream,
-                            downloadProgress = batchDownloadProgress,
-                            onPlayAll = { playAll(shuffle = false) },
-                            onShuffle = { playAll(shuffle = true) },
-                            onToggleFavorite = ::toggleFavorite,
-                            onDownloadAll = {
-                                activeRewayah?.let { downloadAllVisible(it, orderedVisibleSurahIds) }
-                            },
-                        )
-                    } else {
-                        // Phone: flat solid ReciterHeader (A5B-V12)
-                        PhoneFlatReciterHeader(
-                            reciter = currentReciter,
-                            displayName = displayName,
-                            surahCount = totalSurahsForHeader,
-                            rewayatCount = sortedRewayat.size,
-                            isFavorite = isFavoriteReciter,
-                            allDownloaded = allDownloadedForActiveStream,
-                            downloadProgress = batchDownloadProgress,
-                            onPlayAll = { playAll(shuffle = false) },
-                            onShuffle = { playAll(shuffle = true) },
-                            onToggleFavorite = ::toggleFavorite,
-                            onDownloadAll = {
-                                activeRewayah?.let { downloadAllVisible(it, orderedVisibleSurahIds) }
-                            },
-                        )
+            // The bar stays put; the reciter's name fades into it as the hero scrolls out.
+            val titleAlpha by remember(listState) {
+                derivedStateOf {
+                    val heroHeight = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == 0 }?.size
+                    when {
+                        listState.firstVisibleItemIndex > 0 -> 1f
+                        heroHeight == null || heroHeight == 0 -> 0f
+                        else -> {
+                            val fadeStart = heroHeight * 0.6f
+                            ((listState.firstVisibleItemScrollOffset - fadeStart) / (heroHeight - fadeStart))
+                                .coerceIn(0f, 1f)
+                        }
                     }
                 }
-                listContent()
+            }
+            Column(modifier = Modifier.fillMaxSize()) {
+                ReciterProfileTopBar(
+                    onBack = onBack,
+                    onShare = { shareReciterProfile(currentReciter) },
+                    onToggleSearch = { toggleSearch() },
+                    modifier = Modifier.statusBarsPadding(),
+                    title = displayName,
+                    titleAlpha = { titleAlpha },
+                )
+                if (isFirstListPending) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        CircularProgressIndicator(color = colors.readablePrimary)
+                    }
+                } else {
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .then(swipeModifier)
+                            .testTag("reciter_profile_list"),
+                        contentPadding = PaddingValues(bottom = bottomChromePadding + 24.dp),
+                    ) {
+                        item(key = "reciter_hero") {
+                            if (isTablet) {
+                                TabletReciterHero(
+                                    reciter = currentReciter,
+                                    displayName = displayName,
+                                    surahCount = totalSurahsForHeader,
+                                    rewayatCount = sortedRewayat.size,
+                                    avatarSizeDp = if (paneWidthDp >= 900f) 240 else 200,
+                                    horizontalMargin = pageMargin,
+                                    isFavorite = isFavoriteReciter,
+                                    allDownloaded = allShownDownloaded,
+                                    downloadProgress = batchDownloadProgress,
+                                    onPlayAll = { playAll(shuffle = false) },
+                                    onShuffle = { playAll(shuffle = true) },
+                                    onToggleFavorite = ::toggleFavorite,
+                                    onDownloadAll = { activeRewayah?.let { downloadAllVisible(it) } },
+                                )
+                            } else {
+                                // Phone: flat solid ReciterHeader (A5B-V12)
+                                PhoneFlatReciterHeader(
+                                    reciter = currentReciter,
+                                    displayName = displayName,
+                                    surahCount = totalSurahsForHeader,
+                                    rewayatCount = sortedRewayat.size,
+                                    isFavorite = isFavoriteReciter,
+                                    allDownloaded = allShownDownloaded,
+                                    downloadProgress = batchDownloadProgress,
+                                    onPlayAll = { playAll(shuffle = false) },
+                                    onShuffle = { playAll(shuffle = true) },
+                                    onToggleFavorite = ::toggleFavorite,
+                                    onDownloadAll = { activeRewayah?.let { downloadAllVisible(it) } },
+                                )
+                            }
+                        }
+                        listContent()
+                    }
+                }
             }
         }
     }
@@ -1546,7 +1701,7 @@ fun ReciterDetailScreen(
         SurahOptionsModalSheet(
             surah = optSurah,
             onDismiss = { optionsTarget = null },
-            onPlayNow = { playFromSurah(optSurah.id, optStream, orderedVisibleSurahIds) },
+            onPlayNow = { playFromSurah(optSurah.id, optStream, shownIds) },
             onOpenInMushaf = { onOpenSurah(optSurah) },
             onPlayNext = {
                 scope.launch {
@@ -1567,7 +1722,8 @@ fun ReciterDetailScreen(
             onAddToPlaylist = { playlistPickerTarget = optSurah },
             isDownloaded = downloaded,
             isDownloading = downloading,
-            onDownloadOrRemove = { downloadSingleSurah(optSurah, optStream) },
+            downloadProgress = surahDownloadProgress(optSurah.id, optStream.id),
+            onDownloadOrRemove = { downloadOrRemove(optSurah, optStream) },
             onShare = {
                 val payload = if (!shareUrl.isNullOrBlank()) "$shareText\n$shareUrl" else shareText
                 launchSystemShareText(context, payload)
@@ -1578,52 +1734,110 @@ fun ReciterDetailScreen(
     // Upload Options Sheet (m-01)
     val optUpload = uploadOptionsTarget
     if (optUpload != null) {
+        val optUploadSurah = optUpload.surahNumber?.toInt()?.let { surahsById[it] }
+        // Loved and playlist entries are stored by surah and reciter (`uploadOptions.tsx`).
+        val canCollect = optUploadSurah != null && !optUpload.reciterId.isNullOrBlank()
         AdaptiveActionSheet(
             onDismiss = { uploadOptionsTarget = null },
             title = uploadDisplayTitle(optUpload),
             tabletPresentation = TabletSheetPresentation.MENU,
         ) {
-            UploadOptionActionRow(
-                label = bayaanString("sheets:options.playNow"),
-                onClick = {
-                    uploadOptionsTarget = null
-                    playUpload(optUpload, uploads)
-                },
-            )
-            UploadOptionActionRow(
-                label = bayaanString("player:queue.playNext"),
-                onClick = {
-                    uploadOptionsTarget = null
-                    playerBridge.dispatch(AudioCommand.PlayNext(track = buildUploadTrack(optUpload, currentReciter)))
-                },
-            )
-            UploadOptionActionRow(
-                label = bayaanString("sheets:options.addToQueue"),
-                onClick = {
-                    uploadOptionsTarget = null
-                    playerBridge.dispatch(
-                        AudioCommand.AddToQueue(tracks = listOf(buildUploadTrack(optUpload, currentReciter))),
-                    )
-                },
-            )
-            if (resolvedEngine != null) {
+            Column(
+                modifier = Modifier
+                    .weight(1f, fill = false)
+                    .verticalScroll(rememberScrollState()),
+            ) {
                 UploadOptionActionRow(
-                    label = bayaanString("player:uploadPlaceholder.editDetails"),
+                    label = bayaanString("sheets:options.playNow"),
                     onClick = {
                         uploadOptionsTarget = null
-                        organizeUploadTarget = optUpload
+                        playUpload(optUpload, uploads)
+                    },
+                )
+                UploadOptionActionRow(
+                    label = bayaanString("player:queue.playNext"),
+                    onClick = {
+                        uploadOptionsTarget = null
+                        playerBridge.dispatch(AudioCommand.PlayNext(track = buildUploadTrack(optUpload, currentReciter)))
+                    },
+                )
+                UploadOptionActionRow(
+                    label = bayaanString("sheets:options.addToQueue"),
+                    onClick = {
+                        uploadOptionsTarget = null
+                        playerBridge.dispatch(
+                            AudioCommand.AddToQueue(tracks = listOf(buildUploadTrack(optUpload, currentReciter))),
+                        )
+                    },
+                )
+                if (canCollect && resolvedEngine != null) {
+                    val isLoved = optionsUploadLoved?.takeIf { it.first == optUpload.id }?.second
+                    if (isLoved != null) {
+                        UploadOptionActionRow(
+                            label = bayaanString(
+                                if (isLoved) "sheets:options.removeFromLoved" else "sheets:options.addToLoved",
+                            ),
+                            onClick = {
+                                uploadOptionsTarget = null
+                                toggleLoveUpload(optUpload)
+                            },
+                        )
+                    }
+                    UploadOptionActionRow(
+                        label = bayaanString("sheets:options.addToCollection"),
+                        onClick = {
+                            uploadOptionsTarget = null
+                            uploadPlaylistTarget = optUpload
+                        },
+                    )
+                }
+                if (resolvedEngine != null) {
+                    UploadOptionActionRow(
+                        label = bayaanString("player:uploadPlaceholder.editDetails"),
+                        onClick = {
+                            uploadOptionsTarget = null
+                            organizeUploadTarget = optUpload
+                        },
+                    )
+                }
+                if (optUploadSurah != null) {
+                    UploadOptionActionRow(
+                        label = bayaanString("sheets:options.learnAboutSurah"),
+                        onClick = {
+                            uploadOptionsTarget = null
+                            surahInfoId = optUploadSurah.id
+                        },
+                    )
+                }
+                UploadOptionActionRow(
+                    label = bayaanString("common:actions.delete"),
+                    destructive = true,
+                    onClick = {
+                        uploadOptionsTarget = null
+                        deleteUploadTarget = optUpload
                     },
                 )
             }
-            UploadOptionActionRow(
-                label = bayaanString("common:actions.delete"),
-                destructive = true,
-                onClick = {
-                    uploadOptionsTarget = null
-                    deleteUploadTarget = optUpload
-                },
-            )
         }
+    }
+
+    val playlistUpload = uploadPlaylistTarget
+    val playlistUploadSurah = playlistUpload?.surahNumber?.toInt()
+    val playlistUploadReciter = playlistUpload?.reciterId
+    if (playlistUpload != null && playlistUploadSurah != null && playlistUploadReciter != null) {
+        PlaylistPickerDialog(
+            surahId = playlistUploadSurah,
+            reciterId = playlistUploadReciter,
+            // As in React Native, an upload is stored without a rewayah: its own id names it.
+            rewayatId = null,
+            onDismiss = { uploadPlaylistTarget = null },
+            engine = resolvedEngine,
+            userRecitationId = playlistUpload.id,
+        )
+    }
+
+    surahInfoId?.let { surahsById[it] }?.let { surah ->
+        SurahInfoSheet(surah = surah, onDismiss = { surahInfoId = null })
     }
 
     val uploadToDelete = deleteUploadTarget
@@ -1639,6 +1853,21 @@ fun ReciterDetailScreen(
             onDismiss = { deleteUploadTarget = null },
             onConfirm = { deleteUpload(uploadToDelete) },
         )
+    }
+
+    removeDownloadTarget?.let { (surah, stream) ->
+        CollectionDestructiveDialog(
+            title = bayaanString("sheets:downloadOptions.removeTitle"),
+            message = bayaanString("sheets:downloadOptions.removeMessage"),
+            confirmLabel = bayaanString("common:actions.remove"),
+            cancelLabel = bayaanString("common:actions.cancel"),
+            onDismiss = { removeDownloadTarget = null },
+            onConfirm = { removeDownload(surah, stream) },
+        )
+    }
+
+    batchMessage?.let { (title, message) ->
+        ReciterNoticeDialog(title = title, message = message, onDismiss = { batchMessage = null })
     }
 
     // Organize / Edit Recitation Sheet for Reciter Profile uploads (R2-m1)
@@ -1725,8 +1954,11 @@ private fun ReciterProfileTopBar(
     onShare: () -> Unit,
     onToggleSearch: () -> Unit,
     modifier: Modifier = Modifier,
+    title: String? = null,
+    titleAlpha: () -> Float = { 0f },
 ) {
     val colors = Bayaan.colors
+    val isTitleShown by remember(titleAlpha) { derivedStateOf { titleAlpha() > 0f } }
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -1741,6 +1973,28 @@ private fun ReciterProfileTopBar(
                 contentDescription = bayaanString("common:actions.back"),
                 tint = colors.text,
                 modifier = Modifier.size(24.dp),
+            )
+        }
+        if (title != null) {
+            Text(
+                text = title,
+                style = Bayaan.type.style(16f, FontWeight.Bold),
+                color = colors.text,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(horizontal = 8.dp)
+                    .graphicsLayer { alpha = titleAlpha() }
+                    // Not read out while it cannot be seen.
+                    .then(
+                        if (!isTitleShown) {
+                            Modifier.clearAndSetSemantics {}
+                        } else {
+                            Modifier.testTag("reciter_profile_top_title")
+                        },
+                    ),
             )
         }
         Row(
@@ -1810,8 +2064,10 @@ private fun PhoneFlatReciterHeader(
 ) {
     val colors = Bayaan.colors
     val type = Bayaan.type
+    val strings = LocalBayaanStrings.current
     val surahsText = bayaanPlural("player:reciterProfile.surahCount", surahCount.toLong())
     val rewayatText = bayaanPlural("player:reciterProfile.rewayatCount", rewayatCount.toLong())
+    val cancelDownloadLabel = "${bayaanString("common:actions.cancel")} ${bayaanString("common:actions.download")}"
 
     Column(
         modifier = Modifier
@@ -1921,11 +2177,26 @@ private fun PhoneFlatReciterHeader(
                 },
             )
             OutlinedActionButton(
-                label = bayaanString(
-                    if (allDownloaded) "player:reciterProfile.downloaded" else "common:actions.download",
-                ),
+                label = if (downloadProgress != null) {
+                    strings.format(
+                        "sheets:percent",
+                        mapOf("value" to strings.formatNumber((downloadProgress * 100).roundToInt())),
+                    )
+                } else {
+                    bayaanString(
+                        if (allDownloaded) "player:reciterProfile.downloaded" else "common:actions.download",
+                    )
+                },
                 onClick = onDownloadAll,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .weight(1f)
+                    .then(
+                        if (downloadProgress != null) {
+                            Modifier.semantics { contentDescription = cancelDownloadLabel }
+                        } else {
+                            Modifier
+                        },
+                    ),
                 leading = {
                     if (downloadProgress != null) {
                         CircularProgressIndicator(
@@ -1992,6 +2263,7 @@ private fun OutlinedActionButton(
  * `22dp`-radius Play All (`minWidth = 140dp`) + `1.5dp text@16%` Shuffle + borderless `44dp`
  * `text@6%` circular Favorite & Download buttons.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun TabletReciterHero(
     reciter: FfiCatalogReciter,
@@ -2013,6 +2285,7 @@ private fun TabletReciterHero(
     val strings = LocalBayaanStrings.current
     val surahsText = bayaanPlural("player:reciterProfile.surahCount", surahCount.toLong())
     val rewayatText = bayaanPlural("player:reciterProfile.rewayatCount", rewayatCount.toLong())
+    val cancelDownloadLabel = "${bayaanString("common:actions.cancel")} ${bayaanString("common:actions.download")}"
     val reciterOverline = bayaanString("common:terms.reciter").let { raw ->
         if (strings.isRtl) raw else raw.uppercase(Locale.getDefault())
     }
@@ -2057,9 +2330,10 @@ private fun TabletReciterHero(
         )
         Spacer(modifier = Modifier.height(18.dp))
 
-        Row(
+        // Wraps in a narrow column or with large text (`TabletReciterHero.tsx` `actions`).
+        FlowRow(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.CenterVertically,
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             // Pill Play All (minWidth = 140dp, 22dp radius, 15sp Bold, 20dp h-pad, 8dp gap)
             Surface(
@@ -2146,7 +2420,9 @@ private fun TabletReciterHero(
                     if (downloadProgress != null) {
                         CircularProgressIndicator(
                             progress = { downloadProgress.coerceIn(0f, 1f) },
-                            modifier = Modifier.size(20.dp),
+                            modifier = Modifier
+                                .size(20.dp)
+                                .semantics { contentDescription = cancelDownloadLabel },
                             strokeWidth = 2.dp,
                             color = colors.text,
                             trackColor = colors.text(0.18f),
@@ -2186,7 +2462,7 @@ private fun UploadsTabSection(
     isListView: Boolean,
     cardColumns: Int,
     horizontalPadding: Dp,
-    currentTrackId: String?,
+    currentUploadId: String?,
     isActivelyPlaying: Boolean,
     engine: BayaanEngine?,
     onPlayUpload: (FfiUserUpload) -> Unit,
@@ -2339,8 +2615,12 @@ private fun UploadsTabSection(
                             val primaryTitle = uploadDisplayTitle(upload, surah, strings.isRtl)
                             val subtitle = formatUploadSubtitle(upload)
                             val tags = buildUploadTags(upload)
-                            val isCurrent = UserUpload.isTrackFor(currentTrackId, upload.id)
+                            val isCurrent = currentUploadId == upload.id
                             val cardShape = RoundedCornerShape(12.dp)
+                            val titleStyle = type.style(12f, FontWeight.Bold)
+                            val activeTitleStyle = remember(titleStyle, surah?.id) {
+                                activeSurahTitleStyle(titleStyle, surah?.id ?: 1)
+                            }
                             val gradient = Brush.linearGradient(
                                 listOf(
                                     colors.textSecondary.copy(alpha = 0.08f),
@@ -2376,8 +2656,8 @@ private fun UploadsTabSection(
                                     )
                                     Text(
                                         text = primaryTitle,
-                                        style = type.style(12f, FontWeight.Bold),
-                                        color = if (isCurrent) colors.readablePrimary else colors.text,
+                                        style = if (isCurrent) activeTitleStyle else titleStyle,
+                                        color = if (isCurrent) Color.Unspecified else colors.text,
                                         textAlign = TextAlign.Center,
                                         maxLines = 2,
                                         overflow = TextOverflow.Ellipsis,
@@ -2454,7 +2734,12 @@ private fun UploadsTabSection(
                 }
                 val subtitle = formatUploadSubtitle(upload)
                 val tags = buildUploadTags(upload)
-                val isCurrent = UserUpload.isTrackFor(currentTrackId, upload.id)
+                val isCurrent = currentUploadId == upload.id
+                val titleStyle = type.style(13f, FontWeight.Bold)
+                val activeTitleStyle = remember(titleStyle, surah?.id) {
+                    activeSurahTitleStyle(titleStyle, surah?.id ?: 1)
+                }
+                val moreOptionsLabel = bayaanString("home:surahItem.moreOptions")
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -2496,8 +2781,8 @@ private fun UploadsTabSection(
                             ) {
                                 Text(
                                     text = primaryTitle,
-                                    style = type.style(13f, FontWeight.Bold),
-                                    color = if (isCurrent) colors.readablePrimary else colors.text,
+                                    style = if (isCurrent) activeTitleStyle else titleStyle,
+                                    color = if (isCurrent) Color.Unspecified else colors.text,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f, fill = false),
@@ -2538,20 +2823,23 @@ private fun UploadsTabSection(
                             .clip(CircleShape)
                             .clickable(
                                 role = Role.Button,
-                                onClickLabel = bayaanString("home:surahItem.moreOptions"),
+                                onClickLabel = moreOptionsLabel,
                                 onClick = { onShowUploadOptions(upload) },
-                            ),
+                            )
+                            // Named on the button: the playing bars that replace the icon have no text.
+                            .semantics { contentDescription = moreOptionsLabel },
                         contentAlignment = Alignment.Center,
                     ) {
                         if (isCurrent) {
                             NowPlayingBars(
                                 isPlaying = isActivelyPlaying,
                                 paletteHexColors = surah?.let { palettesBySurah[it.id] }.orEmpty(),
+                                modifier = Modifier.testTag("upload_now_playing"),
                             )
                         } else {
                             Icon(
                                 imageVector = A5FeatherIcons.MoreHorizontal,
-                                contentDescription = bayaanString("home:surahItem.moreOptions"),
+                                contentDescription = null,
                                 tint = colors.text,
                                 modifier = Modifier.size(16.dp),
                             )
@@ -2562,6 +2850,18 @@ private fun UploadsTabSection(
         }
     }
 }
+
+/** "surah:rewayat" keys of this reciter's loved surahs, or null when they cannot be read. */
+private suspend fun readLovedSurahKeys(engine: BayaanEngine, reciterId: String): Set<String>? =
+    withContext(Dispatchers.IO) {
+        runCatching {
+            // M-04: Exclude userRecitationId upload favorites so catalog surahs stay isolated
+            engine.listFavoriteSurahs()
+                .filter { it.userRecitationId.isNullOrBlank() && it.reciterId == reciterId }
+                .map { "${it.surahNumber}:${it.rewayatId.orEmpty()}" }
+                .toSet()
+        }.getOrNull()
+    }
 
 private data class ReciterHydrationPayload(
     val resolved: FfiCatalogReciter?,

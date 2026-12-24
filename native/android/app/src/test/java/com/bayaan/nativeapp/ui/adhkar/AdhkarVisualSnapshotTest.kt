@@ -18,6 +18,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -25,9 +26,16 @@ import androidx.compose.ui.graphics.vector.PathNode
 import androidx.compose.ui.graphics.vector.VectorPath
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.style.ResolvedTextDirection
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -72,6 +80,7 @@ import com.bayaan.nativeapp.i18n.BayaanLocalizationProvider
 import com.bayaan.nativeapp.i18n.LocaleFontProvider
 import com.bayaan.nativeapp.i18n.UniFfiRustI18nBridge
 import com.bayaan.nativeapp.ui.components.LocalBayaanRepository
+import com.bayaan.nativeapp.ui.components.LocalFloatingChromeBottomPadding
 import com.bayaan.nativeapp.ui.components.SheetDragHandle
 import com.bayaan.nativeapp.ui.theme.Bayaan
 import com.bayaan.nativeapp.ui.theme.BayaanTheme
@@ -674,7 +683,14 @@ class AdhkarVisualSnapshotTest {
                 }
             }
             composeRule.waitForIdle()
+            // @ai-start
+            composeRule.onNodeWithTag("copy_option_arabic").assertIsOn()
+            composeRule.onNodeWithTag("copy_option_translation").assertIsOff()
+            // @ai-end
             composeRule.onNodeWithTag("copy_option_translation").performClick()
+            // @ai-start
+            composeRule.onNodeWithTag("copy_option_translation").assertIsOn()
+            // @ai-end
             composeRule.onNodeWithTag("copy_to_clipboard_button").performClick()
             composeRule.waitForIdle()
 
@@ -1438,6 +1454,213 @@ class AdhkarVisualSnapshotTest {
             }
             composeRule.waitForIdle()
             composeRule.onNodeWithTag("dhikr_reader_screen").assertIsDisplayed()
+        }
+    }
+
+    private fun scrollToTheEnd() {
+        repeat(3) {
+            composeRule
+                .onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange))
+                .performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 100_000f) }
+            composeRule.waitForIdle()
+        }
+    }
+
+    @Test
+    fun theEndOfEveryAdhkarScreenClearsTheFloatingChrome() {
+        val bridge = CapturingPlayerBridge()
+        withHydratedAdhkarHarness("ui_bottom_chrome", playerBridge = bridge) { session, store, i18n, fontProvider ->
+            val theme = session.repository.getReadingThemeCatalog().defaultLight
+            val bundle = store.loadSuperCategory("morning-adhkar")!!
+            val items = bundle.categoryGroups.flatMap { it.adhkar }
+            val withReference = items.first { it.reference.isNotBlank() }
+            val saved = items.take(8)
+            val chrome = 106.dp
+            val screen = mutableStateOf("hub")
+            composeRule.setContent {
+                AdhkarSnapshotShell(session, i18n, fontProvider, theme, LanguageCode.EN) {
+                    CompositionLocalProvider(LocalFloatingChromeBottomPadding provides chrome) {
+                        val uiState by store.state.collectAsState()
+                        when (screen.value) {
+                            "hub" -> AdhkarHubContent(
+                                uiState = uiState,
+                                assetsRootDir = session.assetsDir,
+                                onBack = {},
+                                onOpenSaved = {},
+                                onOpenSuperCategory = {},
+                                onOpenPlayingSession = {},
+                                onToggleSessionPlayPause = {},
+                                onStopSession = {},
+                            )
+                            "detail" -> AdhkarCategoryDetailScreen(
+                                bundle = bundle,
+                                uiState = uiState,
+                                store = store,
+                                assetsRootDir = session.assetsDir,
+                                onBack = {},
+                                onOpenDhikr = {},
+                            )
+                            "saved" -> SavedAdhkarScreen(
+                                savedItems = saved,
+                                uiState = uiState,
+                                store = store,
+                                assetsRootDir = session.assetsDir,
+                                onBack = {},
+                                onOpenDhikr = {},
+                            )
+                            else -> DhikrReaderScreen(
+                                items = items,
+                                initialDhikrId = withReference.id,
+                                superCategory = bundle.superCategory,
+                                listId = "morning-adhkar",
+                                isSavedList = false,
+                                uiState = uiState,
+                                playerState = PlayerUiState(),
+                                store = store,
+                                assetsRootDir = session.assetsDir,
+                                onBack = {},
+                            )
+                        }
+                    }
+                }
+            }
+            val lastTags = listOf(
+                "hub" to "adhkar_bento_card_${store.state.value.otherCategories.last().id}",
+                "detail" to "dhikr_list_card_${items.last().id}",
+                "saved" to "dhikr_list_card_${saved.last().id}",
+                "reader" to "dhikr_instruction_toggle",
+            )
+            for ((name, tag) in lastTags) {
+                screen.value = name
+                composeRule.waitForIdle()
+                scrollToTheEnd()
+                val bottom = composeRule.onNodeWithTag(tag).getUnclippedBoundsInRoot().bottom
+                val limit = composeRule.onRoot().getUnclippedBoundsInRoot().bottom - chrome
+                assertTrue("$name ends at $bottom, under the chrome from $limit", bottom <= limit)
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w800dp-h1280dp-mdpi")
+    fun theReadingColumnIsCappedOnTablets() {
+        val bridge = CapturingPlayerBridge()
+        withHydratedAdhkarHarness("ui_tablet_cap", playerBridge = bridge) { session, store, i18n, fontProvider ->
+            val theme = session.repository.getReadingThemeCatalog().defaultLight
+            val bundle = store.loadSuperCategory("morning-adhkar")!!
+            val items = bundle.categoryGroups.flatMap { it.adhkar }
+            val withReference = items.first { it.reference.isNotBlank() }
+            val screen = mutableStateOf("detail")
+            composeRule.setContent {
+                AdhkarSnapshotShell(session, i18n, fontProvider, theme, LanguageCode.EN) {
+                    val uiState by store.state.collectAsState()
+                    when (screen.value) {
+                        "detail" -> AdhkarCategoryDetailScreen(
+                            bundle = bundle,
+                            uiState = uiState,
+                            store = store,
+                            assetsRootDir = session.assetsDir,
+                            onBack = {},
+                            onOpenDhikr = {},
+                        )
+                        "saved" -> SavedAdhkarScreen(
+                            savedItems = items.take(2),
+                            uiState = uiState,
+                            store = store,
+                            assetsRootDir = session.assetsDir,
+                            onBack = {},
+                            onOpenDhikr = {},
+                        )
+                        else -> DhikrReaderScreen(
+                            items = items,
+                            initialDhikrId = withReference.id,
+                            superCategory = bundle.superCategory,
+                            listId = "morning-adhkar",
+                            isSavedList = false,
+                            uiState = uiState,
+                            playerState = PlayerUiState(),
+                            store = store,
+                            assetsRootDir = session.assetsDir,
+                            onBack = {},
+                        )
+                    }
+                }
+            }
+            val tags = listOf(
+                "detail" to "dhikr_list_card_${items.first().id}",
+                "saved" to "dhikr_list_card_${items.first().id}",
+                "reader" to "dhikr_instruction_toggle",
+            )
+            for ((name, tag) in tags) {
+                screen.value = name
+                composeRule.waitForIdle()
+                val root = composeRule.onRoot().getUnclippedBoundsInRoot()
+                val column = composeRule.onNodeWithTag(tag).getUnclippedBoundsInRoot()
+                assertTrue("$name is ${column.right - column.left} wide", column.right - column.left <= 720.dp)
+                assertEquals("$name is centred", column.left.value, (root.right - column.right).value, 1f)
+            }
+        }
+    }
+
+    private fun assertLeftToRightOnTheRightEdge(text: String) {
+        val node = composeRule.onNodeWithText(text)
+        val layouts = mutableListOf<TextLayoutResult>()
+        node.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        val layout = layouts.single()
+        assertEquals(ResolvedTextDirection.Ltr, layout.getParagraphDirection(0))
+        val width = node.fetchSemanticsNode().size.width.toFloat()
+        val rightmost = (0 until layout.lineCount).maxOf { layout.getLineRight(it) }
+        assertEquals("The text starts at the layout's side", width, rightmost, 2f)
+        if (layout.lineCount == 1) {
+            assertTrue(layout.getBoundingBox(text.length - 1).left > layout.getBoundingBox(0).left)
+        }
+    }
+
+    @Test
+    fun englishTextKeepsItsOwnDirectionInTheArabicUi() {
+        val bridge = CapturingPlayerBridge()
+        withHydratedAdhkarHarness("ui_ar_latin", LanguageCode.AR, playerBridge = bridge) { session, store, i18n, fontProvider ->
+            val theme = session.repository.getReadingThemeCatalog().defaultLight
+            val bundle = store.loadSuperCategory("morning-adhkar")!!
+            val items = bundle.categoryGroups.flatMap { it.adhkar }
+            val dhikr = items.first { it.reference.trim().firstOrNull()?.let { c -> c in 'A'..'Z' } == true }
+            val sentence = "Praise be to Allah."
+            val screen = mutableStateOf("translation")
+            composeRule.setContent {
+                AdhkarSnapshotShell(session, i18n, fontProvider, theme, LanguageCode.AR) {
+                    val uiState by store.state.collectAsState()
+                    if (screen.value == "translation") {
+                        AdhkarLatinText(
+                            text = sentence,
+                            variant = AdhkarLatinVariant.TRANSLATION,
+                            fontSizeSp = 14f,
+                            color = Color.Black,
+                            backend = store.backend,
+                        )
+                    } else {
+                        DhikrReaderScreen(
+                            items = items,
+                            initialDhikrId = dhikr.id,
+                            superCategory = bundle.superCategory,
+                            listId = "morning-adhkar",
+                            isSavedList = false,
+                            uiState = uiState,
+                            playerState = PlayerUiState(),
+                            store = store,
+                            assetsRootDir = session.assetsDir,
+                            onBack = {},
+                        )
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+            assertLeftToRightOnTheRightEdge(sentence)
+
+            screen.value = "reader"
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("dhikr_instruction_toggle").performScrollTo().performClick()
+            composeRule.waitForIdle()
+            assertLeftToRightOnTheRightEdge(dhikr.reference.trim())
         }
     }
     // @ai-end

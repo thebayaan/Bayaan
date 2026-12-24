@@ -1,5 +1,10 @@
 package com.bayaan.nativeapp.ui.home
 
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import com.bayaan.core.ffi.FfiAdhkarSessionState
 import com.bayaan.core.ffi.FfiListeningHistoryEntry
 import com.bayaan.nativeapp.core.model.AudioSourceKind
@@ -35,6 +40,22 @@ internal fun collapseRecents(
     rows: List<FfiListeningHistoryEntry>,
     limit: Int = MAX_RECENT_CARDS,
 ): List<FfiListeningHistoryEntry> = rows.distinctBy(::recentCardKey).take(limit)
+
+/**
+ * Keeps the scroll offset of a row when its items change, as RN's `FlatList` does. A keyed lazy row
+ * stays on the card that was first instead, which hides a card that moves to the front.
+ */
+@Composable
+internal fun KeepScrollOffsetOnReorder(state: LazyListState, keys: List<Any>) {
+    // Written and read only in the effect, so a change does not recompose.
+    val lastKeys = remember(state) { mutableStateOf(keys) }
+    SideEffect {
+        if (lastKeys.value != keys) {
+            lastKeys.value = keys
+            state.requestScrollToItem(state.firstVisibleItemIndex, state.firstVisibleItemScrollOffset)
+        }
+    }
+}
 
 /** Deletes every history row behind the card of [entry], so no older surah takes the card's place. */
 internal fun removeRecentCard(engine: HomeFeedEngine, entry: FfiListeningHistoryEntry) {

@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
@@ -243,8 +245,6 @@ fun SettingsRow(
                     text = subtitle,
                     style = Bayaan.type.style(11f, FontWeight.Normal, lineHeight = 15f),
                     color = colors.textSecondary,
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
@@ -384,7 +384,8 @@ fun <T> BayaanSegmentedControl(
             .height(36.dp)
             .clip(RoundedCornerShape(18.dp))
             .background(colors.text(0.04f))
-            .padding(3.dp),
+            .padding(3.dp)
+            .selectableGroup(),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -396,7 +397,7 @@ fun <T> BayaanSegmentedControl(
                     .fillMaxHeight()
                     .clip(RoundedCornerShape(15.dp))
                     .background(if (isSelected) colors.text(0.12f) else Color.Transparent)
-                    .clickable(enabled = enabled, role = Role.Tab) { onSelect(item) }
+                    .selectable(selected = isSelected, enabled = enabled, role = Role.Tab) { onSelect(item) }
                     .padding(horizontal = 8.dp),
                 contentAlignment = Alignment.Center,
             ) {
@@ -439,6 +440,7 @@ fun SettingsThemePicker(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = if (compact) 0.dp else horizontalPadding)
+            .selectableGroup()
             .testTag("settings_theme_picker"),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -448,7 +450,7 @@ fun SettingsThemePicker(
                 modifier = Modifier
                     .weight(1f)
                     .clip(RoundedCornerShape(12.dp))
-                    .clickable(role = Role.RadioButton) { onSelectMode(mode) }
+                    .selectable(selected = selected, role = Role.RadioButton) { onSelectMode(mode) }
                     .testTag("theme_picker_${mode.rustWireValue}"),
                 shape = RoundedCornerShape(12.dp),
                 color = if (selected) colors.text(0.10f) else colors.text(0.04f),
@@ -532,6 +534,46 @@ fun SettingsConfirmDialog(
                     text = cancelLabel,
                     style = Bayaan.type.style(14f, FontWeight.Medium),
                     color = colors.text(0.70f),
+                )
+            }
+        },
+    )
+}
+
+/** One-button notice in the style of [SettingsConfirmDialog]. */
+@Composable
+fun SettingsMessageDialog(
+    title: String,
+    message: String,
+    buttonLabel: String,
+    onDismiss: () -> Unit,
+) {
+    val colors = Bayaan.colors
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = colors.background,
+        titleContentColor = colors.text,
+        textContentColor = colors.text(0.75f),
+        title = {
+            Text(
+                text = title,
+                style = Bayaan.type.style(18f, FontWeight.Bold),
+                color = colors.text,
+            )
+        },
+        text = {
+            Text(
+                text = message,
+                style = Bayaan.type.style(14f, FontWeight.Normal, lineHeight = 20f),
+                color = colors.text(0.75f),
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(
+                    text = buttonLabel,
+                    style = Bayaan.type.style(14f, FontWeight.SemiBold),
+                    color = colors.readablePrimary,
                 )
             }
         },
