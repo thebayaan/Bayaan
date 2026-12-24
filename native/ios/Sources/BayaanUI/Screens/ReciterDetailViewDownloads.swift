@@ -134,7 +134,7 @@ final class ReciterDownloadTracker {
                 singles[spec.taskId] = onFailure
             }
         } catch {
-            onFailure(false)
+            onFailure((error as? BayaanDownloadExecutor.ExecutorError) == .offline)
         }
         update()
     }

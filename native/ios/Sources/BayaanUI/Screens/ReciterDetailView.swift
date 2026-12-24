@@ -86,7 +86,6 @@ public struct ReciterDetailView: View {
     @State private var cachedBuiltList: BuiltSurahListModel = BuiltSurahListModel(items: [], stickyIndices: [])
     @State private var cachedOrderedSurahs: [SurahMeta] = []
     @State private var cachedDownloadedSurahIds: Set<UInt16> = []
-    @State private var downloadedScanTask: Task<Void, Never>?
     @Namespace private var tabUnderlineNamespace
 
     public init(
@@ -220,6 +219,16 @@ public struct ReciterDetailView: View {
         ReciterDownloadTracker.Key(reciterId: resolvedReciter.id, rewayatId: rewayat.id)
     }
 
+    /// The loved filter only narrows the list, so it keeps its headers. Search results are in
+    /// relevance order and have none.
+    static func showsJuzHeaders(
+        viewMode: SurahBrowseViewMode,
+        sort: SurahBrowseSortOption,
+        isSearching: Bool
+    ) -> Bool {
+        viewMode == .list && sort.sortModeKind.showsJuzHeaders && !isSearching
+    }
+
     @MainActor
     private func rebuildCachedSurahList() {
         if cachedSurahById.isEmpty {
@@ -230,10 +239,7 @@ public struct ReciterDetailView: View {
 
         let isSearching = !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         let hasActiveSearchResults = isSearching && searchedSurahIds != nil
-        let showJuz = viewMode == .list
-            && sortOption.sortModeKind.showsJuzHeaders
-            && !isSearching
-            && !lovedOnlyFilter
+        let showJuz = Self.showsJuzHeaders(viewMode: viewMode, sort: sortOption, isSearching: isSearching)
         let built: BuiltSurahListModel = hasActiveSearchResults
             ? engine.buildSurahListItemsPreservingOrder(
                 surahIds: ids,
@@ -258,39 +264,17 @@ public struct ReciterDetailView: View {
         }
     }
 
-    /// Scans `Documents` once off `@MainActor` for `{padded3}_{reciterId}[_{rewayatId}].mp3` files
-    /// so `body` / `rowStatus` / `activeDownloadStats` never execute 114x FFI + `stat()` calls per render (`D2-23`).
+    /// Kept in state so that `body` does not look up 114 files on every render.
     @MainActor
-    private func refreshDownloadedSurahsOffMain() {
-        downloadedScanTask?.cancel()
+    private func refreshDownloadedSurahs() {
         guard let rew = heroRewayat else {
             cachedDownloadedSurahIds = []
             return
         }
-        let docsURL = downloadExecutor.documentsDirectory
-        let recId = resolvedReciter.id
-        let rewId = rew.id
-        downloadedScanTask = Task { @MainActor in
-            let found = await Task.detached(priority: .utility) { () -> Set<UInt16> in
-                let files = (try? FileManager.default.contentsOfDirectory(atPath: docsURL.path)) ?? []
-                let suffix = rewId.isEmpty ? "_\(recId).mp3" : "_\(recId)_\(rewId).mp3"
-                var result: Set<UInt16> = []
-                for filename in files where filename.hasSuffix(suffix) {
-                    let prefixLen = filename.count - suffix.count
-                    if prefixLen == 3,
-                       let sid = UInt16(filename.prefix(3)),
-                       (1...114).contains(sid)
-                    {
-                        result.insert(sid)
-                    }
-                }
-                return result
-            }.value
-            guard !Task.isCancelled else { return }
-            if resolvedReciter.id == recId && heroRewayat?.id == rewId {
-                cachedDownloadedSurahIds = found
-            }
-        }
+        cachedDownloadedSurahIds = downloadExecutor.downloadedSurahIds(
+            reciterId: resolvedReciter.id,
+            rewayatId: rew.id
+        )
     }
 
     public var body: some View {
@@ -394,7 +378,7 @@ public struct ReciterDetailView: View {
         .onChange(of: selectedTabIndex) { _, index in
             if index > 0 { lastRewayatTabIndex = index }
             rebuildCachedSurahList()
-            refreshDownloadedSurahsOffMain()
+            refreshDownloadedSurahs()
         }
         .onChange(of: sortOption) { _, _ in
             rebuildCachedSurahList()
@@ -407,7 +391,7 @@ public struct ReciterDetailView: View {
         }
         .onChange(of: sortedRewayat) { _, _ in
             rebuildCachedSurahList()
-            refreshDownloadedSurahsOffMain()
+            refreshDownloadedSurahs()
         }
         .onChange(of: collectionStore.lovedTracks) { _, _ in
             if lovedOnlyFilter {
@@ -415,12 +399,11 @@ public struct ReciterDetailView: View {
             }
         }
         .onChange(of: completedDownloadTaskSignature) { _, _ in
-            refreshDownloadedSurahsOffMain()
+            refreshDownloadedSurahs()
         }
         .onDisappear {
             activeSearchCancelToken?.cancel()
             surahSearchTask?.cancel()
-            downloadedScanTask?.cancel()
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("reciter_detail_screen")
@@ -834,10 +817,24 @@ public struct ReciterDetailView: View {
         let rewayatCount = M5Formatting.countUniqueRewayat(in: streams)
         var parts: [String] = []
         if surahCount > 0 {
-            parts.append(M5Formatting.surahCountLabel(surahCount, engine: engine, language: language))
+            parts.append(
+                M5Formatting.surahCountLabel(
+                    surahCount,
+                    engine: engine,
+                    language: language,
+                    key: "player:reciterProfile.surahCount"
+                )
+            )
         }
         if rewayatCount > 0 {
-            parts.append(M5Formatting.rewayatCountLabel(rewayatCount, engine: engine, language: language))
+            parts.append(
+                M5Formatting.rewayatCountLabel(
+                    rewayatCount,
+                    engine: engine,
+                    language: language,
+                    key: "player:reciterProfile.rewayatCount"
+                )
+            )
         }
         return parts.joined(separator: " · ")
     }
@@ -1234,15 +1231,15 @@ public struct ReciterDetailView: View {
         )
         let trimmedRaw = rew.rawStyle.trimmingCharacters(in: .whitespacesAndNewlines)
         let styleLabel: String
-        if trimmedRaw.lowercased().hasPrefix("hadr") {
-            styleLabel = M5Formatting.localizedRecitationStyleRaw(
-                trimmedRaw,
+        if trimmedRaw.isEmpty {
+            styleLabel = M5Formatting.localizedRecitationStyle(
+                rew.style,
                 engine: engine,
                 language: language
             )
         } else {
-            styleLabel = M5Formatting.localizedRecitationStyle(
-                rew.style,
+            styleLabel = M5Formatting.localizedRecitationStyleRaw(
+                trimmedRaw,
                 engine: engine,
                 language: language
             )
@@ -1797,16 +1794,25 @@ public struct ReciterDetailView: View {
         }
     }
 
+    /// The ids a download of `rewayatId` can be recorded under. One saved without a rewayah plays as the
+    /// reciter's first, so removing that rewayah's download has to take it too.
+    static func downloadRecordRewayatIds(_ rewayatId: String, firstRewayatId: String?) -> [String] {
+        rewayatId == firstRewayatId ? [rewayatId, ""] : [rewayatId]
+    }
+
     private func removeDownload(_ surah: SurahMeta) {
         guard let rew = activeRewayat else { return }
-        _ = collectionStore.deleteDownloadedSurah(
-            reciterId: resolvedReciter.id,
-            rewayatId: rew.id,
-            surahNumber: surah.id
-        )
+        let firstRewayatId = resolvedReciter.rewayat.first?.id
+        for rewayatId in Self.downloadRecordRewayatIds(rew.id, firstRewayatId: firstRewayatId) {
+            _ = collectionStore.deleteDownloadedSurah(
+                reciterId: resolvedReciter.id,
+                rewayatId: rewayatId,
+                surahNumber: surah.id
+            )
+        }
         cachedDownloadedSurahIds.remove(surah.id)
         downloadExecutor.refreshTasksFromEngine()
-        refreshDownloadedSurahsOffMain()
+        refreshDownloadedSurahs()
     }
 
     private func downloadSurah(_ surah: SurahMeta, rewayat: CatalogRewayatStream) {
@@ -2321,7 +2327,7 @@ public struct ReciterDetailView: View {
         }
 
         rebuildCachedSurahList()
-        refreshDownloadedSurahsOffMain()
+        refreshDownloadedSurahs()
 
         // Handle `?t=<seconds>` deep-link recitation jump once (`app/reciter/[slug]/[surah].tsx:95-104`)
         if !hasHandledInitialDeepLink, let targetSurahId = deepLinkSurahId {
@@ -2368,6 +2374,11 @@ public struct ReciterDetailView: View {
         return Array(items[startIndex...]) + Array(items[..<startIndex])
     }
 
+    /// The name the timing numbering is picked by. It does not know labels such as "Al-Duri (Abu Amr)".
+    static func timingRewayahName(for rewayat: CatalogRewayatStream) -> String {
+        rewayat.rawName.isEmpty ? rewayat.displayName : rewayat.rawName
+    }
+
     private func remoteAudioURL(for surah: SurahMeta, rewayat: CatalogRewayatStream) -> String? {
         try? engine.buildSurahAudioUrlFromServer(
             serverUrl: rewayat.serverUrl,
@@ -2412,8 +2423,11 @@ public struct ReciterDetailView: View {
             startPositionMs: startPositionMs,
             allowAutoResume: false
         )
-        let rewayahName = rew.displayName.isEmpty ? rew.rawName : rew.displayName
-        player.loadLiveTimestamps(rewayahId: rew.id, surah: surah.id, reciterRewayahName: rewayahName)
+        player.loadLiveTimestamps(
+            rewayahId: rew.id,
+            surah: surah.id,
+            reciterRewayahName: Self.timingRewayahName(for: rew)
+        )
     }
 
     private func playAll(shuffled: Bool) {
@@ -2449,8 +2463,11 @@ public struct ReciterDetailView: View {
         guard let first = tracks.first else { return }
         player.loadQueue(source: .main, tracks: tracks, startIndex: 0, autoPlay: true, allowAutoResume: false)
         if let sid = first.surah {
-            let rewayahName = rew.displayName.isEmpty ? rew.rawName : rew.displayName
-            player.loadLiveTimestamps(rewayahId: rew.id, surah: sid, reciterRewayahName: rewayahName)
+            player.loadLiveTimestamps(
+                rewayahId: rew.id,
+                surah: sid,
+                reciterRewayahName: Self.timingRewayahName(for: rew)
+            )
         }
     }
 

@@ -425,6 +425,59 @@ final class ParityReciterTests: XCTestCase {
     }
 
     @MainActor
+    func testReciterDownloadRefusedByTheExecutorCountsAsOffline() throws {
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let executor = try makeExecutor(in: dir)
+        defer { executor.invalidate() }
+        let tracker = ReciterDownloadTracker(network: NetworkStatusMonitor(autoStart: false))
+        var reports: [Bool] = []
+
+        tracker.startSurah(executor: executor, onFailure: { reports.append($0) }) {
+            throw BayaanDownloadExecutor.ExecutorError.offline
+        }
+        tracker.startSurah(executor: executor, onFailure: { reports.append($0) }) {
+            throw BayaanDownloadExecutor.ExecutorError.httpStatus(404)
+        }
+        XCTAssertEqual(reports, [true, false])
+    }
+
+    @MainActor
+    func testReciterLovedFilterKeepsTheJuzHeaders() {
+        func shows(_ viewMode: SurahBrowseViewMode, isSearching: Bool) -> Bool {
+            ReciterDetailView.showsJuzHeaders(viewMode: viewMode, sort: .asc, isSearching: isSearching)
+        }
+        XCTAssertTrue(shows(.list, isSearching: false))
+        XCTAssertFalse(shows(.list, isSearching: true))
+        XCTAssertFalse(shows(.card, isSearching: false))
+    }
+
+    @MainActor
+    func testReciterTimingsUseTheCatalogueRewayahName() {
+        func stream(rawName: String) -> CatalogRewayatStream {
+            CatalogRewayatStream(
+                id: "rw1",
+                reciterId: "rec1",
+                rawName: rawName,
+                slug: "aldori-an-abi-amr",
+                displayName: "Al-Duri (Abu Amr)",
+                serverUrl: "https://example.invalid/afs"
+            )
+        }
+        XCTAssertEqual(
+            ReciterDetailView.timingRewayahName(for: stream(rawName: "Aldori A'n Abi Amr")),
+            "Aldori A'n Abi Amr"
+        )
+        XCTAssertEqual(ReciterDetailView.timingRewayahName(for: stream(rawName: "")), "Al-Duri (Abu Amr)")
+    }
+
+    @MainActor
+    func testReciterRemoveDownloadTakesTheRecordSavedWithoutARewayah() {
+        XCTAssertEqual(ReciterDetailView.downloadRecordRewayatIds("rw1", firstRewayatId: "rw1"), ["rw1", ""])
+        XCTAssertEqual(ReciterDetailView.downloadRecordRewayatIds("rw2", firstRewayatId: "rw1"), ["rw2"])
+    }
+
+    @MainActor
     func testReciterDownloadMessagesAreLocalized() throws {
         let engine = try UniFfiBayaanEngine.inMemory()
         func message(_ result: ReciterDownloadResult, _ language: LanguageCode) -> String {
