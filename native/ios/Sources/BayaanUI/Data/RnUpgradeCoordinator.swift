@@ -2,6 +2,9 @@ import BayaanCoreModels
 import Foundation
 import Observation
 import SwiftUI
+#if os(iOS) && canImport(UIKit)
+import UIKit
+#endif
 
 // MARK: - M10 React Native v2.x -> Bayaan 4.0 Thin Swift Startup Upgrade Coordinator
 
@@ -207,6 +210,14 @@ public final class RnUpgradeCoordinator {
         "bayaanShareKey",
     ]
 
+    nonisolated static let shareExtensionKey = "bayaanShareKey"
+
+    /// Exact `widgets.pendingTasbeeh` payload the latest migration run handed to Rust, kept until those taps
+    /// are taken out of the live queue so an interrupted upgrade cannot count them twice.
+    nonisolated static let migratingTasbeehKey = "rnUpgrade.migratingPendingTasbeeh"
+
+    private nonisolated static let widgetJournalStage = "widgets_and_app_group"
+
     public private(set) var state: RnUpgradeState = .idle
     public private(set) var lastReport: RnV2FullMigrationReportModel?
     public private(set) var lastVerification: MigrationVerificationReportModel?
@@ -233,6 +244,10 @@ public final class RnUpgradeCoordinator {
     /// Builds `IosMigrationPathsModel` strictly by gathering iOS container directories,
     /// serializing the 9 App Group `UserDefaults` keys as JSON, and reading `Locale.preferredLanguages`.
     public func buildIosMigrationPaths() -> IosMigrationPathsModel {
+        migrationPaths(appGroupDefaultsJson: Self.serializeAppGroupDefaults(appGroupDefaults))
+    }
+
+    private func migrationPaths(appGroupDefaultsJson: String?) -> IosMigrationPathsModel {
         let sqliteDir = containerPaths.documentsDir
             .appendingPathComponent("SQLite", isDirectory: true)
             .path
@@ -250,18 +265,21 @@ public final class RnUpgradeCoordinator {
             asyncStorageDir: asyncStorageDir,
             appGroupDir: containerPaths.appGroupDir?.path ?? "",
             legacyDocumentsMmkvDir: legacyDocumentsMmkvDir,
-            appGroupDefaultsJson: Self.serializeAppGroupDefaults(appGroupDefaults),
+            appGroupDefaultsJson: appGroupDefaultsJson,
             currentAppleLanguages: appleLanguagesProvider()
         )
     }
 
     /// Read-only serialization of the 9 contract App Group `UserDefaults` keys into canonical JSON.
     /// Returns `nil` when none of the 9 keys exist so fresh installs stay zero-allocation.
-    public nonisolated static func serializeAppGroupDefaults(_ defaults: UserDefaults?) -> String? {
+    public nonisolated static func serializeAppGroupDefaults(
+        _ defaults: UserDefaults?,
+        excluding excludedKeys: Set<String> = []
+    ) -> String? {
         guard let defaults else { return nil }
         var payload: [String: Any] = [:]
 
-        for key in appGroupDefaultsKeys {
+        for key in appGroupDefaultsKeys where !excludedKeys.contains(key) {
             guard let raw = defaults.object(forKey: key) else { continue }
             if let str = raw as? String {
                 payload[key] = str
@@ -293,13 +311,26 @@ public final class RnUpgradeCoordinator {
     ///   `RnUpgradeProgressView` immediately rather than flashing `AppErrorScreen`.
     public func evaluateRequirement(engine: any BayaanEngineProtocol) throws -> RnUpgradeRequirement {
         if try engine.isRnV2MigrationCompleted() {
+            settleMigratedTasbeehQueue()
             state = .notNeeded
             return .notNeeded
         }
-        let paths = buildIosMigrationPaths()
-        if !engine.hasIosRnV2LegacyData(paths: paths) {
+        // The native widgets and ShareExtension write the same App Group keys, so those keys alone do not
+        // prove that React Native was ever installed.
+        if !engine.hasIosRnV2LegacyData(paths: migrationPaths(appGroupDefaultsJson: nil)) {
             state = .notNeeded
             return .notNeeded
+        }
+        let paths: IosMigrationPathsModel
+        if try Self.hasCommittedWidgetStage(engine) {
+            // An earlier run already counted its taps; later ones belong to the normal widget drain.
+            settleMigratedTasbeehQueue()
+            paths = migrationPaths(appGroupDefaultsJson: Self.serializeAppGroupDefaults(
+                appGroupDefaults,
+                excluding: [BayaanWidgetAppGroup.pendingTasbeehKey]
+            ))
+        } else {
+            paths = buildIosMigrationPaths()
         }
         prepareForMigration()
         return .required(paths)
@@ -335,6 +366,7 @@ public final class RnUpgradeCoordinator {
         paths: IosMigrationPathsModel
     ) async -> Result<RnUpgradeOutcome, RnUpgradeError> {
         state = .migrating(stage: "prepare", completedStages: 0, totalStages: 10)
+        rememberMigratingTasbeeh(paths)
         let cancelToken = engine.createCancellationToken()
 
         let task = Task.detached(priority: .userInitiated) { () -> Result<RnUpgradeOutcome, RnUpgradeError> in
@@ -358,13 +390,16 @@ public final class RnUpgradeCoordinator {
 
         switch result {
         case let .success(outcome):
-            clearDrainedTransientAppGroupQueues(after: outcome.report)
+            clearDrainedTransientAppGroupQueues(after: outcome)
             lastReport = outcome.report
             lastVerification = outcome.verification
             state = .completed(outcome)
             return .success(outcome)
 
         case let .failure(error):
+            if (try? Self.hasCommittedWidgetStage(engine)) == true {
+                settleMigratedTasbeehQueue()
+            }
             state = .failed(error.localizedDescription)
             return .failure(error)
         }
@@ -375,21 +410,127 @@ public final class RnUpgradeCoordinator {
         cancellationBox.cancelAll()
     }
 
-    /// Clears only the transient IPC queues in live App Group `UserDefaults` that Rust has already
-    /// durably imported and verified, preventing double-counting by `BayaanWidgetSyncBridge` or
-    /// duplicate ShareExtension pickup while keeping preserved widget state (`widgets.adhkarSession`,
-    /// `widgets.artworkRequests`, `widgets.commandsHandledThrough`, etc.) and all legacy RN files untouched.
-    private func clearDrainedTransientAppGroupQueues(after report: RnV2FullMigrationReportModel) {
+    /// Takes out of the live App Group `UserDefaults` only what Rust has durably imported and verified, so
+    /// `BayaanWidgetSyncBridge` and the ShareExtension pickup do not apply it again. Anything queued while the
+    /// upgrade was running stays, and so does `widgets.pendingEvents`, which the bridge sends to analytics.
+    private func clearDrainedTransientAppGroupQueues(after outcome: RnUpgradeOutcome) {
+        settleMigratedTasbeehQueue()
+        guard let defaults = appGroupDefaults, outcome.report.shareHandoffsImported > 0 else { return }
+        let migrated = Self.queuedText(Self.shareExtensionKey, inSerializedDefaults: outcome.paths.appGroupDefaultsJson)
+        if let migrated, migrated == Self.queuedText(Self.shareExtensionKey, in: defaults) {
+            defaults.removeObject(forKey: Self.shareExtensionKey)
+        }
+    }
+
+    // MARK: - Widget Tasbeeh Queue
+
+    private nonisolated static func hasCommittedWidgetStage(_ engine: any BayaanEngineProtocol) throws -> Bool {
+        try engine.listMigrationJournal().contains { $0.stage == widgetJournalStage && $0.status == "completed" }
+    }
+
+    private func rememberMigratingTasbeeh(_ paths: IosMigrationPathsModel) {
         guard let defaults = appGroupDefaults else { return }
-        if report.widgetPendingTasbeehDrained > 0 {
-            defaults.removeObject(forKey: "widgets.pendingTasbeeh")
+        let payload = Self.queuedText(
+            BayaanWidgetAppGroup.pendingTasbeehKey,
+            inSerializedDefaults: paths.appGroupDefaultsJson
+        )
+        if let payload, !payload.isEmpty {
+            defaults.set(payload, forKey: Self.migratingTasbeehKey)
+        } else {
+            defaults.removeObject(forKey: Self.migratingTasbeehKey)
         }
-        if report.widgetPendingEventsDrained > 0 {
-            defaults.removeObject(forKey: "widgets.pendingEvents")
+    }
+
+    /// Removes the taps Rust has already counted from the live queue. Call only once the widget stage is committed.
+    private func settleMigratedTasbeehQueue() {
+        guard let defaults = appGroupDefaults,
+              let migrated = defaults.string(forKey: Self.migratingTasbeehKey)
+        else { return }
+        Self.withWidgetQueueLock(appGroupDir: containerPaths.appGroupDir) {
+            let key = BayaanWidgetAppGroup.pendingTasbeehKey
+            if let live = Self.queuedText(key, in: defaults) {
+                let remaining = Self.removingMigratedTasbeeh(migrated, from: live)
+                if remaining == nil {
+                    defaults.removeObject(forKey: key)
+                } else if remaining != live {
+                    defaults.set(remaining, forKey: key)
+                }
+            }
+            defaults.removeObject(forKey: Self.migratingTasbeehKey)
         }
-        if report.shareHandoffsImported > 0 {
-            defaults.removeObject(forKey: "bayaanShareKey")
+    }
+
+    private struct QueuedTasbeeh: Codable {
+        let dhikrId: String
+        let count: Int
+        let day: String
+        let reset: Bool?
+    }
+
+    /// Returns what is left of `live` after dropping the `migrated` entries, or nil when nothing is left.
+    /// The widget only appends, raises the count of its last entry, or drops earlier days, so the migrated
+    /// entries must be a prefix; any other queue is a new one and is returned unchanged.
+    nonisolated static func removingMigratedTasbeeh(_ migrated: String, from live: String) -> String? {
+        if live == migrated { return nil }
+        let decoder = JSONDecoder()
+        guard let migratedEntries = try? decoder.decode([QueuedTasbeeh].self, from: Data(migrated.utf8)),
+              let liveEntries = try? decoder.decode([QueuedTasbeeh].self, from: Data(live.utf8))
+        else { return live }
+
+        let liveDays = Set(liveEntries.map(\.day))
+        let counted = migratedEntries.filter { liveDays.contains($0.day) }
+        guard !counted.isEmpty, counted.count <= liveEntries.count else { return live }
+
+        var remaining = Array(liveEntries.dropFirst(counted.count))
+        for index in counted.indices {
+            let old = counted[index]
+            let new = liveEntries[index]
+            let isReset = old.reset == true
+            guard old.dhikrId == new.dhikrId, old.day == new.day, isReset == (new.reset == true) else { return live }
+            if old.count == new.count { continue }
+            guard index == counted.count - 1, !isReset, new.count > old.count else { return live }
+            remaining.insert(
+                QueuedTasbeeh(dhikrId: new.dhikrId, count: new.count - old.count, day: new.day, reset: nil),
+                at: 0
+            )
         }
+        guard !remaining.isEmpty else { return nil }
+        guard let data = try? JSONEncoder().encode(remaining) else { return live }
+        return String(decoding: data, as: UTF8.self)
+    }
+
+    private nonisolated static func queuedText(_ key: String, in defaults: UserDefaults) -> String? {
+        if let data = defaults.data(forKey: key) {
+            return String(data: data, encoding: .utf8)
+        }
+        return defaults.string(forKey: key)
+    }
+
+    private nonisolated static func queuedText(_ key: String, inSerializedDefaults json: String?) -> String? {
+        guard let json,
+              let payload = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any]
+        else { return nil }
+        return payload[key] as? String
+    }
+
+    /// Holds the lock file shared with the widget extension and `BayaanWidgetSyncBridge`. The wait is bounded
+    /// because a suspended extension may still hold the lock; `body` then runs without it, since leaving
+    /// counted taps in the queue would count them again.
+    private nonisolated static func withWidgetQueueLock(appGroupDir: URL?, _ body: () -> Void) {
+        guard let appGroupDir else { return body() }
+        let dir = appGroupDir.appendingPathComponent(BayaanWidgetAppGroup.widgetsSubdirectory, isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let fd = open(dir.appendingPathComponent(BayaanWidgetAppGroup.lockFilename).path, O_CREAT | O_RDWR, 0o600)
+        guard fd >= 0 else { return body() }
+        defer { close(fd) }
+        for _ in 0 ..< 20 {
+            if flock(fd, LOCK_EX | LOCK_NB) == 0 {
+                defer { flock(fd, LOCK_UN) }
+                return body()
+            }
+            usleep(5_000)
+        }
+        body()
     }
 }
 
@@ -399,7 +540,6 @@ public final class RnUpgradeCoordinator {
 /// before UI stores hydrate (`ROOT_COLORS`: `#f4f3ec` light / `#07121a` dark).
 public struct RnUpgradeProgressView: View {
     @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.bayaanLanguage) private var language
 
     public let progressFraction: Double
     public let completedStages: UInt32
@@ -415,9 +555,30 @@ public struct RnUpgradeProgressView: View {
         self.totalStages = totalStages
     }
 
+    /// The language the engine opens in (`BayaanAppMain.resolveColdLaunchPreferredLanguage`).
+    nonisolated static func language(preferredLanguages: [String] = Locale.preferredLanguages) -> LanguageCode {
+        for tag in preferredLanguages {
+            switch tag.lowercased().split(whereSeparator: { $0 == "-" || $0 == "_" }).first {
+            case "ar": return .ar
+            case "en": return .en
+            default: continue
+            }
+        }
+        return .en
+    }
+
+    nonisolated static func title(language: LanguageCode) -> String {
+        language == .ar ? "جارٍ تحديث مكتبتك…" : "Updating your library…"
+    }
+
+    nonisolated static func counterText(completed: UInt32, total: UInt32, language: LanguageCode) -> String {
+        ListeningFormatting.localizeDigits("\(min(completed, total)) / \(total)", language: language)
+    }
+
     public var body: some View {
+        let language = Self.language()
+        let title = Self.title(language: language)
         let isDark = colorScheme == .dark
-        let isArabic = language == .ar || (Locale.preferredLanguages.first?.lowercased().hasPrefix("ar") == true)
         let bgColor = Color(bayaanHex: isDark ? "#07121a" : "#f4f3ec")
         let textColor = Color(bayaanHex: isDark ? "#f2f2f7" : "#1c1c1e")
         let secondaryColor = Color(bayaanHex: isDark ? "#a1a1a6" : "#5a5a5f")
@@ -427,13 +588,15 @@ public struct RnUpgradeProgressView: View {
                 .progressViewStyle(.linear)
                 .tint(textColor)
                 .frame(maxWidth: 220)
+                .accessibilityLabel(title)
 
-            Text(isArabic ? "جارٍ تحديث مكتبتك…" : "Updating your library…")
-                .font(BayaanFont.ui(size: 16, weight: .semibold, language: isArabic ? .ar : .en))
+            Text(title)
+                .font(BayaanFont.ui(size: 16, weight: .semibold, language: language))
                 .foregroundStyle(textColor)
+                .accessibilityHidden(true)
 
             if totalStages > 0 {
-                Text("\(min(completedStages, totalStages)) / \(totalStages)")
+                Text(Self.counterText(completed: completedStages, total: totalStages, language: language))
                     .font(.system(size: 13, weight: .regular))
                     .foregroundStyle(secondaryColor)
                     .monospacedDigit()
@@ -442,7 +605,15 @@ public struct RnUpgradeProgressView: View {
         .padding(.horizontal, 32)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(bgColor.ignoresSafeArea())
+        .environment(\.layoutDirection, language == .ar ? .rightToLeft : .leftToRight)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("rn-upgrade-progress-screen")
+        .onAppear { announce(title) }
+    }
+
+    private func announce(_ message: String) {
+        #if os(iOS) && canImport(UIKit)
+        UIAccessibility.post(notification: .announcement, argument: message)
+        #endif
     }
 }

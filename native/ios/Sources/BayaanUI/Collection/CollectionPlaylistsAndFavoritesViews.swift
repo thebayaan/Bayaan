@@ -1134,7 +1134,8 @@ public struct CollectionPlaylistsView: View {
             if let plan = try? downloadExecutor.downloadSurah(
                 reciterId: item.reciterId,
                 rewayatId: item.rewayahId.isEmpty ? nil : item.rewayahId,
-                surah: item.surahId
+                surah: item.surahId,
+                isBatch: true
             ) {
                 taskIds.append(contentsOf: plan.specs.map(\.taskId))
             }
@@ -1788,7 +1789,8 @@ public struct CollectionPlaylistDetailView: View {
             if let plan = try? downloadExecutor.downloadSurah(
                 reciterId: item.reciterId,
                 rewayatId: item.rewayahId.isEmpty ? nil : item.rewayahId,
-                surah: item.surahId
+                surah: item.surahId,
+                isBatch: true
             ) {
                 taskIds.append(contentsOf: plan.specs.map(\.taskId))
             }
@@ -2654,7 +2656,8 @@ public struct CollectionLovedView: View {
                         _ = try? downloadExecutor.downloadSurah(
                             reciterId: track.reciterId,
                             rewayatId: track.rewayahId.isEmpty ? nil : track.rewayahId,
-                            surah: track.surahId
+                            surah: track.surahId,
+                            isBatch: true
                         )
                     }
                 },

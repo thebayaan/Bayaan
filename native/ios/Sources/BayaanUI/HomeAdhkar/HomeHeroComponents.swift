@@ -5,6 +5,49 @@ import SwiftUI
 import UIKit
 #endif
 
+// MARK: - Launch Session
+
+/// What Home keeps from launch to exit. The iPad shell builds a new `HomeView` on every tab
+/// switch, so this cannot be view state.
+enum HomeSession {
+    /// Picks the hero colours, hero copy and shelf order (`SESSION_SEED` in `heroThemes.ts`).
+    static let seed: Int64 = makeSeed(arguments: ProcessInfo.processInfo.arguments, now: Date())
+
+    static func makeSeed(arguments: [String], now: Date) -> Int64 {
+        if let idx = arguments.firstIndex(of: "-BayaanHomeSeed"),
+           idx + 1 < arguments.count,
+           let seed = Int64(arguments[idx + 1]) {
+            return seed
+        }
+        return Int64(now.timeIntervalSince1970 * 1000)
+    }
+
+    private static let openCountPreferenceKey = "home.reciters_view_open_count"
+
+    @MainActor private static var countedOpens: UInt32?
+
+    /// How many launches have opened Home, this one included. Counts this launch on the first call.
+    @MainActor
+    static func openCount(engine: any BayaanEngineProtocol) -> UInt32 {
+        if let countedOpens { return countedOpens }
+        let count = recordOpen(engine: engine)
+        countedOpens = count
+        return count
+    }
+
+    static func recordOpen(engine: any BayaanEngineProtocol) -> UInt32 {
+        let stored = (try? engine.getPreference(key: openCountPreferenceKey))
+            .flatMap { UInt32($0) } ?? 0
+        let next = stored &+ 1
+        try? engine.setPreference(
+            key: openCountPreferenceKey,
+            value: String(next),
+            updatedAtMs: Int64(Date().timeIntervalSince1970 * 1000)
+        )
+        return next
+    }
+}
+
 // MARK: - Responsive Spacing & Grid Helpers (`utils/gridLayout.ts` 1:1)
 
 public struct HomePageSpacing: Hashable, Sendable {
@@ -27,6 +70,11 @@ public struct HomePageSpacing: Hashable, Sendable {
 }
 
 public enum HomeShelfSizing {
+    /// Every iPad pane, however narrow (`useResponsive.ts`), and any other pane that is wide enough.
+    static func usesTabletLayout(paneWidth: CGFloat, isPad: Bool) -> Bool {
+        isPad || paneWidth >= 700
+    }
+
     /// Aspect-preserving iPad shelf card sizing (`components/RecitersView.tsx:128-136`):
     /// `cardSize(shelf, phoneW, phoneH) => { width: shelf.cardWidth, height: (shelf.cardWidth * phoneH) / phoneW }`
     public static func cardSize(
@@ -621,7 +669,7 @@ public struct HomeHeroSectionView: View {
 
         Group {
             if isTablet {
-                let innerWidth = max(300, paneWidth - pad * 2 - gap)
+                let innerWidth = max(0, paneWidth - pad * 2 - gap)
                 let mainWidth = innerWidth * (2.0 / 3.0)
                 let randomWidth = innerWidth * (1.0 / 3.0)
                 HStack(spacing: gap) {

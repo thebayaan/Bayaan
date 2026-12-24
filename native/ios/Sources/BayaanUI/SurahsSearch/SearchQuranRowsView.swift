@@ -253,20 +253,7 @@ public struct QuranVerseHitRowView: View {
         language: LanguageCode
     ) -> String? {
         guard count > 1 else { return nil }
-        return BayaanPlayerStudyL10n.tPlural(
-            "reader:quranSearch.matchCount",
-            count: count,
-            engine: engine,
-            language: language,
-            enOne: "{{count}} match",
-            enOther: "{{count}} matches",
-            arZero: "لا مواضع",
-            arOne: "موضع واحد",
-            arTwo: "موضعان",
-            arFew: "{{count}} مواضع",
-            arMany: "{{count}} موضعًا",
-            arOther: "{{count}} موضع"
-        )
+        return QuranResultCopy.matchCount(count, engine: engine, language: language)
     }
 
     @ViewBuilder
@@ -376,6 +363,8 @@ public struct QuranSectionHeaderView: View {
     public let occurrenceCount: UInt32
     public let matchKind: QuranTextMatchKindModel?
     public let showHafsNote: Bool
+    /// False where a preview lists only the first ayahs, as in the iPad All scope.
+    public let showsSummary: Bool
     public let engine: any BayaanEngineProtocol
     public let onSeeAll: (() -> Void)?
 
@@ -384,6 +373,7 @@ public struct QuranSectionHeaderView: View {
         occurrenceCount: UInt32,
         matchKind: QuranTextMatchKindModel? = nil,
         showHafsNote: Bool = false,
+        showsSummary: Bool = true,
         engine: any BayaanEngineProtocol,
         onSeeAll: (() -> Void)? = nil
     ) {
@@ -391,58 +381,103 @@ public struct QuranSectionHeaderView: View {
         self.occurrenceCount = occurrenceCount
         self.matchKind = matchKind
         self.showHafsNote = showHafsNote
+        self.showsSummary = showsSummary
         self.engine = engine
         self.onSeeAll = onSeeAll
     }
 
-    public var body: some View {
-        let countStr = M5Formatting.formatInt(Int(ayahCount), engine: engine)
-        let title = language == .ar ? "الآيات (\(countStr))" : "Ayahs (\(countStr))"
-        let track = BayaanTypographyRegistry.safeTracking(0.6, for: language)
+    private var summaryText: String {
+        QuranResultCopy.textSummary(
+            ayahs: Int(ayahCount),
+            matches: Int(occurrenceCount),
+            engine: engine,
+            language: language
+        )
+    }
 
-        VStack(alignment: .leading, spacing: BayaanScale.ms(3)) {
-            HStack {
-                Text(title.uppercased())
-                    .font(BayaanFont.ui(size: BayaanScale.ms(11.5), weight: .bold, language: language))
-                    .tracking(track)
+    private var titleLine: some View {
+        HStack(alignment: .firstTextBaseline, spacing: BayaanScale.ms(8)) {
+            Text(QuranResultCopy.ayahsTitle(engine: engine, language: language).uppercased())
+                .font(BayaanFont.ui(size: BayaanScale.ms(11.5), weight: .bold, language: language))
+                .tracking(BayaanTypographyRegistry.safeTracking(0.6, for: language))
+                .foregroundStyle(theme.textSecondary)
+
+            Spacer(minLength: 0)
+
+            if showsSummary {
+                Text(summaryText)
+                    .font(BayaanFont.ui(size: BayaanScale.ms(12.5), weight: .medium, language: language))
                     .foregroundStyle(theme.textSecondary)
+                    .multilineTextAlignment(.trailing)
+                    .accessibilityIdentifier("search_quran_summary")
+            }
 
-                Spacer()
-
-                if let onSeeAll {
-                    Button(action: onSeeAll) {
-                        Text(language == .ar ? "عرض الكل" : "See all")
-                            .font(BayaanFont.ui(size: BayaanScale.ms(12), weight: .semibold, language: language))
-                            .foregroundStyle(theme.textSecondary)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 3)
-                            .bayaanPointerHover(cornerRadius: 6)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("tablet_search_see_all_ayahs")
-                } else if matchKind == .allWords {
-                    Text(language == .ar ? "تطابق كل الكلمات" : "All words")
-                        .font(BayaanFont.ui(size: BayaanScale.ms(10.5), weight: .medium, language: language))
-                        .foregroundStyle(theme.textSecondary.opacity(0.75))
+            if let onSeeAll {
+                Button(action: onSeeAll) {
+                    Text(language == .ar ? "عرض الكل" : "See all")
+                        .font(BayaanFont.ui(size: BayaanScale.ms(12), weight: .semibold, language: language))
+                        .foregroundStyle(theme.textSecondary)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 3)
+                        .bayaanPointerHover(cornerRadius: 6)
                 }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("tablet_search_see_all_ayahs")
             }
+        }
+    }
 
-            if onSeeAll != nil && matchKind == .allWords {
-                Text(language == .ar ? "تطابق كل الكلمات" : "All words")
-                    .font(BayaanFont.ui(size: BayaanScale.ms(11), weight: .regular, language: language))
-                    .foregroundStyle(theme.textSecondary.opacity(0.75))
-            }
+    public var body: some View {
+        VStack(alignment: .leading, spacing: BayaanScale.ms(6)) {
+            titleLine
 
-            if showHafsNote {
-                Text(language == .ar ? "البحث في نص رواية حفص" : "Searched in Hafs text")
-                    .font(BayaanFont.ui(size: BayaanScale.ms(11), weight: .regular, language: language))
-                    .foregroundStyle(theme.textSecondary.opacity(0.7))
+            if let note = QuranResultCopy.note(matchKind: matchKind, showHafsNote: showHafsNote) {
+                QuranResultNoteView(note: note, engine: engine)
             }
         }
         .padding(.horizontal, BayaanScale.ms(18))
         .padding(.top, BayaanScale.ms(14))
         .padding(.bottom, BayaanScale.ms(6))
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("search_quran_section_header")
+    }
+}
+
+/// The line under a header that says how the ayahs were found.
+private struct QuranResultNoteView: View {
+    @Environment(\.bayaanTheme) private var theme
+    @Environment(\.bayaanLanguage) private var language
+
+    let note: QuranResultCopy.Note
+    let engine: any BayaanEngineProtocol
+
+    var body: some View {
+        Text(QuranResultCopy.noteText(note, engine: engine, language: language))
+            .font(BayaanFont.ui(size: BayaanScale.ms(12.5), weight: .medium, language: language))
+            .foregroundStyle(theme.text)
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityIdentifier("search_quran_note")
+    }
+}
+
+/// A line that names a root, its letters in the Quranic font.
+private struct QuranRootNameText: View {
+    let text: String
+    let root: QuranRootModel
+    let lettersSize: CGFloat
+
+    private var styled: AttributedString {
+        var result = AttributedString(text)
+        if let range = result.range(of: QuranResultCopy.rootLetters(root)) {
+            let font: Font = MushafFontLoader.shared.arabicReadingFont(size: lettersSize)
+            result[range].font = font
+        }
+        return result
+    }
+
+    var body: some View {
+        Text(styled)
     }
 }
 
@@ -450,6 +485,7 @@ public struct QuranSectionHeaderView: View {
 public struct QuranRootSuggestionsView: View {
     @Environment(\.bayaanTheme) private var theme
     @Environment(\.bayaanLanguage) private var language
+    @Environment(\.layoutDirection) private var layoutDirection
 
     public let roots: [QuranRootModel]
     public let engine: any BayaanEngineProtocol
@@ -466,43 +502,47 @@ public struct QuranRootSuggestionsView: View {
     }
 
     public var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: BayaanScale.ms(8)) {
-                ForEach(roots) { root in
-                    let countStr = M5Formatting.formatInt(Int(root.ayahs), engine: engine)
-                    let displayRoot = root.root.split(whereSeparator: \.isWhitespace).joined(separator: " ")
-                    Button {
-                        onSelectRoot(root)
-                    } label: {
-                        HStack(spacing: BayaanScale.ms(6)) {
-                            Text(language == .ar ? "الجذر:" : "Root:")
-                                .font(BayaanFont.ui(size: BayaanScale.ms(11.5), weight: .medium, language: language))
-                                .foregroundStyle(theme.textSecondary)
-                            Text(displayRoot)
-                                .font(MushafFontLoader.shared.arabicReadingFont(size: BayaanScale.ms(16)))
-                                .foregroundStyle(theme.text)
-                            Text("(\(countStr))")
-                                .font(BayaanFont.ui(size: BayaanScale.ms(11), weight: .semibold, language: language))
-                                .foregroundStyle(theme.textSecondary)
-                        }
-                        .padding(.horizontal, BayaanScale.ms(12))
-                        .frame(minHeight: BayaanScale.ms(34))
-                        .background(
-                            theme.text.opacity(0.06),
-                            in: Capsule()
-                        )
-                        .overlay(
-                            Capsule().stroke(theme.border.opacity(0.16), lineWidth: 1)
-                        )
-                        .bayaanPointerHover(cornerRadius: BayaanScale.ms(17))
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("search_root_suggestion_\(root.id)")
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(roots) { root in
+                suggestionRow(root)
+            }
+        }
+    }
+
+    private func suggestionRow(_ root: QuranRootModel) -> some View {
+        let title = QuranResultCopy.rootSuggestion(root, engine: engine, language: language)
+        let hint = QuranResultCopy.rootSuggestionHint(engine: engine, language: language)
+
+        return Button {
+            onSelectRoot(root)
+        } label: {
+            HStack(spacing: BayaanScale.ms(12)) {
+                VStack(alignment: .leading, spacing: BayaanScale.ms(2)) {
+                    QuranRootNameText(text: title, root: root, lettersSize: BayaanScale.ms(18))
+                        .font(BayaanFont.ui(size: BayaanScale.ms(15), weight: .semibold, language: language))
+                        .foregroundStyle(theme.text)
+                    Text(hint)
+                        .font(BayaanFont.ui(size: BayaanScale.ms(12.5), weight: .medium, language: language))
+                        .foregroundStyle(theme.textSecondary)
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+                BayaanIconView(
+                    layoutDirection == .rightToLeft ? .chevronLeft : .chevronRight,
+                    size: BayaanScale.ms(18),
+                    color: theme.text.opacity(0.7)
+                )
             }
             .padding(.horizontal, BayaanScale.ms(18))
-            .padding(.vertical, BayaanScale.ms(6))
+            .padding(.vertical, BayaanScale.ms(10))
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+            .bayaanPointerHover(cornerRadius: BayaanScale.ms(12))
         }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
+        .accessibilityHint(hint)
+        .accessibilityIdentifier("search_root_suggestion_\(root.id)")
     }
 }
 
@@ -512,38 +552,43 @@ public struct QuranRootHeaderView: View {
     @Environment(\.bayaanLanguage) private var language
 
     public let root: QuranRootModel
+    public let showHafsNote: Bool
     public let engine: any BayaanEngineProtocol
 
-    public init(root: QuranRootModel, engine: any BayaanEngineProtocol) {
+    public init(root: QuranRootModel, showHafsNote: Bool = false, engine: any BayaanEngineProtocol) {
         self.root = root
+        self.showHafsNote = showHafsNote
         self.engine = engine
     }
 
+    private var summaryText: String {
+        QuranResultCopy.rootSummary(
+            words: Int(root.words),
+            ayahs: Int(root.ayahs),
+            engine: engine,
+            language: language
+        )
+    }
+
     public var body: some View {
-        let displayRoot = root.root.split(whereSeparator: \.isWhitespace).joined(separator: " ")
-        let wordsStr = M5Formatting.formatInt(Int(root.words), engine: engine)
-        let ayahsStr = M5Formatting.formatInt(Int(root.ayahs), engine: engine)
-        let stats = language == .ar
-            ? "\(wordsStr) كلمة · \(ayahsStr) آية"
-            : "\(wordsStr) occurrences · \(ayahsStr) ayahs"
+        VStack(alignment: .leading, spacing: BayaanScale.ms(4)) {
+            QuranRootNameText(
+                text: QuranResultCopy.rootTitle(root, engine: engine, language: language),
+                root: root,
+                lettersSize: BayaanScale.ms(26)
+            )
+            .font(BayaanFont.ui(size: BayaanScale.ms(20), weight: .semibold, language: language))
+            .foregroundStyle(theme.text)
 
-        HStack(alignment: .center, spacing: BayaanScale.ms(12)) {
-            Text(displayRoot)
-                .font(MushafFontLoader.shared.arabicReadingFont(size: BayaanScale.ms(26)))
-                .foregroundStyle(theme.text)
-                .environment(\.layoutDirection, .rightToLeft)
+            Text(summaryText)
+                .font(BayaanFont.ui(size: BayaanScale.ms(12.5), weight: .medium, language: language))
+                .foregroundStyle(theme.textSecondary)
 
-            VStack(alignment: .leading, spacing: BayaanScale.ms(2)) {
-                Text(language == .ar ? "نتائج الجذر" : "Root Search")
-                    .font(BayaanFont.ui(size: BayaanScale.ms(11), weight: .bold, language: language))
-                    .foregroundStyle(theme.textSecondary)
-                Text(stats)
-                    .font(BayaanFont.ui(size: BayaanScale.ms(12.5), weight: .medium, language: language))
-                    .foregroundStyle(theme.text)
+            if showHafsNote {
+                QuranResultNoteView(note: .hafs, engine: engine)
             }
-
-            Spacer()
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, BayaanScale.ms(18))
         .padding(.vertical, BayaanScale.ms(10))
         .accessibilityElement(children: .combine)
@@ -559,18 +604,19 @@ public struct QuranRootLemmaChipsView: View {
     @Environment(\.bayaanLanguage) private var language
 
     public let lemmas: [QuranRootLemmaModel]
-    public let totalAyahs: UInt32
+    /// The root's word count, shown on "All forms".
+    public let totalWords: UInt32
     @Binding public var selectedLemmaId: UInt32?
     public let engine: any BayaanEngineProtocol
 
     public init(
         lemmas: [QuranRootLemmaModel],
-        totalAyahs: UInt32,
+        totalWords: UInt32,
         selectedLemmaId: Binding<UInt32?>,
         engine: any BayaanEngineProtocol
     ) {
         self.lemmas = lemmas
-        self.totalAyahs = totalAyahs
+        self.totalWords = totalWords
         self._selectedLemmaId = selectedLemmaId
         self.engine = engine
     }
@@ -580,20 +626,17 @@ public struct QuranRootLemmaChipsView: View {
             HStack(spacing: BayaanScale.ms(8)) {
                 lemmaChip(
                     id: nil,
-                    label: language == .ar ? "كل الصيغ" : "All forms",
+                    label: QuranResultCopy.allForms(engine: engine, language: language),
                     isArabicUthmani: false,
-                    count: totalAyahs
+                    words: totalWords
                 )
 
                 ForEach(lemmas) { lemma in
-                    let isOther = (lemma.lemma?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
                     lemmaChip(
                         id: lemma.id,
-                        label: isOther
-                            ? (language == .ar ? "صيغ أخرى" : "Other forms")
-                            : (lemma.lemma ?? ""),
-                        isArabicUthmani: !isOther,
-                        count: lemma.ayahs
+                        label: QuranResultCopy.lemmaName(lemma, engine: engine, language: language),
+                        isArabicUthmani: QuranResultCopy.lemmaText(lemma) != nil,
+                        words: lemma.words
                     )
                 }
             }
@@ -608,10 +651,10 @@ public struct QuranRootLemmaChipsView: View {
         id: UInt32?,
         label: String,
         isArabicUthmani: Bool,
-        count: UInt32
+        words: UInt32
     ) -> some View {
         let isSelected = selectedLemmaId == id
-        let countStr = M5Formatting.formatInt(Int(count), engine: engine)
+        let countStr = M5Formatting.formatInt(Int(words), engine: engine)
 
         return Button {
             withAnimation(.easeInOut(duration: 0.16)) {
@@ -639,6 +682,9 @@ public struct QuranRootLemmaChipsView: View {
             .bayaanPointerHover(cornerRadius: BayaanScale.ms(17))
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(
+            QuranResultCopy.lemmaChipLabel(name: label, words: Int(words), engine: engine, language: language)
+        )
         .accessibilityIdentifier("search_lemma_chip_\(id.map(String.init) ?? "all")")
     }
 }
@@ -663,8 +709,7 @@ public struct QuranShowMoreRowView: View {
     }
 
     public var body: some View {
-        let countStr = M5Formatting.formatInt(remainingCount, engine: engine)
-        let title = language == .ar ? "عرض المزيد (\(countStr))" : "Show more (\(countStr) remaining)"
+        let title = QuranResultCopy.showMore(remaining: remainingCount, engine: engine, language: language)
 
         Button(action: onShowMore) {
             Text(title)
@@ -723,6 +768,7 @@ public struct TabletSearchResultsView: View {
     public let rootSuggestions: [QuranRootModel]
     public let visibleVerseCount: Int
     public let totalVerseCount: UInt32
+    public let totalOccurrenceCount: UInt32
     public let matchKind: QuranTextMatchKindModel?
     public let showHafsNote: Bool
     public let engine: any BayaanEngineProtocol
@@ -749,6 +795,7 @@ public struct TabletSearchResultsView: View {
         rootSuggestions: [QuranRootModel] = [],
         visibleVerseCount: Int,
         totalVerseCount: UInt32,
+        totalOccurrenceCount: UInt32,
         matchKind: QuranTextMatchKindModel? = nil,
         showHafsNote: Bool = false,
         engine: any BayaanEngineProtocol,
@@ -772,6 +819,7 @@ public struct TabletSearchResultsView: View {
         self.rootSuggestions = rootSuggestions
         self.visibleVerseCount = visibleVerseCount
         self.totalVerseCount = totalVerseCount
+        self.totalOccurrenceCount = totalOccurrenceCount
         self.matchKind = matchKind
         self.showHafsNote = showHafsNote
         self.engine = engine
@@ -915,7 +963,7 @@ public struct TabletSearchResultsView: View {
             }
         }
 
-        // Ayahs section (`maxWidth: 680pt`, capped at 4 in `All` scope; `"See all"` / `"Show more"` switches to `.ayahs` scope)
+        // Ayahs section (`maxWidth: 680pt`, capped at 4 in `All` scope; `"See all"` switches to `.ayahs` scope)
         if hasAyahs {
             ayahsListBody(maxItems: 4, isAllScopePreview: true)
         }
@@ -1089,12 +1137,13 @@ public struct TabletSearchResultsView: View {
         let remaining = max(0, verseHits.count - displayed.count)
 
         return VStack(alignment: .leading, spacing: 0) {
-            if !verseHits.isEmpty || !rootSuggestions.isEmpty {
+            if !verseHits.isEmpty {
                 QuranSectionHeaderView(
                     ayahCount: totalVerseCount,
-                    occurrenceCount: totalVerseCount,
+                    occurrenceCount: totalOccurrenceCount,
                     matchKind: matchKind,
                     showHafsNote: showHafsNote,
+                    showsSummary: !isAllScopePreview,
                     engine: engine,
                     onSeeAll: (isAllScopePreview && remaining > 0)
                         ? {
@@ -1104,6 +1153,9 @@ public struct TabletSearchResultsView: View {
                         }
                         : nil
                 )
+            } else if isAllScopePreview {
+                sectionTitle(QuranResultCopy.ayahsTitle(engine: engine, language: language))
+                    .padding(.horizontal, BayaanScale.ms(18))
             }
             if !rootSuggestions.isEmpty {
                 QuranRootSuggestionsView(
@@ -1120,20 +1172,8 @@ public struct TabletSearchResultsView: View {
                     onPress: { onSelectVerse(hit) }
                 )
             }
-            if remaining > 0 {
-                QuranShowMoreRowView(
-                    remainingCount: remaining,
-                    engine: engine,
-                    onShowMore: {
-                        if isAllScopePreview {
-                            withAnimation(.easeInOut(duration: 0.16)) {
-                                scope = .ayahs
-                            }
-                        } else {
-                            onShowMoreVerses()
-                        }
-                    }
-                )
+            if remaining > 0 && !isAllScopePreview {
+                QuranShowMoreRowView(remainingCount: remaining, engine: engine, onShowMore: onShowMoreVerses)
             }
         }
         .frame(maxWidth: M5SearchLayoutConstants.tabletMaxAyahWidth, alignment: .leading)

@@ -173,6 +173,8 @@ public final class VerseStudyStore {
     public var similarVerseMatches: [SimilarVerseMatchModel] = []
     public var hasSharedPhrases: Bool = false
     public var sharedPhraseGroups: [SharedPhraseGroupModel] = []
+    /// Arabic text of each shared phrase, keyed by `phraseId`.
+    public private(set) var sharedPhraseTexts: [UInt32: String] = [:]
     public var similarArabicPreviews: [VerseKey: String] = [:]
     public var ayahTheme: AyahThemeInfo?
 
@@ -411,6 +413,7 @@ public final class VerseStudyStore {
         }
         similarVerseMatches = []
         sharedPhraseGroups = []
+        sharedPhraseTexts = [:]
         similarArabicPreviews = [:]
 
         // 5. Ayah Theme from Rust (no hardcoded Swift fallback catalog)
@@ -506,6 +509,19 @@ public final class VerseStudyStore {
         guard let ds = dataSource else { return }
         let groups = ds.getSharedPhrases(verseKey: verseKey)
         sharedPhraseGroups = groups
+        sharedPhraseTexts = Dictionary(
+            groups.map { group in
+                let text = SharedPhraseText.join(
+                    slots: ds.getMushafWordSlots(verseKey: group.sourceVerseKey, rewayah: rewayah),
+                    sourceVerse: group.sourceVerseKey,
+                    from: group.sourceFrom,
+                    to: group.sourceTo,
+                    rewayah: rewayah
+                )
+                return (group.phraseId, text)
+            },
+            uniquingKeysWith: { first, _ in first }
+        )
         hasSharedPhrases = groups.contains { g in g.matches.contains { $0.matchedVerseKey != verseKey } }
         let previewKeys = groups.flatMap(\.matches)
             .map(\.matchedVerseKey)

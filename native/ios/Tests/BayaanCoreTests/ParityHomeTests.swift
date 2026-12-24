@@ -221,4 +221,125 @@ final class ParityHomeTests: XCTestCase {
         XCTAssertNotEqual(player.activeNotice?.id, notice.id)
         XCTAssertEqual(backend.loads.count, loadCount)
     }
+
+    // MARK: - Card text
+
+    private func namedRow(
+        upload: String? = nil,
+        surah: UInt16? = 67,
+        title: String? = nil,
+        artist: String? = nil
+    ) -> ListeningHistoryRecord {
+        ListeningHistoryRecord(
+            id: "row",
+            reciterId: "0a1b-raw-id",
+            rewayatId: "rw",
+            surahNumber: surah,
+            isUserUpload: upload != nil,
+            userRecitationId: upload,
+            titleOverride: title,
+            artistOverride: artist,
+            updatedAtMs: 0
+        )
+    }
+
+    func testHomeRecentCatalogueCardUsesTheCurrentLanguageNotTheSavedNames() {
+        let subject = CatalogReciter(
+            id: "0a1b-raw-id",
+            name: "Test Reciter",
+            nameArabic: "قارئ",
+            slug: "test-reciter",
+            rewayat: []
+        )
+        let row = namedRow(title: "Al-Mulk", artist: "Test Reciter")
+        XCTAssertEqual(
+            HomeRecentCardText.reciterName(for: row, reciter: subject, engine: nil, language: .ar),
+            "قارئ"
+        )
+        XCTAssertEqual(HomeRecentCardText.surahTitle(for: row, surahName: "الملك"), "الملك")
+        XCTAssertEqual(
+            HomeRecentCardText.surahTitle(for: namedRow(surah: nil, title: "Al-Mulk"), surahName: "?"),
+            "Al-Mulk"
+        )
+    }
+
+    func testHomeRecentCardOfAnUnknownReciterNeverShowsTheRawId() {
+        func name(_ row: ListeningHistoryRecord, _ language: LanguageCode) -> String {
+            HomeRecentCardText.reciterName(for: row, reciter: nil, engine: nil, language: language)
+        }
+        XCTAssertEqual(name(namedRow(artist: "Saved Name"), .en), "Saved Name")
+        XCTAssertEqual(name(namedRow(), .en), "Reciter")
+        XCTAssertEqual(name(namedRow(artist: ""), .ar), "القارئ")
+    }
+
+    func testHomeRecentUploadCardKeepsItsOwnNamesAndFallsBackToMyRecitations() {
+        let tagged = namedRow(upload: "u1", title: "Night prayer", artist: "My Imam")
+        XCTAssertEqual(
+            HomeRecentCardText.reciterName(for: tagged, reciter: reciter([]), engine: nil, language: .en),
+            "My Imam"
+        )
+        XCTAssertEqual(HomeRecentCardText.surahTitle(for: tagged, surahName: "Al-Mulk"), "Night prayer")
+
+        let untagged = namedRow(upload: "u1")
+        XCTAssertEqual(
+            HomeRecentCardText.reciterName(for: untagged, reciter: nil, engine: nil, language: .en),
+            "My Recitations"
+        )
+        XCTAssertEqual(
+            HomeRecentCardText.reciterName(for: untagged, reciter: nil, engine: nil, language: .ar),
+            "تلاواتي"
+        )
+        XCTAssertEqual(
+            HomeRecentCardText.surahTitle(for: untagged, surahName: "Al-Mulk", uploadTitle: "file.mp3"),
+            "file.mp3"
+        )
+    }
+
+    func testHomeRecentCardPrefersThePlayersDurationToALongerGuess() {
+        XCTAssertEqual(HomeRecentCardText.durationMs(live: 15_000, saved: 32_000), 15_000)
+        XCTAssertEqual(HomeRecentCardText.durationMs(live: 0, saved: 32_000), 32_000)
+        XCTAssertEqual(HomeRecentCardText.durationMs(live: nil, saved: 32_000), 32_000)
+    }
+
+    // MARK: - Layout and launch session
+
+    func testHomeUsesTheTabletLayoutOnEveryIPadPane() {
+        XCTAssertTrue(HomeShelfSizing.usesTabletLayout(paneWidth: 656, isPad: true))
+        XCTAssertTrue(HomeShelfSizing.usesTabletLayout(paneWidth: 700, isPad: false))
+        XCTAssertFalse(HomeShelfSizing.usesTabletLayout(paneWidth: 430, isPad: false))
+    }
+
+    func testHomeSeedIsFixedForTheLaunchAndCanBeSetByArgument() {
+        XCTAssertEqual(HomeSession.seed, HomeSession.seed)
+        let now = Date(timeIntervalSince1970: 12)
+        XCTAssertEqual(HomeSession.makeSeed(arguments: ["app", "-BayaanHomeSeed", "4"], now: now), 4)
+        XCTAssertEqual(HomeSession.makeSeed(arguments: ["app", "-BayaanHomeSeed"], now: now), 12_000)
+    }
+
+    @MainActor
+    func testHomeOpenCountIncludesThisLaunchAndCountsItOnce() throws {
+        let (engine, _, _) = try makePlayer()
+        for expected: UInt32 in 1...5 {
+            XCTAssertEqual(HomeSession.recordOpen(engine: engine), expected)
+        }
+        let first = HomeSession.openCount(engine: engine)
+        XCTAssertEqual(HomeSession.openCount(engine: engine), first)
+    }
+
+    @MainActor
+    func testHomeResumeReportsWhenNothingCanPlay() throws {
+        let (engine, player, backend) = try makePlayer()
+        let started = HomeRecents.resume(
+            surahId: 67,
+            reciter: reciter([stream("first")]),
+            rewayatId: "withdrawn",
+            startPositionMs: 0,
+            engine: engine,
+            player: player,
+            language: .en
+        )
+        XCTAssertFalse(started)
+        XCTAssertTrue(backend.loads.isEmpty)
+        XCTAssertEqual(HomeRecents.failureNotice(engine: engine, language: .en).preset, .error)
+    }
 }

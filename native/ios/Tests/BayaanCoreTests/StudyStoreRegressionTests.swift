@@ -127,4 +127,28 @@ final class StudyStoreRegressionTests: XCTestCase {
         XCTAssertEqual(hafs.anchors, ["1:7"])
         XCTAssertTrue(hafs.isMarked(byRow: "1:7:5", savedIn: .warsh))
     }
+
+    // MARK: - Shared phrase text
+
+    func testSharedPhraseTextUsesTheSourceVerse() {
+        func slots(_ texts: [String]) -> [SharedPhraseText.Slot] {
+            texts.enumerated().map { SharedPhraseText.Slot(position: UInt16($0.offset + 1), text: $0.element) }
+        }
+        let numbered = slots((1...15).map { "w\($0)" })
+        func join(_ verse: VerseKey, _ from: UInt16, _ to: UInt16) -> String {
+            SharedPhraseText.join(slots: numbered, sourceVerse: verse, from: from, to: to, rewayah: .hafs)
+        }
+        XCTAssertEqual(join(VerseKey(surah: 2, ayah: 23), 3, 5), "w3 w4 w5")
+        XCTAssertEqual(join(VerseKey(surah: 2, ayah: 181), 10, 13), "w11 w12 w13 w14")
+        XCTAssertEqual(join(VerseKey(surah: 2, ayah: 23), 5, 3), "")
+
+        // Warsh 5:15 has its own verse marker inside the Hafs range, and overlays leave blank slots.
+        let warsh = slots(["a", "", "b \u{06DD}\u{0661}\u{0666}"])
+        XCTAssertEqual(
+            SharedPhraseText.join(
+                slots: warsh, sourceVerse: VerseKey(surah: 5, ayah: 15), from: 1, to: 3, rewayah: .warsh
+            ),
+            "a b"
+        )
+    }
 }

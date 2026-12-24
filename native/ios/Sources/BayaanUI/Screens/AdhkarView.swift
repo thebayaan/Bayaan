@@ -31,12 +31,16 @@ public struct AdhkarView: View {
     public let initialCategoryId: String?
     public let initialDhikrId: String?
     public let openSavedInitially: Bool
+    /// The app window, which is wider than this view beside the iPad sidebar. `nil` uses the pane.
+    public let windowWidth: CGFloat?
+    public let isTabletShell: Bool
+    /// `false` scrolls the list to `initialDhikrId` instead of opening the reader on it.
+    public let openReader: Bool
     @Bindable public var collectionStore: UserCollectionStore
 
     @State private var mainCategories: [AdhkarSuperCategoryModel] = []
     @State private var otherCategories: [AdhkarSuperCategoryModel] = []
     @State private var activeDestination: AdhkarDestination?
-    @State private var sessionSeed: Int64 = Int64(Date().timeIntervalSince1970)
     @State private var coordinator = AdhkarPlaybackCoordinator.shared
     @State private var settings = AdhkarLayoutSettingsStore.shared
 
@@ -46,13 +50,19 @@ public struct AdhkarView: View {
         initialCategoryId: String? = nil,
         collectionStore: UserCollectionStore? = nil,
         initialDhikrId: String? = nil,
-        openSavedInitially: Bool = false
+        openSavedInitially: Bool = false,
+        windowWidth: CGFloat? = nil,
+        isTabletShell: Bool = false,
+        openReader: Bool = true
     ) {
         self.engine = engine
         self.player = player
         self.initialCategoryId = initialCategoryId
         self.initialDhikrId = initialDhikrId
         self.openSavedInitially = openSavedInitially
+        self.windowWidth = windowWidth
+        self.isTabletShell = isTabletShell
+        self.openReader = openReader
         self.collectionStore = collectionStore ?? UserCollectionStore(engine: engine)
         // Hydrate synchronously from Rust so direct-entry deep links never flash the Bento Hub!
         let main = (try? engine.adhkarBentoInterleaved(section: .main)) ?? []
@@ -83,7 +93,10 @@ public struct AdhkarView: View {
                     player: player,
                     collectionStore: collectionStore,
                     coordinator: coordinator,
-                    settings: settings
+                    settings: settings,
+                    windowWidth: windowWidth,
+                    isTabletShell: isTabletShell,
+                    openReader: openReader
                 )
             } else if let directCategory = directInitialSuperCategory {
                 AdhkarCategoryDetailView(
@@ -93,7 +106,10 @@ public struct AdhkarView: View {
                     player: player,
                     collectionStore: collectionStore,
                     coordinator: coordinator,
-                    settings: settings
+                    settings: settings,
+                    windowWidth: windowWidth,
+                    isTabletShell: isTabletShell,
+                    openReader: openReader
                 )
             } else {
                 bentoHubView
@@ -110,7 +126,9 @@ public struct AdhkarView: View {
                     player: player,
                     collectionStore: collectionStore,
                     coordinator: coordinator,
-                    settings: settings
+                    settings: settings,
+                    windowWidth: windowWidth,
+                    isTabletShell: isTabletShell
                 )
             case let .saved(dhikrId):
                 SavedAdhkarListView(
@@ -119,7 +137,9 @@ public struct AdhkarView: View {
                     player: player,
                     collectionStore: collectionStore,
                     coordinator: coordinator,
-                    settings: settings
+                    settings: settings,
+                    windowWidth: windowWidth,
+                    isTabletShell: isTabletShell
                 )
             }
         }
@@ -146,12 +166,16 @@ public struct AdhkarView: View {
     private var bentoHubView: some View {
         GeometryReader { proxy in
             let width = proxy.size.width
-            let isTablet = width >= 700
-            let pageSpacing = HomePageSpacing.forWindowWidth(width)
+            let layout = AdhkarPaneLayout(
+                paneWidth: width,
+                windowWidth: windowWidth,
+                isTabletShell: isTabletShell
+            )
+            let isTablet = layout.isTablet
             let horizontalPadding: CGFloat = isTablet
-                ? pageSpacing.margin
+                ? layout.margin
                 : BayaanScale.s(width < 375 ? 12 : 16)
-            let gridGap: CGFloat = isTablet ? pageSpacing.gap : BayaanScale.ms(8)
+            let gridGap: CGFloat = isTablet ? layout.gap : BayaanScale.ms(8)
 
             let gridSpec: (columns: Int, itemWidth: CGFloat) = {
                 if isTablet {
@@ -205,7 +229,7 @@ public struct AdhkarView: View {
                     // 2. Saved Adhkar Hero (hidden when savedCount == 0)
                     let count = savedCount
                     if count > 0 {
-                        let heroTheme = engine.pickHeroTheme(sessionSeed: sessionSeed)
+                        let heroTheme = engine.pickHeroTheme(sessionSeed: HomeSession.seed)
                         SavedAdhkarHeroView(
                             savedCount: count,
                             heroTheme: heroTheme,
