@@ -2364,7 +2364,9 @@ final class MushafStudyTests: XCTestCase {
         XCTAssertEqual(studyStore.activeHighlight?.colorHex, "#B0D4FF")
         studyStore.noteDraft = "Opening with Bismillah"
         XCTAssertNotNil(studyStore.saveNote())
-        XCTAssertTrue(studyStore.formatForClipboard(preset: .bothWithCitation).contains("Al-Fatihah (1:1)"))
+        // @ai-start
+        XCTAssertTrue(studyStore.formatForClipboard(preset: .bothWithCitation).hasSuffix("\n\nQuran 1:1"))
+        // @ai-end
 
         XCTAssertEqual(
             VerseStudyStore.adjacentVerseKey(current: BayaanCoreModels.VerseKey(surah: 1, ayah: 7), delta: 1),
@@ -2633,7 +2635,7 @@ final class MushafStudyTests: XCTestCase {
             XCTAssertGreaterThanOrEqual(liveStore.availableReciters.count, 2, "Live reciter catalog must expose >= 2 reciters")
             let chosen = liveStore.availableReciters[1]
             liveStore.selectReciter(chosen.id)
-            XCTAssertEqual(liveStore.activeReciterId, chosen.id)
+            XCTAssertEqual(liveStore.activeReciterId, chosen.reciterId) // @ai
             liveStore.playMushafFromVerse(BayaanCoreModels.VerseKey(surah: 2, ayah: 1))
             XCTAssertEqual(livePlayer.playbackState.activeSource, .mushaf)
             // @ai-start
@@ -2822,7 +2824,7 @@ final class MushafStudyTests: XCTestCase {
 
         XCTAssertGreaterThanOrEqual(store.availableReciters.count, 2)
         let nonDefaultReciter = try XCTUnwrap(
-            store.availableReciters.first { $0.id != BayaanAudioPlayer.defaultReciterId }
+            store.availableReciters.first { $0.reciterId != BayaanAudioPlayer.defaultReciterId } // @ai
         )
         store.selectReciter(nonDefaultReciter.id)
 
@@ -2936,12 +2938,13 @@ final class MushafStudyTests: XCTestCase {
         XCTAssertTrue(combinedTr.contains(tr2.trimmingCharacters(in: .whitespacesAndNewlines)), "2:1-3 translation must contain 2:2")
         XCTAssertTrue(combinedTr.contains(tr3.trimmingCharacters(in: .whitespacesAndNewlines)), "2:1-3 translation must contain 2:3")
 
-        // Clipboard formatting preserves joined 3-verse translation AND uses rangeLabel "(2:1-3)" (never single "(2:1)")
+        // @ai-start
+        // Copy holds every verse's translation and cites the whole range, never its first verse alone.
         let copied = studyStore.formatForClipboard(preset: .bothWithCitation)
-        XCTAssertTrue(copied.contains("Al-Baqarah (2:1-3)"), "Clipboard citation must use rangeLabel, got: \(copied)")
-        XCTAssertFalse(copied.contains("Al-Baqarah (2:1)"), "Clipboard citation must NOT collapse range to single anchor (2:1)")
-        XCTAssertTrue(copied.contains(VerseClipboardFormatter.stripHtmlTags(tr2)))
-        XCTAssertTrue(copied.contains(VerseClipboardFormatter.stripHtmlTags(tr3)))
+        XCTAssertTrue(copied.hasSuffix("\n\nQuran 2:1-3"), "Clipboard citation must use rangeLabel, got: \(copied)")
+        XCTAssertTrue(copied.contains(VerseClipboardFormatter.plainTranslation(tr2)))
+        XCTAssertTrue(copied.contains(VerseClipboardFormatter.plainTranslation(tr3)))
+        // @ai-end
 
         // Share Card carries matching 3-verse ayahStart/ayahEnd AND 3-verse translationText
         let shareReq = studyStore.makeShareCardRequest(readingThemeId: ReadingThemeId.cream.rawValue)
