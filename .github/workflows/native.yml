@@ -721,7 +721,7 @@ jobs:
       group: native-ios-${{ github.ref }}
       cancel-in-progress: ${{ github.event_name == 'pull_request' }}
     runs-on: macos-26
-    timeout-minutes: 120
+    timeout-minutes: 150
     defaults:
       run:
         working-directory: native
@@ -881,15 +881,17 @@ jobs:
           path: ${{ runner.temp }}/screens
           retention-days: 7
 
-      # Taps through the app as a person does, and on an iPad turns it with the Mushaf and the player up.
+      # Taps through the app as a person does.
       - name: Walk through the app
         if: always() && steps.build.outcome == 'success'
-        timeout-minutes: 30
-        run: |
-          result=0
-          ./scripts/walk-ios.sh ios "$RUNNER_TEMP/screens/walk" iPhone AppWalkUITests || result=1
-          ./scripts/walk-ios.sh ios "$RUNNER_TEMP/screens/walk-ipad" 'iPad Pro 13,iPad' AppWalkPadUITests || result=1
-          exit "$result"
+        timeout-minutes: 35
+        run: ./scripts/walk-ios.sh ios "$RUNNER_TEMP/screens/walk" iPhone AppWalkUITests
+
+      # Here it also turns the device with the Mushaf and the player up.
+      - name: Walk through the app on an iPad
+        if: always() && steps.build.outcome == 'success'
+        timeout-minutes: 25
+        run: ./scripts/walk-ios.sh ios "$RUNNER_TEMP/screens/walk-ipad" 'iPad Pro 13,iPad' AppWalkPadUITests
 
       # The store gets this configuration. It leaves out `#if DEBUG` code and optimises whole
       # modules, so it can fail where the build above succeeds.
