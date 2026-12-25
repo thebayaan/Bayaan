@@ -298,11 +298,14 @@ fun ReciterDetailScreen(
     var uploadsRevision by remember(reciterId) { mutableIntStateOf(0) }
     var lovedRevision by remember(reciterId) { mutableIntStateOf(0) }
     var favoritesRevision by remember(reciterId) { mutableIntStateOf(0) }
+    var catalogRevision by remember(reciterId) { mutableIntStateOf(0) }
 
     // R2-M1 & R2-m1: Observe Rust UserDataChanged push events so deletions from Collection -> Downloads
     // or upload mutations immediately refresh authoritative Rust UserDb state on this screen.
     LaunchedEffect(repository) {
         repository.engineEvents.collect { event ->
+            // A downloaded catalogue changes rewayat and surah lists without changing isHydrated.
+            if (event is FfiEngineEvent.CatalogUpdated) catalogRevision += 1
             if (event is FfiEngineEvent.UserDataChanged) {
                 if (FfiUserDataDomain.DOWNLOADS in event.domains) {
                     downloadsRevision += 1
@@ -325,7 +328,7 @@ fun ReciterDetailScreen(
     }
 
     // Hydrate reciter (with RECITER_MERGES in Rust), sorted rewayat, surahs, favorites, downloads, uploads
-    LaunchedEffect(resolvedEngine, repository, reciterId, isHydrated) {
+    LaunchedEffect(resolvedEngine, repository, reciterId, isHydrated, catalogRevision) {
         val eng = resolvedEngine
         if (eng == null) {
             loaded = true
@@ -424,6 +427,7 @@ fun ReciterDetailScreen(
                     prefsHydrated = true
                 }
                 reciter = hydrated.resolved
+                val chosenStreamId = sortedRewayat.getOrNull(selectedRewayahIndex - 1)?.id
                 sortedRewayat = hydrated.streams
                 surahsById = hydrated.allSurahs
                 palettesBySurah = hydrated.palettes
@@ -435,6 +439,12 @@ fun ReciterDetailScreen(
                     selectedTabIndex = hydrated.initialTab
                     selectedRewayahIndex = hydrated.initialTab.coerceAtLeast(1)
                     tabInitialized = true
+                } else if (chosenStreamId != null) {
+                    // A new catalogue can move or drop rewayat: the choice follows its id.
+                    selectedRewayahIndex = rewayahTabIndex(hydrated.streams, chosenStreamId)
+                    if (selectedTabIndex > 0) {
+                        selectedTabIndex = if (hydrated.streams.isEmpty()) 0 else selectedRewayahIndex
+                    }
                 }
                 loaded = true
             } else {
@@ -1119,6 +1129,7 @@ fun ReciterDetailScreen(
         LaunchedEffect(
             resolvedEngine,
             activeRewayah?.id,
+            activeRewayah?.surahList,
             sortMode,
             isListView,
             cardColumns,

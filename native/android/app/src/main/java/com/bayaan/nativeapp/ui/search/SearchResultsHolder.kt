@@ -45,7 +45,7 @@ internal class SearchResultsHolder : ViewModel() {
         playlistsLoaded = true
     }
 
-    /** The query the phone list was last scrolled to the top for. */
+    /** The query the phone list was last scrolled to the top for; another query's answer forgets it. */
     var scrolledQuery by mutableStateOf<String?>(null)
 
     /** True when [query] needs no new search: a failed answer, or one from before hydration, does. */
@@ -63,6 +63,8 @@ internal class SearchResultsHolder : ViewModel() {
             visibleQuranCount = QURAN_SEARCH_PAGE_SIZE
             selectedLemmaId = null
             lemmaFilteredHits = null
+            // Also when the list was away for that query (no results), so it cannot keep its offset.
+            scrolledQuery = null
             if (snippets.isNotEmpty()) {
                 val kept = result.verseHits().mapTo(HashSet()) { it.snippetKey() }
                 snippets = snippets.filterKeys { it in kept }

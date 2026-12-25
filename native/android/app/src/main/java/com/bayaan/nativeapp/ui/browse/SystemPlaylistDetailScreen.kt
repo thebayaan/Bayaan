@@ -145,7 +145,7 @@ fun SystemPlaylistDetailScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     onOpenSurahInMushaf: (SurahMeta) -> Unit = {},
-    @Suppress("UNUSED_PARAMETER") onOpenReciter: ((String) -> Unit)? = null,
+    onOpenReciter: ((String) -> Unit)? = null,
     engine: BayaanEngine? = null,
     downloadExecutor: BayaanDownloadExecutor? = null,
     ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
@@ -1090,6 +1090,9 @@ fun SystemPlaylistDetailScreen(
                 { reciterPickerOpen = true }
             } else {
                 null
+            },
+            onGoToReciter = rec?.let { reciter ->
+                onOpenReciter?.let { open -> { open(reciter.id) } }
             },
             onShare = {
                 val payload = if (!shareUrl.isNullOrBlank()) "$shareText\n$shareUrl" else shareText

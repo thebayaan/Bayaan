@@ -19,6 +19,7 @@ import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextReplacement
 import com.bayaan.core.ffi.FfiBrowseRecitersFilter
 import com.bayaan.core.ffi.FfiCatalogReciter
+import com.bayaan.core.ffi.FfiEngineEvent
 import com.bayaan.core.ffi.FfiReciterBrowseSortMode
 import java.util.concurrent.CopyOnWriteArrayList
 import org.junit.Assert.assertEquals
@@ -230,6 +231,35 @@ class RecitersBrowseUiRobolectricTest {
         waitForCard(all[index])
         composeRule.onNode(card(all[index])).assertIsDisplayed()
         assertEquals(0, composeRule.onAllNodes(card(all.first())).fetchSemanticsNodes().size)
+    }
+    // @ai-end
+
+    // @ai-start
+    private fun publishCatalogue(shell: ReciterUiTestShell, vararg names: String) {
+        val reciters = names.joinToString(",") { name ->
+            val id = name.lowercase().replace(' ', '-')
+            """{"id":"$id","name":"$name","slug":"$id","rewayat":[{"id":"$id-hafs","name":"Hafs A'n Assem",""" +
+                """"style":"Murattal","server":"https://cdn.thebayaan.com/$id","surah_list":[1]}]}"""
+        }
+        shell.engine.replaceRecitersFromApiPages(listOf("[$reciters]"))
+    }
+
+    @Test
+    fun aDownloadedCatalogueUpdatesTheOpenList() = ReciterUiTestShell.use(tempFolder.newFolder()) { shell ->
+        val name = { text: String -> hasText(text) and !hasSetTextAction() }
+        publishCatalogue(shell, "First Reciter")
+        setBrowseContent(shell)
+        composeRule.waitUntil(10_000L) {
+            composeRule.onAllNodes(name("First Reciter")).fetchSemanticsNodes().isNotEmpty()
+        }
+
+        publishCatalogue(shell, "First Reciter", "Second Reciter")
+        shell.session.nativeEngine.dispatchEngineEvent(FfiEngineEvent.CatalogUpdated("api"))
+
+        composeRule.waitUntil(10_000L) {
+            composeRule.waitForIdle()
+            composeRule.onAllNodes(name("Second Reciter")).fetchSemanticsNodes().isNotEmpty()
+        }
     }
     // @ai-end
 }

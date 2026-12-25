@@ -2,6 +2,7 @@
 package com.bayaan.nativeapp.ui.browse
 
 import android.app.Application
+import android.content.Intent
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
@@ -17,11 +18,14 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.test.core.app.ApplicationProvider
 import com.bayaan.nativeapp.core.AudioCommand
 import com.bayaan.nativeapp.core.BUILT_IN_DEFAULT_RECITER_ID
 import com.bayaan.nativeapp.ui.reciters.ReciterUiTestShell
 import com.bayaan.nativeapp.ui.reciters.RecordingPlayerBridge
+import com.bayaan.nativeapp.ui.reciters.SurahPlaybackTarget
 import com.bayaan.nativeapp.ui.reciters.reciterHasSurah
+import com.bayaan.nativeapp.ui.reciters.resolveDefaultReciterPlayback
 import com.bayaan.nativeapp.ui.settings.BayaanSettingsState
 import com.bayaan.nativeapp.ui.settings.RustSettingsBridge
 import java.util.concurrent.CopyOnWriteArrayList
@@ -34,6 +38,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /** What tapping a surah in Browse All Surahs does for each "Reciter choice" setting. */
@@ -58,12 +63,12 @@ class BrowseAllSurahsBehaviorTest {
     private fun withScreen(
         askEveryTime: Boolean,
         selection: String? = null,
-        viewMode: String = "list",
+        viewMode: String? = "list",
         defaultReciterId: (ReciterUiTestShell) -> String? = { null },
         block: Fixture.() -> Unit,
     ) = ReciterUiTestShell.use(tempFolder.newFolder()) { shell ->
         val repository = shell.session.repository
-        shell.engine.setPreference("browseViewMode", viewMode, 1_000L)
+        viewMode?.let { shell.engine.setPreference("browseViewMode", it, 1_000L) }
         defaultReciterId(shell)?.let { id -> runBlocking { repository.updatePreferences { it.copy(reciterId = id) } } }
         RustSettingsBridge(repository, { shell.engine }, Dispatchers.Unconfined).use { bridge ->
             bridge.update { state ->
@@ -192,6 +197,21 @@ class BrowseAllSurahsBehaviorTest {
     }
 
     // @ai-start
+    @Test
+    fun optionsShareSendsTheDefaultRecitation() = withScreen(askEveryTime = false) {
+        val play = resolveDefaultReciterPlayback(shell.engine, "", 2) as SurahPlaybackTarget.Play
+        tapOption("common:actions.share")
+        composeRule.waitForIdle()
+
+        val chooser = shadowOf(ApplicationProvider.getApplicationContext<Application>()).nextStartedActivity
+        @Suppress("DEPRECATION")
+        val sent = chooser.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)!!.getStringExtra(Intent.EXTRA_TEXT)!!
+        val link = "https://app.thebayaan.com/reciter/${play.reciter.slug}/2?rewayah=${play.stream.id}"
+        assertTrue("Shared: $sent", sent.endsWith("\n$link"))
+    }
+    // @ai-end
+
+    // @ai-start
     private fun withRestorableScreen(block: (ReciterUiTestShell, StateRestorationTester) -> Unit) =
         ReciterUiTestShell.use(tempFolder.newFolder()) { shell ->
             shell.engine.setPreference("browseViewMode", "list", 1_000L)
@@ -248,5 +268,11 @@ class BrowseAllSurahsBehaviorTest {
     private companion object {
         const val NAME = "Al-Baqarah"
         const val ROW = "2. Al-Baqarah"
+    }
+
+    @Test
+    fun aNewUserSeesCards() = withScreen(askEveryTime = false, viewMode = null) {
+        waitFor { surahNodes(list = false).isNotEmpty() }
+        assertTrue(surahNodes(list = true).isEmpty())
     }
 }

@@ -14,6 +14,7 @@ import com.bayaan.nativeapp.i18n.BayaanStrings
 import com.bayaan.nativeapp.ui.home.historyEntryMatchesTrack
 import com.bayaan.nativeapp.ui.home.resumeSeekPositionMs
 import com.bayaan.nativeapp.ui.reciters.buildSurahPlaybackTrack
+import com.bayaan.nativeapp.ui.reciters.reciterLocalizedName
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -22,6 +23,39 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 /** How long to wait for the main channel to report itself active again. */
 private const val MAIN_CHANNEL_WAIT_MS = 2_000L
+
+/** What the Continue Listening card shows. */
+internal data class LatestListening(
+    val entry: FfiListeningHistoryEntry,
+    val reciterName: String?,
+    val reciterCanonicalName: String?,
+    val reciterImageUrl: String?,
+)
+
+/** The newest recitation the card can resume (`findResumableIndex`): uploads resume from Home. */
+internal suspend fun loadLatestListening(engine: BayaanEngine, isRtl: Boolean): LatestListening? =
+    withContext(Dispatchers.IO) {
+        val entry = runCatching { engine.listListeningHistory(5u) }.getOrNull()
+            ?.firstOrNull { !it.isUserUpload && it.surahNumber != null }
+            ?: return@withContext null
+        val reciter = runCatching { engine.getReciter(entry.reciterId) }.getOrNull()
+        val name = reciter?.let { reciterLocalizedName(it, isRtl) }
+            ?: runCatching { engine.reciterDisplayName(entry.reciterId, isRtl) }.getOrNull()
+            ?: entry.artistOverride
+        LatestListening(entry, name, reciter?.name ?: entry.artistOverride ?: name, reciter?.imageUrl)
+    }
+
+/** [entry] with the player's own position while it holds that recitation, so the bar moves. */
+internal fun liveListeningEntry(
+    entry: FfiListeningHistoryEntry,
+    state: PlayerUiState,
+): FfiListeningHistoryEntry {
+    if (!isListeningEntryLoaded(entry, state) || state.durationMs <= 0L) return entry
+    return entry.copy(
+        positionMs = state.positionMs.coerceAtLeast(0L).toULong(),
+        durationMs = state.durationMs.toULong(),
+    )
+}
 
 /** True while the main player holds the recitation of [entry], so its card only plays or pauses. */
 internal fun isListeningEntryLoaded(entry: FfiListeningHistoryEntry, state: PlayerUiState): Boolean {
