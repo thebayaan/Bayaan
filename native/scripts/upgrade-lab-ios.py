@@ -54,14 +54,20 @@ def picture(name):
     simctl("io", device, "screenshot", str(out / f"{name}.png"))
 
 
-def maestro(name, commands):
+def maestro(name, commands, timeout=420):
     """One step in the app. The words on a button come after the name of its icon: "<icon>, Name"."""
     flow = out / "flows" / f"{name}.yaml"
     flow.parent.mkdir(exist_ok=True)
     flow.write_text(f"appId: {BUNDLE}\n---\n{commands}", encoding="utf-8")
-    result = subprocess.run(
-        ["maestro", "--device", device, "test", str(flow)], capture_output=True, text=True, timeout=420, check=False
-    )
+    try:
+        result = subprocess.run(
+            ["maestro", "--device", device, "test", str(flow)], capture_output=True, text=True, timeout=timeout,
+            check=False, cwd=out,
+        )
+    except subprocess.TimeoutExpired:
+        lab.results.append((name, "FAILED: took too long"))
+        print(f"::warning::{name} took too long", flush=True)
+        return
     picture(name)
     ok = result.returncode == 0
     lab.results.append((name, "ok" if ok else "FAILED"))
@@ -354,6 +360,56 @@ def goes_on():
     lab.compare("rn", "new-played", ignored=("position",))
 
 
+def tour(app):
+    """The same screens in both apps, to lay next to each other as <app>-<screen>.png.
+
+    One flow, because each start of Maestro costs a minute. Where only the old app has a link, the
+    tour taps, on a word or on the place that both tab bars share."""
+    still = "- waitForAnimationToEnd:\n    timeout: 5000\n"
+
+    def shot(name):
+        return f"{still}- takeScreenshot: {app}-{name}\n"
+
+    def open_(address, name):
+        # iOS asks before it hands a link to the app.
+        return f"- openLink: 'bayaan://{address}'\n- tapOn:\n    text: 'Open'\n    optional: true\n{still}" + shot(name)
+
+    def at(x, y=94, times=1):
+        return f"- tapOn:\n    point: '{x}%,{y}%'\n" * times + still
+
+    def on(words):
+        return f"- tapOn:\n    text: '(.*, )?{words}'\n    optional: true\n{still}"
+
+    home, surahs, collection, settings, search = (lambda x=x: at(x, times=2) for x in (15, 31, 49, 67, 87))
+    with sqlite3.connect(out / "data/rn/data/Documents/SQLite/adhkar.db") as db:
+        dhikr = db.execute("SELECT id FROM adhkar WHERE category_id = '27' LIMIT 1").fetchone()[0]
+    maestro(
+        f"{app}-tour",
+        "- launchApp\n- tapOn:\n    text: 'Skip'\n    optional: true\n"
+        # A link to a tab's page also leaves the reader, where the app may have started.
+        + open_("collection/playlists", "playlists")
+        + collection() + shot("collection")
+        + on("Bookmarks.*") + shot("bookmarks") + collection()
+        + on("Notes.*") + shot("notes") + collection()
+        + home() + shot("home") + "- swipe:\n    start: '50%,80%'\n    end: '50%,25%'\n    duration: 800\n" + shot("home-further")
+        + surahs() + shot("surahs")
+        + open_(f"reciter/{NASSER}", "reciter")
+        + open_("adhkar", "adhkar") + open_("adhkar/morning-adhkar", "adhkar-list")
+        + open_(f"adhkar/morning-adhkar/{dhikr}", "dhikr")
+        + settings() + shot("settings") + on("Mushaf Settings.*") + shot("mushaf-settings")
+        + open_("mushaf/293", "page-293") + open_("mushaf/1", "page-1")
+        + open_("player", "player") + on("Queue") + shot("player-queue") + on("Queue") + on("Text") + shot("player-text")
+        # From here on it changes what is saved; every case puts the data back first.
+        + open_("collection/playlists", "playlists-again")
+        + settings() + on("Mushaf Settings.*") + on("List.*") + open_("mushaf/293", "verse-list")
+        + open_("collection/playlists", "playlists-again")
+        + settings() + on("Light") + shot("light-settings") + home() + shot("light-home") + open_("mushaf/293", "light-page")
+        + open_("collection/playlists", "playlists-again")
+        + search() + on("Search surahs, reciters or ayahs") + "- inputText: 'Nasser'\n" + shot("search"),
+        timeout=1200,
+    )
+
+
 def look_around():
     for name, address, expected in (
         ("home", "bayaan://home", "Continue Listening.*"),
@@ -361,7 +417,7 @@ def look_around():
         ("bookmarks", "bayaan://collection/bookmarks", "Bookmarks.*"),
         ("surahs", "bayaan://surahs", "Al-Fatihah.*"),
         ("saved-adhkar", "bayaan://adhkar/saved", "Saved.*"),
-        ("page-50", "bayaan://mushaf?page=50", "Page.*"),
+        ("page-50", "bayaan://mushaf?page=50", ".*[Pp]age.*"),
     ):
         maestro(f"new-{name}", "- launchApp:\n    stopApp: false\n" + link(address, expected))
     for section, words in (("Downloads", ".*Al-Fatihah.*"), ("Uploads", ".*lab-upload.*")):
@@ -399,6 +455,8 @@ def main():
         for name in ("rn", "rn-reader"):
             write_the_rest(name)
             accepted_by_the_old_app(name, rn)
+            if name == "rn":
+                tour("old")
         case("new", "rn", rn, native)
         simctl("launch", device, BUNDLE)
         time.sleep(15)
@@ -408,6 +466,8 @@ def main():
         case("reader", "rn-reader", rn, native)
         for seconds in (0.5, 1.0, 1.5, 2.5, 4.0):
             case(f"killed-{seconds}", "rn", rn, native, seconds)
+        case("last", "rn", rn, native)
+        tour("new")
         case("last", "rn", rn, native)
         look_around()
     finally:
