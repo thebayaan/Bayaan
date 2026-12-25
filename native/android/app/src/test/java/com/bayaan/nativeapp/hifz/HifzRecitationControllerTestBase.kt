@@ -183,6 +183,7 @@ abstract class HifzRecitationControllerTestBase {
         var words: MutableList<HifzWordState> = mutableListOf()
         var hideText: Boolean = false
         var nextDiff: HifzStepDiffLe? = null
+        var practiceTarget: PracticeTarget? = null
         var nextTailWindows: HifzTailWindowsLe = HifzTailWindowsLe(ByteArray(0), 0)
         var pass1ReturnPadded: HifzJudgeRequestLe? = null
         var judgeOrder = CopyOnWriteArrayList<String>()
@@ -507,6 +508,7 @@ abstract class HifzRecitationControllerTestBase {
             target: PracticeTarget,
             passageWords: List<HifzPassageWord>,
         ): List<HifzWordState> {
+            practiceTarget = target
             currentPracticeAttempt = 1
             words = passageWords.mapIndexed { idx, w ->
                 HifzWordState(idx, w.surah, w.ayah, w.wordInAyah, w.arabicText, HifzWordStatus.PENDING, HifzWordVisibility.HIDDEN)
