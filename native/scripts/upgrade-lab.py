@@ -10,7 +10,7 @@ Prerequisites: `adb` on the PATH and one emulator that allows `adb root`.
 Usage:
   ./scripts/upgrade-lab.py <rn.apk> <native.apk> <output-dir> [rn.tar]
 
-With the rn.tar of an earlier run, the old app is not used again: only the cases with a full disk run.
+With the rn.tar of an earlier run the old app is not used again, and only the cases with a full disk run.
 
 Output: screenshots, element trees, logs, and the data directories before and after the update.
 """
