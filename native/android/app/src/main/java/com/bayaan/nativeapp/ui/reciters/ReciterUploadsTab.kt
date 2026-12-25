@@ -55,6 +55,7 @@ import com.bayaan.nativeapp.ui.mushaf.rememberSurahNamesGlyphFontFamily
 import com.bayaan.nativeapp.ui.surahs.A5FeatherIcons
 import com.bayaan.nativeapp.ui.surahs.NowPlayingBars
 import com.bayaan.nativeapp.ui.surahs.SurahGlyphMap
+import com.bayaan.nativeapp.ui.surahs.activeSurahBarColors
 import com.bayaan.nativeapp.ui.surahs.activeSurahTitleStyle
 import com.bayaan.nativeapp.ui.surahs.surahDisplayName
 import com.bayaan.nativeapp.ui.theme.Bayaan
@@ -70,7 +71,6 @@ import java.io.File
 internal fun UploadsTabSection(
     uploads: List<FfiUserUpload>,
     surahsById: Map<Int, SurahMeta>,
-    palettesBySurah: Map<Int, List<String>>,
     isListView: Boolean,
     cardColumns: Int,
     horizontalPadding: Dp,
@@ -298,7 +298,7 @@ internal fun UploadsTabSection(
                                     ) {
                                         NowPlayingBars(
                                             isPlaying = isActivelyPlaying,
-                                            paletteHexColors = surah?.let { palettesBySurah[it.id] }.orEmpty(),
+                                            paletteHexColors = activeSurahBarColors(surah?.id ?: 1),
                                         )
                                     }
                                 }
@@ -419,7 +419,7 @@ internal fun UploadsTabSection(
                         if (isCurrent) {
                             NowPlayingBars(
                                 isPlaying = isActivelyPlaying,
-                                paletteHexColors = surah?.let { palettesBySurah[it.id] }.orEmpty(),
+                                paletteHexColors = activeSurahBarColors(surah?.id ?: 1),
                                 modifier = Modifier.testTag("upload_now_playing"),
                             )
                         } else {
