@@ -55,4 +55,21 @@ final class AppWalkReadingMorePadUITests: AppWalkReadingCase {
         shot("sheet-after-space")
         report()
     }
+
+    func testC_ScrollingListKeepsItsPlace() throws {
+        try begin("mpc")
+        start(page: 50)
+        turn(.portrait)
+        resetReader()
+        openSettings()
+        choose("settings_view_list")
+        choose("settings_scroll_vertical")
+        closeSettings()
+        restart()
+        waitForStillScreen()
+        noteTopOfPage50("on the iPad after a restart")
+        shot("restarted")
+        resetReader()
+        report()
+    }
 }
