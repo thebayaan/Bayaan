@@ -12,6 +12,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
@@ -27,6 +30,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
+import com.bayaan.nativeapp.core.WordClip
+import com.bayaan.nativeapp.core.WordClipStatus
 import com.bayaan.nativeapp.core.model.IrabEntry
 import com.bayaan.nativeapp.core.model.IrabEntryKind
 import com.bayaan.nativeapp.core.model.IrabPassage
@@ -97,16 +102,17 @@ class WordStudyTabsTest {
     )
 
     private class FakeClip : WordClipPlayer {
-        override var playingWord: Pair<VerseKey, Int>? by mutableStateOf(null)
+        override var clip: WordClip? by mutableStateOf(null)
         var stops = 0
 
         override fun stop() {
             stops++
-            playingWord = null
+            clip = null
         }
     }
 
     private val clip = FakeClip()
+    private var startedAs = WordClipStatus.PLAYING
     private val played = mutableListOf<Int>()
     private var selected by mutableStateOf(1)
     private var showAll by mutableStateOf(false)
@@ -145,7 +151,7 @@ class WordStudyTabsTest {
                     onSelectWord = { selected = it },
                     onPlayWordAudio = { word, _ ->
                         played += word.position
-                        clip.playingWord = word.verseKey to word.position
+                        clip.clip = WordClip(word.verseKey, word.position, startedAs)
                     },
                     onOpenRootSearch = { _, _ -> },
                     ownWordRange = ownWordRange,
@@ -234,6 +240,23 @@ class WordStudyTabsTest {
         isShown = false
         composeRule.waitForIdle()
         assertEquals("closing stops it", 3, clip.stops)
+    }
+
+    @Test
+    fun aWordThatLoadsCanBeStoppedAndOneThatFailedTriedAgain() {
+        startedAs = WordClipStatus.LOADING
+        composeRule.setContent { Screen() }
+        val button = composeRule.onNodeWithContentDescription("Play the word")
+        button.performScrollTo().performClick()
+        button.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Loading..."))
+        button.performClick()
+        assertEquals(listOf(1) to 1, played.toList() to clip.stops)
+
+        startedAs = WordClipStatus.FAILED
+        button.performClick()
+        button.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Couldn't play"))
+        button.performClick()
+        assertEquals(listOf(1, 1, 1) to 1, played.toList() to clip.stops)
     }
 
     @Test

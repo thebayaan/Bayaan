@@ -538,10 +538,11 @@ class RustVerseStudyGateway(
     )
 
     override fun rewayahShortLabel(rewayah: RewayahId, isArabicUi: Boolean): String =
-        if (isArabicUi) {
-            rewayah.arabicName.substringBefore(" عن ").trim()
-        } else {
-            rewayah.shortLabel
+        when {
+            !isArabicUi -> rewayah.shortLabel
+            // Al-Kisa'i has an al-Duri too (`content:rewayah.short.al-duri-abi-amr`).
+            rewayah == RewayahId.DURI -> "الدوري (أبو عمرو)"
+            else -> rewayah.arabicName.substringBefore(" عن ").trim()
         }
 
     private companion object {

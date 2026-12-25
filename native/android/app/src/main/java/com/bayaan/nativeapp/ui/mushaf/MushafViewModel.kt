@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.bayaan.core.ffi.FfiAppSettingsSnapshot
 import com.bayaan.core.ffi.FfiVerseUnit
+import com.bayaan.nativeapp.analytics.BayaanAnalyticsEvents
 import com.bayaan.nativeapp.core.BayaanRepository
 import com.bayaan.nativeapp.core.PlayerBridge
 import com.bayaan.nativeapp.core.model.LanguageCode
@@ -56,6 +57,7 @@ class MushafViewModel(
     internal val unitMarksSource: MushafUnitMarksSource? = null,
     initialRewayah: RewayahId? = null,
     initialSurah: Int? = initialHighlightedVerse?.surah,
+    analytics: () -> BayaanAnalyticsEvents? = { null },
 ) : ViewModel() {
 
     internal val initialPrefs = repository.observePreferences().value
@@ -181,8 +183,11 @@ class MushafViewModel(
     internal val readableRewayat = mutableSetOf<RewayahId>()
     internal val unitsBySurah = mutableMapOf<Pair<RewayahId, Int>, List<FfiVerseUnit>>()
 
+    internal val readingSession = MushafReadingSession(analytics)
+
     init {
         hydrateRustCatalogs()
+        observeReadPages()
         observeSharedState()
         observeUnitMarks()
         observePlaybackNotices()
@@ -201,6 +206,8 @@ class MushafViewModel(
             scheduleSearchFlashClear()
         }
     }
+
+    override fun onCleared() = readingSession.end()
 
     /** A mark on one part of a divided verse names it by the word it starts at (`routeAnchorSelection`). */
     private fun openSavedPart(anchor: HafsAnchor) {
@@ -264,6 +271,7 @@ class MushafViewModel(
             unitMarksSource: MushafUnitMarksSource? = null,
             initialRewayah: RewayahId? = null,
             initialSurah: Int? = initialHighlightedVerse?.surah,
+            analytics: () -> BayaanAnalyticsEvents? = { null },
         ): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T =
@@ -278,6 +286,7 @@ class MushafViewModel(
                     unitMarksSource = unitMarksSource,
                     initialRewayah = initialRewayah,
                     initialSurah = initialSurah,
+                    analytics = analytics,
                 ) as T
         }
     }

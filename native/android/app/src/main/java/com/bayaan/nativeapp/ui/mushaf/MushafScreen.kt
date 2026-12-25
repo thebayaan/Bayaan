@@ -157,6 +157,7 @@ fun MushafScreen(
         EngineUnitMarksSource { (context.applicationContext as? BayaanApplication)?.nativeEngine?.engine }
     }
 
+    val application = context.applicationContext
     val viewModel: MushafViewModel = viewModel(
         key = "mushaf_${initialPage}_${initialHighlightedVerse?.asKeyString() ?: "none"}_${initialRewayah?.name}_$initialSurah",
         factory = MushafViewModel.factory(
@@ -170,6 +171,7 @@ fun MushafScreen(
             unitMarksSource = unitMarksSource,
             initialRewayah = initialRewayah.takeUnless { isLinkRewayahLeft },
             initialSurah = initialSurah.takeUnless { isResumed },
+            analytics = { (application as? BayaanApplication)?.analyticsCoordinator?.events },
         ),
     )
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
