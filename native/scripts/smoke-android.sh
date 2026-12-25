@@ -36,13 +36,27 @@ adb install -r -g ${INSTALL_FLAGS:-} "$APK"
 
 failed=0
 
+take_picture() {
+  adb exec-out screencap -p >"$OUT/$1.png" || true
+  adb shell uiautomator dump /data/local/tmp/ui.xml >/dev/null 2>&1 &&
+    adb exec-out cat /data/local/tmp/ui.xml >"$OUT/$1.xml" || true
+}
+
+# Whether Android's own message covers the screen that something else hangs, such as its System UI.
+shows_foreign_message() {
+  grep -q 'android:id/aerr_' "$OUT/$1.xml" 2>/dev/null &&
+    ! grep -qE 'text="Bayaan[^"]*(responding|stopping|stopped)"' "$OUT/$1.xml"
+}
+
 # check_screen <name>: saves a screenshot and checks that the app still runs.
 check_screen() {
   local name="$1" running crashes
   sleep "$SETTLE_SECONDS"
-  adb exec-out screencap -p >"$OUT/$name.png" || true
-  adb shell uiautomator dump /data/local/tmp/ui.xml >/dev/null 2>&1 &&
-    adb exec-out cat /data/local/tmp/ui.xml >"$OUT/$name.xml" || true
+  take_picture "$name"
+  if shows_foreign_message "$name"; then
+    tap_text "Close app"
+    take_picture "$name"
+  fi
   running="$(adb shell pidof "$PACKAGE" | tr -d '\r' || true)"
   crashes="$(adb logcat -d -b crash || true)"
   # Android's own message about a crash keeps the process alive until someone closes it.
@@ -71,6 +85,16 @@ spec = importlib.util.spec_from_file_location("walk", sys.argv[1])
 walk = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(walk)
 sys.exit(not walk.start_emulator_again())' "$(dirname "$0")/walk-android.py"
+}
+
+# Android 14 and newer: the emulator hangs at unusual sizes with Android's usual renderer.
+use_renderer() {
+  local sdk
+  sdk="$(adb shell getprop ro.build.version.sdk | tr -d '\r' || true)"
+  if [[ "$sdk" =~ ^[0-9]+$ ]] && ((sdk >= 34)); then
+    adb shell setprop debug.hwui.renderer "$1" || true
+    adb shell am force-stop "$PACKAGE" || true
+  fi
 }
 
 # The function that gives the window its size, and what goes with it.
@@ -198,6 +222,7 @@ system locale set-app-locales "$PACKAGE" --locales en
 
 # A window the size of a tablet held sideways.
 tablet_window() {
+  use_renderer skiavk
   adb shell wm size 2560x1600 || true
   adb shell wm density 240 || true
 }
@@ -211,6 +236,7 @@ open_link 26-player-tablet 'bayaan://player'
 # A small phone with larger text and the three buttons at the bottom. 2 stands for gestures.
 navigation="$(adb shell settings get secure navigation_mode | tr -d '\r' || true)"
 small_window() {
+  use_renderer skiavk
   adb shell wm size 720x1280 || true
   adb shell wm density 320 || true
   adb shell settings put system font_scale 1.3 || true
@@ -233,6 +259,7 @@ adb shell input keyevent KEYCODE_BACK
 adb shell settings put system font_scale 1.0
 adb shell wm size reset
 adb shell wm density reset
+use_renderer skiagl
 
 adb logcat -d >"$OUT/logcat.txt" || true
 exit "$failed"
