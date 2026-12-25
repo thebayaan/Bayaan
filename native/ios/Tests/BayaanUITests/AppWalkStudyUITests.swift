@@ -678,6 +678,21 @@ final class AppWalkStudyUITests: AppWalkReadingCase {
 
     func testL_RecitationSheets() {
         flow = "sl"
+        for sheet in ["summary", "history", "practice"] {
+            launch(["-BayaanStartMushafPage", "1", "-BayaanLanguage", "en", "-BayaanOpenRecitationSheet", sheet])
+            waitForStillScreen()
+            shot(sheet)
+        }
+        tap(button("Show the ayah"), "Show the ayah in Practice")
+        shot("practice-ayah")
+        let verse = (try? QuranFiles.verses(ofSurah: 1, in: "hafs")[1]?.text) ?? ""
+        note(!verse.isEmpty && shows(arabic: verse), "Practice does not show the words of 1:1")
+        report()
+    }
+
+    /// Apart from the sheets above, which do not need the model: the file lies on another project's server.
+    func testM_RecitationModel() {
+        flow = "sm"
         launch(["-BayaanStartMushafPage", "1", "-BayaanLanguage", "en", "-BayaanResetRecitationModels"])
         tap(element("mushaf_toolbar_mic"), "the microphone in the reader's toolbar", timeout: 60)
         let start = element("recitation_intro_start_button")
@@ -686,9 +701,9 @@ final class AppWalkStudyUITests: AppWalkReadingCase {
         start.tap()
         let ready = waitUntil(200) { element("recitation_model_delete_button").exists || element("mushaf_toolbar_recite_stop").exists || app.alerts.firstMatch.exists }
         note(ready, "the download of the model neither ends nor fails")
-        let failure = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "didn't download")).firstMatch
-        note(!failure.exists, "the recognition model cannot be downloaded")
         shot("after-download")
+        let failure = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "didn't download")).firstMatch
+        require(!failure.exists, "the recognition model to download; it may be gone from its address")
 
         launch(["-BayaanStartMushafPage", "1", "-BayaanLanguage", "en"])
         openSettings()
@@ -701,15 +716,6 @@ final class AppWalkStudyUITests: AppWalkReadingCase {
             note(waitUntil(20) { !remove.exists }, "the model is still there after Remove")
         }
         shot("model-removed")
-        for sheet in ["summary", "history", "practice"] {
-            launch(["-BayaanStartMushafPage", "1", "-BayaanLanguage", "en", "-BayaanOpenRecitationSheet", sheet])
-            waitForStillScreen()
-            shot(sheet)
-        }
-        tap(button("Show the ayah"), "Show the ayah in Practice")
-        shot("practice-ayah")
-        let verse = (try? QuranFiles.verses(ofSurah: 1, in: "hafs")[1]?.text) ?? ""
-        note(!verse.isEmpty && shows(arabic: verse), "Practice does not show the words of 1:1")
         report()
     }
 }
