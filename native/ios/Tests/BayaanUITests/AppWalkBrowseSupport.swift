@@ -47,7 +47,9 @@ extension AppWalkCase {
         row.tap()
     }
 
-    func open(_ link: String) {
+    /// Starts the app by a link, also when it runs already: `XCUIApplication.open` ends it first. For a link
+    /// that reaches the running app there is `openWhileRunning`.
+    func startByLink(_ link: String) {
         guard let url = URL(string: link) else { return require(false, "\(link) to be a link") }
         app.open(url)
         require(app.wait(for: .runningForeground, timeout: 60), "the app in front after \(link)")
