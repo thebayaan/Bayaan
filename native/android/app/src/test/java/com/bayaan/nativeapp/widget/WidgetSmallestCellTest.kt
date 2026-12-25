@@ -12,7 +12,11 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.compose.ui.unit.DpSize
+import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.preferencesOf
+import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.compose
@@ -78,7 +82,12 @@ class WidgetSmallestCellTest {
     }
 
     /** The widget's real view, laid out in a cell of [size]. */
-    private fun show(widget: GlanceAppWidget, size: DpSize, widgetId: Int = nextWidgetId++): View {
+    private fun show(
+        widget: GlanceAppWidget,
+        size: DpSize,
+        widgetId: Int = nextWidgetId++,
+        state: Preferences = emptyPreferences(),
+    ): View {
         val id = requireNotNull(
             GlanceAppWidgetManager(context).getGlanceIdBy(
                 Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId),
@@ -86,7 +95,7 @@ class WidgetSmallestCellTest {
         )
         val views = runBlocking {
             withContext(Dispatchers.Default) {
-                withTimeout(15_000L) { widget.compose(context, id, size = size, state = emptyPreferences()) }
+                withTimeout(15_000L) { widget.compose(context, id, size = size, state = state) }
             }
         }
         val host = FrameLayout(context)
@@ -183,7 +192,7 @@ class WidgetSmallestCellTest {
                 val id = nextWidgetId++
                 configured[kind]?.let { WidgetStorage.writeConfig(context, id, it) }
                 val view = show(widget, size, id)
-                val name = "widget_cell_${kind.name.lowercase()}_${size.width.value.toInt()}"
+                val name = "widget_cell_${kind.name.lowercase()}_${size.width.value.toInt()}_${context.resources.configuration.fontScale}"
                 save(view, name)
                 problems += cutOff(view).map { "$name: $it" }
             }
@@ -192,7 +201,17 @@ class WidgetSmallestCellTest {
     }
 
     @Test
-    fun everyAyahOfTheDayIsWholeInATwoByTwoCell() = withWidgets { session ->
+    fun everyAyahOfTheDayIsWholeInATwoByTwoCell() = checkEveryAyah()
+
+    @Test
+    @Config(fontScale = 1.3f)
+    fun everyAyahOfTheDayIsWholeWithLargeText() = checkEveryAyah()
+
+    @Test
+    @Config(fontScale = 2f)
+    fun everyAyahOfTheDayIsWholeWithTheLargestText() = checkEveryAyah()
+
+    private fun checkEveryAyah() = withWidgets { session ->
         val engine = session.nativeEngine.engine
         val ayat = LinkedHashMap<String, Pair<Long, String>>()
         for (day in 0 until 400) {
@@ -207,17 +226,34 @@ class WidgetSmallestCellTest {
 
         // The widget's own room for the verse, in every size it can take.
         val rooms = mapOf(
-            "2x2" to (86f to 116f), "lowest" to (86f to 86f), "wide and low" to (222f to 48f), "large" to (210f to 110f),
+            "2x2" to (86f to 116f), "lowest" to (86f to 86f), "wide and low" to (222f to 46f), "large" to (210f to 110f),
         )
-        val leastSp = mapOf("2x2" to 8f, "lowest" to 5f, "wide and low" to 6f, "large" to 9f)
+        val leastDp = mapOf("2x2" to 8f, "lowest" to 5f, "wide and low" to 6f, "large" to 9f)
         val cut = rooms.flatMap { (name, room) ->
             ayat.filterValues { (_, arabic) ->
                 !ArabicBitmap.fitsWhole(
-                    context, arabic, ArabicBitmap.QURAN_FONT, px(room.first), px(room.second), px(leastSp.getValue(name)).toFloat(),
+                    context, arabic, ArabicBitmap.QURAN_FONT, px(room.first), px(room.second), px(leastDp.getValue(name)).toFloat(),
                 )
             }.keys.map { "$name: $it" }
         }
         assertTrue("not whole: $cut", cut.isEmpty())
+
+        // The widget itself with the longest one, in both low layouts.
+        val problems = mutableListOf<String>()
+        WidgetEngineGateway.refreshSnapshotFromEngine(context, engine, ayat.values.maxBy { it.second.length }.first, utc)
+        // As pushed: what is only stored, the widget brings up to today's verse.
+        val pushed = preferencesOf(
+            stringPreferencesKey("situational") to requireNotNull(WidgetStorage.readSituationalJson(context)),
+            longPreferencesKey("pushedAt") to 1L,
+        )
+        for (size in listOf(WidgetSizes.SMALL, WidgetSizes.MEDIUM)) {
+            val view = show(requireNotNull(BayaanWidgetSyncManager.widgetForKind(FfiWidgetKind.AYAH_OF_THE_DAY)), size, state = pushed)
+            val scale = context.resources.configuration.fontScale
+            save(view, "widget_cell_longest_ayah_${size.width.value.toInt()}_$scale")
+            // Only the heading may end in dots, and only when the font is large.
+            problems += cutOff(view).filterNot { scale > 1f && it.startsWith("'AYAH OF THE DAY") }
+        }
+        assertTrue(problems.joinToString("\n", prefix = "\n"), problems.isEmpty())
 
         // Pictures of the longest one as the widget draws it.
         val longest = ayat.values.maxBy { it.second.length }.second
@@ -225,7 +261,7 @@ class WidgetSmallestCellTest {
             val picture = requireNotNull(
                 ArabicBitmap.render(
                     context, longest, ArabicBitmap.QURAN_FONT, px(room.first), px(room.second), px(26f).toFloat(),
-                    px(leastSp.getValue(name)).toFloat(), 0xFF06151C.toInt(), center = true, maxLines = 12, wholeLines = true,
+                    px(leastDp.getValue(name)).toFloat(), 0xFF06151C.toInt(), center = true, maxLines = 12, wholeLines = true,
                 ),
             )
             save(picture, "widget_cell_longest_${name.replace(' ', '_')}")

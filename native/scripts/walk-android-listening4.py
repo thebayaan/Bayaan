@@ -188,7 +188,8 @@ def adhkar_repeated():
     button = find("Play audio")
     places = []
     for x in (300, 750):
-        shell(f"input tap {x} {button.center[1] - 120}")
+        # As far above the buttons as they are high.
+        shell(f"input tap {x} {button.center[1] - (button.box[3] - button.box[1])}")
         time.sleep(2)
         places.append(playback()[1])
     print(f"        the bar went to {places} ms", flush=True)

@@ -160,6 +160,12 @@ public struct PlayerQueueListView: View {
         uploads = Dictionary(records.map { ("upload-\($0.id)", $0) }, uniquingKeysWith: { first, _ in first })
     }
 
+    /// A size of the phone's list, which RN scales (`QueueList.tsx`). The iPad's pane uses plain points
+    /// (`QueuePane.tsx`): `pad` where they differ, else the same number.
+    private func pt(_ phone: CGFloat, pad: CGFloat? = nil) -> CGFloat {
+        BayaanScale.isTablet ? (pad ?? phone) : BayaanScale.ms(phone)
+    }
+
     private func tr(_ key: String, en: String, ar: String) -> String {
         BayaanPlayerStudyL10n.t(key, engine: localizationEngine, language: language, en: en, ar: ar)
     }
@@ -189,17 +195,17 @@ public struct PlayerQueueListView: View {
             : []
 
         if tracks.isEmpty {
-            VStack(spacing: 12) {
-                BayaanIconView(.queue, size: 32, color: theme.textSecondary)
+            VStack(spacing: pt(14, pad: 12)) {
+                BayaanIconView(.queue, size: pt(32), color: theme.textSecondary)
                 Text(tr("player:queue.empty", en: "Queue is empty", ar: "قائمة الانتظار فارغة"))
-                    .font(BayaanFont.ui(size: 16, weight: .semibold, language: language))
+                    .font(BayaanFont.ui(size: pt(16), weight: .semibold, language: language))
                     .foregroundStyle(theme.text)
                 Text(
                     language == .ar
                         ? "اختر سورة أو قارئًا لبدء الاستماع."
                         : "Select a surah or reciter to start listening."
                 )
-                    .font(BayaanFont.ui(size: 13, weight: .regular, language: language))
+                    .font(BayaanFont.ui(size: pt(13), weight: .regular, language: language))
                     .foregroundStyle(theme.textSecondary)
                     .multilineTextAlignment(.center)
             }
@@ -216,7 +222,7 @@ public struct PlayerQueueListView: View {
                         // Outermost: the list does not see what a row sets inside a modifier of its own.
                         .listRowBackground(Color.clear)
                         .listRowSeparator(.hidden)
-                        .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 4, trailing: 16))
+                        .listRowInsets(EdgeInsets(top: pt(6), leading: pt(20, pad: 16), bottom: pt(4), trailing: pt(20, pad: 16)))
 
                     // Now Playing section (inert tap while playing/paused; playable when ended)
                     if let currentTrack {
@@ -224,7 +230,7 @@ public struct PlayerQueueListView: View {
                             nowPlayingRow(track: currentTrack, index: currentIndex)
                                 .listRowBackground(Color.clear)
                                 .listRowSeparator(.hidden)
-                                .listRowInsets(EdgeInsets(top: 2, leading: 12, bottom: 6, trailing: 12))
+                                .listRowInsets(EdgeInsets(top: pt(2), leading: pt(8, pad: 12), bottom: pt(6), trailing: pt(8, pad: 12)))
                         } header: {
                             sectionOverline(
                                 BayaanPlayerStudyL10n.sectionTitle(
@@ -239,9 +245,9 @@ public struct PlayerQueueListView: View {
                     Section {
                         if upNext.isEmpty {
                             Text(tr("player:queue.nothingNext", en: "Nothing up next", ar: "لا يوجد شيء تالٍ"))
-                                .font(BayaanFont.ui(size: 14, weight: .medium, language: language))
+                                .font(BayaanFont.ui(size: pt(14, pad: 15), weight: .medium, language: language))
                                 .foregroundStyle(theme.textSecondary)
-                                .padding(.vertical, 8)
+                                .padding(.vertical, pt(8))
                                 .listRowBackground(Color.clear)
                                 .listRowSeparator(.hidden)
                                 .accessibilityIdentifier("queue_nothing_next")
@@ -256,7 +262,7 @@ public struct PlayerQueueListView: View {
                                 )
                                 .listRowBackground(Color.clear)
                                 .listRowSeparator(.hidden)
-                                .listRowInsets(EdgeInsets(top: 2, leading: 12, bottom: 2, trailing: 12))
+                                .listRowInsets(EdgeInsets(top: pt(2), leading: pt(8, pad: 12), bottom: pt(2), trailing: pt(8, pad: 12)))
                             }
                             .onMove { sourceOffsets, destinationOffset in
                                 let base = currentIndex + 1
@@ -286,22 +292,22 @@ public struct PlayerQueueListView: View {
                                 }
                                 if opens { revealPlayed(proxy) }
                             } label: {
-                                HStack(spacing: 6) {
+                                HStack(spacing: pt(6)) {
                                     Image(systemName: showPlayedBinding.wrappedValue ? "chevron.down" : "chevron.forward")
-                                        .font(.system(size: 13, weight: .semibold))
+                                        .font(.system(size: pt(13), weight: .semibold))
                                         .foregroundStyle(theme.textSecondary)
                                     Text("\(tr("player:queue.played", en: "Played", ar: "تم تشغيلها")) (\(ListeningFormatting.localizeDigits("\(played.count)", language: language)))")
-                                        .font(BayaanFont.ui(size: 14, weight: .semibold, language: language))
+                                        .font(BayaanFont.ui(size: pt(14), weight: .semibold, language: language))
                                         .foregroundStyle(theme.textSecondary)
                                     Spacer()
                                 }
-                                .frame(minHeight: 40)
+                                .frame(minHeight: pt(40))
                                 .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
                             .listRowBackground(Color.clear)
                             .listRowSeparator(.hidden)
-                            .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 4, trailing: 16))
+                            .listRowInsets(EdgeInsets(top: pt(6), leading: pt(20, pad: 16), bottom: pt(4), trailing: pt(20, pad: 16)))
                             .accessibilityValue(
                                 showPlayedBinding.wrappedValue
                                     ? tr("native:queue.sectionExpanded", en: "Expanded", ar: "موسّع")
@@ -316,7 +322,7 @@ public struct PlayerQueueListView: View {
                                         .opacity(0.55)
                                         .listRowBackground(Color.clear)
                                         .listRowSeparator(.hidden)
-                                        .listRowInsets(EdgeInsets(top: 2, leading: 12, bottom: 2, trailing: 12))
+                                        .listRowInsets(EdgeInsets(top: pt(2), leading: pt(8, pad: 12), bottom: pt(2), trailing: pt(8, pad: 12)))
                                 }
                             }
                         }
@@ -358,20 +364,20 @@ public struct PlayerQueueListView: View {
             ? tr("player:queue.upNext", en: "Up Next", ar: "التالي")
             : tr("player:panes.queue", en: "Queue", ar: "قائمة الانتظار")
 
-        return VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
+        return VStack(alignment: .leading, spacing: pt(10)) {
+            HStack(alignment: .firstTextBaseline, spacing: pt(8)) {
                 Text(title)
-                    .font(BayaanFont.ui(size: 28, weight: .bold, language: language))
+                    .font(BayaanFont.ui(size: pt(28, pad: 22), weight: .bold, language: language))
                     .foregroundStyle(theme.text)
                 Text(countLabel)
-                    .font(BayaanFont.ui(size: 13, weight: .medium, language: language))
+                    .font(BayaanFont.ui(size: pt(13), weight: .medium, language: language))
                     .foregroundStyle(theme.textSecondary)
                 Spacer()
                 Button {
                     player.clearUpNext()
                 } label: {
                     Text(tr("common:actions.clear", en: "Clear", ar: "مسح"))
-                        .font(BayaanFont.ui(size: 14, weight: .semibold, language: language))
+                        .font(BayaanFont.ui(size: pt(14, pad: 15), weight: .semibold, language: language))
                         .foregroundStyle(canClear ? theme.readableAccent() : theme.textSecondary.opacity(0.4))
                 }
                 .buttonStyle(.plain)
@@ -380,22 +386,22 @@ public struct PlayerQueueListView: View {
                 .accessibilityIdentifier("queue_clear_up_next")
             }
 
-            HStack(spacing: 8) {
+            HStack(spacing: pt(8)) {
                 Button {
                     player.cycleRepeatMode()
                 } label: {
-                    HStack(spacing: 6) {
+                    HStack(spacing: pt(6)) {
                         BayaanIconView(
                             player.playbackState.repeatMode == .one ? .repeatOne : .repeat,
-                            size: 15,
+                            size: pt(15),
                             color: repeatActive ? theme.readableAccent() : theme.text
                         )
                         Text(repeatChipLabel)
-                            .font(BayaanFont.ui(size: 13, weight: .semibold, language: language))
+                            .font(BayaanFont.ui(size: pt(13), weight: .semibold, language: language))
                             .foregroundStyle(repeatActive ? theme.readableAccent() : theme.text)
                     }
-                    .frame(height: 32)
-                    .padding(.horizontal, 12)
+                    .frame(height: pt(32))
+                    .padding(.horizontal, pt(12))
                     .background(
                         repeatActive
                             ? theme.readableAccent().opacity(0.12)
@@ -409,18 +415,18 @@ public struct PlayerQueueListView: View {
                 Button {
                     player.shuffleUpNext(source: player.playbackState.activeSource ?? .main)
                 } label: {
-                    HStack(spacing: 6) {
+                    HStack(spacing: pt(6)) {
                         BayaanIconView(
                             .shuffle,
-                            size: 15,
+                            size: pt(15),
                             color: canShuffle ? theme.text : theme.textSecondary.opacity(0.4)
                         )
                         Text(tr("common:actions.shuffle", en: "Shuffle", ar: "تشغيل عشوائي"))
-                            .font(BayaanFont.ui(size: 13, weight: .semibold, language: language))
+                            .font(BayaanFont.ui(size: pt(13), weight: .semibold, language: language))
                             .foregroundStyle(canShuffle ? theme.text : theme.textSecondary.opacity(0.4))
                     }
-                    .frame(height: 32)
-                    .padding(.horizontal, 12)
+                    .frame(height: pt(32))
+                    .padding(.horizontal, pt(12))
                     .background(theme.text.opacity(0.06), in: Capsule())
                 }
                 .buttonStyle(BayaanPressScaleStyle())
@@ -435,8 +441,8 @@ public struct PlayerQueueListView: View {
 
     private func sectionOverline(_ title: String) -> some View {
         Text(title)
-            .font(BayaanFont.ui(size: 11, weight: .bold, language: language))
-            .tracking(BayaanTypographyRegistry.safeTracking(0.6, for: language))
+            .font(BayaanFont.ui(size: pt(12), weight: .bold, language: language))
+            .tracking(BayaanTypographyRegistry.safeTracking(BayaanScale.isTablet ? 0.6 : 0.8, for: language))
             .foregroundStyle(theme.textSecondary)
             .padding(.horizontal, 4)
     }
@@ -444,7 +450,7 @@ public struct PlayerQueueListView: View {
     private func nowPlayingRow(track: AudioTrack, index: Int) -> some View {
         let queueEnded = player.playbackState.status == .ended
 
-        return HStack(spacing: 12) {
+        return HStack(spacing: pt(12)) {
             // Not a disabled button while it plays: that would fade the row and be read as dimmed.
             Group {
                 if queueEnded {
@@ -465,24 +471,24 @@ public struct PlayerQueueListView: View {
                 isPlaying: player.isActivelyPlaying,
                 surahId: track.surah.map(Int.init)
             )
-            .frame(width: 32, height: 32)
+            .frame(width: pt(32), height: pt(32))
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 8)
-        .background(theme.text.opacity(0.06), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .padding(.horizontal, pt(12, pad: 10))
+        .padding(.vertical, pt(8))
+        .background(theme.text.opacity(0.06), in: RoundedRectangle(cornerRadius: pt(16, pad: 12), style: .continuous))
     }
 
     private func nowPlayingRowBody(track: AudioTrack) -> some View {
-        HStack(spacing: 12) {
-            queueArtwork(for: track, size: 56, cornerRadius: 12)
+        HStack(spacing: pt(12)) {
+            queueArtwork(for: track, size: pt(56, pad: 44), cornerRadius: pt(12, pad: 8))
 
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: pt(3, pad: 2)) {
                 Text(rowTitle(for: track))
-                    .font(BayaanFont.ui(size: 15, weight: .bold, language: language))
+                    .font(BayaanFont.ui(size: pt(15, pad: 16), weight: .bold, language: language))
                     .foregroundStyle(theme.readableAccent())
                     .lineLimit(1)
                 Text(rowSubtitle(for: track))
-                    .font(BayaanFont.ui(size: 12.5, weight: .medium, language: language))
+                    .font(BayaanFont.ui(size: pt(13), weight: .medium, language: language))
                     .foregroundStyle(theme.textSecondary)
                     .lineLimit(1)
             }
@@ -573,20 +579,20 @@ public struct PlayerQueueListView: View {
             ar: "إعادة ترتيب {{title}}"
         )
 
-        return HStack(spacing: 12) {
+        return HStack(spacing: pt(12)) {
             Button {
                 player.jumpToQueueIndex(idx, autoPlay: true)
             } label: {
-                HStack(spacing: 12) {
-                    queueArtwork(for: track, size: 48, cornerRadius: 10)
+                HStack(spacing: pt(12)) {
+                    queueArtwork(for: track, size: pt(48, pad: 44), cornerRadius: pt(10, pad: 8))
 
-                    VStack(alignment: .leading, spacing: 2) {
+                    VStack(alignment: .leading, spacing: pt(3, pad: 2)) {
                         Text(displayTitle)
-                            .font(BayaanFont.ui(size: 15, weight: .semibold, language: language))
+                            .font(BayaanFont.ui(size: pt(15, pad: 16), weight: .semibold, language: language))
                             .foregroundStyle(theme.text)
                             .lineLimit(1)
                         Text(rowSubtitle(for: track))
-                            .font(BayaanFont.ui(size: 12.5, weight: .medium, language: language))
+                            .font(BayaanFont.ui(size: pt(13), weight: .medium, language: language))
                             .foregroundStyle(theme.textSecondary)
                             .lineLimit(1)
                     }
@@ -615,21 +621,21 @@ public struct PlayerQueueListView: View {
                 accessibilityLabel: moreForLabel,
                 accessibilityIdentifier: "queue_row_more_\(idx)"
             ) {
-                BayaanIconView(.moreHorizontal, size: 17, color: theme.textSecondary)
-                    .frame(width: 36, height: 36)
+                BayaanIconView(.moreHorizontal, size: pt(17), color: theme.textSecondary)
+                    .frame(width: pt(36), height: pt(36))
                     .contentShape(Rectangle())
             }
 
             if !isPlayed {
-                BayaanIconView(.menu, size: 16, color: theme.text.opacity(0.35))
-                    .frame(width: 24, height: 36)
+                BayaanIconView(.menu, size: pt(16), color: theme.text.opacity(0.35))
+                    .frame(width: pt(24), height: pt(36))
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(reorderLabel)
                     .accessibilityHint(tr("player:queue.reorderHint", en: "Drag to move it in the queue", ar: "اسحب لنقله في قائمة الانتظار"))
             }
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 6)
+        .padding(.horizontal, pt(12, pad: 10))
+        .padding(.vertical, pt(6, pad: 8))
         .swipeActions(edge: .trailing) {
             Button(role: .destructive) {
                 player.removeQueueTrack(at: idx)
@@ -650,7 +656,7 @@ public struct PlayerQueueListView: View {
         ) {
             SurahGradientMesh(palette: palette, isDark: theme.isDarkMode, intensity: 1.5)
                 .overlay {
-                    BayaanIconView(.quran, size: 16, color: theme.text.opacity(0.75))
+                    BayaanIconView(.quran, size: pt(16), color: theme.text.opacity(0.75))
                 }
         }
         .frame(width: size, height: size)

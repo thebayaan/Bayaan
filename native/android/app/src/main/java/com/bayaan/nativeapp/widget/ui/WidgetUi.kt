@@ -330,7 +330,7 @@ fun GeneratedSurahTile(context: Context, surah: WidgetSurahInfo?, sizeDp: Int) {
                 widthDp = sizeDp * 0.84f,
                 maxHeightDp = sizeDp * 0.56f,
                 maxSp = (sizeDp * 0.34f).coerceAtLeast(10f),
-                minSp = 9f,
+                minDp = 9f,
                 maxLines = 1,
                 center = true,
             )
@@ -412,7 +412,8 @@ fun ArabicText(
     widthDp: Float,
     maxHeightDp: Float,
     maxSp: Float,
-    minSp: Float,
+    /** In dp: the room does not grow with the system's font size, so the least size must not either. */
+    minDp: Float,
     maxLines: Int,
     center: Boolean,
     wholeLines: Boolean = false,
@@ -421,7 +422,7 @@ fun ArabicText(
     val metrics = context.resources.displayMetrics
     val widthPx = maxOf(1, (widthDp * metrics.density).roundToInt())
     val heightPx = maxOf(1, (maxHeightDp * metrics.density).roundToInt())
-    val bmp = remember(text, font, widthPx, heightPx, maxSp, minSp, maxLines, center, wholeLines, color) {
+    val bmp = remember(text, font, widthPx, heightPx, maxSp, minDp, maxLines, center, wholeLines, color) {
         ArabicBitmap.render(
             context = context,
             text = text,
@@ -429,7 +430,7 @@ fun ArabicText(
             widthPx = widthPx,
             maxHeightPx = heightPx,
             maxTextPx = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, maxSp, metrics),
-            minTextPx = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, minSp, metrics),
+            minTextPx = minDp * metrics.density,
             color = color,
             center = center,
             maxLines = maxLines,
