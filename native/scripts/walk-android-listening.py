@@ -122,6 +122,19 @@ def play_surah(name, **page):
     wait_for_title(name)
 
 
+def play_rewayah(name, rewayah):
+    """Plays a surah of a reciter who has it in several rewayat."""
+    reciter_page(slug="mahmoud-khalil-al-hussary", name="Mahmoud Khalil Al-Hussary")
+    tap(re.compile(f"^{rewayah}"))
+    time.sleep(2)
+    x, y = surah_row(name).center
+    shell(f"input tap {x} {y}")
+    wait_for(
+        lambda: name in playback()[3] and rewayah in playback()[3], 30, f"it plays '{playback()[3]}', not {rewayah}"
+    )
+    wait_for_media(PLAYING)
+
+
 def surah_menu(name):
     row = surah_row(name)
     dots = [e for e in elements() if e.says("More options")]
@@ -238,27 +251,35 @@ def download_interrupted():
     save("download-finished")
 
 
-def upload():
-    """A recording from the phone gets a name, plays and can be deleted."""
+def push_recording(name):
+    """Puts a recording into the phone's downloads, where the file picker finds it."""
     source = HERE.parent.parent / "assets/audio/adhkar/adhkar_100.mp3"
     shell("mkdir -p /sdcard/Download")
-    adb("push", str(source), "/sdcard/Download/walk-recording.mp3")
+    adb("push", str(source), f"/sdcard/Download/{name}.mp3")
     shell("content call --uri content://media --method scan_volume --arg external_primary")
     time.sleep(3)
+
+
+def import_recording(name):
+    """Imports a recording through the system's file picker and opens its details."""
+    push_recording(name)
     open_tab("Collection")
     tap("Uploads")
     tap("Add Recitation")
     time.sleep(3)
     save("file-picker")
-    tap(re.compile("^walk-recording"), seconds=30)
+    tap(re.compile(f"^{name}"), seconds=30)
     time.sleep(3)
-    save("upload-imported")
     if not shows("Save"):
-        if shows("Edit Details"):
-            tap("Edit Details")
-        else:
+        if not shows("Edit Details"):
             tap("More options")
-            tap("Edit Details")
+        tap("Edit Details")
+    find("Save")
+
+
+def upload():
+    """A recording from the phone gets a name, plays and can be deleted."""
+    import_recording("walk-recording")
     tap("Other")
     tap("e.g., Morning Adhkar")
     type_text("Walk recording")
@@ -515,19 +536,9 @@ def reciters_and_rewayat():
     find(name)
     save("other-reciter")
     tap("Close player")
-
-    reciter_page()
-    tap(re.compile("^Al-Duri"))
-    time.sleep(2)
-    x, y = surah_row("Al-Mulk").center
-    shell(f"input tap {x} {y}")
-    wait_for(lambda: "Duri" in playback()[3], 30, f"it plays '{playback()[3]}'")
-    save("other-rewayah")
-    tap(re.compile("^Hafs"))
-    time.sleep(2)
-    x, y = surah_row("Al-Mulk").center
-    shell(f"input tap {x} {y}")
-    wait_for(lambda: "Hafs" in playback()[3], 30, f"it plays '{playback()[3]}'")
+    for rewayah in ("Warsh", "Hafs"):
+        play_rewayah("Al-Mulk", rewayah)
+        save(f"rewayah-{rewayah.lower()}")
 
 
 FLOWS = [
@@ -558,9 +569,9 @@ def restore():
     time.sleep(4)
 
 
-def main():
+def start(flows, prefix, about):
     if len(sys.argv) < 2:
-        print(__doc__, file=sys.stderr)
+        print(about, file=sys.stderr)
         return 1
     # Only root may switch the network off on every Android.
     adb("root")
@@ -571,8 +582,8 @@ def main():
     if shows("Skip"):
         tap("Skip")
     find("Home")
-    return walk.run(FLOWS, after_each=restore, prefix="listening")
+    return walk.run(flows, after_each=restore, prefix=prefix)
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(start(FLOWS, "listening", __doc__))

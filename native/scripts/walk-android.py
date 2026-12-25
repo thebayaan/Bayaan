@@ -30,6 +30,7 @@ PAUSED = 2
 out = Path(".")
 files = "walk"
 steps = 0
+restless = 0
 
 
 class Failed(Exception):
@@ -64,9 +65,16 @@ class Element:
 
 def read_tree():
     """The element tree as XML, or nothing while the screen keeps changing."""
+    global restless
     target = "/data/local/tmp/walk.xml"
     shell(f"rm -f {target}; uiautomator dump {target}")
-    return shell(f"cat {target} 2>/dev/null")
+    tree = shell(f"cat {target} 2>/dev/null")
+    restless = 0 if tree else restless + 1
+    if restless == 4:
+        # Android 9 gives no tree at all while a cursor blinks or a bar moves.
+        print("        animations off, the screen never rests", flush=True)
+        shell("settings put global animator_duration_scale 0")
+    return tree
 
 
 def elements():

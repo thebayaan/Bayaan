@@ -49,7 +49,7 @@ runs:
           build --manifest-path crates/bayaan-ffi/Cargo.toml --no-default-features --lib
 
     # The live catalogue says which recitations have verse timings. This build has no
-    # key for it, so one of the bundled recitations is marked here.
+    # key for it, so two of the bundled recitations are marked here.
     - name: Bundled assets
       shell: bash
       working-directory: native
@@ -60,10 +60,11 @@ runs:
         path = "../data/reciters-fallback.json"
         with open(path, encoding="utf-8") as file:
             reciters = json.load(file)
+        timed = {"Mishary Alafasi": "Hafs", "Mahmoud Khalil Al-Hussary": "Warsh"}
         for reciter in reciters:
-            if reciter["name"] == "Mishary Alafasi":
-                hafs = next(r for r in reciter["rewayat"] if r["name"].startswith("Hafs"))
-                hafs["has_timestamps"] = True
+            for recitation in reciter["rewayat"]:
+                if recitation["name"].startswith(timed.get(reciter["name"], "none")):
+                    recitation["has_timestamps"] = True
         with open(path, "w", encoding="utf-8") as file:
             json.dump(reciters, file, ensure_ascii=False)
         EOF
@@ -73,4 +74,11 @@ runs:
     - name: Shrunk app
       shell: bash
       working-directory: native/android
+      # The walk through hard conditions answers for the server of the reciters, and stops and
+      # counts what would go to the statistics service.
+      env:
+        BAYAAN_API_URL: ${{ matrix.part == 'conditions' && 'http://127.0.0.1:8099' || '' }}
+        BAYAAN_API_KEY: ${{ matrix.part == 'conditions' && 'walk' || '' }}
+        BAYAAN_KILLSWITCH_URL: ${{ matrix.part == 'conditions' && 'http://127.0.0.1:8099/killswitch' || '' }}
+        BAYAAN_POSTHOG_API_KEY: ${{ matrix.part == 'conditions' && 'walk' || '' }}
       run: ./gradlew assembleBenchmark --no-daemon -I gradle/ci.init.gradle.kts -Pkotlin.daemon.jvmargs=-Xmx4g
