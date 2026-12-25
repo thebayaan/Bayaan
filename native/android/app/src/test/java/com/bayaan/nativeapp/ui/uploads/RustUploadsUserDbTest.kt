@@ -185,6 +185,7 @@ class RustUploadsUserDbTest {
                 resolvedTitle = "Al-Baqarah",
                 resolvedSubtitle = "Warsh A'n Nafi'",
                 resolvedArtist = "Sheikh Local Imam",
+                rewayahId = repo.playbackRewayahId(organized),
             )
             assertEquals("upload-${organized.id}", track.id)
             assertTrue(track.localPath!!.endsWith(organized.localPath))

@@ -751,13 +751,18 @@ object NativeBayaanWidgetCommandDispatcher : WidgetCommandDispatcher {
         val surahId = upload.surahNumber?.toInt()?.takeIf { it in 1..114 }
         val surahName = surahId?.let { runCatching { engine.surah(it.toUShort()) }.getOrNull()?.name }
         val reciter = upload.reciterId?.let { runCatching { engine.getReciter(it) }.getOrNull() }
+        val reciterName = reciter?.name
+            ?: upload.customReciterId?.let { id ->
+                runCatching { engine.listCustomReciters() }.getOrNull()?.firstOrNull { it.id == id }?.name
+            }
+            ?: runCatching { engine.translate("content:uploads.unknownReciter") }.getOrDefault("")
         val resolvedFile = resolveUploadAudioFile(context.applicationContext.filesDir, upload.localPath)
         return AudioTrack(
             id = UserUpload.trackIdFor(upload.id),
             source = AudioSourceKind.MAIN,
-            title = upload.title?.takeIf { it.isNotBlank() } ?: surahName ?: upload.originalFilename,
+            title = UserUpload.fromFfi(upload).displayTitle(surahName),
             subtitle = upload.rewayah?.takeIf { it.isNotBlank() } ?: "",
-            artist = reciter?.name ?: upload.rewayah ?: "",
+            artist = reciterName,
             url = Uri.fromFile(resolvedFile).toString(),
             localPath = resolvedFile.absolutePath,
             artworkUrl = reciter?.imageUrl,

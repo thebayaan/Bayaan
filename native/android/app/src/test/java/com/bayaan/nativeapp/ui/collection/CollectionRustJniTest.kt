@@ -975,6 +975,28 @@ class CollectionRustJniTest {
 
     // @ai-start
     @Test
+    fun anUploadPlaysWithTheTimingsOfTheRecitationItIsTaggedWith() = withController("upload_stream") { session, controller, _, _ ->
+        val reciter = controller.uiState.value.catalogReciters.first { it.rewayat.isNotEmpty() }
+        val stream = reciter.rewayat.last()
+        session.audioFile("user-recitations/tagged.mp3")
+        session.nativeEngine.engine.upsertUserUpload(
+            upload("tagged", 2).copy(
+                localPath = "user-recitations/tagged.mp3",
+                reciterId = reciter.id,
+                rewayah = stream.rawName,
+                style = stream.rawStyle,
+            ),
+        )
+        controller.toggleLovedRecitation(2, reciter.id, null, "tagged")
+        val playlist = controller.createPlaylist("Mine", null)!!
+        controller.addTrackToPlaylist(playlist.id, 2, reciter.id, null, "tagged")
+        val loved = controller.refreshAll().lovedTracks.single()
+        val item = controller.loadPlaylistTracks(playlist.id).single()
+        assertEquals(stream.id, controller.buildAudioTrackForLoved(loved)!!.rewayahId)
+        assertEquals(stream.id, controller.buildAudioTrackForPlaylistItem(item)!!.rewayahId)
+    }
+
+    @Test
     fun aSurahUploadIsNamedAfterItsSurah() = withController("upload_titles") { session, controller, _, _ ->
         val engine = session.nativeEngine.engine
         val filed = upload("filed", 2).copy(
