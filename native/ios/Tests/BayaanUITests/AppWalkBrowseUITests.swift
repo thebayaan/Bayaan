@@ -375,7 +375,7 @@ final class AppWalkBrowseUITests: AppWalkCase {
 
     // MARK: - Links
 
-    func testH_LinksFromOutside() {
+    func testH_LinksWhileRunningAndAsAStart() {
         flow = "links"
         let pages: [(link: String, page: () -> XCUIElement, name: String)] = [
             ("bayaan://reciter/mishary-alafasi", { self.element("reciter_detail_screen") }, "the reciter's page"),
@@ -387,7 +387,7 @@ final class AppWalkBrowseUITests: AppWalkCase {
         for (link, page, name) in pages {
             launch(["-BayaanStartTab", "settings"] + english)
             see(element("settings_theme_picker_light"), "Settings", timeout: 30)
-            open(link)
+            openWhileRunning(link)
             see(page(), "\(name) after \(link) in Settings", timeout: 30)
             shot("tab-\(name.components(separatedBy: " ").last ?? name)")
         }
@@ -396,14 +396,14 @@ final class AppWalkBrowseUITests: AppWalkCase {
         // In the background, with the Mushaf open.
         XCUIDevice.shared.press(.home)
         require(waitUntil(20) { app.state != .runningForeground }, "the app to leave the screen")
-        open(pages[0].link)
+        openWhileRunning(pages[0].link)
         see(pages[0].page(), "\(pages[0].name) after a link to the app in the background", timeout: 30)
         gone(readerTitle, "the Mushaf to make way for the reciter")
         shot("background")
 
         // Closed.
         app.terminate()
-        open(pages[2].link)
+        startByLink(pages[2].link)
         let skip = element("whats_new_onboarding_skip")
         if skip.waitForExistence(timeout: 5) { skip.tap() }
         see(pages[2].page(), "\(pages[2].name) after a link that starts the app", timeout: 45)
