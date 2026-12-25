@@ -732,7 +732,7 @@ def other_widgets():
         ("Bedtime", "Bedtime", "Start bedtime", None),
         ("Recently Played", "RecentlyPlayed", None, "Al-Mulk"),
         ("Library", "LibraryShelf", None, "An-Nas"),
-        ("Bayaan Now", "BayaanNow", re.compile("^(Play|Listen)$"), None),
+        ("Bayaan Now", "BayaanNow", re.compile("^(Play|Listen|Start bedtime)$"), None),
     ):
         try:
             remove_widgets()
