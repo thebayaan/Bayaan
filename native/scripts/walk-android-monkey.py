@@ -56,8 +56,8 @@ def monkey(name, seed):
     print(f"        {name}: seed {seed}, {injected[1] if injected else 'an unknown number of'} events", flush=True)
     trouble = re.search(rf"// (CRASH|NOT RESPONDING): {re.escape(PACKAGE)}|native crash detected", said)
     if trouble:
-        reason = said[trouble.start():].splitlines()[:40]
-        print("\n".join(f"        {line}" for line in reason), flush=True)
+        reason = [line.removeprefix("// ") for line in said[trouble.start():].splitlines()[:40]]
+        print("\n".join(f"        {line}" for line in walk.with_real_names("\n".join(reason)).splitlines()), flush=True)
         short = next((line for line in reason if "Msg:" in line or "Reason:" in line), reason[0])
         raise Failed(f"{short.strip('/ ')} (seed {seed})")
 
