@@ -77,6 +77,7 @@ work="$(mktemp -d)"
 touch "$work/started"
 cleanup() {
   [[ -z "${helper:-}" ]] || kill "$helper" 2>/dev/null || true
+  [[ -z "${services:-}" ]] || kill "$services" 2>/dev/null || true
   [[ ! -e "$work/offline" ]] || network on
   xcrun simctl shutdown "$UDID" >/dev/null 2>&1 || true
   rm -rf "$work"
@@ -156,6 +157,14 @@ help_flows() {
 # xcodebuild hands a TEST_RUNNER_ variable to the tests without that prefix.
 export TEST_RUNNER_BAYAAN_WALK_CLEAN_INSTALL=1
 export TEST_RUNNER_BAYAAN_WALK_SCREENS="$OUT/live"
+
+# The services that a build with keys talks to.
+if [[ "$CLASS" == *Keys* ]]; then
+  "$NATIVE/scripts/keys_server.py" --port 8099 --out "$OUT" &
+  services=$!
+  curl -sf --retry 10 --retry-connrefused --retry-delay 1 -o /dev/null http://localhost:8099/_control
+  export TEST_RUNNER_BAYAAN_WALK_SERVER=http://localhost:8099
+fi
 
 # A walk only sees that the app does not answer. This keeps what it was doing then: when the app is busy
 # for half a minute, or nothing has been logged for that long, a few seconds of its threads are sampled.
