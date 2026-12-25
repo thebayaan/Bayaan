@@ -229,7 +229,7 @@ def own_recordings():
         tap(re.compile("^112. Al-Ikhlas"))
         tap("Search reciters...")
         type_text(reciter.split()[-1] if reciter == walk.RECITER else reciter)
-        tap(re.compile(rf'^(Create ")?{reciter}"?$'))
+        tap(reciter if reciter == walk.RECITER else f'Create "{reciter}"')
         save(f"{name}-details")
         tap("Save")
         listening.wait_for(lambda: not shows("Edit Details"), 15, f"the details of {name} are not saved")
@@ -318,10 +318,13 @@ def text_of_the_rewayah():
         tap("Close player")
     expect(shown == {"Warsh": False, "Hafs": True}, f"long a: {shown}")
 
+    # The surah is short, so it waits while the player opens.
     play_surah("An-Nas")
+    headset("pause")
     open_player()
     find("114:1")
-    listening.seek_to(0.95)
+    listening.seek_to(0.9)
+    headset("play")
     wait_for_title("Al-Falaq", seconds=40)
     time.sleep(4)
     save("text-of-the-next-surah")

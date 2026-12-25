@@ -45,7 +45,9 @@ import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -194,6 +196,22 @@ class ReciterDetailPageTest {
         executor.refreshFromRust()
     }
 
+    /** Chooses the second tab and runs [press] while nothing can be read in the background yet. */
+    private fun beforeTheListIsBuilt(target: Target, press: () -> Unit) {
+        waitForText(target.secondLabel)
+        waitFor { composeRule.onAllNodesWithTag("reciter_profile_list").fetchSemanticsNodes().isNotEmpty() }
+        val hold = CountDownLatch(1)
+        // More than Dispatchers.IO has threads.
+        repeat(BLOCKERS) { CoroutineScope(Dispatchers.IO).launch { hold.await(20, TimeUnit.SECONDS) } }
+        try {
+            composeRule.onNodeWithText(target.secondLabel).performClick()
+            press()
+            composeRule.waitForIdle()
+        } finally {
+            hold.countDown()
+        }
+    }
+
     // ── Tabs ─────────────────────────────────────────────────────────────────
 
     @Test
@@ -214,6 +232,52 @@ class ReciterDetailPageTest {
         composeRule.onNodeWithTag("reciter_profile_search_button").performClick()
         waitFor { composeRule.onAllNodesWithTag("reciter_profile_search_input").fetchSemanticsNodes().isNotEmpty() }
         assertTrue(!shows(strings.get("player:uploads.addRecitation")))
+    }
+
+    @Test
+    fun playAllRightAfterATabChangePlaysThatRewayah() = withShell("tabs_early_play") {
+        val target = target()
+        val bridge = RecordingPlayerBridge()
+        composeRule.setContent { Content { Page(target, bridge) } }
+        beforeTheListIsBuilt(target) {
+            composeRule.onNodeWithText(strings.get("player:reciterProfile.playAll")).performClick()
+            assertTrue(bridge.commands.isEmpty())
+        }
+
+        waitFor { bridge.commands.isNotEmpty() }
+        val queue = bridge.commands.filterIsInstance<AudioCommand.LoadQueue>().single()
+        assertEquals(114, queue.tracks.size)
+        assertTrue(queue.tracks.all { it.rewayahId == target.streams[1].id })
+    }
+
+    @Test
+    fun anEarlyPlayAllIsForgottenWhenAnotherTabFollows() = withShell("tabs_early_play_left") {
+        val target = target()
+        val bridge = RecordingPlayerBridge()
+        composeRule.setContent { Content { Page(target, bridge) } }
+        beforeTheListIsBuilt(target) {
+            composeRule.onNodeWithText(strings.get("player:reciterProfile.playAll")).performClick()
+            composeRule.onNodeWithText(localizedRewayahTabLabel(target.streams[0], engine, strings)).performClick()
+        }
+
+        waitFor { savedRewayah(target) == target.streams[0].id }
+        composeRule.waitForIdle()
+        assertTrue(bridge.commands.isEmpty())
+    }
+
+    @Test
+    fun downloadAllRightAfterATabChangeDownloadsThatRewayah() = withShell("tabs_early_download") {
+        val target = target()
+        withExecutor { executor, scheduler ->
+            composeRule.setContent { Content { Page(target, executor = executor) } }
+            beforeTheListIsBuilt(target) {
+                composeRule.onNodeWithText(strings.get("common:actions.download")).performClick()
+            }
+
+            waitFor { scheduler.enqueued.isNotEmpty() }
+            val task = scheduler.enqueued.first().first.taskId
+            assertTrue(task, target.streams[1].id in task)
+        }
     }
 
     @Test
@@ -646,4 +710,8 @@ class ReciterDetailPageTest {
         }
     }
     // @ai-end
+
+    private companion object {
+        const val BLOCKERS = 80
+    }
 }

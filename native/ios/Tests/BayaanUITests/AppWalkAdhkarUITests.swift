@@ -100,9 +100,10 @@ final class AppWalkAdhkarUITests: AppWalkCase {
 
     func testB_SavedList() {
         flow = "adhkar-saved"
+        // Asked anew each time, because every launch has its own elements.
+        var save: XCUIElement { element("dhikr_reader_bookmark_button") }
         for id in ["78", "81"] {
             openMorning(id)
-            let save = element("dhikr_reader_bookmark_button")
             see(save, "the bookmark of the dhikr")
             if save.label != "Remove bookmark" { save.tap() }
             require(waitUntil(10) { save.label == "Remove bookmark" }, "\(id) to be saved, not '\(save.label)'")
@@ -114,7 +115,6 @@ final class AppWalkAdhkarUITests: AppWalkCase {
         shot("two")
 
         openMorning("78")
-        let save = element("dhikr_reader_bookmark_button")
         tap(save, "the bookmark that is on")
         require(waitUntil(10) { save.label != "Remove bookmark" }, "78 to be removed")
         openAdhkar()
@@ -124,6 +124,7 @@ final class AppWalkAdhkarUITests: AppWalkCase {
         shot("one")
         openMorning("81")
         tap(save, "the bookmark that is on")
+        require(waitUntil(10) { save.label != "Remove bookmark" }, "81 to be removed")
     }
 
     // MARK: - Counter
@@ -131,15 +132,14 @@ final class AppWalkAdhkarUITests: AppWalkCase {
     func testC_CounterKept() {
         flow = "adhkar-count"
         // 86 is said three times.
-        openMorning("86")
-        let counter = element("tasbeeh_counter_tap_area")
+        var counter: XCUIElement { element("tasbeeh_counter_tap_area") }
         func open() {
             openMorning("86")
             if !counter.waitForExistence(timeout: 3) { tap(element("dhikr_reader_repeat_badge"), "the badge that opens the counter") }
             see(counter, "the counter")
         }
         open()
-        let reset = element("tasbeeh_counter_reset_button")
+        var reset: XCUIElement { element("tasbeeh_counter_reset_button") }
         if !counter.label.contains("0 of 3"), reset.exists { reset.tap() }
         require(waitUntil(10) { counter.label.contains("0 of 3") }, "the counter at 0 of 3, not '\(counter.label)'")
         for count in 1...2 {
@@ -214,9 +214,8 @@ final class AppWalkAdhkarUITests: AppWalkCase {
         searchField.press(forDuration: 1.2)
         let paste = app.menuItems["Paste"].firstMatch
         if paste.waitForExistence(timeout: 8) { paste.tap() }
-        let pasted = letters(searchField.value as? String ?? "")
-        let expected = letters(morningAdhkar().first { $0.id == "78" }?.arabic ?? "")
-        require(waitUntil(5) { !pasted.isEmpty } && pasted.contains(expected.prefix(40)), "the Arabic in the clipboard, not '\(searchField.value ?? "")'")
+        let expected = letters(morningAdhkar().first { $0.id == "78" }?.arabic ?? "").prefix(40)
+        require(waitUntil(8) { letters(searchField.value as? String ?? "").contains(expected) }, "the Arabic in the clipboard, not '\(searchField.value ?? "")'")
         shot("pasted")
 
         openAdhkar("/morning-adhkar")
@@ -256,7 +255,7 @@ final class AppWalkAdhkarUITests: AppWalkCase {
         shot("playing")
         // One dhikr by itself, paused and gone on with after a restart.
         openMorning("78")
-        let play = element("dhikr_reader_play_button")
+        var play: XCUIElement { element("dhikr_reader_play_button") }
         see(play, "Play of the dhikr")
         if play.label != "Pause audio" { play.tap() }
         require(waitUntil(30) { play.label == "Pause audio" }, "the dhikr to play, not '\(play.label)'")
@@ -265,7 +264,7 @@ final class AppWalkAdhkarUITests: AppWalkCase {
         require(waitUntil(10) { play.label != "Pause audio" }, "the dhikr to be paused")
 
         openAdhkar()
-        let session = element("adhkar_session_player")
+        var session: XCUIElement { element("adhkar_session_player") }
         see(session, "the session on the Adhkar page after a restart", timeout: 45)
         shot("session")
         tap(element("adhkar_session_player_close"), "the button that ends the session")

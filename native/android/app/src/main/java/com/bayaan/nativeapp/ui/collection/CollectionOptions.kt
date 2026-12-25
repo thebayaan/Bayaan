@@ -55,6 +55,7 @@ import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.ui.components.BayaanModalSheet
 import com.bayaan.nativeapp.ui.components.icons.BayaanIcon
 import com.bayaan.nativeapp.ui.components.icons.BayaanIconImage
+import com.bayaan.nativeapp.ui.components.skipLayoutWithoutRoom
 import com.bayaan.nativeapp.ui.theme.Bayaan
 
 /** Single menu / sheet action entry matching `CollectionOptionsPayload` in `develop-ref`. */
@@ -93,7 +94,8 @@ fun CollectionAdaptiveSheet(
                 modifier = Modifier
                     .fillMaxSize()
                     .pointerInput(onDismiss) { detectTapGestures { onDismiss() } }
-                    .safeDrawingPadding(),
+                    .safeDrawingPadding()
+                    .skipLayoutWithoutRoom(),
                 contentAlignment = Alignment.Center,
             ) {
                 Surface(

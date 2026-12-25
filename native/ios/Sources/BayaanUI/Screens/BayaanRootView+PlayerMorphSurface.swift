@@ -77,8 +77,8 @@ struct BayaanPlayerMorphOverlayHost<Content: View>: View {
                     content(fullSize, morphState.openOnQueue)
                         .id(morphState.generation)
                         .environment(\.bayaanPlayerIsParked, morphState.isParked)
-                        // From the start of the closing on: hidden only once it is parked, and by then
-                        // transparent, the player's controls stayed in the accessibility tree.
+                        // From the start of the closing on. The UI tests still list the controls of a parked
+                        // player; whether VoiceOver reaches them has to be tried on a phone.
                         .accessibilityHidden(!isInteractiveOpen)
                 }
             }
