@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -19,6 +18,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
+import com.bayaan.nativeapp.ui.collection.CollectionTextField
 import com.bayaan.nativeapp.ui.study.StudyPalette
 
 // ── Single & Multi-Verse Note Editor (`NoteContent.tsx`) ──────────────────────
@@ -48,15 +48,12 @@ internal fun PersonalNoteSubScreen(
             )
         }
 
-        OutlinedTextField(
+        CollectionTextField(
             value = noteDraft,
             onValueChange = onDraftChange,
-            placeholder = {
-                Text(
-                    text = strings.get("sheets:note.placeholder", "Write your note here..."),
-                    color = palette.textSecondary.copy(alpha = 0.50f),
-                )
-            },
+            placeholder = strings.get("sheets:note.placeholder", "Write your note here..."),
+            placeholderColor = palette.textSecondary.copy(alpha = 0.50f),
+            singleLine = false,
             minLines = 5,
             shape = RoundedCornerShape(12.dp),
             colors = OutlinedTextFieldDefaults.colors(
@@ -67,9 +64,7 @@ internal fun PersonalNoteSubScreen(
                 focusedContainerColor = palette.cardBackground,
                 unfocusedContainerColor = palette.cardBackground,
             ),
-            modifier = Modifier
-                .fillMaxWidth()
-                .focusRequester(focusRequester),
+            fieldModifier = Modifier.focusRequester(focusRequester),
         )
 
         Button(
