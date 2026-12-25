@@ -287,6 +287,9 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/screens"
           timeout 60 adb logcat -d > "$RUNNER_TEMP/screens/logcat.txt" || true
+          # An emulator that ended by itself: its last words, and whether the machine ran out of memory.
+          cp "$RUNNER_TEMP/emulator.log" "$RUNNER_TEMP/screens/" || true
+          { free -m; sudo dmesg | grep -iE 'out of memory|killed process' | tail -5; } || true
 
       - name: Upload screenshots
         if: always()
