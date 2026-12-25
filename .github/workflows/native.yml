@@ -537,6 +537,8 @@ jobs:
           rustup target add aarch64-apple-ios-sim
           ./scripts/sync-assets.sh
           ./scripts/stage-ios-assets.sh --profile phone
+          git fetch -q --depth=1 origin fda1808c4b127355136eda23b0d2e79dcd576a42
+          git checkout FETCH_HEAD -- ios
           python3 scripts/ipad-lab/patch.py
 
       - name: Rust XCFramework (simulator slice)
@@ -571,6 +573,19 @@ jobs:
         run: >-
           python3 scripts/ipad-lab/run.py
           ios/DerivedData/Build/Products/Debug-iphonesimulator/Bayaan.app "$RUNNER_TEMP/lab" | tee "$RUNNER_TEMP/lab.txt"
+
+      - name: Pack the app
+        if: always()
+        run: tar czf "$RUNNER_TEMP/app.tgz" -C ios/DerivedData/Build/Products/Debug-iphonesimulator Bayaan.app
+
+      - name: Upload the app
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ipad-lab-app
+          path: ${{ runner.temp }}/app.tgz
+          compression-level: 0
+          retention-days: 2
 
       - name: Upload
         if: always()
