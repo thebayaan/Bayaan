@@ -11,6 +11,7 @@ import android.text.StaticLayout
 import android.text.TextDirectionHeuristics
 import android.text.TextPaint
 import android.text.TextUtils
+import com.bayaan.nativeapp.ui.mushaf.FontCopies
 import java.io.File
 import kotlin.math.max
 import kotlin.math.min
@@ -72,13 +73,13 @@ object ArabicBitmap {
         for (candidate in candidates) {
             val extractedFile = File(appContext.filesDir, "bayaan_data/$candidate")
             if (extractedFile.isFile && extractedFile.length() > 0L) {
-                val fromFile = runCatching { Typeface.createFromFile(extractedFile) }.getOrNull()
+                val fromFile = FontCopies.fromFile(appContext, extractedFile)
                 if (fromFile != null) {
                     typefaces[fontAsset] = fromFile
                     return fromFile
                 }
             }
-            val fromAsset = runCatching { Typeface.createFromAsset(appContext.assets, candidate) }.getOrNull()
+            val fromAsset = FontCopies.fromAsset(appContext, candidate)
             if (fromAsset != null) {
                 typefaces[fontAsset] = fromAsset
                 return fromAsset
