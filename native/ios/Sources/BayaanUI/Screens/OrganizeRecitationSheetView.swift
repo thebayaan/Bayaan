@@ -485,6 +485,7 @@ public struct OrganizeRecitationSheetView: View {
             )
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
     private func saveChanges() {

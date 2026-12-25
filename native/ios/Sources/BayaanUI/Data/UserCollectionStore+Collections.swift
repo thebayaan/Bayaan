@@ -383,6 +383,8 @@ extension UserCollectionStore {
         rewayatId: String?,
         userRecitationId: String? = nil
     ) -> Bool {
+        // The engine answers, but only reading the list redraws the caller's view after a change.
+        _ = lovedTracks
         if let matched = try? engine.isLovedRecitation(
             surahNumber: surahNumber,
             reciterId: reciterId,
