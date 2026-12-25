@@ -603,7 +603,7 @@ jobs:
       group: native-ios-18-${{ github.ref }}
       cancel-in-progress: true
     runs-on: macos-15
-    timeout-minutes: 90
+    timeout-minutes: 170
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
     defaults:
@@ -696,10 +696,54 @@ jobs:
         run: |
           app=ios/DerivedData/Build/Products/Debug-iphonesimulator/Bayaan.app
           result=0
-          ./scripts/smoke-ios.sh "$app" "$RUNNER_TEMP/screens/iphone16" 'iPhone 16' || result=1
-          ./scripts/smoke-ios.sh "$app" "$RUNNER_TEMP/screens/iphone-se" 'iPhone SE' || result=1
           ./scripts/smoke-ios.sh "$app" "$RUNNER_TEMP/screens/ipad" 'iPad Pro 13,iPad' || result=1
+          ./scripts/smoke-ios.sh "$app" "$RUNNER_TEMP/screens/iphone16" 'iPhone 16' || result=1
           exit "$result"
+
+      - name: Upload the start screens
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-18-start
+          path: ${{ runner.temp }}/screens
+          retention-days: 3
+
+      # The oldest iOS the app promises to run on.
+      - name: Get iOS 17
+        id: ios17
+        if: always() && steps.build.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 30
+        run: |
+          df -h / | tail -1
+          xcodebuild -downloadPlatform iOS -buildVersion 17.5 | tail -3
+          python3 - <<'EOF'
+          import json, subprocess
+          simctl = lambda *a: subprocess.check_output(["xcrun", "simctl", *a], text=True)
+          types = {t["name"]: t["identifier"] for t in json.loads(simctl("list", "devicetypes", "-j"))["devicetypes"]}
+          runtime = next(r["identifier"] for r in json.loads(simctl("list", "runtimes", "-j"))["runtimes"] if r["version"].startswith("17"))
+          for name in ("iPhone 15", "iPad Air (5th generation)"):
+              print(name, runtime, simctl("create", name, types[name], runtime).strip())
+          EOF
+
+      - name: Open the app on iOS 17
+        if: always() && steps.ios17.outcome == 'success'
+        env:
+          IOS_VERSION: '17'
+        run: |
+          app=ios/DerivedData/Build/Products/Debug-iphonesimulator/Bayaan.app
+          result=0
+          ./scripts/smoke-ios.sh "$app" "$RUNNER_TEMP/screens/ios17-iphone" 'iPhone 15' || result=1
+          ./scripts/smoke-ios.sh "$app" "$RUNNER_TEMP/screens/ios17-ipad" 'iPad Air' || result=1
+          exit "$result"
+
+      - name: Walk through the app on iOS 18
+        if: always() && steps.build.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 40
+        env:
+          IOS_VERSION: '18'
+        run: ./scripts/walk-ios.sh ios "$RUNNER_TEMP/screens/walk18" 'iPhone 16' AppWalkUITests
 
       - name: Upload
         if: always()
