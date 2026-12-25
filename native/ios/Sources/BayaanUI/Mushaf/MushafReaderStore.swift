@@ -280,6 +280,8 @@ public final class MushafReaderStore {
     // MARK: - Toasts & Playback Notice State
 
     public private(set) var activeToast: MushafToastNotice?
+    /// The Mushaf settings lie over the page and show the toast themselves.
+    var isToastInSettingsSheet = false
 
     /// What the last start of the reader asked for, until the reader stops it.
     struct ReaderStart: Equatable {
