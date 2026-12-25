@@ -72,7 +72,7 @@ def new_installation():
 
 
 def surah_is_downloaded(name):
-    listening.reciter_page()
+    listening.reciter_page(order="Asc" if name in ("Al-Baqarah", "Al-Kahf") else "Desc")
     listening.surah_menu(name)
     found = shows("Remove Download")
     back()
@@ -163,6 +163,10 @@ def first_start_with_full_disk():
 
 def saves_with_full_disk():
     """What the app shows as saved on a full disk is still there afterwards, and so is what was there before."""
+    new_installation()
+    shell(f"am start -W -n {walk.ACTIVITY}")
+    skip_welcome()
+    find("Featured Reciters", 120)
     open_verse_sheet(3)
     tap("Bookmark")
     open_verse_sheet(3)
@@ -245,29 +249,30 @@ def saves_with_full_disk():
 
 def download_killed():
     """A download goes on after the app was killed, and only a complete file counts as downloaded."""
-    network_speed("umts")
-    listening.reciter_page()
-    listening.surah_menu("Al-Qalam")
+    network_speed("edge")
+    listening.reciter_page(order="Asc")
+    listening.surah_menu("Al-Baqarah")
     tap("Download")
     time.sleep(8)
     shell(f"kill -9 $(pidof {PACKAGE})")
-    sizes_on_phone(68)
+    sizes_on_phone(2)
     start_app()
-    expect(not surah_is_downloaded("Al-Qalam"), "a part of the surah counts as downloaded")
+    if surah_is_downloaded("Al-Baqarah"):
+        expect(sizes_on_phone(2) == [size_on_server(2)], "a part of the surah counts as downloaded")
     open_tab("Collection")
     tap("Downloads")
     time.sleep(2)
     save("download-after-kill")
     network_speed("full")
-    if not shows(re.compile("Al-Qalam")):
-        listening.reciter_page()
-        listening.surah_menu("Al-Qalam")
+    if not shows(re.compile("Al-Baqarah")):
+        listening.reciter_page(order="Asc")
+        listening.surah_menu("Al-Baqarah")
         tap("Download")
         print("        the download had to be asked for again", flush=True)
-    wait_for(lambda: surah_is_downloaded("Al-Qalam"), 120, "the download did not finish")
-    expect(sizes_on_phone(68) == [size_on_server(68)], "the downloaded surah is not complete")
+    wait_for(lambda: surah_is_downloaded("Al-Baqarah"), 400, "the download did not finish")
+    expect(sizes_on_phone(2) == [size_on_server(2)], "the downloaded surah is not complete")
     network(False)
-    play("Al-Qalam")
+    play("Al-Baqarah", order="Asc")
     listening.open_player()
     listening.seek_to(0.95)
     at = playback()[1]
@@ -486,12 +491,12 @@ def very_full_collection():
         print(f"        {section}: shown after {time.monotonic() - begun:.0f} s", flush=True)
 
     def to_the_end(last):
-        for _ in range(40):
+        for _ in range(75):
             shell("; ".join(["input swipe 540 1700 540 500 120; sleep 0.2"] * 8))
             time.sleep(1)
             if shows(last):
                 return
-        raise Failed(f"forty times eight swipes do not reach '{last.pattern}'")
+        raise Failed(f"six hundred swipes do not reach '{last.pattern}'")
 
     opened("Bookmarks", "1,000 bookmarks")
     save("bookmarks-1000")
@@ -576,9 +581,13 @@ def dark_and_light():
     def sheet():
         open_verse_sheet(5)
 
+    def player():
+        open_link("bayaan://home")
+        listening.open_player()
+
     wrong = []
     try:
-        for screen, wanted in ((reader, re.compile(r"Page 5\b")), (sheet, "Play from Here"), (listening.open_player, "Close player")):
+        for screen, wanted in ((reader, re.compile(r"Page 5\b")), (sheet, "Play from Here"), (player, "Close player")):
             shell("cmd uimode night no")
             screen()
             time.sleep(1)

@@ -50,7 +50,8 @@ def finds(name):
     tap(re.compile("^Search surahs, reciters or ayahs"), kind="EditText")
     type_text(name)
     time.sleep(4)
-    found = any(e.says(re.compile(name)) and "EditText" not in e.kind for e in elements())
+    # Above the results the field repeats what was typed.
+    found = any(re.search(name, e.text) and e.box[1] > 300 for e in elements())
     back()
     return found
 
