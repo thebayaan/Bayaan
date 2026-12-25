@@ -181,6 +181,8 @@ fun CreateEditPlaylistSheet(
                 focusedBorderColor = selectedColor,
                 unfocusedBorderColor = colors.text(0.14f),
                 cursorColor = selectedColor,
+                focusedLabelColor = colors.textSecondary,
+                unfocusedLabelColor = colors.textSecondary,
             ),
             modifier = Modifier.fillMaxWidth(),
         )

@@ -51,6 +51,7 @@ class Element:
         self.description = node.get("content-desc", "")
         self.kind = node.get("class", "")
         left, top, right, bottom = map(int, re.findall(r"-?\d+", node.get("bounds", "[0,0][0,0]")))
+        self.box = (left, top, right, bottom)
         self.center = ((left + right) // 2, (top + bottom) // 2)
         self.visible = right > left and bottom > top
 

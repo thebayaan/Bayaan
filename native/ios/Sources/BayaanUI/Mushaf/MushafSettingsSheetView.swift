@@ -596,8 +596,10 @@ public struct MushafSettingsSheetView: View {
                     }
                 }
             }
-            // The reader's toast is under this sheet. The pushed page has its own.
-            .overlay(alignment: .top) { sheetToast }
+            // At the bottom, clear of the title and of the handle that closes the sheet.
+            .overlay(alignment: .bottom) { sheetToast }
+            .onAppear { store.isToastInSettingsSheet = true }
+            .onDisappear { store.isToastInSettingsSheet = false }
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("mushaf_settings_sheet")
             .environment(\.layoutDirection, isRTL ? .rightToLeft : .leftToRight)
@@ -612,8 +614,8 @@ public struct MushafSettingsSheetView: View {
                     themeSpec: store.themeSpec,
                     onDismiss: { store.dismissToast() }
                 )
-                .padding(.top, 10)
-                .transition(.move(edge: .top).combined(with: .opacity))
+                .padding(.bottom, 24)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
         .animation(.easeInOut(duration: 0.2), value: store.activeToast?.id)
@@ -749,6 +751,7 @@ public struct MushafSettingsSheetView: View {
                                     }
                                 }
                                 #endif
+                                .legacyNavigationBar(back: .chevron)
                             } label: {
                                 readingThemeRowLabel(theme: theme)
                             }

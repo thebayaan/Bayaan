@@ -372,7 +372,7 @@ public struct MushafReaderView: View {
                     .transition(.opacity)
                 }
 
-                if let toast = store.activeToast {
+                if let toast = store.activeToast, !store.isToastInSettingsSheet {
                     MushafToastBannerView(
                         notice: toast,
                         themeSpec: theme,

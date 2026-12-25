@@ -35,6 +35,11 @@ def key(name):
     shell(f"input keyevent {name}")
 
 
+def headset(name):
+    """A key of a headset. `input` keys do not reach the app while the phone sleeps; these do."""
+    shell(f"cmd media_session dispatch {name} || media dispatch {name}")
+
+
 def position():
     """Where playback is now. The session tells a position with the time it was true at."""
     dump = shell("dumpsys media_session; echo uptime=$(cat /proc/uptime)")
@@ -151,7 +156,7 @@ def call_declined():
 def call_while_paused():
     """What the listener paused before a call stays paused after it."""
     play_surah()
-    key("KEYCODE_MEDIA_PAUSE")
+    headset("pause")
     wait_for_media(PAUSED)
     ring()
     time.sleep(3)
@@ -186,18 +191,20 @@ def media_keys():
     key("KEYCODE_HOME")
     key("KEYCODE_SLEEP")
     time.sleep(2)
-    key("KEYCODE_MEDIA_PLAY_PAUSE")
+    headset("play-pause")
     wait_for_media(PAUSED, seconds=10)
     place = position()
-    key("KEYCODE_MEDIA_PLAY_PAUSE")
+    headset("play-pause")
     goes_on_from(place, title)
-    key("KEYCODE_MEDIA_NEXT")
+    headset("next")
     time.sleep(6)
     following = wait_for_media(PLAYING)[2]
     expect(following != title, f"the next key left it at '{title}'")
-    key("KEYCODE_MEDIA_PREVIOUS")
-    time.sleep(1)
-    key("KEYCODE_MEDIA_PREVIOUS")
+    # The first one can lead back to the start of the surah that plays.
+    headset("previous")
+    time.sleep(3)
+    if media()[2] == following:
+        headset("previous")
     time.sleep(6)
     expect(wait_for_media(PLAYING)[2] == title, f"the previous key did not lead back to '{title}'")
 
@@ -205,28 +212,31 @@ def media_keys():
 def notification():
     """The buttons in the shade pause and play."""
     title = play_surah()
+    headset("pause")
+    place = wait_for_media(PAUSED)[1]
     key("KEYCODE_HOME")
     shell("cmd statusbar expand-notifications")
     time.sleep(2)
-    tap(re.compile("^Pause$"))
-    wait_for_media(PAUSED, seconds=10)
-    place = position()
-    tap(re.compile("^Play$"))
+    # While it plays the shade moves all the time and its elements cannot be read.
+    x, y = find("Play").center
+    shell(f"input tap {x} {y}")
     goes_on_from(place, title)
+    shell(f"input tap {x} {y}")
+    wait_for_media(PAUSED, seconds=10)
     shell("cmd statusbar collapse")
 
 
 def killed():
     """Android may end the process while the phone is asleep. The queue is back at its place then."""
     title = play_surah()
-    key("KEYCODE_MEDIA_PAUSE")
+    headset("pause")
     wait_for_media(PAUSED)
     place = position()
     key("KEYCODE_HOME")
     time.sleep(3)
     shell(f"kill -9 $(pidof {PACKAGE})")
     time.sleep(3)
-    key("KEYCODE_MEDIA_PLAY_PAUSE")
+    headset("play-pause")
     time.sleep(5)
     if media()[0] == PLAYING:
         goes_on_from(place, title)
@@ -253,28 +263,31 @@ def network_lost():
     title = play_surah()
     shell("svc wifi disable; svc data disable")
     end = time.monotonic() + 240
+    place = 0
     while media()[0] == PLAYING and time.monotonic() < end:
+        place = position()
         time.sleep(3)
     first = media()
     print(f"        without a network: state {first[0]} at {position()} ms", flush=True)
     expect(first[0] != PLAYING, "it still says that it plays")
     time.sleep(45)
-    stopped, place = media(), position()
-    print(f"        45 s later: state {stopped[0]} at {place} ms", flush=True)
+    stopped = media()
+    print(f"        45 s later: state {stopped[0]} at {stopped[1]} ms, last heard at {place} ms", flush=True)
+    expect(stopped[1] >= place - 3000, "the lock screen lost the place")
     walk.save("network-lost")
     shell("svc wifi enable; svc data enable")
     time.sleep(12)
     if media()[0] != PLAYING:
-        key("KEYCODE_MEDIA_PLAY")
+        headset("play")
     goes_on_from(place, title)
 
 
 def sleep_timer():
     """The timer ends playback on time while the phone sleeps."""
     play_surah()
-    if not shows("Sleep timer"):
+    if not shows("Sleep Timer"):
         tap(re.compile(r"^Al-Baqarah(, .*)?$"))
-    tap("Sleep timer")
+    tap("Sleep Timer")
     tap("5 min")
     set_at = time.monotonic()
     key("KEYCODE_SLEEP")
@@ -309,7 +322,7 @@ def restore():
     shell("am start -a android.intent.action.DISMISS_TIMER; dumpsys deviceidle unforce; dumpsys battery reset")
     key("KEYCODE_WAKEUP")
     shell("wm dismiss-keyguard")
-    key("KEYCODE_MEDIA_PAUSE")
+    headset("pause")
     time.sleep(2)
 
 

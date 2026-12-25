@@ -14,6 +14,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.getOrNull
@@ -34,8 +35,11 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.bayaan.core.ffi.BayaanEngine
 import com.bayaan.core.ffi.FfiAudioNoticeKind
@@ -259,6 +263,39 @@ class FullPlayerParityTest {
     }
 
     // ── Mini player and dock ─────────────────────────────────────────────────
+
+    @Test
+    @Config(qualifiers = "w360dp-h640dp-xhdpi")
+    fun largeTextIsNotCutInTheMiniPlayer() = assertMiniPlayerShowsBothLines(LanguageCode.EN)
+
+    @Test
+    @Config(qualifiers = "w360dp-h640dp-xhdpi")
+    fun largeArabicTextIsNotCutInTheMiniPlayer() = assertMiniPlayerShowsBothLines(LanguageCode.AR)
+
+    private fun assertMiniPlayerShowsBothLines(shown: LanguageCode) = withEngine(shown) { engine, i18n ->
+        var fontScale by mutableStateOf(1f)
+        val (title, artist) = if (shown == LanguageCode.AR) "\u0627\u0644\u0643\u0647\u0641" to "\u0645\u0634\u0627\u0631\u064A" else "Al-Kahf" to "Mishary Alafasi"
+        composeRule.setContent {
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale)) {
+                Shell(engine, i18n) {
+                    MiniPlayerBar(state = MiniPlayerState(isVisible = true, title = title, artist = artist), actions = PlayerActions())
+                }
+            }
+        }
+        for (scale in listOf(1f, 1.3f, 1.5f, 2f)) {
+            fontScale = scale
+            composeRule.waitForIdle()
+            for (line in listOf(title, artist)) {
+                val text = composeRule.onNodeWithText(line, useUnmergedTree = true)
+                val layouts = mutableListOf<TextLayoutResult>()
+                text.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+                val needed = layouts.single().getLineBottom(0)
+                val shownHeight = text.fetchSemanticsNode().boundsInRoot.height
+                assertTrue("$line at $scale: $shownHeight of $needed", shownHeight >= needed - 1f)
+            }
+        }
+    }
 
     @Test
     fun aStalledStreamShowsProgressAndStillPauses() = withEngine { engine, i18n ->

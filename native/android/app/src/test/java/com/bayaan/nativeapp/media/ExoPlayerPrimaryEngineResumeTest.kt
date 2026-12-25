@@ -5,11 +5,13 @@ import android.app.Application
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.ExoPlaybackException
 import androidx.media3.exoplayer.ExoPlayer
 import com.bayaan.nativeapp.core.model.AudioSourceKind
 import com.bayaan.nativeapp.core.model.AudioTrack
 import java.lang.reflect.Proxy
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -23,12 +25,16 @@ class ExoPlayerPrimaryEngineResumeTest {
     private var listener: Player.Listener? = null
     private var playbackState: Int = Player.STATE_IDLE
     private val bufferingEvents = mutableListOf<Boolean>()
+    private var playerError: ExoPlaybackException? = null
+    private val calls = mutableListOf<String>()
 
     private val player = Proxy.newProxyInstance(
         ExoPlayer::class.java.classLoader,
         arrayOf(ExoPlayer::class.java),
     ) { _, method, args ->
+        calls += method.name
         when (method.name) {
+            "getPlayerError" -> playerError
             "addListener" -> {
                 listener = args?.firstOrNull() as? Player.Listener
                 null
@@ -85,6 +91,19 @@ class ExoPlayerPrimaryEngineResumeTest {
 
         emitState(Player.STATE_READY)
         assertEquals(listOf(true, false), bufferingEvents)
+    }
+
+    @Test
+    fun aTrackThatFailedStaysInThePlayerSoItsPlaceStaysOnTheLockScreen() {
+        val engine = engineWithPausedTrack()
+        calls.clear()
+        playerError = ExoPlaybackException.createForUnexpected(RuntimeException("offline"))
+        engine.stop()
+        assertTrue("stop" in calls && "setPlayWhenReady" in calls && "clearMediaItems" !in calls)
+
+        playerError = null
+        engine.stop()
+        assertTrue("clearMediaItems" in calls)
     }
 
     @Test

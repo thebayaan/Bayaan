@@ -8,10 +8,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -86,7 +84,8 @@ fun MiniPlayerBar(
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .height(BayaanDimens.MiniPlayerHeight)
+            // Taller at large font sizes, as in the React Native app.
+            .heightIn(min = BayaanDimens.MiniPlayerHeight)
             .pointerInput(state.isVisible) {
                 detectVerticalDragGestures(
                     onDragStart = { dragOffset = 0f },
@@ -107,7 +106,7 @@ fun MiniPlayerBar(
     ) {
         Row(
             modifier = Modifier
-                .fillMaxSize()
+                .fillMaxWidth()
                 .padding(horizontal = 14.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -117,7 +116,7 @@ fun MiniPlayerBar(
             Row(
                 modifier = Modifier
                     .weight(1f)
-                    .fillMaxHeight()
+                    .heightIn(min = BayaanDimens.MiniPlayerAvatar)
                     .clip(RoundedCornerShape(8.dp))
                     .semantics {
                         contentDescription = if (subtitle.isNotBlank()) "$title, $subtitle" else title
