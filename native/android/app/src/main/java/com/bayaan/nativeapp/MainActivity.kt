@@ -447,7 +447,6 @@ class MainActivity : AppCompatActivity() {
                                 MushafScreen(
                                     initialPage = args.page,
                                     initialHighlightedVerse = args.highlightedVerse,
-                                    initialRewayah = args.rewayah,
                                     initialSurah = args.openedSurah ?: args.highlightedVerse?.surah,
                                     repository = scope.repository,
                                     playerBridge = scope.playerBridge,

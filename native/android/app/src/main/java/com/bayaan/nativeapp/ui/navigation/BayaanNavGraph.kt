@@ -291,11 +291,6 @@ internal fun BayaanNavGraph(
                     type = NavType.IntType
                     defaultValue = 0
                 },
-                navArgument(BayaanRoutes.ARG_REWAYAH) {
-                    type = NavType.StringType
-                    nullable = true
-                    defaultValue = null
-                },
                 navArgument(BayaanRoutes.ARG_OPENED_SURAH) {
                     type = NavType.IntType
                     defaultValue = 0
@@ -315,7 +310,6 @@ internal fun BayaanNavGraph(
                 surah = entry.arguments?.getInt(BayaanRoutes.ARG_SURAH),
                 ayah = entry.arguments?.getInt(BayaanRoutes.ARG_AYAH),
                 word = entry.arguments?.getInt(BayaanRoutes.ARG_WORD)?.takeIf { it > 0 },
-                rewayah = entry.arguments?.getString(BayaanRoutes.ARG_REWAYAH),
                 openedSurah = entry.arguments?.getInt(BayaanRoutes.ARG_OPENED_SURAH),
             )
             screens.mushaf(scope, args)

@@ -244,7 +244,6 @@ class BayaanScreenSlots(
             MushafScreen(
                 initialPage = args.page,
                 initialHighlightedVerse = args.highlightedVerse,
-                initialRewayah = args.rewayah,
                 initialSurah = args.openedSurah ?: args.highlightedVerse?.surah,
                 repository = scope.repository,
                 playerBridge = scope.playerBridge,
@@ -415,8 +414,7 @@ internal fun DeepLinkWordStudyOverlay(
     val highlights by scope.repository.observeHighlights().collectAsStateWithLifecycle(initialValue = emptyList())
     val isBookmarked = remember(bookmarks, verse) { bookmarks.any { it.verseKey == verse } }
     val activeHighlight = remember(highlights, verse) { highlights.firstOrNull { it.verseKey == verse } }
-    // A link's rewayah is for this reader only; the saved one is untouched.
-    val activeRewayah = args.rewayah ?: prefs.rewayah
+    val activeRewayah = prefs.rewayah
     val selectedTranslationIds = remember(
         appSettings.activeTranslationIds,
         prefs.activeTranslationIds,
