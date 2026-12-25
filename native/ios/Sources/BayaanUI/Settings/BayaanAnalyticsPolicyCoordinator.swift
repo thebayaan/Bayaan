@@ -69,6 +69,18 @@ func isRetryableTelemetryStatus(_ statusCode: Int) -> Bool {
     statusCode == 408 || statusCode == 429 || statusCode >= 500
 }
 
+/// A key or address from the environment, as `CatalogSyncConfiguration` reads its own, or from Info.plist,
+/// where a build without keys has empty text.
+func telemetrySetting(
+    _ name: String,
+    environment: [String: String] = ProcessInfo.processInfo.environment,
+    info: [String: Any] = Bundle.main.infoDictionary ?? [:]
+) -> String? {
+    [environment[name], info[name] as? String]
+        .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+        .first { !$0.isEmpty }
+}
+
 /// Native Swift PostHog HTTP `/batch/` client obeying Rust `TelemetryConfigModel`
 /// (`host: https://us.i.posthog.com`, `flushAt: 20`, `flushIntervalMs: 30_000`, `platform: "mobile"`,
 /// fail-closed `optOut` default, anonymous device ID persisted in Rust `UserDb` — zero `UserDefaults`).
@@ -119,12 +131,11 @@ public final class BayaanPostHogClient {
         queueDirectory: URL? = nil,
         transport: TelemetryHTTPTransport? = nil
     ) {
-        self.host = config.posthogHost.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        // Only the walks with a server of their own set another address.
+        self.host = (telemetrySetting("BAYAAN_POSTHOG_HOST", info: [:]) ?? config.posthogHost)
+            .trimmingCharacters(in: CharacterSet(charactersIn: "/"))
         self.apiKey = apiKey
-            ?? (Bundle.main.object(forInfoDictionaryKey: "BAYAAN_POSTHOG_API_KEY") as? String)?
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-            ?? ProcessInfo.processInfo.environment["BAYAAN_POSTHOG_API_KEY"]?
-                .trimmingCharacters(in: .whitespacesAndNewlines)
+            ?? telemetrySetting("BAYAAN_POSTHOG_API_KEY")
             ?? ""
         // A build without a key can never send, so it stores nothing either.
         self.queueFile = self.apiKey.isEmpty
@@ -398,6 +409,10 @@ public final class BayaanAnalyticsPolicyCoordinator {
     @ObservationIgnored private let now: () -> Date
     @ObservationIgnored private var sessionStartedAt: Date
     @ObservationIgnored private var listenedMsAtSessionStart = 0
+    @ObservationIgnored private var reportsBeforeConsent: [CrashReport] = []
+    #if canImport(MetricKit)
+    @ObservationIgnored private var crashReceiver: CrashReportReceiver?
+    #endif
 
     /// Where the app keeps what could not be sent yet. Without a directory nothing is stored.
     public static var defaultQueueDirectory: URL {
@@ -448,6 +463,7 @@ public final class BayaanAnalyticsPolicyCoordinator {
             releaseTag: releaseTag,
             dist: SettingsAppVersion.buildNumber,
             dsn: sentryDsn,
+            userId: postHogClient.distinctId,
             queueDirectory: queueDirectory,
             transport: sentryTransport
         )
@@ -500,6 +516,12 @@ public final class BayaanAnalyticsPolicyCoordinator {
         } else {
             sentryClient.discardPending()
         }
+        let waiting = reportsBeforeConsent
+        reportsBeforeConsent.removeAll()
+        guard isGranted, !waiting.isEmpty else { return }
+        Task {
+            for crash in waiting { await report(crash) }
+        }
     }
 
     public func captureEvent(_ event: String, properties: [String: String] = [:]) {
@@ -529,6 +551,35 @@ public final class BayaanAnalyticsPolicyCoordinator {
         return await sentryClient.flush()
     }
 
+    /// Reports the crashes of earlier launches, and hangs, from now on. A build without a DSN has nowhere to send them.
+    public func startCrashReports() {
+        #if canImport(MetricKit)
+        guard crashReceiver == nil, !sentryClient.dsn.isEmpty else { return }
+        crashReceiver = CrashReportReceiver { [weak self] crash in
+            Task { @MainActor [weak self] in
+                _ = await self?.report(crash)
+            }
+        }
+        #endif
+    }
+
+    @discardableResult
+    func report(_ crash: CrashReport) async -> Bool {
+        guard settingsStore.hasHydratedAnalyticsConsent else {
+            // `syncConsentToSDK` decides about it.
+            reportsBeforeConsent.append(crash)
+            return false
+        }
+        let engine = settingsStore.engine
+        let releaseTag = engine.settingsSentryReleaseTag(
+            appId: engine.settingsAboutMetadata().iosBundleId,
+            semanticVersion: crash.appVersion,
+            buildNumber: crash.buildNumber
+        )
+        guard sentryClient.captureCrash(crash, releaseTag: releaseTag) else { return false }
+        return await sentryClient.flush()
+    }
+
     public func handleLifecycleState(_ nextState: AppLifecycleStateKind) {
         let step = settingsStore.analyticsLifecycleStep(
             wasBackgrounded: wasBackgrounded,
@@ -541,6 +592,11 @@ public final class BayaanAnalyticsPolicyCoordinator {
         }
         if let event = step.emittedEvent, policyStatus.canCapturePosthog {
             onCaptureLifecycleEvent?(event)
+        }
+        switch step.emittedEvent {
+        case .appOpened: sentryClient.resumeSession(at: now())
+        case .appBackgrounded: sentryClient.pauseSession(at: now())
+        case nil: break
         }
     }
 

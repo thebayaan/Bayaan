@@ -87,7 +87,12 @@ def wait_for_track(title, *parts, seconds=40):
 
 
 def numbers():
-    """The surah numbers under "Up Next", as far as they are on the screen."""
+    """The surah numbers under "Up Next", as far as they are on the screen.
+
+    Paused: a short surah would end before the queue is read.
+    """
+    headset("pause")
+    wait_for_media(PAUSED)
     open_queue()
     found = [int(row.split(".")[0]) for row in upcoming()]
     print(f"        up next: {found}", flush=True)
@@ -252,8 +257,8 @@ def own_playlist_order():
 
     open_playlist("Order walk")
     tap("Shuffle")
-    time.sleep(4)
     wait_for_media(PLAYING)
+    time.sleep(2)
     first = next((n for n in ("Al-Falaq", "Al-Ikhlas", "An-Nas") if n in playback()[3]), None)
     expect(first, f"Shuffle plays '{playback()[3]}'")
     rest = numbers()
@@ -352,6 +357,15 @@ def reciter_choice():
     set_choice("Browse All Reciters")
 
 
+def follow(link):
+    """Opens a link. A web link goes to the app by name: a test build does not claim the web address."""
+    if link.startswith("https:"):
+        shell(f"am start -W -n {walk.ACTIVITY} -a android.intent.action.VIEW -d '{link}'")
+        time.sleep(3)
+    else:
+        open_link(link)
+
+
 def links_play():
     """A link to a recitation plays that surah and rewayah; a link to a verse opens its page."""
     cases = (
@@ -365,7 +379,7 @@ def links_play():
             if state == "open":
                 shell(f"am start -W -n {walk.ACTIVITY}")
                 find("Home", seconds=40)
-            open_link(link)
+            follow(link)
             try:
                 wait_for_track(*parts, seconds=30)
             except Failed as failed:
@@ -376,7 +390,7 @@ def links_play():
     save("link-plays")
     for link in ("bayaan://quran/18/10", "https://app.thebayaan.com/quran/18/10"):
         shell(f"am force-stop {walk.PACKAGE}")
-        open_link(link)
+        follow(link)
         try:
             find(re.compile(r"^Page 294\b"), seconds=30)
         except Failed as failed:
