@@ -271,3 +271,38 @@ fn a_finished_adhkar_session_leaves_the_widgets() -> TestResult {
     let _ = engine.audio_unified_dispatch(PlayerCommand::Stop)?;
     assert_gone(&engine, "after Stop")
 }
+
+#[test]
+fn a_queue_built_in_arabic_shows_the_catalogue_name_of_its_reciter() -> TestResult {
+    let engine = engine_with_reciters(&[reciter_json(
+        MISHARY_ID,
+        "Mishary Alafasi",
+        "Hafs A'n Assem",
+    )])?;
+    let arabic = |id: &str, surah: u16| AudioTrack {
+        artist: "مشاري العفاسي".to_owned(),
+        ..track(id, AudioSourceKind::Main, "يس", Some(surah))
+    };
+    let mut upload = arabic("upload-mine", 1);
+    upload.artist = "My father".to_owned();
+    let mut departed = arabic("s67", 67);
+    departed.reciter_id = Some("left-the-catalogue".to_owned());
+    let _ = engine.audio_load_queue(
+        AudioSourceKind::Main,
+        vec![arabic("s36", 36), upload, departed],
+        0,
+        true,
+    )?;
+
+    let bundle = widget_bundle(&engine)?;
+    let playing = bundle.snapshot.now_playing.ok_or("nothing is playing")?;
+    assert_eq!(playing.track.reciter_name, "Mishary Alafasi");
+    let next: Vec<&str> = bundle
+        .snapshot
+        .up_next
+        .iter()
+        .map(|t| t.reciter_name.as_str())
+        .collect();
+    assert_eq!(next, ["My father", "مشاري العفاسي"]);
+    Ok(())
+}
