@@ -35,6 +35,7 @@ import com.bayaan.nativeapp.share.StudioShareCardPresenter
 import com.bayaan.nativeapp.share.toShareCardContent
 import com.bayaan.nativeapp.ui.components.AdaptiveSheetMetrics
 import com.bayaan.nativeapp.ui.components.BayaanModalSheet
+import com.bayaan.nativeapp.ui.components.skipLayoutWithoutRoom
 import com.bayaan.nativeapp.ui.theme.Bayaan
 import com.bayaan.nativeapp.ui.theme.DialogSystemBars
 import kotlinx.coroutines.CoroutineDispatcher
@@ -131,7 +132,8 @@ fun ShareCardSheet(
                 modifier = modifier
                     .widthIn(max = 560.dp)
                     .fillMaxWidth(0.92f)
-                    .padding(vertical = 24.dp),
+                    .padding(vertical = 24.dp)
+                    .skipLayoutWithoutRoom(),
                 shape = RoundedCornerShape(20.dp),
                 color = colors.background,
                 border = BorderStroke(1.dp, colors.text(0.10f)),

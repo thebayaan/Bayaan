@@ -321,7 +321,8 @@ fun AdaptiveActionSheet(
                                 } else {
                                     "adaptive_sheet_tablet_card"
                                 },
-                            ),
+                            )
+                            .skipLayoutWithoutRoom(),
                         shape = RoundedCornerShape(AdaptiveSheetMetrics.CornerRadius),
                         color = colors.background,
                         contentColor = colors.text,
@@ -357,7 +358,8 @@ fun AdaptiveActionSheet(
             sheetState = sheetState,
             modifier = modifier
                 .semantics { paneTitle = resolvedPaneTitle }
-                .testTag("adaptive_sheet_phone_modal"),
+                .testTag("adaptive_sheet_phone_modal")
+                .skipLayoutWithoutRoom(),
             containerColor = colors.background,
             contentColor = colors.text,
             shape = RoundedCornerShape(
