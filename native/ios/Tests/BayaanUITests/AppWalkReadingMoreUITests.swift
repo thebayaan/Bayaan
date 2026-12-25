@@ -5,6 +5,7 @@ import XCTest
 /// Faults the older app once had in its reader, looked for here on an iPhone. One test is one flow.
 @MainActor
 final class AppWalkReadingMoreUITests: AppWalkReadingCase {
+    /// Starts the app with a link; `openWhileRunning` keeps the app that runs.
     private func visit(_ link: String) {
         guard let url = URL(string: link) else { return require(false, "a link from \(link)") }
         app.open(url)
@@ -67,7 +68,7 @@ final class AppWalkReadingMoreUITests: AppWalkReadingCase {
     }
 
     private func followLink(to page: Int, over sheet: XCUIElement, _ name: String) {
-        visit("bayaan://mushaf?page=\(page)")
+        openWhileRunning("bayaan://mushaf?page=\(page)")
         notePage(page, "after a link over \(name)")
         note(waitUntil(10) { !sheet.exists }, "\(name) still covers the page a link opened")
         shot("link-\(page)")
@@ -222,9 +223,9 @@ final class AppWalkReadingMoreUITests: AppWalkReadingCase {
         waitForStillScreen()
         noteTopOfPage50("after a restart")
         shot("restarted")
-        visit("bayaan://mushaf?page=300")
+        openWhileRunning("bayaan://mushaf?page=300")
         notePage(300, "after a link in the list")
-        visit("bayaan://mushaf?page=50")
+        openWhileRunning("bayaan://mushaf?page=50")
         notePage(50, "after a link back")
         waitForStillScreen()
         noteTopOfPage50("after a link back")
