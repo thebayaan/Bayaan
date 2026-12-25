@@ -517,6 +517,28 @@ jobs:
           ./scripts/walk-ios.sh ios "$RUNNER_TEMP/screens/walk-ipad" 'iPad Pro 13,iPad' AppWalkPadUITests || result=1
           exit "$result"
 
+      # The store gets this configuration. It leaves out `#if DEBUG` code and optimises whole
+      # modules, so it can fail where the build above succeeds.
+      - name: Release build
+        id: release
+        if: always() && steps.build.outcome == 'success'
+        timeout-minutes: 30
+        working-directory: native/ios
+        run: |
+          xcodebuild \
+            -project Bayaan.xcodeproj \
+            -scheme Bayaan \
+            -configuration Release \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath DerivedData \
+            ARCHS=arm64 ONLY_ACTIVE_ARCH=YES \
+            CODE_SIGNING_ALLOWED=NO \
+            COMPILER_INDEX_STORE_ENABLE=NO \
+            build > release-build.log 2>&1 || true
+          grep -E 'error:|BUILD (SUCCEEDED|FAILED)' release-build.log | sort -u | head -100
+          grep -q 'BUILD SUCCEEDED' release-build.log
+
       - name: Upload screenshots
         if: always() && steps.smoke.outcome != 'skipped'
         uses: actions/upload-artifact@v4
@@ -533,4 +555,5 @@ jobs:
           path: |
             native/ios/swift-test.log
             native/ios/build.log
+            native/ios/release-build.log
           retention-days: 7
