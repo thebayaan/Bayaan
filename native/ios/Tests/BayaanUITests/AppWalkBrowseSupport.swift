@@ -78,4 +78,14 @@ extension AppWalkCase {
         let popover = app.popovers.buttons.matching(named).firstMatch
         return popover.exists ? popover : button(label)
     }
+
+    /// The options button at the height of a row's text.
+    func optionsButton(beside row: XCUIElement, rows prefix: String) -> XCUIElement {
+        see(row, "the row")
+        let middle = row.frame.midY
+        let buttons = app.descendants(matching: .any).matching(
+            NSPredicate(format: "identifier BEGINSWITH %@ AND identifier ENDSWITH %@", prefix, "_options")
+        ).allElementsBoundByIndex
+        return buttons.min { abs($0.frame.midY - middle) < abs($1.frame.midY - middle) } ?? button("More options")
+    }
 }
