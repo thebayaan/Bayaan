@@ -198,7 +198,6 @@ jobs:
             -Pkotlin.daemon.jvmargs=-Xmx4g \
             -Djna.library.path="$GITHUB_WORKSPACE/native/target/debug"
 
-      # Shown on the run page while the job is still going.
       - name: Failed unit tests
         if: failure() && steps.tests.outcome == 'failure'
         working-directory: native/android/app/build
@@ -215,6 +214,15 @@ jobs:
                       reason = (failure.get("message") or "").split("\n")[0][:300]
                       print(f"::error::{name} > {case.get('name')}: {reason}")
           EOF
+
+      # Can be read while the job goes on; its log and its annotations cannot.
+      - name: Upload failed unit tests
+        if: failure() && steps.tests.outcome == 'failure'
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-android-failed-tests
+          path: native/android/app/build/test-results/testDebugUnitTest/*.xml
+          retention-days: 7
 
       - name: Compile with recitation enabled
         if: success() || failure()
@@ -420,8 +428,16 @@ jobs:
         run: |
           grep -E "error:|failed \(|Fatal error|XCTAssert" swift-test.log | sort -u | head -400 > errors.txt || true
           cat errors.txt
-          # Shown on the run page while the job is still going.
           grep "error:" errors.txt | head -10 | sed -e "s|^$PWD/||" -e "s|^|::error::|" || true
+
+      # Can be read while the job goes on; its log and its annotations cannot.
+      - name: Upload failed Swift tests
+        if: failure() && steps.tests.outcome == 'failure'
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-ios-failed-tests
+          path: native/ios/errors.txt
+          retention-days: 7
 
       # As in the Android start job, one bundled recitation gets verse timings, so the reader
       # can play in the simulator. Only after the tests, which read the real file.
