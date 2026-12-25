@@ -42,6 +42,7 @@ import com.bayaan.nativeapp.ui.components.TabletLayout
 import com.bayaan.nativeapp.ui.components.icons.BayaanIcon
 import com.bayaan.nativeapp.ui.components.icons.BayaanIconImage
 import com.bayaan.nativeapp.ui.theme.Bayaan
+import com.bayaan.nativeapp.ui.theme.windowDp
 
 /** Returns true when the current window is a tablet or unfolded foldable (`sw600dp`). */
 @Composable
@@ -54,7 +55,7 @@ fun isCollectionTablet(): Boolean {
 @Composable
 fun CollectionMaxWidthWrapper(
     modifier: Modifier = Modifier,
-    maxWidth: Dp = 720.dp,
+    maxWidth: Dp = windowDp(720f),
     content: @Composable () -> Unit,
 ) {
     val tablet = isCollectionTablet()

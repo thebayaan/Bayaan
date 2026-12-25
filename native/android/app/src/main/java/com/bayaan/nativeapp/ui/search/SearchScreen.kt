@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -34,6 +35,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -53,6 +55,7 @@ import com.bayaan.nativeapp.ui.hifz.RecitationAvailability
 import com.bayaan.nativeapp.ui.mushaf.MushafTextWeight
 import com.bayaan.nativeapp.ui.reciters.rememberSurahPlaybackChooser
 import com.bayaan.nativeapp.ui.theme.Bayaan
+import com.bayaan.nativeapp.ui.theme.windowDp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
@@ -65,7 +68,11 @@ const val UNIVERSAL_SEARCH_DEBOUNCE_MS: Long = 300L
 /** Longest wait for the first-launch assets before an empty answer is shown as "No results". */
 private const val SEARCH_ASSET_WAIT_MS: Long = 10_000L
 
-internal val TABLET_READING_COLUMN_MAX_WIDTH = 720.dp
+/** The widest a list of results gets on a tablet (`SearchView.tsx:934`). */
+internal val resultsColumnMaxWidth: Dp
+    @Composable @ReadOnlyComposable
+    get() = windowDp(720f)
+
 private val TABLET_BOTTOM_CONTENT_INSET = 40.dp
 
 /**
@@ -524,7 +531,7 @@ fun SearchScreen(
                         ) {
                             SearchLoadingIndicatorRow(
                                 showSearchingLabel = activePayload?.isQuranQuery == true,
-                                modifier = Modifier.widthIn(max = TABLET_READING_COLUMN_MAX_WIDTH),
+                                modifier = Modifier.widthIn(max = resultsColumnMaxWidth),
                             )
                         }
                     } else if (!hasResults && (holder.searchError || activePayload?.quranFailed == true)) {
@@ -542,7 +549,7 @@ fun SearchScreen(
                                     fallback = "Try different keywords or check the spelling",
                                 ),
                                 testTag = "search_error_state",
-                                modifier = Modifier.widthIn(max = TABLET_READING_COLUMN_MAX_WIDTH),
+                                modifier = Modifier.widthIn(max = resultsColumnMaxWidth),
                             )
                         }
                     } else if (activePayload == null || !activePayload.hasAnyResults) {
@@ -565,7 +572,7 @@ fun SearchScreen(
                                     )
                                 },
                                 testTag = "search_no_results",
-                                modifier = Modifier.widthIn(max = TABLET_READING_COLUMN_MAX_WIDTH),
+                                modifier = Modifier.widthIn(max = resultsColumnMaxWidth),
                             )
                         }
                     } else if (isTablet && !activePayload.isRootOutcome) {

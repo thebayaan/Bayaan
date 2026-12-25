@@ -194,9 +194,9 @@ fun MushafSearchView(
                 // `TabletDialog.tsx`: 560 by 740, or what the window leaves.
                 modifier = Modifier
                     .padding(24.dp)
-                    .widthIn(max = 560.dp)
+                    .widthIn(max = windowDp(560f))
                     .fillMaxWidth()
-                    .heightIn(max = 740.dp)
+                    .heightIn(max = windowDp(740f))
                     .fillMaxHeight()
                     .skipLayoutWithoutRoom(),
             ) {

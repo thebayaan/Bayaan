@@ -48,6 +48,7 @@ import com.bayaan.nativeapp.ui.components.LocalFloatingChromeBottomPadding
 import com.bayaan.nativeapp.ui.components.icons.BayaanIcon
 import com.bayaan.nativeapp.ui.components.icons.BayaanIconImage
 import com.bayaan.nativeapp.ui.theme.Bayaan
+import com.bayaan.nativeapp.ui.theme.windowDp
 import java.io.File
 import kotlinx.coroutines.launch
 
@@ -280,7 +281,7 @@ fun AdhkarCategoryDetailScreen(
                             Modifier.fillMaxWidth()
                         } else {
                             Modifier
-                                .widthIn(max = 720.dp)
+                                .widthIn(max = windowDp(720f))
                                 .fillMaxWidth()
                         }
                         when (row) {
