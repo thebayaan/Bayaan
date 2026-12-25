@@ -37,7 +37,16 @@ final class AppWalkListeningMoreUITests: AppWalkCase {
 
     /// Downloads a surah of the reciter's tab on show and waits until its menu says so.
     private func download(surah number: Int) {
-        choose("Download", forSurah: number)
+        let options = element("reciter_surah_row_options_\(number)")
+        scrollTo(options, "the options of surah \(number)")
+        options.tap()
+        let start = menuOption("Download")
+        if start.waitForExistence(timeout: 4) {
+            start.tap()
+        } else {
+            // Downloaded by an earlier flow.
+            closeMenu()
+        }
         for _ in 0..<8 {
             element("reciter_surah_row_options_\(number)").tap()
             let isDownloaded = menuOption("Downloaded").waitForExistence(timeout: 4)
@@ -511,44 +520,6 @@ final class AppWalkListeningMoreUITests: AppWalkCase {
         report()
     }
 
-    /// The file that the widgets read, after the app was swiped away in the app switcher while it played.
-    func testS_WidgetsAfterSwipingTheAppAway() throws {
-        flow = "ms"
-        func nowPlaying() -> [String: Any]? {
-            let text = scriptAnswer("widget-snapshot") ?? ""
-            let root = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any]
-            return root?["nowPlaying"] as? [String: Any]
-        }
-        openMishary()
-        play(surah: 2)
-        guard waitUntil(20, { nowPlaying()?["isPlaying"] as? Bool == true }) else {
-            print("by hand: no file for the widgets in the simulator; swipe the app away while it plays, and "
-                + "the Continue Listening widget has to show Play")
-            throw XCTSkip("The app wrote nothing for its widgets")
-        }
-        waitUntil(15) { false }
-
-        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        func point(_ height: CGFloat) -> XCUICoordinate {
-            springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: height))
-        }
-        point(0.999).press(forDuration: 0.05, thenDragTo: point(0.6), withVelocity: .slow, thenHoldForDuration: 1.5)
-        waitUntil(2) { false }
-        shot("app-switcher")
-        point(0.5).press(forDuration: 0.05, thenDragTo: point(0.02), withVelocity: .fast, thenHoldForDuration: 0)
-        require(waitUntil(15) { app.state == .notRunning }, "the app to end after the swipe")
-
-        let last = nowPlaying()
-        note(last?["isPlaying"] as? Bool == false, "the widgets still show a surah that plays: \(String(describing: last))")
-        let position = (last?["positionSec"] as? NSNumber)?.intValue ?? 0
-        note(position >= 14, "the widgets show \(position) s, not where the surah was")
-        launch(["-BayaanStartTab", "home", "-BayaanLanguage", "en"])
-        require(waitUntil(30) { smallPlayerButton.exists }, "the mini player after the next start")
-        note(smallPlayerButton.label == "Play", "after the next start the mini player says \(smallPlayerButton.label)")
-        shot("next-start")
-        report()
-    }
-
     /// On the Search tab the system's search button turns into the field. From right to left, iOS 26 then once
     /// framed the accessory that holds the mini player wrongly, and its artwork and title were cut off.
     func testT_MiniPlayerOnSearchFromRightToLeft() {
@@ -572,6 +543,10 @@ final class AppWalkListeningMoreUITests: AppWalkCase {
             if app.keyboards.firstMatch.waitForExistence(timeout: 8) { searchField.typeText("1") }
             waitForStillScreen()
             shot("\(language)-typed")
+            // Search opens with the keyboard, which covers the mini player. Its Search key puts it away.
+            searchField.typeText("\n")
+            require(waitUntil(10) { !app.keyboards.firstMatch.exists }, "the keyboard to go in \(language)")
+            checkMiniPlayer("\(language)-search-without-keyboard", rightToLeft: language == "ar")
             openTab(home)
             see(element("home_scroll_view"), "Home again in \(language)")
             checkMiniPlayer("\(language)-home-again", rightToLeft: language == "ar")
@@ -617,7 +592,10 @@ final class AppWalkListeningMoreUITests: AppWalkCase {
         // Bayaan's own playlists pick a reciter at random; a surah of the Surahs tab asks this setting.
         func pressSurah() {
             launch(["-BayaanStartTab", "surahs", "-BayaanLanguage", "en"])
-            let row = element("surah_row_2")
+            // The page is a list or a grid.
+            let row = app.descendants(matching: .any).matching(
+                NSPredicate(format: "identifier IN %@", ["surah_row_2", "surah_card_2"])
+            ).firstMatch
             see(row, "Al-Baqarah on Surahs", timeout: 30)
             waitForStillScreen()
             row.press(forDuration: 1)

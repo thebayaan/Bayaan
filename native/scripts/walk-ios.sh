@@ -100,6 +100,16 @@ for bundle in "$RUNNER/PlugIns/BayaanUITests.xctest" "$RUNNER"; do
     echo "warning: could not sign $bundle"
 done
 
+# Without a signature the app has no folder that it shares with its widgets and the share extension.
+if [[ "$CLASS" == *Lab* ]]; then
+  find "$APP" \( -name '*.dylib' -o -name '*.framework' \) -prune -exec codesign --force --sign - {} \; >/dev/null 2>&1 || true
+  for bundle in "$APP"/PlugIns/*.appex "$APP"; do
+    codesign --force --sign - --entitlements "$IOS/BayaanWidgets/BayaanWidgets.entitlements" "$bundle" ||
+      echo "warning: could not sign $(basename "$bundle")"
+  done
+  codesign -d --entitlements - "$APP" 2>/dev/null | grep -a application-groups || echo "warning: the app has no shared folder"
+fi
+
 # Two recordings of different length in the Files app, for the flows that import one.
 files="$(grep -l 'group.com.apple.FileProvider.LocalStorage' \
   "$HOME/Library/Developer/CoreSimulator/Devices/$UDID/data/Containers/Shared/AppGroup"/*/.com.apple.mobile_container_manager.metadata.plist \
@@ -275,7 +285,8 @@ watch_for_hangs() {
     if [[ "$busy" -ge 3 || "$quiet" -ge 15 ]]; then
       taken=$((taken + 1))
       # `sample` writes a call graph without a single call here, also as root. XCTest takes spindump too.
-      sudo -n spindump "$pid" 3 10 -file "$work/busy.txt" >/dev/null 2>&1 || true
+      # In the background: naming the functions took minutes and slowed the walk itself down.
+      sudo -n taskpolicy -b spindump "$pid" 3 10 -file "$work/busy.txt" >/dev/null 2>&1 || true
       # SpringBoard and backboardd tell a stalled simulator from a stalled app.
       sudo -n cat "$work/busy.txt" 2>/dev/null |
         awk '/^Process: /{keep = /^Process: +(Bayaan|SpringBoard|backboardd) /} NR < 40 || keep' >"$OUT/busy-$taken.txt" || true
