@@ -122,6 +122,28 @@ def first_start(out, name, link):
     print("   in the app: " + ", ".join(f"{step} {int(ms) / 1000:.1f} s" for step, ms in steps), flush=True)
 
 
+def first_seconds(out, name, link):
+    """Pictures of one screen while its data is on the way."""
+    shell(f"am force-stop {PACKAGE}; pm clear {PACKAGE}")
+    time.sleep(3)
+    start = time.monotonic()
+    shell(f"am start -a android.intent.action.VIEW -d '{link}' {PACKAGE}")
+    is_card_open = True
+    last_picture = None
+    while time.monotonic() - start < 60:
+        if is_card_open:
+            skip = [e for e in walk.elements() if e.says("Skip")]
+            if skip:
+                shell("input tap {} {}".format(*skip[0].center))
+                is_card_open = False
+        at = time.monotonic() - start
+        rows = small(*screen())
+        if rows and rows != last_picture:
+            png(rows, out / f"screen-{name}-{at:05.1f}.png")
+            last_picture = rows
+        time.sleep(1)
+
+
 def main():
     if len(sys.argv) < 2:
         print(__doc__, file=sys.stderr)
@@ -139,6 +161,8 @@ def main():
     others = [subprocess.Popen(["adb", "shell", "while :; do :; done"]) for _ in range(cores * 3)]
     try:
         first_start(out, "busy", link)
+        for name in ("home", "surahs", "reciters", "adhkar", "search", "collection"):
+            first_seconds(out, name, f"bayaan://{name}")
     finally:
         for other in others:
             other.kill()

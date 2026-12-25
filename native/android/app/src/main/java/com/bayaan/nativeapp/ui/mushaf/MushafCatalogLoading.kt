@@ -36,9 +36,10 @@ internal fun MushafViewModel.observeHydration() {
                 state.failedVersePages.isNotEmpty() || state.mushafReciters.isEmpty()
             ) {
                 reloadEverything()
-            } else if (state.readingMode == MushafReadingMode.VERSE_BY_VERSE) {
+            } else {
                 // On the first start the translations come after the text.
-                refreshVerseByVerseEntries(state.currentPage)
+                hydrateRustCatalogs()
+                if (state.readingMode == MushafReadingMode.VERSE_BY_VERSE) refreshVerseByVerseEntries(state.currentPage)
             }
         }
     }

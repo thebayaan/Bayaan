@@ -830,6 +830,8 @@ class MushafReaderStateTest {
             override val engineEvents: SharedFlow<FfiEngineEvent> = events
             override suspend fun getVerseTranslation(verseKey: VerseKey, editionId: String) =
                 VerseTranslation(verseKey, editionId, "Saheeh", if (isThere) "text" else "", TextDirection.LTR)
+            override suspend fun getAvailableTranslations() =
+                if (isThere) reader.session.repository.getAvailableTranslations() else emptyList()
         }
         val viewModel = reader.open(page = 42, repository = repository)
         viewModel.setReadingMode(MushafReadingMode.VERSE_BY_VERSE)
@@ -841,6 +843,7 @@ class MushafReaderStateTest {
         events.emit(FfiEngineEvent.AssetsHydrated(reader.session.nativeEngine.engine.assetStatus()))
         advanceUntilIdle()
         assertTrue(rows().isNotEmpty() && rows().all { it.translations.isNotEmpty() })
+        assertTrue("the settings offer it too", viewModel.uiState.value.availableTranslations.isNotEmpty())
     }
     // @ai-end
 
