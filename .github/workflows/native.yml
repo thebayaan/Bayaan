@@ -882,6 +882,12 @@ jobs:
           tools="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
           # Android accepts an update only with the signature of the installed app.
           "$tools/apksigner" sign --ks ../android/app/debug.keystore --ks-pass pass:android "$RUNNER_TEMP/apps/native.apk"
+          # [old-apk]: starts from the published 2.3.0 in place of today's React Native code.
+          if [[ "$MESSAGE" == *'[old-apk]'* ]]; then
+            id=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/v2.3.0-1809-test" --jq '.assets[] | select(.name | endswith("arm64.apk")) | .id')
+            gh api -H 'Accept: application/octet-stream' "repos/$GITHUB_REPOSITORY/releases/assets/$id" > "$RUNNER_TEMP/apps/rn.apk"
+            "$tools/apksigner" sign --ks ../android/app/debug.keystore --ks-pass pass:android "$RUNNER_TEMP/apps/rn.apk"
+          fi
           saved=()
           # [disk]: only the cases with a full disk, with what an earlier run did in the old app.
           if [[ "$MESSAGE" == *'[disk]'* ]]; then
@@ -1125,6 +1131,13 @@ jobs:
             ditto -x -k "$app"/*.zip "$app"
           done
           ls -d ./*/Bayaan.app
+          # Using the old app takes an hour, so what an earlier run has saved in it is used again.
+          id=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=upgrade-lab-ios-result&per_page=1" --jq '.artifacts[0].id // empty')
+          if [ -n "$id" ]; then
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > earlier.zip
+            mkdir earlier && unzip -q earlier.zip 'data/rn*' -d earlier
+            echo "EARLIER=$PWD/earlier" >> "$GITHUB_ENV"
+          fi
 
       - name: Setup Java
         uses: actions/setup-java@v4
@@ -1145,7 +1158,7 @@ jobs:
           MAESTRO_CLI_NO_ANALYTICS: '1'
         run: >-
           python3 -u native/scripts/upgrade-lab-ios.py "$RUNNER_TEMP/apps/rn/Bayaan.app"
-          "$RUNNER_TEMP/apps/native/Bayaan.app" "$RUNNER_TEMP/lab"
+          "$RUNNER_TEMP/apps/native/Bayaan.app" "$RUNNER_TEMP/lab" ${EARLIER:+"$EARLIER"}
 
       - name: Upload what the update left
         if: always() && steps.lab.outcome != 'skipped'
