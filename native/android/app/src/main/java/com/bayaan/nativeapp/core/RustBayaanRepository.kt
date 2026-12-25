@@ -39,6 +39,8 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -75,6 +77,9 @@ class RustBayaanRepository(
     private val repoScope = CoroutineScope(
         repoJob + ioDispatcher + kotlinx.coroutines.CoroutineExceptionHandler { _, _ -> },
     )
+
+    /** Settings are written in the order they were changed, not in the order threads get to them. */
+    private val settingWrites = Mutex()
 
     override val engineEvents: SharedFlow<FfiEngineEvent> = nativeEngine.engineEvents
     override val isHydrated: StateFlow<Boolean> = nativeEngine.isHydrated
@@ -150,7 +155,7 @@ class RustBayaanRepository(
 
     override fun observeAppSettings(): StateFlow<FfiAppSettingsSnapshot> = _appSettings.asStateFlow()
 
-    override suspend fun updateAppSettings(patch: FfiAppSettingsPatch): FfiAppSettingsSnapshot =
+    override suspend fun updateAppSettings(patch: FfiAppSettingsPatch): FfiAppSettingsSnapshot = settingWrites.withLock {
         withContext(ioDispatcher) {
             if (patch.readingThemeId != null || patch.darkReadingThemeId != null) {
                 explicitMushafTheme = null
@@ -161,6 +166,7 @@ class RustBayaanRepository(
             refreshReadingAids()
             updated
         }
+    }
 
     override suspend fun whatsNewShouldShow(currentVersion: String): Boolean =
         withContext(ioDispatcher) {
@@ -379,7 +385,7 @@ class RustBayaanRepository(
         runCatching { nativeEngine.getPreference(key) }.getOrNull()
     }
 
-    override suspend fun setPreference(key: String, value: String) {
+    override suspend fun setPreference(key: String, value: String): Unit = settingWrites.withLock {
         withContext(ioDispatcher) {
             runCatching { nativeEngine.setPreference(key, value, clockMs()) }
             if (key == KEY_APPEARANCE_MODE || key == KEY_FOLLOW_ALONG) {
@@ -388,7 +394,7 @@ class RustBayaanRepository(
         }
     }
 
-    override suspend fun updatePreferences(transform: (UserPreferences) -> UserPreferences) {
+    override suspend fun updatePreferences(transform: (UserPreferences) -> UserPreferences): Unit = settingWrites.withLock {
         withContext(ioDispatcher) {
             val current = _preferences.value
             val next = transform(current)
@@ -457,7 +463,7 @@ class RustBayaanRepository(
 
     override fun observeReadingAids(): StateFlow<FfiReadingAidsSettings> = _readingAids.asStateFlow()
 
-    override suspend fun updateReadingAids(patch: FfiReadingAidsPatch) {
+    override suspend fun updateReadingAids(patch: FfiReadingAidsPatch): Unit = settingWrites.withLock {
         withContext(ioDispatcher) {
             nativeEngine.updateReadingAids(_appSettings.value.language.toAppModel(), patch)
             refreshReadingAids()

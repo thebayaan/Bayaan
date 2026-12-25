@@ -50,6 +50,7 @@ import com.bayaan.core.ffi.FfiSurahListRow
 import com.bayaan.core.ffi.FfiSurahSortMode
 import com.bayaan.nativeapp.core.AudioCommand
 import com.bayaan.nativeapp.core.BayaanRepository
+import com.bayaan.nativeapp.core.ChoiceWrites
 import com.bayaan.nativeapp.core.PlayerBridge
 import com.bayaan.nativeapp.core.model.AudioSourceKind
 import com.bayaan.nativeapp.core.model.AudioTrack
@@ -200,14 +201,12 @@ fun BrowseAllSurahsScreen(
     fun persistViewMode(listView: Boolean) {
         isListView = listView
         resolvedEngine?.let { eng ->
-            scope.launch(Dispatchers.IO) {
-                runCatching {
-                    eng.setPreference(
-                        key = PREF_BROWSE_VIEW_MODE,
-                        value = if (listView) "list" else "card",
-                        updatedAtMs = System.currentTimeMillis(),
-                    )
-                }
+            ChoiceWrites.launch {
+                eng.setPreference(
+                    key = PREF_BROWSE_VIEW_MODE,
+                    value = if (listView) "list" else "card",
+                    updatedAtMs = System.currentTimeMillis(),
+                )
             }
         }
     }
@@ -216,19 +215,17 @@ fun BrowseAllSurahsScreen(
         if (sortMode == mode) return
         sortModeName = mode.name
         resolvedEngine?.let { eng ->
-            scope.launch(Dispatchers.IO) {
-                runCatching {
-                    val wireValue = when (mode) {
-                        FfiSurahSortMode.ASC -> "asc"
-                        FfiSurahSortMode.DESC -> "desc"
-                        FfiSurahSortMode.REVELATION -> "revelation"
-                    }
-                    eng.setPreference(
-                        key = PREF_BROWSE_SORT_OPTION,
-                        value = wireValue,
-                        updatedAtMs = System.currentTimeMillis(),
-                    )
+            ChoiceWrites.launch {
+                val wireValue = when (mode) {
+                    FfiSurahSortMode.ASC -> "asc"
+                    FfiSurahSortMode.DESC -> "desc"
+                    FfiSurahSortMode.REVELATION -> "revelation"
                 }
+                eng.setPreference(
+                    key = PREF_BROWSE_SORT_OPTION,
+                    value = wireValue,
+                    updatedAtMs = System.currentTimeMillis(),
+                )
             }
         }
     }

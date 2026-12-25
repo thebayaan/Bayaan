@@ -561,6 +561,27 @@ class CollectionDownloadsRobolectricTest : CollectionRobolectricTestBase() {
     }
 
     @Test
+    fun theEmptyPageKeepsTheNameOfAShippedReciterWhoLeftTheCatalogue() {
+        withHarness("ui_reciter_shipped_gone") { session, controller, i18n, fontProvider ->
+            val gone = controller.uiState.value.catalogReciters.first()
+            session.nativeEngine.engine.replaceRecitersFromApiPages(
+                listOf("""{"data":[{"id":"else","slug":"else","name":"Someone Else","rewayat":[]}]}"""),
+            )
+            runBlocking { controller.refreshAll() }
+            assertEquals(listOf("else"), controller.uiState.value.catalogReciters.map { it.id })
+            composeRule.setContent {
+                TestShell(session, i18n, fontProvider) {
+                    Screen(session, controller, CollectionDestination.ReciterDownloads(gone.id))
+                }
+            }
+            composeRule.waitForIdle()
+
+            assertEquals(1, countOf(gone.name))
+            assertEquals(0, countOf("Reciter"))
+        }
+    }
+
+    @Test
     fun emptyDownloadsShowNoLargeHeader() {
         withHarness("ui_downloads_no_hero") { session, controller, i18n, fontProvider ->
             composeRule.setContent {

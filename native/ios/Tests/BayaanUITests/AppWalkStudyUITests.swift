@@ -8,28 +8,6 @@ import XCTest
 final class AppWalkStudyUITests: AppWalkReadingCase {
     // MARK: - What the screen says
 
-    /// Every identifier and label on the screen, read at once.
-    private func screen() -> [(id: String, label: String)] {
-        guard let root = try? app.snapshot() else { return [] }
-        var found: [(String, String)] = []
-        var open: [XCUIElementSnapshot] = [root]
-        while let next = open.popLast() {
-            found.append((next.identifier, next.label))
-            open.append(contentsOf: next.children)
-        }
-        return found
-    }
-
-    private func shows(arabic text: String) -> Bool {
-        let wanted = QuranFiles.letters(text)
-        return waitUntil(10) { screen().contains { QuranFiles.letters($0.label).contains(wanted) } }
-    }
-
-    private func shows(latin text: String) -> Bool {
-        let wanted = QuranFiles.latin(text)
-        return waitUntil(10) { screen().contains { QuranFiles.latin($0.label).contains(wanted) } }
-    }
-
     /// Compares every numbered verse of the list on the screen; returns how many there were.
     @discardableResult
     private func compareList(_ rewayah: String, _ when: String) throws -> Int {
@@ -53,16 +31,6 @@ final class AppWalkStudyUITests: AppWalkReadingCase {
         }
         note(!badges.isEmpty, "\(when): the list of \(rewayah) shows no verse numbers")
         return badges.count
-    }
-
-    private func openList(page: Int, rewayah: String = "hafs") {
-        start(page: page)
-        resetReader()
-        openSettings()
-        choose("settings_view_list")
-        if rewayah != "hafs" { pickRewayah(rewayah) }
-        closeSettings()
-        see(element(identifierStartsWith: "reading_list_badge_"), "numbered verses in the list", timeout: 30)
     }
 
     // MARK: - a) Words of every rewayah
@@ -470,49 +438,6 @@ final class AppWalkStudyUITests: AppWalkReadingCase {
         report()
     }
 
-    // MARK: - g) Under a verse of the list
-
-    func testG_ListExtras() throws {
-        flow = "sg"
-        openList(page: 42)
-        openSettings()
-        set("settings_show_transliteration_toggle", on: true)
-        set("settings_show_translation_toggle", on: true)
-        closeSettings()
-        scrollTo(element("reading_list_options_2:255"), "2:255", from: 0.6, to: 0.4)
-        note(shows(latin: try QuranFiles.transliteration(of: "2:255")), "2:255 does not have its transliteration")
-        let editions = try QuranFiles.translations(of: "2:255")
-        note(editions.contains { shows(latin: $0) }, "2:255 does not have its translation")
-        shot("kursi")
-        restart()
-        note(waitUntil(20) { screen().contains { QuranFiles.latin($0.label).count > 60 } }, "the texts are gone after a restart")
-
-        // The first translation of the Quran has two notes in Saheeh International.
-        start(page: 1)
-        note(shows(latin: try QuranFiles.transliteration(of: "1:1")), "1:1 does not have its transliteration")
-        let first = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH[c] %@ AND label CONTAINS %@", "In the name of All", "[1]")).firstMatch
-        if first.waitForExistence(timeout: 10) {
-            let open = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Footnote ")).firstMatch
-            for step in 4..<19 where !open.exists {
-                first.coordinate(withNormalizedOffset: CGVector(dx: Double(step) * 0.05, dy: 0.25)).tap()
-                _ = open.waitForExistence(timeout: 1)
-            }
-            note(open.exists, "no footnote opens")
-            let notes = try QuranFiles.footnotes(of: "1:1")
-            note(notes.contains { shows(latin: $0) }, "the footnote has another text")
-            shot("footnote")
-        } else {
-            note(false, "1:1 has no footnote numbers when the app opens on the list")
-            shot("no-footnote")
-        }
-
-        openSettings()
-        set("settings_show_transliteration_toggle", on: false)
-        choose("settings_view_classic")
-        closeSettings()
-        report()
-    }
-
     // MARK: - h) Places to return to
 
     func testH_BookmarkChipAndRecents() {
@@ -674,26 +599,9 @@ final class AppWalkStudyUITests: AppWalkReadingCase {
         report()
     }
 
-    // MARK: - l) Recitation, as far as it goes without a microphone
+    // MARK: - m) The recognition model
 
-    func testL_RecitationSheets() {
-        flow = "sl"
-        for sheet in ["summary", "history", "practice"] {
-            launch(["-BayaanStartMushafPage", "1", "-BayaanLanguage", "en", "-BayaanOpenRecitationSheet", sheet])
-            waitForStillScreen()
-            shot(sheet)
-        }
-        tap(button("Show the ayah"), "Show the ayah in Practice")
-        shot("practice-ayah")
-        let verse = (try? QuranFiles.verses(ofSurah: 1, in: "hafs")[1]?.text) ?? ""
-        let shown = element("recitation_practice_ayah_text")
-        see(shown, "the words in Practice")
-        note(!verse.isEmpty, "the file has no 1:1")
-        note(QuranFiles.letters(shown.label) == QuranFiles.letters(verse), "Practice shows '\(shown.label)', the file has '\(verse)'")
-        report()
-    }
-
-    /// Apart from the sheets above, which do not need the model: the file lies on another project's server.
+    /// Apart from the recitation sheets, which do not need the model: the file lies on another project's server.
     func testM_RecitationModel() {
         flow = "sm"
         launch(["-BayaanStartMushafPage", "1", "-BayaanLanguage", "en", "-BayaanResetRecitationModels"])

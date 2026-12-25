@@ -42,6 +42,22 @@ KINDS = (
 started = time.monotonic()
 
 
+class Overloaded(Exception):
+    """Android itself crashed, or found no window to give a key to although the app was idle."""
+
+
+def wait_for_android(seconds=240):
+    """After a crash of Android's own system server: until it has started again."""
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        if "1" in shell("getprop sys.boot_completed; service check activity | grep -c ': found'").split():
+            time.sleep(20)
+            shell("input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard")
+            return
+        time.sleep(5)
+    raise Failed("Android did not start again")
+
+
 def monkey(name, seed):
     """One round. Raises when the app crashed or stopped answering, with the first lines of the reason."""
     limit = 60 + EVENTS * 0.12
@@ -54,15 +70,40 @@ def monkey(name, seed):
     (walk.out / f"monkey-{name}.txt").write_text(said, encoding="utf-8")
     injected = re.search(r"Events injected: (\d+)", said)
     print(f"        {name}: seed {seed}, {injected[1] if injected else 'an unknown number of'} events", flush=True)
+    crashes = walk.adb("logcat", "-d", "-b", "crash", "-v", "raw")
+    if ">>> system_server <<<" in crashes:
+        cause = re.search(r"Abort message: .{0,120}", crashes)
+        raise Overloaded(f"Android's system server crashed. {cause[0] if cause else ''}")
     trouble = re.search(rf"// (CRASH|NOT RESPONDING): {re.escape(PACKAGE)}|native crash detected", said)
     if trouble:
         reason = [line.removeprefix("// ") for line in said[trouble.start():].splitlines()[:40]]
         print("\n".join(f"        {line}" for line in walk.with_real_names("\n".join(reason)).splitlines()), flush=True)
         short = next((line for line in reason if "Msg:" in line or "Reason:" in line), reason[0])
+        idle = re.search(r'^"main" prio.*\n(?:  .*\n)*?  at android\.os\.MessageQueue\.nativePollOnce', said, re.M)
+        if "does not have a focused window" in short and idle:
+            raise Overloaded(f"{short.strip('/ ')} The main thread was idle.")
         raise Failed(f"{short.strip('/ ')} (seed {seed})")
 
 
-def round_on(name, link, *phone_settings, play=False):
+def presses(name, link, seed):
+    """The round, and once more with the same presses when the emulator may be to blame: a fault of the
+    app comes back."""
+    try:
+        monkey(name, seed)
+    except Overloaded as first:
+        print(f"        {name}: {first} Once more with the same presses.", flush=True)
+        wait_for_android()
+        phone.become_root()
+        phone.network(False)
+        shell("logcat -b crash -c; cmd statusbar send-disable-flag statusbar-expansion")
+        walk.open_link(link)
+        try:
+            monkey(name, seed)
+        except Overloaded as second:
+            raise Failed(f"twice with seed {seed}: {second}") from None
+
+
+def round_on(name, link, *phone_settings, play=False, seed=None):
     def flow():
         if time.monotonic() - started > LONGEST:
             print(f"        {name}: no time left", flush=True)
@@ -72,7 +113,7 @@ def round_on(name, link, *phone_settings, play=False):
         if play:
             phone.listening.play_surah("Al-Ikhlas")
         walk.open_link(link)
-        monkey(name, SEED * 100 + ORDER.index(name))
+        presses(name, link, seed or SEED * 100 + ORDER.index(name))
         # Android's own volume panel, which the presses can open, would cover the app.
         shell("am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS")
         # Whatever the presses left open, a link still has to bring Home up.
@@ -86,7 +127,8 @@ def round_on(name, link, *phone_settings, play=False):
 
 ARABIC = f"cmd locale set-app-locales {PACKAGE} --locales ar"
 DARK = "cmd uimode night yes"
-TABLET = "wm size 2560x1600; wm density 320"
+# 1280x800 dp with fewer pixels than a real tablet: the emulator draws them without a graphics chip.
+TABLET = "wm size 1920x1200; wm density 240"
 SMALL = "wm size 720x1280; wm density 320; settings put system font_scale 1.3"
 
 ROUNDS = [
@@ -95,6 +137,8 @@ ROUNDS = [
     round_on("player", "bayaan://player", play=True),
     round_on("collection", "bayaan://collection"),
     round_on("adhkar", "bayaan://adhkar/morning-adhkar"),
+    # The presses after which Android once found no window of the app to give a key to.
+    round_on("adhkar_again", "bayaan://adhkar/morning-adhkar", seed=104),
     round_on("settings", "bayaan://settings"),
     round_on("surahs", "bayaan://surahs"),
     round_on("search", "bayaan://search"),

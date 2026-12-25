@@ -125,22 +125,55 @@ else
 fi
 
 # The simulator has the network of the Mac, so a flow without a network takes it from both for a moment.
-# GitHub gives up on a Mac that it does not hear from for ten minutes, so between two flows without a
-# network it stays on long enough for a word.
-online_since=-60
+# GitHub's runner on the same Mac has to keep its own: a job that GitHub does not hear from is cancelled
+# within a minute or two.
+github_addresses() {
+  local logs
+  {
+    # The hosts that the runner itself has talked to, and the ones it always needs.
+    logs="$(ps -Ao comm= | grep '/Runner\.\(Listener\|Worker\)$' | head -1 | sed 's#/bin/.*#/_diag#' || true)"
+    if [[ -d "$logs" ]]; then
+      cat "$logs"/*.log 2>/dev/null | grep -aoE 'https://[a-z0-9.-]+\.(githubusercontent\.com|github\.com|blob\.core\.windows\.net)' |
+        sed 's#https://##' | sort -u
+    fi
+    printf '%s\n' github.com api.github.com broker.actions.githubusercontent.com \
+      vstoken.actions.githubusercontent.com pipelines.actions.githubusercontent.com \
+      results-receiver.actions.githubusercontent.com
+  } | sort -u | head -60 | xargs dig +short +time=2 +tries=1 2>/dev/null | grep -E '^[0-9.]+$' || true
+  # And where it is connected now.
+  lsof -nP -iTCP -a -c Runner. 2>/dev/null | sed -nE 's/.*->([0-9.]+):[0-9]+.*/\1/p' || true
+}
+
 network() {
   if [[ "$1" == off ]]; then
-    while ((SECONDS - online_since < 40)); do sleep 1; done
+    github_addresses | sort -u >"$work/github"
+    [[ -s "$work/github" ]] || { echo "no address of GitHub, so the network stays on" >&2; return 1; }
     touch "$work/offline"
-    printf 'block return out inet proto { tcp udp } from any to ! 127.0.0.0/8 port { 80 443 }\n%s\n' \
-      'block return out inet6 proto { tcp udp } from any to any port { 80 443 }' >"$work/pf.conf"
-    sudo -n pfctl -q -E -f "$work/pf.conf" >/dev/null 2>&1
+    # Without state, so that connections that were open before go on too.
+    cat >"$work/pf.conf" <<PF
+table <github> persist file "$work/github"
+pass out quick inet proto tcp from any to <github> no state
+block return out inet proto { tcp udp } from any to ! 127.0.0.0/8 port { 80 443 }
+block return out inet6 proto { tcp udp } from any to any port { 80 443 }
+PF
+    sudo -n pfctl -q -E -f "$work/pf.conf" 2>&1 | grep -v ALTQ >&2 || true
+    # Any answer will do. Without one the job would not live long.
+    if curl -s -m 5 -o /dev/null https://example.com ||
+      ! curl -s -m 10 -o /dev/null https://broker.actions.githubusercontent.com; then
+      echo "the network could not be taken from the simulator alone" >&2
+      network on
+      return 1
+    fi
   else
     sudo -n pfctl -q -f /etc/pf.conf >/dev/null 2>&1 || true
     sudo -n pfctl -q -d >/dev/null 2>&1 || true
     rm -f "$work/offline"
-    online_since="$SECONDS"
   fi
+}
+
+# GitHub's names lead to new addresses now and then.
+follow_github() {
+  github_addresses | sort -u | xargs sudo -n pfctl -q -t github -T add >/dev/null 2>&1 || true
 }
 
 app_pid() { ps -Ao pid=,comm= | awk '/\/Bayaan.app\/Bayaan$/ {print $1; exit}'; }
@@ -208,13 +241,15 @@ help_flows() {
     fi
     if [[ -e "$ask/network-off" ]]; then
       rm -f "$ask/network-off"
-      if network off && ! curl -s -m 5 -o /dev/null https://example.com; then touch "$ask/network-off-done"; else network on; fi
+      if network off; then touch "$ask/network-off-done"; fi
     elif [[ -e "$ask/network-on" ]]; then
       rm -f "$ask/network-on"
       network on
       touch "$ask/network-on-done"
     elif [[ -n "$(find "$work/offline" -mmin +4 2>/dev/null)" ]]; then
       network on
+    elif [[ -e "$work/offline" ]] && ((SECONDS % 15 == 0)); then
+      follow_github
     fi
   done
 }
