@@ -1,18 +1,10 @@
 package com.bayaan.nativeapp.ui.settings
 
-import android.graphics.Paint
-import android.graphics.PorterDuff
-import android.graphics.PorterDuffColorFilter
-import android.graphics.Rect
-import android.graphics.RectF
-import android.graphics.Typeface as AndroidTypeface
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -27,7 +19,6 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -39,32 +30,21 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
-import androidx.compose.ui.graphics.nativeCanvas
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bayaan.core.ffi.BayaanEngine
 import com.bayaan.core.ffi.FfiReadingThemePreviewContent
-import com.bayaan.core.ffi.FfiSurahBannerDescriptor
-import com.bayaan.core.ffi.studioQcfSurahNameChar
 import com.bayaan.core.models.ReadingThemeMode
-import com.bayaan.core.models.RevelationPlace
 import com.bayaan.core.models.RewayahId as FfiRewayahId
 import com.bayaan.nativeapp.core.BayaanApplication
 import com.bayaan.nativeapp.core.BayaanRepository
@@ -72,8 +52,9 @@ import com.bayaan.nativeapp.core.model.MushafScript
 import com.bayaan.nativeapp.core.model.RewayahId
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.ui.components.TabletLayout
-import com.bayaan.nativeapp.ui.mushaf.MushafFontLoader
-import com.bayaan.nativeapp.ui.mushaf.drawSurahHeaderBanner
+import com.bayaan.nativeapp.ui.mushaf.PreviewFonts
+import com.bayaan.nativeapp.ui.mushaf.SurahNasMiniature
+import com.bayaan.nativeapp.ui.mushaf.loadPreviewFonts
 import com.bayaan.nativeapp.ui.mushaf.rememberMushafFontFamily
 import com.bayaan.nativeapp.ui.mushaf.rememberScheherazadeFontFamily
 import com.bayaan.nativeapp.ui.theme.Bayaan
@@ -159,17 +140,7 @@ fun ReadingThemePage(
             val content = runCatching {
                 resolvedEngine?.readingThemePreviewContent(prefs.rewayah.toFfiRewayah())
             }.getOrNull()
-            val surah114Char = runCatching { studioQcfSurahNameChar(114u) }.getOrNull().orEmpty()
-            val ornamentTf = runCatching { MushafFontLoader.loadSurahOrnamentTypeface(context) }.getOrNull()
-            val calligraphyTf = runCatching { MushafFontLoader.loadSurahCalligraphyTypeface(context) }.getOrNull()
-            val basmalaTf = runCatching { MushafFontLoader.loadBasmalaTypeface(context) }.getOrNull()
-            ReadingThemePreviewData(
-                content = content,
-                surah114CalligraphyChar = surah114Char,
-                ornamentTypeface = ornamentTf,
-                calligraphyTypeface = calligraphyTf,
-                basmalaTypeface = basmalaTf,
-            )
+            ReadingThemePreviewData(content = content, fonts = loadPreviewFonts(context))
         }
         previewState = loaded
     }
@@ -235,11 +206,9 @@ fun ReadingThemePage(
         modifier = modifier.testTag("settings_reading_theme_page"),
     ) {
         // 1. Borderless 14dp miniature Surah An-Nas Mushaf preview (`ReadingThemeContent.tsx:249`)
-        Spacer(Modifier.height(12.dp))
         SurahAnNasMiniaturePreview(
             activeTheme = activeTheme,
             previewData = previewState,
-            scheherazadeFont = scheherazadeFont,
             quranFont = previewQuranFont,
             isTablet = isTablet,
             modifier = Modifier
@@ -303,213 +272,28 @@ fun ReadingThemePage(
 
 private data class ReadingThemePreviewData(
     val content: FfiReadingThemePreviewContent?,
-    val surah114CalligraphyChar: String,
-    val ornamentTypeface: AndroidTypeface?,
-    val calligraphyTypeface: AndroidTypeface?,
-    val basmalaTypeface: AndroidTypeface?,
+    val fonts: PreviewFonts,
 )
 
-/**
- * Borderless `14.dp`-radius Surah An-Nas miniature Mushaf preview matching
- * `develop-ref/components/ReadingThemeContent.tsx`:
- * 1. Ornate `QuranCommon` (`U+E000`) divider scaled to width + `SurahNameQCF` Surah 114 calligraphy.
- * 2. Authentic `DigitalKhatt` Basmallah (`'basm' 1`, full `activeTheme.text`).
- * 3. Surah An-Nas verses `114:1–6` in active Mushaf Quran typeface.
- */
+/** The `240.dp` preview card of `ReadingThemeContent.tsx`, which grows rather than cut a verse. */
 @Composable
 private fun SurahAnNasMiniaturePreview(
     activeTheme: ReadingThemeSpec,
     previewData: ReadingThemePreviewData?,
-    scheherazadeFont: FontFamily,
     quranFont: FontFamily,
     isTablet: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val density = LocalDensity.current.density
-    val ornamentPaint = remember {
-        Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
-            style = Paint.Style.FILL
-            textAlign = Paint.Align.LEFT
-        }
-    }
-    val calligraphyPaint = remember {
-        Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
-            style = Paint.Style.FILL
-            textAlign = Paint.Align.LEFT
-        }
-    }
-    val scratchRectF = remember { RectF() }
-    val scratchRect = remember { Rect() }
-    val scratchFontMetrics = remember { Paint.FontMetrics() }
-
-    val nameArgb = activeTheme.text.toArgb()
-    val dividerArgb = activeTheme.textSecondary.toArgb()
-    val calligraphyColorFilter = remember(nameArgb) {
-        PorterDuffColorFilter(nameArgb, PorterDuff.Mode.SRC_IN)
-    }
-
-    val bannerDescriptor = remember(previewData?.surah114CalligraphyChar) {
-        FfiSurahBannerDescriptor(
-            surahNumber = 114u,
-            lineNumber = 1u,
-            nameArabic = "الناس",
-            nameArabicPrefixed = "سورة الناس",
-            nameEnglish = "An-Nas",
-            translatedNameEnglish = "Mankind",
-            revelationPlace = RevelationPlace.MAKKAH,
-            revelationLabelAr = "مكية",
-            revelationLabelEn = "Makki",
-            ayahCount = 6u,
-            ayahCountLocalized = "6",
-            bismillahPre = true,
-            dividerFrameChar = "\uE000",
-            qcfCalligraphyChar = previewData?.surah114CalligraphyChar.orEmpty(),
-            v4IconLigature = "surah114",
-            v4NameLigature = "surah114",
-            rect = null,
-        )
-    }
-
-    val basmalaFontFamily = remember(previewData?.basmalaTypeface, scheherazadeFont) {
-        previewData?.basmalaTypeface?.let { FontFamily(it) } ?: scheherazadeFont
-    }
-
-    val previewHeightModifier = if (isTablet) {
-        Modifier.heightIn(min = 240.dp)
-    } else {
-        Modifier.height(240.dp)
-    }
-
     Box(
         modifier = modifier
-            .then(previewHeightModifier)
+            .heightIn(min = 240.dp)
             .clip(RoundedCornerShape(14.dp))
-            .background(activeTheme.background),
+            .background(activeTheme.background)
+            // On a phone the centred page may use the whole height.
+            .padding(horizontal = 12.dp, vertical = if (isTablet) 10.dp else 0.dp),
         contentAlignment = Alignment.Center,
     ) {
-        // A miniature of the page: sized from the card's width alone, not the system font size.
-        CompositionLocalProvider(
-            LocalLayoutDirection provides LayoutDirection.Rtl,
-            LocalDensity provides Density(density, fontScale = 1f),
-        ) {
-            BoxWithConstraints(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-            ) {
-                // Exact `ReadingThemeContent.tsx:69-75, 339-350` proportional scaling against `REF_CONTENT_WIDTH = 960`
-                val innerWidthDp = maxWidth.value.coerceAtLeast(240f)
-                val scale = (innerWidthDp / 960f).coerceIn(0.24f, 0.70f)
-                val verseFontSizeSp = 48f * scale
-                val verseLineHeightSp = 48f * 1.8f * scale
-                val basmalaFontSizeSp = verseFontSizeSp * 0.85f
-                val basmalaLineHeightSp = basmalaFontSizeSp * 1.65f
-                val headerBottomGapDp = (30f * scale).dp
-                val basmalaBottomGapDp = (10f * scale).dp
-
-                val ornamentTf = previewData?.ornamentTypeface
-                val bannerHeightDp = remember(ornamentTf, innerWidthDp, density) {
-                    if (ornamentTf == null) {
-                        44.dp
-                    } else {
-                        val measurePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                            typeface = ornamentTf
-                            textSize = 100f
-                        }
-                        val refWidth = measurePaint.measureText("\uE000")
-                        val targetWidth = innerWidthDp * density
-                        if (refWidth > 0f && targetWidth > 0f) {
-                            measurePaint.textSize = 100f * (targetWidth / refWidth)
-                            val bounds = Rect()
-                            measurePaint.getTextBounds("\uE000", 0, 1, bounds)
-                            val h = (bounds.height().toFloat() * 0.85f).coerceAtLeast(36f * density)
-                            ((h + 4f * density) / density).dp
-                        } else {
-                            44.dp
-                        }
-                    }
-                }
-
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    // 1. Ornate Surah An-Nas divider (`QuranCommon` U+E000 fitted to 100% of `innerWidth`)
-                    Canvas(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(bannerHeightDp)
-                            .testTag("reading_theme_surah_banner"),
-                    ) {
-                        drawIntoCanvas { composeCanvas ->
-                            // Compensate for `drawSurahHeaderBanner`'s internal `0.96f` width margin so the
-                            // ornamental cartouche spans 100% of `innerWidth` (`~355dp` on 411dp phone).
-                            val expandedPageW = size.width / 0.96f
-                            val centeredOriginX = (size.width - expandedPageW) * 0.5f
-                            drawSurahHeaderBanner(
-                                canvas = composeCanvas.nativeCanvas,
-                                banner = bannerDescriptor,
-                                yTopPx = 0f,
-                                lineHeightPx = size.height,
-                                xOriginPx = centeredOriginX,
-                                pageWidthPx = expandedPageW,
-                                hasLineAbove = false,
-                                dividerArgb = dividerArgb,
-                                nameArgb = nameArgb,
-                                calligraphyColorFilter = calligraphyColorFilter,
-                                density = density,
-                                ornamentTypeface = previewData?.ornamentTypeface,
-                                calligraphyTypeface = previewData?.calligraphyTypeface,
-                                fallbackArabicTypeface = previewData?.basmalaTypeface,
-                                ornamentPaint = ornamentPaint,
-                                calligraphyPaint = calligraphyPaint,
-                                scratchRectF = scratchRectF,
-                                scratchRect = scratchRect,
-                                scratchFontMetrics = scratchFontMetrics,
-                                unclampedWidthFit = true,
-                            )
-                        }
-                    }
-
-                    // 2. Basmallah (`DigitalKhattFont.otf` with OpenType `'basm' 1`, full activeTheme.text)
-                    val basmala = previewData?.content?.basmala.orEmpty()
-                    if (basmala.isNotBlank()) {
-                        Spacer(Modifier.height(headerBottomGapDp))
-                        Text(
-                            text = basmala,
-                            style = TextStyle(
-                                fontFamily = basmalaFontFamily,
-                                fontSize = basmalaFontSizeSp.sp,
-                                lineHeight = basmalaLineHeightSp.sp,
-                                color = activeTheme.text,
-                                textAlign = TextAlign.Center,
-                                fontFeatureSettings = if (previewData?.basmalaTypeface != null) "'basm' 1" else null,
-                            ),
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-
-                    // 3. Surah An-Nas verses 114:1–6
-                    val joinedVerses = previewData?.content?.joinedVersesText.orEmpty()
-                    if (joinedVerses.isNotBlank()) {
-                        Spacer(Modifier.height(basmalaBottomGapDp))
-                        Text(
-                            text = joinedVerses,
-                            style = TextStyle(
-                                fontFamily = quranFont,
-                                fontSize = verseFontSizeSp.sp,
-                                lineHeight = verseLineHeightSp.sp,
-                                color = activeTheme.text,
-                                textAlign = TextAlign.Center,
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("reading_theme_surah_verses"),
-                        )
-                    }
-                }
-            }
-        }
+        SurahNasMiniature(previewData?.content, previewData?.fonts, activeTheme, quranFont)
     }
 }
 

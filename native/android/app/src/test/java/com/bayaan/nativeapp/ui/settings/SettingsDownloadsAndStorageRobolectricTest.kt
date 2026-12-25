@@ -18,6 +18,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -193,9 +194,9 @@ class SettingsDownloadsAndStorageRobolectricTest : SettingsRobolectricTestBase()
             composeRule.onNodeWithTag("settings_content_manager_page").assertIsDisplayed()
             composeRule.onNodeWithTag("content_manager_tabs").assertIsDisplayed()
             composeRule.onNodeWithTag("edition_downloading_spinner").assertIsDisplayed()
-            // Verify normalized Arabic language chips render in Arabic with zero raw English language names.
-            composeRule.onNodeWithText("العربية").assertIsDisplayed()
-            composeRule.onNodeWithText("الإنجليزية").assertIsDisplayed()
+            // Language headings and rows name languages in Arabic, never by their raw English names.
+            composeRule.onAllNodesWithText("العربية").onFirst().assertIsDisplayed()
+            composeRule.onAllNodesWithText("الإنجليزية").onFirst().assertIsDisplayed()
             assertTrue(composeRule.onAllNodesWithText("Arabic").fetchSemanticsNodes().isEmpty())
             assertTrue(composeRule.onAllNodesWithText("English").fetchSemanticsNodes().isEmpty())
             bridge.close()
