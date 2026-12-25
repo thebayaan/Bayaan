@@ -295,11 +295,11 @@ fun PlaylistDetailScreen(
                         val isDragging = drag.draggingKey == track.id
                         PinLazyItemWhile(isDragging)
                         val playable = !track.isMissingReciter
-                        val reciterName = if (playable) {
-                            track.reciterDisplayName
-                        } else {
-                            strings.get("collection:searchModal.unknownReciter", "Unknown Reciter")
-                        }
+                        val reciterName = playlistRowReciterName(
+                            track,
+                            nameless = strings.get("common:terms.reciter", "Reciter"),
+                            unknown = strings.get("collection:searchModal.unknownReciter", "Unknown Reciter"),
+                        )
                         val ref = track.toTrackRef()
                         val downloadProgress = if (track.isCatalogRecitation) {
                             downloadProgressFor(state.activeDownloads, track.reciterId, track.surahNumber, track.rewayatId)
@@ -519,3 +519,7 @@ fun PlaylistDetailScreen(
         )
     }
 }
+
+/** A reciter who left the catalogue keeps the name while the app knows it; [nameless] is what stands for one it does not. */
+internal fun playlistRowReciterName(track: ResolvedPlaylistTrack, nameless: String, unknown: String): String =
+    if (track.isMissingReciter && track.reciterDisplayName == nameless) unknown else track.reciterDisplayName
