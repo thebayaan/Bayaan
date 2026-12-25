@@ -1,70 +1,142 @@
+import BayaanCoreModels
+import BayaanUI
+import SwiftUI
 import UIKit
 
-/// Tells what is on the screen, from the inside.
+/// Tells how many pages each stack on the screen has, from the inside.
 @MainActor
 enum LabProbe {
-    nonisolated static func on(_ flag: String) -> Bool {
-        ProcessInfo.processInfo.arguments.contains("-lab-" + flag)
-    }
-
     static func run() async {
-        guard on("probe") else { return }
-        var last = 0.0
-        for second in [4.0, 12.0] {
-            try? await Task.sleep(for: .seconds(second - last))
-            last = second
-            report(Int(second))
+        guard LabFlags.on("probe") else { return }
+        try? await Task.sleep(for: .seconds(2.5))
+        if LabFlags.on("open") {
+            NotificationCenter.default.post(name: Notification.Name("lab.open"), object: nil)
         }
+        try? await Task.sleep(for: .seconds(2.5))
+        print("LAB pages \(stacks()) | \(LabFlags.summary)")
         print("LAB END")
         fflush(stdout)
     }
 
-    private static func name(_ object: AnyObject) -> String {
-        String(String(describing: type(of: object)).prefix(70))
+    private static func stacks() -> String {
+        var found: [String] = []
+        func walk(_ controller: UIViewController) {
+            if let stack = controller as? UINavigationController {
+                found.append("\(stack.viewControllers.count)\(stack.viewIfLoaded?.window == nil ? " offscreen" : "")")
+            }
+            controller.children.forEach { walk($0) }
+            if let presented = controller.presentedViewController, presented.presentingViewController === controller {
+                found.append("presents \(type(of: presented))")
+                walk(presented)
+            }
+        }
+        for scene in UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }) {
+            scene.windows.compactMap(\.rootViewController).forEach { walk($0) }
+        }
+        return found.isEmpty ? "none" : found.joined(separator: ", ")
     }
+}
 
-    private static func report(_ second: Int) {
-        var lines: [String] = []
-        for scene in UIApplication.shared.connectedScenes {
-            lines.append("scene \(name(scene)) \(scene.activationState.rawValue) sessions \(UIApplication.shared.openSessions.count)")
-            guard let scene = scene as? UIWindowScene else { continue }
-            for window in scene.windows {
-                lines.append(" window \(name(window)) level \(window.windowLevel.rawValue) hidden \(window.isHidden) \(window.bounds.size)")
-                var known: Set<ObjectIdentifier> = []
-                if let root = window.rootViewController { walk(root, 2, &known, &lines) }
-                orphans(window, known, &lines)
-                for point in [CGPoint(x: window.bounds.width * 0.6, y: 200), CGPoint(x: window.bounds.width * 0.6, y: window.bounds.height * 0.6)] {
-                    let hit = window.hitTest(point, with: nil)
-                    var responder: UIResponder? = hit
-                    while let current = responder, !(current is UIViewController) { responder = current.next }
-                    lines.append("  touch at \(Int(point.y)): \(hit.map(name) ?? "nothing") of \(responder.map(name) ?? "nobody")")
+/// The smallest stack, in the window of the real app.
+struct LabPlainStack: View {
+    @State private var path: [Int] = []
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Text(verbatim: "sidebar").frame(width: 200)
+            ZStack {
+                NavigationStack(path: $path) {
+                    Text(verbatim: "home").navigationDestination(for: Int.self) { number in
+                        Text(verbatim: "page \(number)")
+                    }
                 }
             }
         }
-        for line in lines.prefix(70) { print("LAB \(second)s \(line)") }
-        fflush(stdout)
-    }
-
-    private static func walk(_ controller: UIViewController, _ depth: Int, _ known: inout Set<ObjectIdentifier>, _ lines: inout [String]) {
-        known.insert(ObjectIdentifier(controller))
-        let view = controller.viewIfLoaded
-        var text = "\(name(controller)) \(view.map { "\(Int($0.frame.width))x\(Int($0.frame.height)) alpha \($0.alpha)\($0.isHidden ? " hidden" : "")\($0.window == nil ? " NOT IN WINDOW" : "")" } ?? "no view")"
-        if let stack = controller as? UINavigationController {
-            text += " PAGES \(stack.viewControllers.count) top \(stack.topViewController?.viewIfLoaded?.window == nil ? "NOT SHOWN" : "shown") transition \(stack.transitionCoordinator != nil)"
-        }
-        lines.append(String(repeating: " ", count: depth) + text)
-        for child in controller.children { walk(child, depth + 1, &known, &lines) }
-        if let presented = controller.presentedViewController, presented.presentingViewController === controller {
-            lines.append(String(repeating: " ", count: depth + 1) + "presents:")
-            walk(presented, depth + 2, &known, &lines)
+        .onReceive(NotificationCenter.default.publisher(for: Notification.Name("lab.open"))) { _ in
+            path = [1]
         }
     }
+}
 
-    /// Views on the screen whose controller is no longer part of the tree.
-    private static func orphans(_ view: UIView, _ known: Set<ObjectIdentifier>, _ lines: inout [String]) {
-        if let controller = view.next as? UIViewController, controller.viewIfLoaded === view, !known.contains(ObjectIdentifier(controller)) {
-            lines.append("  ORPHAN \(name(controller)) \(Int(view.frame.width))x\(Int(view.frame.height)) alpha \(view.alpha) in \(view.superview.map(name) ?? "nothing")")
+@MainActor
+final class LabPreviewStores {
+    static let shared = LabPreviewStores()
+    let engine = PreviewBayaanEngine()
+    let settings: AppSettingsStore
+    let collection: UserCollectionStore
+    let downloads: BayaanDownloadExecutor
+    let player: BayaanAudioPlayer
+    let widgets: BayaanWidgetSyncBridge
+    let car: BayaanCarSnapshotController
+    let analytics: BayaanAnalyticsPolicyCoordinator
+    let network: NetworkStatusMonitor
+
+    private init() {
+        settings = AppSettingsStore(engine: engine)
+        collection = UserCollectionStore(engine: engine)
+        downloads = BayaanDownloadExecutor(engine: engine)
+        player = BayaanAudioPlayer(engine: engine, downloadExecutor: downloads)
+        widgets = BayaanWidgetSyncBridge(engine: engine, player: player, collectionStore: collection)
+        car = BayaanCarSnapshotController(engine: engine, player: player)
+        analytics = BayaanAnalyticsPolicyCoordinator(settingsStore: settings)
+        network = NetworkStatusMonitor(engine: engine, autoStart: false)
+    }
+}
+
+/// The root view on the empty engine, in the window of the real app.
+struct LabPreviewRoot: View {
+    private let stores = LabPreviewStores.shared
+
+    var body: some View {
+        BayaanRootView(
+            engine: stores.engine,
+            player: stores.player,
+            networkMonitor: stores.network,
+            settingsStore: stores.settings,
+            collectionStore: stores.collection,
+            downloadExecutor: stores.downloads,
+            widgetSyncBridge: stores.widgets,
+            carController: stores.car,
+            analyticsCoordinator: stores.analytics
+        )
+    }
+}
+
+/// The root view on the real engine, with nothing around it.
+struct LabAppRoot: View {
+    let coordinator: BayaanAppCoordinator
+    let runtime: BayaanAppCoordinator.LiveRuntime
+
+    var body: some View {
+        if LabFlags.on("bare") {
+            BayaanRootView(
+                engine: runtime.engine,
+                audioBackend: runtime.audioBackend,
+                player: runtime.player,
+                networkMonitor: runtime.networkMonitor,
+                slots: coordinator.makeScreenSlots(for: runtime),
+                settingsStore: runtime.settingsStore,
+                collectionStore: runtime.collectionStore,
+                downloadExecutor: runtime.downloadExecutor,
+                studyService: runtime.mushafStudyDataSource,
+                hifzController: runtime.hifzController,
+                widgetSyncBridge: runtime.widgetSyncBridge,
+                carController: runtime.carController,
+                analyticsCoordinator: runtime.analyticsCoordinator,
+                hifzTabEnabled: runtime.engine.shellHifzTabEnabled()
+            )
+        } else {
+            BayaanRootView(
+                engine: runtime.engine,
+                player: runtime.player,
+                networkMonitor: runtime.networkMonitor,
+                settingsStore: runtime.settingsStore,
+                collectionStore: runtime.collectionStore,
+                downloadExecutor: runtime.downloadExecutor,
+                widgetSyncBridge: runtime.widgetSyncBridge,
+                carController: runtime.carController,
+                analyticsCoordinator: runtime.analyticsCoordinator
+            )
         }
-        for child in view.subviews { orphans(child, known, &lines) }
     }
 }

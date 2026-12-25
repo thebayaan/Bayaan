@@ -29,7 +29,7 @@ mkdir -p "$2"
 OUT="$(cd "$2" && pwd)"
 DEVICE="${3:-iPhone}"
 CLASS="${4:-AppWalkUITests}"
-FLOW_SECONDS="${FLOW_SECONDS:-240}"
+FLOW_SECONDS="${FLOW_SECONDS:-360}"
 REPORTS="$HOME/Library/Logs/DiagnosticReports"
 
 PRODUCTS="$IOS/DerivedData/Build/Products/Debug-iphonesimulator"

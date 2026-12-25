@@ -5,6 +5,8 @@ extension MushafReaderStore {
     public func setEffectiveDualSpread(_ active: Bool) {
         guard isEffectiveDualSpread != active else { return }
         isEffectiveDualSpread = active
+        // The pages of this layout can have been measured before the switch.
+        if let measured = measuredViewports[active], applyViewport(measured) { return }
         loadWindowAround(currentPage)
     }
 
@@ -60,21 +62,41 @@ extension MushafReaderStore {
         }
     }
 
-    public func updateViewportMetrics(widthPx: Float, fontSizePx: Float, heightPx: Float? = nil) {
-        let clampedW = max(120, widthPx)
-        let clampedF = max(12, fontSizePx)
-        let clampedH = max(240, heightPx ?? lastMeasuredHeight)
+    /// Takes the line width and font size of a page on screen. While an iPad turns, pages of the layout
+    /// that goes away can still report theirs: `inSpread` says whose they are, and only the layout on
+    /// screen decides how the pages are shaped. Lines shaped for the other one would be cut off.
+    public func updateViewportMetrics(
+        widthPx: Float,
+        fontSizePx: Float,
+        heightPx: Float? = nil,
+        inSpread: Bool? = nil
+    ) {
+        let isSpread = inSpread ?? isEffectiveDualSpread
+        let measured = MeasuredViewport(widthPx: widthPx, fontSizePx: fontSizePx, heightPx: heightPx)
+        measuredViewports[isSpread] = measured
+        if isSpread == isEffectiveDualSpread {
+            applyViewport(measured)
+        }
+    }
+
+    /// Shapes the pages anew for `measured`; `false` when they already have that size.
+    @discardableResult
+    private func applyViewport(_ measured: MeasuredViewport) -> Bool {
+        let clampedW = max(120, measured.widthPx)
+        let clampedF = max(12, measured.fontSizePx)
+        let clampedH = max(240, measured.heightPx ?? lastMeasuredHeight)
         guard abs(clampedW - lastMeasuredWidth) > 3.0
                 || abs(clampedF - lastMeasuredFontSize) > 0.5
                 || abs(clampedH - lastMeasuredHeight) > 6.0
         else {
-            return
+            return false
         }
         lastMeasuredWidth = clampedW
         lastMeasuredFontSize = clampedF
         lastMeasuredHeight = clampedH
         shapedPages.removeAll(keepingCapacity: true)
         loadWindowAround(currentPage, viewportWidth: clampedW, fontSizePx: clampedF)
+        return true
     }
 
     public func loadWindowAround(_ centerPage: UInt16, viewportWidth: Float? = nil, fontSizePx: Float? = nil) {

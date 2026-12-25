@@ -285,6 +285,30 @@ final class AppWalkUITests: AppWalkCase {
         return Double(sum) / Double(side * side * 3 * 255)
     }
 
+    // MARK: - k) Pages of a tab that was not the first on screen
+
+    func testK1_CollectionOpenedLater() {
+        flow = "k1"
+        launch(["-BayaanStartTab", "home", "-BayaanLanguage", "en"])
+        see(element("home_scroll_view"), "Home", timeout: 30)
+        openTab("Collection")
+        tap(element("collection_category_playlists"), "Playlists in Collection")
+        see(element("collection_playlists_screen"), "the list of playlists")
+        shot("playlists")
+    }
+
+    func testK2_SettingsOpenedLater() {
+        flow = "k2"
+        launch(["-BayaanStartTab", "home", "-BayaanLanguage", "en"])
+        see(element("home_scroll_view"), "Home", timeout: 30)
+        openTab("Settings")
+        let language = element("settings_row_language")
+        scrollTo(language, "Language in Settings")
+        language.tap()
+        see(element("language_option_en"), "the Language page")
+        shot("language")
+    }
+
     // MARK: - f) Playlist
 
     func testF_PlaylistPlay() {
@@ -300,7 +324,8 @@ final class AppWalkUITests: AppWalkCase {
         let surah = surahName(ofRow: row.label)
         tap(element("reciter_surah_row_options_3"), "the options of \(surah)")
         tap(button(containing: "Add to Collection"), "Add to Collection in the menu")
-        let sheet = element("select_playlist_sheet")
+        // The sheet host's identifier covers the one of the view inside it.
+        let sheet = element("bayaan_sheet_select-playlist")
         see(sheet, "the sheet of playlists")
         let entry = sheet.buttons.matching(NSPredicate(format: "label CONTAINS %@", name)).firstMatch
         scrollTo(entry, "the playlist \(name) in the sheet", bottomMargin: 30)

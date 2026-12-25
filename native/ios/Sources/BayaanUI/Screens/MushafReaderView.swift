@@ -314,8 +314,8 @@ public struct MushafReaderView: View {
 
                     // Subtle iOS 26 scroll-edge backdrop veil confined strictly inside the book card
                     // (softens top/bottom metadata labels without touching outer safe-area strips or Line 1..15).
-                    if store.readingMode == .classicPage && !isTabletLandscape && !isContinuousScroll {
-                        classicScrollEdgeVeil(theme: theme)
+                    if store.readingMode == .classicPage && !isContinuousScroll && (showDualSpread || !isTabletLandscape) {
+                        classicScrollEdgeVeil(theme: theme, isSpread: showDualSpread)
                             .opacity(store.isChromeVisible && !store.isSearchMode ? 1 : 0)
                             .animation(.easeInOut(duration: 0.30), value: store.isChromeVisible)
                             .allowsHitTesting(false)
@@ -449,7 +449,7 @@ public struct MushafReaderView: View {
     }
 
     @ViewBuilder
-    private func classicScrollEdgeVeil(theme: MushafReadingThemeSpec) -> some View {
+    private func classicScrollEdgeVeil(theme: MushafReadingThemeSpec, isSpread: Bool) -> some View {
         let isBook = store.pageDesign == .book
         let cardColor = theme.pageSurface(isBookLayout: isBook)
         let topVeilColor = isBook ? theme.edgeBackground : cardColor
@@ -457,9 +457,11 @@ public struct MushafReaderView: View {
         let safeTop = resolvedWindowSafeTop()
         let verticalAnchor = isBook ? max(safeTop, BayaanScale.isTablet ? 12 : 0) : 0
         let isRightPage = store.currentPage % 2 == 1
-        let leadingInset: CGFloat = isBook ? (isRightPage ? 2 : 14) : 0
-        let trailingInset: CGFloat = isBook ? (isRightPage ? 14 : 2) : 0
-        let sideInset: CGFloat = isBook ? 14 : 0
+        // Over two pages the fades run across both; beside them they have the backdrop's own colour.
+        let hasSideInsets = isBook && !isSpread
+        let leadingInset: CGFloat = hasSideInsets ? (isRightPage ? 2 : 14) : 0
+        let trailingInset: CGFloat = hasSideInsets ? (isRightPage ? 14 : 2) : 0
+        let sideInset: CGFloat = hasSideInsets ? 14 : 0
         let isPad = MushafReaderLayout.isPad
         let heights = MushafReaderLayout.veilHeights(isPad: isPad, isTabletWindow: BayaanScale.isTablet)
         let bottomStops = bottomVeilStops(
