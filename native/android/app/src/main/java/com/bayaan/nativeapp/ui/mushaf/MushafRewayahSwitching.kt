@@ -50,8 +50,14 @@ internal suspend fun MushafViewModel.switchRewayah(rewayah: RewayahId, isForVers
     val before = _uiState.value
     // Hafs was only standing in for the saved rewayah: choosing it is a change, as it is now saved.
     val isKeepingHafs = fallbackFrom != null && rewayah == RewayahId.HAFS
-    val resolution = repository.resolveMushafRenderer(before.renderer, rewayah)
-    val nextRenderer = if (resolution.hafsOnlyGated) MushafRenderer.DK_V2 else before.renderer
+    // A link's rewayah may be shown in a stand-in for the chosen font, which is not to be saved as the choice.
+    val chosenRenderer = if (linkRewayah == null) {
+        before.renderer
+    } else {
+        MushafRenderer.fromScript(repository.observePreferences().value.mushafScript)
+    }
+    val resolution = repository.resolveMushafRenderer(chosenRenderer, rewayah)
+    val nextRenderer = if (resolution.hafsOnlyGated) MushafRenderer.DK_V2 else chosenRenderer
     if (rewayah != before.rewayah && repository.isHydrated.value) {
         val script = nextRenderer.effectiveFor(rewayah).toMushafScript()
         val page = orNull { repository.getMushafPage(before.currentPage, script, rewayah) }

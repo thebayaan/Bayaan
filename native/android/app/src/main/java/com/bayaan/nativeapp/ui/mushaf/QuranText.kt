@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.semantics.SemanticsPropertyKey
 import androidx.compose.ui.semantics.semantics
@@ -27,10 +28,12 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /** The text of a [QuranText] with its colours, which its `Text` no longer has. */
@@ -56,6 +59,34 @@ internal fun inkRuns(text: AnnotatedString, colorOf: (SpanStyle) -> Color): List
     return runs
 }
 
+/** A mark with a colour of its own, and the letter with all its marks that it stands on. */
+internal data class MarkInk(val mark: InkRun, val letterStart: Int, val letterEnd: Int)
+
+/** The runs of [ink] that colour nothing but marks a [MarksFont] can draw. */
+internal fun marksWithInk(text: String, ink: List<InkRun>): List<MarkInk> = ink.mapNotNull { run ->
+    if (run.start == 0 || (run.start until run.end).any { text[it] !in MarksFont.MARKS }) return@mapNotNull null
+    var start = run.start
+    while (start > 0 && isMark(text[start])) start--
+    var end = run.end
+    while (end < text.length && isMark(text[end])) end++
+    MarkInk(run, start, end)
+}
+
+private fun isMark(character: Char): Boolean = Character.getType(character) == Character.NON_SPACING_MARK.toInt()
+
+/** [ink] without the letters under [marks], which would lend those marks a colour that is not theirs. */
+internal fun withoutLetters(ink: List<InkRun>, marks: List<MarkInk>): List<InkRun> = ink.flatMap { run ->
+    val covered = marks.filter { it.letterStart < run.end && it.letterEnd > run.start }
+    var start = run.start
+    buildList {
+        for (mark in covered) {
+            if (mark.letterStart > start) add(run.copy(start = start, end = mark.letterStart))
+            start = maxOf(start, mark.letterEnd)
+        }
+        if (start < run.end) add(run.copy(start = start))
+    }
+}
+
 /** [text] without the colours of its spans. */
 internal fun withoutInk(text: AnnotatedString): AnnotatedString = AnnotatedString(
     text = text.text,
@@ -69,7 +100,7 @@ internal fun withoutInk(text: AnnotatedString): AnnotatedString = AnnotatedStrin
  * Quran text whose spans colour parts of words. Android shapes every span apart from the letters around it,
  * so a mark at its edge would move to another place or vanish, which changes what is read. Here the text is
  * shaped once without its colours, and each colour is that same text, cut to the place of its letters.
- * A mark that has a colour of its own over an uncoloured letter keeps the letter's.
+ * A mark with a colour of its own is drawn again over its letter, in a [MarksFont].
  */
 @Composable
 internal fun QuranText(
@@ -93,6 +124,28 @@ internal fun QuranText(
     val ink = remember(text, color) { inkRuns(text) { it.color }.filter { it.color != color } }
     val tints = remember(text) { inkRuns(text) { it.background } }
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
+    val marks = remember(text, ink) { marksWithInk(text.text, ink) }
+    val marksFont = rememberMarksFont(fontFamily ?: style.fontFamily, isNeeded = marks.isNotEmpty())
+    val measurer = rememberTextMeasurer(cacheSize = 0)
+    val marksLayout = remember(layout, marksFont, marks) {
+        layout?.takeIf { marksFont != null && marks.isNotEmpty() && it.layoutInput.text == shaped }?.let { shown ->
+            val input = shown.layoutInput
+            measurer.measure(
+                text = shaped,
+                style = input.style.copy(fontFamily = marksFont),
+                overflow = input.overflow,
+                softWrap = input.softWrap,
+                maxLines = input.maxLines,
+                constraints = input.constraints,
+                layoutDirection = input.layoutDirection,
+                density = input.density,
+            )
+        }
+    }
+    val drawnMarks = remember(marksLayout, marks) {
+        marks.filter { mark -> marksLayout != null && layout?.let { isSamePlace(it, marksLayout, mark) } == true }
+    }
+    val letters = remember(ink, marks, drawnMarks) { withoutLetters(ink, marks - drawnMarks.toSet()) }
     Text(
         text = shaped,
         color = color,
@@ -110,8 +163,45 @@ internal fun QuranText(
             layout = it
             onTextLayout(it)
         },
-        modifier = modifier.semantics { this[QuranInk] = text }.ink(ink, tints, color, textWeight, fontSizeSp) { layout },
+        // From the outside in: the marks lie over all that is drawn before them.
+        modifier = modifier
+            .semantics { this[QuranInk] = text }
+            .markInk(drawnMarks, marksLayout, textWeight, fontSizeSp)
+            .ink(letters, tints, color, textWeight, fontSizeSp) { layout },
     )
+}
+
+/** Whether the letter of [mark] stands in both layouts at the same place. */
+private fun isSamePlace(text: TextLayoutResult, marks: TextLayoutResult, mark: MarkInk): Boolean {
+    if (text.lineCount != marks.lineCount || mark.letterEnd > text.getLineEnd(text.lineCount - 1, visibleEnd = true)) return false
+    val one = text.getPathForRange(mark.letterStart, mark.letterEnd).getBounds()
+    val other = marks.getPathForRange(mark.letterStart, mark.letterEnd).getBounds()
+    return abs(one.left - other.left) < 0.5f && abs(one.right - other.right) < 0.5f && abs(one.top - other.top) < 0.5f
+}
+
+/** Draws [marks] over the text in their own colours, from [layout], which shows nothing but marks. */
+private fun Modifier.markInk(
+    marks: List<MarkInk>,
+    layout: TextLayoutResult?,
+    weight: MushafTextWeight,
+    fontSizeSp: Float,
+): Modifier = if (marks.isEmpty() || layout == null) {
+    this
+} else {
+    drawWithContent {
+        drawContent()
+        val reach = fontSizeSp.sp.toPx() * 0.3f
+        for (mark in marks) {
+            val letter = layout.getPathForRange(mark.letterStart, mark.letterEnd).getBounds()
+            // A mark reaches over the letter's sides, and above its line.
+            clipRect(letter.left - reach, letter.top - reach, letter.right + reach, letter.bottom + reach) {
+                drawText(layout, color = mark.mark.color, drawStyle = Fill)
+                if (weight != MushafTextWeight.NORMAL) {
+                    drawText(layout, color = mark.mark.color, drawStyle = Stroke((fontSizeSp * weight.strokeEm).sp.toPx()))
+                }
+            }
+        }
+    }
 }
 
 /** Draws the text of [layout]: [tints] behind it, [ink] in its colours and the rest in [base]. */

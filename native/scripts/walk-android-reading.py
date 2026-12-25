@@ -115,6 +115,26 @@ def expect_verse(rewayah, surah, ayah, seconds=20):
         time.sleep(1)
 
 
+def expect_verses(rewayah, surah, at_least=2, seconds=20):
+    """Every numbered verse on the screen has the words this rewayah has under that number."""
+    bundled = verses(rewayah, surah)
+    end = time.monotonic() + seconds
+    while True:
+        checked, wrong, number = [], [], None
+        for text in texts():
+            label = re.fullmatch(r"(\d+):(\d+)", text)
+            if label:
+                number = int(label.group(2)) if int(label.group(1)) == surah else None
+            elif number is not None and len(letters(text)) > 3 and not re.search("[a-z]", text):
+                (checked if letters(text) == bundled.get(number) else wrong).append(number)
+                number = None
+        if len(checked) >= at_least and not wrong:
+            return checked
+        if time.monotonic() > end:
+            raise Failed(f"{rewayah} {surah}: right {checked}, not as bundled {wrong}")
+        time.sleep(1)
+
+
 def expect_text(wanted, seconds=20):
     """Latin text is on the screen, also as a part of a longer one."""
     end = time.monotonic() + seconds
@@ -176,12 +196,13 @@ def swipe(down=True):
 
 
 def scroll_to(wanted, tries=9):
-    limit = screen_size()[1] * 0.93
-    for _ in range(tries):
+    """Looks further down first, then from the top on."""
+    limit = screen_size()[1] * (0.86 if shows("Home") else 0.95)
+    for step in range(3 * tries):
         for element in elements():
-            if element.says(wanted) and element.center[1] < limit:
+            if element.says(wanted) and element.center[1] < limit and element.box[3] - element.box[1] > 15:
                 return element
-        swipe()
+        swipe(down=not tries <= step < 2 * tries)
     raise Failed(f"nothing in the list says '{getattr(wanted, 'pattern', wanted)}'")
 
 
@@ -203,17 +224,24 @@ def choose(*labels):
     find("Mushaf settings")
 
 
-def list_view():
+def in_hafs():
+    """Opens the reader on page 42 in Hafs, whatever an earlier flow left."""
     open_link("bayaan://mushaf?page=42")
-    find("Mushaf settings")
+    title = find(page_title(42)).text
+    if not title.endswith("Hafs"):
+        choose(re.compile("^Rewayah: "), REWAYAT["hafs"][0])
+        find(re.compile(r"^Page 42 .*Hafs$"))
+
+
+def list_view():
+    in_hafs()
     if not any(re.match(r"^2:\d+$", text) for text in texts()):
         choose("List")
     find(re.compile(r"^2:25\d$"))
 
 
 def page_view():
-    open_link("bayaan://mushaf?page=42")
-    find("Mushaf settings")
+    in_hafs()
     if any(re.match(r"^2:\d+$", text) for text in texts()):
         choose("Mushaf")
     find(re.compile("^Mushaf, Page 42"))
@@ -279,7 +307,8 @@ def restart():
     time.sleep(4)
     shell(f"am force-stop {PACKAGE}")
     shell(f"am start -W -n {walk.ACTIVITY}")
-    find("Home", seconds=40)
+    # Android may bring the reader back, which has no tabs.
+    find(re.compile("^(Home|Mushaf settings)$"), seconds=40)
     time.sleep(2)
 
 
@@ -295,13 +324,13 @@ def network(on):
 def rewayah_sheet():
     """A verse of Warsh with a number of its own keeps text, number, translation and marks together."""
     list_view()
-    verse_link(2, 255, "warsh")
-    hafs = verses("hafs", 2)[255]
-    own = next(n for n, text in verses("warsh", 2).items() if letters(text)[:9] and similar(text, hafs))
-    expect_verse("warsh", 2, own)
+    verse_link(2, 254, "warsh")
+    own = next(n for n, text in verses("warsh", 2).items() if similar(text, verses("hafs", 2)[254]))
+    expect(own == 252, f"Hafs 2:254 is Warsh 2:{own}")
+    expect_verses("warsh", 2)
     save("warsh-list")
     verse_sheet(f"2:{own}")
-    expect(any(re.search(r"Warsh", text) for text in texts()), "the sheet does not say Warsh")
+    expect(any("Warsh" in text for text in texts()), "the sheet does not say Warsh")
     save("warsh-sheet")
     tap("Copy")
     verse_sheet(f"2:{own}")
@@ -310,7 +339,7 @@ def rewayah_sheet():
     expect(f"Quran 2:{own} · Warsh" in copied, f"the copy ends with '{copied[-40:]}'")
     back()
     tap("Translation")
-    expect_text("the Ever-Living, the Self-Sustaining")
+    expect_text("spend from that which We have provided for you")
     save("warsh-translation")
     back()
     tap("Bookmark")
@@ -324,14 +353,21 @@ def rewayah_sheet():
     marks = [e.description for e in row_of(f"2:{own}")]
     expect("Bookmark" in marks and "Notes" in marks, f"the row in Warsh has {marks}")
 
-    choose(re.compile("^Rewayah: "), REWAYAT["hafs"][0])
-    verse_link(2, 255)
-    expect_verse("hafs", 2, 255)
-    marks = [e.description for e in row_of("2:255")]
+    verse_link(2, 254)
+    expect_verses("hafs", 2, at_least=1)
+    marks = [e.description for e in row_of("2:254")]
     save("warsh-marks-in-hafs")
     expect("Bookmark" in marks and "Notes" in marks, f"the same verse in Hafs has {marks}")
-    verse_sheet("2:255")
+    verse_sheet("2:254")
     tap("Remove Bookmark")
+    open_tab("Collection")
+    tap("Notes")
+    find(re.compile("warsh note"))
+    find(re.compile("Warsh"))
+    save("warsh-note-in-collection")
+    tap_at([e for e in elements() if e.description.startswith("More options")][0])
+    tap("Delete Note")
+    tap("Delete")
 
 
 def similar(one, other):
@@ -342,19 +378,17 @@ def similar(one, other):
 
 def every_rewayah():
     """Each of the eight rewayat shows its own words and numbers, with its differences marked on the page."""
-    problems = []
-    for rewayah, (name, _) in REWAYAT.items():
-        list_view()
-        verse_link(1, 2, rewayah)
-        numbers = sorted(verses(rewayah, 1))
-        for surah, ayah, first in ((1, 2, numbers[0]), (2, 2, 1), (3, 1, 1)):
+    problems, checked = [], 0
+    list_view()
+    for rewayah in REWAYAT:
+        for surah, ayah in ((1, 2), (2, 1), (2, 255), (3, 1), (20, 1), (112, 1)):
             verse_link(surah, ayah, rewayah)
             try:
-                expect_verse(rewayah, surah, first)
-                expect_verse(rewayah, surah, first + 1, seconds=5)
+                checked += len(expect_verses(rewayah, surah, at_least=1))
             except Failed as problem:
                 problems.append(str(problem))
-                save(f"{rewayah}-{surah}")
+                save(f"{rewayah}-{surah}-{ayah}")
+    print(f"        {checked} verses compared", flush=True)
     expect(not problems, "; ".join(problems))
 
 
@@ -368,11 +402,11 @@ def differences():
     save("differences-one")
     one = coloured()
     tap("Mushaf settings")
-    scroll_to("Show Differences")
-    save("differences-legend")
-    find("Word variant")
+    tap_at(scroll_to("Color legend"))
+    scroll_to("Word variant")
     find("Silah")
-    tap("Show Differences")
+    save("differences-legend")
+    tap_at(scroll_to("Show Differences"))
     back()
     time.sleep(3)
     save("differences-other")
@@ -763,285 +797,6 @@ def word_audio():
         network(True)
 
 
-def page_designs():
-    """Every font draws its own page, bold is thicker, and the choices last."""
-    page_view()
-    open_link("bayaan://mushaf?page=50")
-    find(page_title(50))
-    drawn = {}
-    for font in ("Madani 1405", "Madani 1421", "IndoPak", "Mushaf 1440"):
-        choose(font)
-        end = time.monotonic() + (90 if font == "Mushaf 1440" else 15)
-        time.sleep(3)
-        while ink() < 0.02:
-            expect(time.monotonic() < end, f"{font} draws nothing")
-            time.sleep(2)
-        save(f"font-{font.lower().replace(' ', '-')}")
-        drawn[font] = page_colors()
-    expect(len({tuple(sorted(c.items())) for c in drawn.values()}) == 4, "two fonts draw the same page")
-    choose("IndoPak")
-    restart()
-    open_link("bayaan://mushaf?page=50")
-    find(page_title(50))
-    time.sleep(4)
-    kept = page_colors()
-    expect(abs(ink(kept) - ink(drawn["IndoPak"])) < 0.004, "IndoPak is not kept")
-
-    choose("Madani 1421")
-    time.sleep(2)
-    normal = ink()
-    choose("Bold")
-    time.sleep(2)
-    save("bold")
-    expect(ink() > normal * 1.05, f"bold has {ink():.4f} ink, normal {normal:.4f}")
-    choose("Normal")
-    choose("Tajweed Coloring")
-    time.sleep(3)
-    save("tajweed")
-    expect(coloured() > 0.004, "tajweed has no colours")
-    choose("Tajweed Coloring")
-    choose("Vertical")
-    find(page_title(50))
-    save("vertical")
-    for _ in range(4):
-        swipe()
-    find(page_title(51))
-    choose("Horizontal")
-
-
-FIELD = re.compile("^Search surahs, ayahs, pages")
-
-
-def search_in_reader(typed, wanted):
-    """Opens the first result of the reader's search that says `wanted`."""
-    tap("Search")
-    tap(FIELD)
-    type_text(typed)
-    end = time.monotonic() + 30
-    while True:
-        rows = [e for e in elements() if e.says(wanted) and "EditText" not in e.kind]
-        if rows:
-            tap_at(rows[0])
-            return
-        expect(time.monotonic() < end, f"'{typed}' does not find {wanted.pattern}")
-        time.sleep(1)
-
-
-def search_and_jump():
-    """The reader's search goes to a verse, a surah, a juz, a page and a word."""
-    page_view()
-    for typed, wanted, page in (
-        ("2:255", re.compile(r"\b2:255\b"), 42),
-        ("18", re.compile("Al-Kahf"), 293),
-        ("juz 3", re.compile("^Juz 3$"), 42),
-        ("page 604", re.compile("^Page 604"), 604),
-        ("maryam", re.compile("Maryam"), 305),
-    ):
-        search_in_reader(typed, wanted)
-        find(page_title(page))
-    save("jumped")
-
-
-def search_recents():
-    """The reader's search offers bookmarks and what was opened before, until it is cleared."""
-    hafs_sheet(36, 1)
-    if shows("Bookmark"):
-        tap("Bookmark")
-    page_view()
-    search_in_reader("2:255", re.compile(r"\b2:255\b"))
-    find(page_title(42))
-    search_in_reader("page 100", re.compile("^Page 100"))
-    find(page_title(100))
-    tap("Search")
-    save("search-start")
-    chip = scroll_to(re.compile(r"\b36:1\b"), tries=2)
-    tap_at(chip)
-    find(page_title(440))
-    restart()
-    open_link("bayaan://mushaf?page=1")
-    tap("Search")
-    tap(FIELD)
-    find(re.compile("(?i)^Recent searches$"))
-    save("search-recents")
-    tap(re.compile("^Page 100"))
-    find(page_title(100))
-    tap("Search")
-    tap(FIELD)
-    tap("Clear")
-    find("Search the Mushaf")
-    for _ in range(3):
-        if not shows("Mushaf settings"):
-            back()
-    hafs_sheet(36, 1)
-    tap("Remove Bookmark")
-
-
-def list_extras():
-    """The list shows translation, transliteration, footnotes and the words one by one."""
-    list_view()
-    verse_link(2, 255)
-    expect_verse("hafs", 2, 255)
-    if not any("Ever-Living" in text for text in texts()):
-        choose("Translations")
-        verse_link(2, 255)
-    scroll_to(re.compile("Ever-Living"), tries=4)
-    save("list-translation")
-    choose("Transliteration")
-    verse_link(112, 1)
-    markup = json.loads((DATA / "transliteration.json").read_text("utf-8"))["112:1"]["t"]
-    expect_text(re.sub("<[^>]*>", "", markup))
-    save("list-transliteration")
-    choose("Transliteration")
-    choose("Word by Word")
-    verse_link(112, 1)
-    find("Say")
-    expect_text("(the) One")
-    save("list-words")
-    choose("Word by Word")
-    verse_link(112, 1)
-    expect_verse("hafs", 112, 1)
-
-
-def list_pages_and_tablet():
-    """The list goes on from one surah to the next, and a tablet shows two facing pages."""
-    list_view()
-    verse_link(2, 286)
-    expect_verse("hafs", 2, 286)
-    for _ in range(4):
-        width, height = screen_size()
-        shell(f"input swipe {width // 5} {height // 2} {width * 4 // 5} {height // 2} 250")
-        time.sleep(2)
-        if shows("3:1"):
-            break
-    save("list-next-page")
-    expect_verse("hafs", 3, 1)
-    choose("Mushaf")
-    try:
-        shell("wm size 2560x1600; wm density 240")
-        time.sleep(4)
-        open_link("bayaan://mushaf?page=42")
-        find(re.compile("^Mushaf, Page 42"))
-        find(re.compile("^Mushaf, Page 41"))
-        save("tablet-spread")
-        shell("input swipe 500 800 2100 800 250")
-        time.sleep(2)
-        find(re.compile("^Mushaf, Page 43"))
-        find(re.compile("^Mushaf, Page 44"))
-        save("tablet-turned")
-    finally:
-        shell("wm size reset; wm density reset")
-        time.sleep(4)
-
-
-def last_read():
-    """The reader opens again on the page, in the rewayah and in the view it was left with."""
-    page_view()
-    open_link("bayaan://mushaf?page=77")
-    find(page_title(77))
-    width, height = screen_size()
-    shell(f"input swipe {width // 5} {height // 2} {width * 4 // 5} {height // 2} 250")
-    find(page_title(78))
-    choose(re.compile("^Rewayah: "), REWAYAT["warsh"][0])
-    find(page_title(78))
-    restart()
-    open_tab("Home")
-    save("home-continue")
-    open_link("bayaan://mushaf")
-    find(page_title(78))
-    find(re.compile("Warsh"))
-    choose("List")
-    shell("input keyevent KEYCODE_HOME")
-    time.sleep(3)
-    shell(f"am start -n {walk.ACTIVITY}")
-    find(page_title(78))
-    restart()
-    open_link("bayaan://mushaf")
-    find(page_title(78))
-    find(re.compile(r"^\d+:\d+$"))
-    save("reader-restored")
-    choose(re.compile("^Rewayah: "), REWAYAT["hafs"][0])
-
-
-def sheet_in_player():
-    """A verse of the full player's text has the same actions, and plays from there."""
-    open_link("bayaan://reciter/mishary-alafasi/67")
-    if not shows("Close player"):
-        tap(re.compile("^Play$|^Surah Al-Mulk,"))
-    wait_for_media(PLAYING)
-    open_link("bayaan://player")
-    find("Close player")
-    for _ in range(4):
-        if shows("67:3"):
-            break
-        width, height = screen_size()
-        shell(f"input swipe {width // 2} {height // 2} {width // 2} {height * 3 // 10} 400")
-        time.sleep(1)
-    expect_verse("hafs", 67, 3)
-    x, y = find("67:3").center
-    shell(f"input swipe {screen_size()[0] // 2} {y + 120} {screen_size()[0] // 2} {y + 120} 900")
-    find("Word Study")
-    save("player-sheet")
-    expect(any(t.startswith("67:3") for t in texts()), "the sheet does not name 67:3")
-    tap("Play from Here")
-    time.sleep(3)
-    state = media()
-    expect(state[1] > 10_000, f"it plays from {state[1]} ms")
-    if shows("Close player"):
-        tap("Close player")
-    stop_playing()
-
-
-def turning():
-    """The reader turns with the phone and keeps its page; the other pages stay upright."""
-    page_view()
-    try:
-        shell("settings put system accelerometer_rotation 0; settings put system user_rotation 1")
-        time.sleep(4)
-        find(page_title(42))
-        width, height, _ = pixels()
-        save("sideways")
-        expect(width > height, "the reader stays upright")
-        expect(ink() > 0.01, "the turned page is empty")
-        shell("settings put system user_rotation 0")
-        time.sleep(3)
-        find(page_title(42))
-        save("upright-again")
-    finally:
-        shell("settings put system user_rotation 0")
-
-
-def colours_on_the_page():
-    """The divine names, the passages and the reading theme change the page's colours, and stay."""
-    page_view()
-    open_link("bayaan://mushaf?page=2")
-    find(page_title(2))
-    time.sleep(3)
-    before = page_colors()
-    paper = max(before, key=before.get)
-    choose(re.compile("^Highlight Allah"))
-    time.sleep(2)
-    save("divine-names")
-    expect(coloured() > coloured(before) + 0.0005, "the divine names have no colour")
-    choose(re.compile("^Highlight Allah"))
-    choose("Thematic Highlighting")
-    time.sleep(2)
-    save("passages")
-    expect(len(page_colors()) != len(before), "the passages are not marked")
-    choose("Thematic Highlighting")
-    tap("Mushaf settings")
-    tap_at(scroll_to("Reading Theme"))
-    save("themes")
-    tap("Dark")
-    back()
-    back()
-    time.sleep(2)
-    save("dark-page")
-    dark = page_colors()
-    expect(sum(max(dark, key=dark.get)) < sum(paper), "the page is not darker")
-    open_tab("Settings")
-    tap("Light")
-
-
 FLOWS = [
     rewayah_sheet,
     every_rewayah,
@@ -1055,15 +810,6 @@ FLOWS = [
     share,
     readings_and_roots,
     word_audio,
-    page_designs,
-    search_and_jump,
-    search_recents,
-    list_extras,
-    list_pages_and_tablet,
-    last_read,
-    sheet_in_player,
-    turning,
-    colours_on_the_page,
 ]
 
 
@@ -1075,17 +821,17 @@ def reset():
     time.sleep(3)
 
 
-def main():
+def main(flows, prefix="reading"):
     if len(sys.argv) < 2:
-        print(__doc__, file=sys.stderr)
+        print(sys.modules["__main__"].__doc__, file=sys.stderr)
         return 1
     shell(f"am start -W -n {walk.ACTIVITY}")
     find(re.compile("^(Skip|Home)$"), seconds=120)
     time.sleep(3)
     if shows("Skip"):
         tap("Skip")
-    return walk.run(FLOWS, after_each=reset, prefix="reading")
+    return walk.run(flows, after_each=reset, prefix=prefix)
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main(FLOWS))

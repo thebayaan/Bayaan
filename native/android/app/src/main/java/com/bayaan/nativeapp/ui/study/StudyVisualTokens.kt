@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.sp
 import com.bayaan.nativeapp.core.BayaanApplication
 import com.bayaan.nativeapp.core.model.MushafScript
 import com.bayaan.nativeapp.ui.mushaf.FontCopies
+import com.bayaan.nativeapp.ui.mushaf.MarksFont
 import com.bayaan.nativeapp.ui.theme.BayaanColors
 import com.bayaan.nativeapp.ui.theme.ReadingThemeSpec
 import java.io.File
@@ -131,10 +132,10 @@ internal fun rememberStudyArabicFontFamily(
     return remember(context, script) {
         val fontsDir = File(context.filesDir, "bayaan_data/fonts")
         val withAllMarks = if (script == MushafScript.INDO_PAK) indoPakTypeface(fontsDir) else null
-        if (withAllMarks != null) return@remember FontFamily(withAllMarks)
+        if (withAllMarks != null) return@remember MarksFont.remember(FontFamily(withAllMarks), script)
         val app = context.applicationContext as? BayaanApplication
         val provider = app?.localeFontProvider ?: FontCopies.provider(context, fontsDir)
-        provider.mushafFontFamilyFor(script)
+        MarksFont.remember(provider.mushafFontFamilyFor(script), script)
     }
 }
 

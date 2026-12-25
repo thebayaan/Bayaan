@@ -11,13 +11,13 @@ import java.nio.ByteBuffer
 internal object StaticFont {
     private val VARIABLE = setOf("CFF2", "fvar", "avar", "HVAR", "VVAR", "MVAR", "STAT", "DSIG")
 
-    /** [font] itself when it has no such outlines. */
-    fun of(font: ByteArray): ByteArray {
+    /** [font] itself when it has no such outlines. Of [shown] only these glyphs have an outline in the copy. */
+    fun of(font: ByteArray, shown: Set<Int>? = null): ByteArray {
         val tables = OpenTypeFile.tables(font) ?: return font
         val outlines = Cff2Outlines(tables["CFF2"] ?: return font)
         val glyphs = OpenTypeFile.glyphCount(tables)
         require(glyphs == outlines.glyphCount) { "$glyphs glyphs, but ${outlines.glyphCount} outlines" }
-        val cff = cff(List(glyphs, outlines::charString), OpenTypeFile.unitsPerEm(tables))
+        val cff = cff(List(glyphs) { if (shown == null || it in shown) outlines.charString(it) else EMPTY }, OpenTypeFile.unitsPerEm(tables))
         val kept = tables.filterKeys { it !in VARIABLE }.mapValues { (tag, table) ->
             if (tag == "GDEF") withoutVariations(table) else table
         }
@@ -33,6 +33,9 @@ internal object StaticFont {
         if (bytes[1].toInt() == 1 && bytes[3] > 2) bytes[3] = 2
         return ByteBuffer.wrap(bytes)
     }
+
+    /** An outline that ends at once. */
+    private val EMPTY = byteArrayOf(14)
 
     /** A `CFF ` table of [charStrings]. Its glyphs have numbers and no names (CID), as the font names none. */
     private fun cff(charStrings: List<ByteArray>, unitsPerEm: Int): ByteArray {

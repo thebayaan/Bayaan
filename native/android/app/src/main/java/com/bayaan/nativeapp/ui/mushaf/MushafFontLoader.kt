@@ -358,7 +358,11 @@ object MushafFontLoader {
 
         val candidates = candidatePathsFor(drawnScript, pageNumber)
         val loaded = loadFirstAvailableTypeface(context, candidates)
-        val family = if (loaded != null) FontFamily(Typeface(loaded)) else FontFamily.Serif
+        val family = if (loaded != null) {
+            MarksFont.remember(FontFamily(Typeface(loaded)), drawnScript)
+        } else {
+            FontFamily.Serif
+        }
 
         synchronized(cacheLock) {
             if (composeFontCache.size >= MAX_COMPOSE_FONTS) {
