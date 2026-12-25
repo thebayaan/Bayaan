@@ -3,15 +3,24 @@ import BayaanUI
 import SwiftUI
 import UIKit
 
-/// Tells how many pages each stack on the screen has, from the inside.
+/// Does the steps of the lab one after another and tells how many pages each stack has after each.
 @MainActor
 enum LabProbe {
     static func run() async {
-        guard LabFlags.on("probe") else { return }
-        try? await Task.sleep(for: .seconds(1.8))
-        NotificationCenter.default.post(name: Notification.Name("lab.open"), object: nil)
-        try? await Task.sleep(for: .seconds(1.2))
-        print("LAB pages \(stacks()) | \(LabFlags.summary)")
+        guard let steps = LabFlags.value("steps") else { return }
+        try? await Task.sleep(for: .seconds(2))
+        for step in steps.split(separator: ",").map(String.init) {
+            switch step {
+            case "open", "push":
+                NotificationCenter.default.post(name: Notification.Name("lab." + step), object: nil)
+            default:
+                NotificationCenter.default.post(name: Notification.Name("lab.step"), object: step)
+            }
+            let isPresentation = step.hasPrefix("reader") || step.hasPrefix("sheet")
+            try? await Task.sleep(for: .seconds(isPresentation ? 2 : 1.3))
+            print("LAB \(step): \(stacks())")
+            fflush(stdout)
+        }
         print("LAB END")
         fflush(stdout)
     }
@@ -20,86 +29,30 @@ enum LabProbe {
         var found: [String] = []
         func walk(_ controller: UIViewController) {
             if let stack = controller as? UINavigationController {
-                found.append("\(stack.viewControllers.count)\(stack.viewIfLoaded?.window == nil ? " offscreen" : "")")
+                found.append("\(stack.viewControllers.count)\(stack.viewIfLoaded?.window == nil ? "-hidden" : "")")
             }
             controller.children.forEach { walk($0) }
             if let presented = controller.presentedViewController, presented.presentingViewController === controller {
-                found.append("presents \(type(of: presented))")
+                found.append("[over it:")
                 walk(presented)
+                found.append("]")
             }
         }
         for scene in UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }) {
             scene.windows.compactMap(\.rootViewController).forEach { walk($0) }
         }
-        return found.isEmpty ? "none" : found.joined(separator: ", ")
+        return found.isEmpty ? "no stack" : found.joined(separator: " ")
     }
 }
 
-@MainActor
-final class LabPreviewStores {
-    static let shared = LabPreviewStores()
-    let engine = PreviewBayaanEngine()
-    let settings: AppSettingsStore
-    let collection: UserCollectionStore
-    let downloads: BayaanDownloadExecutor
-    let player: BayaanAudioPlayer
-    let widgets: BayaanWidgetSyncBridge
-    let car: BayaanCarSnapshotController
-    let analytics: BayaanAnalyticsPolicyCoordinator
-    let network: NetworkStatusMonitor
-
-    private init() {
-        settings = AppSettingsStore(engine: engine)
-        collection = UserCollectionStore(engine: engine)
-        downloads = BayaanDownloadExecutor(engine: engine)
-        player = BayaanAudioPlayer(engine: engine, downloadExecutor: downloads)
-        widgets = BayaanWidgetSyncBridge(engine: engine, player: player, collectionStore: collection)
-        car = BayaanCarSnapshotController(engine: engine, player: player)
-        analytics = BayaanAnalyticsPolicyCoordinator(settingsStore: settings)
-        network = NetworkStatusMonitor(engine: engine, autoStart: false)
-    }
-}
-
-/// The root view on the empty engine, in the window of the real app.
-struct LabPreviewRoot: View {
-    private let stores = LabPreviewStores.shared
-
-    var body: some View {
-        BayaanRootView(
-            engine: stores.engine,
-            player: stores.player,
-            networkMonitor: stores.network,
-            settingsStore: stores.settings,
-            collectionStore: stores.collection,
-            downloadExecutor: stores.downloads,
-            widgetSyncBridge: stores.widgets,
-            carController: stores.car,
-            analyticsCoordinator: stores.analytics
-        )
-    }
-}
-
-/// The root view on the real engine, with nothing around it.
-struct LabAppRoot: View {
-    let coordinator: BayaanAppCoordinator
+/// The environment objects of the root view, around the smallest stack.
+struct LabObjects: View {
     let runtime: BayaanAppCoordinator.LiveRuntime
 
     var body: some View {
-        BayaanRootView(
-            engine: runtime.engine,
-            audioBackend: runtime.audioBackend,
-            player: runtime.player,
-            networkMonitor: runtime.networkMonitor,
-            slots: coordinator.makeScreenSlots(for: runtime),
-            settingsStore: runtime.settingsStore,
-            collectionStore: runtime.collectionStore,
-            downloadExecutor: runtime.downloadExecutor,
-            studyService: runtime.mushafStudyDataSource,
-            hifzController: runtime.hifzController,
-            widgetSyncBridge: runtime.widgetSyncBridge,
-            carController: runtime.carController,
-            analyticsCoordinator: runtime.analyticsCoordinator,
-            hifzTabEnabled: runtime.engine.shellHifzTabEnabled()
-        )
+        LabTry(name: "stack")
+            .environment(runtime.settingsStore)
+            .environment(runtime.downloadExecutor)
+            .environment(runtime.analyticsCoordinator)
     }
 }
