@@ -28,14 +28,14 @@ extension WordStudyContentView {
     @ViewBuilder
     private var bookList: some View {
         let groups = bookGroups
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: BayaanScale.ms(12)) {
             booksFootnote(
                 tr(
                     "sheets:irab.booksNote",
                     en: "Each passage is the page of the book that discusses this verse, so it can also cover the verses around it.",
                     ar: "كل مقطع هو صفحة الكتاب التي تتناول هذه الآية، فقد تشمل الآيات المجاورة أيضًا."
                 ),
-                size: 11.5
+                size: BayaanScale.ms(11.5)
             )
             if groups.isEmpty {
                 EmptyStudyStateCard(
@@ -53,7 +53,7 @@ extension WordStudyContentView {
                     en: "Text from Quranpedia (quranpedia.net).",
                     ar: "النص من الموسوعة القرآنية (quranpedia.net)."
                 ),
-                size: 11
+                size: BayaanScale.ms(11)
             )
         }
     }
@@ -70,7 +70,7 @@ extension WordStudyContentView {
         if store.hafsKeys.count > 1 || store.rewayah != .hafs {
             // The passages are about Hafs verses, so never the rewayah's own `rangeLabel`.
             Text(localizedVerseRef(HafsVerseRange.label(of: group.verseKeys)))
-                .font(BayaanFont.ui(size: 12, weight: .semibold, language: language))
+                .font(BayaanFont.ui(size: BayaanScale.ms(13), weight: .semibold, language: language))
                 .foregroundStyle(themeSpec.text)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -80,14 +80,14 @@ extension WordStudyContentView {
     }
 
     private func bookCard(_ book: IrabBookPassagesModel, groupId: String) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: BayaanScale.ms(8)) {
+            VStack(alignment: .leading, spacing: BayaanScale.ms(2)) {
                 Text(book.bookNameAr)
-                    .font(irabFont(19).bold())
+                    .font(irabFont(BayaanScale.ms(19)).bold())
                     .foregroundStyle(themeSpec.text)
                 if !book.authorAr.isEmpty {
                     Text(book.authorAr)
-                        .font(irabFont(14))
+                        .font(irabFont(BayaanScale.ms(14)))
                         .foregroundStyle(themeSpec.textSecondary.opacity(0.75))
                 }
             }
@@ -102,10 +102,10 @@ extension WordStudyContentView {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(14)
-        .background(themeSpec.text.opacity(0.04), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .padding(BayaanScale.ms(14))
+        .background(themeSpec.text.opacity(0.04), in: RoundedRectangle(cornerRadius: BayaanScale.ms(14), style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
+            RoundedRectangle(cornerRadius: BayaanScale.ms(14), style: .continuous)
                 .stroke(themeSpec.text.opacity(0.06), lineWidth: 1)
         )
         .environment(\.layoutDirection, .rightToLeft)
@@ -116,8 +116,8 @@ extension WordStudyContentView {
         // A book's page holds no word references, and its own digits stay as printed.
         let isOpen = expandedPassageKeys.contains(key)
         Text(IrabPassageCut.shown(passage.text, open: isOpen))
-            .font(irabFont(17 * irabScale))
-            .lineSpacing(6)
+            .font(irabFont(BayaanScale.ms(17) * irabScale))
+            .lineSpacing(BayaanScale.ms(6))
             .foregroundStyle(themeSpec.text)
             .multilineTextAlignment(.leading)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -135,12 +135,12 @@ extension WordStudyContentView {
                     ? tr("sheets:irab.readLess", en: "Show less", ar: "أقل")
                     : tr("sheets:irab.readMore", en: "Read more", ar: "المزيد")
             )
-            .font(BayaanFont.ui(size: 12, weight: .semibold, language: language))
+            .font(BayaanFont.ui(size: BayaanScale.ms(13), weight: .semibold, language: language))
             .foregroundStyle(themeSpec.text)
-            .padding(.horizontal, 6)
+            .padding(.horizontal, BayaanScale.ms(8))
             .frame(minHeight: 44)
             .contentShape(Rectangle())
-            .bayaanPointerHover(cornerRadius: 6)
+            .bayaanPointerHover(cornerRadius: BayaanScale.ms(8))
         }
         .buttonStyle(.plain)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -166,11 +166,11 @@ extension WordStudyContentView {
                         ar: "الجزء {{part}}، الصفحة {{page}}"
                     )
                 )
-                .font(BayaanFont.ui(size: 11, weight: .regular, language: language))
+                .font(BayaanFont.ui(size: BayaanScale.ms(11), weight: .regular, language: language))
                 .foregroundStyle(themeSpec.textSecondary.opacity(0.65))
             } else {
                 Text("ج \(partDigits)")
-                    .font(BayaanFont.ui(size: 11, weight: .regular, language: .ar))
+                    .font(BayaanFont.ui(size: BayaanScale.ms(11), weight: .regular, language: .ar))
                     .foregroundStyle(themeSpec.textSecondary.opacity(0.65))
             }
         }

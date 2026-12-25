@@ -51,9 +51,9 @@ public struct GharibStudyView: View {
             )
         } else {
             let countDigits = ListeningFormatting.localizeDigits("\(entries.count)", language: language)
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: BayaanScale.ms(10)) {
                 Text("\(titleLabel) (\(countDigits))")
-                    .font(BayaanFont.ui(size: 13, weight: .bold, language: language))
+                    .font(BayaanFont.ui(size: StudyTypeScale.callout, weight: .bold, language: language))
                     .foregroundStyle(themeSpec.text)
                     .frame(maxWidth: .infinity, alignment: .leading)
 
@@ -64,10 +64,10 @@ public struct GharibStudyView: View {
                         ? String(entry.gloss.prefix(longGharibGlossLimit)) + "…"
                         : entry.gloss
 
-                    VStack(alignment: .leading, spacing: 6) {
+                    VStack(alignment: .leading, spacing: BayaanScale.ms(6)) {
                         HStack {
                             Text("«\(entry.headword)»")
-                                .font(MushafFontLoader.shared.arabicReadingFont(size: CGFloat(22 * min(max(0.85, fontScale), 1.4)), weight: .bold))
+                                .font(MushafFontLoader.shared.arabicReadingFont(size: BayaanScale.ms(22) * CGFloat(min(max(0.85, fontScale), 1.4)), weight: .bold))
                                 .foregroundStyle(themeSpec.text)
                             Spacer()
                             if let from = entry.wordFrom {
@@ -85,23 +85,23 @@ public struct GharibStudyView: View {
                                     ar: "الكلمة {{n}}"
                                 )
                                 Text(wordBadge)
-                                    .font(BayaanFont.ui(size: 10.5, weight: .medium, language: language))
+                                    .font(BayaanFont.ui(size: BayaanScale.ms(10.5), weight: .medium, language: language))
                                     .foregroundStyle(themeSpec.textSecondary)
-                                    .padding(.horizontal, 7)
-                                    .padding(.vertical, 3)
-                                    .background(themeSpec.text.opacity(0.06), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                                    .padding(.horizontal, BayaanScale.ms(7))
+                                    .padding(.vertical, BayaanScale.ms(3))
+                                    .background(themeSpec.text.opacity(0.06), in: RoundedRectangle(cornerRadius: BayaanScale.ms(6), style: .continuous))
                             }
                         }
 
                         Text(displayGloss)
-                            .font(BayaanFont.ui(size: CGFloat(15 * min(max(0.85, fontScale), 1.4)), weight: .regular, language: .ar))
+                            .font(BayaanFont.ui(size: BayaanScale.ms(15) * CGFloat(min(max(0.85, fontScale), 1.4)), weight: .regular, language: .ar))
                             .foregroundStyle(themeSpec.text)
                             .multilineTextAlignment(.leading)
                             .frame(maxWidth: .infinity, alignment: .leading)
 
                         if !entry.note.isEmpty {
                             Text(entry.note)
-                                .font(BayaanFont.ui(size: 13.5, weight: .regular, language: .ar))
+                                .font(BayaanFont.ui(size: BayaanScale.ms(13.5), weight: .regular, language: .ar))
                                 .foregroundStyle(themeSpec.textSecondary)
                                 .multilineTextAlignment(.leading)
                                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -115,25 +115,25 @@ public struct GharibStudyView: View {
                             ) {
                                 if isOpen { expandedIds.remove(entry.id) } else { expandedIds.insert(entry.id) }
                             }
-                            .font(BayaanFont.ui(size: 12, weight: .semibold, language: language))
+                            .font(BayaanFont.ui(size: BayaanScale.ms(13), weight: .semibold, language: language))
                             .foregroundStyle(themeSpec.text)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 3)
-                            .bayaanPointerHover(cornerRadius: 6)
+                            .padding(.horizontal, BayaanScale.ms(8))
+                            .padding(.vertical, BayaanScale.ms(3))
+                            .bayaanPointerHover(cornerRadius: BayaanScale.ms(8))
                         }
 
                         if let src = sourcesById[entry.sourceId] {
                             Rectangle().fill(themeSpec.text.opacity(0.06)).frame(height: 1)
                             Text("\(src.nameAr) — \(src.authorAr)")
-                                .font(BayaanFont.ui(size: 11.5, weight: .regular, language: .ar))
+                                .font(BayaanFont.ui(size: BayaanScale.ms(11.5), weight: .regular, language: .ar))
                                 .foregroundStyle(themeSpec.textSecondary.opacity(0.72))
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(14)
-                    .background(themeSpec.text.opacity(0.04), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .padding(BayaanScale.ms(14))
+                    .background(themeSpec.text.opacity(0.04), in: RoundedRectangle(cornerRadius: BayaanScale.ms(12), style: .continuous))
                     .overlay(
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        RoundedRectangle(cornerRadius: BayaanScale.ms(12), style: .continuous)
                             .stroke(themeSpec.text.opacity(0.06), lineWidth: 1)
                     )
                     .environment(\.layoutDirection, .rightToLeft)
@@ -161,7 +161,7 @@ public struct GharibStudyView: View {
                 ar: "النص من \(isolated)."
             )
         )
-        .font(BayaanFont.ui(size: 11, weight: .regular, language: language))
+        .font(BayaanFont.ui(size: BayaanScale.ms(11), weight: .regular, language: language))
         .foregroundStyle(themeSpec.textSecondary.opacity(0.72))
         .frame(maxWidth: .infinity, alignment: .leading)
     }

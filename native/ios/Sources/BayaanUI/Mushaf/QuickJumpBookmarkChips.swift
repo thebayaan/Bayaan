@@ -73,7 +73,7 @@ struct QuickJumpBookmarkChips: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: BayaanScale.ms(6)) {
             heading
             chips
         }
@@ -84,20 +84,20 @@ struct QuickJumpBookmarkChips: View {
 
     private var heading: some View {
         Text(title)
-            .font(BayaanFont.ui(size: 10.5, weight: .semibold, language: store.language))
+            .font(BayaanFont.ui(size: BayaanScale.ms(10.5), weight: .semibold, language: store.language))
             .textCase(store.engine.isLanguageRTL(store.language) ? nil : .uppercase)
             .foregroundStyle(store.themeSpec.chrome.textTertiary)
-            .padding(.horizontal, 16)
+            .padding(.horizontal, BayaanScale.ms(16))
     }
 
     private var chips: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            LazyHStack(spacing: 8) {
+            LazyHStack(spacing: BayaanScale.ms(8)) {
                 ForEach(store.bookmarks) { bookmark in
                     chip(bookmark)
                 }
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, BayaanScale.ms(16))
         }
         // A lazy row takes all the height it is offered.
         .fixedSize(horizontal: false, vertical: true)
@@ -108,16 +108,16 @@ struct QuickJumpBookmarkChips: View {
         return Button {
             open(bookmark)
         } label: {
-            HStack(spacing: 5) {
+            HStack(spacing: BayaanScale.ms(5)) {
                 Image(systemName: "bookmark.fill")
-                    .font(.system(size: 11))
+                    .font(.system(size: BayaanScale.ms(11)))
                     .foregroundStyle(theme.bookmarkRibbon)
                 Text(chipText(bookmark))
-                    .font(BayaanFont.ui(size: 12, weight: .medium, language: store.language))
+                    .font(BayaanFont.ui(size: BayaanScale.ms(12), weight: .medium, language: store.language))
                     .foregroundStyle(theme.text)
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
+            .padding(.horizontal, BayaanScale.ms(10))
+            .padding(.vertical, BayaanScale.ms(6))
             .background(theme.sheetCardBackground, in: Capsule())
             .overlay(Capsule().stroke(theme.sheetCardBorder, lineWidth: 1))
         }

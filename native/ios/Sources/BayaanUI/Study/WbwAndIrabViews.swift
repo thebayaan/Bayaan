@@ -108,17 +108,17 @@ public struct WordByWordStudyView: View {
             )
         } else {
             let localizedVerseKey = ListeningFormatting.localizeDigits(verseKey.keyString, language: language)
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: BayaanScale.ms(12)) {
                 if rewayah != .hafs {
-                    HStack(spacing: 6) {
+                    HStack(spacing: BayaanScale.ms(6)) {
                         Image(systemName: "info.circle")
-                            .font(.system(size: 12, weight: .semibold))
+                            .font(.system(size: BayaanScale.ms(12), weight: .semibold))
                         Text("\(tr("player:verse.wbwHafsNotice", en: "Word-by-word shown in Hafs", ar: "يُعرض كلمة بكلمة وفق رواية حفص")) · \(localizedVerseKey)")
-                            .font(BayaanFont.ui(size: 12, weight: .medium, language: language))
+                            .font(BayaanFont.ui(size: BayaanScale.ms(11), weight: .medium, language: language))
                     }
                     .foregroundStyle(themeSpec.text)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
+                    .padding(.horizontal, BayaanScale.ms(12))
+                    .padding(.vertical, BayaanScale.ms(6))
                     .background(themeSpec.text.opacity(0.08), in: Capsule())
                     .accessibilityIdentifier("wbw_hafs_disclosure")
                 }
@@ -149,10 +149,11 @@ public struct WordByWordStudyView: View {
                         onPlayWordAudio(tapped)
                     }
                 )
-                .padding(12)
-                .background(themeSpec.text.opacity(0.04), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .padding(.horizontal, BayaanScale.ms(10))
+            .padding(.vertical, BayaanScale.vs(8))
+                .background(themeSpec.text.opacity(0.04), in: RoundedRectangle(cornerRadius: BayaanScale.ms(14), style: .continuous))
                 .overlay(
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    RoundedRectangle(cornerRadius: BayaanScale.ms(14), style: .continuous)
                         .stroke(themeSpec.text.opacity(0.06), lineWidth: 1)
                 )
 
@@ -168,21 +169,21 @@ public struct WordByWordStudyView: View {
                         en: "Word {{n}} of {{total}}",
                         ar: "الكلمة {{n}} من {{total}}"
                     )
-                    VStack(alignment: .leading, spacing: 10) {
+                    VStack(alignment: .leading, spacing: BayaanScale.ms(10)) {
                         HStack {
-                            VStack(alignment: .leading, spacing: 3) {
+                            VStack(alignment: .leading, spacing: BayaanScale.ms(3)) {
                                 Text(language == .ar ? wordOfLabel : wordOfLabel.uppercased())
-                                    .font(BayaanFont.ui(size: 10, weight: .semibold, language: language))
+                                    .font(BayaanFont.ui(size: BayaanScale.ms(10), weight: .semibold, language: language))
                                     .tracking(BayaanTypographyRegistry.safeTracking(1.1, for: language))
                                     .foregroundStyle(themeSpec.textSecondary.opacity(0.70))
                                 if showTranslation && !selectedWord.translation.trimmingCharacters(in: .whitespaces).isEmpty {
                                     Text(selectedWord.translation.trimmingCharacters(in: .whitespaces))
-                                        .font(BayaanFont.ui(size: 15, weight: .semibold, language: language))
+                                        .font(BayaanFont.ui(size: BayaanScale.ms(15), weight: .semibold, language: language))
                                         .foregroundStyle(themeSpec.text)
                                 }
                                 if showTransliteration && !selectedWord.transliteration.trimmingCharacters(in: .whitespaces).isEmpty {
                                     Text(selectedWord.transliteration.trimmingCharacters(in: .whitespaces))
-                                        .font(BayaanFont.ui(size: 12.5, weight: .regular, language: language))
+                                        .font(BayaanFont.ui(size: BayaanScale.ms(12.5), weight: .regular, language: language))
                                         .foregroundStyle(themeSpec.textSecondary)
                                 }
                             }
@@ -197,7 +198,7 @@ public struct WordByWordStudyView: View {
                         }
 
                         if let morph = selectedIrab?.morph, !morph.isEmpty {
-                            RtlFlowLayout(horizontalSpacing: 6, verticalSpacing: 6) {
+                            RtlFlowLayout(horizontalSpacing: BayaanScale.ms(6), verticalSpacing: BayaanScale.ms(6)) {
                                 ForEach(morph) { fact in
                                     let resolvedValue = WordStudyTextFormatter.resolveWordRefPlaceholders(
                                         fact.value,
@@ -214,43 +215,43 @@ public struct WordByWordStudyView: View {
                                         value: resolvedValue
                                     )
                                     Text(chipText)
-                                        .font(BayaanFont.ui(size: 12, weight: .regular, language: isArabicChip ? .ar : language))
+                                        .font(BayaanFont.ui(size: BayaanScale.ms(12), weight: .regular, language: isArabicChip ? .ar : language))
                                         .foregroundStyle(themeSpec.text)
                                         .environment(\.layoutDirection, isArabicChip ? .rightToLeft : (language.isRTL ? .rightToLeft : .leftToRight))
-                                        .padding(.horizontal, 9)
-                                        .padding(.vertical, 4)
-                                        .background(themeSpec.text.opacity(0.06), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                                        .padding(.horizontal, BayaanScale.ms(9))
+                                        .padding(.vertical, BayaanScale.ms(4))
+                                        .background(themeSpec.text.opacity(0.06), in: RoundedRectangle(cornerRadius: BayaanScale.ms(8), style: .continuous))
                                 }
                             }
                         }
 
-                        HStack(spacing: 8) {
+                        HStack(spacing: BayaanScale.ms(8)) {
                             playButton(for: selectedWord)
 
                             if studyPositions.contains(selectedWord.position) {
                                 Button {
                                     onOpenWordDetail(selectedWord.position)
                                 } label: {
-                                    HStack(spacing: 5) {
+                                    HStack(spacing: BayaanScale.ms(5)) {
                                         Text(tr("sheets:verseActions.wordStudy", en: "Word Study", ar: "دراسة الكلمات"))
                                         Image(systemName: "arrow.forward")
-                                            .font(.system(size: 11.5, weight: .semibold))
+                                            .font(.system(size: BayaanScale.ms(11.5), weight: .semibold))
                                     }
-                                    .font(BayaanFont.ui(size: 13, weight: .semibold, language: language))
+                                    .font(BayaanFont.ui(size: BayaanScale.ms(13), weight: .semibold, language: language))
                                     .foregroundStyle(themeSpec.text)
                                     .frame(maxWidth: .infinity)
-                                    .padding(.vertical, 9)
-                                    .background(themeSpec.text.opacity(0.06), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                                    .bayaanPointerHover(cornerRadius: 10)
+                                    .padding(.vertical, BayaanScale.ms(9))
+                                    .background(themeSpec.text.opacity(0.06), in: RoundedRectangle(cornerRadius: BayaanScale.ms(10), style: .continuous))
+                                    .bayaanPointerHover(cornerRadius: BayaanScale.ms(10))
                                 }
                                 .buttonStyle(.plain)
                             }
                         }
                     }
-                    .padding(14)
-                    .background(themeSpec.text.opacity(0.04), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .padding(BayaanScale.ms(14))
+                    .background(themeSpec.text.opacity(0.04), in: RoundedRectangle(cornerRadius: BayaanScale.ms(12), style: .continuous))
                     .overlay(
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        RoundedRectangle(cornerRadius: BayaanScale.ms(12), style: .continuous)
                             .stroke(themeSpec.text.opacity(0.06), lineWidth: 1)
                     )
                 }
@@ -316,12 +317,12 @@ public struct WordByWordStudyView: View {
             }
         } label: {
             label
-                .font(BayaanFont.ui(size: 13, weight: .semibold, language: language))
+                .font(BayaanFont.ui(size: BayaanScale.ms(13), weight: .semibold, language: language))
                 .foregroundStyle(themeSpec.text)
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, 9)
-                .background(themeSpec.text.opacity(0.10), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                .bayaanPointerHover(cornerRadius: 10)
+                .padding(.vertical, BayaanScale.ms(9))
+                .background(themeSpec.text.opacity(0.10), in: RoundedRectangle(cornerRadius: BayaanScale.ms(10), style: .continuous))
+                .bayaanPointerHover(cornerRadius: BayaanScale.ms(10))
         }
         .buttonStyle(.plain)
         .accessibilityLabel(playTheWord)
@@ -352,7 +353,7 @@ struct WordPlayLabel: View {
     }
 
     var body: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: BayaanScale.ms(6)) {
             if phase == .loading {
                 ProgressView()
                     .controlSize(.small)
@@ -373,24 +374,24 @@ struct StudyLoadFailedView: View {
     let onRetry: () -> Void
 
     var body: some View {
-        VStack(spacing: 4) {
+        VStack(spacing: BayaanScale.ms(4)) {
             Text(message)
-                .font(BayaanFont.ui(size: 13, weight: .regular, language: language))
+                .font(BayaanFont.ui(size: BayaanScale.ms(13), weight: .regular, language: language))
                 .foregroundStyle(themeSpec.textSecondary)
                 .multilineTextAlignment(.center)
             Button(action: onRetry) {
                 Text(BayaanPlayerStudyL10n.t("common:actions.tryAgain", engine: engine, language: language, en: "Try again", ar: "حاول مجددًا"))
-                    .font(BayaanFont.ui(size: 13, weight: .semibold, language: language))
+                    .font(BayaanFont.ui(size: BayaanScale.ms(13), weight: .semibold, language: language))
                     .foregroundStyle(themeSpec.text)
-                    .padding(.horizontal, 12)
+                    .padding(.horizontal, BayaanScale.ms(12))
                     .frame(minHeight: 44)
                     .contentShape(Rectangle())
-                    .bayaanPointerHover(cornerRadius: 8)
+                    .bayaanPointerHover(cornerRadius: BayaanScale.ms(8))
             }
             .buttonStyle(.plain)
         }
         .frame(maxWidth: .infinity)
-        .padding(.vertical, 8)
+        .padding(.vertical, BayaanScale.ms(8))
         .environment(\.layoutDirection, language.isRTL ? .rightToLeft : .leftToRight)
     }
 }
@@ -447,26 +448,26 @@ public struct IrabStudyView: View {
     }
 
     public var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 4) {
+        VStack(alignment: .leading, spacing: BayaanScale.ms(12)) {
+            HStack(spacing: BayaanScale.ms(4)) {
                 ForEach(WordStudyInternalTab.allCases) { tab in
                     let active = subTab == tab
                     Button {
                         subTab = tab
                     } label: {
                         Text(tab.localizedTitle(engine: engine, language: language))
-                            .font(BayaanFont.ui(size: 12.5, weight: .semibold, language: language))
+                            .font(BayaanFont.ui(size: BayaanScale.ms(12.5), weight: .semibold, language: language))
                             .foregroundStyle(active ? themeSpec.text : themeSpec.textSecondary)
                             .frame(maxWidth: .infinity)
-                            .padding(.vertical, 8)
-                            .background(active ? themeSpec.text.opacity(0.14) : .clear, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-                            .bayaanPointerHover(cornerRadius: 9)
+                            .padding(.vertical, BayaanScale.ms(8))
+                            .background(active ? themeSpec.text.opacity(0.14) : .clear, in: RoundedRectangle(cornerRadius: BayaanScale.ms(9), style: .continuous))
+                            .bayaanPointerHover(cornerRadius: BayaanScale.ms(9))
                     }
                     .buttonStyle(.plain)
                 }
             }
-            .padding(4)
-            .background(themeSpec.text.opacity(0.04), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .padding(BayaanScale.ms(4))
+            .background(themeSpec.text.opacity(0.04), in: RoundedRectangle(cornerRadius: BayaanScale.ms(12), style: .continuous))
 
             if subTab == .books {
                 let passages = wordStudy?.irabPassages ?? []
@@ -478,24 +479,24 @@ public struct IrabStudyView: View {
                     )
                 } else {
                     ForEach(passages) { passage in
-                        VStack(alignment: .leading, spacing: 6) {
+                        VStack(alignment: .leading, spacing: BayaanScale.ms(6)) {
                             Text(passage.bookNameAr)
-                                .font(BayaanFont.ui(size: 14, weight: .bold, language: .ar))
+                                .font(BayaanFont.ui(size: BayaanScale.ms(14), weight: .bold, language: .ar))
                                 .foregroundStyle(themeSpec.text)
                             Text(passage.text)
-                                .font(BayaanFont.ui(size: 15, weight: .regular, language: .ar))
+                                .font(BayaanFont.ui(size: BayaanScale.ms(15), weight: .regular, language: .ar))
                                 .foregroundStyle(themeSpec.text)
                                 .multilineTextAlignment(.leading)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                             Text(passage.authorAr)
-                                .font(BayaanFont.ui(size: 11.5, weight: .regular, language: .ar))
+                                .font(BayaanFont.ui(size: BayaanScale.ms(11.5), weight: .regular, language: .ar))
                                 .foregroundStyle(themeSpec.textSecondary.opacity(0.75))
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(14)
-                        .background(themeSpec.text.opacity(0.04), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .padding(BayaanScale.ms(14))
+                        .background(themeSpec.text.opacity(0.04), in: RoundedRectangle(cornerRadius: BayaanScale.ms(12), style: .continuous))
                         .overlay(
-                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            RoundedRectangle(cornerRadius: BayaanScale.ms(12), style: .continuous)
                                 .stroke(themeSpec.text.opacity(0.06), lineWidth: 1)
                         )
                         .environment(\.layoutDirection, .rightToLeft)

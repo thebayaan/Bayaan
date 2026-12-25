@@ -41,13 +41,13 @@ public struct RootSearchStudyView: View {
         let rootText = store.rootTarget?.root ?? store.matchedRoot?.root ?? ""
         let rootKeyword = tr("reader:quranSearch.rootKeyword", en: "root", ar: "جذر")
 
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: BayaanScale.ms(12)) {
             // Root Summary Header
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: BayaanScale.ms(6)) {
                 HStack {
-                    VStack(alignment: .leading, spacing: 2) {
+                    VStack(alignment: .leading, spacing: BayaanScale.ms(2)) {
                         Text(language == .ar ? rootKeyword : rootKeyword.uppercased())
-                            .font(BayaanFont.ui(size: 10, weight: .semibold, language: language))
+                            .font(BayaanFont.ui(size: BayaanScale.ms(10), weight: .semibold, language: language))
                             .tracking(BayaanTypographyRegistry.safeTracking(1.1, for: language))
                             .foregroundStyle(themeSpec.textSecondary.opacity(0.70))
                         if let meta = store.matchedRoot {
@@ -89,27 +89,27 @@ public struct RootSearchStudyView: View {
                                 ar: "{{words}} في {{ayahs}}"
                             )
                             Text(summary)
-                                .font(BayaanFont.ui(size: 12.5, weight: .medium, language: language))
+                                .font(BayaanFont.ui(size: BayaanScale.ms(12.5), weight: .medium, language: language))
                                 .foregroundStyle(themeSpec.textSecondary)
                         }
                     }
                     Spacer()
                     Text(rootText)
-                        .font(MushafFontLoader.shared.arabicReadingFont(size: 26, weight: .bold))
+                        .font(MushafFontLoader.shared.arabicReadingFont(size: BayaanScale.ms(26), weight: .bold))
                         .foregroundStyle(themeSpec.text)
                         .environment(\.layoutDirection, .rightToLeft)
                 }
 
                 if store.rewayah != .hafs {
                     Text(tr("reader:quranSearch.hafsNote", en: "Searched in the Hafs text", ar: "البحث في نص رواية حفص"))
-                        .font(BayaanFont.ui(size: 11.5, weight: .regular, language: language))
+                        .font(BayaanFont.ui(size: BayaanScale.ms(11.5), weight: .regular, language: language))
                         .foregroundStyle(themeSpec.textSecondary.opacity(0.75))
                 }
             }
-            .padding(14)
-            .background(themeSpec.text.opacity(0.04), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .padding(BayaanScale.ms(14))
+            .background(themeSpec.text.opacity(0.04), in: RoundedRectangle(cornerRadius: BayaanScale.ms(12), style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                RoundedRectangle(cornerRadius: BayaanScale.ms(12), style: .continuous)
                     .stroke(themeSpec.text.opacity(0.06), lineWidth: 1)
             )
 
@@ -123,21 +123,21 @@ public struct RootSearchStudyView: View {
                 )
 
                 ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
+                    HStack(spacing: BayaanScale.ms(8)) {
                         let isAllSelected = store.selectedRootLemmaId == nil && store.selectedRootLemma == nil
                         Button {
                             store.filterRootByLemmaId(nil, lemmaText: nil)
                         } label: {
                             Text(allFormsLabel)
-                                .font(BayaanFont.ui(size: 12, weight: .semibold, language: language))
+                                .font(BayaanFont.ui(size: BayaanScale.ms(12), weight: .semibold, language: language))
                                 .foregroundStyle(isAllSelected ? themeSpec.text : themeSpec.textSecondary)
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 6)
+                                .padding(.horizontal, BayaanScale.ms(12))
+                                .padding(.vertical, BayaanScale.ms(6))
                                 .background(
                                     isAllSelected ? themeSpec.text.opacity(0.15) : themeSpec.text.opacity(0.06),
                                     in: Capsule()
                                 )
-                                .bayaanPointerHover(cornerRadius: 16)
+                                .bayaanPointerHover(cornerRadius: BayaanScale.ms(16))
                         }
                         .buttonStyle(.plain)
                         .accessibilityAddTraits(isAllSelected ? .isSelected : [])
@@ -191,13 +191,13 @@ public struct RootSearchStudyView: View {
                     arOther: "{{count}} آية"
                 )
                 Text(language == .ar ? hitsHeader : hitsHeader.uppercased())
-                    .font(BayaanFont.ui(size: 10.5, weight: .semibold, language: language))
+                    .font(BayaanFont.ui(size: BayaanScale.ms(10.5), weight: .semibold, language: language))
                     .tracking(BayaanTypographyRegistry.safeTracking(1.1, for: language))
                     .foregroundStyle(themeSpec.textSecondary.opacity(0.70))
 
                 let query = pagingQuery
                 let shown = paging.shown(of: store.rootSearchHits.count, for: query)
-                LazyVStack(alignment: .leading, spacing: 12) {
+                LazyVStack(alignment: .leading, spacing: BayaanScale.ms(12)) {
                     ForEach(store.rootSearchHits.prefix(shown)) { hit in
                         hitCard(hit)
                     }
@@ -241,30 +241,30 @@ public struct RootSearchStudyView: View {
             store.filterRootByLemmaId(item.id, lemmaText: lemma)
         } label: {
             Text(label)
-                .font(BayaanFont.ui(size: 13, weight: .semibold, language: lemma == nil ? language : .ar))
+                .font(BayaanFont.ui(size: BayaanScale.ms(13), weight: .semibold, language: lemma == nil ? language : .ar))
                 .foregroundStyle(selected ? themeSpec.text : themeSpec.textSecondary)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
+                .padding(.horizontal, BayaanScale.ms(12))
+                .padding(.vertical, BayaanScale.ms(6))
                 .background(
                     selected ? themeSpec.text.opacity(0.15) : themeSpec.text.opacity(0.06),
                     in: Capsule()
                 )
-                .bayaanPointerHover(cornerRadius: 16)
+                .bayaanPointerHover(cornerRadius: BayaanScale.ms(16))
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     private var searchingRow: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: BayaanScale.ms(8)) {
             ProgressView()
                 .controlSize(.small)
             Text(tr("reader:quranSearch.searching", en: "Searching the Quran…", ar: "جارٍ البحث في القرآن…"))
-                .font(BayaanFont.ui(size: 13, weight: .regular, language: language))
+                .font(BayaanFont.ui(size: BayaanScale.ms(13), weight: .regular, language: language))
                 .foregroundStyle(themeSpec.textSecondary)
         }
         .frame(maxWidth: .infinity)
-        .padding(20)
+        .padding(BayaanScale.ms(20))
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("root_search_loading")
     }
@@ -289,11 +289,11 @@ public struct RootSearchStudyView: View {
                 paging.showMore(for: query)
             } label: {
                 Text(label)
-                    .font(BayaanFont.ui(size: 12.5, weight: .semibold, language: language))
+                    .font(BayaanFont.ui(size: BayaanScale.ms(12.5), weight: .semibold, language: language))
                     .foregroundStyle(themeSpec.text)
                     .frame(maxWidth: .infinity)
-                    .padding(.vertical, 8)
-                    .bayaanPointerHover(cornerRadius: 10)
+                    .padding(.vertical, BayaanScale.ms(8))
+                    .bayaanPointerHover(cornerRadius: BayaanScale.ms(10))
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("root_search_show_more")
@@ -377,25 +377,25 @@ public struct RootSearchStudyView: View {
         Button {
             openHit(hit)
         } label: {
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: BayaanScale.ms(6)) {
                 HStack {
                     Text(verseLabel(hit))
-                        .font(BayaanFont.ui(size: 13.5, weight: .semibold, language: language))
+                        .font(BayaanFont.ui(size: BayaanScale.ms(13.5), weight: .semibold, language: language))
                         .foregroundStyle(themeSpec.text)
                     Spacer()
                     Image(systemName: "arrow.forward")
-                        .font(.system(size: 11.5, weight: .semibold))
+                        .font(.system(size: BayaanScale.ms(11.5), weight: .semibold))
                         .foregroundStyle(themeSpec.textSecondary)
                 }
                 hitTexts(hit)
             }
-            .padding(14)
-            .background(themeSpec.text.opacity(0.04), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .padding(BayaanScale.ms(14))
+            .background(themeSpec.text.opacity(0.04), in: RoundedRectangle(cornerRadius: BayaanScale.ms(12), style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                RoundedRectangle(cornerRadius: BayaanScale.ms(12), style: .continuous)
                     .stroke(themeSpec.text.opacity(0.06), lineWidth: 1)
             )
-            .bayaanPointerHover(cornerRadius: 12)
+            .bayaanPointerHover(cornerRadius: BayaanScale.ms(12))
         }
         .buttonStyle(.plain)
     }
@@ -404,7 +404,7 @@ public struct RootSearchStudyView: View {
     private func hitTexts(_ hit: SearchHit) -> some View {
         if !hit.arabicSnippet.isEmpty {
             Text(markedSnippet(hit))
-                .font(MushafFontLoader.shared.digitalKhattReadingFont(for: .dkV2, rewayah: .hafs, size: 18))
+                .font(MushafFontLoader.shared.digitalKhattReadingFont(for: .dkV2, rewayah: .hafs, size: BayaanScale.ms(18)))
                 .foregroundStyle(themeSpec.textSecondary)
                 .multilineTextAlignment(.leading)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -412,7 +412,7 @@ public struct RootSearchStudyView: View {
         }
         if !hit.translationSnippet.isEmpty {
             Text(hit.translationSnippet)
-                .font(BayaanFont.ui(size: 12.5, weight: .regular, language: language))
+                .font(BayaanFont.ui(size: BayaanScale.ms(12.5), weight: .regular, language: language))
                 .foregroundStyle(themeSpec.textSecondary.opacity(0.85))
                 .lineLimit(2)
         }
