@@ -197,6 +197,7 @@ for plist_file in \
   "${REPO_ROOT}/ios/BayaanWidgets/BayaanWidgets.entitlements" \
   "${REPO_ROOT}/ios/ShareExtension/ShareExtension.entitlements" \
   "${REPO_ROOT}/ios/BayaanApp/PrivacyInfo.xcprivacy" \
+  "${REPO_ROOT}/ios/BayaanWidgets/PrivacyInfo.xcprivacy" \
   "${REPO_ROOT}/ios/ShareExtension/PrivacyInfo.xcprivacy"; do
   if [[ ! -f "${plist_file}" ]]; then
     fail "Missing required plist/entitlements/privacy file: ${plist_file}"
@@ -465,6 +466,8 @@ if not (app / "PrivacyInfo.xcprivacy").is_file():
     errors.append("Bayaan.app missing PrivacyInfo.xcprivacy")
 if not (app / "PlugIns/BayaanShareExtension.appex/PrivacyInfo.xcprivacy").is_file():
     errors.append("BayaanShareExtension.appex missing PrivacyInfo.xcprivacy")
+if not (app / "PlugIns/BayaanWidgets.appex/PrivacyInfo.xcprivacy").is_file():
+    errors.append("BayaanWidgets.appex missing PrivacyInfo.xcprivacy")
 
 if errors:
     for e in errors:
