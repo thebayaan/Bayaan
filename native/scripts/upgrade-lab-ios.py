@@ -249,6 +249,17 @@ def write_the_rest(name):
     )
 
 
+def accepted_by_the_old_app(name, rn):
+    """The old app starts once with that data, and what it has saved then is what gets updated."""
+    simctl("uninstall", device, BUNDLE)
+    simctl("install", device, rn)
+    put_back(name)
+    simctl("launch", device, BUNDLE)
+    time.sleep(40)
+    picture(f"{name}-in-the-old-app")
+    keep(name)
+
+
 # ── The old app ──────────────────────────────────────────────────────────────────────────────────
 
 
@@ -387,6 +398,7 @@ def main():
             use_old_app(rn)
         for name in ("rn", "rn-reader"):
             write_the_rest(name)
+            accepted_by_the_old_app(name, rn)
         case("new", "rn", rn, native)
         simctl("launch", device, BUNDLE)
         time.sleep(15)
