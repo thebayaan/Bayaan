@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.sp
 import com.bayaan.core.ffi.FfiSurahListRow
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.ui.theme.Bayaan
+import com.bayaan.nativeapp.ui.theme.withRnHeight
 import java.util.Locale
 
 /**
@@ -56,7 +57,7 @@ fun JuzStickyHeader(
     ) {
         Text(
             text = label,
-            style = type.style(12f, FontWeight.SemiBold, lineHeight = 18.4f, letterSpacing = 0.8.sp),
+            style = type.style(12f, FontWeight.SemiBold, letterSpacing = 0.8.sp).withRnHeight(),
             color = colors.textSecondary,
             maxLines = 1,
         )
