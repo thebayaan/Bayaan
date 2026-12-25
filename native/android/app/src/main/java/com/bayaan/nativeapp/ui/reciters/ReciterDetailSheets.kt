@@ -78,7 +78,7 @@ internal fun ReciterDetailSheets(
     playFromSurah: (Int, FfiCatalogRewayahStream, List<Int>) -> Unit,
     buildTracksForRewayah: suspend (FfiCatalogReciter, FfiCatalogRewayahStream, List<Int>) -> List<AudioTrack>,
     isSurahLoved: (Int, String?) -> Boolean,
-    isSurahDownloaded: (Int, String) -> Boolean,
+    downloadForPlayback: (Int, String) -> String?,
     surahDownloadProgress: (Int, String) -> Float?,
     toggleLoveSurah: (Int, FfiCatalogRewayahStream) -> Unit,
     downloadOrRemove: (SurahMeta, FfiCatalogRewayahStream) -> Unit,
@@ -105,7 +105,7 @@ internal fun ReciterDetailSheets(
     val optStream = activeRewayah
     if (optSurah != null && optStream != null) {
         val loved = isSurahLoved(optSurah.id, optStream.id)
-        val downloaded = isSurahDownloaded(optSurah.id, optStream.id)
+        val downloaded = downloadForPlayback(optSurah.id, optStream.id) != null
         val downloading = surahDownloadProgress(optSurah.id, optStream.id) != null
         val shareText = bayaanString(
             "sheets:homeCardOptions.shareRecitation",

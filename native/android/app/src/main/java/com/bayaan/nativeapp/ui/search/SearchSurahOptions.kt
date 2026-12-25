@@ -23,6 +23,7 @@ import com.bayaan.nativeapp.data.download.DownloadTaskProjection
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.i18n.bayaanString
 import com.bayaan.nativeapp.ui.collection.CollectionDestructiveDialog
+import com.bayaan.nativeapp.ui.collection.downloadForPlayback
 import com.bayaan.nativeapp.ui.reciters.PlaylistPickerDialog
 import com.bayaan.nativeapp.ui.reciters.SurahPlaybackTarget
 import com.bayaan.nativeapp.ui.reciters.buildSurahPlaybackTrack
@@ -65,7 +66,8 @@ private data class SurahOptionsData(
     val surahId: Int,
     val target: SurahPlaybackTarget,
     val isLoved: Boolean,
-    val isDownloaded: Boolean,
+    /** The rewayah id of the download that playback would use, empty for one of an old app version. */
+    val downloadedRewayatId: String?,
     val shareUrl: String?,
 )
 
@@ -87,13 +89,16 @@ private fun loadSurahOptions(
                 (favorite.rewayatId == play.stream.id || favorite.rewayatId.isNullOrBlank())
         }
     }.getOrDefault(false)
-    val isDownloaded = engine != null && play != null && runCatching {
-        engine.downloadsForReciterSorted(play.reciter.id).any { record ->
-            record.surahNumber.toInt() == surahId && record.rewayatId == play.stream.id
-        }
-    }.getOrDefault(false)
+    val downloadedRewayatId = if (engine == null || play == null) null else runCatching {
+        downloadForPlayback(
+            records = engine.downloadsForReciterSorted(play.reciter.id),
+            reciter = play.reciter,
+            surah = surahId,
+            rewayatId = play.stream.id,
+        )?.rewayatId
+    }.getOrNull()
     val shareUrl = engine?.let { surahShareUrl(it, target, surahId) }
-    return SurahOptionsData(surahId, target, isLoved, isDownloaded, shareUrl)
+    return SurahOptionsData(surahId, target, isLoved, downloadedRewayatId, shareUrl)
 }
 
 /**
@@ -209,13 +214,13 @@ internal fun SearchSurahOptionsHost(
             onAddToPlaylist = play?.let {
                 { pickerTarget = Triple(surah.id, it.reciter.id, it.stream.id) }
             },
-            isDownloaded = data.isDownloaded,
+            isDownloaded = data.downloadedRewayatId != null,
             isDownloading = task != null,
             downloadProgress = task?.progress,
-            onDownloadOrRemove = if (play != null && (downloads != null || data.isDownloaded)) {
+            onDownloadOrRemove = if (play != null && (downloads != null || data.downloadedRewayatId != null)) {
                 {
-                    if (data.isDownloaded) {
-                        removeTarget = Triple(surah.id, play.reciter.id, play.stream.id)
+                    if (data.downloadedRewayatId != null) {
+                        removeTarget = Triple(surah.id, play.reciter.id, data.downloadedRewayatId)
                     } else {
                         val title = surahDisplayName(surah, strings.isRtl)
                         val subtitle = reciterLocalizedName(play.reciter, strings.isRtl)

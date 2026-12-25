@@ -176,6 +176,7 @@ class AssetDownloadWorker(
                     KEY_ERROR to "DownloadCoordinator bridge unavailable",
                 ),
             )
+        if (!DownloadNetwork.mayStart(applicationContext, requireUnmetered)) return Result.retry()
         val partFile = File(spec.partPath)
         val runToken = coordinator.runToken(taskId)
         fun isReplaced(): Boolean = coordinator.runToken(taskId) != runToken

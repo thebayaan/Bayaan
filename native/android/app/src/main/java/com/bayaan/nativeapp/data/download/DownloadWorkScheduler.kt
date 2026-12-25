@@ -1,9 +1,7 @@
 package com.bayaan.nativeapp.data.download
 
 import android.content.Context
-import androidx.work.Constraints
 import androidx.work.ExistingWorkPolicy
-import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import com.bayaan.core.models.DownloadSpec
@@ -51,11 +49,7 @@ class WorkManagerDownloadScheduler(
         policy: DownloadEnqueuePolicy,
         subtitle: String,
     ) {
-        val constraints = Constraints.Builder()
-            .setRequiredNetworkType(
-                if (requireUnmetered) NetworkType.UNMETERED else NetworkType.CONNECTED,
-            )
-            .build()
+        val constraints = DownloadNetwork.constraints(appContext, requireUnmetered)
 
         val requestBuilder = OneTimeWorkRequestBuilder<AssetDownloadWorker>()
             .setConstraints(constraints)

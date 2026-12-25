@@ -7,6 +7,7 @@ import android.content.ContextWrapper
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.database.sqlite.SQLiteFullException
+import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Looper
 import androidx.compose.ui.test.assertIsDisplayed
@@ -295,10 +296,8 @@ class BayaanApplicationStartupRobolectricTest {
 
         fun queued() = workManager.getWorkInfosByTag(AssetDownloadWorker.WORK_TAG_ALL).get()
         assertTrue(waitUntil { queued().isNotEmpty() })
-        assertEquals(
-            setOf(NetworkType.CONNECTED),
-            queued().map { it.constraints.requiredNetworkType }.toSet(),
-        )
+        val asked = queued().map { requireNotNull(it.constraints.requiredNetworkRequest) }
+        assertTrue(asked.none { it.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) })
     }
 }
 

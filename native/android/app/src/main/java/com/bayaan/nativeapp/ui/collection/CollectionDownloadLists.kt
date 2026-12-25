@@ -183,3 +183,16 @@ internal class CollectionDownloadLists(
             }
         }
 }
+
+/** The download that playback would use, by the rule of [CollectionDownloadLists.isDownloadedForPlayback]. */
+internal fun downloadForPlayback(
+    records: List<FfiDownloadedSurah>,
+    reciter: FfiCatalogReciter,
+    surah: Int,
+    rewayatId: String,
+): FfiDownloadedSurah? {
+    val ofSurah = records.filter { it.surahNumber.toInt() == surah }
+    return ofSurah.firstOrNull { it.rewayatId == rewayatId }
+        ?: ofSurah.firstOrNull { it.rewayatId.isBlank() }
+            ?.takeIf { reciter.rewayat.firstOrNull()?.id == rewayatId }
+}
