@@ -452,11 +452,8 @@ fun BayaanNavHost(
             when (val target = pendingDeepLink) {
                 is DeepLinkTarget.MushafPage -> {
                     val page = target.page ?: runCatching { repository.getLastReadPage() }.getOrDefault(1)
-                    navigateToMushafPageWithWord(
-                        page.coerceIn(1, BayaanRoutes.MUSHAF_TOTAL_PAGES),
-                        null,
-                        null,
-                        target.rewayah,
+                    navigateToMushafRoute(
+                        BayaanRoutes.mushaf(page, rewayah = target.rewayah, openedSurah = target.surah),
                     )
                     onDeepLinkConsumed()
                 }

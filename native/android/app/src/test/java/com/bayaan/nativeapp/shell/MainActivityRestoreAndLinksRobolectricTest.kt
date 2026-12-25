@@ -115,7 +115,7 @@ class MainActivityRestoreAndLinksRobolectricTest {
         preparedApp<BayaanApplication>()
         val controller = Robolectric.buildActivity(MainActivity::class.java, viewIntent("bayaan://quran/18")).create()
         assertTrue(waitUntil { controller.get().peekPendingDeepLink() != null })
-        assertEquals(DeepLinkTarget.MushafPage(page = 293), controller.get().peekPendingDeepLink())
+        assertEquals(DeepLinkTarget.MushafPage(page = 293, surah = 18), controller.get().peekPendingDeepLink())
         controller.destroy()
     }
 

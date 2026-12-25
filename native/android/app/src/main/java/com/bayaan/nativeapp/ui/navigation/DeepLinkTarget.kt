@@ -11,6 +11,8 @@ sealed interface DeepLinkTarget {
         val page: Int? = null,
         val rewayah: RewayahId? = null,
         val themeHint: FfiDeepLinkThemeHint? = null,
+        /** The surah the link names: shown as the one being read, also when [page] starts with another. */
+        val surah: Int? = null,
     ) : DeepLinkTarget
 
     data class QuranVerse(

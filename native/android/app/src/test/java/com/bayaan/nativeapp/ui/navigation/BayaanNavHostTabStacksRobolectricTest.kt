@@ -461,6 +461,15 @@ class BayaanNavHostTabStacksRobolectricTest {
         open(DeepLinkTarget.MushafPage(page = 5, rewayah = RewayahId.QALUN))
         assertEquals(RewayahId.QALUN, mushafShown.last().rewayah)
     }
+
+    @Test
+    fun aSurahLinksSurahGoesToTheReader() = withHost {
+        // Page 604 starts with Al-Ikhlas and ends with An-Nas.
+        open(DeepLinkTarget.MushafPage(page = 604, rewayah = RewayahId.WARSH, surah = 112))
+        assertEquals(112, mushafShown.last().openedSurah)
+        assertEquals(RewayahId.WARSH, mushafShown.last().rewayah)
+        assertNull(mushafShown.last().highlightedVerse)
+    }
     // @ai-end
 
     // @ai-start
