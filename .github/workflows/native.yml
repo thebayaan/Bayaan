@@ -1225,13 +1225,15 @@ jobs:
           ./scripts/smoke-ios.sh "$app" "$RUNNER_TEMP/screens/ios17-ipad" 'iPad Air' || result=1
           exit "$result"
 
+      # The second one skips itself from iOS 26 on, where the system draws the bars.
       - name: Walk through the app on iOS 18
         if: always() && steps.build.outcome == 'success'
-        continue-on-error: true
-        timeout-minutes: 40
+        timeout-minutes: 45
         env:
           IOS_VERSION: '18'
-        run: ./scripts/walk-ios.sh ios "$RUNNER_TEMP/screens/walk18" 'iPhone 16' AppWalkUITests
+        run: >-
+          ./scripts/walk-ios.sh ios "$RUNNER_TEMP/screens/walk18" 'iPhone 16'
+          AppWalkUITests,AppWalkBrowseUITests/testP_BarsKeepTheirTouches
 
       - name: Upload
         if: always()

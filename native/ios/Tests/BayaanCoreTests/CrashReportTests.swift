@@ -231,6 +231,28 @@ final class CrashReportTests: XCTestCase {
         XCTAssertEqual(old["duration"] as? Double, 100)
     }
 
+    /// A start for CarPlay or a widget has no window, so the report can come before the app is in front.
+    func testACrashInTheBackgroundCountsBeforeTheAppIsInFront() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
+        let before = RecordingSentry()
+        let first = try client(before, directory)
+        first.resumeSession(at: Date(timeIntervalSince1970: 900))
+        first.pauseSession(at: Date(timeIntervalSince1970: 950))
+        _ = await first.flush()
+
+        let after = RecordingSentry()
+        let second = try client(after, directory)
+        second.captureCrash(crash, releaseTag: "app@1")
+        second.resumeSession(at: Date(timeIntervalSince1970: 2_000))
+        _ = await second.flush()
+
+        let sessions = try after.sessions()
+        XCTAssertEqual(sessions.map { $0["status"] as? String }, ["crashed", "ok"])
+        XCTAssertEqual(sessions.first?["sid"] as? String, try before.sessions().first?["sid"] as? String)
+        XCTAssertEqual(sessions.first?["duration"] as? Double, 100)
+    }
+
     func testAKeyFromTheEnvironmentCountsWhereTheBuildHasNone() {
         let build = ["KEY": "", "OTHER": " built in "]
         XCTAssertEqual(telemetrySetting("KEY", environment: ["KEY": "given"], info: build), "given")

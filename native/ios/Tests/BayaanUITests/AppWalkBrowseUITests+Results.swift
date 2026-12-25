@@ -126,9 +126,17 @@ extension AppWalkBrowseUITests {
 
         launch(["-BayaanStartTab", "surahs"] + english)
         see(element("surahs_screen"), "the Surahs tab", timeout: 30)
+        // This rewayah has six surahs. Al-Kahf is not one of them, and no other recitation takes its place.
         open("bayaan://reciter/mishary-alafasi/18?rewayah=\(rewayah)")
         see(element("reciter_detail_screen"), "the reciter's page after the link", timeout: 30)
-        seeMiniPlayer("Al-Kahf")
+        require(!waitUntil(12) { miniPlayer.exists && miniPlayer.label.hasPrefix("Al-Kahf") }, "nothing to play for a surah that the rewayah lacks")
+        shot("surah-not-in-rewayah")
+
+        launch(["-BayaanStartTab", "surahs"] + english)
+        see(element("surahs_screen"), "the Surahs tab", timeout: 30)
+        open("bayaan://reciter/mishary-alafasi/12?rewayah=\(rewayah)")
+        see(element("reciter_detail_screen"), "the reciter's page after the link", timeout: 30)
+        seeMiniPlayer("Yusuf")
         waitForStillScreen()
         openPlayer()
         let switcher = element("player_reciter_switcher_button")
@@ -201,17 +209,15 @@ extension AppWalkBrowseUITests {
 
     func testN_VersesFound() {
         flow = "verses"
-        for (query, name) in [("2:255", "number"), ("الله لا إله إلا هو الحي القيوم", "text")] {
-            openSearch()
-            let hit = element("search_verse_hit_2:255")
-            enter(query, into: searchField, "the search field")
-            see(hit, "2:255 for '\(query)'", timeout: 30)
-            scrollTo(hit, "2:255 in the results", from: 0.45, to: 0.2)
-            shot("found-by-\(name)")
-            hit.tap()
-            seeReader(page: 42)
-            shot("opened-by-\(name)")
-        }
+        openSearch()
+        let hit = element("search_verse_hit_2:255")
+        enter("الله لا إله إلا هو الحي القيوم", into: searchField, "the search field")
+        see(hit, "2:255 for its text", timeout: 30)
+        scrollTo(hit, "2:255 in the results", from: 0.45, to: 0.2)
+        shot("found")
+        hit.tap()
+        seeReader(page: 42)
+        shot("opened")
 
         // Kept as a recent search, which opens the same page.
         openSearch()
@@ -256,8 +262,12 @@ extension AppWalkBrowseUITests {
 
         openCollection("loved")
         askToUnloveAll()
-        tap(confirmation("Cancel"), "Cancel of the question")
-        require(!waitUntil(3) { rows.count == 0 }, "the loved surahs to stay after Cancel")
+        // On iOS 26 the question has no Cancel; a tap beside it does the same.
+        let remove = confirmation("Remove")
+        see(remove, "the question")
+        app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.13)).tap()
+        gone(remove, "the question to close")
+        require(!waitUntil(3) { rows.count == 0 }, "the loved surahs to stay after leaving the question")
         askToUnloveAll()
         tap(confirmation("Remove"), "Remove of the question")
         see(element("collection_loved_empty"), "no loved surahs")

@@ -240,6 +240,9 @@ final class AppWalkBrowseUITests: AppWalkCase {
         }
         seeMiniPlayer(names[2])
         if names.count > 3 {
+            // Paused, because a short surah ends before the queue is read.
+            miniPlayerButton.tap()
+            require(waitUntil(10) { miniPlayerButton.label == "Play" }, "the playlist to pause")
             require(upNextOfPlayer().contains(names[3]), "\(names[3]) after \(names[2])")
         }
         shot("third")
@@ -328,7 +331,6 @@ final class AppWalkBrowseUITests: AppWalkCase {
         enter("Husary", into: element("default_reciter_search_input"), "the reciter search")
         let reciter = element(identifierStartsWith: "default_reciter_item_")
         see(reciter, "a reciter named Husary", timeout: 30)
-        let reciterId = reciter.identifier
         reciter.tap()
         shot("default-reciter")
 
@@ -359,7 +361,7 @@ final class AppWalkBrowseUITests: AppWalkCase {
         openSettingsPage("defaultReciter")
         let current = element("default_reciter_current_card")
         see(current, "the default reciter after a restart")
-        require(anything(containing: "Husary").exists || element(reciterId).isSelected, "Husary to be kept")
+        require(anything(containing: "Hussary").exists, "Al-Hussary to be kept")
         shot("reciter-kept")
 
         openSettingsTab()
