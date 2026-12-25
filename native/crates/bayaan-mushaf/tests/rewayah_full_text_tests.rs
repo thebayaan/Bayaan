@@ -9,7 +9,7 @@ use std::path::Path;
 use std::thread;
 
 use bayaan_models::{MushafRenderer, MushafScript, NumberingSystem, RewayahId};
-use bayaan_mushaf::{MemoryTier, MushafEngine, TajweedConfig};
+use bayaan_mushaf::{MemoryTier, MushafEngine, ReadingEntry, TajweedConfig};
 use common::assets_mushaf_dir;
 
 const PAGES: std::ops::RangeInclusive<u16> = 1..=604;
@@ -194,6 +194,51 @@ fn every_verse_of_the_list_has_the_words_and_number_of_the_file() {
             "{rewayah:?}: the pages show {} verses, the file has {}",
             seen.len(),
             file.verses.len()
+        );
+    });
+}
+
+/// 18 surahs, such as Al-Hajj, have their title on the last line of the page before their first verse.
+#[test]
+fn every_surah_of_the_list_opens_with_its_title_and_basmala() {
+    for_every_rewayah(|engine, rewayah, _| {
+        let mut titles = Vec::new();
+        for page in PAGES {
+            let entries = engine
+                .project_page_verses(
+                    MushafScript::Madani1421,
+                    rewayah,
+                    page,
+                    &TajweedConfig::disabled(),
+                    NumberingSystem::Arab,
+                    &[],
+                )
+                .expect("project the page")
+                .entries;
+            for (index, entry) in entries.iter().enumerate() {
+                let ReadingEntry::SurahHeader { banner, basmala } = entry else {
+                    continue;
+                };
+                let surah = banner.surah_number;
+                titles.push(surah);
+                assert_eq!(
+                    basmala.is_some(),
+                    !matches!(surah, 1 | 9),
+                    "{rewayah:?}: the basmala of surah {surah}"
+                );
+                let Some(ReadingEntry::Verse(first)) = entries.get(index + 1) else {
+                    panic!("{rewayah:?}: no verse under the title of surah {surah}");
+                };
+                assert_eq!(
+                    (first.verse_key.surah, first.verse_key.ayah),
+                    (surah, 1),
+                    "{rewayah:?}: the verse under the title on page {page}"
+                );
+            }
+        }
+        assert!(
+            titles.iter().copied().eq(1..=114),
+            "{rewayah:?}: titles {titles:?}"
         );
     });
 }

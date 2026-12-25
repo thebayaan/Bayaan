@@ -90,6 +90,10 @@ pub fn project_page_verses_with_units(
             continue;
         }
         for word in &line.words {
+            if word.verse_key.ayah == 1 && word.position == 1 {
+                // 18 surahs have their banner on the last line of the page before.
+                banner_lines.entry(word.verse_key.surah).or_insert(1);
+            }
             let spec = resolve_word_row_spec(layout.rewayah, word, units_index);
             let key = spec.row_key.clone();
             if !words_by_row.contains_key(&key) {
