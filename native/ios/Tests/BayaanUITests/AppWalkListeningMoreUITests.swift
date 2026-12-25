@@ -484,14 +484,16 @@ final class AppWalkListeningMoreUITests: AppWalkCase {
         for (screen, arguments) in [
             ("Home", ["-BayaanStartTab", "home", "-BayaanLanguage", "en"]),
             ("the reader", ["-BayaanStartMushafPage", "3", "-BayaanLanguage", "en"]),
+            // The lost tap came soon after the reader had closed.
+            ("the reader, at once", ["-BayaanStartMushafPage", "3", "-BayaanLanguage", "en"]),
         ] {
             launch(arguments)
-            if screen == "the reader" {
+            if screen != "Home" {
                 seeReader(page: 3)
                 leaveReader()
             }
             require(waitUntil(30) { smallPlayerButton.exists }, "the mini player after \(screen)")
-            waitForStillScreen()
+            if !screen.hasSuffix("at once") { waitForStillScreen() }
             var taps = 0
             while taps < 4 {
                 smallPlayerButton.tap()
