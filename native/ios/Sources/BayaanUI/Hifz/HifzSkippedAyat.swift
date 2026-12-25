@@ -63,3 +63,32 @@ struct HifzSkippedAyat: Equatable, Sendable {
         mark.kind == .missed && (mark.status == .mistake || mark.status == .corrected)
     }
 }
+
+extension RecitationShownFlagModel {
+    /// A saved take's flags as the reader sees them (`shownFlags` in `services/recitation/flags.ts`):
+    /// only the kinds that are shown, once each, without the dismissed ones, in mushaf order.
+    static func saved(
+        _ flags: [RecitationTakeFlagModel],
+        dismissed: Set<String>
+    ) -> [RecitationShownFlagModel] {
+        var byKey: [String: RecitationShownFlagModel] = [:]
+        for flag in flags {
+            let kind: RecitationShownFlagKind
+            switch flag.kind {
+            case "possible_skipped_ayah": kind = .skippedAyah
+            case "possible_omission": kind = .skippedWord
+            case "possible_substitution":
+                kind = flag.source == "similar_verse" ? .similarAyah : .differentWord
+            default: continue
+            }
+            // A flag on a whole ayah has no word, so a dismissal holds for the ayah.
+            let word = kind == .skippedAyah || kind == .similarAyah ? 0 : flag.word
+            let key = "\(kind.rawValue):\(flag.surah):\(flag.ayah):\(word)"
+            guard !dismissed.contains(key) else { continue }
+            byKey[key] = RecitationShownFlagModel(
+                key: key, kind: kind.rawValue, surah: flag.surah, ayah: flag.ayah, word: word
+            )
+        }
+        return byKey.values.sorted { ($0.surah, $0.ayah, $0.word, $0.kind) < ($1.surah, $1.ayah, $1.word, $1.kind) }
+    }
+}

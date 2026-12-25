@@ -73,10 +73,9 @@ public struct FullPlayerView: View {
     @Environment(\.bayaanPlayerIsParked) var isParked
 
     public struct DisplayOptionsSnapshot: Equatable, Sendable {
-        /// The Arabic size at `arabicFontScale == 1`.
-        static let baseArabicFontSize: CGFloat = 26
-        /// The mushaf verse list's scale range, 0.75...1.8.
-        static let arabicFontSizeRange: ClosedRange<CGFloat> = 19.5...46.8
+        /// The ten sizes of the mushaf's verse list, 4 pt apart.
+        static let arabicFontSizeRange: ClosedRange<CGFloat> = 10...46
+        static let arabicFontSizeStep: CGFloat = 4
 
         public var showTranslation: Bool
         public var showWordByWord: Bool
@@ -106,7 +105,6 @@ public struct FullPlayerView: View {
         guard let settings = try? engine.getAppSettings() else {
             return DisplayOptionsSnapshot(showTranslation: aids.showTranslation)
         }
-        let arabicSize = DisplayOptionsSnapshot.baseArabicFontSize * CGFloat(settings.arabicFontScale)
         let savedLevel = (try? engine.getPreference(key: MushafReaderStore.translationFontSizePrefKey))
             .flatMap { Int($0) }
         let level = savedLevel
@@ -114,8 +112,7 @@ public struct FullPlayerView: View {
         return DisplayOptionsSnapshot(
             showTranslation: aids.showTranslation,
             showWordByWord: settings.showWbw,
-            // The scale is stored as a Float: round so that 32 pt reads back as 32.
-            arabicFontSize: (arabicSize * 10).rounded() / 10,
+            arabicFontSize: MushafReaderStore.arabicFontSize(forScale: settings.arabicFontScale),
             translationFontSize: MushafReaderStore.actualFontSize(forDisplayLevel: level)
         )
     }
@@ -136,7 +133,9 @@ public struct FullPlayerView: View {
             _ = try? engine.updateAppSettings(AppSettingsPatchModel(showWbw: options.showWordByWord))
         }
         if abs(options.arabicFontSize - saved.arabicFontSize) > 0.05 {
-            let scale = Float(options.arabicFontSize / DisplayOptionsSnapshot.baseArabicFontSize)
+            let step = Int(((options.arabicFontSize - DisplayOptionsSnapshot.arabicFontSizeRange.lowerBound)
+                    / DisplayOptionsSnapshot.arabicFontSizeStep).rounded()) + 1
+            let scale = MushafReaderStore.arabicFontScale(forDisplayLevel: step)
             _ = try? engine.updateAppSettings(AppSettingsPatchModel(arabicFontScale: scale))
         }
         var current = options

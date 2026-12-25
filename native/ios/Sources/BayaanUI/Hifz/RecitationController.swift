@@ -896,7 +896,7 @@ public final class IosRecitationController {
     private var sessionMonotonicStartNs: UInt64 = 0
     public private(set) var recordedPeeks: [RecitationTakePeekModel] = []
     /// Flags the reader read correctly, in this take or an earlier one, by key.
-    private var dismissedFlagKeys: Set<String> = []
+    private(set) var dismissedFlagKeys: Set<String> = []
     private var liveDismissedMarks: [RecitationMistakeSelection] = []
     private var isStoppingFollowAlong: Bool = false
     private var isStoppingIdentify: Bool = false
@@ -2959,6 +2959,8 @@ public final class IosRecitationController {
     public func refreshRecitationHistory(limit: UInt32 = 30) {
         guard let log = recitationLog else { return }
         recentTakes = (try? log.listRecitationTakes(limit: limit, offset: 0)) ?? []
+        // The history rows leave out the flags read correctly before, also with no take run yet.
+        dismissedFlagKeys.formUnion((try? log.listDismissedRecitationFlags()) ?? [])
         analyticsSummary = (try? log.getRecitationAnalyticsSummary(sinceUnixMs: nil)) ?? RecitationAnalyticsSummaryModel()
     }
 
