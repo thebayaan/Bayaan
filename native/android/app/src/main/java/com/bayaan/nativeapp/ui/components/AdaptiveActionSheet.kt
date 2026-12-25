@@ -376,6 +376,7 @@ fun AdaptiveActionSheet(
             }
             Column(
                 modifier = Modifier
+                    .clearOfStatusBar()
                     .fillMaxWidth()
                     .navigationBarsPadding()
                     .padding(horizontal = contentHorizontalPadding)

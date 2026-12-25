@@ -100,9 +100,9 @@ final class AppWalkAdhkarUITests: AppWalkCase {
 
     func testB_SavedList() {
         flow = "adhkar-saved"
-        let save = element("dhikr_reader_bookmark_button")
         for id in ["78", "81"] {
             openMorning(id)
+            let save = element("dhikr_reader_bookmark_button")
             see(save, "the bookmark of the dhikr")
             if save.label != "Remove bookmark" { save.tap() }
             require(waitUntil(10) { save.label == "Remove bookmark" }, "\(id) to be saved, not '\(save.label)'")
@@ -114,6 +114,7 @@ final class AppWalkAdhkarUITests: AppWalkCase {
         shot("two")
 
         openMorning("78")
+        let save = element("dhikr_reader_bookmark_button")
         tap(save, "the bookmark that is on")
         require(waitUntil(10) { save.label != "Remove bookmark" }, "78 to be removed")
         openAdhkar()
@@ -130,6 +131,7 @@ final class AppWalkAdhkarUITests: AppWalkCase {
     func testC_CounterKept() {
         flow = "adhkar-count"
         // 86 is said three times.
+        openMorning("86")
         let counter = element("tasbeeh_counter_tap_area")
         func open() {
             openMorning("86")

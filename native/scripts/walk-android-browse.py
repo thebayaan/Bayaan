@@ -531,7 +531,7 @@ def back_button():
     def to_theme():
         open_tab("Settings")
         tap("Mushaf Settings")
-        find(re.compile("(?i)^font"))
+        find("VIEW TYPE")
 
     def to_notes():
         open_section("Notes")
