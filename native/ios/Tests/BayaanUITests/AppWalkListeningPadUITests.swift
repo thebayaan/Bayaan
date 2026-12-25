@@ -82,4 +82,9 @@ final class AppWalkListeningPadUITests: AppWalkCase {
         shot("end")
         report()
     }
+
+    func testD_LinksThatPlay() throws {
+        try begin("lpd")
+        walkColdLinks()
+    }
 }

@@ -457,4 +457,11 @@ final class AppWalkListeningUITests: AppWalkCase {
         shot("new-reciter")
         report()
     }
+
+    // MARK: - Links
+
+    func testN_LinksThatPlay() {
+        flow = "ln"
+        walkColdLinks()
+    }
 }
