@@ -1,0 +1,166 @@
+// @ai-generated
+import UIKit
+import XCTest
+
+/// Faults the older app once had in its reader, looked for here on an iPhone. One test is one flow.
+@MainActor
+final class AppWalkReadingMoreUITests: AppWalkReadingCase {
+    private func open(_ link: String) {
+        guard let url = URL(string: link) else { return require(false, "a link from \(link)") }
+        app.open(url)
+        _ = app.wait(for: .runningForeground, timeout: 30)
+    }
+
+    // MARK: - a) A link while a sheet covers the reader
+
+    func testA_LinksOverSheets() {
+        flow = "ma"
+        start(page: 50)
+        resetReader()
+        openSettings()
+        followLink(to: 76, over: element("settings_view_classic"), "the Mushaf settings")
+        _ = longPressVerse(atHeight: 0.5)
+        followLink(to: 255, over: element("verse_action_bookmark"), "the verse sheet")
+        tap(element("mushaf_toolbar_search"), "Search in the reader")
+        see(element("quick_jump_tab_surah"), "Quick Jump")
+        followLink(to: 604, over: element("quick_jump_tab_surah"), "Quick Jump")
+        report()
+    }
+
+    private func followLink(to page: Int, over sheet: XCUIElement, _ name: String) {
+        open("bayaan://mushaf?page=\(page)")
+        notePage(page, "after a link over \(name)")
+        note(waitUntil(10) { !sheet.exists }, "\(name) still covers the page a link opened")
+        shot("link-\(page)")
+        if sheet.exists { start(page: page) }
+    }
+
+    // MARK: - b) The short first pages on the side
+
+    func testB_FirstPagesInLandscape() {
+        flow = "mb"
+        start(page: 1)
+        resetReader()
+        for direction in ["horizontal", "vertical"] {
+            for page in [1, 2] {
+                start(page: page)
+                if page == 1 { choosing("settings_scroll_\(direction)") }
+                turn(.landscapeLeft)
+                waitForStillScreen()
+                shot("\(direction)-page-\(page)")
+                note(pageInk().share > 0.01, "page \(page) starts below the screen, \(direction)")
+                turn(.portrait)
+            }
+        }
+        resetReader()
+        report()
+    }
+
+    // MARK: - c) The last line of a page
+
+    /// Marks below these last lines were once cut off. The pictures are the point.
+    private let lastLines = [50, 248, 378, 525]
+
+    func testC1_LastLinesMadani() { walkLastLines("mc1", ["dk_v1", "dk_v2"]) }
+
+    func testC2_LastLinesIndoPakAndPrinted() { walkLastLines("mc2", ["dk_indopak", "qcf_v2"]) }
+
+    private func walkLastLines(_ name: String, _ formats: [String]) {
+        flow = name
+        executionTimeAllowance = 600
+        start(page: 50)
+        resetReader()
+        for format in formats {
+            choosing("settings_format_\(format)")
+            for page in lastLines {
+                start(page: page)
+                pageShot("\(format)-page-\(page)")
+            }
+        }
+        resetReader()
+        report()
+    }
+
+    func testC3_LastLinesInLandscape() {
+        flow = "mc3"
+        executionTimeAllowance = 600
+        start(page: 50)
+        resetReader()
+        for format in ["dk_v1", "qcf_v2"] {
+            choosing("settings_format_\(format)")
+            for page in lastLines {
+                start(page: page)
+                turn(.landscapeLeft)
+                for _ in 0..<3 { app.swipeUp() }
+                waitForStillScreen()
+                shot("\(format)-page-\(page)-end")
+                notePage(page, "at the end of \(page) on its side")
+                turn(.portrait)
+            }
+        }
+        resetReader()
+        report()
+    }
+
+    // MARK: - d) Lines that once ended beside the margin
+
+    func testD_LinesReachTheMargins() {
+        flow = "md"
+        start(page: 100)
+        resetReader()
+        pageShot("hafs-page-100")
+        start(page: 6)
+        openSettings()
+        pickRewayah("shubah")
+        closeSettings()
+        note(waitUntil(20) { readerTitleText.contains("Shu") }, "the header does not say Shu'bah: '\(readerTitleText)'")
+        pageShot("shubah-page-6")
+        resetReader()
+        report()
+    }
+
+    // MARK: - e) A word over a recitation
+
+    func testE_WordPausesTheRecitation() {
+        flow = "me"
+        start(page: 42)
+        resetReader()
+        tap(element("mushaf_toolbar_play"), "Play in the reader's toolbar")
+        confirmPlayback()
+        require(waitUntil(60) { !recitedVerse().isEmpty }, "a verse to be recited")
+        let recitation = element("mushaf_toolbar_play_pause")
+        note(waitUntil(20) { recitation.label.hasPrefix("Pause") }, "the button of a running recitation says '\(recitation.label)'")
+        app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 1.2)
+        tap(element("verse_action_word_study"), "Word Study over a recitation")
+        tap(element("word_study_play_word"), "Play of the first word", timeout: 20)
+        shot("word")
+        tap(element("verse_actions_back"), "Back to the verse sheet")
+        dismissVerseSheet()
+        if !recitation.exists { app.windows.firstMatch.tap() }
+        see(recitation, "the paused recitation in the toolbar")
+        let verse = recitedVerse()
+        // Long after the word has ended.
+        let resumed = waitUntil(12) { recitation.label.hasPrefix("Pause") || recitedVerse() != verse }
+        note(!resumed, "the recitation went on after the word: '\(recitation.label)', \(recitedVerse())")
+        shot("paused")
+        report()
+    }
+
+    // MARK: - f) A link to elsewhere starts the app that was left in the reader
+
+    func testF_LinkStartsTheAppElsewhere() {
+        flow = "mf"
+        start(page: 77)
+        XCUIDevice.shared.press(.home)
+        require(waitUntil(20) { app.state != .runningForeground }, "the app to leave the screen")
+        app.terminate()
+        require(waitUntil(20) { app.state == .notRunning }, "the app to end")
+        // As the system does it for a widget.
+        open("bayaan://adhkar/morning-adhkar")
+        let target = element(identifierStartsWith: "dhikr_")
+        note(target.waitForExistence(timeout: 60), "the link does not lead to the morning adhkar")
+        note(!readerTitle.exists, "the reader covers what the link opened")
+        shot("adhkar")
+        report()
+    }
+}
