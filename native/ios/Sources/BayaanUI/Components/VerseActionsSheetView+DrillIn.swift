@@ -202,6 +202,7 @@ extension VerseActionsSheetView {
                 surahs: store.surahs,
                 themeSpec: themeSpec,
                 engine: engine,
+                renderer: previewRenderer,
                 onJumpToVerse: { target in
                     jumpToRelatedVerse(target)
                 }
@@ -217,6 +218,10 @@ extension VerseActionsSheetView {
                 surahs: store.surahs,
                 themeSpec: themeSpec,
                 engine: engine,
+                renderer: previewRenderer,
+                onResolveTajweedSpans: { target, text in
+                    tajweedEnabled ? store.rustTajweedSpans(forText: text, verseKey: target, darkMode: themeSpec.isDark) : []
+                },
                 onResolvePreview: { target in
                     store.arabicPreview(for: target)
                 },

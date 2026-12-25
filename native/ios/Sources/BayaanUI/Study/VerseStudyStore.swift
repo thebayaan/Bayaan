@@ -498,13 +498,14 @@ public final class VerseStudyStore {
     // MARK: - Lazily Loaded Study Screens ('books', 'similar', 'phrases', 'root')
 
     /// Lazily loads classical I'rab books across all selected verses (`origin/develop` `useIrabBooks`).
+    /// A load that failed is not kept, so the next call (Try again, or opening the tab) loads again.
     public func loadBooksTabIfNeeded() {
         guard !booksTabLoaded else { return }
-        booksTabLoaded = true
         let targetKeys = hafsKeys.isEmpty ? [verseKey] : hafsKeys
         let tab = dataSource?.getWordStudyBooksTab(verseKeys: targetKeys)
             ?? WordStudyBooksTabModel(verseKeys: targetKeys, books: [])
         wordStudyBooksTab = tab
+        booksTabLoaded = !tab.loadFailed
         if let existing = wordStudy {
             wordStudy = WordStudyBundleModel(
                 verseKey: existing.verseKey,
@@ -515,6 +516,11 @@ public final class VerseStudyStore {
                 sources: existing.sources
             )
         }
+    }
+
+    /// Try again after the shown verse's words or their i'rab failed to load.
+    public func retryWordStudyLoad() {
+        loadForVerse(rewayah: rewayah)
     }
 
     /// Loads `'similar'` (`matching-ayah.db`) matches distinct from `'phrases'`.
@@ -557,8 +563,7 @@ public final class VerseStudyStore {
         if let cached = similarArabicPreviews[target] {
             return cached
         }
-        let text = dataSource?.getVerseArabicText(verseKey: target, script: script, rewayah: rewayah)
-            ?? ((try? engine.verseArabicText(rewayah: rewayah, verseKey: target)) ?? "")
+        let text = previewText(target, script: script)
         if !text.isEmpty {
             similarArabicPreviews[target] = text
         }
@@ -567,12 +572,20 @@ public final class VerseStudyStore {
 
     private func populateArabicPreviews(for keys: [VerseKey], script: MushafScript) {
         for vk in keys where similarArabicPreviews[vk] == nil {
-            let text = dataSource?.getVerseArabicText(verseKey: vk, script: script, rewayah: rewayah)
-                ?? ((try? engine.verseArabicText(rewayah: rewayah, verseKey: vk)) ?? "")
+            let text = previewText(vk, script: script)
             if !text.isEmpty {
                 similarArabicPreviews[vk] = text
             }
         }
+    }
+
+    /// A verse as the similar and shared phrase screens draw it: the mushaf's own words with the
+    /// rewayah's verse marker (`getVerseText`).
+    private func previewText(_ key: VerseKey, script: MushafScript) -> String {
+        if let text = try? engine.verseShareText(rewayah: rewayah, verseKey: key), !text.isEmpty {
+            return text
+        }
+        return hafsVerseArabicText(key, script: script)
     }
 
     // MARK: - Root Search (Opened from Word Study Morphology Root Chip)

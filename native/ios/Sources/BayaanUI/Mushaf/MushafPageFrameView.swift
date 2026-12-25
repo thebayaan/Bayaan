@@ -4,6 +4,52 @@ import SwiftUI
 import UIKit
 #endif
 
+/// Text that could not be read, and the way to read it again (RN `MushafLoadFailed`, `app/mushaf.tsx`).
+public struct MushafLoadFailure {
+    public let title: String
+    public let message: String?
+    public let retryLabel: String
+    public let retry: @MainActor () -> Void
+}
+
+/// Stands where the text would, in the colours of the page.
+struct MushafLoadFailedView: View {
+    let failure: MushafLoadFailure
+    let themeSpec: MushafReadingThemeSpec
+    @Environment(\.bayaanLanguage) private var language
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Text(failure.title)
+                .font(BayaanFont.ui(size: 17, weight: .semibold, language: language))
+                .padding(.horizontal, 24)
+            if let message = failure.message {
+                Text(message)
+                    .font(BayaanFont.ui(size: 14, weight: .regular, language: language))
+                    .opacity(0.7)
+                    .padding(.top, 8)
+                    .padding(.horizontal, 32)
+            }
+            Button {
+                failure.retry()
+            } label: {
+                Text(failure.retryLabel)
+                    .font(BayaanFont.ui(size: 15, weight: .semibold, language: language))
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 10)
+                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(themeSpec.text, lineWidth: 0.5))
+                    .contentShape(RoundedRectangle(cornerRadius: 10))
+            }
+            .buttonStyle(.plain)
+            .padding(.top, 20)
+            .accessibilityIdentifier("mushaf_load_retry")
+        }
+        .multilineTextAlignment(.center)
+        .foregroundStyle(themeSpec.text)
+        .environment(\.layoutDirection, language.isRTL ? .rightToLeft : .leftToRight)
+    }
+}
+
 /// Wraps a single `MushafPageCanvasView` inside Bayaan's exact Book Page Edge Decoration
 /// (`origin/develop` `components/mushaf/PageEdgeDecoration.tsx`, `constants.ts`, `main.tsx`):
 /// - Full-bleed physical LTR book coordinate frame (isolating from RTL `TabView` paging)
@@ -26,6 +72,8 @@ public struct MushafPageFrameView: View {
 
     public let pageNumber: UInt16
     public let pageLayout: PageLayout?
+    /// Set when the page could not be read.
+    public let loadFailure: MushafLoadFailure?
     public let shapedPage: ShapedPageModel?
     public let decorations: PageDecorationsModel?
     public let rustTajweedSpans: [LineTajweedSpansModel]
@@ -85,6 +133,7 @@ public struct MushafPageFrameView: View {
     public init(
         pageNumber: UInt16,
         pageLayout: PageLayout?,
+        loadFailure: MushafLoadFailure? = nil,
         shapedPage: ShapedPageModel? = nil,
         decorations: PageDecorationsModel? = nil,
         rustTajweedSpans: [LineTajweedSpansModel] = [],
@@ -143,6 +192,7 @@ public struct MushafPageFrameView: View {
     ) {
         self.pageNumber = pageNumber
         self.pageLayout = pageLayout
+        self.loadFailure = loadFailure
         self.shapedPage = shapedPage
         self.decorations = decorations
         self.rustTajweedSpans = rustTajweedSpans
@@ -581,6 +631,19 @@ public struct MushafPageFrameView: View {
                             isActivePage: isCurrentPage,
                             onZoomedChanged: handleCanvasZoomChanged
                         )
+                    } else if let loadFailure {
+                        // A phone held sideways shows only the top of the canvas.
+                        MushafLoadFailedView(failure: loadFailure, themeSpec: themeSpec)
+                            .padding(.top, landscapeMetrics == nil ? 0 : paddingTop - shortTopOffset)
+                            .frame(
+                                maxWidth: .infinity,
+                                maxHeight: .infinity,
+                                alignment: landscapeMetrics == nil ? .center : .top
+                            )
+                            .contentShape(Rectangle())
+                            .onTapGesture {
+                                onToggleChrome?()
+                            }
                     } else if isCurrentPage {
                         ProgressView()
                             .tint(themeSpec.accent)

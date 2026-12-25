@@ -149,62 +149,23 @@ extension DKMushafCanvasUIView {
             }
         }
 
-        // Layer 0: Theme zebra stripe (`Color(text).alpha(0.12)` on even `themeIndex` when `showThemes == true`)
-        if !model.themeZebraVerses.isEmpty {
-            let zebraColor = UIColor(model.themeSpec.themeZebraFill).cgColor
-            drawMergedVerseBands(
-                ctx: ctx, sortedWords: sortedWords, line: line, slot: slot,
-                bandY: bandY, bandH: bandH, radius: bandRadius
-            ) { word in
-                model.themeZebraVerses.contains(word.verseKey) ? ("zebra", zebraColor) : nil
-            }
-        }
-
-        // Layer 0.5 & 1: Bookmark Teal (`0.34`) beneath Persistent User Highlight (`0.30`), merged seamlessly
-        let bands = model.verseBands
-        if !bands.highlighted.isEmpty || !bands.bookmarked.isEmpty {
-            let bookmarkColor = UIColor(model.themeSpec.bookmarkHighlightFill).cgColor
-            drawMergedVerseBands(
-                ctx: ctx, sortedWords: sortedWords, line: line, slot: slot,
-                bandY: bandY, bandH: bandH, radius: bandRadius
-            ) { word in
-                if let color = bands.highlightColor(wordId: word.wordId, verseKey: word.verseKey) {
-                    let c = BayaanHighlightPalette.resolveCanvasColor(hexOrKey: color, isDark: model.themeSpec.isDark)
-                    return ("hl:\(color.lowercased())", UIColor(c).cgColor)
-                }
-                if bands.bookmarked.contains(wordId: word.wordId, verseKey: word.verseKey) {
-                    return ("bookmark", bookmarkColor)
-                }
-                return nil
-            }
-        }
-
-        // Layer 2a: Active playback verse band (merged seamlessly across the line)
-        if !bands.playing.isEmpty {
-            let playColor = UIColor(model.themeSpec.activeVerseFill).cgColor
-            drawMergedVerseBands(
-                ctx: ctx, sortedWords: sortedWords, line: line, slot: slot,
-                bandY: bandY, bandH: bandH, radius: bandRadius
-            ) { word in
-                bands.playing.contains(wordId: word.wordId, verseKey: word.verseKey) ? ("play", playColor) : nil
-            }
-        }
-
-        // Layer 2b: Flashed verse, in the selection tint as RN flashes it (the matched words go over it in 2c)
+        // The verse's one tint: selection or search flash, playback, colour highlight, bookmark, theme zebra
         let flash = MushafSearchFlash(
             verse: model.searchHighlightedVerse,
             wordPosition: model.searchHighlightedWordPosition,
             words: model.searchHighlightedWords,
             wordIds: model.searchHighlightedWordIds
         )
-        if flash.verse != nil {
-            let flashColor = UIColor(model.themeSpec.selectedVerseFill).cgColor
-            drawMergedVerseBands(
-                ctx: ctx, sortedWords: sortedWords, line: line, slot: slot,
-                bandY: bandY, bandH: bandH, radius: bandRadius
-            ) { word in
-                flash.holds(wordId: word.wordId, verseKey: word.verseKey) ? ("flash", flashColor) : nil
-            }
+        drawMergedVerseBands(
+            ctx: ctx, sortedWords: sortedWords, line: line, slot: slot,
+            bandY: bandY, bandH: bandH, radius: bandRadius
+        ) { word in
+            model.verseBands.tint(
+                wordId: word.wordId,
+                verseKey: word.verseKey,
+                flashed: flash.holds(wordId: word.wordId, verseKey: word.verseKey),
+                zebra: model.themeZebraVerses.contains(word.verseKey)
+            ).map { ($0.mergeKey, UIColor(model.themeSpec.pageFill($0)).cgColor) }
         }
 
         // Layer 2b.5: Structural ayah flags (`skippedAyah` / `similarAyah`, `useRecitationLineHighlights.ts:88-90,132-153`):
@@ -266,17 +227,6 @@ extension DKMushafCanvasUIView {
                 fillRoundedRect(ctx: ctx, rect: wordRect, radius: bandRadius, color: UIColor(model.themeSpec.activeWordFill).cgColor)
             } else if isWordSearchFlash {
                 fillRoundedRect(ctx: ctx, rect: wordRect, radius: bandRadius, color: UIColor(model.themeSpec.searchFlashFill).cgColor)
-            }
-        }
-
-        // Layer 3: Multi-verse drag / long-press selection (`Color(text).alpha(0.15 dark / 0.18 light)`), merged seamlessly
-        if !bands.selected.isEmpty {
-            let selectColor = UIColor(model.themeSpec.selectedVerseFill).cgColor
-            drawMergedVerseBands(
-                ctx: ctx, sortedWords: sortedWords, line: line, slot: slot,
-                bandY: bandY, bandH: bandH, radius: bandRadius
-            ) { word in
-                bands.selected.contains(wordId: word.wordId, verseKey: word.verseKey) ? ("selected", selectColor) : nil
             }
         }
     }

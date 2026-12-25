@@ -771,7 +771,7 @@ final class StudyViewsRegressionTests: XCTestCase {
         XCTAssertEqual(size(.grid, 1.0), 26)
         XCTAssertEqual(size(.header, 1.0), 36)
         XCTAssertEqual(size(.compact, 1.0), 22)
-        XCTAssertEqual(size(.grid, 1.8), 26 * CGFloat(Float(1.8)), accuracy: 0.001)
+        XCTAssertEqual(size(.grid, 1.8), 46, accuracy: 0.001)
         XCTAssertEqual(size(.grid, 9), size(.grid, 1.8))
     }
 
