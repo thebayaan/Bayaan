@@ -90,6 +90,10 @@ extension MushafReaderStore {
         pageDecorations = pageDecorations.filter { activeWindow.contains($0.key) }
         pageBasmalaTexts = pageBasmalaTexts.filter { activeWindow.contains($0.key) }
         hydratedBasmalaPages = hydratedBasmalaPages.intersection(activeWindow)
+        // A page dropped with the window is asked for again when the reader returns to it.
+        if !failedPages.isSubset(of: activeWindow) {
+            failedPages.formIntersection(activeWindow)
+        }
         currentSpread = Self.computeLocalSpread(script: currentScript, page: centerPage, totalPages: totalPages)
 
         // Bounded 12-page LRU for HarfBuzz-shaped glyph pages + overlays
@@ -166,7 +170,8 @@ extension MushafReaderStore {
         let needShaping = self.readingMode != .verseByVerse && ds != nil
         let missingShaped: [UInt16] = needShaping
             ? orderedTargets.filter { p in
-                (!wantQcf && shapedPages[p] == nil)
+                // A page that failed holds an empty stand-in, not its shaped lines.
+                (!wantQcf && (shapedPages[p] == nil || failedPages.contains(p)))
                     || (wantTajweed && pageTajweedSpans[p] == nil)
                     || (wantDiffs && pageRewayahDiffs[p] == nil)
                     || (wantAllah && (pageAllahNameSpans[p] == nil || pageAllahNameWordKeys[p] == nil))
@@ -188,6 +193,7 @@ extension MushafReaderStore {
 
             windowHydrationTask = Task.detached(priority: .userInitiated) { [weak self] in
                 var newLayouts: [UInt16: PageLayout] = [:]
+                var unreadPages: Set<UInt16> = []
                 var newDecorations: [UInt16: PageDecorationsModel] = [:]
                 var newBasmalas: [UInt16: String] = [:]
                 var hydratedBasmalas: Set<UInt16> = []
@@ -201,6 +207,8 @@ extension MushafReaderStore {
                             newLayouts[target] = bundle.layout
                         } else if let layout = try? eng.loadPage(script: currentScript, rewayah: currentRewayah, pageNumber: target) {
                             newLayouts[target] = layout
+                        } else {
+                            unreadPages.insert(target)
                         }
                     }
                     if needDecorationPages.contains(target) {
@@ -246,6 +254,7 @@ extension MushafReaderStore {
 
                 if Task.isCancelled || wCanceller.isCancelled { return }
                 let layoutsSnapshot = newLayouts
+                let unreadSnapshot = unreadPages
                 let decorationsSnapshot = newDecorations
                 let basmalasSnapshot = newBasmalas
                 let hydratedBasmalasSnapshot = hydratedBasmalas
@@ -259,6 +268,10 @@ extension MushafReaderStore {
                         self.missingTextRewayah = currentRewayah
                     }
                     for (p, layout) in layoutsSnapshot { self.loadedPages[p] = layout }
+                    let failed = self.failedPages.subtracting(layoutsSnapshot.keys).union(unreadSnapshot)
+                    if failed != self.failedPages {
+                        self.failedPages = failed
+                    }
                     for (p, dec) in decorationsSnapshot { self.pageDecorations[p] = dec }
                     for (p, basmala) in basmalasSnapshot { self.pageBasmalaTexts[p] = basmala }
                     self.hydratedBasmalaPages.formUnion(hydratedBasmalasSnapshot)
@@ -386,6 +399,73 @@ extension MushafReaderStore {
         (try? engine.loadPage(script: script, rewayah: .hafs, pageNumber: page)) != nil
     }
 
+    // MARK: - Pages That Could Not Be Read (RN `MushafLoadFailed`, `app/mushaf.tsx`)
+
+    /// What `page` shows in place of its text after a failed read; `nil` while it loads or once it has.
+    public func loadFailure(ofPage page: UInt16) -> MushafLoadFailure? {
+        guard failedPages.contains(page) else { return nil }
+        return mushafLoadFailure { [weak self] in self?.retryPage(page) }
+    }
+
+    public func retryPage(_ page: UInt16) {
+        guard failedPages.remove(page) != nil else { return }
+        // What was read along with the failure can be empty for the same reason.
+        shapedPages[page] = nil
+        pageDecorations[page] = nil
+        pageBasmalaTexts[page] = nil
+        hydratedBasmalaPages.remove(page)
+        pageTajweedSpans[page] = nil
+        pageRewayahDiffs[page] = nil
+        pageAllahNameSpans[page] = nil
+        pageAllahNameWordKeys[page] = nil
+        pageThemeZebraVerseKeys[page] = nil
+        qcfPages[page] = nil
+        loadWindowAround(currentPage)
+    }
+
+    /// The reading list's message: a rewayah other than Hafs is named (RN `VerseUnitsPending.tsx`).
+    func readingListLoadFailure(retry: @escaping @MainActor () -> Void) -> MushafLoadFailure {
+        guard rewayah != .hafs else { return mushafLoadFailure(retry: retry) }
+        let label = localizedShortRewayahLabel(rewayah)
+        return MushafLoadFailure(
+            title: translatedOrFallback(
+                "reader:verseUnits.loadFailed",
+                params: [TranslationParam(key: "rewayah", value: label)],
+                fallback: engine.isLanguageRTL(language)
+                    ? "تعذّر تحميل آيات رواية \(label)."
+                    : "Couldn't load the \(label) verses."
+            ),
+            message: nil,
+            retryLabel: tryAgainLabel,
+            retry: retry
+        )
+    }
+
+    private func mushafLoadFailure(retry: @escaping @MainActor () -> Void) -> MushafLoadFailure {
+        let isRTL = engine.isLanguageRTL(language)
+        return MushafLoadFailure(
+            title: translatedOrFallback(
+                "reader:mushaf.loadFailedTitle",
+                fallback: isRTL ? "تعذّر تحميل المصحف" : "Couldn't load the mushaf"
+            ),
+            message: translatedOrFallback(
+                "reader:mushaf.loadFailedBody",
+                fallback: isRTL
+                    ? "تأكّد من توفّر مساحة تخزين كافية على جهازك، ثم حاول مجددًا."
+                    : "Check that your device has some free storage, then try again."
+            ),
+            retryLabel: tryAgainLabel,
+            retry: retry
+        )
+    }
+
+    private var tryAgainLabel: String {
+        translatedOrFallback(
+            "common:actions.tryAgain",
+            fallback: engine.isLanguageRTL(language) ? "حاول مجددًا" : "Try again"
+        )
+    }
+
     public func onMemoryPressure() {
         _ = engine.onMemoryPressure()
         QCFV4FontCache.shared.clearMemoryCache()
@@ -474,5 +554,6 @@ extension MushafReaderStore {
         pageAllahNameWordKeys.removeAll()
         pageThemeZebraVerseKeys.removeAll()
         qcfPages.removeAll()
+        failedPages.removeAll()
     }
 }

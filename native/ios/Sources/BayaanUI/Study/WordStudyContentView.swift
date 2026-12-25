@@ -54,6 +54,21 @@ public struct WordStudyContentView: View {
         store.wordStudyWordsTab?.irabWords ?? store.wordStudy?.irabWords ?? []
     }
 
+    var irabLoadFailed: Bool {
+        store.wordStudyWordsTab?.irabLoadFailed == true
+    }
+
+    /// The i'rab failed to load, with Try again (`WordStudyContent.tsx`, `irab.loadFailed`).
+    func irabLoadFailure(onRetry: @escaping () -> Void) -> StudyLoadFailedView {
+        StudyLoadFailedView(
+            message: tr("sheets:irab.loadFailed", en: "Couldn't load the i'rab.", ar: "تعذّر تحميل الإعراب."),
+            themeSpec: themeSpec,
+            engine: store.engine,
+            language: language,
+            onRetry: onRetry
+        )
+    }
+
     var activeGharibEntries: [GharibEntryModel] {
         store.wordStudyWordsTab?.gharibEntries ?? store.wordStudy?.gharibEntries ?? []
     }

@@ -123,21 +123,28 @@ extension WordStudyContentView {
             readingsSection
 
             // 3. Collapsible I'rab (الإعراب)
-            if let focusedIrab, (!focusedIrab.entries.isEmpty || focusedIrab.agreed) {
+            if irabLoadFailed || focusedIrab.map({ !$0.entries.isEmpty || $0.agreed }) == true {
                 Rectangle().fill(themeSpec.text.opacity(0.06)).frame(height: 1)
                 DisclosureGroup(isExpanded: $irabExpanded) {
-                    VStack(alignment: .leading, spacing: 8) {
-                        // Two lines of a word can be the same text, so the index is the identity.
-                        ForEach(Array(focusedIrab.entries.enumerated()), id: \.offset) { _, entry in
-                            irabEntryRow(entry)
+                    if irabLoadFailed {
+                        irabLoadFailure {
+                            store.retryWordStudyLoad()
                         }
-                        if focusedIrab.agreed {
-                            irabAgreedRow
+                        .padding(.top, 6)
+                    } else if let focusedIrab {
+                        VStack(alignment: .leading, spacing: 8) {
+                            // Two lines of a word can be the same text, so the index is the identity.
+                            ForEach(Array(focusedIrab.entries.enumerated()), id: \.offset) { _, entry in
+                                irabEntryRow(entry)
+                            }
+                            if focusedIrab.agreed {
+                                irabAgreedRow
+                            }
                         }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.top, 6)
+                        .environment(\.layoutDirection, .rightToLeft)
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.top, 6)
-                    .environment(\.layoutDirection, .rightToLeft)
                 } label: {
                     Text(tr("sheets:verseActions.irab", en: "I'rab", ar: "الإعراب"))
                         .font(BayaanFont.ui(size: 13.5, weight: .bold, language: language))

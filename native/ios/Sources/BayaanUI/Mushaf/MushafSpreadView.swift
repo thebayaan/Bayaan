@@ -190,6 +190,7 @@ private struct MushafSpreadFacingContentView: View {
         return MushafPageFrameView(
             pageNumber: pageNumber,
             pageLayout: store.loadedPages[pageNumber],
+            loadFailure: store.loadFailure(ofPage: pageNumber),
             shapedPage: store.shapedPages[pageNumber],
             decorations: store.pageDecorations[pageNumber],
             rustTajweedSpans: store.pageTajweedSpans[pageNumber] ?? [],
@@ -396,6 +397,7 @@ private final class MushafSpreadPagedReaderController: UIViewController, UIColle
     private var isReconfiguringLayout: Bool = false
     private var hasAppliedInitialOffset: Bool = false
     private var lastLayoutSize: CGSize = .zero
+    private let slide = MushafPageSlide()
     private var flowLayout: UICollectionViewFlowLayout!
     private var collectionView: UICollectionView!
 
@@ -484,14 +486,25 @@ private final class MushafSpreadPagedReaderController: UIViewController, UIColle
         MushafSpreadView.spreadIndex(forCollectionItem: item, totalSpreads: totalSpreads)
     }
 
-    private func applySpreadOffset(_ spreadIndex: Int) {
+    private func applySpreadOffset(_ spreadIndex: Int, animated: Bool = false) {
         let w = collectionView.bounds.width
         guard w > 0 else { return }
-        let idx = CGFloat(itemForSpread(spreadIndex))
-        let targetX = idx * w
-        if abs(collectionView.contentOffset.x - targetX) > 0.5 || abs(collectionView.contentOffset.y) > 0.5 {
-            collectionView.setContentOffset(CGPoint(x: targetX, y: 0), animated: false)
+        let target = CGPoint(x: CGFloat(itemForSpread(spreadIndex)) * w, y: 0)
+        let offset = collectionView.contentOffset
+        let isAway = abs(offset.x - target.x) > 0.5 || abs(offset.y) > 0.5
+        // A slide still running is stopped even while it passes the target.
+        guard isAway || slide.isRunning else { return }
+        if animated && isAway {
+            slide.start(collectionView, to: target) { [weak self] in self?.landSlide() }
+        } else {
+            slide.stop()
+            collectionView.setContentOffset(target, animated: false)
         }
+    }
+
+    private func landSlide() {
+        guard slide.isRunning else { return }
+        applySpreadOffset(currentSpreadIndex)
     }
 
     func sync(
@@ -546,9 +559,16 @@ private final class MushafSpreadPagedReaderController: UIViewController, UIColle
             && (collectionView?.isDragging == true || collectionView?.isDecelerating == true)
         if !activelyDragging && clampedTarget != currentSpreadIndex {
             isUserInteracting = false
+            let slides = MushafPageTurn.slides(
+                isTurn: store.takePageTurn(),
+                from: currentSpreadIndex,
+                to: clampedTarget,
+                isOnScreen: viewIfLoaded?.window != nil,
+                reduceMotion: UIAccessibility.isReduceMotionEnabled
+            )
             currentSpreadIndex = clampedTarget
             if hasAppliedInitialOffset {
-                applySpreadOffset(clampedTarget)
+                applySpreadOffset(clampedTarget, animated: slides)
             }
         }
     }
@@ -572,12 +592,14 @@ private final class MushafSpreadPagedReaderController: UIViewController, UIColle
     // MARK: - UIScrollViewDelegate
 
     func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
+        slide.stop()
         isUserInteracting = true
     }
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
         guard !isReconfiguringLayout,
               hasAppliedInitialOffset,
+              !slide.isRunning,
               isUserInteracting || scrollView.isDragging || scrollView.isDecelerating
         else {
             return
@@ -604,11 +626,17 @@ private final class MushafSpreadPagedReaderController: UIViewController, UIColle
     }
 
     func scrollViewDidEndScrollingAnimation(_ scrollView: UIScrollView) {
-        finishSpreadSettle(scrollView)
+        // A finger on the page has taken over: the drag, or the slide's fallback, brings it to rest.
+        guard !scrollView.isTracking else { return }
+        if slide.isRunning {
+            landSlide()
+        } else {
+            finishSpreadSettle(scrollView)
+        }
     }
 
     private func finishSpreadSettle(_ scrollView: UIScrollView) {
-        guard !isReconfiguringLayout else { return }
+        guard !isReconfiguringLayout, !slide.isRunning else { return }
         isUserInteracting = false
         let width = scrollView.bounds.width
         guard width > 0 else { return }

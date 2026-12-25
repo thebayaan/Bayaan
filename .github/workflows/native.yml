@@ -224,7 +224,7 @@ jobs:
       group: native-android-start-${{ github.ref }}
       cancel-in-progress: ${{ github.event_name == 'pull_request' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 80
     defaults:
       run:
         working-directory: native
@@ -299,11 +299,17 @@ jobs:
 
       - name: Open the app in the emulator
         id: smoke
-        timeout-minutes: 20
+        timeout-minutes: 25
         run: >-
           ./scripts/smoke-android.sh
           android/app/build/outputs/apk/benchmark/app-benchmark.apk
           "$RUNNER_TEMP/screens"
+
+      - name: Use the app
+        if: always() && steps.smoke.outcome != 'skipped'
+        continue-on-error: true
+        timeout-minutes: 20
+        run: ./scripts/walk-android.py "$RUNNER_TEMP/screens"
 
       - name: Upload screenshots
         if: always() && steps.smoke.outcome != 'skipped'
@@ -441,7 +447,7 @@ jobs:
           app=ios/DerivedData/Build/Products/Debug-iphonesimulator/Bayaan.app
           result=0
           ./scripts/smoke-ios.sh "$app" "$RUNNER_TEMP/screens/iphone" iPhone || result=1
-          ./scripts/smoke-ios.sh "$app" "$RUNNER_TEMP/screens/ipad" iPad || result=1
+          ./scripts/smoke-ios.sh "$app" "$RUNNER_TEMP/screens/ipad" 'iPad Pro 13,iPad' || result=1
           exit "$result"
 
       - name: Upload screenshots

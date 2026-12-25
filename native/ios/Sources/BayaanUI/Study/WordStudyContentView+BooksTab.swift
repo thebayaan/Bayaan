@@ -16,6 +16,17 @@ extension WordStudyContentView {
 
     @ViewBuilder
     var booksTabContent: some View {
+        if store.wordStudyBooksTab?.loadFailed == true {
+            irabLoadFailure {
+                store.loadBooksTabIfNeeded()
+            }
+        } else {
+            bookList
+        }
+    }
+
+    @ViewBuilder
+    private var bookList: some View {
         let groups = bookGroups
         VStack(alignment: .leading, spacing: 12) {
             booksFootnote(
