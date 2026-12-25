@@ -9,6 +9,7 @@ import com.bayaan.nativeapp.core.RustQuranMetadata
 import com.bayaan.nativeapp.core.model.AudioSourceKind
 import com.bayaan.nativeapp.core.model.AudioTrack
 import com.bayaan.nativeapp.core.model.LockScreenMetadata
+import com.bayaan.nativeapp.core.model.NumberingSystem
 import com.bayaan.nativeapp.core.model.RewayahId
 import com.bayaan.nativeapp.core.uploadId
 import java.util.concurrent.ConcurrentHashMap
@@ -67,7 +68,15 @@ class PlayerTextLocalizer(
         return names
     }
 
+    /** [track] as the app shows it: in Arabic the verse in its title has the digits of every other verse number. */
     fun localize(track: AudioTrack): AudioTrack {
+        val named = withNames(track)
+        if (track.source != AudioSourceKind.MUSHAF || isShownAsQueued(track) || !isArabic()) return named
+        val title = RustQuranMetadata.formatText(NumberingSystem.ARAB, named.title)
+        return if (title == named.title) named else named.copy(title = title)
+    }
+
+    private fun withNames(track: AudioTrack): AudioTrack {
         if (isShownAsQueued(track)) return track
         val arabic = isArabic()
         if (!arabic && !hasArabicLetters(track.title) && !hasArabicLetters(track.artist)) return track
@@ -87,7 +96,8 @@ class PlayerTextLocalizer(
             return adhkar?.let { adhkarLockScreen(metadata, it, adhkarPlace) } ?: metadata
         }
         if (track == null || track.source != metadata.source) return metadata
-        val shown = localize(track.copy(title = metadata.title))
+        // The digits of a verse stay as they are here, as in `mushafLockScreenTitle`.
+        val shown = withNames(track.copy(title = metadata.title))
         // A car adds the ayah after the reciter: "Name · Ayah 3 of 7".
         val artist = if (track.artist.isNotEmpty() && metadata.artist.startsWith(track.artist)) {
             shown.artist + metadata.artist.substring(track.artist.length)
