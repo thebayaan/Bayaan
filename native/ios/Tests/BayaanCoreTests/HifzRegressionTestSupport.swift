@@ -109,6 +109,7 @@ final class ScriptedHifzEngine: HifzEngineBackend, @unchecked Sendable {
         checkMistakes: Bool
     ) -> [HifzWordState] {
         lock.withLock {
+            checks = checkMistakes
             state = Step(isLocked: false)
             followReplaced = false
             freeStarts.append(PageHint(hint: hint, pageAyat: pageAyat))
@@ -122,6 +123,10 @@ final class ScriptedHifzEngine: HifzEngineBackend, @unchecked Sendable {
     /// What Rust answers for the whole take. `nil` stands for the default, the words on the page.
     var takeOutcomes: [HifzWordState]?
     func takeWordStates() -> [HifzWordState] { takeOutcomes ?? followSnapshot() }
+
+    private var checks: Bool?
+    /// Whether the last free take was started with mistake checking.
+    var freeTakeChecks: Bool? { lock.withLock { checks } }
 
     private var hints: [PageHint] = []
     private var freeStarts: [PageHint] = []
@@ -188,7 +193,11 @@ final class ScriptedHifzEngine: HifzEngineBackend, @unchecked Sendable {
     }
     func setCurrentMushafPage(_ page: UInt16) {}
     func checkAutoPageTurn(script: MushafScript) -> HifzAutoPageTurn? { nil }
-    func identicalAyatOf(surah: UInt16, ayah: UInt16) -> [VerseKey] { [] }
+    /// The ayat with the same words, by ayah.
+    var twins: [VerseKey: [VerseKey]] = [:]
+    func identicalAyatOf(surah: UInt16, ayah: UInt16) -> [VerseKey] {
+        twins[VerseKey(surah: surah, ayah: ayah)] ?? []
+    }
     func markAtChar(spans: [HifzLineWordCharSpan], charIndex: UInt32, marks: [HifzWordMark]) -> HifzWordMark? { nil }
     func finishSessionLe() -> HifzStepDiffLe {
         lock.withLock {
@@ -223,10 +232,18 @@ final class ScriptedHifzEngine: HifzEngineBackend, @unchecked Sendable {
         }
         return true
     }
-    func identifyFeedPcmChunkLe(_ pcmI16Le: Data) -> HifzPcmStepLe { HifzPcmStepLe() }
+    /// What the next Which Ayah audio steps answer.
+    var identifyUpdate: IdentifyUpdateModel? {
+        get { lock.withLock { identifyAnswer } }
+        set { lock.withLock { identifyAnswer = newValue } }
+    }
+    private var identifyAnswer: IdentifyUpdateModel?
+    func identifyFeedPcmChunkLe(_ pcmI16Le: Data) -> HifzPcmStepLe {
+        identifyUpdate == nil ? HifzPcmStepLe() : HifzPcmStepLe(windowCount: 1)
+    }
     func identifyDrainTailWindows() -> HifzTailWindows { HifzTailWindows() }
     func identifyFeedCtcLogitsLe(_ logitsF32Le: Data, frames: UInt32, vocab: UInt32) -> IdentifyUpdateModel {
-        IdentifyUpdateModel()
+        identifyUpdate ?? IdentifyUpdateModel()
     }
     func finishIdentifySession() -> IdentifySummaryModel { identifySummary }
 
@@ -267,8 +284,11 @@ final class StubInference: RecitationInferenceBackend, @unchecked Sendable {
     /// How often something asked whether a model is loaded, which waits while one loads.
     var loadedReads: Int { lock.withLock { loadedQuestions } }
 
-    init(loadDelay: TimeInterval = 0) {
+    private let judgeLoads: Bool
+
+    init(loadDelay: TimeInterval = 0, judgeLoads: Bool = true) {
         self.loadDelay = loadDelay
+        self.judgeLoads = judgeLoads
     }
 
     var isAvailable: Bool { true }
@@ -278,7 +298,7 @@ final class StubInference: RecitationInferenceBackend, @unchecked Sendable {
             return loaded
         }
     }
-    var isJudgeLoaded: Bool { lock.withLock { loaded } }
+    var isJudgeLoaded: Bool { lock.withLock { loaded && judgeLoads } }
     var scheduledUnloads: [TimeInterval] { lock.withLock { unloadSeconds } }
 
     func loadTilawa(modelURL: URL, config: OnnxInferenceConfig) -> Bool {
@@ -289,7 +309,7 @@ final class StubInference: RecitationInferenceBackend, @unchecked Sendable {
 
     func resetTilawaStates() {}
     func inferTilawaLe(fbankWindowsLe: Data, windowCount: Int) -> (logitsLe: Data, frames: Int)? { (Data(), 1) }
-    func loadJudge(modelURL: URL) -> Bool { true }
+    func loadJudge(modelURL: URL) -> Bool { judgeLoads }
     func inferJudgeLe(fbankFeaturesLe: Data, frames: Int) -> (logProbsLe: Data, outputFrames: Int)? {
         if let judgeGate {
             judgeGate.wait()

@@ -210,4 +210,42 @@ final class HifzStartRegressionTests: HifzRegressionTestCase {
         }
     }
     // @ai-end
+
+    @MainActor
+    func testATakeWhoseJudgeDoesNotLoadFollowsWithoutChecking() async throws {
+        for judgeLoads in [true, false] {
+            let rig = try Rig(inference: StubInference(judgeLoads: judgeLoads))
+            defer { rig.cleanUp() }
+            rig.controller.prepareFreeRecitation(title: "", hint: nil, pageAyat: [])
+            rig.controller.startRecitation()
+            await Self.wait { rig.controller.uiState.phase == .listening }
+
+            XCTAssertEqual(rig.engine.freeTakeChecks, judgeLoads)
+            XCTAssertEqual(rig.controller.uiState.activeTakeChecksMistakes, judgeLoads)
+            XCTAssertTrue(rig.controller.uiState.checkMistakesEnabled, "The reader's setting stays")
+            await rig.controller.stopFollowAlongAsync(reason: .user)
+        }
+    }
+
+    @MainActor
+    func testWhichAyahListsTheSameWordsOfTheAyahItNames() async throws {
+        let rig = try Rig()
+        defer { rig.cleanUp() }
+        let first = VerseKey(surah: 55, ayah: 13)
+        let next = VerseKey(surah: 55, ayah: 14)
+        rig.engine.twins = [first: [VerseKey(surah: 55, ayah: 16)]]
+        rig.controller.startWhichAyah()
+        await Self.wait { rig.microphone.isOpen }
+        rig.engine.identifyUpdate = IdentifyUpdateModel(matched: first, current: first)
+        rig.microphone.hear()
+        await Self.wait { !rig.controller.identifyState.twins.isEmpty }
+        XCTAssertEqual(rig.controller.identifyState.twins, [VerseKey(surah: 55, ayah: 16)])
+
+        rig.engine.identifyUpdate = IdentifyUpdateModel(matched: first, current: next)
+        rig.microphone.hear()
+        await Self.wait { rig.controller.identifyState.current == next }
+        XCTAssertEqual(rig.controller.identifyState.current, next)
+        XCTAssertEqual(rig.controller.identifyState.twins, [])
+        await rig.controller.stopWhichAyahAsync(reason: .user)
+    }
 }
