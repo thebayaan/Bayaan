@@ -232,7 +232,7 @@ def own_recordings():
         tap(re.compile(rf'^(Create ")?{reciter}"?$'))
         save(f"{name}-details")
         tap("Save")
-        time.sleep(2)
+        listening.wait_for(lambda: not shows("Edit Details"), 15, f"the details of {name} are not saved")
     restart()
     open_tab("Collection")
     tap("Uploads")
@@ -240,8 +240,9 @@ def own_recordings():
     for reciter in (walk.RECITER, "Walk Imam"):
         find(re.compile(reciter))
         tap(re.compile(reciter))
-        wait_for(lambda: reciter in playback()[3], 20, f"it plays '{playback()[3]}', not {reciter}")
-        expect("Al-Ikhlas" in playback()[3], f"it plays '{playback()[3]}'")
+        # The small player names the reciter; the media session tells only the title here.
+        find(f"Al-Ikhlas, {reciter}")
+        wait_for(lambda: "Al-Ikhlas" in playback()[3], 20, f"it plays '{playback()[3]}'")
     headset("pause")
 
     reciter_page()
@@ -255,12 +256,13 @@ def own_recordings():
     tap("Loved")
     save("loved-recording")
     tap(re.compile("Al-Ikhlas"))
-    wait_for(lambda: "Al-Ikhlas" in playback()[3] and walk.RECITER in playback()[3], 20, f"Loved plays '{playback()[3]}'")
+    wait_for(lambda: "Al-Ikhlas" in playback()[3], 20, f"Loved plays '{playback()[3]}'")
+    find(f"Al-Ikhlas, {walk.RECITER}")
     headset("pause")
 
     open_tab("Collection")
     tap("Uploads")
-    tap("More options")
+    tap("More options for Uploads")
     tap("Remove All Uploads")
     save("remove-all-uploads")
     tap(re.compile("^(Remove|Delete|Remove All)$"))
@@ -276,10 +278,10 @@ def shared_recording():
         expect(row, f"the phone does not list {name}")
         if closed:
             shell(f"am force-stop {PACKAGE}")
-        # `am` grants access only to the address that is the data too.
+        # `am` grants access only to the address that is the data too, and root may not grant any.
         uri = f"content://media/external/audio/media/{row.group(1)}"
         shell(
-            f"am start -a android.intent.action.SEND -d {uri} -t audio/mpeg --grant-read-uri-permission "
+            f"su shell am start -a android.intent.action.SEND -d {uri} -t audio/mpeg --grant-read-uri-permission "
             f"--eu android.intent.extra.STREAM {uri} -n {walk.ACTIVITY}"
         )
         time.sleep(8)
@@ -302,6 +304,9 @@ def text_of_the_rewayah():
         headset("pause")
         open_player()
         time.sleep(4)
+        for _ in range(2):
+            shell("input swipe 540 1400 540 900 600")
+        time.sleep(2)
         save(f"text-{rewayah.lower()}")
         lines = [line for line in arabic_text() if "\u064a\u064e\u0648\u0652\u0645" in line and "\u062f\u0651" in line]
         print(f"        {rewayah}: {lines[:1]}", flush=True)

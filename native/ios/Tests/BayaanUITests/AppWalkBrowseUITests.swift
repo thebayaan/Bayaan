@@ -41,8 +41,8 @@ final class AppWalkBrowseUITests: AppWalkCase {
 
     func testB_SearchAndRecents() {
         flow = "search"
-        let clear = element("search_clear_recents_button")
         openSearch()
+        let clear = element("search_clear_recents_button")
         if clear.waitForExistence(timeout: 4) { clear.tap() }
 
         // A reciter by name.
@@ -98,7 +98,8 @@ final class AppWalkBrowseUITests: AppWalkCase {
         require(waitUntil(20) { surahs.allSatisfy { anything(containing: $0).exists } }, "\(surahs) in the playlist")
         shot("three-surahs")
 
-        // The first surah goes below the second.
+        // The last one added stands first. It goes below the second.
+        requireOrder([surahs[2], surahs[1], surahs[0]], "after adding them")
         let edit = element("playlist_reorder_toggle")
         tap(edit, "Edit of the playlist")
         let handles = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Reorder"))
@@ -108,20 +109,20 @@ final class AppWalkBrowseUITests: AppWalkCase {
         let second = handles.element(boundBy: 1).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9))
         first.press(forDuration: 0.8, thenDragTo: second)
         tap(edit, "Done of the playlist")
-        requireOrder([surahs[1], surahs[0], surahs[2]], "after moving the first")
+        requireOrder([surahs[1], surahs[2], surahs[0]], "after moving the first")
         shot("moved")
 
-        removeFromPlaylist(surahs[2])
+        removeFromPlaylist(surahs[0])
         rename(name, to: "\(name) new")
 
         // All of it is kept.
         openPlaylist("\(name) new")
-        requireOrder([surahs[1], surahs[0]], "after a restart")
-        require(!anything(containing: surahs[2]).exists, "\(surahs[2]) to stay removed")
+        requireOrder([surahs[1], surahs[2]], "after a restart")
+        require(!anything(containing: surahs[0]).exists, "\(surahs[0]) to stay removed")
         shot("after-restart")
         tap(element("collection_header_play_button"), "Play All of the playlist")
         seeMiniPlayer(surahs[1])
-        require(upNextOfPlayer().first == surahs[0], "\(surahs[0]) as the next surah")
+        require(upNextOfPlayer().first == surahs[2], "\(surahs[2]) as the next surah")
         shot("playing-in-order")
 
         openPlaylist("\(name) new")
@@ -288,11 +289,12 @@ final class AppWalkBrowseUITests: AppWalkCase {
     func testF_DownloadsRemoved() {
         flow = "downloads"
         downloadFirstSurah()
-        let group = element(identifierStartsWith: "collection_downloads_reciter_row_")
+        // A single reciter's downloads stand in the list as surahs, without a row for the reciter.
+        let group = anything(containing: "1 surah downloaded")
         openCollection("downloads")
         see(group, "the downloaded surah after a restart", timeout: 90)
         shot("downloaded")
-        tap(element(identifierStartsWith: "reciter_downloads_options_"), "the options of the reciter's downloads")
+        tap(element("collection_header_options_button"), "the options of Downloads")
         tap(button(containing: "Remove All Downloads"), "Remove All Downloads in the menu")
         tap(confirmation("Remove"), "Remove of the question")
         see(element("collection_downloads_empty"), "no downloads")
@@ -368,15 +370,8 @@ final class AppWalkBrowseUITests: AppWalkCase {
         reciter.tap()
         shot("default-reciter")
 
-        openSettingsTab()
-        openSettingsPage("reciterChoice")
-        let options = app.descendants(matching: .any)
-            .matching(NSPredicate(format: "identifier BEGINSWITH %@", "reciter_choice_option_"))
-        require(waitUntil(15) { options.count >= 3 }, "the ways to choose a reciter")
-        let random = button(containing: "Random Reciter")
-        scrollTo(random, "Random Reciter")
-        random.tap()
-        require(waitUntil(10) { random.isSelected }, "Random Reciter to be selected")
+        // The ways to choose show only while the app does not ask every time.
+        setReciterChoice(asksEveryTime: false, method: "Random Reciter")
         shot("reciter-choice")
 
         openSettingsTab()
@@ -496,10 +491,14 @@ final class AppWalkBrowseUITests: AppWalkCase {
 
     /// The titles of Up Next, read in the full player's queue.
     func upNextOfPlayer() -> [String] {
+        // A link's page answers before it is on the screen, and a tap then goes nowhere.
+        waitForStillScreen()
         openPlayer()
         tap(element("player_queue_button"), "Queue in the full player")
         waitUntil(15) { !upNext().isEmpty }
-        return upNext()
+        shot("queue")
+        // "2. Al-Baqarah" is the title of a row.
+        return upNext().map { $0.replacingOccurrences(of: "^[0-9]+\\. ", with: "", options: .regularExpression) }
     }
 
     func anything(containing text: String) -> XCUIElement {

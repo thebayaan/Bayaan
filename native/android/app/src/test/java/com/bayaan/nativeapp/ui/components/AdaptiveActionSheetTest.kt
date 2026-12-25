@@ -4,12 +4,16 @@ package com.bayaan.nativeapp.ui.components
 import android.app.Application
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.onNodeWithTag
@@ -116,4 +120,18 @@ class AdaptiveActionSheetTest {
 
     @Test
     fun aMenuOpensAtTheFingerInArabicToo() = assertMenuOpensAtTheFinger(LayoutDirection.Rtl)
+
+    @Test
+    fun aTallSheetEndsBelowTheStatusBarAndAShortOneKeepsItsHeight() {
+        composeRule.setContent {
+            Column(Modifier.height(300.dp)) {
+                Box(Modifier.testTag("tall").clearOfStatusBar(WindowInsets(top = 24.dp)).height(1000.dp).fillMaxWidth())
+            }
+            Column(Modifier.height(300.dp)) {
+                Box(Modifier.testTag("short").clearOfStatusBar(WindowInsets(top = 24.dp)).height(100.dp).fillMaxWidth())
+            }
+        }
+        composeRule.onNodeWithTag("tall").assertHeightIsEqualTo(276.dp)
+        composeRule.onNodeWithTag("short").assertHeightIsEqualTo(100.dp)
+    }
 }

@@ -623,6 +623,8 @@ def start(flows, prefix, about):
     find(re.compile("^(Skip|Home)$"), seconds=90)
     if shows("Skip"):
         tap("Skip")
+        # Until its data is unpacked the app has no reciters. Slow emulators need two minutes.
+        wait_for(lambda: "Hot-reloaded" in adb("logcat", "-d", "-s", "UniFfiBayaanEngine"), 300, "nothing was unpacked")
     find("Home")
     return walk.run(flows, after_each=restore, prefix=prefix)
 

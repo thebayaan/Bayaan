@@ -242,8 +242,39 @@ final class AppWalkReadingUITests: AppWalkReadingCase {
         // Both lie under the verse, each with the name of its edition.
         note(hasText("(?s).*Pickthall.*"), "the list does not show Pickthall under the verse")
         shot("both-in-list")
+
+        restart()
+        openVerseInList("112:1")
+        tap(element("verse_action_translation"), "Translation after the restart")
+        tap(button(containing: "Edit ("), "Edit of the translations after the restart")
+        note(app.staticTexts["1. \(name)"].firstMatch.waitForExistence(timeout: 10), "\(name) is not first any more after a restart")
+        shot("order-after-restart")
+        tap(element("verse_actions_back"), "Back to the verse sheet")
+        deletePickthall()
+        dismissVerseSheet()
+        waitForStillScreen()
+        note(!app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Pickthall")).firstMatch.exists, "the list still shows the deleted Pickthall")
+        note(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Allah")).firstMatch.exists, "the other translation left the list too")
+        shot("list-after-delete")
         choosing("settings_view_classic")
         report()
+    }
+
+    /// From the verse sheet, and back to it.
+    private func deletePickthall() {
+        tap(element("verse_action_translation"), "Translation in the verse sheet")
+        tap(element("verse_content_settings"), "the settings of translations")
+        let delete = element("translation_delete_en.pickthall")
+        scrollTo(delete, "Delete of Pickthall", bottomMargin: 60, swipes: 25)
+        delete.tap()
+        let confirm = app.alerts.firstMatch
+        see(confirm, "the question before deleting")
+        shot("delete-question")
+        tap(confirm.buttons["Delete"], "Delete of the question")
+        note(element("translation_download_en.pickthall").waitForExistence(timeout: 15), "Pickthall is not on offer again after Delete")
+        shot("translation-deleted")
+        tap(button("Close"), "Close of the settings")
+        tap(element("verse_actions_back"), "Back to the verse sheet")
     }
 
     private var second: XCUIElement {
