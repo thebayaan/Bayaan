@@ -45,6 +45,16 @@ def below(heading, wanted):
     return found[0]
 
 
+def add_to_new_playlist(name):
+    """From the open menu of a recitation."""
+    tap("Add to Collection")
+    tap("e.g., Morning Recitations")
+    type_text(name)
+    save("new-playlist")
+    tap("Create")
+    wait_for(lambda: not shows("Create"), 15, "the playlist was not created")
+
+
 def recited(seconds, until_stopped=True):
     """The verses one after another as the media session names them, a verse once for each time it is recited."""
     heard, last_verse, last_at = [], None, 0
@@ -256,12 +266,7 @@ def own_recordings():
     tap("Add to Loved")
     time.sleep(1)
     hold(find("112. Al-Ikhlas"))
-    tap("Add to Collection")
-    tap("Create New Playlist")
-    tap("Playlist Name")
-    type_text("Own list")
-    tap("Create")
-    time.sleep(3)
+    add_to_new_playlist("Own list")
     open_tab("Collection")
     tap("Loved")
     save("loved-recording")

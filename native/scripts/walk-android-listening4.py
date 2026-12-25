@@ -23,6 +23,8 @@ names = (
 )
 globals().update({name: getattr(listening, name) for name in names.split()})
 HUSSARY = "Mahmoud Khalil Al-Hussary"
+# Written in capitals on the page.
+METHODS = re.compile("(?i)^Default Selection Method$")
 
 
 def small_player():
@@ -43,7 +45,7 @@ def reciter_choice(method):
     tap(re.compile("^Reciter Choice"))
     find("Ask Every Time")
     time.sleep(1.5)
-    if not shows("Default Selection Method"):
+    if not shows(METHODS):
         tap(re.compile("^Ask Every Time"))
     tap(method)
     save(f"choice-{method.split()[0].lower()}")
@@ -89,10 +91,10 @@ def ask_every_time():
     tap(re.compile("^Reciter Choice"))
     find("Ask Every Time")
     time.sleep(1.5)
-    if shows("Default Selection Method"):
+    if shows(METHODS):
         tap(re.compile("^Ask Every Time"))
         time.sleep(1)
-    expect(not shows("Default Selection Method"), "Ask Every Time did not go on")
+    expect(not shows(METHODS), "Ask Every Time did not go on")
     before = playback()[3]
     play_from_the_list("Al-Falaq")
     find("Select Reciter")
@@ -183,14 +185,15 @@ def adhkar_repeated():
     # Its bar is above the buttons.
     tap("Pause audio")
     wait_for_media(PAUSED)
-    before = playback()[1]
     button = find("Play audio")
-    shell(f"input tap 750 {button.center[1] - 120}")
-    time.sleep(2)
-    at = playback()[1]
-    print(f"        the bar went from {before} to {at} ms", flush=True)
+    places = []
+    for x in (300, 750):
+        shell(f"input tap {x} {button.center[1] - 120}")
+        time.sleep(2)
+        places.append(playback()[1])
+    print(f"        the bar went to {places} ms", flush=True)
     save("adhkar-seeked")
-    expect(playback()[3] == title and at > before + 1000, f"a tap on the bar went from {before} to {at} ms")
+    expect(playback()[3] == title and places[1] > places[0] + 1000, f"taps on the bar went to {places} ms")
 
 
 def options_of_the_player():
@@ -208,13 +211,7 @@ def options_of_the_player():
 
     open_menu()
     save("options")
-    tap("Add to Collection")
-    tap("Create New Playlist")
-    tap("Playlist Name")
-    type_text("Warsh list")
-    tap("Create")
-    time.sleep(3)
-    save("options-playlist")
+    third.second.add_to_new_playlist("Warsh list")
     restart()
     open_tab("Collection")
     tap("Playlists")
