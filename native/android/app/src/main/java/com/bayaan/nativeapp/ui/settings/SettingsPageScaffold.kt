@@ -46,6 +46,8 @@ fun SettingsSubPage(
     hideBackButton: Boolean = false,
     scrollable: Boolean = true,
     trailingAction: (@Composable () -> Unit)? = null,
+    /** Stands in the title bar instead of [title]. */
+    titleContent: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = Bayaan.colors
@@ -84,20 +86,29 @@ fun SettingsSubPage(
                 Spacer(Modifier.width(12.dp))
             }
 
-            Text(
-                text = title,
-                style = Bayaan.type.style(
-                    size = if (hideBackButton) 20f else 18f,
-                    weight = FontWeight.SemiBold,
-                ),
-                color = colors.text,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(horizontal = 4.dp)
-                    .testTag("settings_subpage_title"),
-            )
+            if (titleContent != null) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(start = 14.dp, end = 8.dp),
+                    contentAlignment = Alignment.CenterStart,
+                ) { titleContent() }
+            } else {
+                Text(
+                    text = title,
+                    style = Bayaan.type.style(
+                        size = if (hideBackButton) 20f else 18.4f,
+                        weight = FontWeight.SemiBold,
+                    ),
+                    color = colors.text,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(start = if (hideBackButton) 4.dp else 14.dp, end = 4.dp)
+                        .testTag("settings_subpage_title"),
+                )
+            }
 
             if (trailingAction != null) {
                 trailingAction()

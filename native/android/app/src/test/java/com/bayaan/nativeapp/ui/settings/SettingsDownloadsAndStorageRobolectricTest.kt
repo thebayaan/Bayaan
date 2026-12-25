@@ -194,8 +194,9 @@ class SettingsDownloadsAndStorageRobolectricTest : SettingsRobolectricTestBase()
             composeRule.onNodeWithTag("content_manager_tabs").assertIsDisplayed()
             composeRule.onNodeWithTag("edition_downloading_spinner").assertIsDisplayed()
             // Verify normalized Arabic language chips render in Arabic with zero raw English language names.
-            composeRule.onNodeWithText("العربية").assertIsDisplayed()
-            composeRule.onNodeWithText("الإنجليزية").assertIsDisplayed()
+            // The heading of the group; the Arabic tafaseer below it name their language too, as in RN.
+            composeRule.onAllNodesWithText("العربية")[0].assertIsDisplayed()
+            composeRule.onAllNodesWithText("الإنجليزية")[0].assertIsDisplayed()
             assertTrue(composeRule.onAllNodesWithText("Arabic").fetchSemanticsNodes().isEmpty())
             assertTrue(composeRule.onAllNodesWithText("English").fetchSemanticsNodes().isEmpty())
             bridge.close()
