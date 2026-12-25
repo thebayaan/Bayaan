@@ -43,6 +43,7 @@ import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.guava.future
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Production drop-in [MediaLibrarySession.Callback] implementing the complete Android Auto
@@ -415,6 +416,7 @@ class CarMediaLibraryCallback(
         val request = withContext(ioDispatcher) {
             chosen?.let(carSearch::resolvePlayRequest)
         } ?: throw UnsupportedOperationException("No playable Android Auto request in selection")
+        if (request is FfiCarPlayRequest.Resume) awaitRestoredQueue()
         withContext(ioDispatcher) {
             playbackExecutor.execute(
                 request = request,
@@ -431,11 +433,17 @@ class CarMediaLibraryCallback(
         mediaSession: MediaSession,
         controller: MediaSession.ControllerInfo,
     ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> = scope.future {
+        awaitRestoredQueue()
         withContext(ioDispatcher) {
             playbackExecutor.execute(FfiCarPlayRequest.Resume(recitationId = null))
         }
         syncMediaButtonPreferencesSuspended(force = true)
         MediaSession.MediaItemsWithStartPosition(ImmutableList.of(), 0, 0L)
+    }
+
+    /** A resume that starts the process goes on with the saved queue, not with a new one in its place. */
+    private suspend fun awaitRestoredQueue() {
+        withTimeoutOrNull(SESSION_RESTORE_TIMEOUT_MS) { playerBridgeProvider()?.awaitRestoredSession() }
     }
 
     private suspend fun notifyAllSubscribedNodes() {
@@ -477,6 +485,9 @@ class CarMediaLibraryCallback(
 
     private companion object {
         const val PROGRESS_STEPS: Long = 10L
+
+        /** As `CarPlaybackBridge.ts`. */
+        const val SESSION_RESTORE_TIMEOUT_MS: Long = 5_000L
 
         /** `SETTINGS` holds the default reciter. */
         val CAR_LIST_DOMAINS: Set<FfiUserDataDomain> = setOf(
