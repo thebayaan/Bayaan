@@ -99,6 +99,31 @@ fn pausing_on_huwa_or_hiya_marks_nothing() {
 }
 
 #[test]
+fn a_word_read_before_left_out_words_is_not_marked() {
+    let r = reference();
+    for left_out in 1..=3 {
+        for resume in left_out + 1..=18 {
+            let (mut a, s) = passage(&r, (2, 1), (2, 5), AlignerConfig::default());
+            let gap = resume - left_out;
+            let mut ids = speak(&r, s, 0..gap);
+            ids.extend(speak(&r, s, resume..36));
+            recite(&mut a, &ids);
+            // A mark for added words sits before a word and says nothing about it.
+            let before: Vec<u32> = a
+                .mistakes()
+                .iter()
+                .filter(|m| m.index < gap && m.kind != MistakeKind::Added)
+                .map(|m| m.index)
+                .collect();
+            assert!(
+                before.is_empty(),
+                "left out {gap}..{resume}: marked {before:?}"
+            );
+        }
+    }
+}
+
+#[test]
 fn every_word_of_skipped_whole_ayat_is_marked() {
     let r = reference();
     // 2:1 is one word; 2:2 to 2:4 hold 27.

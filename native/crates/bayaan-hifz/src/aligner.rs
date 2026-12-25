@@ -861,6 +861,10 @@ impl Aligner {
                 avg_cost = res.cost / m as f32;
             }
         }
+        if self.settle_words_read(base, &res, settle_all, out) {
+            self.align(out, settle_all);
+            return;
+        }
         let aligned = self.dp.hyp_pos.iter().filter(|&&p| p != u32::MAX).count();
         let hyp_quality = aligned as f32 / m as f32;
         let exact_hits = self
@@ -1611,6 +1615,63 @@ impl Aligner {
         best.map(|(_, len)| len)
     }
 
+    /// The alignment may give a word that was read to the words left out after it: when the
+    /// first word it fails from the settled boundary is clearly said by the tokens at that
+    /// place, settles up to it as recited and drops those tokens.
+    fn settle_words_read(
+        &mut self,
+        base: usize,
+        res: &DpResult,
+        settle_all: bool,
+        out: &mut Vec<AlignEvent>,
+    ) -> bool {
+        let n = self.closing.unwrap_or(self.status.len());
+        let Some(failing) = (self.settled..n)
+            .find(|&w| self.word_fraction(w, base, res) < self.cfg.reveal_fraction)
+        else {
+            return false;
+        };
+        let start = self.word_off[failing] as usize;
+        let at = self
+            .dp
+            .hyp_pos
+            .iter()
+            .rposition(|&p| p != u32::MAX && base + (p as usize) < start)
+            .map_or(0, |i| i + 1);
+        let Some(len) = self.tokens_saying(failing, &self.hyp_ids[at..], false) else {
+            return false;
+        };
+        // While streaming, wait until the reader is clearly past the word.
+        if !settle_all && self.hyp.len() < at + len + 3 {
+            return false;
+        }
+        // The word stays failed when the same sounds are an exact reading of a later place, as
+        // in a repeated phrase.
+        let said = &self.dp.hyp_pos[at..at + len];
+        let exact_later = said.windows(2).all(|p| p[1] == p[0].wrapping_add(1))
+            && said
+                .iter()
+                .all(|&p| p != u32::MAX && self.dp.marks.get(p as usize) == Some(&Mark::Exact));
+        if exact_later {
+            return false;
+        }
+        for w in self.settled..failing {
+            self.record_word_frames(w, base, res);
+        }
+        self.frames[failing] = (self.hyp[at].start, self.hyp[at + len - 1].end);
+        self.detect_added(base, at, out);
+        for w in self.settled..=failing {
+            self.settle_word(w, None, out);
+        }
+        self.hyp.drain(..at + len);
+        self.settled = failing + 1;
+        self.tentative_to = self.tentative_to.max(self.settled);
+        if self.settled < n && self.status[self.settled] == WordStatus::Pending {
+            self.set_status(self.settled, WordStatus::Current, out);
+        }
+        true
+    }
+
     /// Tries to explain the pending tail by an earlier position (the reader restarted).
     fn try_restart(&mut self, forward_avg: f32, out: &mut Vec<AlignEvent>) -> bool {
         if self.settled == 0 {
@@ -1737,17 +1798,18 @@ impl Aligner {
                 if whole_ayat <= 3
                     && (self.cfg.check_mistakes || skipped_words <= MAX_SKIPPED_WORDS_MARKED)
                 {
-                    // Words read before the gap may not be settled yet.
+                    // Words read before the gap may not be settled yet. One already shown
+                    // as recited may have its sounds in the tail too.
                     while self.settled < target
-                        && let Some(len) =
-                            self.tokens_saying(self.settled, &self.hyp_ids[..from], false)
+                        && let Some(len) = self.tokens_saying(self.settled, &self.hyp_ids, false)
+                        && (len <= from || self.status[self.settled] == WordStatus::Revealed)
                     {
                         self.frames[self.settled] = (self.hyp[0].start, self.hyp[len - 1].end);
                         self.settle_word(self.settled, None, out);
                         self.hyp.drain(..len);
                         self.hyp_ids.drain(..len);
                         self.settled += 1;
-                        from -= len;
+                        from = from.saturating_sub(len);
                     }
                     let old_settled = self.settled;
                     let skipped_words = target - old_settled;
