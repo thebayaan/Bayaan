@@ -508,7 +508,7 @@ def very_full_collection():
 
     def to_the_end(last):
         for _ in range(75):
-            shell("; ".join(["input swipe 540 1700 540 500 120; sleep 0.2"] * 8))
+            shell("; ".join(["input swipe 540 1700 540 400 60; sleep 0.6"] * 8))
             time.sleep(1)
             if shows(last):
                 return
@@ -655,8 +655,14 @@ def phone_restarted():
     server.connect()
     network_speed("full")
     shell("input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard")
-    go_home()
-    time.sleep(10)
+    # Shortly after the start the launcher sometimes draws only the wallpaper, until it is opened anew.
+    def home_is_drawn():
+        shell("am start -W -a android.settings.SETTINGS")
+        go_home()
+        time.sleep(5)
+        return ink((60, 1700, 1020, 2250)) > 0.02
+
+    wait_for(home_is_drawn, 120, "the home screen stays empty")
     save("widget-after-restart")
     find(re.compile("Al-Mulk"), 30)
     tap("Play")
