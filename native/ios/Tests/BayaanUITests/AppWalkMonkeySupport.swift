@@ -55,6 +55,8 @@ class AppWalkMonkeyCase: AppWalkCase {
         while Date() < end {
             // A link can lead to Safari, and a share sheet to another app.
             if app.state != .runningForeground {
+                // `activate()` would start it anew, as if nothing had happened.
+                require(app.state != .notRunning, "the app to live on after \(actions) actions with seed \(seed)")
                 app.activate()
                 require(app.wait(for: .runningForeground, timeout: 30), "the app to come back to the front")
             }
@@ -63,9 +65,29 @@ class AppWalkMonkeyCase: AppWalkCase {
         }
         print("\(actions) actions in \(name)")
         shot("after-the-presses")
+        require(app.state != .notRunning, "the app to live on after \(actions) actions with seed \(seed)")
         app.activate()
-        app.open(URL(string: "bayaan://home")!)
-        see(element("home_scroll_view"), "Home after \(actions) random actions with seed \(seed)", timeout: 45)
+        for _ in 0..<3 {
+            app.open(URL(string: "bayaan://home")!)
+            if element("home_scroll_view").waitForExistence(timeout: 15) { return }
+            leaveSystemSheet()
+        }
+        see(element("home_scroll_view"), "Home after \(actions) random actions with seed \(seed)", timeout: 15)
+    }
+
+    /// A share sheet or file picker of the system stays above whatever a link opens.
+    private func leaveSystemSheet() {
+        shot("in-the-way")
+        let names = ["Close", "Cancel", "Done", "OK", "header.closeButton", "إغلاق", "إلغاء", "تم", "حسنًا"]
+        let button = app.buttons.matching(
+            NSPredicate(format: "label IN %@ OR identifier IN %@", names, names)
+        ).firstMatch
+        if button.exists, button.isHittable {
+            button.tap()
+        } else {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.15))
+                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)))
+        }
     }
 
     private func point(_ x: ClosedRange<Double> = 0.02...0.98, _ y: ClosedRange<Double> = 0.05...0.97) -> XCUICoordinate {
