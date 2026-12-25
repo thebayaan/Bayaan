@@ -281,8 +281,10 @@ struct ReadingListSurfaceView: View {
             let bottomGapToWindow = max(0, win.size.height - globalFrame.maxY)
 
             let compact = win.size.height < 700
-            let windowPaddingTop: CGFloat = win.isTablet ? max(win.safeTop, 8) + 110 : (compact ? 95 : 130)
-            let windowPaddingBottom: CGFloat = win.isTablet ? max(win.safeBottom, 8) + 74 : (compact ? 70 : 100)
+            // The same on iPad as on a phone (`ReadingPageView.tsx`).
+            let gutters = MushafReaderLayout.fixedGutters(compact: compact)
+            let windowPaddingTop = gutters.top
+            let windowPaddingBottom = gutters.bottom
 
             let bookAnchor = max(win.safeTop, win.isTablet ? 12 : 0)
             let bookTopInset = max(0, bookAnchor - globalMinY)

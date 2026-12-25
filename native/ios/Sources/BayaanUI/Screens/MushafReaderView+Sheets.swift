@@ -11,13 +11,32 @@ extension MushafReaderView {
         showQuickJump = true
     }
 
+    /// On iPad the search is the centred card of the other sheets (`TabletDialog`, `main.tsx`).
+    @ViewBuilder
+    private var quickJumpContent: some View {
+        if MushafReaderLayout.isPad {
+            let theme = store.themeSpec.chrome
+            BayaanActionSheetContainer(
+                backgroundColor: theme.background,
+                textColor: theme.text,
+                showDragIndicator: false,
+                fixedHeightFraction: 1
+            ) {
+                QuickJumpSheetView(store: store, focusesSearch: $quickJumpFocusesSearch, closesWithIcon: true)
+            }
+        } else {
+            QuickJumpSheetView(store: store, focusesSearch: $quickJumpFocusesSearch)
+                .presentationDetents([.medium, .large], selection: $quickJumpDetent)
+        }
+    }
+
     func applyFallbackSheetModifiers<V: View>(_ content: V) -> some View {
         let resolvedLang: LanguageCode = language == .en ? store.language : language
         let resolvedReadingThemeID = BayaanReadingThemeID(rawValue: store.readingThemeId.rawValue) ?? .default
         let resolvedLayoutDirection: LayoutDirection = engine.isLanguageRTL(resolvedLang) ? .rightToLeft : .leftToRight
         let primary = content
             .sheet(isPresented: $showQuickJump) {
-                QuickJumpSheetView(store: store, focusesSearch: $quickJumpFocusesSearch)
+                quickJumpContent
                     .bayaanTheme(
                         readingTheme: resolvedReadingThemeID,
                         accent: bayaanTheme.primaryAccent,
@@ -27,7 +46,6 @@ extension MushafReaderView {
                     .environment(\.bayaanLanguage, resolvedLang)
                     .environment(\.layoutDirection, resolvedLayoutDirection)
                     .preferredColorScheme(store.themeSpec.isDark ? .dark : .light)
-                    .presentationDetents([.medium, .large], selection: $quickJumpDetent)
             }
             .sheet(isPresented: sheetCoordinator == nil ? $showSettings : Binding<Bool>.constant(false)) {
                 MushafSettingsSheetView(

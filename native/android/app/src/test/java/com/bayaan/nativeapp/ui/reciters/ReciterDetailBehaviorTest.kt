@@ -348,6 +348,8 @@ class ReciterDetailBehaviorTest {
         waitFor { bridge.commands.isNotEmpty() }
         assertEquals(listOf<AudioCommand>(AudioCommand.RemoveUploadsFromQueue(setOf("del-1"))), bridge.commands)
         assertEquals(listOf("a", "b"), bridge.uiState.value.queue.map { it.id })
+        // The page reloads its uploads last; the engine must stay open until then.
+        waitFor { composeRule.onAllNodesWithText("Delete Me").fetchSemanticsNodes().isEmpty() }
         // @ai-end
         waitFor { composeRule.onAllNodesWithText("Delete Me").fetchSemanticsNodes().isEmpty() }
     }
