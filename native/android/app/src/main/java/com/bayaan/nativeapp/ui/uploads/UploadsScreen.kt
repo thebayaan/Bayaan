@@ -163,6 +163,7 @@ fun UploadsScreen(
                 localizedRewayah = localizedRewayah,
                 reciterLookupName = reciterLookup,
                 surah = surah,
+                playbackRewayahId = repo.playbackRewayahId(upload),
             )
         }
     }
@@ -308,6 +309,7 @@ fun UploadsScreen(
             resolvedTitle = title,
             resolvedSubtitle = subtitle,
             resolvedArtist = artist,
+            rewayahId = row.playbackRewayahId,
             artworkUrl = row.reciterArtworkUrl,
         )
     }

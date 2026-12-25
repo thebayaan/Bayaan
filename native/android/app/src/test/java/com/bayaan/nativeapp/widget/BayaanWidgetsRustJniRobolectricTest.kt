@@ -14,10 +14,12 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.work.ListenableWorker
 import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.testing.WorkManagerTestInitHelper
+import com.bayaan.core.ffi.FfiCustomReciter
 import com.bayaan.core.ffi.FfiPlaylistTrack
 import com.bayaan.core.ffi.FfiUserDataDomain
 import com.bayaan.core.ffi.FfiUserPlaylist
 import com.bayaan.core.ffi.FfiUserUpload
+import com.bayaan.core.ffi.FfiUserUploadType
 import com.bayaan.core.ffi.FfiWidgetAdhkarPeriodKind
 import com.bayaan.core.ffi.FfiWidgetAdhkarSessionAction
 import com.bayaan.core.ffi.FfiWidgetAdhkarSessionState
@@ -1427,6 +1429,26 @@ class BayaanWidgetsRustJniRobolectricTest {
                     File(requireNotNull(Uri.parse(lovedTracks.first().url).path)).isFile,
                 )
                 assertEquals("My Al-Mulk Recording", lovedTracks.first().title)
+                // @ai-start
+                assertEquals(engine.translate("content:uploads.unknownReciter"), lovedTracks.first().artist)
+
+                engine.upsertCustomReciter(
+                    FfiCustomReciter(id = "custom-1", name = "Grandfather", imageUri = null, createdAtMs = 1L),
+                )
+                val stored = engine.listUserUploads().single { it.id == uploadId }
+                engine.upsertUserUpload(
+                    stored.copy(customReciterId = "custom-1", uploadType = FfiUserUploadType.SURAH),
+                )
+                val (tagged, _) = NativeBayaanWidgetCommandDispatcher.resolvePlaylistTracks(
+                    context = context,
+                    playlistId = "loved",
+                    itemId = null,
+                    repository = null,
+                    engine = engine,
+                )
+                assertEquals("Grandfather", tagged.single().artist)
+                assertEquals(engine.surah(67u)?.name, tagged.single().title)
+                // @ai-end
 
                 val (playlistTracks, startIdx) = NativeBayaanWidgetCommandDispatcher.resolvePlaylistTracks(
                     context = context,

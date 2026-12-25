@@ -10,6 +10,7 @@ import com.bayaan.nativeapp.core.model.RevelationPlace
 import com.bayaan.nativeapp.core.model.SurahMeta
 import com.bayaan.nativeapp.core.model.TOTAL_SURAHS
 import com.bayaan.nativeapp.migration.AndroidUpgradeMigrator
+import com.bayaan.nativeapp.ui.reciters.resolveUploadRewayahId
 import java.io.File
 import java.util.UUID
 
@@ -107,6 +108,9 @@ interface UploadsRepository {
     fun listCatalogReciters(arabic: Boolean): List<CatalogReciterSummary>
     fun searchCatalogReciters(query: String, arabic: Boolean): List<CatalogReciterSummary>
     fun catalogReciterById(reciterId: String): CatalogReciterSummary?
+
+    /** Id of the catalogue rewayah that [upload] is tagged with, as the player needs it. */
+    fun playbackRewayahId(upload: UserUpload): String?
 
     fun canonicalRewayatOptions(): List<UploadRewayahOption>
 }
@@ -371,6 +375,11 @@ class RustUploadsRepository(
         runCatching {
             engine.getReciter(reciterId)?.let(CatalogReciterSummary::fromFfi)
         }.getOrNull()
+
+    override fun playbackRewayahId(upload: UserUpload): String? {
+        val reciter = upload.reciterId?.let { id -> runCatching { engine.getReciter(id) }.getOrNull() }
+        return resolveUploadRewayahId(upload.toFfi(), reciter?.rewayat.orEmpty())
+    }
 
     override fun canonicalRewayatOptions(): List<UploadRewayahOption> =
         runCatching {

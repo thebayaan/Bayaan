@@ -61,6 +61,7 @@ import com.bayaan.nativeapp.ui.adhkar.localizedAdhkarListTitle
 import com.bayaan.nativeapp.ui.adhkar.stripAdhkarTrackPrefix
 import com.bayaan.nativeapp.ui.components.LocalFloatingChromeBottomPadding
 import com.bayaan.nativeapp.ui.components.TabletLayout
+import com.bayaan.nativeapp.ui.reciters.resolveUploadRewayahId
 import com.bayaan.nativeapp.ui.theme.Bayaan
 import com.bayaan.nativeapp.ui.uploads.UserUpload
 import java.time.LocalDateTime
@@ -439,6 +440,10 @@ fun HomeScreen(
                     ?: upload.originalFilename,
                 resolvedSubtitle = reciterDisplay,
                 resolvedArtist = reciterDisplay,
+                rewayahId = resolveUploadRewayahId(
+                    upload,
+                    upload.reciterId?.let { hydrated.recitersById[it] }?.rewayat.orEmpty(),
+                ),
             )
             return track.copy(
                 durationMs = track.durationMs ?: entry.durationMs.toLong().takeIf { it > 0L },
