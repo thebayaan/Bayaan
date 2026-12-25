@@ -182,8 +182,7 @@ public struct MiniPlayerView: View {
                 CapsuleSurfaceModifier(
                     enabled: !hostedInBottomAccessory,
                     useGlass: useGlassContainer,
-                    pillColor: theme.floatingPillColor,
-                    borderColor: theme.text.opacity(0.10)
+                    theme: theme
                 )
             )
             // High priority so that a swipe cancels the button it started on.
@@ -579,8 +578,7 @@ internal struct BayaanAsyncReciterPortraitView<Fallback: View>: View {
 private struct CapsuleSurfaceModifier: ViewModifier {
     let enabled: Bool
     let useGlass: Bool
-    let pillColor: Color
-    let borderColor: Color
+    let theme: BayaanTheme
 
     func body(content: Content) -> some View {
         if !enabled {
@@ -606,13 +604,6 @@ private struct CapsuleSurfaceModifier: ViewModifier {
     }
 
     private func fallbackCapsule(_ content: Content) -> some View {
-        content
-            .background(pillColor, in: Capsule(style: .continuous))
-            .overlay(
-                Capsule(style: .continuous)
-                    .stroke(borderColor, lineWidth: 0.75)
-                    .allowsHitTesting(false)
-            )
-            .shadow(color: Color.black.opacity(0.08), radius: 8, y: 2)
+        content.frostedCapsule(theme: theme)
     }
 }

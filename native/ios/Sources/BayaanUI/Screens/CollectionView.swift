@@ -172,6 +172,7 @@ public struct CollectionView: View {
         #endif
         .navigationDestination(item: $activeRoute) { route in
             destinationView(for: route)
+                .legacyNavigationBar()
                 .environment(\.collectionWindowWidth, windowWidth)
                 .environment(\.collectionListBottomPadding, listBottomPadding)
         }

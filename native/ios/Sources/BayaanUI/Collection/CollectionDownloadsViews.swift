@@ -172,6 +172,7 @@ public struct CollectionDownloadsView: View {
                 downloadExecutor: downloadExecutor,
                 onOpenVerse: onOpenVerse
             )
+            .legacyNavigationBar()
             // A pushed screen does not inherit what was set on the screen that pushed it.
             .environment(\.collectionListBottomPadding, listBottomPadding)
         }

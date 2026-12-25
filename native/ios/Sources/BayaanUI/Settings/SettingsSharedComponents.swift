@@ -425,6 +425,7 @@ public struct SettingsSubpageNavigationChrome: ViewModifier {
             .navigationTitle(title)
             .navigationBarBackButtonHidden(hideBackButton)
             #if os(iOS)
+            .legacyNavigationBar(back: .chevron)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar(.visible, for: .navigationBar)
             .toolbar {

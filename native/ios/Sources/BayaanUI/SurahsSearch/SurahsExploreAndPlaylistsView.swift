@@ -189,6 +189,7 @@ public struct ExploreBentoView: View {
         .accessibilityIdentifier("search_explore_bento")
         .navigationDestination(item: $activeDestination) { destination in
             destinationView(for: destination)
+                .legacyNavigationBar()
         }
     }
 
