@@ -87,7 +87,7 @@ public struct BrowseAllSurahsView: View {
             CollectionMaxWidthContainer(maxWidth: contentMaxWidth) {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     if built.items.isEmpty {
-                        ContentUnavailableView.search(text: searchQuery)
+                        noResults
                             .padding(.vertical, 48)
                     } else if viewMode == .card {
                         surahGrid(items: built.items, map: map, isTablet: isTablet)
@@ -141,6 +141,32 @@ public struct BrowseAllSurahsView: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("browse_surahs_screen")
+    }
+
+    /// `ContentUnavailableView.search` would speak the language of the device, not of the app.
+    private var noResults: some View {
+        ContentUnavailableView {
+            Label(
+                BayaanLocalizedText.t(
+                    engine,
+                    "common:status.noResults",
+                    language: language,
+                    en: "No results found",
+                    ar: "لا توجد نتائج"
+                ),
+                systemImage: "magnifyingglass"
+            )
+        } description: {
+            Text(
+                BayaanLocalizedText.t(
+                    engine,
+                    "home:search.noResultsHint",
+                    language: language,
+                    en: "Try different keywords or check the spelling",
+                    ar: "جرّب كلمات أخرى أو تحقّق من الإملاء"
+                )
+            )
+        }
     }
 
     /// On iPad the list keeps a readable column, while the card grid uses the whole pane.

@@ -82,14 +82,11 @@ enum HomeRecents {
                 rewayatId: stream.id,
                 surah: surah.id
             ) else { return nil }
-            // A versioned URL replaces an older recording, so an older download must not play.
-            let offlineURL = url.contains("?v=")
-                ? nil
-                : BayaanAudioURLResolver.resolveOfflineSurahURL(
-                    surah: surah.id,
-                    reciterId: reciter.id,
-                    rewayatId: stream.id
-                )
+            let offlineURL = BayaanAudioURLResolver.resolveOfflineSurahURL(
+                surah: surah.id,
+                reciterId: reciter.id,
+                rewayatId: stream.id
+            )
             return AudioTrack(
                 id: "\(reciter.id)-\(stream.id)-\(surah.id)",
                 source: .main,
