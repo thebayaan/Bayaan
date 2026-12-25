@@ -326,6 +326,28 @@ class SearchScreenBehaviorTest {
         assertEquals(0, count(hitTag(next[30])))
     }
 
+    // @ai-start
+    @Test
+    fun aQueryTypedAgainAfterOneWithoutResultsStartsAtTheTop() = withSearch("الله") { gateway ->
+        // Zero only with the first row at the top: rows of the catalogue come before the ayahs.
+        fun scrolled(): Float = composeRule.onNodeWithTag("search_results_list").fetchSemanticsNode()
+            .config[SemanticsProperties.VerticalScrollAxisRange].value()
+
+        val all = hits(gateway, "الله")
+        scrollListTo("search_quran_show_more")
+        click("search_quran_show_more")
+        scrollListTo(hitTag(all[45]))
+        assertTrue("The case needs a scrolled list", scrolled() > 0f)
+
+        gateway.intercept = { query -> if (query == "zzzz") emptyPayload(query) else null }
+        type("zzzz")
+        assertEquals("The case needs the list gone", 0, count("search_results_list"))
+        type("الله")
+
+        assertEquals(0f, scrolled(), 0f)
+    }
+    // @ai-end
+
     @Test
     @Config(sdk = [34], application = Application::class, qualifiers = "w1280dp-h800dp-xhdpi")
     fun returningKeepsTheTabletScopeAndOffsetButAnotherScopeStartsAtTheTop() = withSearch("الرحمن") { gateway ->
