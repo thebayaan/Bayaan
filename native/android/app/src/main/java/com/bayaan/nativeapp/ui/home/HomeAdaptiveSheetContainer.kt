@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.bayaan.nativeapp.ui.components.SheetDragHandle
+import com.bayaan.nativeapp.ui.components.clearOfStatusBar
 import com.bayaan.nativeapp.ui.theme.Bayaan
 import com.bayaan.nativeapp.ui.theme.DialogSystemBars
 import com.bayaan.nativeapp.ui.theme.BayaanDimens
@@ -133,6 +134,7 @@ internal fun HomeAdaptiveSheetContainer(
             DialogSystemBars(isDark = colors.isDark)
             Column(
                 modifier = Modifier
+                    .clearOfStatusBar()
                     .fillMaxWidth()
                     .homeTopAndSidesSheetBorder(
                         color = colors.text(0.08f),
