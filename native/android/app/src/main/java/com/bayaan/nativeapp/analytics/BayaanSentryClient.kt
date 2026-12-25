@@ -179,24 +179,26 @@ class BayaanSentryClient(
      * Captures a throwable if and only if DSN is configured AND fail-closed [isEnabledProvider] is true.
      * Returns the Sentry `event_id` when accepted, or `null` when dropped by fail-closed `beforeSend`.
      * [sendImmediately] stores the event before returning; the request itself never runs on the
-     * calling thread.
+     * calling thread. [isCrash] marks an exception that ended the process, which Sentry otherwise
+     * lists as one the app handled.
      */
     fun captureException(
         throwable: Throwable,
         tags: Map<String, String> = emptyMap(),
         extra: Map<String, String> = emptyMap(),
         sendImmediately: Boolean = false,
+        isCrash: Boolean = false,
     ): String? {
         if (!isConfigured || !isEnabledProvider()) return null
         val eventId = newSentryEventId()
         val nowIso = BayaanPostHogClient.formatIso8601Utc(nowMsProvider())
 
-        val exceptionObj = JsonObject(mapOf("values" to exceptionValues(throwable)))
+        val exceptionObj = JsonObject(mapOf("values" to exceptionValues(throwable, isCrash)))
 
         val payload = buildEventJson(
             eventId = eventId,
             timestampIso = nowIso,
-            level = "error",
+            level = if (isCrash) "fatal" else "error",
             message = null,
             exception = exceptionObj,
             tags = tags,
@@ -294,6 +296,7 @@ class BayaanSentryClient(
                         throwable = throwable,
                         tags = mapOf("mechanism" to "uncaught_exception", "thread" to thread.name),
                         sendImmediately = true,
+                        isCrash = true,
                     )
                     endSession(status = "crashed", sendImmediately = true)
                     if (pendingCount() > 0) flushBeforeExit()
@@ -420,16 +423,16 @@ class BayaanSentryClient(
     }
 
     /** The throwable and its causes, root cause first, as Sentry expects them. */
-    private fun exceptionValues(throwable: Throwable): JsonArray {
+    private fun exceptionValues(throwable: Throwable, isCrash: Boolean): JsonArray {
         val seen = Collections.newSetFromMap(IdentityHashMap<Throwable, Boolean>())
         val chain = generateSequence(throwable) { it.cause }
             .takeWhile { seen.add(it) }
             .take(MAX_EXCEPTION_CHAIN)
             .toList()
-        return JsonArray(chain.asReversed().map(::exceptionValue))
+        return JsonArray(chain.asReversed().map { exceptionValue(it, isCrash) })
     }
 
-    private fun exceptionValue(throwable: Throwable): JsonObject {
+    private fun exceptionValue(throwable: Throwable, isCrash: Boolean): JsonObject {
         val className = throwable.javaClass.name
         // Sentry looks up "module.type" in the R8 mapping, so the two must be apart.
         val packageName = className.substringBeforeLast('.', missingDelimiterValue = "")
@@ -439,6 +442,17 @@ class BayaanSentryClient(
                 if (packageName.isNotEmpty()) put("module", JsonPrimitive(packageName))
                 put("value", JsonPrimitive(throwable.message ?: throwable.javaClass.simpleName))
                 put("stacktrace", JsonObject(mapOf("frames" to stackFrames(throwable))))
+                if (isCrash) {
+                    put(
+                        "mechanism",
+                        JsonObject(
+                            mapOf(
+                                "type" to JsonPrimitive("UncaughtExceptionHandler"),
+                                "handled" to JsonPrimitive(false),
+                            ),
+                        ),
+                    )
+                }
             },
         )
     }

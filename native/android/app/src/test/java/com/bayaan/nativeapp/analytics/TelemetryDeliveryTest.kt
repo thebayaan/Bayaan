@@ -369,7 +369,12 @@ class TelemetryDeliveryTest {
                     assertTrue(bodies.isEmpty())
                     second.hydrateConsentFromRust()
                 }
-                assertEquals(crashedAt, sentryEvents().single().text("timestamp"))
+                val report = sentryEvents().single()
+                assertEquals(crashedAt, report.text("timestamp"))
+                assertEquals("fatal", report.text("level"))
+                val mechanism = report.getValue("exception").jsonObject.getValue("values").jsonArray.last()
+                    .jsonObject.getValue("mechanism").jsonObject
+                assertEquals("false", mechanism.text("handled"))
                 val header = Json.parseToJsonElement(bodies.single().lines()[0]).jsonObject
                 assertEquals(BayaanPostHogClient.formatIso8601Utc(now), header.text("sent_at"))
                 assertEquals(0, File(storage, "sentry-outbox").listFiles().orEmpty().size)
@@ -400,6 +405,7 @@ class TelemetryDeliveryTest {
 
             val event = sentryEvents().single()
             assertEquals("java", event.text("platform"))
+            assertEquals("error", event.text("level"))
             val values = event.getValue("exception").jsonObject.getValue("values").jsonArray.map { it.jsonObject }
             assertEquals(listOf("IOException", "RuntimeException"), values.map { it.text("type") })
             assertEquals(listOf("java.io", "java.lang"), values.map { it.text("module") })

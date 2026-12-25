@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import com.bayaan.core.ffi.BayaanEngine
 import com.bayaan.core.ffi.FfiPlaylistTrack
 import com.bayaan.core.ffi.FfiUserPlaylist
+import com.bayaan.nativeapp.analytics.currentAnalyticsEvents
 import com.bayaan.nativeapp.core.model.SurahMeta
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.i18n.bayaanPlural
@@ -175,6 +176,7 @@ fun PlaylistPickerDialog(
     userRecitationId: String? = null,
 ) {
     val context = LocalContext.current
+    val analyticsEvents = currentAnalyticsEvents()
     val resolvedEngine = remember(context, engine) { resolveBayaanEngine(context, engine) }
     val colors = Bayaan.colors
     val type = Bayaan.type
@@ -262,7 +264,7 @@ fun PlaylistPickerDialog(
                         picked.rewayatId,
                         picked.userRecitationId,
                         System.currentTimeMillis(),
-                    )
+                    ).also { analyticsEvents?.favoriteToggled(picked.surahId, picked.reciterId.orEmpty(), isAdded = it) }
                     isPickedLoved(eng, picked)
                 }
             } catch (cancelled: CancellationException) {
