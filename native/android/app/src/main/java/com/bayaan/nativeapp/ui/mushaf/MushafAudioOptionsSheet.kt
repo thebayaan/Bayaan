@@ -124,6 +124,8 @@ fun MushafAudioOptionsSheet(
     isTablet: Boolean? = null,
     /** The verse to start at in [rewayah]'s own number, where [defaultRangeStart] holds several. */
     defaultStartUnit: VerseKey? = null,
+    /** The verses the running range was started with, in [rewayah]'s own numbers. */
+    activeRangeUnits: Pair<VerseKey, VerseKey>? = null,
 ) {
     val strings = LocalBayaanStrings.current
     val configuration = LocalConfiguration.current
@@ -153,10 +155,15 @@ fun MushafAudioOptionsSheet(
     )
     LaunchedEffect(rangeUnits, rangeSurahs) { rangeUnits.loadRange(rangeSurahs) }
     val numbering = rangeUnits.numbering
+    val activeRange = numbering.ownRange(
+        units = activeRangeUnits,
+        hafs = if (defaultRangeStart != null && defaultRangeEnd != null) defaultRangeStart to defaultRangeEnd else null,
+    )
     val rangeStart = numbering.restore(pickedStart)
+        ?: activeRange?.first
         ?: numbering.ownVerse(defaultStartUnit)
         ?: numbering.startFor(defaultRangeStart)
-    val rangeEnd = numbering.restore(pickedEnd) ?: numbering.endFor(defaultRangeEnd) ?: rangeStart
+    val rangeEnd = numbering.restore(pickedEnd) ?: activeRange?.second ?: numbering.endFor(defaultRangeEnd) ?: rangeStart
 
     fun pick(range: Pair<VerseKey, VerseKey>) {
         pickedStart = numbering.save(range.first)

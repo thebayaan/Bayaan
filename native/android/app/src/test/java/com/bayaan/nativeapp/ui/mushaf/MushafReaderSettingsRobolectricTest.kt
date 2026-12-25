@@ -3,10 +3,16 @@ package com.bayaan.nativeapp.ui.mushaf
 
 import android.app.Application
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
@@ -14,6 +20,7 @@ import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -25,6 +32,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
 import androidx.core.view.WindowCompat
 import com.bayaan.core.ffi.BayaanEngine
 import com.bayaan.core.ffi.FfiMemoryTier
@@ -356,6 +364,30 @@ class MushafReaderSettingsRobolectricTest {
         composeRule.onNodeWithText("البزي", substring = true).assertIsDisplayed()
         assertTrue(composeRule.onAllNodesWithText("عن ابن كثير", substring = true).fetchSemanticsNodes().isEmpty())
         composeRule.onNodeWithText("النبإ", substring = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun aTouchBetweenTheButtonsOfABarStaysOnTheBar() = withEngine { _, i18n, catalog ->
+        var pageTaps = 0
+        show(i18n, catalog) {
+            Box(Modifier.fillMaxSize()) {
+                Box(Modifier.fillMaxSize().clickable { pageTaps += 1 })
+                MushafTopChromeBar(
+                    visible = true,
+                    pageNumber = 582,
+                    decorations = null,
+                    rewayah = RewayahId.HAFS,
+                    themeSpec = catalog.defaultLight,
+                    onNavigateBack = {},
+                    onOpenQuickJump = {},
+                    onOpenSettings = {},
+                    modifier = Modifier.testTag("bar"),
+                )
+            }
+        }
+        composeRule.onNodeWithTag("bar").performTouchInput { click(Offset(centerX, 2f)) }
+        composeRule.waitForIdle()
+        assertEquals(0, pageTaps)
     }
 
     @Test

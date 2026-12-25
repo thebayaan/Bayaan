@@ -125,4 +125,22 @@ class MushafRangeNumberingTest {
         assertEquals(listOf("c"), search("ajmy", similar = listOf("c", "missing")))
         assertEquals(listOf("a", "b"), search("husary", similar = listOf("b")))
     }
+
+    @Test
+    fun aRunningRangeReopensOnThePartOfAHafsVerseItWasStartedWith() {
+        val part = VerseKey(2, 4) to VerseKey(2, 4)
+        val hafs = VerseKey(2, 5) to VerseKey(2, 5)
+        assertEquals(part, numbering.ownRange(part, hafs))
+        // Left over from another range, or nothing remembered.
+        assertNull(numbering.ownRange(part, VerseKey(2, 3) to VerseKey(2, 5)))
+        assertNull(numbering.ownRange(null, hafs))
+        assertNull(RangeNumbering.Hafs.ownRange(part, hafs))
+    }
+
+    @Test
+    fun aVerseBeyondTheHafsCountIsAVerseOfItsRewayah() {
+        // Warsh divides 106:4; Hafs has no 106:5.
+        assertEquals(VerseKey(106, 5), unitVerseKeyOrNull("106:5"))
+        assertNull(unitVerseKeyOrNull("106"))
+    }
 }

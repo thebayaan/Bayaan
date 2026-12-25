@@ -25,6 +25,7 @@ import com.bayaan.nativeapp.share.HafsVersePart
 import com.bayaan.nativeapp.ui.mushaf.bundledRewayahNamed
 import com.bayaan.nativeapp.ui.mushaf.silahRangesByWord
 import com.bayaan.nativeapp.ui.mushaf.toAudioUnit
+import com.bayaan.nativeapp.ui.mushaf.unitVerseKeyOrNull
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -107,7 +108,7 @@ internal fun PlayerQuranRow.selection(rewayah: RewayahId, word: Pair<VerseKey, I
 /** The verse [unitKey] of [rewayah] as the players take it; null in Hafs and when it cannot be read. */
 internal suspend fun BayaanRepository.audioUnitOf(rewayah: RewayahId, unitKey: String?): FfiAudioUnitTarget? {
     if (rewayah == RewayahId.HAFS || unitKey == null) return null
-    val surah = VerseKey.parse(unitKey)?.surah ?: return null
+    val surah = unitVerseKeyOrNull(unitKey)?.surah ?: return null
     return try {
         rewayahVerseUnitsForSurah(rewayah, surah).firstOrNull { it.key == unitKey }?.toAudioUnit(rewayah)
     } catch (cancelled: CancellationException) {

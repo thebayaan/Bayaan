@@ -754,6 +754,14 @@ fun MushafScreen(
             rangeStart != null && rangeEnd != null -> rangeStart to rangeEnd
             else -> pageVerses
         }
+        // A verse that is part of a Hafs verse: the Hafs range alone would reopen on the whole one.
+        val activeRangeUnits = viewModel.repeatedUnitKeys
+            ?.takeIf { (rewayah, _) -> pendingStart == null && rewayah == uiState.rewayah }
+            ?.let { (_, keys) ->
+                val first = unitVerseKeyOrNull(keys.first)
+                val last = unitVerseKeyOrNull(keys.second)
+                if (first != null && last != null) first to last else null
+            }
         MushafAudioOptionsSheet(
             reciters = uiState.mushafReciters,
             selectedRewayatId = uiState.mushafRewayatId,
@@ -776,7 +784,8 @@ fun MushafScreen(
             },
             rewayah = uiState.rewayah,
             isTablet = isTablet,
-            defaultStartUnit = uiState.pendingPlaybackUnitKey?.let(VerseKey::parse),
+            defaultStartUnit = uiState.pendingPlaybackUnitKey?.let(::unitVerseKeyOrNull),
+            activeRangeUnits = activeRangeUnits,
         )
     }
 
