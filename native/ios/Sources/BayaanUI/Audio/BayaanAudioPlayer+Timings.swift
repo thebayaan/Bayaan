@@ -81,7 +81,7 @@ extension BayaanAudioPlayer {
         let isMissing = error.map { String(describing: $0) == "httpStatus(404)" } ?? false
         let isListed = catalogueHasTimings(reciterId: activeMushafReciterId, rewayatId: rewayatId, surah: surah)
         let code: MushafPlaybackErrorCode = isMissing || !isListed ? .timestampsUnavailable : .timestampsLoadFailed
-        lastMushafErrorMessage = code.rawValue
+        reportMushafFailure(code)
     }
 
     private func resolvedSampleSurahFetcher() -> (@Sendable (String, UInt16) async throws -> String)? {

@@ -7,7 +7,11 @@ extension BayaanAudioPlayer {
     /// Starts Rust's unified Mushaf ayah-by-ayah player (consulting local `timestamps_v5.db` /
     /// bundled `timestamps.db` BEFORE CDN `FetchTimestamps` and resolving non-Hafs rewayah numbering).
     @discardableResult
-    public func startMushafPlayback(_ request: MushafPlaybackRequestModel) throws -> UnifiedAudioTransition {
+    public func startMushafPlayback(
+        _ request: MushafPlaybackRequestModel,
+        fromReader: Bool = true
+    ) throws -> UnifiedAudioTransition {
+        mushafStartedByReader = fromReader
         activeRewayatIdForTimings = request.rewayatId
         activeReciterRewayahNameForTimings = request.reciterRewayahName
         mushafReciterRewayahName = request.reciterRewayahName
@@ -197,6 +201,27 @@ extension BayaanAudioPlayer {
 
     /// Surfaces a user-facing notice banner through `PlayerNoticesOverlayHost`
     /// (e.g. download failures initiated from FullPlayer options).
+    /// Says why verse audio did not start.
+    func reportMushafFailure(_ code: MushafPlaybackErrorCode) {
+        lastMushafErrorMessage = code.rawValue
+        guard !mushafStartedByReader else { return }
+        let language = engine.currentLanguage()
+        postNotice(AudioNoticeModel(
+            kind: .mushafUntrackedSurah,
+            preset: .error,
+            title: BayaanLocalizedText.t(
+                engine,
+                "player:playback.failedTitle",
+                language: language,
+                en: "Couldn't play this recitation",
+                ar: "تعذّر تشغيل هذه التلاوة"
+            ),
+            message: code.localizedMessage(engine: engine, language: language),
+            // A second try that fails is a new notice.
+            dedupeKey: "verse-audio|\(UUID().uuidString)"
+        ))
+    }
+
     public func postNotice(_ notice: AudioNoticeModel) {
         activeNotice = notice
         onNoticeEmitted?(notice)

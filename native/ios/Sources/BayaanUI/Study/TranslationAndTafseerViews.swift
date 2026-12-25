@@ -157,6 +157,10 @@ public struct TranslationStudyView: View {
 
             otherTranslationCards
         }
+        .onChange(of: activeList.rows.first?.editionId, initial: true) { _, editionId in
+            guard let editionId else { return }
+            BayaanAnalytics.track(.translationViewed(translationId: editionId))
+        }
     }
 
     private enum CardPlace {

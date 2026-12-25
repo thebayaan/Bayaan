@@ -293,15 +293,21 @@ public enum MushafPlaybackNoticeEvaluator {
         return mapping?.entries.first { $0.entryAyah == session.currentAyah }?.displayLabel
     }
 
-    /// A stored Hafs range in the numbers of the mushaf on screen; nil while they cannot be read.
+    /// A stored Hafs range in the numbers of the mushaf on screen; nil while they cannot be read. The units it
+    /// was chosen as tell apart two verses that share a Hafs verse.
     @MainActor
     static func repeatRange(
         fromHafs start: VerseKey,
         to end: VerseKey,
+        startUnit: AudioUnitTargetModel? = nil,
+        endUnit: AudioUnitTargetModel? = nil,
         numbering: PlaybackRangeNumbering
     ) -> (start: VerseKey, end: VerseKey)? {
         guard !numbering.isHafsFallback else { return nil }
-        return (numbering.firstVerse(holding: start), numbering.lastVerse(holding: end))
+        return (
+            numbering.verse(of: startUnit) ?? numbering.firstVerse(holding: start),
+            numbering.verse(of: endUnit) ?? numbering.lastVerse(holding: end)
+        )
     }
 }
 
@@ -511,25 +517,9 @@ public struct MushafToolbarView: View {
         }
         .background(Color.clear)
         .animation(.easeInOut(duration: 0.20), value: mode)
-        .onChange(of: store.audioTimestampError) { _, _ in
-            emitPlaybackNoticeIfNeeded()
-        }
-        .onChange(of: store.audioIgnoredStartVerseKey) { _, _ in
-            emitPlaybackNoticeIfNeeded()
-        }
-        // The same refusal twice in a row keeps the same error.
-        .onChange(of: store.audioStartSerial) { _, _ in
-            emitPlaybackNoticeIfNeeded()
-        }
-        .onChange(of: store.audioNumberingMode) { _, _ in
-            // A surah asked for from verse 1 skips no verse. RN's player bar says it inline; its toolbar cannot.
-            if Self.hasLiquidGlass {
-                emitPlaybackNoticeIfNeeded()
-            }
-        }
     }
 
-    private static var hasLiquidGlass: Bool {
+    static var hasLiquidGlass: Bool {
         if #available(iOS 26.0, *) { return true }
         return false
     }
@@ -684,13 +674,6 @@ public struct MushafToolbarView: View {
         .padding(.bottom, resolvedBottomPadding)
     }
 
-    /// Also named while no verse is recited: during the basmala, before the timings arrive, without tracking.
-    private var playingSurahName: String? {
-        let surahId = store.activePlayingVerse?.surah ?? store.player.mushafState.currentSurah
-        guard let surah = store.surahs.first(where: { $0.id == surahId }) else { return nil }
-        return (language == .ar && !surah.nameArabic.isEmpty) ? surah.nameArabic : surah.name
-    }
-
     private var displayedVerseLabel: String? {
         guard store.activePlayingVerse != nil else { return nil }
         return MushafPlaybackNoticeEvaluator.verseLabel(
@@ -706,6 +689,8 @@ public struct MushafToolbarView: View {
         let shown = MushafPlaybackNoticeEvaluator.repeatRange(
             fromHafs: start,
             to: end,
+            startUnit: store.repeatRangeStartUnit,
+            endUnit: store.repeatRangeEndUnit,
             numbering: PlaybackRangeNumbering(rewayah: store.rewayah, engine: store.engine)
         )
         guard let shown, MushafPlaybackNoticeEvaluator.namesRepeat(
@@ -722,7 +707,7 @@ public struct MushafToolbarView: View {
     private func activeAudioToolbar(theme: MushafReadingThemeSpec) -> some View {
         let skipDisabled = store.audioNumberingMode == .disabled
         let ink = toolbarInk(for: theme)
-        let surahName = playingSurahName
+        let surahName = store.playingSurahName(for: language)
         let repeatRange = displayedRepeatRange
         let playbackInfo = MushafPlaybackNoticeEvaluator.formatPlaybackInfo(
             surahName: surahName,
@@ -764,11 +749,7 @@ public struct MushafToolbarView: View {
                 // Strictly LTR-preserved transport order even in RTL app locales (`origin/develop` parity).
                 HStack(spacing: 6) {
                     Button {
-                        if skipDisabled {
-                            emitPlaybackNoticeIfNeeded()
-                        } else {
-                            store.skipPreviousAyah()
-                        }
+                        store.skipPreviousAyah()
                     } label: {
                         Image(systemName: "backward.end.fill")
                             .font(.system(size: 18))
@@ -807,11 +788,7 @@ public struct MushafToolbarView: View {
                     .accessibilityIdentifier("mushaf_toolbar_play_pause")
 
                     Button {
-                        if skipDisabled {
-                            emitPlaybackNoticeIfNeeded()
-                        } else {
-                            store.skipNextAyah()
-                        }
+                        store.skipNextAyah()
                     } label: {
                         Image(systemName: "forward.end.fill")
                             .font(.system(size: 18))
@@ -1006,26 +983,5 @@ public struct MushafToolbarView: View {
         .frame(height: 48)
         .padding(.horizontal, 28)
         .padding(.bottom, resolvedBottomPadding)
-    }
-
-    private func emitPlaybackNoticeIfNeeded() {
-        // The bar already shows it.
-        guard refusalInBar == nil else { return }
-        let numberingMode = MushafPlaybackNoticeEvaluator.noticedNumberingMode(
-            store.audioNumberingMode,
-            ignoredStartVerseKey: store.audioIgnoredStartVerseKey,
-            liquidGlass: Self.hasLiquidGlass
-        )
-        if let notice = MushafPlaybackNoticeEvaluator.evaluate(
-            numberingMode: numberingMode,
-            timestampError: store.audioTimestampError,
-            ignoredStartVerseKey: store.audioIgnoredStartVerseKey,
-            surahName: playingSurahName,
-            rewayahLabel: MushafMetadata.shortRewayahLabel(store.rewayah),
-            engine: store.engine,
-            language: language
-        ) {
-            store.showToast(title: notice.title, message: notice.message, preset: notice.preset)
-        }
     }
 }

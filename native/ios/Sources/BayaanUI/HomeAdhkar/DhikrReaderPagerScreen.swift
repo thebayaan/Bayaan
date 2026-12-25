@@ -237,6 +237,7 @@ public struct DhikrReaderPagerScreen: View {
                 ToolbarItem(placement: .automatic) {
                     Button {
                         let url = engine.shareDhikrUrl(superId: listId, dhikrId: dhikr.id)
+                        BayaanAnalytics.track(.shareCreated(url: url))
                         BayaanSystemSharePresenter.present(items: [URL(string: url) ?? url])
                     } label: {
                         BayaanExtendedIconView(.featherShare, size: BayaanScale.ms(20), color: theme.text)

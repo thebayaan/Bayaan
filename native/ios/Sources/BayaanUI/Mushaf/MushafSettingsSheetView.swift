@@ -596,10 +596,27 @@ public struct MushafSettingsSheetView: View {
                     }
                 }
             }
+            // The reader's toast is under this sheet. The pushed page has its own.
+            .overlay(alignment: .top) { sheetToast }
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("mushaf_settings_sheet")
             .environment(\.layoutDirection, isRTL ? .rightToLeft : .leftToRight)
         }
+    }
+
+    private var sheetToast: some View {
+        ZStack {
+            if let notice = store.activeToast {
+                MushafToastBannerView(
+                    notice: notice,
+                    themeSpec: store.themeSpec,
+                    onDismiss: { store.dismissToast() }
+                )
+                .padding(.top, 10)
+                .transition(.move(edge: .top).combined(with: .opacity))
+            }
+        }
+        .animation(.easeInOut(duration: 0.2), value: store.activeToast?.id)
     }
 
     @ViewBuilder

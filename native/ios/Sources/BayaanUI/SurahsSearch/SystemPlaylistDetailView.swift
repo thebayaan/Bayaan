@@ -484,6 +484,7 @@ public struct SystemPlaylistDetailView: View {
                         rewayahId: rew.id,
                         timestampSec: nil
                     )
+                    BayaanAnalytics.track(.shareCreated(url: url))
                     M5ShareSheetPresenter.present(items: [url])
                 } label: {
                     Label(

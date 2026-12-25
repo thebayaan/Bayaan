@@ -100,7 +100,8 @@ extension MushafReaderStore {
 
     /// Why the reader's last start plays nothing (a `MushafPlaybackErrorCode`).
     public var audioTimestampError: String? {
-        guard !player.mushafState.active, let start = readerStart else { return nil }
+        // A later start on another screen has its own failures, and its own notice.
+        guard player.mushafStartedByReader, !player.mushafState.active, let start = readerStart else { return nil }
         let onDevice = engine.timestampsLocalSurahStatus(rewayatId: start.rewayatId, surah: start.surah).isCached
         // The catalogue is only asked when the timings are not here, not on every redraw after a playback.
         return MushafReaderPlaybackRules.startError(

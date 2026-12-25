@@ -762,6 +762,14 @@ final class ReaderViewRecitationFollowTests: XCTestCase {
         )
     }
 
+    // @ai-start
+    func testAMarkOutlivesASecondWordAtTheSamePosition() {
+        let shared = words(37, 130, [.mistake]) + words(37, 130, [.revealed], from: 1)
+        let later = words(37, 131, [.revealed, .current], from: 2)
+        XCTAssertEqual(statuses(shared + later, verse: nil)["37:130:1"], .mistake)
+    }
+    // @ai-end
+
     /// The aligner's `.current` is the word expected next, not the one just said.
     func testTheWordHeardLastIsTheOneBeforeTheExpectedWord() {
         func heard(_ statuses: [HifzWordStatus]) -> Int? {

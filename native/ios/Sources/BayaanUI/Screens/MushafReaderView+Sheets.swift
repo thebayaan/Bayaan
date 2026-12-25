@@ -55,10 +55,10 @@ extension MushafReaderView {
                 NavigationStack {
                     AmbientSoundsPopoverContentView(
                         mixer: ambientMixer,
-                        themeSpec: store.themeSpec,
+                        themeSpec: store.themeSpec.chrome,
                         onClose: { showAmbientSheet = false }
                     )
-                    .background(store.themeSpec.background)
+                    .background(store.themeSpec.chrome.background)
                     .navigationTitle(
                         RecitationL10n.tr(
                             "sheets:ambient.title",
@@ -236,17 +236,13 @@ extension MushafReaderView {
             },
             // Play goes on to the end of the surah (RN `startPlaybackForSelection`); Repeat keeps the end.
             onPlaySelection: { start, _ in
-                store.playMushafSelection(startVerse: start)
+                store.playSheetSelection(from: start)
             },
             onRepeatVerse: { vk in
-                store.configureAbRepeat(startVerse: vk, endVerse: vk, verseRepeatCount: 0)
+                store.repeatSheetSelection(from: vk, to: vk)
             },
             onRepeatRange: { start, end in
-                store.configureAbRepeat(
-                    startVerse: start,
-                    endVerse: end,
-                    verseRepeatCount: start == end ? 0 : 1
-                )
+                store.repeatSheetSelection(from: start, to: end)
             },
             onToggleTranslationEdition: { id in
                 store.toggleTranslationEdition(id)

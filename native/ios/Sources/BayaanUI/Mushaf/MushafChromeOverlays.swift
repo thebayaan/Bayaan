@@ -363,6 +363,7 @@ public struct MushafFloatingHeaderView: View {
         }
         guard let url = Self.pageShareURL(engine: store?.engine, page: currentPage, isDark: themeSpec.isDark)
         else { return }
+        BayaanAnalytics.track(.shareCreated(url: url.absoluteString))
         M5ShareSheetPresenter.present(items: [url])
     }
 

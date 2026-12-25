@@ -16,6 +16,7 @@ extension BayaanAudioPlayer {
     }
 
     public func dispatch(_ command: PlayerCommand) {
+        listeningAnalytics.willDispatch(command, on: self)
         switch command {
         case .seekTo, .stop:
             pendingRepeatStudioInitialSeekSurah = nil
@@ -824,6 +825,6 @@ extension BayaanAudioPlayer {
             reciterRewayahName: timingRewayahName(reciterId: effectiveReciterId, rewayahId: effectiveRewayahId),
             mushafRewayah: displayedMushafRewayah,
             reciterId: effectiveReciterId
-        ))
+        ), fromReader: false)
     }
 }

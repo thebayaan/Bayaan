@@ -15,7 +15,7 @@ extension MushafReaderView {
             }
             .onChange(of: deepLinkTarget?.id) { _, _ in
                 if let target = deepLinkTarget {
-                    store.openLink(target)
+                    openDeepLink(target)
                 }
             }
             .onChange(of: store.orientationLock) { _, nextLock in
@@ -230,6 +230,12 @@ extension MushafReaderView {
                 store.reloadReciterCatalogIfLoaded()
             }
             .modifier(micOffAlert)
+            .modifier(MushafPlaybackNoticeObserver(store: store, isToolbarShown: isToolbarShown, language: language))
+    }
+
+    /// The bottom toolbar is on screen with its player buttons (`readerCoreSurface`).
+    private var isToolbarShown: Bool {
+        store.isChromeVisible && !store.isImmersive && !store.isSearchMode && !isRecitationListening
     }
 
     private func reportShownSurah() {
@@ -249,6 +255,14 @@ extension MushafReaderView {
         hifzController?.handleDidLeaveMushaf()
     }
 
+    /// Opens a link; one from the full player's Repeat then opens the playback options.
+    private func openDeepLink(_ target: MushafDeepLinkTarget) {
+        store.openLink(target)
+        if store.preparePlayerOptions(target) {
+            presentMushafAudioOptionsSheet()
+        }
+    }
+
     private func handleReaderAppear() {
         store.hydrateCatalogAndSettingsIfNeeded()
         store.applyKeepScreenOn()
@@ -257,7 +271,7 @@ extension MushafReaderView {
         store.onPageSettled(currentPage)
         hifzController?.setCurrentMushafPage(store.currentPage)
         if let deepLinkTarget {
-            store.openLink(deepLinkTarget)
+            openDeepLink(deepLinkTarget)
         } else if let highlightVerse = initialHighlightVerse {
             store.openLink(MushafDeepLinkTarget(verseKey: highlightVerse, focusWord: initialFocusWord))
         }

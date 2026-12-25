@@ -431,6 +431,7 @@ public struct MushafAudioOptionsSheetView: View {
                         let pickedEnd = VerseKey(surah: endSurah, ayah: endAyah)
                         guard canPlay, let range = numbering.hafsRange(from: pickedStart, to: pickedEnd)
                         else { return }
+                        let units = numbering.targets(from: pickedStart, to: pickedEnd)
                         applySelectedReciter()
                         saveRepeatCounts()
                         if verseRepeat != 1 || rangeRepeat != 1 {
@@ -438,12 +439,19 @@ public struct MushafAudioOptionsSheetView: View {
                                 startVerse: range.start,
                                 endVerse: range.end,
                                 verseRepeatCount: verseRepeat,
-                                rangeRepeatCount: rangeRepeat
+                                rangeRepeatCount: rangeRepeat,
+                                startUnit: units?.first,
+                                endUnit: units?.last
                             )
                         } else {
                             // Even at `1x / 1x`, `playMushafSelection` enforces the chosen `end`
                             // boundary cleanly (both same-surah and cross-surah) and clears A-B repeat (`D3-03`).
-                            store.playMushafSelection(startVerse: range.start, endVerse: range.end)
+                            store.playMushafSelection(
+                                startVerse: range.start,
+                                endVerse: range.end,
+                                startUnit: units?.first,
+                                endUnit: units?.last
+                            )
                         }
                         dismiss()
                     } label: {
@@ -568,6 +576,11 @@ public struct MushafAudioOptionsSheetView: View {
         return (first, last)
     }
 
+    /// The default Ending verse, never before the start a link asked for.
+    nonisolated static func endingVerse(_ end: VerseKey, notBefore start: VerseKey) -> VerseKey {
+        (end.surah, end.ayah) < (start.surah, start.ayah) ? start : end
+    }
+
     /// The stored ranges and the page hold Hafs verses; the pickers show the mushaf's own numbers.
     private func seedInitialRange() {
         var stored: (start: VerseKey, end: VerseKey)?
@@ -576,21 +589,43 @@ public struct MushafAudioOptionsSheetView: View {
            let rangeEnd = store.repeatRangeEnd {
             stored = (rangeStart, rangeEnd)
         }
-        let lines = store.loadedPages[store.currentPage]?.lines ?? []
+        // A reader opened for these options may not have loaded its page yet.
+        let layout = store.loadedPages[store.currentPage]
+            ?? (try? store.engine.loadPage(script: store.script, rewayah: store.rewayah, pageNumber: store.currentPage))
+        let lines = layout?.lines ?? []
         let pageVerses = lines.flatMap { $0.words.map(\.verseKey) }
         if let range = Self.openingRange(stored: stored, pageVerses: pageVerses) {
-            setRange(fromHafs: range.start, to: range.end)
+            setRange(
+                fromHafs: range.start,
+                to: range.end,
+                startUnit: stored == nil ? nil : store.repeatRangeStartUnit,
+                endUnit: stored == nil ? nil : store.repeatRangeEndUnit
+            )
         } else if let primary = MushafMetadata.primarySurahForPage(store.currentPage, surahs: store.surahs, script: store.script) {
             setRange(
                 fromHafs: VerseKey(surah: primary.id, ayah: 1),
                 to: VerseKey(surah: primary.id, ayah: primary.versesCount)
             )
         }
+        if let pending = store.pendingPlaybackStart {
+            store.pendingPlaybackStart = nil
+            let start = numbering.verse(of: pending.unit) ?? numbering.firstVerse(holding: pending.verseKey)
+            let end = Self.endingVerse(VerseKey(surah: endSurah, ayah: endAyah), notBefore: start)
+            startSurah = start.surah
+            startAyah = start.ayah
+            endSurah = end.surah
+            endAyah = end.ayah
+        }
     }
 
-    private func setRange(fromHafs start: VerseKey, to end: VerseKey) {
-        let first = numbering.firstVerse(holding: start)
-        let last = numbering.lastVerse(holding: end)
+    private func setRange(
+        fromHafs start: VerseKey,
+        to end: VerseKey,
+        startUnit: AudioUnitTargetModel? = nil,
+        endUnit: AudioUnitTargetModel? = nil
+    ) {
+        let first = numbering.verse(of: startUnit) ?? numbering.firstVerse(holding: start)
+        let last = numbering.verse(of: endUnit) ?? numbering.lastVerse(holding: end)
         startSurah = first.surah
         startAyah = first.ayah
         endSurah = last.surah

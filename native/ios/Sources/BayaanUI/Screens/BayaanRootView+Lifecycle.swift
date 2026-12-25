@@ -371,6 +371,24 @@ extension BayaanRootView {
             .onChange(of: keepsParkedPlayer) { _, keeps in
                 if !keeps { discardParkedPlayer() }
             }
+            .onChange(of: shownReaderPage, initial: true) { _, page in
+                mushafReading.show(page.map { readingPage($0) })
+            }
+    }
+
+    /// The page of the reader while it is on screen or under the full player, where RN keeps it mounted.
+    private var shownReaderPage: UInt16? {
+        let isOpen = showMushafModal || readerUnderPlayer || selectedTab == .mushaf || selectedTab == .hifz
+        return isOpen ? currentPage : nil
+    }
+
+    private func readingPage(_ page: UInt16) -> MushafReadingAnalytics.Page {
+        let surah = MushafMetadata.primarySurahForPage(page, surahs: engine.surahs(), script: script)
+        return MushafReadingAnalytics.Page(
+            number: Int(page),
+            surahId: Int(surah?.id ?? 1),
+            juzNumber: Int(MushafMetadata.juzForPage(page, script: script))
+        )
     }
 
     private func routeWidgetDeepLinksToThisWindow() {
@@ -383,6 +401,7 @@ extension BayaanRootView {
     /// widget bridge keep running: a root view that replaced this one, and playback commands that
     /// arrive with no window open, still need them.
     private func releaseWindowHandlers() {
+        mushafReading.show(nil)
         widgetSyncBridge.onDeepLinkRoute = nil
         let registry = BayaanKeyCommandRegistry.shared
         registry.removeLayer(.appBase)
@@ -397,28 +416,28 @@ extension BayaanRootView {
 
     /// `downloadStore.ts` `setDownloading` and `addDownload`.
     private func sendDownloadEvents() {
-        downloadExecutor.onSurahDownloadStarted = { [analyticsCoordinator] spec in
-            guard let props = Self.surahDownloadProperties(spec) else { return }
-            analyticsCoordinator.captureEvent("download_started", properties: props)
+        downloadExecutor.onSurahDownloadStarted = { spec in
+            guard let surah = Self.surahDownload(spec) else { return }
+            BayaanAnalytics.track(.downloadStarted(surahId: surah.surahId, reciterId: surah.reciterId))
         }
-        downloadExecutor.onFileCommitted = { [analyticsCoordinator] spec, fileURL in
-            guard var props = Self.surahDownloadProperties(spec) else { return }
+        downloadExecutor.onFileCommitted = { spec, fileURL in
+            guard let surah = Self.surahDownload(spec) else { return }
             let attributes = try? FileManager.default.attributesOfItem(atPath: fileURL.path)
-            props["file_size_bytes"] = .int(attributes?[.size] as? Int ?? 0)
-            analyticsCoordinator.captureEvent("download_completed", properties: props)
+            let bytes = attributes?[.size] as? Int ?? 0
+            BayaanAnalytics.track(
+                .downloadCompleted(surahId: surah.surahId, reciterId: surah.reciterId, fileSizeBytes: bytes)
+            )
         }
     }
 
     /// Nil for a download that is not a surah recitation.
-    nonisolated static func surahDownloadProperties(
-        _ spec: DownloadSpecModel
-    ) -> [String: AnalyticsPropertyValue]? {
+    nonisolated static func surahDownload(_ spec: DownloadSpecModel) -> (surahId: Int, reciterId: String)? {
         guard spec.kind == .surahAudio,
               let json = try? JSONSerialization.jsonObject(with: Data(spec.metadataJson.utf8)) as? [String: Any],
               let reciterId = json["reciter_id"] as? String,
               let surah = json["surah"] as? Int
         else { return nil }
-        return ["surah_id": .int(surah), "reciter_id": .string(reciterId)]
+        return (surah, reciterId)
     }
 
     private func dropExpiredAdhkarSession() {

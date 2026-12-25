@@ -102,7 +102,7 @@ public struct VerseActionsSheetView: View {
         self.engine = engine
         self.player = player
         self.pageNumber = pageNumber ?? (try? engine.pageForVerse(script: .madani1421, verseKey: verseKey)) ?? 1
-        self.themeSpec = themeSpec ?? .spec(for: .cream)
+        self.themeSpec = (themeSpec ?? .spec(for: .cream)).chrome
         self.tajweedEnabled = tajweedEnabled && rewayah == .hafs
         self.sharePresenter = sharePresenter ?? SystemTextShareCardPresenter()
         self.onJumpToVerse = onJumpToVerse

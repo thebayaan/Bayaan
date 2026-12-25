@@ -224,7 +224,7 @@ extension ReadingListSurfaceView {
                     themeSpec: store.themeSpec,
                     language: store.language,
                     showTranslation: store.wbwShowTranslation,
-                    showTransliteration: store.rewayah == .hafs && store.wbwShowTransliteration,
+                    showTransliteration: store.wbwShowTransliteration,
                     tajweedEnabled: store.effectiveTajweedEnabled,
                     tajweedSpansByPosition: tajweedSpans,
                     arabicStyle: style,
