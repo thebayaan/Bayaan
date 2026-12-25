@@ -3,6 +3,7 @@ import BayaanCoreModels
 import BayaanRustBridge
 @testable import BayaanUI
 import Foundation
+import SQLite3
 import XCTest
 
 @MainActor
@@ -459,6 +460,59 @@ final class ParityDownloadsTests: XCTestCase {
         try await waitForState(.completed, of: spec.taskId, in: executor)
         XCTAssertNil(executor.downloadRecordsBySurah)
         XCTAssertEqual(localName(executor, "rw-first", 1), URL(fileURLWithPath: spec.finalPath).lastPathComponent)
+    }
+
+    func testDownloadWhoseRecordCannotBeWrittenFailsAndCanStartAgain() async throws {
+        try makeDirectories()
+        let databasePath = root.appendingPathComponent("user.db").path
+        let executor = BayaanDownloadExecutor(
+            engine: try UniFfiBayaanEngine.openFast(root.path, userDbPath: databasePath),
+            documentsDirectory: docs,
+            cachesDirectory: caches,
+            useBackgroundSession: false
+        )
+        defer { executor.invalidate() }
+        let source = root.appendingPathComponent("source.mp3")
+        try Data("mp3".utf8).write(to: source)
+        let plan = try executor.engine.downloadPlanSurahWithServer(
+            serverUrl: "https://example.invalid/afs",
+            reciterId: "rec1",
+            rewayatId: "rw1",
+            surah: 1,
+            docsDir: docs.path
+        )
+        let planned = try XCTUnwrap(plan.specs.first)
+        let spec = DownloadSpecModel(
+            taskId: planned.taskId,
+            kind: planned.kind,
+            url: source.absoluteString,
+            partPath: planned.partPath,
+            finalPath: planned.finalPath,
+            relativePath: planned.relativePath,
+            expectedBytes: nil,
+            expectedSha256: nil,
+            allowCellular: planned.allowCellular,
+            metadataJson: planned.metadataJson
+        )
+
+        var database: OpaquePointer?
+        XCTAssertEqual(sqlite3_open(databasePath, &database), SQLITE_OK)
+        defer { sqlite3_close(database) }
+        let refuse = """
+        CREATE TRIGGER refuse_records BEFORE INSERT ON downloaded_surahs
+        BEGIN SELECT RAISE(ABORT, 'disk full'); END;
+        """
+        XCTAssertEqual(sqlite3_exec(database, refuse, nil, nil, nil), SQLITE_OK)
+
+        try executor.execute(spec: spec)
+        try await waitForState(.failed, of: spec.taskId, in: executor)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: spec.finalPath), "No file that nothing lists")
+
+        XCTAssertEqual(sqlite3_exec(database, "DROP TRIGGER refuse_records;", nil, nil, nil), SQLITE_OK)
+        executor.resume(taskId: spec.taskId)
+        try await waitForState(.completed, of: spec.taskId, in: executor)
+        XCTAssertEqual(try executor.engine.listDownloadedSurahs().map(\.surahNumber), [1])
+        XCTAssertTrue(FileManager.default.fileExists(atPath: spec.finalPath))
     }
 
     // MARK: - Starting a surah

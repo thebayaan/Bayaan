@@ -64,6 +64,10 @@ extension BayaanAudioPlayer {
         if self.activeChannel != transition.activeChannel {
             self.activeChannel = transition.activeChannel
         }
+        if nextTrackId != previousTrackId {
+            // It belongs to the item of the previous track. Rust knows what is known of the next one.
+            activeTrackDurationMs = 0
+        }
         setPlaybackState(transition.playbackState, immediateClock: true)
         syncMiniPlayerMetadata(from: transition.playbackState)
         syncMainPlayerTrack(
@@ -360,6 +364,16 @@ extension BayaanAudioPlayer {
             )
 
         case .setAmbientVolume, .clearLockScreen:
+            break
+        }
+        switch executed {
+        case let .loadAndPlay(source, _, _, _), let .loadPaused(source, _, _, _), let .pause(source), let .stop(source):
+            // The backend forgets a stall here without a word, and reports the next one anew.
+            if source != .ambient, isBuffering {
+                isBuffering = false
+                updateBufferingSpinnerDebounce()
+            }
+        default:
             break
         }
         backend.execute(effect: executed)

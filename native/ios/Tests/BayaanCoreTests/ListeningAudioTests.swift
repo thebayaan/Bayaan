@@ -955,6 +955,70 @@ final class ListeningAudioTests: XCTestCase {
         XCTAssertEqual(player.currentPlaybackStatus, .paused)
     }
 
+    @MainActor
+    func testPausingDuringAStallEndsTheStall() throws {
+        let (player, _) = try makePlayer(engine: makeEngineWithTimings())
+        player.loadQueue(source: .main, tracks: [mainTrack()], autoPlay: true)
+        player.audioBackendDidBecomeReady(durationMs: 60_000)
+        player.audioBackendDidChangeBuffering(true)
+        XCTAssertTrue(player.isBuffering)
+        player.dispatch(.pause)
+        XCTAssertFalse(player.isBuffering, "The backend reports nothing more of it")
+    }
+
+    /// The reader plays Al-Ikhlas over the paused Quran player.
+    @MainActor
+    private func makePlayerWithReaderOverMain(
+        defaults: UserDefaults
+    ) throws -> (player: BayaanAudioPlayer, backend: ListeningAudioRecordingBackend) {
+        let engine = try makeEngineWithTimings()
+        _ = try engine.timestampsCacheSurahJson(
+            rewayatId: "rw-mushaf",
+            surah: 112,
+            json: timingsJson(surah: 112, ayahs: 4),
+            source: "r2"
+        )
+        let made = try makePlayer(engine: engine, defaults: defaults)
+        made.player.loadQueue(source: .main, tracks: [mainTrack()], autoPlay: true)
+        made.player.audioBackendDidBecomeReady(durationMs: 20_000)
+        playIkhlasFromVerse3(made.player)
+        XCTAssertEqual(made.player.playbackState.activeSource, .mushaf)
+        return made
+    }
+
+    @MainActor
+    func testTheReaderLeavesItsDurationBehind() throws {
+        let (player, _) = try makePlayerWithReaderOverMain(defaults: makeDefaults())
+        player.audioBackendDidBecomeReady(durationMs: 90_000)
+        XCTAssertEqual(player.effectiveDurationMs, 90_000)
+        _ = try player.mushafStop()
+        XCTAssertEqual(player.playbackState.activeSource, .main)
+        XCTAssertEqual(player.effectiveDurationMs, 20_000)
+    }
+
+    @MainActor
+    func testATrackQueuedWhileTheReaderPlaysIsSaved() throws {
+        let defaults = try makeDefaults()
+        let (player, _) = try makePlayerWithReaderOverMain(defaults: defaults)
+        let first = mainTrack()
+        let added = BayaanCoreModels.AudioTrack(
+            id: "added-113",
+            source: .main,
+            title: "Al-Falaq",
+            subtitle: "",
+            artist: "",
+            url: "https://example.com/113.mp3",
+            surah: 113
+        )
+        player.addToQueue([added])
+        XCTAssertEqual(player.playbackState.activeSource, .mushaf)
+
+        let (relaunched, _) = try makePlayer(engine: makeEngineWithTimings(), defaults: defaults)
+        XCTAssertTrue(relaunched.restorePersistedSessionIfNeeded())
+        XCTAssertEqual(relaunched.queueTracks.map(\.id), [first.id, added.id])
+        XCTAssertEqual(relaunched.playbackState.currentTrack?.id, first.id)
+    }
+
     /// Timings of Al-Ikhlas from an earlier version of the data, as an older app left them.
     private func storeOutdatedTimings(in directory: URL) throws {
         var db: OpaquePointer?
