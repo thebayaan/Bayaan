@@ -729,6 +729,26 @@ class UploadsUiInteractionRobolectricTest {
         }
     }
 
+    // @ai-start
+    @Test
+    fun aPlayedUploadCarriesTheCatalogueIdOfItsRewayah() {
+        withHarness("ui_play_rewayah") { session, repo, i18n, fontProvider ->
+            val (reciter, stream) = session.nativeEngine.engine.searchReciters(null, null, null, false).firstNotNullOf { reciter ->
+                reciter.rewayat.firstOrNull { it.rawName == DEFAULT_UPLOAD_REWAYAH && it.rawStyle == DEFAULT_UPLOAD_STYLE }
+                    ?.let { reciter to it }
+            }
+            repo.upsertUpload(seedUpload(repo).copy(reciterId = reciter.id))
+            val bridge = InMemoryPlayerBridge()
+            showUploads(session, i18n, fontProvider, repo, bridge)
+            openOptions()
+            clickText("Add to Queue")
+
+            // Verse timings are looked up by it.
+            assertEquals(stream.id, bridge.uiState.value.currentTrack?.rewayahId)
+        }
+    }
+    // @ai-end
+
     private fun showSheet(
         session: StagedRustSession,
         i18n: BayaanLocalizationController,

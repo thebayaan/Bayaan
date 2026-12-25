@@ -15,6 +15,7 @@ internal data class ResolvedUploadRow(
     val localizedRewayah: String?,
     val reciterLookupName: String? = null,
     val surah: SurahMeta? = null,
+    val playbackRewayahId: String? = null,
 )
 
 internal fun formatUploadRowTitle(row: ResolvedUploadRow, strings: BayaanStrings): String {

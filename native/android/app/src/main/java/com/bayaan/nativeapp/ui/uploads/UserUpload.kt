@@ -274,12 +274,16 @@ data class UserUpload(
     /** Resolves the audio file under `<filesDir>/user-recitations/`. */
     fun resolveAudioFile(filesDir: File): File = resolveUploadAudioFile(filesDir, localPath)
 
-    /** Builds a Media3-playable [AudioTrack] referencing the app-private local file URI. */
+    /**
+     * Builds a Media3-playable [AudioTrack] referencing the app-private local file URI. [rewayahId] is
+     * the catalogue id (`resolveUploadRewayahId`), which verse timings are looked up by.
+     */
     fun toAudioTrack(
         filesDir: File,
         resolvedTitle: String,
         resolvedSubtitle: String,
         resolvedArtist: String,
+        rewayahId: String?,
         artworkUrl: String? = null,
     ): AudioTrack {
         val file = resolveAudioFile(filesDir)
@@ -295,7 +299,7 @@ data class UserUpload(
             durationMs = durationMs,
             surah = surahNumber,
             reciterId = reciterId ?: customReciterId,
-            rewayahId = rewayah,
+            rewayahId = rewayahId,
         )
     }
 

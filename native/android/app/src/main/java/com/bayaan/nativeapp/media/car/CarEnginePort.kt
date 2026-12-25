@@ -658,7 +658,7 @@ class CarPlaybackExecutor(
             source = AudioSourceKind.MAIN,
             title = UserUpload.fromFfi(upload).displayTitle(surahMeta?.name),
             subtitle = upload.rewayah?.takeIf { it.isNotBlank() } ?: "Upload",
-            artist = reciterName ?: upload.rewayah ?: "",
+            artist = reciterName ?: engine.translate("content:uploads.unknownReciter"),
             url = resolvedUrl,
             localPath = resolvedLocalPath,
             artworkUrl = upload.surahNumber?.let {
