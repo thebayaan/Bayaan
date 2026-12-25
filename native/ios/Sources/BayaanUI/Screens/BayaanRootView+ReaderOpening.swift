@@ -63,6 +63,15 @@ extension BayaanRootView {
         )
     }
 
+    /// Play from Here in Which Ayah with no reciter chosen for the reader: its playback options ask for one.
+    func chooseReciterToPlay(from verseKey: VerseKey) {
+        openVerse(
+            verseKey,
+            savedRewayah: nil,
+            playerOptions: MushafPlayerOptionsRequest(reciterId: nil, rewayahId: nil)
+        )
+    }
+
     func openSavedVerse(_ request: SavedVerseOpenRequest) {
         openVerse(request.verseKey, savedRewayah: request.rewayahId, savedAnchor: request.anchor)
     }
