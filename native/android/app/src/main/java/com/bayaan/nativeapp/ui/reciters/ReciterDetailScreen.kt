@@ -71,6 +71,7 @@ import com.bayaan.nativeapp.analytics.ReportPageOpened
 import com.bayaan.nativeapp.analytics.currentAnalyticsEvents
 import com.bayaan.nativeapp.core.AudioCommand
 import com.bayaan.nativeapp.core.BayaanRepository
+import com.bayaan.nativeapp.core.ChoiceWrites
 import com.bayaan.nativeapp.core.PlayerBridge
 import com.bayaan.nativeapp.core.model.AudioSourceKind
 import com.bayaan.nativeapp.core.model.AudioTrack
@@ -872,10 +873,8 @@ fun ReciterDetailScreen(
     fun persistViewMode(listView: Boolean) {
         isListView = listView
         resolvedEngine?.let { eng ->
-            scope.launch(Dispatchers.IO) {
-                runCatching {
-                    eng.setPreference(PREF_RECITER_VIEW_MODE, if (listView) "list" else "card", System.currentTimeMillis())
-                }
+            ChoiceWrites.launch {
+                eng.setPreference(PREF_RECITER_VIEW_MODE, if (listView) "list" else "card", System.currentTimeMillis())
             }
         }
     }
@@ -884,15 +883,13 @@ fun ReciterDetailScreen(
         if (sortMode == mode) return
         sortModeName = mode.name
         resolvedEngine?.let { eng ->
-            scope.launch(Dispatchers.IO) {
+            ChoiceWrites.launch {
                 val wire = when (mode) {
                     FfiSurahSortMode.ASC -> "asc"
                     FfiSurahSortMode.DESC -> "desc"
                     FfiSurahSortMode.REVELATION -> "revelation"
                 }
-                runCatching {
-                    eng.setPreference(PREF_RECITER_SORT_OPTION, wire, System.currentTimeMillis())
-                }
+                eng.setPreference(PREF_RECITER_SORT_OPTION, wire, System.currentTimeMillis())
             }
         }
     }
@@ -1049,7 +1046,7 @@ fun ReciterDetailScreen(
                 selectedRewayahIndex = index
                 val chosenStream = sortedRewayat.getOrNull(index - 1)
                 if (chosenStream != null && resolvedEngine != null) {
-                    scope.launch(Dispatchers.IO) {
+                    ChoiceWrites.launch {
                         saveReciterRewayahPreference(resolvedEngine, currentReciter.id, chosenStream.id)
                     }
                 }
