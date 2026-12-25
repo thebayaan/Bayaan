@@ -9,8 +9,8 @@ use bayaan_audio::{
 };
 use bayaan_content::{QcfCacheStats, QcfLegacyCleanupPlan, QcfLegacyCleanupReport};
 use bayaan_db::{
-    IrabBook, IrabBookPassages, QuranLemma, QuranRoot, RnBookmarkRecord, RnDownloadedEditionMeta,
-    RnDownloadedTafseerText, RnNoteRecord, RootSearchHits, SharedPhraseGroup,
+    IrabBook, IrabBookPassages, QuranLemma, QuranRoot, RnDownloadedEditionMeta,
+    RnDownloadedTafseerText, RootSearchHits, SharedPhraseGroup,
 };
 use bayaan_models::{
     BayaanError, GharibEntry, IrabPassage, IrabWord, RasmNote, RewayahId, SearchHit,
@@ -601,64 +601,6 @@ impl From<MushafPlayerEffect> for FfiMushafPlayerEffect {
 // ============================================================================
 // 3. RN-Compatible Annotations, Dynamic Editions, Readings & Roots FFI Types
 // ============================================================================
-
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct FfiRnBookmark {
-    pub id: String,
-    pub verse_key: String,
-    pub surah_number: u16,
-    pub ayah_number: u16,
-    pub created_at: i64,
-    pub rewayah_id: String,
-}
-
-impl From<RnBookmarkRecord> for FfiRnBookmark {
-    fn from(r: RnBookmarkRecord) -> Self {
-        Self {
-            id: r.id,
-            verse_key: r.verse_key,
-            surah_number: r.surah_number,
-            ayah_number: r.ayah_number,
-            created_at: r.created_at,
-            rewayah_id: r.rewayah_id,
-        }
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct FfiRnHighlightEntry {
-    pub verse_key: String,
-    pub color: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct FfiRnNote {
-    pub id: String,
-    pub verse_key: String,
-    pub surah_number: u16,
-    pub ayah_number: u16,
-    pub content: String,
-    pub verse_keys: Vec<String>,
-    pub created_at: i64,
-    pub updated_at: i64,
-    pub rewayah_id: String,
-}
-
-impl From<RnNoteRecord> for FfiRnNote {
-    fn from(r: RnNoteRecord) -> Self {
-        Self {
-            id: r.id,
-            verse_key: r.verse_key,
-            surah_number: r.surah_number,
-            ayah_number: r.ayah_number,
-            content: r.content,
-            verse_keys: r.verse_keys,
-            created_at: r.created_at,
-            updated_at: r.updated_at,
-            rewayah_id: r.rewayah_id,
-        }
-    }
-}
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct FfiRnEditionMeta {

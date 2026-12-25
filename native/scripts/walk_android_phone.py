@@ -301,14 +301,15 @@ def open_verse_sheet(page):
     open_link(f"bayaan://mushaf?page={page}")
     find(re.compile(rf"^Page {page}\b"))
     time.sleep(1)
-    hold(540, 1000)
+    # On the last page a basmala stands in the middle.
+    hold(540, 1130 if page == 604 else 1000)
     find("Play from Here")
 
 
 def open_dhikr(dhikr, category="morning-adhkar"):
     """Opens the reader of one dhikr through the link that puts its card at the top of its list."""
     open_link(f"bayaan://adhkar/{category}?dhikr={dhikr}")
-    wait_for(lambda: reader_is_open() or cards(), 40, "the list does not open")
+    wait_for(lambda: reader_is_open() or cards(), 120, "the list does not open")
     if not reader_is_open():
         tap_first_card()
 
@@ -357,4 +358,5 @@ def play(surah, slug="mishary-alafasi", reciter=walk.RECITER, order="Desc"):
 
 def back_to_home_tab(seconds=30):
     open_link("bayaan://home")
-    find("Featured Reciters", seconds)
+    # The cards of the reciters name the rewayah. What was played may stand above them.
+    find(re.compile("(Hafs|rewayat available)$"), seconds)

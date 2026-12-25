@@ -163,7 +163,6 @@ impl BayaanEngine {
             rewayah_units_cache: Mutex::new(BoundedRewayahUnitsCache::default()),
             observer: RwLock::new(None),
             rn_sqlite_dir: RwLock::new(None),
-            rn_annotations: RwLock::new(None),
         }))
     }
 
@@ -243,7 +242,6 @@ impl BayaanEngine {
             rewayah_units_cache: Mutex::new(BoundedRewayahUnitsCache::default()),
             observer: RwLock::new(None),
             rn_sqlite_dir: RwLock::new(None),
-            rn_annotations: RwLock::new(None),
         }))
     }
 

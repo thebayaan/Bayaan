@@ -814,7 +814,7 @@ object NativeBayaanWidgetCommandDispatcher : WidgetCommandDispatcher {
             source = AudioSourceKind.MAIN,
             title = surah.name,
             subtitle = chosenRewayah?.displayName ?: surah.translatedNameEnglish,
-            artist = reciter?.name ?: reciterId,
+            artist = reciter?.name ?: runCatching { engine.translate("common:terms.reciter") }.getOrDefault("Reciter"),
             url = url,
             artworkUrl = reciter?.imageUrl,
             surah = surahId,

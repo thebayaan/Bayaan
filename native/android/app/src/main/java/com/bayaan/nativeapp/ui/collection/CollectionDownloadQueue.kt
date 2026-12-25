@@ -65,7 +65,7 @@ internal class CollectionDownloadQueue(
         for ((reciterId, rewayatId, surahNumber) in items) {
             currentCoroutineContext().ensureActive()
             val surahTitle = names.surahDisplayName(surahsMap[surahNumber], surahNumber, isArabic)
-            val reciterName = runCatching { engine.reciterDisplayName(reciterId, isArabic) }.getOrNull() ?: reciterId
+            val reciterName = names.resolveReciterName(engine, reciterId, null, emptyMap(), isArabic)
             val statuses = queueSurah(reciterId, rewayatId, surahNumber, surahTitle, reciterName)
             if (statuses.isEmpty()) {
                 unqueued++

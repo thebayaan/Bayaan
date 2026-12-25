@@ -548,6 +548,7 @@ def adhkar():
     wait_for_media(PLAYING)
     print(f"        paused at '{second}', went on with '{playback()[3]}'", flush=True)
     expect(playback()[3] == second, f"it went on with '{playback()[3]}', not '{second}'")
+    hold(find(re.compile(r"^Dhikr \d+ of \d+$")))
     tap("Stop adhkar")
     wait_for(lambda: playback()[0] != PLAYING, 10, "stop did not stop it")
 
