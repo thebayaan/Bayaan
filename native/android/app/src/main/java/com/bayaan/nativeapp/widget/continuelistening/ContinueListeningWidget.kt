@@ -159,6 +159,7 @@ class ContinueListeningWidget : GlanceAppWidget() {
 
         val SNAPSHOT_KEY = stringPreferencesKey("snapshot")
         val OVERRIDE_KEY = stringPreferencesKey("playbackOverride")
+        private const val PLAYING_LEASE_MS = 5 * 60_000L
         private val PUSHED_AT_KEY = longPreferencesKey("pushedAt")
 
         suspend fun pushState(context: Context) {
@@ -176,6 +177,13 @@ class ContinueListeningWidget : GlanceAppWidget() {
             syncTrackEndRefresh(context, json, override)
         }
 
+        /**
+         * When a widget that shows a playing recitation is drawn again. Listening saves its place and so
+         * puts this off; a process that was stopped meanwhile does not leave "Pause" there for long.
+         */
+        internal fun playingRefreshDelayMs(remainingWallSec: Double): Long =
+            minOf((remainingWallSec * 1000).toLong() + 1_000L, PLAYING_LEASE_MS)
+
         fun syncTrackEndRefresh(context: Context, json: String?, overrideJson: String?) {
             val snapshot = WidgetWireModels.decodeSnapshot(json)
             val np = snapshot?.nowPlaying
@@ -188,7 +196,7 @@ class ContinueListeningWidget : GlanceAppWidget() {
                 )
             }
             if (playback?.isPlaying == true) {
-                OverrideExpiryWorker.scheduleTrackEnd(context, (playback.remainingWallSec * 1000).toLong() + 1_000L)
+                OverrideExpiryWorker.scheduleTrackEnd(context, playingRefreshDelayMs(playback.remainingWallSec))
             } else {
                 OverrideExpiryWorker.cancelTrackEnd(context)
             }

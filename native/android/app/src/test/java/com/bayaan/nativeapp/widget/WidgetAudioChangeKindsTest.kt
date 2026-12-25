@@ -7,6 +7,7 @@ import com.bayaan.core.models.AudioSourceKind
 import com.bayaan.core.models.PlaybackStatus
 import com.bayaan.nativeapp.widget.BayaanWidgetSyncManager.WidgetAudioFingerprint
 import com.bayaan.nativeapp.widget.BayaanWidgetSyncManager.widgetKindsForAudioChange
+import com.bayaan.nativeapp.widget.continuelistening.ContinueListeningWidget
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -123,5 +124,11 @@ class WidgetAudioChangeKindsTest {
     @Test
     fun firstEventOfAProcessRedrawsEverythingThatShowsPlayback() {
         assertEquals(everyPlayButton + FfiWidgetKind.ADHKAR, widgetKindsForAudioChange(null, surahPlaying).toSet())
+    }
+
+    @Test
+    fun aWidgetThatShowsAPlayingSurahIsDrawnAgainAtItsEndOrAfterFiveMinutes() {
+        assertEquals(31_000L, ContinueListeningWidget.playingRefreshDelayMs(remainingWallSec = 30.0))
+        assertEquals(300_000L, ContinueListeningWidget.playingRefreshDelayMs(remainingWallSec = 7_200.0))
     }
 }
