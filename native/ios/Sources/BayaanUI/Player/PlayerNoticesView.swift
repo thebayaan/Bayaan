@@ -88,15 +88,17 @@ public struct AudioNoticeToastBanner: View {
                         Text(message)
                             .font(BayaanFont.ui(size: 11.5, weight: .regular, language: language))
                             .foregroundStyle(theme.textSecondary)
-                            .lineLimit(1)
+                            .lineLimit(3)
+                            .multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
             }
             .padding(.horizontal, 20)
             .padding(.vertical, 10)
-            .background(.regularMaterial, in: Capsule(style: .continuous))
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
             .overlay(
-                Capsule(style: .continuous)
+                RoundedRectangle(cornerRadius: 22, style: .continuous)
                     .stroke(theme.text.opacity(0.08), lineWidth: 0.5)
                     .allowsHitTesting(false)
             )
