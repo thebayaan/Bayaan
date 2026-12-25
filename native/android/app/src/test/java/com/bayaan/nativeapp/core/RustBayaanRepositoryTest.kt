@@ -10,11 +10,13 @@ import com.bayaan.core.ffi.FfiHighlightColor
 import com.bayaan.core.ffi.FfiListeningHistoryEntry
 import com.bayaan.core.ffi.FfiMultiVerseNote
 import com.bayaan.core.ffi.FfiReadingAidsPatch
+import com.bayaan.core.models.BayaanException
 import com.bayaan.core.models.RewayahId as FfiRewayahId
 import com.bayaan.core.models.VerseHighlight as FfiVerseHighlight
 import com.bayaan.core.models.VerseKey as FfiVerseKey
 import com.bayaan.nativeapp.core.model.LanguageCode
 import com.bayaan.nativeapp.core.model.MushafScript
+import com.bayaan.nativeapp.core.model.PageLayout
 import com.bayaan.nativeapp.core.model.RewayahId
 import com.bayaan.nativeapp.core.model.SearchHit
 import com.bayaan.nativeapp.core.model.SearchJumpTarget
@@ -48,6 +50,31 @@ class RustBayaanRepositoryTest {
     private fun withSession(block: suspend (StagedRustSession) -> Unit) = runTest(timeout = 120.seconds) {
         StagedRustTestHarness.openHydratedSession(tempFolder.root).use { block(it) }
     }
+
+    // @ai-start
+    // ── Damaged bundle ────────────────────────────────────────────────────────
+
+    @Test
+    fun aMushafPageThatCannotBeReadIsReported() = withSession { session ->
+        var reports = 0
+        fun repository(read: () -> PageLayout?) = RustBayaanRepository(
+            nativeEngine = object : BayaanNativeEngine by session.nativeEngine {
+                override fun getMushafPage(pageNumber: Int, script: MushafScript, rewayah: RewayahId) = read()
+            },
+            onMushafPageUnreadable = { reports++ },
+        )
+        val page = session.repository.getMushafPage(2, MushafScript.entries.first(), RewayahId.HAFS)
+        repository { page }.use { it.getMushafPage(2, page.script, RewayahId.HAFS) }
+        assertEquals(0, reports)
+
+        repository { null }.use { assertTrue(it.getMushafPage(2, page.script, RewayahId.HAFS).lines.isEmpty()) }
+        assertEquals(1, reports)
+        repository { throw BayaanException.DatabaseNotOpen("dk") }.use { repo ->
+            assertTrue(runCatching { repo.getMushafPage(2, page.script, RewayahId.HAFS) }.isFailure)
+        }
+        assertEquals(2, reports)
+    }
+    // @ai-end
 
     // ── Stream choice ─────────────────────────────────────────────────────────
 
