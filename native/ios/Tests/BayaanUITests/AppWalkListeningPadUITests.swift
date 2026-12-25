@@ -69,6 +69,8 @@ final class AppWalkListeningPadUITests: AppWalkCase {
         showShortSurahs()
         play(surah: 112)
         openPlayer()
+        // So that the short surah does not end meanwhile.
+        tap(playPause, "Pause")
         tap(element("tablet_pane_queue"), "the Queue pane")
         require(waitUntil(15) { upNext().count > 2 }, "surahs up next, not \(upNext())")
         let names = upNext()

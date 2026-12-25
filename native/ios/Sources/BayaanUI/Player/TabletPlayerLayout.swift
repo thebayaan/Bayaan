@@ -474,10 +474,13 @@ public struct TabletPlayerLayout: View {
             .frame(height: TabletPlayerMetrics.topBarHeight)
             .padding(.horizontal, pageMargin)
             .padding(.top, 6)
-            .contentShape(Rectangle())
-            .highPriorityGesture(dismissDrag())
-            // Without it the bar's gesture gives the button the bar's whole width for VoiceOver.
-            .accessibilityElement(children: .contain)
+            // Behind the button: a gesture of the bar itself gave its only button the bar's whole width
+            // for VoiceOver and everything else that taps the middle of a control.
+            .background {
+                Color.clear
+                    .contentShape(Rectangle())
+                    .gesture(dismissDrag())
+            }
 
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 0) {
