@@ -197,8 +197,7 @@ fun StoragePage(
                                         cancelQueuedSurahDownloads(context)
                                     },
                                     onStopAndResetPlayer = { stopAndResetPlayer() },
-                                )
-                                true
+                                ).deleteReport.errors.isEmpty()
                             }.getOrDefault(false)
                         }
                         activeAction = null
