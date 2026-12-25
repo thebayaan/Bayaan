@@ -468,4 +468,15 @@ final class ParityHomeTests: XCTestCase {
         XCTAssertEqual(DhikrReaderPagerScreen.startIndex(30, itemCount: 23), 22)
         XCTAssertEqual(DhikrReaderPagerScreen.startIndex(-1, itemCount: 0), 0)
     }
+
+    func testTheLastRemovedDhikrDoesNotComeBackInTheReader() {
+        let list = ["78", "81"].map { id in
+            DhikrItem(id: id, categoryId: "c", arabic: id, translation: "", transliteration: "", repeatCount: 1)
+        }
+        let start = DhikrReaderStart(index: 1, items: list)
+        let ids = list.map(\.id)
+        XCTAssertEqual(start.shownItems(savedNow: [], savedIds: ids), list, "The list has not arrived yet")
+        XCTAssertEqual(start.shownItems(savedNow: [list[0]], savedIds: [ids[0]]), [list[0]])
+        XCTAssertEqual(start.shownItems(savedNow: [], savedIds: [String]()), [])
+    }
 }
