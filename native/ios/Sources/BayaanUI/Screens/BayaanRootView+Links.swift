@@ -23,7 +23,8 @@ enum RootLinks {
         savedRewayah: RewayahId? = nil,
         savedAnchor: String? = nil,
         flashWords: [UInt16] = [],
-        asSurahStart: Bool = false
+        asSurahStart: Bool = false,
+        playerOptions: MushafPlayerOptionsRequest? = nil
     ) -> MushafDeepLinkTarget {
         MushafDeepLinkTarget(
             page: page,
@@ -31,7 +32,8 @@ enum RootLinks {
             anchor: savedAnchor,
             rewayahHint: savedRewayah,
             flashWords: flashWords,
-            surahId: asSurahStart ? verseKey.surah : nil
+            surahId: asSurahStart ? verseKey.surah : nil,
+            playerOptions: playerOptions
         )
     }
 

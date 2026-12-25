@@ -456,6 +456,10 @@ public struct BayaanRootView: View {
                                 fullHeight: fullSize.height
                             )
                         },
+                        onOpenMushafPlayerOptions: { start, _, unitKey in
+                            if showFullPlayer { closeFullPlayer(immediate: true) }
+                            openMushafPlayerOptions(at: start, unitKey: unitKey)
+                        },
                         onJumpToVerseWords: { verseKey, positions in
                             if showFullPlayer { closeFullPlayer(immediate: true) }
                             openQuranHit(verseKey, positions: positions)
