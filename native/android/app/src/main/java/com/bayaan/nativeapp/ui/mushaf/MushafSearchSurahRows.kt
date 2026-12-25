@@ -16,6 +16,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -101,7 +102,8 @@ internal fun SurahCalligraphyRow(
                 Text(
                     text = glyph,
                     fontFamily = surahGlyphFont,
-                    fontSize = 20.sp,
+                    // An image of the name beside it: it keeps to its box when the text grows.
+                    fontSize = with(LocalDensity.current) { 20.dp.toSp() },
                     color = themeSpec.text,
                     textAlign = TextAlign.Center,
                     maxLines = 1,
