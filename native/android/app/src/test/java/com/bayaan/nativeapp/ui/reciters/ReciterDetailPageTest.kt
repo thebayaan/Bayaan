@@ -497,8 +497,9 @@ class ReciterDetailPageTest {
             waitForText(rowText(1))
 
             tapDownloadInOptions(rowText(1))
-            waitFor { executor.tasks.value[id]?.state == DownloadState.PENDING }
-            assertEquals(DownloadEnqueuePolicy.APPEND_OR_REPLACE, scheduler.enqueued.last().second)
+            // The state changes just before the download is scheduled.
+            waitFor { scheduler.enqueued.last().second == DownloadEnqueuePolicy.APPEND_OR_REPLACE }
+            assertEquals(DownloadState.PENDING, executor.tasks.value[id]?.state)
         }
     }
 
