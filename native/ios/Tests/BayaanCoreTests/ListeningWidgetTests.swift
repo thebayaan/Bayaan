@@ -1346,4 +1346,27 @@ final class ListeningWidgetTests: XCTestCase {
         XCTAssertTrue(targets.reciterIds.isSuperset(of: [Self.misharyId, Self.abdulbasitId]))
         XCTAssertTrue(targets.reciterIds.isSuperset(of: bundle.content.spotlight.map(\.id)))
     }
+
+    // @ai-start
+    @MainActor
+    func testAFailedTasbeehDrainKeepsOldAndNewTaps() throws {
+        let fixture = try makeReciterFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.tempDir) }
+        let key = "widgets.pendingTasbeeh"
+        func queued() throws -> [String] {
+            let json = try XCTUnwrap(fixture.defaults.string(forKey: key))
+            let list = try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(json.utf8)) as? [[String: Any]])
+            return list.compactMap { $0["dhikrId"] as? String }
+        }
+        let taken = #"[{"dhikrId":"a","count":3,"day":"2026-12-25","reset":false}]"#
+
+        BayaanWidgetSyncBridge.restorePendingTasbeeh(taken, in: fixture.defaults)
+        XCTAssertEqual(try queued(), ["a"])
+
+        // Tapped again while the drain was running.
+        fixture.defaults.set(#"[{"dhikrId":"b","count":1,"day":"2026-12-25","reset":false}]"#, forKey: key)
+        BayaanWidgetSyncBridge.restorePendingTasbeeh(taken, in: fixture.defaults)
+        XCTAssertEqual(try queued(), ["a", "b"])
+    }
+    // @ai-end
 }
