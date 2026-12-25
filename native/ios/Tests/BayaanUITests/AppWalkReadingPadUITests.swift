@@ -17,25 +17,14 @@ final class AppWalkReadingPadUITests: AppWalkReadingCase {
         XCUIDevice.shared.orientation = .portrait
     }
 
-    private func rotate(_ orientation: UIDeviceOrientation) {
-        XCUIDevice.shared.orientation = orientation
-        let wide = orientation.isLandscape
-        let turned = waitUntil(20) {
-            let frame = app.windows.firstMatch.frame
-            return (frame.width > frame.height) == wide
-        }
-        require(turned, "the window to turn to \(wide ? "landscape" : "portrait")")
-        waitForStillScreen()
-    }
-
     // MARK: - a) Two pages
 
     func testA_TwoPagesInEveryFont() throws {
         try begin("rpa")
         start(page: 50)
-        rotate(.portrait)
+        turn(.portrait)
         resetReader()
-        rotate(.landscapeLeft)
+        turn(.landscapeLeft)
         for format in ["dk_v1", "dk_v2", "dk_indopak", "qcf_v2"] {
             choosing("settings_format_\(format)")
             note(element("mushaf_dual_spread").waitForExistence(timeout: 20), "\(format) does not show two pages")
@@ -47,7 +36,7 @@ final class AppWalkReadingPadUITests: AppWalkReadingCase {
             app.swipeLeft()
         }
         choosing("settings_format_dk_v1")
-        rotate(.portrait)
+        turn(.portrait)
         pageShot("portrait-again")
         report()
     }
@@ -57,11 +46,11 @@ final class AppWalkReadingPadUITests: AppWalkReadingCase {
     func testB_TurnsWithASheetOpen() throws {
         try begin("rpb")
         start(page: 50)
-        rotate(.portrait)
+        turn(.portrait)
         resetReader()
         longPressVerse(atHeight: 0.4)
         shot("sheet-portrait")
-        rotate(.landscapeLeft)
+        turn(.landscapeLeft)
         note(element("verse_action_bookmark").exists, "the verse sheet closes when the iPad turns")
         shot("sheet-landscape")
         dismissVerseSheet()
@@ -69,7 +58,7 @@ final class AppWalkReadingPadUITests: AppWalkReadingCase {
 
         openSettings()
         shot("settings-landscape")
-        rotate(.portrait)
+        turn(.portrait)
         shot("settings-turned")
         closeSettings()
         pageShot("page-after-settings")
@@ -81,19 +70,19 @@ final class AppWalkReadingPadUITests: AppWalkReadingCase {
     func testC_TurnsWhilePlaying() throws {
         try begin("rpc")
         start(page: 50)
-        rotate(.portrait)
+        turn(.portrait)
         resetReader()
         tap(element("mushaf_toolbar_play"), "Play in the reader's toolbar")
         tap(element("mushaf_audio_options_play_page"), "Play of the Playback Settings")
         note(waitUntil(60) { !recitedVerse().isEmpty }, "no verse is recited")
         pageShot("playing-portrait")
-        rotate(.landscapeLeft)
+        turn(.landscapeLeft)
         note(waitUntil(20) { !recitedVerse().isEmpty }, "the recitation ends when the iPad turns")
         pageShot("playing-landscape")
         let verse = recitedVerse()
         note(waitUntil(90) { !recitedVerse().isEmpty && recitedVerse() != verse }, "the recitation stays at \(verse) after the turn")
         pageShot("moved-on-landscape")
-        rotate(.portrait)
+        turn(.portrait)
         pageShot("playing-portrait-again")
         stopReciting()
         report()
@@ -104,12 +93,12 @@ final class AppWalkReadingPadUITests: AppWalkReadingCase {
     func testD_ListInLandscape() throws {
         try begin("rpd")
         start(page: 50)
-        rotate(.portrait)
+        turn(.portrait)
         resetReader()
         choosing("settings_view_list")
         waitForStillScreen()
         shot("list-portrait")
-        rotate(.landscapeLeft)
+        turn(.landscapeLeft)
         note(app.staticTexts.matching(arabicText).firstMatch.exists, "the list has no Arabic text in landscape")
         shot("list-landscape")
         choosing("settings_view_classic")

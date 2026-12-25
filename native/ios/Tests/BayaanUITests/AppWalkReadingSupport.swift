@@ -9,18 +9,6 @@ import XCTest
 /// pictures are to be looked at: letters that join wrongly pass every check here.
 @MainActor
 class AppWalkReadingCase: AppWalkCase {
-    private var findings: [String] = []
-
-    func note(_ condition: Bool, _ finding: @autoclosure () -> String) {
-        if !condition { findings.append(finding()) }
-    }
-
-    func report(file: StaticString = #filePath, line: UInt = #line) {
-        let found = findings
-        findings = []
-        require(found.isEmpty, "none of these: \(found.joined(separator: "; "))", file: file, line: line)
-    }
-
     // MARK: - Reader
 
     func start(page: Int) {
