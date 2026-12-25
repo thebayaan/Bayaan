@@ -354,6 +354,17 @@ class ReciterDetailExtrasTest {
         waitFor { engine.downloadsForReciterSorted(reciter.id).isEmpty() }
     }
 
+    @Test
+    fun withoutUploadsTheButtonToAddOneStandsUnderTheText() = withShell("empty_uploads") {
+        val reciter = anyReciter()
+        composeRule.setContent { Content { Page(reciter) } }
+        tap(strings.get("player:reciterProfile.myUploads"))
+        waitForText(strings.get("player:uploads.emptySubtitle"))
+        fun top(key: String) = composeRule.onNodeWithText(strings.get(key), useUnmergedTree = true)
+            .fetchSemanticsNode().positionInRoot.y
+        assertTrue(top("player:uploads.addRecitation") > top("player:uploads.emptySubtitle"))
+    }
+
     // ── Portraits ────────────────────────────────────────────────────────────
 
     @Test
