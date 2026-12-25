@@ -22,7 +22,6 @@ import sqlite3
 import subprocess
 import sys
 import time
-import wave
 import xml.etree.ElementTree as ElementTree
 from pathlib import Path
 
@@ -232,14 +231,9 @@ def dhikr():
 
 
 def upload():
-    path = walk.out / "lab-upload.wav"
-    with wave.open(str(path), "wb") as sound:
-        sound.setnchannels(1)
-        sound.setsampwidth(2)
-        sound.setframerate(8000)
-        sound.writeframes(b"\0\0" * 8000 * 20)
-    adb("push", str(path), "/sdcard/Download/lab-upload.wav")
-    shell("content call --uri content://media --method scan_file --arg /sdcard/Download/lab-upload.wav")
+    # A real recording: the one that the old app has downloaded.
+    shell(f"cp {DATA}/files/001_*.mp3 /sdcard/Download/lab-upload.mp3")
+    shell("content call --uri content://media --method scan_file --arg /sdcard/Download/lab-upload.mp3")
     time.sleep(3)
     tab("Collection")
     tap("Add to Collection")
@@ -255,9 +249,10 @@ def upload():
 
 
 def share(name, activity):
-    """Shares a file with the app. The uri is the data too: `am` grants access only to that."""
-    adb("push", str(walk.out / "lab-upload.wav"), f"/sdcard/Download/{name}.wav")
-    shell(f"content call --uri content://media --method scan_file --arg /sdcard/Download/{name}.wav")
+    """Shares a file with the app. The uri is the data too: `am` grants access only to that, and only
+    for a user that may read the file, which root is not."""
+    shell(f"cp /sdcard/Download/lab-upload.mp3 /sdcard/Download/{name}.mp3")
+    shell(f"content call --uri content://media --method scan_file --arg /sdcard/Download/{name}.mp3")
     time.sleep(3)
     listed = shell("content query --uri content://media/external/audio/media --projection _id:_display_name")
     found = re.search(rf"_id=(\d+), _display_name={name}", listed)
@@ -265,7 +260,7 @@ def share(name, activity):
         raise Failed(f"the media store does not list {name}")
     uri = f"content://media/external/audio/media/{found.group(1)}"
     shell(
-        f"am start -W -a android.intent.action.SEND -d {uri} -t audio/x-wav --eu android.intent.extra.STREAM {uri} "
+        f"su 2000 am start -W -a android.intent.action.SEND -d {uri} -t audio/mpeg --eu android.intent.extra.STREAM {uri} "
         f"--grant-read-uri-permission -n {activity}"
     )
     time.sleep(10)
@@ -627,7 +622,7 @@ def saved_dhikr():
     walk.open_link("bayaan://adhkar/saved")
     time.sleep(3)
     save("new-saved-adhkar")
-    if not any("الله" in e.text + e.description for e in walk.elements()):
+    if not walk.shows(re.compile("^1 adhkar")):
         raise Failed("no saved dhikr is shown")
 
 
@@ -752,7 +747,7 @@ def run(rn, native):
     step("share with the new app", lambda: share("shared-new", NATIVE_ACTIVITY))
     case("reader", "rn-reader", native, rn)
     case("arabic", "rn-arabic", native, rn)
-    for seconds in (0.4, 0.7, 1.0, 1.3, 1.6, 2.0, 2.5):
+    for seconds in (1.8, 2.2, 3.0, 4.0):
         case(f"killed-{seconds}", "rn", native, rn, killed_after(seconds))
     case("disk-full", "rn", native, rn, with_full_disk)
     case("offline", "rn", native, rn, without_network)

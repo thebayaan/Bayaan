@@ -345,10 +345,10 @@ def timer_turned_off():
     play_surah("Al-Mulk")
     open_player()
     tap("Sleep Timer")
-    tap("5 min")
+    listening.tap_menu("5 min")
     tap("Sleep Timer")
     save("timer-set")
-    tap("Turn Off Timer")
+    listening.tap_menu("Turn Off Timer")
     end = time.monotonic() + 330
     while time.monotonic() < end:
         expect(playback()[0] in (PLAYING, 6), f"it stopped after {330 - (end - time.monotonic()):.0f} s")

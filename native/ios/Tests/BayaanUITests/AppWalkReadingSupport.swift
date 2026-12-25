@@ -218,8 +218,9 @@ class AppWalkReadingCase: AppWalkCase {
     /// Closes the verse sheet from its menu.
     func dismissVerseSheet() {
         let row = element("verse_action_bookmark")
-        for _ in 0..<3 where row.exists {
-            app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.05)).tap()
+        // Below the status bar, whose taps may not reach what lies behind the sheet.
+        for height in [0.08, 0.1, 0.13] where row.exists {
+            app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: height)).tap()
             _ = waitUntil(5) { !row.exists }
         }
         gone(row, "the verse sheet to close")
