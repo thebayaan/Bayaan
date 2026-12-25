@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -31,6 +32,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -47,16 +50,19 @@ import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected as semanticsSelected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -200,6 +206,11 @@ fun RecitersScreen(
     val gridState = rememberLazyGridState()
     // The filter behind the results last shown; saved so returning to the screen keeps its place.
     var appliedFilterKey by rememberSaveable { mutableStateOf<String?>(null) }
+    val focusManager = LocalFocusManager.current
+    // Scrolling the results puts the keyboard away.
+    LaunchedEffect(gridState) {
+        snapshotFlow { gridState.isScrollInProgress }.collect { if (it) focusManager.clearFocus() }
+    }
 
     // B-04 & R2-m2: Resolve initialStudent-only navigation strictly once to canonical (teacher, student) in Rust
     LaunchedEffect(resolvedEngine, initialTeacher, initialStudent, initialFilterApplied) {
@@ -588,6 +599,11 @@ fun RecitersScreen(
                                 singleLine = true,
                                 textStyle = type.style(16f, FontWeight.Medium).copy(color = colors.text),
                                 cursorBrush = SolidColor(colors.readablePrimary),
+                                keyboardOptions = KeyboardOptions(
+                                    autoCorrectEnabled = false,
+                                    imeAction = ImeAction.Search,
+                                ),
+                                keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .testTag("reciters_search_input"),
@@ -802,7 +818,7 @@ fun RecitersScreen(
             }
 
             // Reciters grid — symmetric margins, NO unauthorized AZJumpRail (A5B-V06)
-            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            Box(modifier = Modifier.weight(1f).fillMaxWidth().imePadding()) {
                 when {
                     !loaded -> {
                         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -903,6 +919,7 @@ private fun QiraatFilterChip(
     val colors = Bayaan.colors
     val type = Bayaan.type
     val chipShape = RoundedCornerShape(16.dp)
+    val focusManager = LocalFocusManager.current
     Box(
         modifier = Modifier
             .padding(horizontal = 2.dp)
@@ -913,7 +930,10 @@ private fun QiraatFilterChip(
                 color = if (selected) colors.text(0.20f) else colors.text(0.06f),
                 shape = chipShape,
             )
-            .clickable(role = Role.Button, onClick = onClick)
+            .clickable(role = Role.Button) {
+                focusManager.clearFocus()
+                onClick()
+            }
             .semantics { semanticsSelected = selected },
     ) {
         Text(

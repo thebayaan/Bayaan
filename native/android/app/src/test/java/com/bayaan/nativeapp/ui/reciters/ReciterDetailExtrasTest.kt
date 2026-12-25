@@ -13,7 +13,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
+import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -289,4 +292,22 @@ class ReciterDetailExtrasTest {
         assertNotNull(ReciterPortraitAssets.loadLocalBitmap(context, "Big Portrait"))
         ReciterPortraitAssets.clearCache()
     }
+
+    // @ai-start
+    @Test
+    @Config(qualifiers = "w1280dp-h900dp-xhdpi")
+    fun theTabletStarSaysWhetherTheReciterIsAFavorite() = withShell("hero_favorite") {
+        val reciter = anyReciter()
+        composeRule.setContent { Content { Page(reciter) } }
+        val favorite = strings.get("player:reciterProfile.favorite")
+        waitFor { composeRule.onAllNodesWithContentDescription(favorite).fetchSemanticsNodes().isNotEmpty() }
+
+        composeRule.onNodeWithContentDescription(favorite).assertIsNotSelected().performClick()
+
+        waitFor {
+            composeRule.onAllNodes(hasContentDescription(favorite) and isSelected())
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+    // @ai-end
 }

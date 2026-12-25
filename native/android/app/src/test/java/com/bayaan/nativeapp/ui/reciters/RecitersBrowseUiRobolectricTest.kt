@@ -2,12 +2,23 @@
 package com.bayaan.nativeapp.ui.reciters
 
 import android.app.Application
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.SaverScope
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -15,8 +26,12 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.unit.dp
 import com.bayaan.core.ffi.FfiBrowseRecitersFilter
 import com.bayaan.core.ffi.FfiCatalogReciter
 import com.bayaan.core.ffi.FfiEngineEvent
@@ -260,6 +275,62 @@ class RecitersBrowseUiRobolectricTest {
             composeRule.waitForIdle()
             composeRule.onAllNodes(name("Second Reciter")).fetchSemanticsNodes().isNotEmpty()
         }
+    }
+    // @ai-end
+
+    // @ai-start
+    @Test
+    fun aFilterChipSaysWhetherItIsOn() = ReciterUiTestShell.use(tempFolder.newFolder()) { shell ->
+        setBrowseContent(shell)
+        waitForCard(alphabetical(shell).first())
+        composeRule.onNodeWithTag("reciters_filter_button").performClick()
+        val chip = composeRule.onNodeWithText(shell.strings.get("common:styles.mojawwad"))
+
+        chip.assertIsOff().performClick()
+
+        chip.assertIsOn()
+    }
+
+    @Test
+    fun theKeyboardIsLeftBySearchByAScrollAndByAChip() =
+        ReciterUiTestShell.use(tempFolder.newFolder()) { shell ->
+            composeRule.setContent {
+                shell.Content {
+                    // Without touch mode Android gives a cleared focus to the first item, which must not be the field.
+                    Box(Modifier.size(1.dp).focusable())
+                    RecitersScreen(repository = shell.session.repository, onOpenReciter = {}, engine = shell.engine)
+                }
+            }
+            waitForCard(alphabetical(shell).first())
+            val field = composeRule.onNodeWithTag("reciters_search_input")
+
+            field.performClick().assertIsFocused()
+            field.performImeAction()
+            field.assertIsNotFocused()
+
+            field.performClick().assertIsFocused()
+            composeRule.onNode(hasScrollToIndexAction()).performTouchInput { swipeUp() }
+            field.assertIsNotFocused()
+
+            field.performClick().assertIsFocused()
+            composeRule.onNodeWithText(shell.strings.get("home:browse.allChip")).performClick()
+            field.assertIsNotFocused()
+        }
+
+    @Test
+    fun aCardDoesNotRepeatTheNameForItsPortrait() = ReciterUiTestShell.use(tempFolder.newFolder()) { shell ->
+        val url = "https://example.invalid/pictured.jpg"
+        val reciter = """{"id":"pictured","name":"Pictured Reciter","slug":"pictured","image_url":"$url",""" +
+            """"rewayat":[{"id":"pictured-hafs","name":"Hafs A'n Assem","style":"Murattal",""" +
+            """"server":"https://cdn.thebayaan.com/pictured","surah_list":[1]}]}"""
+        shell.engine.replaceRecitersFromApiPages(listOf("[$reciter]"))
+        assertEquals(url, shell.engine.getReciter("pictured")?.imageUrl)
+        setBrowseContent(shell)
+        val card = hasText("Pictured Reciter") and !hasSetTextAction()
+        composeRule.waitUntil(10_000L) { composeRule.onAllNodes(card).fetchSemanticsNodes().isNotEmpty() }
+
+        composeRule.onNode(card)
+            .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.ContentDescription))
     }
     // @ai-end
 }
