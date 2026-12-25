@@ -92,14 +92,18 @@ class AppWalkCase: XCTestCase {
     }
 
     /// Asks `walk-ios.sh` for something that only the Mac can do.
-    func askScript(_ name: String) -> Bool {
-        guard let folder = ProcessInfo.processInfo.environment["BAYAAN_WALK_SCREENS"] else { return false }
+    func askScript(_ name: String) -> Bool { scriptAnswer(name) != nil }
+
+    /// What `walk-ios.sh` answers, or nil when it does not in time.
+    func scriptAnswer(_ name: String, timeout: TimeInterval = 30) -> String? {
+        guard let folder = ProcessInfo.processInfo.environment["BAYAAN_WALK_SCREENS"] else { return nil }
         let ask = URL(fileURLWithPath: folder, isDirectory: true).appendingPathComponent("ask", isDirectory: true)
         let done = ask.appendingPathComponent("\(name)-done")
         try? FileManager.default.createDirectory(at: ask, withIntermediateDirectories: true)
         try? FileManager.default.removeItem(at: done)
         try? Data().write(to: ask.appendingPathComponent(name))
-        return waitUntil(30) { FileManager.default.fileExists(atPath: done.path) }
+        guard waitUntil(timeout, { FileManager.default.fileExists(atPath: done.path) }) else { return nil }
+        return (try? String(contentsOf: done, encoding: .utf8)) ?? ""
     }
 
     /// Keeps a finding for the end, so that the flow can go on.

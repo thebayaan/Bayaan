@@ -115,6 +115,8 @@ def become_root():
     adb("root")
     time.sleep(3)
     adb("wait-for-device")
+    # On a full disk other apps crash as well, and their message would cover the screen.
+    shell("settings put global hide_error_dialogs 1")
 
 
 def stop_app():
@@ -353,6 +355,6 @@ def play(surah, slug="mishary-alafasi", reciter=walk.RECITER, order="Desc"):
     listening.wait_for_title(surah)
 
 
-def back_to_home_tab():
+def back_to_home_tab(seconds=30):
     open_link("bayaan://home")
-    find("Featured Reciters", 30)
+    find("Featured Reciters", seconds)

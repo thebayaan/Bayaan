@@ -138,10 +138,51 @@ network() {
   fi
 }
 
+app_pid() { ps -Ao pid=,comm= | awk '/\/Bayaan.app\/Bayaan$/ {print $1; exit}'; }
+
+# Measures the app for AppWalkMemoryUITests and prints one fact a line: "footprint <MB>", "threads <n>",
+# "files <n>", and "object <n> <class>" for the live objects of the app's own classes.
+measure() {
+  local name="$1" pid
+  pid="$(app_pid)"
+  [[ -n "$pid" ]] || return 0
+  sudo -n footprint "$pid" >"$OUT/memory-$name-footprint.txt" 2>&1 || true
+  sudo -n heap "$pid" >"$OUT/memory-$name-heap.txt" 2>&1 || true
+  python3 -I - "$OUT/memory-$name-footprint.txt" "$OUT/memory-$name-heap.txt" <<'PY' || true
+import re, sys
+from pathlib import Path
+
+footprint, heap = (Path(name).read_text(encoding="utf-8", errors="replace") for name in sys.argv[1:])
+found = re.search(r"Footprint: ([\d.]+) (KB|MB|GB)", footprint)
+if found:
+    print("footprint", round(float(found[1]) * {"KB": 1 / 1024, "MB": 1, "GB": 1024}[found[2]]))
+# "    12    1152    96.0   BayaanUI.SomeModel   Swift   Bayaan"
+for count, name in re.findall(r"^\s*(\d+)\s+\d+\s+[\d.]+\s+(Bayaan\w*\.\S+)", heap, re.M):
+    print("object", count, name)
+PY
+  echo "threads $(($(ps -M -p "$pid" | wc -l) - 1))"
+  echo "files $(sudo -n lsof -n -P -p "$pid" 2>/dev/null | awk '$4 ~ /^[0-9]/' | wc -l | tr -d ' ')"
+}
+
 # Does what a flow asks for by an empty file, and answers with one. The network comes back by itself.
 help_flows() {
-  local ask="$OUT/live/ask"
+  local ask="$OUT/live/ask" request name
   while sleep 1; do
+    for request in "$ask"/measure-* "$ask"/leaks-*; do
+      [[ -e "$request" && "$request" != *-done && "$request" != *-part ]] || continue
+      rm -f "$request"
+      name="$(basename "$request")"
+      touch "$work/measuring"
+      if [[ "$name" == measure-* ]]; then
+        measure "${name#measure-}" >"$request-part" || true
+      else
+        # It ends with 1 when it finds something.
+        sudo -n leaks "$(app_pid)" >"$OUT/memory-$name.txt" 2>&1 || true
+        cp "$OUT/memory-$name.txt" "$request-part"
+      fi
+      rm -f "$work/measuring"
+      mv "$request-part" "$request-done"
+    done
     if [[ -e "$ask/network-off" ]]; then
       rm -f "$ask/network-off"
       if network off && ! curl -s -m 5 -o /dev/null https://example.com; then touch "$ask/network-off-done"; else network on; fi
@@ -169,22 +210,27 @@ if [[ "$CLASS" == *Keys* ]]; then
 fi
 
 # A walk only sees that the app does not answer. This keeps what it was doing then: when the app is busy
-# for half a minute, or nothing has been logged for that long, a few seconds of its threads are sampled.
+# for half a minute, or nothing has been logged for a while, a few seconds of its threads are recorded.
 watch_for_hangs() {
   local busy=0 taken=0 line pid cpu quiet
   while sleep 10; do
-    [[ "$taken" -lt 6 ]] || return 0
+    [[ "$taken" -lt 10 ]] || return 0
     line="$(ps -Ao pid=,pcpu=,comm= | grep '/Bayaan.app/Bayaan$' | head -1 || true)"
     [[ -n "$line" ]] || { busy=0; continue; }
     read -r pid cpu _ <<<"$line"
     if [[ "${cpu%%[.,]*}" -ge 85 ]]; then busy=$((busy + 1)); else busy=0; fi
     quiet=0
     if [[ -f "$OUT/xcodebuild.log" ]]; then quiet=$(($(date +%s) - $(stat -f %m "$OUT/xcodebuild.log"))); fi
-    if [[ "$busy" -ge 3 || "$quiet" -ge 25 ]]; then
+    # Measuring stops the app for a while.
+    [[ ! -e "$work/measuring" ]] || continue
+    if [[ "$busy" -ge 3 || "$quiet" -ge 15 ]]; then
       taken=$((taken + 1))
-      # Without root, sample writes a call graph without a single call.
-      sudo -n sample "$pid" 3 -mayDie -file "$work/busy.txt" >/dev/null 2>&1 || true
-      sudo -n cat "$work/busy.txt" >"$OUT/busy-$taken.txt" 2>/dev/null || true
+      # `sample` writes a call graph without a single call here, also as root. XCTest takes spindump too.
+      sudo -n spindump "$pid" 3 10 -file "$work/busy.txt" >/dev/null 2>&1 || true
+      # SpringBoard and backboardd tell a stalled simulator from a stalled app.
+      sudo -n cat "$work/busy.txt" 2>/dev/null |
+        awk '/^Process: /{keep = /^Process: +(Bayaan|SpringBoard|backboardd) /} NR < 40 || keep' >"$OUT/busy-$taken.txt" || true
+      sudo -n rm -f "$work/busy.txt"
       echo "sampled the app: ${cpu}% busy, ${quiet} s without a line in the log ($(date +%H:%M:%S), busy-$taken.txt)"
       busy=0
       sleep 20
@@ -217,7 +263,7 @@ xcodebuild test-without-building \
   ARCHS=arm64 ONLY_ACTIVE_ARCH=YES \
   CODE_SIGNING_ALLOWED=NO \
   COMPILER_INDEX_STORE_ENABLE=NO \
-  2>&1 | tee "$OUT/xcodebuild.log" | grep --line-buffered -E "^Test (Case|Suite) |: error: |TEST EXECUTE|^by hand: "
+  2>&1 | tee "$OUT/xcodebuild.log" | grep --line-buffered -E "^Test (Case|Suite) |: error: |TEST EXECUTE|^by hand: |^memory: "
 status=${PIPESTATUS[0]}
 kill "$watcher" "$helper" 2>/dev/null
 wait "$watcher" "$helper" 2>/dev/null

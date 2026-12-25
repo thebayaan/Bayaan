@@ -210,10 +210,12 @@ class CarLiveJniPlaybackTest : CarLiveJniTestBase() {
             val port = UniFfiCarEnginePort(rawEngine)
             val store = CarSnapshotStore(engine = port, timeProvider = { fridayAfternoon })
             val bridge = InMemoryPlayerBridge()
+            val reportedLoves = mutableListOf<Boolean>()
             val executor = CarPlaybackExecutor(
                 engine = port,
                 snapshotStore = store,
                 playerBridgeProvider = { bridge },
+                onLoveToggled = { _, _, isAdded -> reportedLoves += isAdded },
             )
             val uploadFile = File(tempFolder.newFolder("car_up_files"), "my_yasin.mp3").apply {
                 writeBytes(ByteArray(512) { 0x66 })
@@ -250,6 +252,7 @@ class CarLiveJniPlaybackTest : CarLiveJniTestBase() {
             // 2. toggleCurrentTrackLove & isCurrentTrackLoved support user uploads via userRecitationId
             assertFalse(executor.isCurrentTrackLoved())
             assertEquals(true, executor.toggleCurrentTrackLove())
+            assertEquals(listOf(true), reportedLoves)
             assertTrue(executor.isCurrentTrackLoved())
             assertTrue(rawEngine.listFavoriteSurahs().any { it.userRecitationId == uploadId })
 

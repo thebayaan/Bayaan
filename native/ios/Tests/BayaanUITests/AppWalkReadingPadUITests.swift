@@ -21,6 +21,7 @@ final class AppWalkReadingPadUITests: AppWalkReadingCase {
 
     func testA_TwoPagesInEveryFont() throws {
         try begin("rpa")
+        executionTimeAllowance = 600
         start(page: 50)
         turn(.portrait)
         resetReader()
@@ -101,6 +102,15 @@ final class AppWalkReadingPadUITests: AppWalkReadingCase {
         turn(.landscapeLeft)
         note(app.staticTexts.matching(arabicText).firstMatch.exists, "the list has no Arabic text in landscape")
         shot("list-landscape")
+        choosing("settings_scroll_vertical")
+        restart()
+        turn(.landscapeLeft)
+        waitForStillScreen()
+        // The verses keep to a column in the middle, also after the jump to the kept page.
+        let edge = element(identifierStartsWith: "reading_list_badge_").frame.minX
+        note(edge > 100, "the scrolling list starts at \(edge), at the side of the iPad")
+        shot("scrolling-list-after-restart")
+        choosing("settings_scroll_horizontal")
         choosing("settings_view_classic")
         pageShot("page-landscape")
         report()
