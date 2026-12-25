@@ -1,5 +1,8 @@
 import BayaanCoreModels
 import SwiftUI
+#if os(iOS)
+import UIKit
+#endif
 
 extension BayaanRootView {
     // MARK: - PlayerSurface Capsule Morph Controllers (`PlayerSurface/index.tsx:47-205`)
@@ -147,6 +150,10 @@ extension BayaanRootView {
         guard !playerMorphState.isParked else { return }
         playerMorphState.inputsWhenParked = parkedPlayerInputs
         playerMorphState.isParked = true
+        #if os(iOS)
+        // VoiceOver may still be on a control of the player.
+        UIAccessibility.post(notification: .screenChanged, argument: nil)
+        #endif
     }
 
     /// Call before the parked player is shown again.

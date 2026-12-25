@@ -395,7 +395,10 @@ extension AppWalkCase {
         scrollTo(row, "the rewayah \(rewayah)", bottomMargin: 30)
         row.tap()
         shot("rewayah-\(rewayah)-chosen")
-        tap(element("mushaf_settings_done"), "the handle that closes the Mushaf settings")
+        let handle = element("mushaf_settings_done")
+        tap(handle, "the handle that closes the Mushaf settings")
+        // For a moment the notice about the new rewayah lies over the handle and takes the tap.
+        if !waitUntil(5, { !list.exists }), handle.exists { handle.tap() }
         gone(list, "the Mushaf settings to close")
     }
 

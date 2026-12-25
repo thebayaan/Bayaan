@@ -3,6 +3,9 @@ package com.bayaan.nativeapp.ui.mushaf
 
 import android.app.Application
 import android.content.Context
+import android.content.ContextWrapper
+import android.content.res.AssetManager
+import android.content.res.Resources
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
@@ -172,8 +175,13 @@ class GlyphFontTest {
     ).use { session ->
         val fonts = File(context.filesDir, "bayaan_data/fonts").apply { mkdirs() }
         File(session.assetsDir, "fonts/UthmanicHafs1Ver18.ttf").copyTo(File(fonts, "UthmanicHafs1Ver18.ttf"), overwrite = true)
+        // Android's own assets: the app's hold the fonts when they were staged for the build.
+        val withoutFontAssets = object : ContextWrapper(context) {
+            override fun getAssets(): AssetManager = Resources.getSystem().assets
+            override fun getApplicationContext(): Context = this
+        }
         // No page of the app has this font name, so nothing is kept for it from other tests.
-        val handle = MushafFontLoader.loadDkNativeFont(context, MushafRenderer.DK_V1, RewayahId.HAFS, "v1-missing")
+        val handle = MushafFontLoader.loadDkNativeFont(withoutFontAssets, MushafRenderer.DK_V1, RewayahId.HAFS, "v1-missing")
         assertTrue(handle.sourceKey, "UthmanicHafs" in handle.sourceKey)
         assertFalse(handle.drawsGlyphs)
     }
