@@ -191,9 +191,9 @@ object A5FeatherIcons {
     /** Feather `more-horizontal` (three subtle dots). */
     val MoreHorizontal: ImageVector by lazy {
         buildFeather("MoreHorizontal") {
-            fillPath("M13.5 12 A1.5 1.5 0 1 1 10.5 12 A1.5 1.5 0 1 1 13.5 12 Z")
-            fillPath("M20.5 12 A1.5 1.5 0 1 1 17.5 12 A1.5 1.5 0 1 1 20.5 12 Z")
-            fillPath("M6.5 12 A1.5 1.5 0 1 1 3.5 12 A1.5 1.5 0 1 1 6.5 12 Z")
+            fillPath("M14 12 A2 2 0 1 1 10 12 A2 2 0 1 1 14 12 Z")
+            fillPath("M21 12 A2 2 0 1 1 17 12 A2 2 0 1 1 21 12 Z")
+            fillPath("M7 12 A2 2 0 1 1 3 12 A2 2 0 1 1 7 12 Z")
         }
     }
 

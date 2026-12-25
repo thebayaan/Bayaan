@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -46,6 +47,7 @@ import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.ui.components.LocalFloatingChromeBottomPadding
 import com.bayaan.nativeapp.ui.components.TabletLayout
 import com.bayaan.nativeapp.ui.theme.Bayaan
+import com.bayaan.nativeapp.ui.theme.InterfaceDensity
 import com.bayaan.nativeapp.ui.theme.RealDensity
 
 /** Canonical route slugs aligned 1:1 with Rust `crates/bayaan-content/src/settings_metadata.rs`. */
@@ -239,7 +241,7 @@ internal fun TabletSettingsListColumn(
     ) {
         Text(
             text = strings.get("common:tabs.settings"),
-            style = Bayaan.type.style(28f, FontWeight.Bold),
+            style = Bayaan.type.style(28f, FontWeight.Bold, lineHeight = 42.7f),
             color = colors.text,
             modifier = Modifier
                 .padding(start = 4.dp, end = 4.dp, bottom = 4.dp)
@@ -251,11 +253,13 @@ internal fun TabletSettingsListColumn(
             title = strings.get("settings:index.appearance"),
             topPadding = 24.dp,
         )
-        SettingsThemePicker(
-            selectedMode = appearanceMode,
-            onSelectMode = onSelectAppearanceMode,
-            horizontalPadding = 0.dp,
-        )
+        InterfaceDensity(PaddingValues(0.dp)) {
+            SettingsThemePicker(
+                selectedMode = appearanceMode,
+                onSelectMode = onSelectAppearanceMode,
+                horizontalPadding = 0.dp,
+            )
+        }
 
         // Quran
         TabletSectionHeader(strings.get("settings:index.sections.quran"))
@@ -476,14 +480,14 @@ internal fun TabletSettingsListColumn(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = strings.get("settings:index.analytics.title"),
-                        style = Bayaan.type.style(16f, FontWeight.Medium),
+                        style = Bayaan.type.style(16f, FontWeight.Medium, lineHeight = 24f),
                         color = colors.text,
                     )
                     if (!isSplitMode) {
                         Spacer(Modifier.height(2.dp))
                         Text(
                             text = analyticsDescription,
-                            style = Bayaan.type.style(13f, FontWeight.Normal, lineHeight = 18f),
+                            style = Bayaan.type.style(13f, FontWeight.Normal, lineHeight = 19.4f),
                             color = colors.textSecondary,
                         )
                     }
@@ -500,7 +504,7 @@ internal fun TabletSettingsListColumn(
         if (isSplitMode) {
             Text(
                 text = analyticsDescription,
-                style = Bayaan.type.style(13f, FontWeight.Normal, lineHeight = 18f),
+                style = Bayaan.type.style(13f, FontWeight.Normal, lineHeight = 19.4f),
                 color = colors.textSecondary,
                 modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 8.dp),
             )
@@ -518,6 +522,7 @@ private fun TabletSectionHeader(
         style = Bayaan.type.style(
             size = 12f,
             weight = FontWeight.Bold,
+            lineHeight = 18.7f,
             letterSpacing = 0.8.sp,
         ),
         color = Bayaan.colors.textSecondary,
@@ -541,7 +546,7 @@ private fun TabletSettingsCard(
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
     ) {
-        Column(modifier = Modifier.fillMaxWidth(), content = content)
+        Column(modifier = Modifier.fillMaxWidth().padding(1.dp), content = content)
     }
 }
 
@@ -603,14 +608,14 @@ private fun TabletSettingsCardRow(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
-                style = Bayaan.type.style(16f, FontWeight.Medium),
+                style = Bayaan.type.style(16f, FontWeight.Medium, lineHeight = 24f),
                 color = colors.text,
             )
             if (!isSplitMode && !description.isNullOrBlank()) {
                 Spacer(Modifier.height(2.dp))
                 Text(
                     text = description,
-                    style = Bayaan.type.style(13f, FontWeight.Normal, lineHeight = 18f),
+                    style = Bayaan.type.style(13f, FontWeight.Normal, lineHeight = 19.4f),
                     color = colors.textSecondary,
                 )
             }

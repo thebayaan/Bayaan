@@ -32,6 +32,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -50,6 +51,7 @@ import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.ui.components.icons.BayaanIcon
 import com.bayaan.nativeapp.ui.components.icons.bayaanImageVector
 import com.bayaan.nativeapp.ui.theme.Bayaan
+import com.bayaan.nativeapp.ui.theme.windowDp
 
 /** Exact Material 3 / monochrome flat-card Settings visual tokens (`VISUAL_SPEC_M8_M9_ANDROID.json`). */
 object SettingsTokens {
@@ -57,7 +59,9 @@ object SettingsTokens {
     val CardRadiusTablet: Dp = 12.dp
     val SplitMinWidthDp: Int = 900
     val SplitListWidth: Dp = 340.dp
-    val DetailMaxWidth: Dp = 640.dp
+    val DetailMaxWidth: Dp
+        @Composable @ReadOnlyComposable
+        get() = windowDp(640f)
     val DestructiveRed: Color = Color(0xFFEF4444)
 
     @Composable
@@ -473,7 +477,7 @@ fun SettingsThemePicker(
                 shadowElevation = 0.dp,
             ) {
                 Column(
-                    modifier = Modifier.padding(vertical = 12.dp, horizontal = 6.dp),
+                    modifier = Modifier.padding(vertical = 13.dp, horizontal = 6.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
@@ -489,6 +493,7 @@ fun SettingsThemePicker(
                         style = Bayaan.type.style(
                             size = 11.5f,
                             weight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                            lineHeight = 17.4f,
                         ),
                         color = if (selected) colors.text(0.85f) else colors.text(0.35f),
                         maxLines = 1,
