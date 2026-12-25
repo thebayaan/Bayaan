@@ -278,6 +278,10 @@ fun PlayerQuranView(
             fingerWatch.hasMoved = false
         }
     }
+    // A mouse wheel moves the list as well, but it never lets go of it.
+    LaunchedEffect(fingerWatch, isFollowing, hasActiveRow) {
+        if (isFollowing) fingerWatch.hasMoved = false
+    }
 
     val headerTapInteraction = remember { MutableInteractionSource() }
     val openRow: (PlayerQuranRow, Pair<VerseKey, Int>?) -> Unit = { row, word ->

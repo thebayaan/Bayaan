@@ -12,6 +12,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
@@ -27,6 +28,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
@@ -481,6 +483,34 @@ class PlayerQuranViewTest {
         composeRule.onNodeWithTag("player_quran_list").performTouchInput { swipeUp() }
         composeRule.waitForIdle()
         assertEquals(1, unlocks)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun aFingerUnlocksAlsoAfterAMouseWheelDid() = withSession { session ->
+        var locked by mutableStateOf(true)
+        var unlocks = 0
+        composeRule.setContent {
+            Shell(session) {
+                Player(
+                    session.repository,
+                    surahId = 67,
+                    activeVerse = VerseKey(67, 3),
+                    locked = locked,
+                    onUserScrolled = { unlocks += 1; locked = false },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("player_quran_list").performMouseInput { moveTo(center); scroll(3f) }
+        composeRule.waitForIdle()
+        assertEquals(1, unlocks)
+
+        locked = true
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("player_quran_list").performTouchInput { swipeUp() }
+        composeRule.waitForIdle()
+        assertEquals(2, unlocks)
     }
 
     @Test
