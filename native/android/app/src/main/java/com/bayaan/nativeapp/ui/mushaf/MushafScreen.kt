@@ -88,6 +88,7 @@ import com.bayaan.nativeapp.ui.settings.AppearanceMode
 import com.bayaan.nativeapp.ui.study.VerseSheetScreen
 import com.bayaan.nativeapp.ui.theme.Bayaan
 import com.bayaan.nativeapp.ui.theme.ReadingThemeSpec
+import com.bayaan.nativeapp.ui.theme.RealDensity
 import com.bayaan.nativeapp.ui.verse.VerseActionsSheet
 import kotlin.math.abs
 import kotlinx.coroutines.delay
@@ -401,36 +402,39 @@ fun MushafScreen(
         val pageFrame: @Composable (Int, MushafPageDesign, Boolean, Modifier) -> Unit =
             { pageNumber, pageDesign, isPaged, frameModifier ->
                 Box(modifier = frameModifier) {
-                    MushafPageFrame(
-                        pageNumber = pageNumber,
-                        pageData = uiState.pageDataMap[pageNumber],
-                        repository = repository,
-                        renderer = uiState.renderer,
-                        rewayah = uiState.rewayah,
-                        pageDesign = pageDesign,
-                        themeSpec = themeSpec,
-                        tajweedEnabled = uiState.tajweedEnabled,
-                        showRewayahDiffs = uiState.showRewayahDiffs,
-                        allahNameHighlightEnabled = uiState.allahNameHighlightEnabled,
-                        allahNameColor = uiState.allahNameColor,
-                        activePlayingVerses = playingVerses,
-                        userAnnotations = userAnnotations,
-                        searchHighlightedVerse = uiState.searchHighlightedVerse,
-                        searchHighlightedWordPositions = uiState.searchHighlightedWordPositions,
-                        arabicTextWeight = uiState.arabicTextWeight,
-                        onViewportMeasured = viewModel::onViewportMeasured,
-                        onToggleImmersive = viewModel::toggleChrome,
-                        onLongPressDk = { hit -> viewModel.onLongPressDk(pageNumber, hit) },
-                        onLongPressQcf = { x, y, fb -> viewModel.onLongPressQcf(pageNumber, x, y, fb) },
-                        onLongPressNotReady = viewModel::onLongPressNotReady,
-                        symmetricEdges = isPaged && isTablet,
-                        centerOpeningPages = isPaged,
-                        continuous = !isPaged,
-                        playingBasmalaSurah = uiState.playingBasmalaSurah,
-                        recitation = recitationState,
-                        onRecitationMarkTap = openRecitationMark,
-                        modifier = if (isPaged) Modifier.fillMaxSize() else Modifier.fillMaxWidth(),
-                    )
+                    // A page is fitted to the screen, so the size of the interface does not count.
+                    RealDensity {
+                        MushafPageFrame(
+                            pageNumber = pageNumber,
+                            pageData = uiState.pageDataMap[pageNumber],
+                            repository = repository,
+                            renderer = uiState.renderer,
+                            rewayah = uiState.rewayah,
+                            pageDesign = pageDesign,
+                            themeSpec = themeSpec,
+                            tajweedEnabled = uiState.tajweedEnabled,
+                            showRewayahDiffs = uiState.showRewayahDiffs,
+                            allahNameHighlightEnabled = uiState.allahNameHighlightEnabled,
+                            allahNameColor = uiState.allahNameColor,
+                            activePlayingVerses = playingVerses,
+                            userAnnotations = userAnnotations,
+                            searchHighlightedVerse = uiState.searchHighlightedVerse,
+                            searchHighlightedWordPositions = uiState.searchHighlightedWordPositions,
+                            arabicTextWeight = uiState.arabicTextWeight,
+                            onViewportMeasured = viewModel::onViewportMeasured,
+                            onToggleImmersive = viewModel::toggleChrome,
+                            onLongPressDk = { hit -> viewModel.onLongPressDk(pageNumber, hit) },
+                            onLongPressQcf = { x, y, fb -> viewModel.onLongPressQcf(pageNumber, x, y, fb) },
+                            onLongPressNotReady = viewModel::onLongPressNotReady,
+                            symmetricEdges = isPaged && isTablet,
+                            centerOpeningPages = isPaged,
+                            continuous = !isPaged,
+                            playingBasmalaSurah = uiState.playingBasmalaSurah,
+                            recitation = recitationState,
+                            onRecitationMarkTap = openRecitationMark,
+                            modifier = if (isPaged) Modifier.fillMaxSize() else Modifier.fillMaxWidth(),
+                        )
+                    }
                     if (pageNumber in uiState.failedPages) {
                         PageLoadFailed(themeSpec, onRetry = viewModel::reloadPages, Modifier.matchParentSize())
                     }

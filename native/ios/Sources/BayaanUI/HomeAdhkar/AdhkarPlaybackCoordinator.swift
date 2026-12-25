@@ -27,6 +27,14 @@ public final class AdhkarPlaybackCoordinator {
     /// Revision counter incremented on session transitions so screens can refresh cleanly.
     public private(set) var sessionRevision: Int = 0
 
+    struct ShownDhikr: Equatable {
+        let listId: String
+        let dhikrId: String
+    }
+
+    /// The page of the reader on the screen, which a link to the same dhikr leaves alone.
+    @ObservationIgnored var shownDhikr: ShownDhikr?
+
     @ObservationIgnored private var hasHydrated = false
     @ObservationIgnored private var lastObservedStatus: PlaybackStatus = .idle
     @ObservationIgnored private var lastObservedTrackId: String?

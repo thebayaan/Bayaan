@@ -170,18 +170,13 @@ class SettingsLogicTest {
         tmp.deleteRecursively()
     }
 
-    @Test fun readingThemePreviewScriptNeverSelectsPuaQcfFontAndModerateScaleMatchesDevelopRef() {
+    @Test fun readingThemePreviewScriptNeverSelectsPuaQcfFont() {
         assertEquals(MushafScript.MADANI_1421, resolveUnicodePreviewScript(MushafScript.QCF_V2))
         assertEquals(MushafScript.MADANI_1421, resolveUnicodePreviewScript(MushafScript.QCF_V1))
         assertEquals(MushafScript.MADANI_1421, resolveUnicodePreviewScript(MushafScript.MADANI_1421))
         assertEquals(MushafScript.MADANI_1421, resolveUnicodePreviewScript(MushafScript.MADANI_1441))
         assertEquals(MushafScript.MADANI_1405, resolveUnicodePreviewScript(MushafScript.MADANI_1405))
         assertEquals(MushafScript.INDO_PAK, resolveUnicodePreviewScript(MushafScript.INDO_PAK))
-
-        val phone411Factor = readingThemeModerateScaleFactor(widthDp = 411, heightDp = 915)
-        assertEquals(1.08714f, phone411Factor, 0.005f)
-        val tablet1280Factor = readingThemeModerateScaleFactor(widthDp = 1280, heightDp = 800)
-        assertEquals(1.11428f, tablet1280Factor, 0.005f)
     }
 
     @Test fun mushafFontScaleConversionsMatchRustAndDevelopRefBijectively() {

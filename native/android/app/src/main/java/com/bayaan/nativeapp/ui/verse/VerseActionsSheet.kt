@@ -77,6 +77,7 @@ import com.bayaan.nativeapp.ui.theme.BayaanSemantic
 import com.bayaan.nativeapp.ui.theme.DialogSystemBars
 import com.bayaan.nativeapp.ui.theme.LocalBayaanColors
 import com.bayaan.nativeapp.ui.theme.ReadingThemeSpec
+import com.bayaan.nativeapp.ui.theme.windowDp
 import kotlinx.coroutines.launch
 
 /**
@@ -276,9 +277,9 @@ fun VerseActionsSheet(
     }
 
     val maxSubScreenHeight = if (isTablet) {
-        (AdaptiveSheetMetrics.SheetMaxHeight - 40.dp).coerceAtMost((screenHeightDp * 0.85f).dp)
+        (AdaptiveSheetMetrics.SheetMaxHeight - 40.dp).coerceAtMost(windowDp(screenHeightDp * 0.85f))
     } else {
-        (screenHeightDp * 0.85f).dp.coerceAtLeast(360.dp)
+        windowDp(screenHeightDp * 0.85f).coerceAtLeast(360.dp)
     }
     val showDragHandle = studyState.activeScreen == VerseSheetScreen.MENU && !studyState.wordStudyOnly
     val sheetShape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)

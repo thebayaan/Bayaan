@@ -83,6 +83,7 @@ import com.bayaan.nativeapp.ui.settings.AppearanceMode
 import com.bayaan.nativeapp.ui.settings.SettingsRoutes
 import com.bayaan.nativeapp.ui.theme.Bayaan
 import com.bayaan.nativeapp.ui.theme.BayaanDimens
+import com.bayaan.nativeapp.ui.theme.RealDensity
 import com.bayaan.nativeapp.widget.WidgetCommandDispatcherRegistry
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -731,32 +732,34 @@ fun BayaanNavHost(
         ) {
             Row(modifier = Modifier.fillMaxSize()) {
                 if (isTablet && !coversShell) {
-                    BayaanShellSidebar(
-                        items = tabItems,
-                        currentRoute = currentRoute,
-                        ownerTab = activeTab,
-                        visibleSection = visibleCollectionDestination,
-                        requestedSection = collectionDestination,
-                        actions = navActions,
-                        onTabPress = onTabPress,
-                        showHomeRoot = tabStacks::showHomeRootKeepingTabs,
-                        labelled = labelledRail,
-                        widthDp = widthDp,
-                        canToggleCollapse = canExpandRail && onToggleSidebarCollapsed != null,
-                        onToggleCollapsed = onToggleSidebarCollapsed,
-                        modifier = Modifier.testTag("bayaan_tablet_sidebar"),
-                        dockedPlayer = if (miniPlayerState.showsQuranPlayer) {
-                            {
-                                TabletDockedPlayer(
-                                    state = miniPlayerState,
-                                    actions = playerActions,
-                                    labelled = labelledRail,
-                                )
-                            }
-                        } else {
-                            null
-                        },
-                    )
+                    RealDensity {
+                        BayaanShellSidebar(
+                            items = tabItems,
+                            currentRoute = currentRoute,
+                            ownerTab = activeTab,
+                            visibleSection = visibleCollectionDestination,
+                            requestedSection = collectionDestination,
+                            actions = navActions,
+                            onTabPress = onTabPress,
+                            showHomeRoot = tabStacks::showHomeRootKeepingTabs,
+                            labelled = labelledRail,
+                            widthDp = widthDp,
+                            canToggleCollapse = canExpandRail && onToggleSidebarCollapsed != null,
+                            onToggleCollapsed = onToggleSidebarCollapsed,
+                            modifier = Modifier.testTag("bayaan_tablet_sidebar"),
+                            dockedPlayer = if (miniPlayerState.showsQuranPlayer) {
+                                {
+                                    TabletDockedPlayer(
+                                        state = miniPlayerState,
+                                        actions = playerActions,
+                                        labelled = labelledRail,
+                                    )
+                                }
+                            } else {
+                                null
+                            },
+                        )
+                    }
                 }
                 Box(
                     modifier = Modifier
@@ -785,13 +788,16 @@ fun BayaanNavHost(
                         .navigationBarsPadding(),
                 ) {
                     if (showMini) {
-                        miniPlayerSlot(
-                            miniPlayerState,
-                            playerActions,
-                            Modifier
-                                .fillMaxWidth()
-                                .onSizeChanged { miniPlayerHeight = with(density) { it.height.toDp() } },
-                        )
+                        // Its sizes are plain numbers in RN too.
+                        RealDensity {
+                            miniPlayerSlot(
+                                miniPlayerState,
+                                playerActions,
+                                Modifier
+                                    .fillMaxWidth()
+                                    .onSizeChanged { miniPlayerHeight = with(density) { it.height.toDp() } },
+                            )
+                        }
                         Spacer(
                             modifier = Modifier.height(
                                 if (chrome.showTabBar) BayaanDimens.MiniPlayerGapAboveTabBar else 8.dp,

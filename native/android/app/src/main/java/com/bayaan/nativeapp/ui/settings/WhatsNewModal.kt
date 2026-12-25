@@ -235,9 +235,9 @@ private fun WhatsNewDialogWindow() {
     }
 }
 
-/** `modalWidth` and `modalMaxHeight` of `WhatsNewOnboarding/index.tsx`; [scale] is `moderateScale`. */
-internal fun whatsNewCardSize(windowWidth: Dp, windowHeight: Dp, scale: Float): DpSize =
-    DpSize(min(windowWidth - 48.dp * scale, 420.dp * scale), windowHeight * 0.72f)
+/** `modalWidth` and `modalMaxHeight` of `WhatsNewOnboarding/index.tsx`. */
+internal fun whatsNewCardSize(windowWidth: Dp, windowHeight: Dp): DpSize =
+    DpSize(min(windowWidth - 48.dp, 420.dp), windowHeight * 0.72f)
 
 /** Testable body of [WhatsNewModal]: the dimmed background and the card on it. */
 @Composable
@@ -261,8 +261,7 @@ fun WhatsNewModalContent(
             .background(Color.Black.copy(alpha = 0.6f)),
         contentAlignment = Alignment.Center,
     ) {
-        val scale = readingThemeModerateScaleFactor(maxWidth.value.roundToInt(), maxHeight.value.roundToInt())
-        val size = whatsNewCardSize(maxWidth, maxHeight, scale)
+        val size = whatsNewCardSize(maxWidth, maxHeight)
         Surface(
             modifier = Modifier
                 .width(size.width)
@@ -272,11 +271,11 @@ fun WhatsNewModalContent(
                     scaleY = zoom.value
                 }
                 .testTag("whats_new_card"),
-            shape = RoundedCornerShape(24.dp * scale),
+            shape = RoundedCornerShape(24.dp),
             color = Bayaan.colors.backgroundSecondary,
             shadowElevation = 24.dp,
         ) {
-            WhatsNewCard(pages = pages, appName = appName, scale = scale, onDismiss = onDismiss)
+            WhatsNewCard(pages = pages, appName = appName, onDismiss = onDismiss)
         }
     }
 }
@@ -285,7 +284,6 @@ fun WhatsNewModalContent(
 private fun WhatsNewCard(
     pages: List<FfiWhatsNewPageSpec>,
     appName: String,
-    scale: Float,
     onDismiss: () -> Unit,
 ) {
     val strings = LocalBayaanStrings.current
@@ -297,7 +295,7 @@ private fun WhatsNewCard(
     // The pager is as tall as its tallest page; a full card shrinks it, and then a page scrolls.
     val pageHeights = remember(pages) { mutableStateMapOf<Int, Int>() }
     val pagesHeight = max(
-        280.dp * scale,
+        280.dp,
         with(LocalDensity.current) { (pageHeights.values.maxOrNull() ?: 0).toDp() },
     )
 
@@ -305,7 +303,7 @@ private fun WhatsNewCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 32.dp * scale, end = 32.dp * scale, top = 20.dp * scale, bottom = 24.dp * scale),
+                .padding(start = 32.dp, end = 32.dp, top = 20.dp, bottom = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             HorizontalPager(
@@ -314,7 +312,7 @@ private fun WhatsNewCard(
                 beyondViewportPageCount = pages.size,
                 verticalAlignment = Alignment.Top,
                 modifier = Modifier
-                    .padding(top = 24.dp * scale)
+                    .padding(top = 24.dp)
                     .weight(1f, fill = false)
                     .height(pagesHeight)
                     .fillMaxWidth(),
@@ -346,20 +344,20 @@ private fun WhatsNewCard(
                         modifier = Modifier
                             .fillMaxWidth()
                             .onSizeChanged { pageHeights[pageIndex] = it.height }
-                            .padding(horizontal = 24.dp * scale),
+                            .padding(horizontal = 24.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         if (spec.id == "welcome" || spec.icon == "app-icon") {
                             BayaanAppIcon(
-                                size = 80.dp * scale,
-                                cornerRadius = 20.dp * scale,
+                                size = 80.dp,
+                                cornerRadius = 20.dp,
                                 contentDescription = null,
                                 modifier = Modifier.testTag("whats_new_app_icon"),
                             )
                         } else {
                             Box(
                                 modifier = Modifier
-                                    .size(100.dp * scale)
+                                    .size(100.dp)
                                     .clip(CircleShape)
                                     .background(
                                         Brush.linearGradient(listOf(startColor, endColor)),
@@ -370,11 +368,11 @@ private fun WhatsNewCard(
                                     imageVector = resolveWhatsNewIcon(spec.icon, spec.customIconName),
                                     contentDescription = null,
                                     tint = Color.White,
-                                    modifier = Modifier.size(44.dp * scale),
+                                    modifier = Modifier.size(44.dp),
                                 )
                             }
                         }
-                        Spacer(Modifier.height(20.dp * scale))
+                        Spacer(Modifier.height(20.dp))
                         Text(
                             text = title,
                             style = Bayaan.type.style(24f, FontWeight.Bold, lineHeight = 31f),
@@ -408,7 +406,7 @@ private fun WhatsNewCard(
                 pageCount = pages.size,
                 currentPage = pagerState.currentPage,
                 modifier = Modifier
-                    .padding(vertical = 16.dp * scale)
+                    .padding(vertical = 16.dp)
                     .testTag("whats_new_dot_indicator"),
             )
 
@@ -447,7 +445,7 @@ private fun WhatsNewCard(
             onClick = onDismiss,
             modifier = Modifier
                 .align(Alignment.TopEnd)
-                .padding(top = 8.dp * scale, end = 12.dp * scale)
+                .padding(top = 8.dp, end = 12.dp)
                 .testTag("whats_new_skip_button"),
         ) {
             Text(

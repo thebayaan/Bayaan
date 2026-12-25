@@ -90,6 +90,7 @@ import com.bayaan.nativeapp.ui.surahs.resolveBayaanEngine
 import com.bayaan.nativeapp.ui.surahs.surahDisplayName
 import com.bayaan.nativeapp.ui.surahs.toAppSurahMeta
 import com.bayaan.nativeapp.ui.theme.Bayaan
+import com.bayaan.nativeapp.ui.theme.inWindowDp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -488,7 +489,7 @@ fun RecitersScreen(
             .fillMaxSize()
             .background(colors.background),
     ) {
-        val paneWidthDp = maxWidth.value
+        val paneWidthDp = maxWidth.inWindowDp.value
         val isTablet = paneWidthDp >= RECITERS_TABLET_MIN_DP
         val isExpandedTablet = paneWidthDp >= RECITERS_EXPANDED_MIN_DP
         val chromeHorizontalMargin = when {

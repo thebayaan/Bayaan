@@ -44,7 +44,7 @@ public struct AdhkarCategoryDetailView: View {
     @State private var superCategoryModel: SuperCategoryAdhkarModel?
     @State private var items: [DhikrItem] = []
     @State private var hasLoadedItems = false
-    @State private var selectedReaderIndex: Int?
+    @State private var readerStart: DhikrReaderStart?
     @State private var visibleDhikrIds: Set<String> = []
     /// The last cards that were visible. A card taller than the screen leaves `visibleDhikrIds` empty.
     @State private var headerDhikrIds: Set<String> = []
@@ -228,13 +228,14 @@ public struct AdhkarCategoryDetailView: View {
                 playAllButton
             }
         }
-        .navigationDestination(item: $selectedReaderIndex) { startIndex in
+        .navigationDestination(item: $readerStart) { start in
             DhikrReaderPagerScreen(
                 listId: superCategory.id,
                 listTitle: displayTitle,
                 superCategory: superCategory,
-                items: items,
-                initialIndex: startIndex,
+                // In the update that pushes the reader, this closure can still see the empty list of before.
+                items: items.isEmpty ? start.items : items,
+                initialIndex: start.index,
                 engine: engine,
                 player: player,
                 collectionStore: collectionStore,
@@ -287,7 +288,7 @@ public struct AdhkarCategoryDetailView: View {
         else { return }
         hasAutoOpenedInitialDhikr = true
         if openReader {
-            selectedReaderIndex = idx
+            readerStart = DhikrReaderStart(index: idx, items: items)
         } else if idx > 0 {
             focusedDhikrId = targetId
         }
@@ -301,7 +302,7 @@ public struct AdhkarCategoryDetailView: View {
                let firstPlayableId = coordinator.currentItem?.dhikrId,
                let idx = items.firstIndex(where: { $0.id == firstPlayableId })
             {
-                selectedReaderIndex = idx
+                readerStart = DhikrReaderStart(index: idx, items: items)
             }
         }
         .disabled(items.isEmpty)
@@ -385,7 +386,7 @@ public struct AdhkarCategoryDetailView: View {
             quranStyle: settings.quranStyle,
             engine: engine
         ) {
-            selectedReaderIndex = entry.globalIndex
+            readerStart = DhikrReaderStart(index: entry.globalIndex, items: items)
         }
         .id(dhikr.id)
         .modifier(AdhkarCardVisibilityModifier { visible in

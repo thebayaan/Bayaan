@@ -40,6 +40,7 @@ import com.bayaan.core.ffi.FfiSurahSortMode
 import com.bayaan.core.ffi.FfiUserDataDomain
 import com.bayaan.nativeapp.core.AudioCommand
 import com.bayaan.nativeapp.core.BayaanRepository
+import com.bayaan.nativeapp.core.ChoiceWrites
 import com.bayaan.nativeapp.core.PlayerBridge
 import com.bayaan.nativeapp.core.model.AudioSourceKind
 import com.bayaan.nativeapp.core.model.SurahMeta
@@ -52,6 +53,7 @@ import com.bayaan.nativeapp.ui.player.collectStateWithoutPlace
 import com.bayaan.nativeapp.ui.player.collectSteppedTiming
 import com.bayaan.nativeapp.ui.reciters.rememberSurahPlaybackChooser
 import com.bayaan.nativeapp.ui.theme.Bayaan
+import com.bayaan.nativeapp.ui.theme.inWindowDp
 import java.util.Locale
 import kotlin.math.floor
 import kotlinx.coroutines.Dispatchers
@@ -258,14 +260,12 @@ fun SurahsScreen(
     fun persistViewMode(listView: Boolean) {
         isListView = listView
         resolvedEngine?.let { eng ->
-            scope.launch(Dispatchers.IO) {
-                runCatching {
-                    eng.setPreference(
-                        key = PREF_BROWSE_VIEW_MODE,
-                        value = if (listView) "list" else "card",
-                        updatedAtMs = System.currentTimeMillis(),
-                    )
-                }
+            ChoiceWrites.launch {
+                eng.setPreference(
+                    key = PREF_BROWSE_VIEW_MODE,
+                    value = if (listView) "list" else "card",
+                    updatedAtMs = System.currentTimeMillis(),
+                )
             }
         }
     }
@@ -274,19 +274,17 @@ fun SurahsScreen(
         if (sortMode == mode) return
         sortModeName = mode.name
         resolvedEngine?.let { eng ->
-            scope.launch(Dispatchers.IO) {
-                runCatching {
-                    val wireValue = when (mode) {
-                        FfiSurahSortMode.ASC -> "asc"
-                        FfiSurahSortMode.DESC -> "desc"
-                        FfiSurahSortMode.REVELATION -> "revelation"
-                    }
-                    eng.setPreference(
-                        key = PREF_BROWSE_SORT_OPTION,
-                        value = wireValue,
-                        updatedAtMs = System.currentTimeMillis(),
-                    )
+            ChoiceWrites.launch {
+                val wireValue = when (mode) {
+                    FfiSurahSortMode.ASC -> "asc"
+                    FfiSurahSortMode.DESC -> "desc"
+                    FfiSurahSortMode.REVELATION -> "revelation"
                 }
+                eng.setPreference(
+                    key = PREF_BROWSE_SORT_OPTION,
+                    value = wireValue,
+                    updatedAtMs = System.currentTimeMillis(),
+                )
             }
         }
     }
@@ -308,7 +306,8 @@ fun SurahsScreen(
     ) {
         // A tablet is a window whose shortest side is large; the pane beside the sidebar only
         // decides the number of columns.
-        val paneWidthDp = maxWidth.value
+        val paneWidth = maxWidth
+        val paneWidthDp = paneWidth.inWindowDp.value
         val configuration = LocalConfiguration.current
         val isTablet = TabletLayout.usesSidebar(configuration.screenWidthDp, configuration.screenHeightDp)
         val numColumns = surahGridColumns(isTablet, isListView, paneWidthDp)
@@ -491,7 +490,7 @@ fun SurahsScreen(
                                     // Transparent landscape SurahGradientMesh Card Grid (120dp height, NO ••• pill)
                                     // Phone 2-column matches SurahsView.tsx:401-409 width='48%' (~4% gap, 12dp row gap)
                                     val horizontalCardGap = if (!isTablet && numColumns == 2) {
-                                        ((paneWidthDp - 32f) * 0.04f).coerceAtLeast(12f).dp
+                                        ((paneWidth - 32.dp) * 0.04f).coerceAtLeast(12.dp)
                                     } else {
                                         12.dp
                                     }

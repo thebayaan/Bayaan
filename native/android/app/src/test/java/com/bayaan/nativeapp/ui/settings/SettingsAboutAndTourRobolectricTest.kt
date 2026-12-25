@@ -327,9 +327,9 @@ class SettingsAboutAndTourRobolectricTest : SettingsRobolectricTestBase() {
 
     @Test
     fun theTourCardAndItsDotsFitTheWindow() {
-        assertEquals(312.dp, whatsNewCardSize(360.dp, 640.dp, 1f).width)
-        assertEquals(420.dp, whatsNewCardSize(900.dp, 1200.dp, 1f).width)
-        assertEquals(461f, whatsNewCardSize(360.dp, 640.dp, 1f).height.value, 1f)
+        assertEquals(312.dp, whatsNewCardSize(360.dp, 640.dp).width)
+        assertEquals(420.dp, whatsNewCardSize(900.dp, 1200.dp).width)
+        assertEquals(461f, whatsNewCardSize(360.dp, 640.dp).height.value, 1f)
         assertEquals(1f, whatsNewDotFit(5, 240.dp), 0f)
         // 20 gaps of 8 + 6 and the wide dot: 300dp for 21 pages.
         assertEquals(0.8f, whatsNewDotFit(21, 240.dp), 0.001f)

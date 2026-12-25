@@ -69,6 +69,7 @@ import com.bayaan.nativeapp.ui.surahs.A5FeatherIcons
 import com.bayaan.nativeapp.ui.surahs.parseHexColor
 import com.bayaan.nativeapp.ui.surahs.resolveBayaanEngine
 import com.bayaan.nativeapp.ui.theme.Bayaan
+import com.bayaan.nativeapp.ui.theme.inWindowDp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -167,7 +168,7 @@ fun BrowseAllScreen(
             .fillMaxSize()
             .background(colors.background),
     ) {
-        val paneWidthDp = maxWidth.value
+        val paneWidthDp = maxWidth.inWindowDp.value
         val isTablet = paneWidthDp >= BENTO_TABLET_MIN_DP
         val pageMargin = if (paneWidthDp >= 900f) 32.dp else if (isTablet) 24.dp else 10.dp
         val numColumns = if (!isTablet) {
@@ -423,7 +424,7 @@ fun ExploreBentoGrid(
             .background(colors.background)
             .testTag(containerTestTag),
     ) {
-        val paneWidthDp = maxWidth.value
+        val paneWidthDp = maxWidth.inWindowDp.value
         val horizontalPadding = if (paneWidthDp < 375f) 12.dp else 16.dp
 
         val containerModifier = if (scrollable) {

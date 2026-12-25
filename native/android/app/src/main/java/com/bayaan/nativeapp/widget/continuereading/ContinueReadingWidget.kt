@@ -197,7 +197,7 @@ class ContinueReadingWidget : GlanceAppWidget() {
                         widthDp = 74f,
                         maxHeightDp = 64f,
                         maxSp = 14f,
-                        minSp = 9f,
+                        minDp = 9f,
                         maxLines = 4,
                         center = true,
                         color = ink,

@@ -81,6 +81,10 @@ class BayaanDownloadExecutor(
     private val retryScheduledTaskIds: MutableSet<String> =
         Collections.newSetFromMap(ConcurrentHashMap<String, Boolean>())
 
+    private val waitingForNetworkTaskIds: MutableSet<String> =
+        Collections.newSetFromMap(ConcurrentHashMap<String, Boolean>())
+    private var networkWatch: Closeable? = null
+
     private val runTokens = ConcurrentHashMap<String, Long>()
     private val lastRunToken = AtomicLong(0L)
 
@@ -133,6 +137,7 @@ class BayaanDownloadExecutor(
     }
 
     override fun close() {
+        networkWatch?.close()
         executorJob.cancel()
     }
 
@@ -621,7 +626,30 @@ class BayaanDownloadExecutor(
         if (!_tasks.value.containsKey(spec.taskId)) refreshFromRust()
     }
 
+    override fun onWaitingForNetwork(taskId: String) {
+        waitingForNetworkTaskIds.add(taskId)
+    }
+
+    /**
+     * Another network is in use: starts the downloads whose worker found none that it may use, and with
+     * [waitsInVain] all that have not started, because no constraint of theirs is ever met there.
+     */
+    internal fun onNetworkChanged(waitsInVain: Boolean) {
+        executorScope.launch {
+            restorePendingDownloads()
+            for (task in _tasks.value.values.filter { it.state == DownloadState.PENDING }) {
+                val isWaiting = waitingForNetworkTaskIds.remove(task.taskId)
+                val spec = specsByTaskId[task.taskId] ?: continue
+                if ((!isWaiting && !waitsInVain) || isPaused(task.taskId)) continue
+                startNewRun(task.taskId)
+                runCatching { schedule(spec, DownloadEnqueuePolicy.REPLACE) }
+                    .onFailure { err -> Log.w(TAG, "Could not start '${task.taskId}' on the new network", err) }
+            }
+        }
+    }
+
     override fun onWorkerStarted(taskId: String) {
+        waitingForNetworkTaskIds.remove(taskId)
         retryScheduledTaskIds.remove(taskId)
         runCatching { engineProvider().downloadMarkStarted(taskId) }
             .onFailure { err ->
@@ -812,7 +840,7 @@ class BayaanDownloadExecutor(
                     appCtx.getSystemService(ConnectivityManager::class.java)
                         ?.let { it.activeNetwork == null } == true
                 },
-            )
+            ).also { executor -> executor.networkWatch = DownloadNetwork.watch(appCtx, executor::onNetworkChanged) }
         }
 
         /** Edition of a tafseer chapter task, or `null` for every other kind of download. */

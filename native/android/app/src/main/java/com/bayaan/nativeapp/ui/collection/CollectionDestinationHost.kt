@@ -18,6 +18,7 @@ import com.bayaan.nativeapp.core.AudioCommand
 import com.bayaan.nativeapp.core.PlayerBridge
 import com.bayaan.nativeapp.core.model.AudioSourceKind
 import com.bayaan.nativeapp.core.model.AudioTrack
+import com.bayaan.nativeapp.core.model.LanguageCode
 import com.bayaan.nativeapp.core.model.VerseKey
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.ui.reciters.PlaylistPickerDialog
@@ -622,8 +623,14 @@ internal fun CollectionDestinationHost(
                 ?: state.downloadedSurahs.firstOrNull { it.reciterId == destination.reciterId }
             val catalogReciter = state.catalogReciters.firstOrNull { it.id == destination.reciterId }
 
+            // Names the page after its last download has gone, also when the reciter left the catalogue.
+            val savedName = remember(engine, destination.reciterId, strings) {
+                val isArabic = strings.language == LanguageCode.AR
+                runCatching { engine?.reciterDisplayName(destination.reciterId, isArabic) }.getOrNull()
+            }
             val reciterName = reciterGroup?.reciterDisplayName
                 ?: fallbackDownload?.reciterDisplayName
+                ?: savedName?.takeIf { it.isNotBlank() }
                 ?: catalogReciter?.name
                 ?: strings.get("common:terms.reciter", "Reciter")
             val reciterImageUrl = reciterGroup?.reciterImageUrl

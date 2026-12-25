@@ -28,7 +28,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -124,10 +123,9 @@ internal fun HomeBrowseReciterCard(
 ) {
     val colors = Bayaan.colors
     val strings = LocalBayaanStrings.current
-    val screenWidthDp = LocalConfiguration.current.screenWidthDp
 
-    val phoneWidth = homeModerateScale(if (isFeatured) 140f else 120f, screenWidthDp)
-    val phoneHeight = homeModerateScale(if (isFeatured) 160f else 140f, screenWidthDp)
+    val phoneWidth = if (isFeatured) 140.dp else 120.dp
+    val phoneHeight = if (isFeatured) 160.dp else 140.dp
     val size = HomeShelfSizing.cardSize(tabletLayout, phoneWidth, phoneHeight)
 
     val displayName = localizedReciterName(reciter, strings.isRtl)
@@ -253,11 +251,10 @@ internal fun HomeCircularReciterCard(
 ) {
     val colors = Bayaan.colors
     val strings = LocalBayaanStrings.current
-    val screenWidthDp = LocalConfiguration.current.screenWidthDp
 
     val avatarDiameter = HomeShelfSizing.avatarDiameter(
         tabletLayout = tabletLayout,
-        phoneDiameter = homeModerateScale(64f, screenWidthDp),
+        phoneDiameter = 64.dp,
     )
     val columnWidth = avatarDiameter + 6.dp
     val displayName = localizedReciterName(reciter, strings.isRtl)
@@ -335,10 +332,9 @@ internal fun HomeAdhkarBentoCard(
 ) {
     val colors = Bayaan.colors
     val strings = LocalBayaanStrings.current
-    val screenWidthDp = LocalConfiguration.current.screenWidthDp
 
-    val phoneWidth = homeModerateScale(140f, screenWidthDp)
-    val phoneHeight = homeModerateScale(100f, screenWidthDp)
+    val phoneWidth = 140.dp
+    val phoneHeight = 100.dp
     val cardSize = HomeShelfSizing.cardSize(tabletLayout, phoneWidth, phoneHeight)
     val imageHeight = (cardSize.height - 20.dp).coerceAtLeast(60.dp)
 
@@ -430,9 +426,8 @@ internal fun HomePlaylistCard(
 ) {
     val colors = Bayaan.colors
     val strings = LocalBayaanStrings.current
-    val screenWidthDp = LocalConfiguration.current.screenWidthDp
 
-    val phoneSize = homeModerateScale(110f, screenWidthDp)
+    val phoneSize = 110.dp
     val cardSize = HomeShelfSizing.cardSize(tabletLayout, phoneSize, phoneSize)
     val accent = parseHexColor(playlist.color, fallback = colors.primary)
     val countLabel = strings.surahCount(playlist.itemCount.toInt())
@@ -515,10 +510,9 @@ internal fun HomeRewayatCard(
 ) {
     val colors = Bayaan.colors
     val strings = LocalBayaanStrings.current
-    val screenWidthDp = LocalConfiguration.current.screenWidthDp
 
-    val phoneWidth = homeModerateScale(130f, screenWidthDp)
-    val phoneHeight = homeModerateScale(110f, screenWidthDp)
+    val phoneWidth = 130.dp
+    val phoneHeight = 110.dp
     val cardSize = HomeShelfSizing.cardSize(tabletLayout, phoneWidth, phoneHeight)
 
     val count = rewayah.reciterCount.toInt()

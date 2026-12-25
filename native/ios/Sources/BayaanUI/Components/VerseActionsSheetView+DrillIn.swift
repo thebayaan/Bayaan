@@ -34,9 +34,12 @@ extension VerseActionsSheetView {
                     Text(ListeningFormatting.localizeDigits(store.shownLabel, language: uiLanguage))
                         .font(BayaanFont.ui(size: BayaanScale.ms(11.5), weight: .semibold, language: uiLanguage))
                         .foregroundStyle(secondaryInkColor)
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 3)
-                        .background(themeSpec.text.opacity(0.06), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        .padding(.horizontal, BayaanScale.ms(9))
+                        .padding(.vertical, BayaanScale.ms(3))
+                        .background(
+                            themeSpec.text.opacity(0.06),
+                            in: RoundedRectangle(cornerRadius: BayaanScale.ms(8), style: .continuous)
+                        )
                 }
 
                 if showsPagerScreen, let openContentSettingsAction {
@@ -248,7 +251,7 @@ extension VerseActionsSheetView {
             Button {
                 _ = store.stepToAdjacentVerse(delta: -1)
             } label: {
-                HStack(spacing: 4) {
+                HStack(spacing: BayaanScale.ms(4)) {
                     Image(systemName: "chevron.backward")
                         .font(.system(size: BayaanScale.ms(12), weight: .semibold))
                     Text(tr("reader:playerBar.previousAyah", en: "Previous ayah", ar: "الآية السابقة"))
@@ -271,7 +274,7 @@ extension VerseActionsSheetView {
             Button {
                 _ = store.stepToAdjacentVerse(delta: 1)
             } label: {
-                HStack(spacing: 4) {
+                HStack(spacing: BayaanScale.ms(4)) {
                     Text(tr("reader:playerBar.nextAyah", en: "Next ayah", ar: "الآية التالية"))
                         .font(BayaanFont.ui(size: BayaanScale.ms(12.5), weight: .semibold, language: uiLanguage))
                     Image(systemName: "chevron.forward")

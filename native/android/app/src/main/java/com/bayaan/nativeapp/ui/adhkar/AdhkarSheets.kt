@@ -88,6 +88,7 @@ import com.bayaan.nativeapp.ui.components.skipLayoutWithoutRoom
 import com.bayaan.nativeapp.ui.theme.Bayaan
 import com.bayaan.nativeapp.ui.theme.DialogSystemBars
 import com.bayaan.nativeapp.ui.theme.BayaanDimens
+import com.bayaan.nativeapp.ui.theme.windowDp
 import java.io.File
 
 private const val SAMPLE_ARABIC = "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ"
@@ -221,7 +222,7 @@ private fun AdaptiveAdhkarSheet(
             topEnd = BayaanDimens.SheetCornerRadius,
         )
         val phoneHeightModifier = if (phoneHeightFraction != null) {
-            Modifier.height((config.screenHeightDp * phoneHeightFraction).dp)
+            Modifier.height(windowDp(config.screenHeightDp * phoneHeightFraction))
         } else {
             Modifier
         }

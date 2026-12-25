@@ -1,5 +1,6 @@
 package com.bayaan.nativeapp
 
+import android.content.Context
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
@@ -89,8 +90,11 @@ import com.bayaan.nativeapp.ui.share.ShareCardStudioHost
 import com.bayaan.nativeapp.ui.surahs.surahDisplayName
 import com.bayaan.nativeapp.ui.theme.BayaanTheme
 import com.bayaan.nativeapp.ui.theme.PrimaryAccent
+import com.bayaan.nativeapp.ui.theme.ProvideRealDensity
 import com.bayaan.nativeapp.ui.theme.ReadingThemeSpec
+import com.bayaan.nativeapp.ui.theme.RealDensity
 import com.bayaan.nativeapp.ui.theme.RootColors
+import com.bayaan.nativeapp.ui.theme.UiScale
 import com.bayaan.nativeapp.ui.uploads.ImportResult
 import com.bayaan.nativeapp.ui.uploads.RustUploadsRepository
 import com.bayaan.nativeapp.ui.uploads.UploadImporter
@@ -129,6 +133,10 @@ import kotlinx.coroutines.withContext
  *   default Predictive Back on API >= 31) underneath all Compose `BackHandler` layers (Levels 1–5).
  */
 class MainActivity : AppCompatActivity() {
+
+    private fun setScaledContent(content: @Composable () -> Unit) = setContent { ProvideRealDensity(content) }
+
+    override fun attachBaseContext(newBase: Context) = super.attachBaseContext(UiScale.wrap(newBase))
 
     private data class ShareInRequest(
         val nonce: Long,
@@ -216,11 +224,14 @@ class MainActivity : AppCompatActivity() {
             val boundary = AppErrorBoundaryState().apply {
                 recordError(IllegalStateException("BayaanApplication is not attached"))
             }
-            setContent {
-                AppErrorBoundaryScreen(
-                    boundaryState = boundary,
-                    onRetryInvoked = { recreate() },
-                )
+            setScaledContent {
+                // Its sizes are plain numbers in RN too.
+                RealDensity {
+                    AppErrorBoundaryScreen(
+                        boundaryState = boundary,
+                        onRetryInvoked = { recreate() },
+                    )
+                }
             }
             return
         }
@@ -230,13 +241,15 @@ class MainActivity : AppCompatActivity() {
 
         if (!app.retryStartup()) {
             launchIntentPending = isLaunchIntentUnhandled
-            setContent {
-                AppErrorScreen(
-                    title = getString(R.string.library_open_failed_title),
-                    message = getString(R.string.library_open_failed_message),
-                    retryLabel = getString(R.string.library_open_failed_retry),
-                    onRetry = { recreate() },
-                )
+            setScaledContent {
+                RealDensity {
+                    AppErrorScreen(
+                        title = getString(R.string.library_open_failed_title),
+                        message = getString(R.string.library_open_failed_message),
+                        retryLabel = getString(R.string.library_open_failed_retry),
+                        onRetry = { recreate() },
+                    )
+                }
             }
             return
         }
@@ -275,11 +288,13 @@ class MainActivity : AppCompatActivity() {
             ).apply {
                 recordError(err)
             }
-            setContent {
-                AppErrorBoundaryScreen(
-                    boundaryState = boundary,
-                    onRetryInvoked = { recreate() },
-                )
+            setScaledContent {
+                RealDensity {
+                    AppErrorBoundaryScreen(
+                        boundaryState = boundary,
+                        onRetryInvoked = { recreate() },
+                    )
+                }
             }
             return
         }
@@ -322,7 +337,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        setContent {
+        setScaledContent {
             val settingsState by deps.settingsBridge.state.collectAsStateWithLifecycle()
             val themeCatalog by app.readingThemeCatalog.collectAsStateWithLifecycle()
             val upgradeState by deps.upgradeMigrator.state.collectAsStateWithLifecycle()
@@ -435,13 +450,15 @@ class MainActivity : AppCompatActivity() {
                         val dataUnavailable by app.mushafDataUnavailable.collectAsStateWithLifecycle()
                         if (dataUnavailable) {
                             val strings = LocalBayaanStrings.current
-                            AppErrorScreen(
-                                title = strings.get(KEY_MUSHAF_LOAD_FAILED_TITLE),
-                                message = strings.get(KEY_MUSHAF_LOAD_FAILED_BODY),
-                                retryLabel = strings.get("common:actions.tryAgain"),
-                                onRetry = app::retryAssetBootstrap,
-                                darkTheme = activeReadingTheme.isDark,
-                            )
+                            RealDensity {
+                                AppErrorScreen(
+                                    title = strings.get(KEY_MUSHAF_LOAD_FAILED_TITLE),
+                                    message = strings.get(KEY_MUSHAF_LOAD_FAILED_BODY),
+                                    retryLabel = strings.get("common:actions.tryAgain"),
+                                    onRetry = app::retryAssetBootstrap,
+                                    darkTheme = activeReadingTheme.isDark,
+                                )
+                            }
                         } else {
                             Box(modifier = Modifier.fillMaxSize()) {
                                 MushafScreen(

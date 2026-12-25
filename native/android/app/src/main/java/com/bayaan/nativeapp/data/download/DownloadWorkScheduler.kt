@@ -59,8 +59,8 @@ class WorkManagerDownloadScheduler(
         subtitle: String,
     ) {
         val requestBuilder = OneTimeWorkRequestBuilder<AssetDownloadWorker>()
-            .setConstraints(DownloadNetwork.constraints(requireUnmetered))
-            // For a worker that finds no network to use. Doubling waits would soon last hours.
+            .setConstraints(DownloadNetwork.constraints(appContext, requireUnmetered))
+            // For a worker that may not use the network it finds. Doubling waits would soon last hours.
             .setBackoffCriteria(BackoffPolicy.LINEAR, NETWORK_RETRY_SECONDS, TimeUnit.SECONDS)
             .addTag(AssetDownloadWorker.WORK_TAG_ALL)
             .addTag(spec.kind.name)

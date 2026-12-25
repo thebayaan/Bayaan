@@ -134,7 +134,7 @@ class TasbeehWidget : GlanceAppWidget() {
                         widthDp = (size.width.value - 42f - ring).coerceAtLeast(48f),
                         maxHeightDp = 44f,
                         maxSp = 24f,
-                        minSp = 12f,
+                        minDp = 12f,
                         maxLines = 2,
                         center = false,
                     )
@@ -200,7 +200,7 @@ class TasbeehWidget : GlanceAppWidget() {
                         widthDp = sizeDp * 0.62f,
                         maxHeightDp = 24f,
                         maxSp = 15f,
-                        minSp = 6f,
+                        minDp = 6f,
                         maxLines = 2,
                         center = true,
                     )

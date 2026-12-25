@@ -174,7 +174,7 @@ fun AdhkarSessionContent(
             widthDp = textWidth,
             maxHeightDp = textHeight,
             maxSp = if (large) 22f else 18f,
-            minSp = 11f,
+            minDp = 11f,
             maxLines = if (large) 9 else if (compact) 1 else 2,
             center = true,
             wholeLines = true,
