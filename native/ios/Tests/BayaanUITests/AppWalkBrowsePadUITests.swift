@@ -57,6 +57,7 @@ final class AppWalkBrowsePadUITests: AppWalkCase {
             ("bayaan_sidebar_section_notes", "collection_notes_screen"),
             ("bayaan_sidebar_section_playlists", "collection_playlists_screen"),
             ("bayaan_sidebar_section_reciters", "collection_favorite_reciters_screen"),
+            ("bayaan_sidebar_section_uploads", "collection_uploads_screen"),
             ("bayaan_tab_settings", "settings_ipad_split_view"),
             ("bayaan_tab_home", "home_hero_section"),
         ]
