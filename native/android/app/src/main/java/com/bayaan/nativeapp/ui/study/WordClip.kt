@@ -51,7 +51,7 @@ fun rememberWordClipPlayer(): WordClipPlayer {
     val bridge = remember(context) { (context.applicationContext as? BayaanApplication)?.playerBridge }
         ?: return SilentWordClipPlayer
     val playing = remember(bridge) { bridge.uiState.map(::playingWordOf).distinctUntilChanged() }
-        .collectAsStateWithLifecycle(initialValue = playingWordOf(bridge.uiState.value))
+        .collectAsStateWithLifecycle(initialValue = remember(bridge) { playingWordOf(bridge.uiState.value) })
     return remember(bridge, playing) { BridgeWordClipPlayer(bridge, playing) }
 }
 
