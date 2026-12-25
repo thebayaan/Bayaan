@@ -38,7 +38,11 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -223,7 +227,8 @@ fun PlayerQuranView(
     // Follow-along: the recited verse sits 30% down the viewport (`viewPosition: 0.3`). The first time the
     // list jumps there, afterwards it scrolls.
     var hasInitialScrollPositioned by remember(listState) { mutableStateOf(false) }
-    LaunchedEffect(activeRow, isFollowing, listState, rows.size) {
+    var scrollsStopped by remember(listState) { mutableIntStateOf(0) }
+    LaunchedEffect(activeRow, isFollowing, listState, rows.size, scrollsStopped) {
         if (!isFollowing) return@LaunchedEffect
         val index = QuranViewLogic.scrollIndexFor(activeRow?.plus(1), rows.size, headerItems) ?: return@LaunchedEffect
         val viewportHeight = snapshotFlow { listState.layoutInfo.viewportSize.height }
@@ -244,12 +249,33 @@ fun PlayerQuranView(
             }
     }
 
-    // Only a drag unlocks follow-along (never the programmatic scrolling), and only when a verse is followed.
+    // Only a finger that moves the list unlocks follow-along, and only when a verse is followed. A tap while the
+    // list scrolls to the next verse stops it and never reaches the verse: it counts as the tap it is.
     val latestOnUserScrolled by rememberUpdatedState(onUserScrolled)
+    val latestOnVerseTap by rememberUpdatedState(onVerseTap)
     val hasActiveRow by rememberUpdatedState(activeRow != null)
+    val latestIsFollowing by rememberUpdatedState(isFollowing)
+    val fingerWatch = remember(listState) {
+        object : NestedScrollConnection {
+            var hasMoved = false
+
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (source == NestedScrollSource.UserInput && available.y != 0f && !hasMoved) {
+                    hasMoved = true
+                    if (hasActiveRow) latestOnUserScrolled()
+                }
+                return Offset.Zero
+            }
+        }
+    }
     LaunchedEffect(listState) {
         listState.interactionSource.interactions.collect { interaction ->
-            if (interaction is DragInteraction.Start && hasActiveRow) latestOnUserScrolled()
+            if (interaction !is DragInteraction.Stop && interaction !is DragInteraction.Cancel) return@collect
+            if (!fingerWatch.hasMoved && hasActiveRow && latestIsFollowing) {
+                scrollsStopped++
+                latestOnVerseTap()
+            }
+            fingerWatch.hasMoved = false
         }
     }
 
@@ -270,7 +296,7 @@ fun PlayerQuranView(
     ) {
         LazyColumn(
             state = listState,
-            modifier = Modifier.fillMaxSize().testTag("player_quran_list"),
+            modifier = Modifier.fillMaxSize().nestedScroll(fingerWatch).testTag("player_quran_list"),
             contentPadding = contentPadding,
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {

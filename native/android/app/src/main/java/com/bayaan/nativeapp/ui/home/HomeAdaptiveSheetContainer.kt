@@ -32,6 +32,7 @@ import com.bayaan.nativeapp.ui.components.skipLayoutWithoutRoom
 import com.bayaan.nativeapp.ui.theme.Bayaan
 import com.bayaan.nativeapp.ui.theme.DialogSystemBars
 import com.bayaan.nativeapp.ui.theme.BayaanDimens
+import com.bayaan.nativeapp.ui.theme.windowDp
 
 /**
  * Draws the exact `AdaptiveActionSheet` hairline border strictly along the top edge, rounded top
@@ -100,8 +101,8 @@ internal fun HomeAdaptiveSheetContainer(
             Surface(
                 modifier = modifier
                     .padding(24.dp)
-                    .widthIn(min = 320.dp, max = 560.dp)
-                    .heightIn(max = 760.dp)
+                    .widthIn(min = 320.dp, max = windowDp(560f))
+                    .heightIn(max = windowDp(760f))
                     .border(1.dp, colors.text(0.08f), shape)
                     .skipLayoutWithoutRoom(),
                 shape = shape,
