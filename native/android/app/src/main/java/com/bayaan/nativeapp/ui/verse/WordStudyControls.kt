@@ -114,7 +114,12 @@ internal fun WordStudyPinnedStepperFooter(
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Medium,
                     color = palette.text.copy(alpha = 0.80f),
-                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    textAlign = TextAlign.Center,
+                    // The buttons take their width first, or a large font would break their words.
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(horizontal = 4.dp)
+                        .semantics { liveRegion = LiveRegionMode.Polite },
                 )
 
                 Row(
