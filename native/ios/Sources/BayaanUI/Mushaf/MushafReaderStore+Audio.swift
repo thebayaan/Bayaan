@@ -659,11 +659,8 @@ extension MushafReaderStore {
     /// Gives a running session the range as verses of the shown rewayah, which can be parts of a Hafs verse.
     /// False without both units, or when Rust refuses them: the range is then one of whole Hafs verses.
     private func setRunningUnitRange(first: AudioUnitTargetModel?, last: AudioUnitTargetModel?) -> Bool {
-        guard let first, let last,
-              let transition = try? player.engine.mushafPlayerSetUnitRange(start: first, end: last)
-        else { return false }
-        player.applyOwnedUnifiedTransition(transition)
-        return true
+        guard let first, let last else { return false }
+        return (try? player.mushafSetRange(first: first, last: last)) != nil
     }
 
     public func clearAbRepeat() {
