@@ -38,6 +38,8 @@ headset, network, network_speed, playback, scroll_to, wait_for = (
     getattr(listening, name)
     for name in ("headset", "network", "network_speed", "playback", "scroll_to", "wait_for")
 )
+# The list of a reciter is longer than twelve swipes.
+listening.scroll_to = lambda wanted, swipes=30: scroll_to(wanted, swipes)
 Failed, PACKAGE, PLAYING, PAUSED = walk.Failed, walk.PACKAGE, walk.PLAYING, walk.PAUSED
 FILES = f"/data/data/{PACKAGE}/files"
 DATABASE = f"{FILES}/bayaan_user.db"
@@ -120,11 +122,38 @@ def stop_app():
     time.sleep(1)
 
 
-def start_app(wanted="Home", seconds=60):
+def start_app(seconds=60):
+    """Opens the app, which begins in the Mushaf when it was left there."""
     shell(f"am start -W -n {walk.ACTIVITY}")
-    if wanted:
-        find(wanted, seconds)
+    find(re.compile(r"^(Home|Page \d+\b.*)$"), seconds)
+    time.sleep(2)
+
+
+def close_app():
+    """Ends the app as Android does when it needs the memory. After a force-stop its widgets are switched off."""
+    go_home()
+    time.sleep(3)
+    shell(f"am kill {PACKAGE}")
+    time.sleep(1)
+    if shell(f"pidof {PACKAGE}").strip():
+        shell(f"kill -9 $(pidof {PACKAGE})")
         time.sleep(2)
+
+
+def restart():
+    # A moment to write down what has just happened.
+    time.sleep(4)
+    stop_app()
+    start_app()
+
+
+def keep_crash(name):
+    """Prints and keeps the app's last crash. The next flow empties this log."""
+    crash = adb("logcat", "-d", "-b", "crash")
+    if f"Process: {PACKAGE}" in crash:
+        name = re.sub(r"\W+", "-", name)
+        (walk.out / f"crash-{name}.txt").write_text(crash, encoding="utf-8")
+        print("        " + "\n        ".join(crash.splitlines()[:25]), flush=True)
 
 
 def skip_welcome(seconds=120):
@@ -143,7 +172,9 @@ def fill_disk(leave_kb=0):
     if leave_kb < 1000:
         # What `fallocate` left behind, down to the last block.
         shell(f"dd if=/dev/zero of={FILLER}2 bs=4096 2>/dev/null; sync", timeout=300)
-    walk.read_tree = lambda: shell("rm -f /dev/walk.xml; uiautomator dump /dev/walk.xml >/dev/null 2>&1; cat /dev/walk.xml")
+    walk.read_tree = lambda options="": shell(
+        f"rm -f /dev/walk.xml; uiautomator dump {options} /dev/walk.xml >/dev/null 2>&1; cat /dev/walk.xml"
+    )
     print("        " + shell("df -k /data | tail -1").strip(), flush=True)
 
 
@@ -237,12 +268,13 @@ def place_widget(title, receiver):
     tap(re.compile("^Search"))
     type_text("Bayaan")
     time.sleep(2)
-    if not shows(re.compile(f"^{re.escape(title)}")):
+    # The closed entry of the app names the first widgets in one line.
+    if not shows(title):
         tap(re.compile(r"^Bayaan"), kind="TextView")
         time.sleep(2)
     # The list holds twelve widgets.
     for _ in range(12):
-        found = [e for e in elements() if e.says(re.compile(f"^{re.escape(title)}")) and e.box[3] < 2250]
+        found = [e for e in elements() if e.says(title) and e.box[3] < 2250]
         if found:
             break
         shell("input swipe 540 1700 540 1100 500")
@@ -274,13 +306,14 @@ def open_verse_sheet(page):
 def open_dhikr(dhikr, category="morning-adhkar"):
     """Opens the reader of one dhikr through the link that puts its card at the top of its list."""
     open_link(f"bayaan://adhkar/{category}?dhikr={dhikr}")
-    time.sleep(2)
+    wait_for(lambda: reader_is_open() or cards(), 40, "the list does not open")
     if not reader_is_open():
         tap_first_card()
 
 
 def reader_is_open():
-    return shows("Copy Arabic text") or shows("Layout settings") or shows(re.compile("^Tasbeeh counter"))
+    """A long dhikr pushes everything under it out of sight, but not its number in the list."""
+    return shows("Layout settings") or shows(re.compile(r"^\d+ of \d+$"))
 
 
 def cards():
@@ -303,6 +336,9 @@ def open_counter(dhikr="80", category="morning-adhkar"):
 
 
 def counted():
+    if not shows(re.compile("^Tasbeeh counter")):
+        # The counter opens under the number of times.
+        tap(re.compile(r"^Recite \d+ times?$"))
     counter = find(re.compile(r"^Tasbeeh counter, \d+ of \d+"))
     return int(re.search(r"(\d+) of", counter.description)[1])
 
@@ -311,8 +347,10 @@ def count():
     tap(re.compile(r"^Tasbeeh counter, \d+ of \d+"))
 
 
-def play(name, **page):
-    listening.play_surah(name, **page)
+def play(surah, slug="mishary-alafasi", reciter=walk.RECITER, order="Desc"):
+    listening.reciter_page(slug, reciter, order)
+    tap_at(listening.surah_row(surah))
+    listening.wait_for_title(surah)
 
 
 def back_to_home_tab():

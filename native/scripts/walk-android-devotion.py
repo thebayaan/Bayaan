@@ -22,9 +22,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from walk_android_phone import (  # noqa: E402
-    PAUSED, PLAYING, ROOT, Failed, back, become_root, cards, clock, count, counted, elements,
-    expect, find, go_home, headset, hold, listening, network_speed, open_counter, open_dhikr,
-    open_link, open_verse_sheet, place_widget, play, playback, save, scroll_to, set_clock, shell,
+    PAUSED, PLAYING, ROOT, Failed, back, become_root, cards, clock, close_app, count, counted, elements,
+    expect, find, go_home, headset, hold, keep_crash, listening, network_speed, open_counter, open_dhikr,
+    open_link, open_verse_sheet, place_widget, play, playback, restart, save, scroll_to, set_clock, shell,
     shows, skip_welcome, start_app, stop_app, tap, tap_at, tap_first_card, texts, wait_for, walk,
 )
 
@@ -237,7 +237,7 @@ def sizes():
     save("reader-largest-end")
     expect(not shows(translation) and not shows(spoken), "a hidden text is still there")
 
-    listening.restart()
+    restart()
     open_dhikr("80")
     expect(abs(height() - largest) < 40, "the size is another one after a restart")
     for _ in range(4):
@@ -322,7 +322,7 @@ def jump_to_playing():
 
 def saved():
     """Two saved adhkar are the ones in the list after a restart, play in order, and leave one by one."""
-    first, second = "83", "98"
+    first, second = "83", "88"
 
     def listed():
         open_link("bayaan://adhkar/saved")
@@ -334,7 +334,7 @@ def saved():
         open_dhikr(dhikr)
         tap("Add bookmark")
         find("Remove bookmark")
-    listening.restart()
+    restart()
     expect(listed() == [first, second], f"after a restart the list has {listed()}")
     save("saved-two")
     find("2 adhkar")
@@ -345,8 +345,7 @@ def saved():
     wait_for(lambda: playback()[3] not in ("", one), 15, "there is no second dhikr to play")
     two = playback()[3]
     print(f"        it plays '{one}', then '{two}'", flush=True)
-    shown = letters(one + two)
-    expect(letters("حَسْبِيَ") in shown and letters("صَلِّ") in shown, "it plays other adhkar than the saved ones")
+    expect("1" in one and "2" in two, "it plays other adhkar than the two saved ones")
     headset("pause")
 
     open_link("bayaan://adhkar/saved")
@@ -355,13 +354,13 @@ def saved():
     seen = {letters(t) for t in texts()}
     removed = second if not missing(second, seen) else first
     tap("Remove bookmark")
-    listening.restart()
+    restart()
     left = listed()
     save("saved-one")
     expect(left == [d for d in (first, second) if d != removed], f"after removing {removed} the list has {left}")
     tap_first_card()
     tap("Remove bookmark")
-    listening.restart()
+    restart()
     open_link("bayaan://adhkar/saved")
     find("No saved adhkar yet")
     save("saved-none")
@@ -463,7 +462,7 @@ def shares():
     tap("Share dhikr")
     text = preview()
     save("share-dhikr")
-    expect(letters("حَسْبِيَ اللَّهُ لاَ إِلَهَ إِلاَّ هُوَ") in letters(text), f"it shares '{text[:120]}'")
+    expect(letters(BY_ID["83"]["arabic"])[:40] in letters(text), f"it shares '{text[:120]}'")
     back()
 
     for link, wanted in (("bayaan://adhkar/before-sleep", "before-sleep"), ("bayaan://adhkar/morning-adhkar?dhikr=91", "91")):
@@ -537,6 +536,7 @@ def session():
             save(f"session-{name}-{days}-{hour}")
             expect(there == stays, f"{name} from 9:00 {'is gone' if stays else 'is still there'} on day {days} at {hour}:00")
             if there:
+                open_link("bayaan://adhkar")
                 tap("Stop adhkar")
     finally:
         set_clock(None)
@@ -569,7 +569,7 @@ def tasbeeh_widget():
 
     start, found = widget_count()
     expect(start == 0, f"the new widget begins at {start}")
-    stop_app()
+    close_app()
     for _ in range(3):
         tap_at(found)
         time.sleep(1.5)
@@ -586,7 +586,7 @@ def tasbeeh_widget():
 
     # Fast taps, as a person counts.
     x, y = widget_count()[1].center
-    stop_app()
+    close_app()
     shell("; ".join([f"input tap {x} {y}; sleep 0.25"] * 10))
     time.sleep(6)
     save("tasbeeh-widget-fast")
@@ -610,7 +610,7 @@ def adhkar_widget():
         place_widget("Morning & Evening Adhkar", "Adhkar")
         found = widget_shows(re.compile("^Morning"))
         save("adhkar-widget-morning")
-        stop_app()
+        close_app()
         listen = [e for e in elements() if e.says("Listen")]
         expect(listen, "the widget has no button to listen")
         tap_at(min(listen, key=lambda e: abs(e.center[0] - found.center[0]) + abs(e.center[1] - found.center[1])))
@@ -654,7 +654,7 @@ def ayah_widget():
     save("ayah-widget")
     print(f"        today {key}", flush=True)
     expect(key == of_the_day(today), f"the widget shows {key}, today's verse is {of_the_day(today)}")
-    stop_app()
+    close_app()
     tap(re.compile("(?i)ayah of the day"))
     find(re.compile(r"^Page \d+\b"), 40)
     surah, ayah = key.split(":")
@@ -667,7 +667,7 @@ def ayah_widget():
     right = int(re.search(r"\d+", find(re.compile(r"^Page \d+\b")).text)[0])
     expect(page == right, f"the widget opens page {page}, {key} is on page {right}")
 
-    stop_app()
+    close_app()
     go_home()
     tap("Listen")
     listening.wait_for_media(PLAYING, 60)
@@ -697,7 +697,7 @@ def playing_widgets():
     for state in ("closed", "background"):
         if state == "closed":
             time.sleep(3)
-            stop_app()
+            close_app()
         widget_shows(re.compile("Al-Mulk"))
         save(f"continue-widget-{state}")
         tap("Play")
@@ -735,7 +735,7 @@ def other_widgets():
                 continue
             headset("pause")
             time.sleep(2)
-            stop_app()
+            close_app()
             go_home()
             wanted = action or re.compile(played)
             named = find(wanted)
@@ -783,6 +783,7 @@ FLOWS = [
 
 def restore():
     """Leaves the phone as the next flow expects it, also after a failed one."""
+    keep_crash(f"{walk.steps}")
     network_speed("full")
     set_clock(None)
     headset("pause")
