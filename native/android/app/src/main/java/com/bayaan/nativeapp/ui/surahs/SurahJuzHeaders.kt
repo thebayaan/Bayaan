@@ -56,7 +56,7 @@ fun JuzStickyHeader(
     ) {
         Text(
             text = label,
-            style = type.style(12f, FontWeight.SemiBold, letterSpacing = 0.8.sp),
+            style = type.style(12f, FontWeight.SemiBold, lineHeight = 18.4f, letterSpacing = 0.8.sp),
             color = colors.textSecondary,
             maxLines = 1,
         )
@@ -136,6 +136,6 @@ fun SurahTableHeader(modifier: Modifier = Modifier) {
             maxLines = 1,
             modifier = Modifier.width(80.dp),
         )
-        Spacer(modifier = Modifier.width(50.dp))
+        Spacer(modifier = Modifier.width(58.dp))
     }
 }

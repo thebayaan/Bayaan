@@ -105,7 +105,7 @@ fun SurahListRow(
         isCurrentlyPlaying = isCurrentlyPlaying,
         isDownloaded = isDownloaded && downloadProgress == null,
     )
-    val titleStyle = type.style(if (tableColumns) 16f else 13f, FontWeight.Bold)
+    val titleStyle = type.style(if (tableColumns) 16f else 13f, FontWeight.Bold, lineHeight = if (tableColumns) null else 20.4f)
     val activeTitleStyle = remember(titleStyle, surah.id) { activeSurahTitleStyle(titleStyle, surah.id) }
     // Sized in dp: the glyph has a fixed box and cannot wrap, so it must not follow the font scale.
     val glyphSize = with(LocalDensity.current) { (if (tableColumns) 22.dp else 20.dp).toSp() }
@@ -204,7 +204,7 @@ fun SurahListRow(
                 }
                 Text(
                     text = subtitle,
-                    style = type.style(if (tableColumns) 13f else 11f, FontWeight.Medium),
+                    style = type.style(if (tableColumns) 13f else 11f, FontWeight.Medium, lineHeight = if (tableColumns) null else 16.8f),
                     color = colors.textSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -217,7 +217,7 @@ fun SurahListRow(
                         .clip(RoundedCornerShape(3.dp))
                         .background(chipBg)
                         .border(1.dp, colors.border.copy(alpha = 0.10f), RoundedCornerShape(3.dp))
-                        .padding(horizontal = 5.dp, vertical = 1.dp),
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(3.dp),
                 ) {
@@ -237,7 +237,7 @@ fun SurahListRow(
                     }
                     Text(
                         text = revelationLabel,
-                        style = type.style(9f, FontWeight.Medium),
+                        style = type.style(9f, FontWeight.Medium, lineHeight = 13.8f),
                         color = colors.textSecondary,
                         maxLines = 1,
                     )
@@ -273,7 +273,7 @@ fun SurahListRow(
             val moreOptionsLabel = bayaanString("home:surahItem.moreOptions")
             Box(
                 modifier = Modifier
-                    .width(50.dp)
+                    .width(58.dp)
                     .height(40.dp)
                     .let { m ->
                         if (onOptionsClick != null) {

@@ -64,6 +64,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -549,125 +550,129 @@ fun RecitersScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = colors.text(0.04f),
-                    border = BorderStroke(1.dp, colors.text(0.06f)),
-                    modifier = Modifier
-                        .then(
-                            if (isTablet) Modifier.widthIn(max = 480.dp).weight(1f, fill = false)
-                            else Modifier.weight(1f),
-                        )
-                        .height(40.dp),
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Row(
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = colors.text(0.04f),
+                        border = BorderStroke(1.dp, colors.text(0.06f)),
                         modifier = Modifier
-                            .fillMaxSize()
-                            .padding(horizontal = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                            .weight(1f, fill = false)
+                            .widthIn(max = if (isTablet) windowDp(480f) else Dp.Unspecified)
+                            .height(40.dp),
                     ) {
-                        Icon(
-                            imageVector = A5FeatherIcons.Search,
-                            contentDescription = null,
-                            tint = colors.text(0.25f),
+                        Row(
                             modifier = Modifier
-                                .padding(horizontal = 8.dp)
-                                .size(16.dp),
-                        )
-                        Box(
-                            modifier = Modifier.weight(1f),
-                            contentAlignment = Alignment.CenterStart,
+                                .fillMaxSize()
+                                .padding(horizontal = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            if (searchQuery.isEmpty()) {
-                                Text(
-                                    text = bayaanString("home:browse.searchReciters"),
-                                    style = type.style(16f, FontWeight.Medium),
-                                    color = colors.text(0.35f),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.fieldPlaceholder(),
-                                )
-                            }
-                            BasicTextField(
-                                value = searchQuery,
-                                onValueChange = { searchQuery = it },
-                                singleLine = true,
-                                textStyle = type.style(16f, FontWeight.Medium).copy(color = colors.text),
-                                cursorBrush = SolidColor(colors.readablePrimary),
-                                keyboardOptions = KeyboardOptions(
-                                    autoCorrectEnabled = false,
-                                    imeAction = ImeAction.Search,
-                                ),
-                                keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
+                            Icon(
+                                imageVector = A5FeatherIcons.Search,
+                                contentDescription = null,
+                                tint = colors.text(0.25f),
                                 modifier = Modifier
-                                    .fillMaxWidth()
-                                    .textFieldLabel(bayaanString("home:browse.searchReciters"), searchQuery)
-                                    .testTag("reciters_search_input"),
+                                    .padding(horizontal = 8.dp)
+                                    .size(16.dp),
                             )
-                        }
-                        if (searchQuery.isNotEmpty()) {
                             Box(
-                                modifier = Modifier
-                                    .padding(start = 8.dp)
-                                    .size(28.dp)
-                                    .clip(CircleShape)
-                                    .clickable { searchQuery = "" },
-                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.weight(1f),
+                                contentAlignment = Alignment.CenterStart,
                             ) {
-                                Icon(
-                                    imageVector = A5FeatherIcons.Close,
-                                    contentDescription = bayaanString("common:actions.clear"),
-                                    tint = colors.textSecondary,
-                                    modifier = Modifier.size(15.dp),
+                                if (searchQuery.isEmpty()) {
+                                    Text(
+                                        text = bayaanString("home:browse.searchReciters"),
+                                        style = type.style(16f, FontWeight.Medium),
+                                        color = colors.text(0.35f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.fieldPlaceholder(),
+                                    )
+                                }
+                                BasicTextField(
+                                    value = searchQuery,
+                                    onValueChange = { searchQuery = it },
+                                    singleLine = true,
+                                    textStyle = type.style(16f, FontWeight.Medium).copy(color = colors.text),
+                                    cursorBrush = SolidColor(colors.readablePrimary),
+                                    keyboardOptions = KeyboardOptions(
+                                        autoCorrectEnabled = false,
+                                        imeAction = ImeAction.Search,
+                                    ),
+                                    keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .textFieldLabel(bayaanString("home:browse.searchReciters"), searchQuery)
+                                        .testTag("reciters_search_input"),
                                 )
+                            }
+                            if (searchQuery.isNotEmpty()) {
+                                Box(
+                                    modifier = Modifier
+                                        .padding(start = 8.dp)
+                                        .size(28.dp)
+                                        .clip(CircleShape)
+                                        .clickable { searchQuery = "" },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        imageVector = A5FeatherIcons.Close,
+                                        contentDescription = bayaanString("common:actions.clear"),
+                                        tint = colors.textSecondary,
+                                        modifier = Modifier.size(15.dp),
+                                    )
+                                }
                             }
                         }
                     }
-                }
 
-                // 44x44 vertical Feather sliders filter button opening ReciterFilterModal (A5B-V05)
-                val badgeCount = advancedFilters.styles.size + advancedFilters.rewayatKeys.size
-                Surface(
-                    onClick = { filterModalOpen = true },
-                    shape = RoundedCornerShape(12.dp),
-                    color = if (badgeCount > 0) colors.text(0.10f) else colors.text(0.04f),
-                    border = BorderStroke(
-                        1.dp,
-                        if (badgeCount > 0) colors.text(0.20f) else colors.text(0.06f),
-                    ),
-                    modifier = Modifier
-                        .size(44.dp)
-                        .testTag("reciters_filter_button"),
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = A5FeatherIcons.Sliders,
-                            contentDescription = bayaanString("home:filters.title"),
-                            tint = if (badgeCount > 0) colors.text else colors.text(0.70f),
-                            modifier = Modifier.size(18.dp),
-                        )
-                        if (badgeCount > 0) {
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .padding(4.dp)
-                                    .size(15.dp)
-                                    .clip(CircleShape)
-                                    .background(colors.text),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text(
-                                    text = bayaanNumber(badgeCount),
-                                    style = type.style(9f, FontWeight.Bold),
-                                    color = colors.background,
-                                )
+                    // 44x44 vertical Feather sliders filter button opening ReciterFilterModal (A5B-V05)
+                    val badgeCount = advancedFilters.styles.size + advancedFilters.rewayatKeys.size
+                    Surface(
+                        onClick = { filterModalOpen = true },
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (badgeCount > 0) colors.text(0.10f) else colors.text(0.04f),
+                        border = BorderStroke(
+                            1.dp,
+                            if (badgeCount > 0) colors.text(0.20f) else colors.text(0.06f),
+                        ),
+                        modifier = Modifier
+                            .size(44.dp)
+                            .testTag("reciters_filter_button"),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = A5FeatherIcons.Sliders,
+                                contentDescription = bayaanString("home:filters.title"),
+                                tint = if (badgeCount > 0) colors.text else colors.text(0.70f),
+                                modifier = Modifier.size(18.dp),
+                            )
+                            if (badgeCount > 0) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .padding(4.dp)
+                                        .size(15.dp)
+                                        .clip(CircleShape)
+                                        .background(colors.text),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = bayaanNumber(badgeCount),
+                                        style = type.style(9f, FontWeight.Bold),
+                                        color = colors.background,
+                                    )
+                                }
                             }
                         }
                     }
+
                 }
 
                 if (isTablet && loaded) {
-                    Spacer(modifier = Modifier.weight(1f))
                     Text(
                         text = bayaanPlural("home:browse.reciterCount", reciters.size.toLong()),
                         style = type.style(13f, FontWeight.Medium),
