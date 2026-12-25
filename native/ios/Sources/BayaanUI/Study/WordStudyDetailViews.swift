@@ -19,6 +19,8 @@ public struct SimilarVersesStudyView: View {
     public let surahs: [SurahMeta]
     public let themeSpec: MushafReadingThemeSpec
     public let engine: (any BayaanEngineProtocol)?
+    /// The mushaf renderer whose font draws the verses.
+    public let renderer: MushafRenderer
     public let onJumpToVerse: (VerseKey) -> Void
 
     @State private var showAll: Bool = false
@@ -31,6 +33,7 @@ public struct SimilarVersesStudyView: View {
         surahs: [SurahMeta],
         themeSpec: MushafReadingThemeSpec,
         engine: (any BayaanEngineProtocol)? = nil,
+        renderer: MushafRenderer = .dkV1,
         onJumpToVerse: @escaping (VerseKey) -> Void
     ) {
         self.sourceVerseKey = sourceVerseKey
@@ -40,6 +43,7 @@ public struct SimilarVersesStudyView: View {
         self.surahs = surahs
         self.themeSpec = themeSpec
         self.engine = engine
+        self.renderer = renderer
         self.onJumpToVerse = onJumpToVerse
     }
 
@@ -117,7 +121,8 @@ public struct SimilarVersesStudyView: View {
 
                             if !preview.isEmpty {
                                 Text(preview)
-                                    .font(MushafFontLoader.shared.arabicReadingFont(size: 17.5))
+                                    .font(MushafFontLoader.shared.digitalKhattReadingFont(for: renderer, rewayah: rewayah, size: 17.5))
+                                    .lineSpacing(8)
                                     .foregroundStyle(themeSpec.textSecondary)
                                     .multilineTextAlignment(.leading)
                                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -179,6 +184,9 @@ public struct SharedPhrasesStudyView: View {
     public let surahs: [SurahMeta]
     public let themeSpec: MushafReadingThemeSpec
     public let engine: (any BayaanEngineProtocol)?
+    public let renderer: MushafRenderer
+    /// Tajweed of an expanded verse's text; empty while tajweed is off and outside Hafs.
+    public let onResolveTajweedSpans: (VerseKey, String) -> [LineTajweedSpanModel]
     public let onResolvePreview: (VerseKey) -> String
     public let onJumpToVerse: (VerseKey) -> Void
 
@@ -194,6 +202,8 @@ public struct SharedPhrasesStudyView: View {
         surahs: [SurahMeta],
         themeSpec: MushafReadingThemeSpec,
         engine: (any BayaanEngineProtocol)? = nil,
+        renderer: MushafRenderer = .dkV1,
+        onResolveTajweedSpans: @escaping (VerseKey, String) -> [LineTajweedSpanModel] = { _, _ in [] },
         onResolvePreview: @escaping (VerseKey) -> String = { _ in "" },
         onJumpToVerse: @escaping (VerseKey) -> Void
     ) {
@@ -205,12 +215,24 @@ public struct SharedPhrasesStudyView: View {
         self.surahs = surahs
         self.themeSpec = themeSpec
         self.engine = engine
+        self.renderer = renderer
+        self.onResolveTajweedSpans = onResolveTajweedSpans
         self.onResolvePreview = onResolvePreview
         self.onJumpToVerse = onJumpToVerse
     }
 
     private func tr(_ key: String, en: String, ar: String) -> String {
         BayaanPlayerStudyL10n.t(key, engine: engine, language: language, en: en, ar: ar)
+    }
+
+    /// An expanded match in the text colour, with its tajweed; the phrase itself stays plain.
+    private func expandedVerse(_ text: String, of key: VerseKey) -> AttributedString {
+        TajweedSpanRenderer.attributedString(
+            text: text,
+            tajweedSpans: onResolveTajweedSpans(key, text),
+            defaultColor: themeSpec.text,
+            isDarkMode: themeSpec.isDark
+        )
     }
 
     public var body: some View {
@@ -254,7 +276,8 @@ public struct SharedPhrasesStudyView: View {
                     VStack(alignment: .leading, spacing: 8) {
                         if !snippet.isEmpty {
                             Text(snippet)
-                                .font(MushafFontLoader.shared.arabicReadingFont(size: 20, weight: .semibold))
+                                .font(MushafFontLoader.shared.digitalKhattReadingFont(for: renderer, rewayah: rewayah, size: 20))
+                                .lineSpacing(8)
                                 .foregroundStyle(themeSpec.text)
                                 .multilineTextAlignment(.leading)
                                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -322,9 +345,9 @@ public struct SharedPhrasesStudyView: View {
                                         let preview = verseArabicPreviews[match.matchedVerseKey]
                                             ?? onResolvePreview(match.matchedVerseKey)
                                         if !preview.isEmpty {
-                                            Text(preview)
-                                                .font(MushafFontLoader.shared.arabicReadingFont(size: 18.5))
-                                                .foregroundStyle(themeSpec.text)
+                                            Text(expandedVerse(preview, of: match.matchedVerseKey))
+                                                .font(MushafFontLoader.shared.digitalKhattReadingFont(for: renderer, rewayah: rewayah, size: 18.5))
+                                                .lineSpacing(8)
                                                 .multilineTextAlignment(.leading)
                                                 .frame(maxWidth: .infinity, alignment: .leading)
                                                 .environment(\.layoutDirection, .rightToLeft)
