@@ -365,6 +365,11 @@ def editions_interrupted():
             open_verse_sheet(page)
             tap("Translation" if kind == "Translations" else "Tafseer")
             time.sleep(3)
+            # Some tafaseer keep the text of a passage with its last verse only, as the React Native app shows it.
+            for _ in range(3 if kind == "Tafaseer" else 0):
+                if shows(re.compile("(?i)not available")):
+                    tap("Next")
+                    time.sleep(2)
             save(f"edition-{kind}-page-{page}")
             expect(not shows(re.compile("(?i)not available|couldn.t|No Tafaseer")), f"'{name}' has no text on page {page}")
             expect(any(len(t) > 30 for t in texts()), f"'{name}' is empty on page {page}")
@@ -508,7 +513,7 @@ def very_full_collection():
 
     def to_the_end(last):
         for _ in range(75):
-            shell("; ".join(["input swipe 540 1700 540 400 60; sleep 0.6"] * 8))
+            shell("; ".join(["input swipe 540 1700 540 400 120; sleep 0.6"] * 8))
             time.sleep(1)
             if shows(last):
                 return
