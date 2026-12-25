@@ -14,6 +14,7 @@ import com.bayaan.nativeapp.core.model.SurahMeta
 import com.bayaan.nativeapp.core.model.UserPreferences
 import com.bayaan.nativeapp.core.model.VerseHighlight
 import com.bayaan.nativeapp.core.model.VerseKey
+import com.bayaan.nativeapp.ui.mushaf.MushafSearchFlash
 import com.bayaan.nativeapp.ui.player.sheets.RepeatSeed
 import com.bayaan.nativeapp.ui.study.VerseSheetScreen
 import com.bayaan.nativeapp.ui.verse.VerseActionsSheet
@@ -68,6 +69,11 @@ internal fun PlayerVerseSheet(
             },
             onJumpToVerse = { destination ->
                 verseSelection = null
+                actions.onJumpToMushaf(destination.surah, destination.ayah)
+            },
+            onJumpToWords = { destination, positions ->
+                verseSelection = null
+                MushafSearchFlash.offer(destination, positions)
                 actions.onJumpToMushaf(destination.surah, destination.ayah)
             },
             onDismiss = { verseSelection = null },
