@@ -228,7 +228,7 @@ internal fun PhoneFlatReciterHeader(
 }
 
 @Composable
-private fun OutlinedActionButton(
+internal fun OutlinedActionButton(
     label: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -252,13 +252,14 @@ private fun OutlinedActionButton(
         ) {
             leading()
             Spacer(modifier = Modifier.width(5.dp))
-            // Large text on a narrow phone: smaller before it is cut (`ActionButtons`, `adjustsFontSizeToFit`).
+            // A long label gets smaller before it is cut (`StableLabel` in `ActionButtons`), here by a bit
+            // more, so that "Download" stays whole on a 360 dp phone with large text.
             BasicText(
                 text = label,
                 style = type.style(13f, FontWeight.Bold).copy(color = colors.text),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                autoSize = TextAutoSize.StepBased(minFontSize = (13f * 0.7f).sp, maxFontSize = 13.sp, stepSize = 0.2.sp),
+                autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = 13.sp),
             )
         }
     }

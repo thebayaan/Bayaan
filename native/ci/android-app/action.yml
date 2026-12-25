@@ -1,0 +1,76 @@
+# @ai-generated
+name: Android app for the emulator
+description: >-
+  Builds the shrunk app for x86_64, with one bundled recitation that has verse timings. The APK is
+  native/android/app/build/outputs/apk/benchmark/app-benchmark.apk.
+
+runs:
+  using: composite
+  steps:
+    - name: Setup Java 21
+      uses: actions/setup-java@v4
+      with:
+        distribution: temurin
+        java-version: '21'
+
+    # Without this only the default branch saves what it downloaded.
+    - name: Setup Gradle
+      uses: gradle/actions/setup-gradle@v4
+      with:
+        cache-read-only: ${{ github.event_name == 'pull_request' }}
+
+    - name: Cache cargo
+      uses: actions/cache@v4
+      with:
+        path: |
+          ~/.cargo/bin/cargo-ndk
+          ~/.cargo/registry
+          ~/.cargo/git
+          native/target
+        key: native-android-start-${{ runner.os }}-${{ hashFiles('native/Cargo.lock') }}-${{ hashFiles('native/crates/**') }}
+        restore-keys: native-android-start-${{ runner.os }}-${{ hashFiles('native/Cargo.lock') }}-
+
+    # Debug assertions and overflow checks stay on, unlike in a release build.
+    - name: Rust library for the emulator
+      shell: bash
+      working-directory: native
+      env:
+        CARGO_PROFILE_DEV_OPT_LEVEL: '2'
+        CARGO_PROFILE_DEV_DEBUG: '0'
+        CARGO_TARGET_X86_64_LINUX_ANDROID_RUSTFLAGS: '-C link-arg=-Wl,-z,max-page-size=16384'
+      run: |
+        rustup toolchain install stable --profile minimal
+        rustup default stable
+        rustup target add x86_64-linux-android
+        command -v cargo-ndk >/dev/null || cargo install cargo-ndk --version 4.1.2 --locked
+        ./scripts/sync-assets.sh
+        ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME" cargo ndk --platform 24 -t x86_64 \
+          -o android/app/src/main/jniLibs \
+          build --manifest-path crates/bayaan-ffi/Cargo.toml --no-default-features --lib
+
+    # The live catalogue says which recitations have verse timings. This build has no
+    # key for it, so one of the bundled recitations is marked here.
+    - name: Bundled assets
+      shell: bash
+      working-directory: native
+      run: |
+        python3 - <<'EOF'
+        import json
+
+        path = "../data/reciters-fallback.json"
+        with open(path, encoding="utf-8") as file:
+            reciters = json.load(file)
+        for reciter in reciters:
+            if reciter["name"] == "Mishary Alafasi":
+                hafs = next(r for r in reciter["rewayat"] if r["name"].startswith("Hafs"))
+                hafs["has_timestamps"] = True
+        with open(path, "w", encoding="utf-8") as file:
+            json.dump(reciters, file, ensure_ascii=False)
+        EOF
+        ./scripts/stage-android-assets.sh --profile phone
+
+    # "benchmark" is the release build with a debug signature, so it can be installed.
+    - name: Shrunk app
+      shell: bash
+      working-directory: native/android
+      run: ./gradlew assembleBenchmark --no-daemon -I gradle/ci.init.gradle.kts -Pkotlin.daemon.jvmargs=-Xmx4g

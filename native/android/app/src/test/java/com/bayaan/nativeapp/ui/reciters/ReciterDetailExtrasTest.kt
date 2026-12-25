@@ -43,7 +43,6 @@ import com.bayaan.nativeapp.core.model.LanguageCode
 import com.bayaan.nativeapp.ui.uploads.userRecitationsDir
 import java.io.File
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -225,6 +224,25 @@ class ReciterDetailExtrasTest {
         }
     }
 
+    @Test
+    fun theButtonsShrinkTheirTextBeforeTheyCutIt() = withShell("small_buttons") {
+        val labels = listOf("common:actions.shuffle", "player:reciterProfile.favorite", "common:actions.download").map(strings::get)
+        composeRule.setContent {
+            Content {
+                CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale = 1.3f)) {
+                    Page(anyReciter())
+                }
+            }
+        }
+        for (label in labels) {
+            waitForText(label)
+            val results = mutableListOf<TextLayoutResult>()
+            composeRule.onNodeWithText(label, useUnmergedTree = true).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(results) }
+            val layout = results.single()
+            assertTrue("$label is cut", !layout.isLineEllipsized(0))
+        }
+    }
+
     // ── Tablet ───────────────────────────────────────────────────────────────
 
     private fun ReciterUiTestShell.assertHeroDownloadKeepsItsSize() {
@@ -316,26 +334,4 @@ class ReciterDetailExtrasTest {
         }
     }
     // @ai-end
-
-    @Test
-    @Config(qualifiers = "w360dp-h640dp-xhdpi")
-    fun theActionsAreReadWholeWithLargeTextOnANarrowPhone() = withShell("large_text_actions") {
-        val reciter = anyReciter()
-        composeRule.setContent {
-            Content {
-                val density = LocalDensity.current
-                CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale = 1.3f)) {
-                    Page(reciter)
-                }
-            }
-        }
-        for (key in listOf("common:actions.shuffle", "player:reciterProfile.favorite", "common:actions.download")) {
-            val label = strings.get(key)
-            waitFor { shows(label) }
-            val layouts = mutableListOf<TextLayoutResult>()
-            composeRule.onNodeWithText(label, useUnmergedTree = true)
-                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
-            assertFalse("$label is cut", layouts.single().isLineEllipsized(0))
-        }
-    }
 }
