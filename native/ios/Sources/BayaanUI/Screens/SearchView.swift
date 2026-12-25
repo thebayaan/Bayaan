@@ -31,6 +31,8 @@ public struct SearchView: View {
     public let onOpenQuranHit: (VerseKey, [UInt32]) -> Void
     /// Opens a surah at its start, without selecting its first ayah.
     public let onOpenSurah: (UInt16) -> Void
+    /// Opens the reader on an ayah with its playback options, which ask for a reciter and play from there.
+    public let onChooseReciter: ((VerseKey) -> Void)?
     @Bindable public var collectionStore: UserCollectionStore
     @Bindable public var downloadExecutor: BayaanDownloadExecutor
 
@@ -56,7 +58,8 @@ public struct SearchView: View {
         onOpenPage: @escaping (UInt16) -> Void,
         onOpenVerse: @escaping (VerseKey) -> Void,
         onOpenQuranHit: ((VerseKey, [UInt32]) -> Void)? = nil,
-        onOpenSurah: ((UInt16) -> Void)? = nil
+        onOpenSurah: ((UInt16) -> Void)? = nil,
+        onChooseReciter: ((VerseKey) -> Void)? = nil
     ) {
         self.engine = engine
         self.player = player
@@ -73,6 +76,7 @@ public struct SearchView: View {
         self.onOpenVerse = onOpenVerse
         self.onOpenQuranHit = onOpenQuranHit ?? { verseKey, _ in onOpenVerse(verseKey) }
         self.onOpenSurah = onOpenSurah ?? { onOpenVerse(VerseKey(surah: $0, ayah: 1)) }
+        self.onChooseReciter = onChooseReciter
     }
 
     private var resolvedRecitationController: IosRecitationController? {
@@ -314,6 +318,11 @@ public struct SearchView: View {
     }
 
     private func handleWhichAyahOpen(verseKey: VerseKey, playFromHere: Bool) {
+        // No reciter for the Mushaf yet: ask for one, then play from this ayah (`openAt`, `WhichAyahSheet.tsx`).
+        if playFromHere, let onChooseReciter, !MushafReaderPlaybackRules.hasChosenReciter(in: engine) {
+            onChooseReciter(verseKey)
+            return
+        }
         onOpenVerse(verseKey)
         if playFromHere, let player {
             let surahMeta = try? engine.surah(number: verseKey.surah)

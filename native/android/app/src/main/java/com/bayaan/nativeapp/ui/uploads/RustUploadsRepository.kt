@@ -1,7 +1,6 @@
 package com.bayaan.nativeapp.ui.uploads
 
 import com.bayaan.core.ffi.BayaanEngine
-import com.bayaan.core.ffi.FfiListeningHistoryEntry
 import com.bayaan.core.ffi.FfiPlaylistTrack
 import com.bayaan.core.ffi.FfiShareExtensionPostImportAction
 import com.bayaan.core.ffi.FfiUploadDeletionCascadeReport
@@ -98,13 +97,6 @@ interface UploadsRepository {
         nowMs: Long = System.currentTimeMillis(),
     ): UploadPlaylistSummary? = null
 
-    fun recordUploadPlayback(
-        upload: UserUpload,
-        resolvedTitle: String,
-        resolvedArtist: String,
-        nowMs: Long = System.currentTimeMillis(),
-    )
-
     fun allSurahs(): List<SurahMeta>
     fun surahById(surahNumber: Int): SurahMeta?
     fun searchSurahs(query: String): List<SurahMeta>
@@ -119,7 +111,7 @@ interface UploadsRepository {
 /**
  * Production [UploadsRepository] backed 100% by Rust [BayaanEngine] (`UserDb` + catalog search).
  *
- * - Persists all user uploads, custom reciters, loved links, and listening history in WAL `UserDb`.
+ * - Persists all user uploads, custom reciters and loved links in WAL `UserDb`.
  * - Resolves surah/reciter search & ranking strictly via Rust `searchSurahs` / `rankReciters`.
  * - Enforces SQLite FK ordering (persists new custom reciter BEFORE `organizeUserUpload`).
  * - Safely removes deleted/orphan audio files strictly from `<filesDir>/user-recitations/`.
@@ -210,7 +202,9 @@ class RustUploadsRepository(
         if (!engine.shouldRunUploadOrphanCheck(nowMs) || isRnImportUnverified()) {
             return UploadOrphanSweepResult(ran = false)
         }
-        val report: FfiUploadOrphanReport = engine.detectOrphanUploadFiles(filesDir.absolutePath)
+        val report: FfiUploadOrphanReport =
+            UploadImports.unlessImporting { engine.detectOrphanUploadFiles(filesDir.absolutePath) }
+                ?: return UploadOrphanSweepResult(ran = false)
         val hasNoRows = report.trackedFileCount.toInt() == 0 && report.missingTrackedIds.isEmpty()
         // A `.part` file is an unfinished copy, not a recording.
         if (hasNoRows && report.orphanPaths.any { !it.endsWith(".part") }) {
@@ -335,29 +329,6 @@ class RustUploadsRepository(
         )
         UploadPlaylistSummary(id = id, name = validated, colorHex = color, itemCount = 0)
     }.getOrNull()
-
-    override fun recordUploadPlayback(
-        upload: UserUpload,
-        resolvedTitle: String,
-        resolvedArtist: String,
-        nowMs: Long,
-    ) {
-        val entry = FfiListeningHistoryEntry(
-            id = UserUpload.trackIdFor(upload.id),
-            reciterId = upload.reciterId ?: upload.customReciterId ?: "upload",
-            rewayatId = upload.rewayah,
-            surahNumber = upload.surahNumber?.coerceIn(1, TOTAL_SURAHS)?.toUShort(),
-            positionMs = 0uL,
-            durationMs = (upload.durationMs ?: 0L).coerceAtLeast(0L).toULong(),
-            isUserUpload = true,
-            userRecitationId = upload.id,
-            titleOverride = resolvedTitle,
-            artistOverride = resolvedArtist,
-            playCount = 1u,
-            updatedAtMs = nowMs,
-        )
-        runCatching { engine.recordListeningHistory(entry = entry, incrementPlays = true) }
-    }
 
     override fun allSurahs(): List<SurahMeta> =
         (1..TOTAL_SURAHS).mapNotNull { id -> surahById(id) }

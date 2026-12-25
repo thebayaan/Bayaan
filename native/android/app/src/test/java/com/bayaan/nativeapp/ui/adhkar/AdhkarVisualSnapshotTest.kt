@@ -2,6 +2,7 @@ package com.bayaan.nativeapp.ui.adhkar
 
 import android.app.Application
 import android.content.Context
+import android.graphics.Bitmap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,6 +15,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -21,13 +23,22 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.PathNode
 import androidx.compose.ui.graphics.vector.VectorPath
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.style.ResolvedTextDirection
 import androidx.compose.ui.test.assertCountEquals
@@ -74,6 +85,8 @@ import com.bayaan.nativeapp.core.StagedRustTestHarness
 import com.bayaan.nativeapp.core.UniFfiBayaanNativeEngine
 import com.bayaan.nativeapp.core.model.AudioSourceKind
 import com.bayaan.nativeapp.core.model.LanguageCode
+import com.bayaan.nativeapp.core.model.MushafScript
+import com.bayaan.nativeapp.core.model.RewayahId as AppRewayahId
 import com.bayaan.nativeapp.core.model.VerseKey
 import com.bayaan.nativeapp.i18n.BayaanLocalizationController
 import com.bayaan.nativeapp.i18n.BayaanLocalizationProvider
@@ -81,8 +94,12 @@ import com.bayaan.nativeapp.i18n.LocaleFontProvider
 import com.bayaan.nativeapp.i18n.UniFfiRustI18nBridge
 import com.bayaan.nativeapp.ui.components.LocalBayaanRepository
 import com.bayaan.nativeapp.ui.components.LocalFloatingChromeBottomPadding
+import com.bayaan.nativeapp.ui.components.MenuAnchorPoint
 import com.bayaan.nativeapp.ui.components.SheetDragHandle
+import com.bayaan.nativeapp.ui.home.HomeSession
+import com.bayaan.nativeapp.ui.mushaf.MushafFontLoader
 import com.bayaan.nativeapp.ui.theme.Bayaan
+import com.bayaan.nativeapp.ui.theme.BayaanSemantic
 import com.bayaan.nativeapp.ui.theme.BayaanTheme
 import com.bayaan.nativeapp.ui.theme.ReadingThemeSpec
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -1409,7 +1426,7 @@ class AdhkarVisualSnapshotTest {
             visit.intValue = 1
             composeRule.waitForIdle()
             assertTrue(firstVisit > 0 && seeds.size > firstVisit)
-            assertEquals(setOf(ADHKAR_HERO_SEED), seeds.toSet())
+            assertEquals(setOf(HomeSession.seed), seeds.toSet())
         }
     }
 
@@ -1661,6 +1678,361 @@ class AdhkarVisualSnapshotTest {
             composeRule.onNodeWithTag("dhikr_instruction_toggle").performScrollTo().performClick()
             composeRule.waitForIdle()
             assertLeftToRightOnTheRightEdge(dhikr.reference.trim())
+        }
+    }
+    // @ai-end
+
+    // @ai-start
+    @Test
+    fun illustrationCacheIsBoundedBySizeAndTrimmable() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        AdhkarAssets.clearCaches()
+        val root = tempFolder.newFolder("illustrations")
+        val images = File(root, "adhkar-images").apply { mkdirs() }
+        val card = Bitmap.createBitmap(900, 600, Bitmap.Config.ARGB_8888)
+        val keys = (0 until 30).map { "card-$it" }
+        keys.forEach { key ->
+            File(images, "$key.png").outputStream().use { card.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            AdhkarAssets.loadIllustrationBitmapSync(context, key, root)
+        }
+
+        fun cached() = keys.count { AdhkarAssets.cachedIllustrationBitmap(context, it, root) != null }
+        val held = cached()
+        assertTrue("$held cards are held", held > 0 && held * 900L * 600L * 4L <= 32L * 1024L * 1024L)
+        AdhkarAssets.trimMemory()
+        assertEquals(0, cached())
+    }
+
+    @Test
+    fun dhikrCardSpeaksItsCleanLabelOnTheClickableNode() {
+        withHydratedAdhkarHarness("ui_card_a11y") { session, store, i18n, fontProvider ->
+            val dhikr = store.loadSuperCategory("morning-adhkar")!!.categoryGroups.flatMap { it.adhkar }
+                .first { it.translation.isNotBlank() }
+            val theme = session.repository.getReadingThemeCatalog().defaultLight
+            composeRule.setContent {
+                AdhkarSnapshotShell(session, i18n, fontProvider, theme) {
+                    DhikrListItemCard(
+                        dhikr = dhikr,
+                        index = 0,
+                        backend = store.backend,
+                        assetsRootDir = session.assetsDir,
+                        isCurrent = false,
+                        isPlaying = false,
+                        showTranslation = false,
+                        onClick = {},
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+            val label = store.backend.cardLabel(dhikr.arabic, dhikr.translation)
+            val config = composeRule.onNode(hasClickAction()).fetchSemanticsNode().config
+            assertEquals(Role.Button, config.getOrNull(SemanticsProperties.Role))
+            assertEquals(listOf(label), config.getOrNull(SemanticsProperties.ContentDescription))
+            composeRule.onAllNodes(hasContentDescription(label)).assertCountEquals(1)
+        }
+    }
+
+    @Test
+    fun cardNumbersStartAgainInEachSection() {
+        withHydratedAdhkarHarness("ui_section_numbers") { _, store, i18n, _ ->
+            val categories = store.state.value.allCategories
+            val bundle = categories.firstNotNullOf { category ->
+                store.loadSuperCategory(category.id)?.takeIf { it.categoryGroups.size > 1 }
+            }
+            fun rows(paired: Boolean) = buildCategoryDetailRows(
+                groups = bundle.categoryGroups,
+                isMultiCategory = true,
+                usePairedRows = paired,
+                strings = i18n.strings.value,
+                superCategory = bundle.superCategory,
+                allCategories = categories,
+            )
+
+            val single = rows(paired = false)
+            assertEquals(
+                bundle.categoryGroups.flatMap { it.adhkar.indices },
+                single.filterIsInstance<DetailListRow.SingleCard>().map { it.displayIndex },
+            )
+            val paired = rows(paired = true)
+            assertEquals(
+                bundle.categoryGroups.flatMap { it.adhkar.indices },
+                paired.filterIsInstance<DetailListRow.PairedCards>()
+                    .flatMap { listOfNotNull(it.leftIndex, it.rightIndex) },
+            )
+            assertEquals(single.size, single.map { it.key }.toSet().size)
+        }
+    }
+
+    @Test
+    fun readerShowsNoPositionLineForASingleDhikr() {
+        withHydratedAdhkarHarness("ui_single_position") { session, store, i18n, fontProvider ->
+            val bundle = store.loadSuperCategory("morning-adhkar")!!
+            val items = bundle.categoryGroups.flatMap { it.adhkar }
+            val theme = session.repository.getReadingThemeCatalog().defaultLight
+            val count = mutableIntStateOf(1)
+            composeRule.setContent {
+                AdhkarSnapshotShell(session, i18n, fontProvider, theme) {
+                    val uiState by store.state.collectAsState()
+                    key(count.intValue) {
+                        DhikrReaderScreen(
+                            items = items.take(count.intValue),
+                            initialDhikrId = items.first().id,
+                            superCategory = bundle.superCategory,
+                            listId = "morning-adhkar",
+                            isSavedList = false,
+                            uiState = uiState,
+                            playerState = PlayerUiState(),
+                            store = store,
+                            assetsRootDir = session.assetsDir,
+                            onBack = {},
+                        )
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+            composeRule.onAllNodesWithTag("adhkar_top_bar_subtitle").assertCountEquals(0)
+            count.intValue = 2
+            composeRule.waitForIdle()
+            composeRule.onAllNodesWithTag("adhkar_top_bar_subtitle").assertCountEquals(1)
+        }
+    }
+
+    @Test
+    fun readerCatchesUpAfterASwipeThatReturnsToItsPage() {
+        withHydratedAdhkarHarness("ui_mid_swipe") { session, store, i18n, fontProvider ->
+            val sessionIndex = mutableIntStateOf(0)
+            showReaderInPlayAll(session, store, i18n, fontProvider, sessionIndex)
+            composeRule.waitForIdle()
+            val screen = composeRule.onNodeWithTag("dhikr_reader_screen")
+            // At the page's edge, clear of the progress slider, which takes horizontal drags of its own.
+            screen.performTouchInput {
+                down(Offset(width - 4f, centerY))
+                moveBy(Offset(-200f, 0f), 200)
+                moveBy(Offset(40f, 0f), 500)
+            }
+            composeRule.waitForIdle()
+            sessionIndex.intValue = 1
+            composeRule.waitForIdle()
+            screen.performTouchInput { up() }
+            composeRule.waitForIdle()
+
+            assertReaderPosition(i18n, current = 2, total = 3)
+        }
+    }
+
+    @Test
+    fun readerFollowsAgainAfterAFingerCatchesThePlayAllScroll() {
+        withHydratedAdhkarHarness("ui_caught_scroll") { session, store, i18n, fontProvider ->
+            val sessionIndex = mutableIntStateOf(0)
+            showReaderInPlayAll(session, store, i18n, fontProvider, sessionIndex)
+            composeRule.waitForIdle()
+            composeRule.mainClock.autoAdvance = false
+            sessionIndex.intValue = 1
+            // Only a few frames, so the finger lands while the scroll is still on its way.
+            repeat(4) { composeRule.mainClock.advanceTimeByFrame() }
+            val screen = composeRule.onNodeWithTag("dhikr_reader_screen")
+            screen.performTouchInput {
+                down(Offset(4f, centerY))
+                moveBy(Offset(width.toFloat(), 0f))
+            }
+            repeat(3) { composeRule.mainClock.advanceTimeByFrame() }
+            screen.performTouchInput { up() }
+            composeRule.mainClock.autoAdvance = true
+            composeRule.waitForIdle()
+
+            assertReaderPosition(i18n, current = 2, total = 3)
+        }
+    }
+
+    /** The reader opened on the first of three dhikr, with a Play All session on [sessionIndex]. */
+    private fun showReaderInPlayAll(
+        session: StagedRustSession,
+        store: AdhkarStore,
+        i18n: BayaanLocalizationController,
+        fontProvider: LocaleFontProvider,
+        sessionIndex: MutableIntState,
+    ) {
+        val bundle = store.loadSuperCategory("morning-adhkar")!!
+        val items = bundle.categoryGroups.flatMap { it.adhkar }.take(3)
+        val theme = session.repository.getReadingThemeCatalog().defaultLight
+        val playAll = FfiAdhkarPlaybackSession(
+            listId = "morning-adhkar",
+            listTitle = "Morning",
+            items = items.mapIndexed { index, dhikr ->
+                FfiAdhkarPlayAllItem(
+                    index = index.toUInt(),
+                    dhikrId = dhikr.id,
+                    categoryId = dhikr.categoryId,
+                    audioFile = dhikr.audioFile,
+                    remoteUrl = dhikr.audioUrl,
+                    playable = true,
+                    repeatCount = dhikr.repeatCount,
+                    preview = "",
+                )
+            },
+            index = 0u,
+            mode = FfiAdhkarPlaybackMode.ALL,
+            loopSingle = false,
+            status = FfiAdhkarPlaybackStatus.PLAYING,
+            error = false,
+            trackToken = 1uL,
+            positionSec = 0.0,
+            durationSec = 0.0,
+            lastActiveAtMs = 1_760_000_000_000L,
+        )
+        composeRule.setContent {
+            AdhkarSnapshotShell(session, i18n, fontProvider, theme) {
+                val uiState by store.state.collectAsState()
+                DhikrReaderScreen(
+                    items = items,
+                    initialDhikrId = items.first().id,
+                    superCategory = bundle.superCategory,
+                    listId = "morning-adhkar",
+                    isSavedList = false,
+                    uiState = uiState.copy(session = playAll.copy(index = sessionIndex.intValue.toUInt())),
+                    playerState = PlayerUiState(),
+                    store = store,
+                    assetsRootDir = session.assetsDir,
+                    onBack = {},
+                )
+            }
+        }
+    }
+
+    private fun assertReaderPosition(i18n: BayaanLocalizationController, current: Int, total: Int) {
+        val strings = i18n.strings.value
+        composeRule.onNodeWithTag("adhkar_top_bar_subtitle").assertTextEquals(
+            strings.format(
+                "home:adhkar.position",
+                mapOf("current" to strings.formatNumber(current), "total" to strings.formatNumber(total)),
+            ),
+        )
+    }
+
+    @Test
+    fun layoutSheetControlsAreNamedForScreenReaders() {
+        withHydratedAdhkarHarness("ui_layout_a11y") { session, store, i18n, fontProvider ->
+            val theme = session.repository.getReadingThemeCatalog().defaultLight
+            composeRule.setContent {
+                AdhkarSnapshotShell(session, i18n, fontProvider, theme) {
+                    val uiState by store.state.collectAsState()
+                    AdhkarLayoutSheetContent(
+                        settings = uiState.layoutSettings,
+                        assetsRootDir = session.assetsDir,
+                        onSettingsChange = { transform -> store.updateLayoutSettings(transform) },
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+            val strings = i18n.strings.value
+            val step = store.state.value.layoutSettings.arabicFontStep
+            val prefix = "${strings.get("sheets:adhkarLayout.arabicText")}, " +
+                "${strings.get("sheets:adhkarLayout.fontSize")}, "
+            for ((tag, size) in listOf("arabic_font_minus" to step - 1, "arabic_font_plus" to step + 1)) {
+                val config = composeRule.onNodeWithTag(tag).fetchSemanticsNode().config
+                assertEquals(Role.Button, config.getOrNull(SemanticsProperties.Role))
+                assertEquals(
+                    listOf(prefix + strings.formatNumber(size)),
+                    config.getOrNull(SemanticsProperties.ContentDescription),
+                )
+            }
+            assertEquals(
+                LiveRegionMode.Polite,
+                composeRule.onNodeWithTag("arabic_font_value").fetchSemanticsNode()
+                    .config.getOrNull(SemanticsProperties.LiveRegion),
+            )
+
+            val toggle = composeRule.onNodeWithTag("toggle_show_transliteration")
+            toggle.performScrollTo()
+                .assertIsOn()
+                .assertTextContains(strings.get("sheets:adhkarLayout.showTransliteration"))
+            toggle.performClick()
+            composeRule.waitForIdle()
+            toggle.assertIsOff()
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-mdpi")
+    fun tabletSheetsUseTheSharedMenuAndCard() {
+        withHydratedAdhkarHarness("ui_tablet_sheets") { session, store, i18n, fontProvider ->
+            val theme = session.repository.getReadingThemeCatalog().defaultLight
+            val dhikr = store.loadSuperCategory("morning-adhkar")!!.categoryGroups.first().adhkar.first()
+            val copy = mutableStateOf(true)
+            composeRule.setContent {
+                AdhkarSnapshotShell(session, i18n, fontProvider, theme) {
+                    if (copy.value) {
+                        AdhkarCopyOptionsSheet(
+                            dhikr = dhikr,
+                            backend = store.backend,
+                            onDismiss = {},
+                            menuAnchor = MenuAnchorPoint(120f, 140f),
+                        )
+                    } else {
+                        AdhkarLayoutSheet(
+                            settings = store.state.value.layoutSettings,
+                            assetsRootDir = session.assetsDir,
+                            onSettingsChange = {},
+                            onDismiss = {},
+                        )
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+            val menu = composeRule.onNodeWithTag("adaptive_sheet_tablet_menu")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertEquals(340f, (menu.right - menu.left).value, 1f)
+            assertEquals(120f, menu.left.value, 1f)
+            assertEquals(164f, menu.top.value, 1f)
+
+            copy.value = false
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("adaptive_sheet_tablet_card").assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun quotedPassagesFollowTheMushafFontAndAllahHighlight() {
+        withHydratedAdhkarHarness("ui_quran_look") { session, store, i18n, fontProvider ->
+            runBlocking {
+                session.repository.updatePreferences {
+                    it.copy(mushafScript = MushafScript.INDO_PAK, allahNameHighlightColorKey = "gold")
+                }
+            }
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            val dhikr = store.backend.getAdhkarByIds(listOf("75")).single()
+            val passages = AdhkarQuranPassagesCache().apply { prefetchBlocking(listOf(dhikr.id), store.backend) }
+            val theme = session.repository.getReadingThemeCatalog().defaultLight
+            composeRule.setContent {
+                AdhkarSnapshotShell(session, i18n, fontProvider, theme) {
+                    CompositionLocalProvider(LocalAdhkarQuranPassagesCache provides passages) {
+                        AdhkarArabicText(
+                            dhikrId = dhikr.id,
+                            arabic = dhikr.arabic,
+                            fontSizeSp = 18f,
+                            backend = store.backend,
+                            assetsRootDir = session.assetsDir,
+                        )
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            val gold = BayaanSemantic.AllahHighlight.Gold.light
+            val texts = composeRule
+                .onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.Text), useUnmergedTree = true)
+            val highlighted = texts.fetchSemanticsNodes().indices.map { texts[it] }.filter { node ->
+                node.fetchSemanticsNode().config[SemanticsProperties.Text]
+                    .any { text -> text.spanStyles.any { it.item.color == gold } }
+            }
+            assertTrue("The passage highlights the name of Allah", highlighted.isNotEmpty())
+            val layouts = mutableListOf<TextLayoutResult>()
+            highlighted.first().performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+            assertEquals(
+                MushafFontLoader.loadMushafFontFamily(context, MushafScript.INDO_PAK, AppRewayahId.HAFS),
+                layouts.single().layoutInput.style.fontFamily,
+            )
         }
     }
     // @ai-end

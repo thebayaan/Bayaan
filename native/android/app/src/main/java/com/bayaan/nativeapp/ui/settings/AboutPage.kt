@@ -75,8 +75,7 @@ fun AboutPage(
     val featureKeys = metadata?.featureKeys ?: FALLBACK_FEATURE_KEYS
     val comingSoonKeys = metadata?.comingSoonKeys ?: FALLBACK_COMING_SOON_KEYS
     val versionLine = remember(strings) {
-        val versionFormatted = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"
-        strings.format("settings:version.label", mapOf("version" to versionFormatted))
+        strings.format("settings:version.label", mapOf("version" to BuildConfig.VERSION_NAME))
     }
 
     SettingsSubPage(

@@ -256,7 +256,8 @@ extension BayaanRootView {
                     },
                     onOpenVerse: jumpToVerse,
                     onOpenQuranHit: openQuranHit,
-                    onOpenSurah: { openSurah($0) }
+                    onOpenSurah: { openSurah($0) },
+                    onChooseReciter: chooseReciterToPlay
                 )
                 .environment(\.bayaanZoomNamespace, searchZoomNamespace)
             }

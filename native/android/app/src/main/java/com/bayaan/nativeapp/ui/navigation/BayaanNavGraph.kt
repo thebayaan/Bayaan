@@ -1,5 +1,6 @@
 package com.bayaan.nativeapp.ui.navigation
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
@@ -37,11 +38,13 @@ internal fun BayaanNavGraph(
     destinationScope: BayaanDestinationScope,
     settingsNavNonce: Long,
     screens: BayaanScreenSlots,
+    onTabRootBack: (() -> Unit)?,
 ) {
     // Read as state inside each destination, so a new nonce reaches the screen on show even
     // when the route stays the same.
     val scope by rememberUpdatedState(destinationScope)
     val currentSettingsNonce by rememberUpdatedState(settingsNavNonce)
+    val currentTabRootBack by rememberUpdatedState(onTabRootBack)
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val strings = LocalBayaanStrings.current
 
@@ -51,10 +54,20 @@ internal fun BayaanNavGraph(
         modifier = Modifier.fillMaxSize(),
     ) {
         composable(BayaanRoutes.HOME) { screens.home(scope) }
-        composable(BayaanRoutes.SURAHS) { screens.surahs(scope) }
-        composable(BayaanRoutes.SEARCH) { screens.search(scope) }
-        composable(BayaanRoutes.COLLECTION) { screens.collection(scope) }
+        composable(BayaanRoutes.SURAHS) {
+            TabRootBackHandler(currentTabRootBack)
+            screens.surahs(scope)
+        }
+        composable(BayaanRoutes.SEARCH) {
+            TabRootBackHandler(currentTabRootBack)
+            screens.search(scope)
+        }
+        composable(BayaanRoutes.COLLECTION) {
+            TabRootBackHandler(currentTabRootBack)
+            screens.collection(scope)
+        }
         composable(BayaanRoutes.SETTINGS) {
+            TabRootBackHandler(currentTabRootBack)
             key(currentSettingsNonce) { screens.settings(scope) }
         }
         composable(BayaanRoutes.RECITERS) {
@@ -346,4 +359,13 @@ private fun UnavailableDestination(
             modifier = Modifier.clickable(role = Role.Button, onClick = onBack),
         )
     }
+}
+
+/**
+ * Has to sit inside the destination, before its screen: outside it `NavHost`'s own handler comes
+ * first and pops the tab without saving it, and after it the screen's handlers could not go first.
+ */
+@Composable
+private fun TabRootBackHandler(onBack: (() -> Unit)?) {
+    BackHandler(enabled = onBack != null) { onBack?.invoke() }
 }

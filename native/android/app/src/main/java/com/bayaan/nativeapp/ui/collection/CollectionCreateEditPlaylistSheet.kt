@@ -2,7 +2,6 @@ package com.bayaan.nativeapp.ui.collection
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,6 +12,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.filled.Edit
@@ -33,7 +34,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -41,6 +46,44 @@ import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.ui.components.icons.BayaanIcon
 import com.bayaan.nativeapp.ui.components.icons.BayaanIconImage
 import com.bayaan.nativeapp.ui.theme.Bayaan
+
+private const val PLAYLIST_NAME_MAX_LENGTH = 50
+
+/** Spoken names of [CANONICAL_PLAYLIST_COLORS], in their order: i18n key to English. */
+private val PLAYLIST_COLOR_NAMES: List<Pair<String, String>> = listOf(
+    "indigo" to "Indigo",
+    "purple" to "Purple",
+    "pink" to "Pink",
+    "red" to "Red",
+    "orange" to "Orange",
+    "yellow" to "Yellow",
+    "green" to "Green",
+    "cyan" to "Cyan",
+    "blue" to "Blue",
+    "lime" to "Lime",
+    "amber" to "Amber",
+    "emerald" to "Emerald",
+)
+
+/**
+ * What the name field holds after [current] was edited into [edited]. Like `maxLength`, only what
+ * was inserted, which ends at the cursor, is cut: the text after the cursor stays.
+ */
+internal fun limitPlaylistName(current: TextFieldValue, edited: TextFieldValue): TextFieldValue {
+    val text = edited.text
+    if (text.length <= PLAYLIST_NAME_MAX_LENGTH || text == current.text) return edited
+    // A name that is already too long can be shortened, but takes nothing more.
+    if (current.text.length > PLAYLIST_NAME_MAX_LENGTH) {
+        return if (text.length < current.text.length) edited else current
+    }
+    val cursor = edited.selection.end
+    val tail = text.substring(cursor)
+    if (tail.length > PLAYLIST_NAME_MAX_LENGTH) return current
+    var keep = (PLAYLIST_NAME_MAX_LENGTH - tail.length).coerceAtMost(cursor)
+    // Never half of an emoji.
+    if (keep > 0 && text[keep - 1].isHighSurrogate()) keep--
+    return TextFieldValue(text.take(keep) + tail, TextRange(keep))
+}
 
 /**
  * Exact `CreatePlaylistSheet.tsx` parity: gradient preview box, 50-char validated name field,
@@ -56,7 +99,11 @@ fun CreateEditPlaylistSheet(
 ) {
     val colors = Bayaan.colors
     val strings = LocalBayaanStrings.current
-    var name by rememberSaveable(editingPlaylist?.id) { mutableStateOf(editingPlaylist?.name.orEmpty()) }
+    var nameField by rememberSaveable(editingPlaylist?.id, stateSaver = TextFieldValue.Saver) {
+        val saved = editingPlaylist?.name.orEmpty()
+        mutableStateOf(TextFieldValue(saved, TextRange(saved.length)))
+    }
+    val name = nameField.text
     var selectedColorHex by rememberSaveable(editingPlaylist?.id) { mutableStateOf(initialColorHex) }
     val selectedColor = parseHexColor(selectedColorHex, CollectionCategoryId.PLAYLISTS.tintColor)
 
@@ -113,8 +160,8 @@ fun CreateEditPlaylistSheet(
         Spacer(Modifier.height(16.dp))
 
         OutlinedTextField(
-            value = name,
-            onValueChange = { if (it.length <= 50) name = it },
+            value = nameField,
+            onValueChange = { nameField = limitPlaylistName(nameField, it) },
             singleLine = true,
             label = {
                 Text(strings.get("sheets:createPlaylist.nameLabel", "Playlist Name"))
@@ -124,7 +171,7 @@ fun CreateEditPlaylistSheet(
             },
             supportingText = {
                 Text(
-                    text = "${strings.formatNumber(name.length)}/${strings.formatNumber(50)}",
+                    text = "${strings.formatNumber(name.length)}/${strings.formatNumber(PLAYLIST_NAME_MAX_LENGTH)}",
                     style = Bayaan.type.style(11f, FontWeight.Normal),
                     color = colors.textTertiary,
                 )
@@ -141,14 +188,18 @@ fun CreateEditPlaylistSheet(
         Spacer(Modifier.height(12.dp))
 
         FlowRow(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .selectableGroup(),
             horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
             verticalArrangement = Arrangement.spacedBy(10.dp),
             maxItemsInEachRow = 6,
         ) {
-            CANONICAL_PLAYLIST_COLORS.forEach { hex ->
+            CANONICAL_PLAYLIST_COLORS.forEachIndexed { index, hex ->
                 val isSelected = selectedColorHex.equals(hex, ignoreCase = true)
                 val chipColor = parseHexColor(hex)
+                val (colorKey, colorFallback) = PLAYLIST_COLOR_NAMES[index]
+                val colorName = strings.get("native:playlistColors.$colorKey", colorFallback)
                 Box(
                     modifier = Modifier
                         .size(36.dp)
@@ -159,7 +210,8 @@ fun CreateEditPlaylistSheet(
                             color = if (isSelected) colors.text else Color.Transparent,
                             shape = CircleShape,
                         )
-                        .clickable(role = Role.Button) { selectedColorHex = hex },
+                        .selectable(selected = isSelected, role = Role.RadioButton) { selectedColorHex = hex }
+                        .semantics { contentDescription = colorName },
                     contentAlignment = Alignment.Center,
                 ) {
                     if (isSelected) {

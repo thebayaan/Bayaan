@@ -24,7 +24,6 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -73,17 +72,7 @@ fun PlaylistsScreen(
     var deletingPlaylist by remember { mutableStateOf<ResolvedPlaylist?>(null) }
 
     val listState = rememberLazyListState()
-    val headerTitleAlpha by remember(state.playlists.isEmpty()) {
-        derivedStateOf {
-            if (state.playlists.isEmpty()) {
-                1f
-            } else if (listState.firstVisibleItemIndex > 0) {
-                1f
-            } else {
-                ((listState.firstVisibleItemScrollOffset - 80f) / 40f).coerceIn(0f, 1f)
-            }
-        }
-    }
+    val headerTitleAlpha by rememberCollectionTitleAlpha(listState, alwaysShown = state.playlists.isEmpty())
 
     val title = strings.get("common:terms.playlists", "Playlists")
     val subtitle = strings.plural(

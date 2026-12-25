@@ -53,14 +53,12 @@ import com.bayaan.nativeapp.core.PlayerBridge
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.i18n.bayaanString
 import com.bayaan.nativeapp.ui.components.LocalFloatingChromeBottomPadding
+import com.bayaan.nativeapp.ui.home.HomeSession
 import com.bayaan.nativeapp.ui.theme.Bayaan
 import com.bayaan.nativeapp.widget.WidgetUpdater
 import java.io.File
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
-
-/** One theme per app process, as in RN (`components/hero/heroThemes.ts:6-7`), so revisits keep the color. */
-internal val ADHKAR_HERO_SEED: Long = System.currentTimeMillis()
 
 /**
  * Production Hisnul Muslim Adhkar & Tasbeeh surface hydrated 100% from Rust [BayaanEngine]:
@@ -185,7 +183,7 @@ fun AdhkarScreen(
     LaunchedEffect(store, isHydrated, refreshRevision) {
         store.hydrate(
             language = strings.language,
-            heroSeed = ADHKAR_HERO_SEED,
+            heroSeed = HomeSession.seed,
             awaitingHydration = !isHydrated,
         )
     }

@@ -12,7 +12,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -85,17 +84,7 @@ fun BookmarksScreen(
         BookmarksSectionTab.BOOKMARKS -> state.bookmarks.isEmpty()
         BookmarksSectionTab.HIGHLIGHTS -> state.highlights.isEmpty()
     }
-    val headerTitleAlpha by remember(isEmptyActive) {
-        derivedStateOf {
-            if (isEmptyActive) {
-                1f
-            } else if (listState.firstVisibleItemIndex > 0) {
-                1f
-            } else {
-                ((listState.firstVisibleItemScrollOffset - 80f) / 40f).coerceIn(0f, 1f)
-            }
-        }
-    }
+    val headerTitleAlpha by rememberCollectionTitleAlpha(listState, alwaysShown = isEmptyActive)
 
     val filteredHighlights = remember(state.highlights, selectedColorFilter) {
         val filter = selectedColorFilter

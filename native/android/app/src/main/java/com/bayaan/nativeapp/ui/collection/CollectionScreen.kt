@@ -94,6 +94,7 @@ fun CollectionScreen(
                     downloadExecutor = downloadExecutor ?: app?.downloadExecutor,
                     downloadsController = downloadsController ?: app?.downloadsController,
                     engineEvents = app?.nativeEngine?.engineEvents,
+                    analytics = { app?.analyticsCoordinator?.events },
                 )
             }
         }

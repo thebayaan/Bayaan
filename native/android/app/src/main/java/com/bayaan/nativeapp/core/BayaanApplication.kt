@@ -39,6 +39,7 @@ import com.bayaan.nativeapp.migration.AndroidMigrationRequirement
 import com.bayaan.nativeapp.migration.AndroidUpgradeMigrator
 import com.bayaan.nativeapp.migration.AndroidUpgradeResult
 import com.bayaan.nativeapp.share.StudioShareCardPresenter
+import com.bayaan.nativeapp.ui.adhkar.AdhkarAssets
 import com.bayaan.nativeapp.ui.home.localTimeContextOf
 import com.bayaan.nativeapp.ui.mushaf.MushafFontLoader
 import com.bayaan.nativeapp.ui.settings.DownloadsController
@@ -707,6 +708,7 @@ open class BayaanApplication : Application() {
 
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) AdhkarAssets.trimMemory()
         if (startupError == null && level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
             repository.onMemoryPressure(level)
         }
@@ -715,6 +717,7 @@ open class BayaanApplication : Application() {
     @Suppress("DEPRECATION")
     override fun onLowMemory() {
         super.onLowMemory()
+        AdhkarAssets.trimMemory()
         if (startupError != null) return
         repository.onMemoryPressure(ComponentCallbacks2.TRIM_MEMORY_COMPLETE)
     }

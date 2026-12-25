@@ -249,6 +249,9 @@ internal fun CollectionDestinationHost(
                     scope.launch { controller?.deleteNote(noteId) }
                 },
                 ayahCountForSurah = { surah -> controller?.verseUnits(surah)?.maxOfOrNull { it.ayah.toInt() } },
+                newNoteVerseText = { surah, fromAyah, toAyah ->
+                    controller?.newNotePreview(surah, fromAyah, toAyah).orEmpty()
+                },
             )
         }
 
@@ -726,6 +729,7 @@ internal fun CollectionDestinationHost(
                 menu = trackMenu,
                 lovedTracks = state.lovedTracks,
                 isOffline = isOffline,
+                surahs = state.surahs,
             )
         }
     }

@@ -174,14 +174,6 @@ fun LanguageSettingsPage(
                 modifier = Modifier.testTag("language_option_ar"),
             )
         }
-
-        Spacer(Modifier.height(12.dp))
-        Text(
-            text = strings.get("common:language.restartNote"),
-            style = Bayaan.type.style(12.5f, FontWeight.Normal, lineHeight = 18f),
-            color = colors.text(0.50f),
-            modifier = Modifier.padding(horizontal = 18.dp),
-        )
     }
 }
 

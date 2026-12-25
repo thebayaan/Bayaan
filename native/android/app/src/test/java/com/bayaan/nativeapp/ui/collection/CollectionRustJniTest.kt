@@ -2,8 +2,10 @@ package com.bayaan.nativeapp.ui.collection
 
 import com.bayaan.core.ffi.FfiCustomReciter
 import com.bayaan.core.ffi.FfiDownloadedSurah
+import com.bayaan.core.ffi.FfiEngineEvent
 import com.bayaan.core.ffi.FfiHighlightColor
 import com.bayaan.core.ffi.FfiUploadRecordingType
+import com.bayaan.core.ffi.FfiUserDataDomain
 import com.bayaan.core.ffi.FfiUserUpload
 import com.bayaan.core.ffi.FfiUserUploadCategory
 import com.bayaan.core.ffi.FfiUserUploadType
@@ -13,6 +15,7 @@ import com.bayaan.core.models.DownloadState
 import com.bayaan.core.models.RewayahId as FfiRewayahId
 import com.bayaan.core.models.VerseKey as FfiVerseKey
 import com.bayaan.core.models.VerseNote
+import com.bayaan.nativeapp.analytics.BayaanAnalyticsEvents
 import com.bayaan.nativeapp.core.appSettingsPatch
 import com.bayaan.nativeapp.core.BayaanDownloadsBridge
 import com.bayaan.nativeapp.core.StagedRustSession
@@ -31,6 +34,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
@@ -1193,6 +1197,98 @@ class CollectionRustJniTest {
         }
         assertEquals(0L, newerIsReading.count)
         controller.close()
+    }
+    // @ai-end
+
+    // @ai-start
+    @Test
+    fun aDownloadProgressTickDoesNotReadTheLibraryAgain() = withController("progress_tick") { session, _, executor, _ ->
+        val reads = AtomicInteger()
+        val events = MutableSharedFlow<FfiEngineEvent>(extraBufferCapacity = 8)
+        val controller = RustCollectionController(
+            engineProvider = { reads.incrementAndGet(); session.nativeEngine.engine },
+            documentsDir = session.documentsDir,
+            downloadExecutor = executor,
+            engineEvents = events,
+            ioDispatcher = Dispatchers.Unconfined,
+        )
+
+        events.emit(
+            FfiEngineEvent.DownloadProgress("task", DownloadKind.SURAH_AUDIO, 1uL, 2uL, DownloadState.DOWNLOADING),
+        )
+        assertEquals(0, reads.get())
+
+        // A finished download still reloads the lists.
+        events.emit(FfiEngineEvent.UserDataChanged(listOf(FfiUserDataDomain.DOWNLOADS)))
+        assertTrue(reads.get() > 0)
+        controller.close()
+    }
+
+    @Test
+    fun lovedAndPlaylistChangesSendTheSameEventsAsTheReactNativeApp() = withController("events") { session, _, _, _ ->
+        val sent = mutableListOf<Pair<String, Map<String, Any?>>>()
+        val events = BayaanAnalyticsEvents { event, properties -> sent += event to properties }
+        val controller = RustCollectionController(
+            engineProvider = { session.nativeEngine.engine },
+            documentsDir = session.documentsDir,
+            ioDispatcher = Dispatchers.Unconfined,
+            analytics = { events },
+        )
+        controller.refreshAll()
+
+        controller.toggleLovedRecitation(2, "reciter", null)
+        controller.toggleLovedRecitation(2, "reciter", null)
+        val playlist = controller.createPlaylist("Counted")!!
+        controller.updatePlaylist(playlist.id, "Renamed", "#6366F1")
+        controller.addTrackToPlaylist(playlist.id, 2, "reciter")
+        controller.removePlaylistTrack(controller.loadPlaylistTracks(playlist.id).single().id)
+        controller.deletePlaylist(playlist.id)
+
+        fun favorite(action: String) =
+            "favorite_toggled" to mapOf("surah_id" to 2, "reciter_id" to "reciter", "action" to action)
+        fun modified(action: String, count: Int) =
+            "playlist_modified" to mapOf("action" to action, "track_count" to count)
+        assertEquals(
+            listOf(
+                favorite("add"),
+                favorite("remove"),
+                modified("create", 0),
+                modified("add_track", 1),
+                modified("remove_track", 0),
+            ),
+            sent,
+        )
+        controller.close()
+    }
+
+    @Test
+    fun anUploadWhoseFileIsGoneBuildsNoTrack() = withController("upload_file_gone") { session, controller, _, _ ->
+        val file = session.audioFile("user-recitations/lost.mp3")
+        session.nativeEngine.engine.upsertUserUpload(upload("lost", 2))
+        controller.toggleLovedRecitation(2, null, null, "lost")
+        val playlist = controller.createPlaylist("Lost")!!
+        controller.addTrackToPlaylist(playlist.id, 2, "upload", null, "lost")
+        val loved = controller.refreshAll().lovedTracks.single()
+        val item = controller.loadPlaylistTracks(playlist.id).single()
+        assertNotNull(controller.buildAudioTrackForLoved(loved))
+        assertNotNull(controller.buildAudioTrackForPlaylistItem(item))
+
+        assertTrue(file.delete())
+
+        assertNull(controller.buildAudioTrackForLoved(loved))
+        assertNull(controller.buildAudioTrackForPlaylistItem(item))
+    }
+
+    @Test
+    fun anUploadStoredUnderAnotherPathStillPlays() = withController("upload_moved") { session, controller, _, _ ->
+        val file = session.audioFile("user-recitations/moved.mp3")
+        session.nativeEngine.engine.upsertUserUpload(
+            upload("moved", 2).copy(localPath = "/data/user/0/old.install/files/user-recitations/moved.mp3"),
+        )
+        controller.toggleLovedRecitation(2, null, null, "moved")
+        val loved = controller.refreshAll().lovedTracks.single()
+
+        assertEquals(file.absolutePath, controller.buildAudioTrackForLoved(loved)?.localPath)
     }
     // @ai-end
 }

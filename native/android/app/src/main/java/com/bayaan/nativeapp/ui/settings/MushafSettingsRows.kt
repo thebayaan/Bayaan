@@ -385,6 +385,21 @@ internal fun MushafFontStepperRow(
     }
 }
 
+/** The colour the divine names take, from Rust's [options]; null when they are not highlighted. */
+internal fun allahHighlightColor(
+    highlight: AllahHighlight,
+    options: List<FfiAllahNameHighlightOption>,
+    isDark: Boolean,
+): Color? {
+    if (highlight == AllahHighlight.OFF) return null
+    val option = options.firstOrNull { it.key.equals(highlight.name, ignoreCase = true) }
+    return if (option != null) {
+        Color(if (isDark) option.darkArgb.toInt() else option.lightArgb.toInt())
+    } else {
+        Color(highlight.hex ?: 0xFFA86A00)
+    }
+}
+
 @Composable
 internal fun MushafAllahSwatchesRow(
     rustOptions: List<FfiAllahNameHighlightOption>,
@@ -400,8 +415,6 @@ internal fun MushafAllahSwatchesRow(
         AllahHighlight.BLUE,
         AllahHighlight.ROSE,
     )
-    val rustByKey = remember(rustOptions) { rustOptions.associateBy { it.key.lowercase() } }
-
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -411,13 +424,8 @@ internal fun MushafAllahSwatchesRow(
     ) {
         swatches.forEach { option ->
             val selected = option == active
-            val rustOpt = rustByKey[option.name.lowercase()]
             val name = strings.get("content:allahHighlight.${option.name.lowercase()}", fallback = option.label)
-            val swatchColor = if (rustOpt != null) {
-                Color(if (isDark) rustOpt.darkArgb.toInt() else rustOpt.lightArgb.toInt())
-            } else {
-                Color(option.hex ?: 0xFFA86A00)
-            }
+            val swatchColor = allahHighlightColor(option, rustOptions, isDark) ?: colors.text
             Box(
                 modifier = Modifier
                     .size(28.dp)

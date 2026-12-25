@@ -66,7 +66,8 @@ internal sealed interface DetailListRow {
     data class SingleCard(
         override val key: String,
         val dhikr: FfiDhikrEntry,
-        val globalIndex: Int,
+        /** Position within its section, from 0. */
+        val displayIndex: Int,
         val sectionTitle: String,
     ) : DetailListRow
 
@@ -292,7 +293,7 @@ fun AdhkarCategoryDetailScreen(
                             is DetailListRow.SingleCard -> {
                                 DhikrListItemCard(
                                     dhikr = row.dhikr,
-                                    index = row.globalIndex,
+                                    index = row.displayIndex,
                                     backend = store.backend,
                                     assetsRootDir = assetsRootDir,
                                     isCurrent = row.dhikr.id == activeDhikrId,
@@ -376,7 +377,7 @@ internal fun detailRowIndexOf(rows: List<DetailListRow>, dhikrId: String): Int? 
         }
     }.takeIf { it >= 0 }
 
-private fun buildCategoryDetailRows(
+internal fun buildCategoryDetailRows(
     groups: List<FfiAdhkarCategoryGroup>,
     isMultiCategory: Boolean,
     usePairedRows: Boolean,
@@ -385,7 +386,7 @@ private fun buildCategoryDetailRows(
     allCategories: Collection<FfiAdhkarSuperCategory>,
 ): List<DetailListRow> {
     val result = mutableListOf<DetailListRow>()
-    var globalIndex = 0
+    var cardCount = 0
     for (group in groups) {
         val localizedShort = localizedAdhkarCategoryShortTitle(
             rawTitle = group.categoryTitle,
@@ -405,26 +406,23 @@ private fun buildCategoryDetailRows(
             var i = 0
             while (i < group.adhkar.size) {
                 val left = group.adhkar[i]
-                val leftIdx = globalIndex++
                 val right = group.adhkar.getOrNull(i + 1)
-                val rightIdx = if (right != null) globalIndex++ else null
                 result += DetailListRow.PairedCards(
                     key = "pair_${group.categoryId}_${left.id}",
                     left = left,
-                    leftIndex = leftIdx,
+                    leftIndex = i,
                     right = right,
-                    rightIndex = rightIdx,
+                    rightIndex = if (right != null) i + 1 else null,
                     sectionTitle = localizedShort,
                 )
                 i += 2
             }
         } else {
-            for (dhikr in group.adhkar) {
-                val idx = globalIndex++
+            group.adhkar.forEachIndexed { index, dhikr ->
                 result += DetailListRow.SingleCard(
-                    key = "card_${group.categoryId}_${dhikr.id}_$idx",
+                    key = "card_${group.categoryId}_${dhikr.id}_${cardCount++}",
                     dhikr = dhikr,
-                    globalIndex = idx,
+                    displayIndex = index,
                     sectionTitle = localizedShort,
                 )
             }

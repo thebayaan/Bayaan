@@ -33,7 +33,6 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -192,31 +191,27 @@ fun DhikrListItemCard(
     val borderColor = colors.textSecondary(0.15f)
     val indexText = bayaanNumber(index + 1)
     val repeatCount = dhikr.repeatCount.toInt()
-    val a11yLabel = remember(dhikr.id, dhikr.arabic, dhikr.translation, renderTranslation) {
+    // Spoken with the translation also when the card does not show it (`DhikrListItem.tsx`).
+    val a11yLabel = remember(dhikr.id, dhikr.arabic, dhikr.translation) {
         runCatching {
-            backend.cardLabel(
-                dhikr.arabic,
-                if (renderTranslation) dhikr.translation.takeIf { it.isNotBlank() } else null,
-            )
+            backend.cardLabel(dhikr.arabic, dhikr.translation.takeIf { it.isNotBlank() })
         }.getOrDefault(dhikr.arabic)
     }
 
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .testTag("dhikr_list_card_${dhikr.id}")
-            .semantics {
-                role = Role.Button
-                contentDescription = a11yLabel
-            },
+            .testTag("dhikr_list_card_${dhikr.id}"),
         shape = RoundedCornerShape(20.dp),
         color = cardBg,
         border = BorderStroke(1.dp, borderColor),
     ) {
         Column(
+            // TalkBack focuses the clickable node, so the label belongs here.
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable(onClick = onClick),
+                .clickable(role = Role.Button, onClick = onClick)
+                .semantics { contentDescription = a11yLabel },
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {

@@ -33,6 +33,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -48,6 +52,7 @@ import com.bayaan.core.ffi.FfiDhikrEntry
 import com.bayaan.nativeapp.core.PlayerUiState
 import com.bayaan.nativeapp.core.model.AudioSourceKind
 import com.bayaan.nativeapp.i18n.bayaanString
+import com.bayaan.nativeapp.ui.components.MenuAnchorPoint
 import com.bayaan.nativeapp.ui.components.icons.BayaanIcon
 import com.bayaan.nativeapp.ui.components.icons.BayaanIconImage
 import com.bayaan.nativeapp.ui.theme.Bayaan
@@ -65,7 +70,8 @@ fun AdhkarAudioControls(
     onPlayPause: () -> Unit,
     onToggleRepeat: () -> Unit,
     onSeekMs: (Long) -> Unit,
-    onCopy: () -> Unit,
+    /** Gets the Copy button's place in window dp, where a tablet opens its menu. */
+    onCopy: (MenuAnchorPoint?) -> Unit,
     onToggleBookmark: () -> Unit,
     onShare: () -> Unit,
     onOpenLayout: () -> Unit,
@@ -128,6 +134,8 @@ fun AdhkarAudioControls(
     )
     val shareA11y = bayaanString("player:adhkar.a11y.shareDhikr")
     val layoutA11y = bayaanString("player:adhkar.a11y.layoutSettings")
+    val density = LocalDensity.current
+    var copyButton by remember { mutableStateOf<LayoutCoordinates?>(null) }
 
     Column(
         modifier = modifier
@@ -258,7 +266,11 @@ fun AdhkarAudioControls(
                 active = false,
                 contentDescription = copyA11y,
                 testTag = "adhkar_copy_button",
-                onClick = onCopy,
+                onClick = {
+                    val center = copyButton?.takeIf { it.isAttached }?.boundsInWindow()?.center
+                    onCopy(center?.let { with(density) { MenuAnchorPoint(it.x.toDp().value, it.y.toDp().value) } })
+                },
+                modifier = Modifier.onGloballyPositioned { copyButton = it },
             ) { tint ->
                 Icon(
                     imageVector = FeatherCopyVector,
@@ -322,13 +334,14 @@ private fun ActionIconPill(
     contentDescription: String,
     testTag: String,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
     icon: @Composable (tint: androidx.compose.ui.graphics.Color) -> Unit,
 ) {
     val colors = Bayaan.colors
     val bg = if (active) colors.text else colors.text(0.06f)
     val fg = if (active) colors.background else colors.textSecondary
     Box(
-        modifier = Modifier
+        modifier = modifier
             .size(36.dp)
             .clip(RoundedCornerShape(10.dp))
             .background(bg)

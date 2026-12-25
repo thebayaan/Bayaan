@@ -452,11 +452,8 @@ fun BayaanNavHost(
             when (val target = pendingDeepLink) {
                 is DeepLinkTarget.MushafPage -> {
                     val page = target.page ?: runCatching { repository.getLastReadPage() }.getOrDefault(1)
-                    navigateToMushafPageWithWord(
-                        page.coerceIn(1, BayaanRoutes.MUSHAF_TOTAL_PAGES),
-                        null,
-                        null,
-                        target.rewayah,
+                    navigateToMushafRoute(
+                        BayaanRoutes.mushaf(page, rewayah = target.rewayah, openedSurah = target.surah),
                     )
                     onDeepLinkConsumed()
                 }
@@ -632,15 +629,6 @@ fun BayaanNavHost(
         }
     }
 
-    // Level 5 Back priority: any non-Home top-level tab root returns cleanly to Home before Level 6 backgrounding.
-    BackHandler(
-        enabled = !fullPlayerVisible &&
-            BayaanRoutes.isTopLevel(currentRoute) &&
-            currentRoute != BayaanRoutes.HOME,
-    ) {
-        selectTab(BayaanRoutes.HOME)
-    }
-
     val configuration = LocalConfiguration.current
     val widthDp = configuration.screenWidthDp
     val heightDp = configuration.screenHeightDp
@@ -774,6 +762,8 @@ fun BayaanNavHost(
                         destinationScope = destinationScope,
                         settingsNavNonce = settingsNavNonce,
                         screens = screens,
+                        // Level 5 Back priority: a tab's first page returns to Home. The full player closes first.
+                        onTabRootBack = if (fullPlayerVisible) null else ({ selectTab(BayaanRoutes.HOME) }),
                     )
                 }
             }

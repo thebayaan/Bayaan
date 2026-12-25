@@ -15,7 +15,6 @@ import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -54,6 +53,7 @@ fun NotesScreen(
     modifier: Modifier = Modifier,
     onOpenSavedVerse: ((VerseKey, FfiRewayahId?, Int?) -> Unit)? = null,
     ayahCountForSurah: (suspend (surah: Int) -> Int?)? = null,
+    newNoteVerseText: (suspend (surah: Int, fromAyah: Int, toAyah: Int) -> String)? = null,
 ) {
     val colors = Bayaan.colors
     val strings = LocalBayaanStrings.current
@@ -96,17 +96,7 @@ fun NotesScreen(
     }
 
     val listState = rememberLazyListState()
-    val headerTitleAlpha by remember(state.notes.isEmpty()) {
-        derivedStateOf {
-            if (state.notes.isEmpty()) {
-                1f
-            } else if (listState.firstVisibleItemIndex > 0) {
-                1f
-            } else {
-                ((listState.firstVisibleItemScrollOffset - 80f) / 40f).coerceIn(0f, 1f)
-            }
-        }
-    }
+    val headerTitleAlpha by rememberCollectionTitleAlpha(listState, alwaysShown = state.notes.isEmpty())
 
     val title = strings.get("collection:collectionScreen.notes", "Notes")
     val subtitle = strings.plural(
@@ -244,6 +234,8 @@ fun NotesScreen(
             isSaving = activeSave != null,
             rewayahLabel = state.activeRewayahShortLabel.takeIf { state.activeRewayah != FfiRewayahId.HAFS },
             ayahCountForSurah = ayahCountForSurah.takeIf { state.activeRewayah != FfiRewayahId.HAFS },
+            newNoteRewayah = state.activeRewayah,
+            newNoteVerseText = newNoteVerseText,
         )
     }
 

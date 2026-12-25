@@ -58,6 +58,18 @@ enum MushafReaderPlaybackRules {
         return id
     }
 
+    /// Whether a reciter was ever chosen for the reader (`rewayatId` in `mushafPlayerStore.ts`), here or in
+    /// the RN app. Without one, playing an ayah asks for the reciter first.
+    /// - Parameter read: the stored preference of a key.
+    static func hasChosenReciter(read: (String) -> String?) -> Bool {
+        let chosen = read(MushafReaderStore.reciterPrefKey)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return !chosen.isEmpty || upgradedRewayatId(read(SavedRepeatCounts.upgradedStoreKey)) != nil
+    }
+
+    static func hasChosenReciter(in engine: any BayaanEngineProtocol) -> Bool {
+        hasChosenReciter { (try? engine.getPreference(key: $0)) ?? nil }
+    }
+
     private static func upgradedState(_ migratedStore: String?) -> [String: Any]? {
         guard let data = migratedStore?.data(using: .utf8),
               let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]

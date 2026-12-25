@@ -116,6 +116,8 @@ public struct MushafReaderView: View {
     @State var showTilawaDownloadSheet: Bool = false
     @State var pendingStartAfterDownload: Bool = false
     @State var pendingJumpVerseTarget: VerseKey? = nil
+    /// The verse sheet asked to play with no reciter chosen: the playback options open once it has closed.
+    @State var opensPlaybackOptionsNext = false
     /// The root result to show once the verse sheet has closed.
     @State var pendingWordTarget: (verseKey: VerseKey, words: [UInt16])? = nil
     @State var isDualSpreadVisible: Bool = false

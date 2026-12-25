@@ -521,6 +521,7 @@ class ReciterDetailPageTest {
         val connectivity = context.getSystemService(ConnectivityManager::class.java)
         val capabilities = ShadowNetworkCapabilities.newInstance()
         shadowOf(capabilities).addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        shadowOf(capabilities).addCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
         shadowOf(capabilities).addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
         shadowOf(connectivity).setNetworkCapabilities(connectivity.activeNetwork, capabilities)
         withExecutor { executor, scheduler ->

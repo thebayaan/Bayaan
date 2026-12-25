@@ -26,16 +26,27 @@ import kotlinx.coroutines.withContext
  * Bundled image & Arabic/Quran font loader for Adhkar surfaces.
  *
  * Resolves the **58 dark/light Bento PNGs** (`adhkar-images/<key>.png`) and real bundled
- * `ScheherazadeNew-Regular.ttf` / `DigitalKhattQuranicV1.otf` fonts directly from the staged
+ * `ScheherazadeNew-Regular.ttf` / `Uthmani.otf` fonts directly from the staged
  * `bayaan_data/` directory or APK assets — never Roboto fallback and zero network fetches.
+ * Quoted Quran passages use the Mushaf's own fonts instead.
  */
 object AdhkarAssets {
-    private val bitmapCache = LruCache<String, ImageBitmap>(64)
+    private const val BITMAP_CACHE_KB = 32 * 1024
+
+    /** A card decodes to about 2 MB, so the cache is bounded by size, not by the number of cards. */
+    private val bitmapCache = object : LruCache<String, ImageBitmap>(BITMAP_CACHE_KB) {
+        override fun sizeOf(key: String, value: ImageBitmap): Int = value.width * value.height * 4 / 1024
+    }
     private val fontCache = ConcurrentHashMap<String, FontFamily>()
 
     fun clearCaches() {
         bitmapCache.evictAll()
         fontCache.clear()
+    }
+
+    /** Drops the decoded illustrations; they are read again when a screen next shows them. */
+    fun trimMemory() {
+        bitmapCache.evictAll()
     }
 
     /** Resolves the active `bayaan_data` root directory from explicit override, [BayaanApplication], or `filesDir`. */
@@ -110,26 +121,6 @@ object AdhkarAssets {
             "ScheherazadeNew-Regular.ttf",
             "ScheherazadeNew-Medium.ttf",
             "IBMPlexSansArabic-Regular.ttf",
-        ),
-    )
-
-    /**
-     * Loads the canonical Hafs Digital Khatt Quran font (`DigitalKhattQuranicV1.otf` ->
-     * `DigitalKhattFont.otf` -> `Uthmani.otf`) for Quranic passages embedded inside Adhkar.
-     */
-    fun digitalKhattFontFamily(
-        context: Context,
-        assetsRootDir: File? = null,
-    ): FontFamily = loadFontFamily(
-        context = context,
-        assetsRootDir = assetsRootDir,
-        cacheTag = "digital-khatt-adhkar",
-        candidates = listOf(
-            "DigitalKhattQuranicV1.otf",
-            "DigitalKhattFont.otf",
-            "Uthmani.otf",
-            "UthmanicHafs1Ver18.ttf",
-            "ScheherazadeNew-Regular.ttf",
         ),
     )
 

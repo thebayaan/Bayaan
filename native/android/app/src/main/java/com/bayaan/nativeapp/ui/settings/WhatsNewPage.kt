@@ -1,7 +1,6 @@
 package com.bayaan.nativeapp.ui.settings
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,6 +13,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -132,6 +133,7 @@ fun WhatsNewPage(
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp)
+                    .selectableGroup()
                     .testTag("whats_new_release_pills"),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -144,7 +146,7 @@ fun WhatsNewPage(
                     Surface(
                         modifier = Modifier
                             .clip(RoundedCornerShape(999.dp))
-                            .clickable(role = Role.Tab) { selectedReleaseIdx = idx }
+                            .selectable(selected = selected, role = Role.Tab) { selectedReleaseIdx = idx }
                             .testTag("whats_new_release_${release.version}"),
                         shape = RoundedCornerShape(999.dp),
                         color = if (selected) colors.text else colors.text(0.06f),
@@ -301,7 +303,9 @@ internal fun formatUtcReleaseDate(
     }.getOrNull() ?: return isoDate
 
     val locale = if (language == LanguageCode.AR) Locale.forLanguageTag("ar") else Locale.US
-    val formatter = SimpleDateFormat("MMMM d, yyyy", locale).apply {
+    // Day first in Arabic, as `toLocaleDateString` writes it (`ChangelogContent.tsx`).
+    val pattern = if (language == LanguageCode.AR) "d MMMM yyyy" else "MMMM d, yyyy"
+    val formatter = SimpleDateFormat(pattern, locale).apply {
         timeZone = TimeZone.getTimeZone("UTC")
     }
     val formatted = formatter.format(parsed)
