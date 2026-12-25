@@ -1,6 +1,7 @@
 package com.bayaan.nativeapp.data.download
 
 import android.content.Context
+import androidx.work.BackoffPolicy
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
@@ -37,6 +38,8 @@ interface DownloadWorkScheduler {
     fun onEnqueueFailed(listener: (taskId: String, error: Throwable) -> Unit) = Unit
 }
 
+private const val NETWORK_RETRY_SECONDS = 30L
+
 /** Production [DownloadWorkScheduler] dispatching [AssetDownloadWorker] via [WorkManager]. */
 class WorkManagerDownloadScheduler(
     context: Context,
@@ -55,10 +58,10 @@ class WorkManagerDownloadScheduler(
         policy: DownloadEnqueuePolicy,
         subtitle: String,
     ) {
-        val constraints = DownloadNetwork.constraints(appContext, requireUnmetered)
-
         val requestBuilder = OneTimeWorkRequestBuilder<AssetDownloadWorker>()
-            .setConstraints(constraints)
+            .setConstraints(DownloadNetwork.constraints(requireUnmetered))
+            // For a worker that finds no network to use. Doubling waits would soon last hours.
+            .setBackoffCriteria(BackoffPolicy.LINEAR, NETWORK_RETRY_SECONDS, TimeUnit.SECONDS)
             .addTag(AssetDownloadWorker.WORK_TAG_ALL)
             .addTag(spec.kind.name)
             .setInputData(

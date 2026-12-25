@@ -145,6 +145,18 @@ network() {
 
 app_pid() { ps -Ao pid=,comm= | awk '/\/Bayaan.app\/Bayaan$/ {print $1; exit}'; }
 
+# Runs `heap` or `leaks` on the app, as root, as the user, and then with the simulator's own copy, until one
+# of them answers. A report has "<n> leaks for" or a table of "COUNT BYTES".
+inspect() {
+  local tool="$1" pid="$2" out="$3" way
+  for way in "sudo -n" "" "xcrun simctl spawn $UDID"; do
+    # Unquoted: the words before the tool. `leaks` ends with 1 when it finds something.
+    $way "$tool" "$pid" >"$out" 2>&1 || true
+    if grep -qE '[0-9] leaks? for |COUNT +BYTES' "$out"; then return 0; fi
+    echo "$tool gave no report${way:+ with $way}: $(tail -1 "$out" | cut -c1-160)" >&2
+  done
+}
+
 # Measures the app for AppWalkMemoryUITests and prints one fact a line: "footprint <MB>", "threads <n>",
 # "files <n>", and "object <n> <class>" for the live objects of the app's own classes.
 measure() {
@@ -152,7 +164,7 @@ measure() {
   pid="$(app_pid)"
   [[ -n "$pid" ]] || return 0
   sudo -n footprint "$pid" >"$OUT/memory-$name-footprint.txt" 2>&1 || true
-  sudo -n heap "$pid" >"$OUT/memory-$name-heap.txt" 2>&1 || true
+  inspect heap "$pid" "$OUT/memory-$name-heap.txt"
   python3 -I - "$OUT/memory-$name-footprint.txt" "$OUT/memory-$name-heap.txt" <<'PY' || true
 import re, sys
 from pathlib import Path
@@ -181,8 +193,7 @@ help_flows() {
       if [[ "$name" == measure-* ]]; then
         measure "${name#measure-}" >"$request-part" || true
       else
-        # It ends with 1 when it finds something.
-        sudo -n leaks "$(app_pid)" >"$OUT/memory-$name.txt" 2>&1 || true
+        inspect leaks "$(app_pid)" "$OUT/memory-$name.txt"
         cp "$OUT/memory-$name.txt" "$request-part"
       fi
       rm -f "$work/measuring"

@@ -206,17 +206,20 @@ extension AppWalkBrowseUITests {
             ("always enabled", "-BayaanMiniPlayerAlwaysEnabled"),
         ] as [(String, String?)] {
             var lost = 0
-            for surah in [36, 18, 12, 67, 55] {
+            for (index, surah) in [36, 18, 12, 67, 55].enumerated() {
                 launch(["-BayaanOpenURL", "bayaan://reciter/mishary-alafasi/\(surah)"] + english + [argument].compactMap { $0 })
                 see(element("reciter_detail_screen"), "the reciter's page after the link", timeout: 45)
                 require(waitUntil(45) { miniPlayerButton.exists && miniPlayerButton.label == "Pause" }, "surah \(surah) to play")
-                waitForStillScreen()
-                waitUntil(4) { false }
+                // One tap was lost soon after the player had appeared, the other on a screen long still.
+                if index.isMultiple(of: 2) {
+                    waitForStillScreen()
+                    waitUntil(4) { false }
+                }
                 tap(miniPlayer, "the mini player")
                 if playPause.waitForExistence(timeout: 6) { continue }
                 lost += 1
                 if lost == 1 { shot("lost-\(variant.replacingOccurrences(of: " ", with: "-"))") }
-                if lost <= 2 { note(false, "\(variant), surah \(surah): the first tap did nothing; \(whatStillAnswers())") }
+                if lost <= 2 { note(false, "\(variant), start \(index + 1): the first tap did nothing; \(whatStillAnswers())") }
             }
             print("by hand: \(variant): \(lost) of 5 first taps lost")
         }

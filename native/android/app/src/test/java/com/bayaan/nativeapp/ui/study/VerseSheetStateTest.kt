@@ -104,6 +104,44 @@ class VerseSheetStateTest {
 
     // @ai-start
     @Test
+    fun anOpenSheetListsEditionsThatArriveLater() = withRepository("late_editions", seedTranslations = true) { session ->
+        val real = RustVerseStudyGateway(session.repository)
+        var isThere = false
+        val gateway = object : VerseStudyGateway by real {
+            override suspend fun getAvailableTranslations(cancel: FfiCancellationToken?) =
+                real.getAvailableTranslations(cancel).let { if (isThere) it else it.take(1) }
+
+            override suspend fun getAvailableTafaseer(cancel: FfiCancellationToken?) =
+                real.getAvailableTafaseer(cancel).let { all ->
+                    if (isThere) all + all.first().copy(identifier = "late") else all
+                }
+        }
+        val sheet = VerseStudyStateController(
+            initialVerseKey = VerseKey(2, 255),
+            initialSelectionVerseKeys = listOf(VerseKey(2, 255)),
+            initialRewayah = RewayahId.HAFS,
+            repository = session.repository,
+            gateway = gateway,
+        )
+        sheet.loadForVerse()
+        sheet.openScreen(VerseSheetScreen.TAFSEER)
+        sheet.ensureTafseerLoaded()
+        sheet.openScreen(VerseSheetScreen.TRANSLATION)
+        sheet.ensureTranslationsLoaded()
+        assertEquals(1, sheet.state.value.availableTranslations.size)
+
+        isThere = true
+        sheet.reloadForNewFiles()
+        assertEquals(real.getAvailableTranslations(null), sheet.state.value.availableTranslations)
+        assertTrue(sheet.state.value.availableTranslations.size > 1)
+        assertTrue("the old list stays until the page is opened", sheet.state.value.availableTafaseer.isNotEmpty())
+        sheet.openScreen(VerseSheetScreen.TAFSEER)
+        sheet.ensureTafseerLoaded()
+        assertTrue(sheet.state.value.availableTafaseer.any { it.identifier == "late" })
+        sheet.close()
+    }
+
+    @Test
     fun aHighlightThatCouldNotBeStoredIsReported() = withRepository("highlight_failed") { session ->
         var failing = false
         val repository = object : BayaanRepository by session.repository {

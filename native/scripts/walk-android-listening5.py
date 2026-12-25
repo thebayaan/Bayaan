@@ -185,13 +185,15 @@ def rest_of_the_menu():
 
 def first_start_killed():
     """The process ends while the first start unpacks its data; the next start finishes and plays."""
-    shell(f"pm clear {PACKAGE}")
-    shell("logcat -c")
-    shell(f"am start -W -n {walk.ACTIVITY}")
-    # A picture takes too long here.
-    time.sleep(3)
-    shell(f"kill -9 $(pidof {PACKAGE})")
+    # Unpacking can be over in three seconds, so the phone itself waits for its beginning and ends it.
+    shell(
+        f"pm clear {PACKAGE}; logcat -c; am start -n {walk.ACTIVITY}; "
+        "for i in $(seq 100); do logcat -d -s UniFfiBayaanEngine | grep -q Opened && break; sleep 0.1; done; "
+        f"sleep 0.7; kill -9 $(pidof {PACKAGE})"
+    )
     expect("Hot-reloaded" not in shell("logcat -d -s UniFfiBayaanEngine"), "it was already unpacked")
+    unpacked = shell(f"du -sk /data/data/{PACKAGE}/files").split()[0]
+    print(f"        ended with {unpacked} KB unpacked", flush=True)
     time.sleep(2)
     shell(f"am start -W -n {walk.ACTIVITY}")
     find(re.compile("^(Skip|Home)$"), seconds=90)

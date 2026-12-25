@@ -132,7 +132,9 @@ same scripts run on your own machine; each explains its options and prerequisite
 | `walk-android-memory.py` | The same action many times over, such as 120 page turns, to see whether memory, threads or open files keep growing. |
 | `upgrade-lab.py`, `upgrade-lab-ios.py` | Fills the React Native app with data, installs the native app over it and compares every saved item. |
 
-The longer ones do not run after every push. A push starts them when its message asks for them:
+The longer ones are in `.github/workflows/native-on-request.yml` and do not run after every push. A push
+starts them when its message asks for them. Once the file is on `main`, GitHub's Actions page starts them
+too; write the names there without brackets.
 
 | In the message | What starts |
 | --- | --- |

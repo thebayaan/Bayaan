@@ -91,6 +91,9 @@ class VerseStudyStateController(
     /** Active per-slot Rust [FfiCancellationToken] handles so superseded loads abort cooperatively. */
     internal val activeTokens = ConcurrentHashMap<String, CancellationHandle>()
 
+    /** Pages whose list of editions may lack one that arrived later; the old list stays until it is read again. */
+    internal val staleEditionLists: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
     internal var activeScript: MushafScript = initialPrefs.mushafScript
     internal var activeLanguage: LanguageCode = initialPrefs.language
 
@@ -183,6 +186,9 @@ class VerseStudyStateController(
 
     /** On the first start some files come after the others: every page is read again, the open one at once. */
     suspend fun reloadForNewFiles() {
+        staleEditionLists += listOf(SLOT_TRANSLATION, SLOT_TAFSEER)
+        // What is being read now may miss the new files.
+        for (slot in FILE_SLOTS) activeTokens.remove(slot)?.close()
         _state.update {
             it.copy(
                 translationsLoaded = false,
@@ -1063,6 +1069,9 @@ class VerseStudyStateController(
         private const val SLOT_SIMILAR_PREVIEW = "similar_preview"
         internal const val SLOT_THEMES = "themes"
         internal const val SLOT_ROOT = "root"
+        private val FILE_SLOTS = listOf(
+            SLOT_TRANSLATION, SLOT_TAFSEER, SLOT_WBW, SLOT_WORDS_TAB, SLOT_BOOKS_TAB, SLOT_GHARIB, SLOT_RASM, SLOT_READINGS,
+        )
         private const val SLOT_ROOT_PREVIEW = "root_preview"
         private const val INITIAL_PHRASE_PREVIEWS = 30
         private val BUNDLED_ENGLISH_TRANSLATIONS = setOf("saheeh", "clear-quran")
