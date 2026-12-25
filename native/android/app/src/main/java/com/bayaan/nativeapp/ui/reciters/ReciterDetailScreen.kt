@@ -47,6 +47,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
@@ -95,6 +96,8 @@ import kotlin.random.Random
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -369,6 +372,14 @@ fun ReciterDetailScreen(
     // Null until the list of this stream is built.
     fun readyList(streamId: String): BuiltSurahs? = built?.takeIf { it.streamId == streamId }
 
+    /** The surahs shown for this stream once its list is built; none when another tab is chosen first. */
+    suspend fun awaitVisibleIds(streamId: String): List<Int> {
+        val chosen = selectedRewayahIndex
+        return snapshotFlow {
+            if (selectedRewayahIndex == chosen) readyList(streamId)?.visibleIds else emptyList()
+        }.filterNotNull().first()
+    }
+
     suspend fun buildTracksForRewayah(
         targetReciter: FfiCatalogReciter,
         stream: FfiCatalogRewayahStream,
@@ -592,7 +603,11 @@ fun ReciterDetailScreen(
             scope.launch(Dispatchers.IO) { runCatching { executor.cancelAll(unfinished) } }
             return
         }
-        val visibleIds = readyList(stream.id)?.visibleIds.orEmpty()
+        val visibleIds = readyList(stream.id)?.visibleIds
+        if (visibleIds == null) {
+            scope.launch { if (awaitVisibleIds(stream.id).isNotEmpty()) downloadAllVisible(stream) }
+            return
+        }
         if (visibleIds.isEmpty()) return
         val missing = visibleIds.filterNot { isSurahDownloaded(it, stream.id) }
         if (missing.isEmpty()) {
@@ -671,9 +686,10 @@ fun ReciterDetailScreen(
         // M-06 & R2-M3: Honor visible/filtered surah list and pass canonical unshuffled tracks
         // with a random startIndex so Rust PlaybackQueue::shuffle snapshots canonical original_order
         // for lossless UnshuffleQueue.
-        val ids = readyList(stream.id)?.visibleIds.orEmpty()
-        if (ids.isEmpty()) return
         scope.launch {
+            // A press right after the tab changed waits for its list.
+            val ids = awaitVisibleIds(stream.id)
+            if (ids.isEmpty()) return@launch
             val rawTracks = buildTracksForRewayah(targetReciter, stream, ids)
             if (rawTracks.isEmpty()) return@launch
             val startIdx = if (shuffle && rawTracks.size > 1) {

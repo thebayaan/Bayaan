@@ -16,17 +16,6 @@ final class AppWalkListeningMoreUITests: AppWalkCase {
 
     private var isOffline = false
 
-    /// Asks `walk-ios.sh` for something that only the Mac can do.
-    private func askScript(_ name: String) -> Bool {
-        guard let folder = ProcessInfo.processInfo.environment["BAYAAN_WALK_SCREENS"] else { return false }
-        let ask = URL(fileURLWithPath: folder, isDirectory: true).appendingPathComponent("ask", isDirectory: true)
-        let done = ask.appendingPathComponent("\(name)-done")
-        try? FileManager.default.createDirectory(at: ask, withIntermediateDirectories: true)
-        try? FileManager.default.removeItem(at: done)
-        try? Data().write(to: ask.appendingPathComponent(name))
-        return waitUntil(30) { FileManager.default.fileExists(atPath: done.path) }
-    }
-
     private func goOffline() throws {
         isOffline = true
         try XCTSkipUnless(askScript("network-off"), "The network of the Mac could not be taken away")
