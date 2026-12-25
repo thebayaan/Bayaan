@@ -166,20 +166,6 @@ class BayaanRoutesTest {
 
     // @ai-start
     @Test
-    fun mushafRouteCarriesTheLinksRewayahOnlyWhenOneWasAsked() {
-        RewayahId.entries.forEach { rewayah ->
-            val route = BayaanRoutes.mushaf(page = 42, verseKey = VerseKey(2, 255), rewayah = rewayah)
-            assertEquals(rewayah, requireNotNull(BayaanRoutes.parseMushafRoute(route)).rewayah)
-        }
-        assertEquals(
-            "mushaf/42?surah=2&ayah=255&word=4&rewayah=warsh",
-            BayaanRoutes.mushaf(42, VerseKey(2, 255), wordPosition = 4, rewayah = RewayahId.WARSH),
-        )
-        assertNull(requireNotNull(BayaanRoutes.parseMushafRoute(BayaanRoutes.mushaf(42))).rewayah)
-        assertNull(BayaanRoutes.parseMushafArgs(1, 1, 1, rewayah = "{rewayah}").rewayah)
-    }
-
-    @Test
     fun adhkarRouteTellsAListLinkFromAReaderLink() {
         val list = BayaanRoutes.adhkar("morning-adhkar", "83", focusInList = true)
         assertEquals("adhkar?category=morning-adhkar&dhikrId=83&focus=true", list)

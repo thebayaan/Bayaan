@@ -74,6 +74,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
+import org.robolectric.shadows.ShadowToast
 
 /** Tab stacks, player links and state restoration of [BayaanNavHost]. */
 @RunWith(RobolectricTestRunner::class)
@@ -462,19 +463,10 @@ class BayaanNavHostTabStacksRobolectricTest {
     }
 
     @Test
-    fun aLinksRewayahGoesToTheReader() = withHost {
-        open(DeepLinkTarget.QuranVerse(VerseKey(2, 255), rewayah = RewayahId.WARSH))
-        assertEquals(RewayahId.WARSH, mushafShown.last().rewayah)
-        open(DeepLinkTarget.MushafPage(page = 5, rewayah = RewayahId.QALUN))
-        assertEquals(RewayahId.QALUN, mushafShown.last().rewayah)
-    }
-
-    @Test
     fun aSurahLinksSurahGoesToTheReader() = withHost {
         // Page 604 starts with Al-Ikhlas and ends with An-Nas.
         open(DeepLinkTarget.MushafPage(page = 604, rewayah = RewayahId.WARSH, surah = 112))
         assertEquals(112, mushafShown.last().openedSurah)
-        assertEquals(RewayahId.WARSH, mushafShown.last().rewayah)
         assertNull(mushafShown.last().highlightedVerse)
     }
     // @ai-end
@@ -796,12 +788,18 @@ class BayaanNavHostTabStacksRobolectricTest {
 
     // @ai-start
     @Test
-    fun aLinkFromAnotherRewayahKeepsTheSavedOne() = withHost {
+    fun theRewayahOfALinkIsSavedBeforeItsPageOpens() = withHost {
         open(DeepLinkTarget.QuranVerse(VerseKey(2, 255), rewayah = RewayahId.WARSH))
         assertEquals(VerseKey(2, 255), mushafShown.last().highlightedVerse)
+        assertEquals(RewayahId.WARSH, repo.observePreferences().value.rewayah)
+        assertEquals("Opening in Warsh", ShadowToast.getTextOfLatestToast())
         open(DeepLinkTarget.MushafPage(page = 5, rewayah = RewayahId.QALUN))
         assertEquals(5, mushafShown.last().page)
-        assertEquals(RewayahId.HAFS, repo.observePreferences().value.rewayah)
+        assertEquals(RewayahId.QALUN, repo.observePreferences().value.rewayah)
+        // A link that names none opens in the active one.
+        open(DeepLinkTarget.MushafPage(page = 6))
+        assertEquals(6, mushafShown.last().page)
+        assertEquals(RewayahId.QALUN, repo.observePreferences().value.rewayah)
     }
     // @ai-end
 

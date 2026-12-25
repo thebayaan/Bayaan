@@ -55,7 +55,6 @@ class MushafViewModel(
     initialAppearanceMode: AppearanceMode? = null,
     internal val readingAidsStore: MushafReadingAidsStore? = null,
     internal val unitMarksSource: MushafUnitMarksSource? = null,
-    initialRewayah: RewayahId? = null,
     initialSurah: Int? = initialHighlightedVerse?.surah,
     analytics: () -> BayaanAnalyticsEvents? = { null },
     /** The surah saved with a page, when that page is the last one read. */
@@ -64,9 +63,6 @@ class MushafViewModel(
 
     internal val initialPrefs = repository.observePreferences().value
 
-    /** The rewayah a link asked for: shown here without being saved, until one is chosen here or in Settings. */
-    internal var linkRewayah: RewayahId? = initialRewayah
-    internal var lastSavedRewayah: RewayahId = initialPrefs.rewayah
     internal val initialSettings = repository.observeAppSettings().value
     internal val persistedAppearanceMode: AppearanceMode = initialAppearanceMode
         ?: parseAppearanceModePref(repository.getPreferenceSync(RustSettingsBridge.KEY_APPEARANCE_MODE))
@@ -108,7 +104,7 @@ class MushafViewModel(
             },
             recentReads = parseRecentReads(repository.getPreferenceSync(KEY_RECENT_READS)),
             renderer = MushafRenderer.fromScript(initialPrefs.mushafScript),
-            rewayah = initialRewayah ?: initialPrefs.rewayah,
+            rewayah = initialPrefs.rewayah,
             // A saved part of a verse is found once the verses are read: the whole verse is not lit first.
             searchHighlightedVerse = initialHighlightedVerse.takeIf { offeredPart == null },
             searchHighlightedWordPositions = offeredFlash?.wordPositions.orEmpty(),
@@ -273,7 +269,6 @@ class MushafViewModel(
             initialAppearanceMode: AppearanceMode? = null,
             readingAidsStore: MushafReadingAidsStore? = null,
             unitMarksSource: MushafUnitMarksSource? = null,
-            initialRewayah: RewayahId? = null,
             initialSurah: Int? = initialHighlightedVerse?.surah,
             analytics: () -> BayaanAnalyticsEvents? = { null },
             lastReadSurah: (page: Int) -> Int? = { null },
@@ -289,7 +284,6 @@ class MushafViewModel(
                     initialAppearanceMode = initialAppearanceMode,
                     readingAidsStore = readingAidsStore,
                     unitMarksSource = unitMarksSource,
-                    initialRewayah = initialRewayah,
                     initialSurah = initialSurah,
                     analytics = analytics,
                     lastReadSurah = lastReadSurah,
