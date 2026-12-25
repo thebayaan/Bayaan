@@ -816,19 +816,32 @@ FLOWS = [
 ]
 
 
+def close_other_warnings():
+    """Android's message that another app hangs covers the screen until someone answers it."""
+    said = next((text for text in texts() if text.endswith("isn't responding")), "")
+    expect(not said.startswith("Bayaan"), said)
+    if said:
+        tap("Close app")
+
+
 def reset():
     """Leaves the phone upright, online and on the page view of Hafs, also after a failed flow."""
     shell("settings put system user_rotation 0; svc wifi enable; svc data enable; wm size reset; wm density reset")
     shell(f"am force-stop {PACKAGE}")
     shell(f"am start -W -n {walk.ACTIVITY}")
     time.sleep(3)
+    close_other_warnings()
 
 
 def main(flows, prefix="reading"):
     if len(sys.argv) < 2:
         print(sys.modules["__main__"].__doc__, file=sys.stderr)
         return 1
+    # Apps of the emulator that start by themselves and are known to hang on a slow one.
+    shell("pm disable-user --user 0 com.google.android.apps.messaging")
     shell(f"am start -W -n {walk.ACTIVITY}")
+    time.sleep(15)
+    close_other_warnings()
     find(re.compile("^(Skip|Home)$"), seconds=120)
     time.sleep(3)
     if shows("Skip"):
