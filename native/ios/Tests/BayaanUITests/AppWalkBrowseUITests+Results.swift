@@ -334,6 +334,34 @@ extension AppWalkBrowseUITests {
         shot("empty")
     }
 
+    // MARK: - Keyboard of the search
+
+    /// The Search tab opens on what there is to explore, and dragging the results uncovers them.
+    func testR_SearchKeyboard() {
+        flow = "search-keyboard"
+        launch(["-BayaanStartTab", "home"] + english)
+        see(element("home_hero_section"), "the Home feed", timeout: 60)
+        let keyboard = app.keyboards.firstMatch
+        for round in 1...2 {
+            openTab("Search")
+            see(element("search_screen"), "the Search tab")
+            require(!keyboard.waitForExistence(timeout: 4), "no keyboard after tapping Search, time \(round)")
+            shot("tab-\(round)")
+            openTab("Home")
+        }
+        openTab("Search")
+        enter("Ab", into: searchField, "the search field")
+        see(element(identifierStartsWith: "search_reciter_row_"), "reciters for 'Ab'", timeout: 30)
+        require(keyboard.exists, "the keyboard while typing")
+        let window = app.windows.firstMatch
+        window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.42))
+            .press(forDuration: 0.05, thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12)))
+        gone(keyboard, "the keyboard to go when the results are dragged", timeout: 6)
+        shot("dragged")
+        see(element(identifierStartsWith: "search_reciter_row_"), "the results still there")
+        require(searchField.value as? String == "Ab", "the words kept, not '\(searchField.value ?? "")'")
+    }
+
     // MARK: - Bars below iOS 26
 
     /// A touch beside the buttons of the floating bars must not reach the list behind them.
