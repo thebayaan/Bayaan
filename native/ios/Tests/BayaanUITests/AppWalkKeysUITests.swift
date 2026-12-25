@@ -12,8 +12,8 @@ final class AppWalkKeysUITests: AppWalkCase {
     private var server = ""
     private let home = ["-BayaanStartTab", "home", "-BayaanLanguage", "en"]
 
-    override func setUpWithError() throws {
-        try super.setUpWithError()
+    override func setUp() async throws {
+        try await super.setUp()
         server = try XCTUnwrap(
             ProcessInfo.processInfo.environment["BAYAAN_WALK_SERVER"], "scripts/walk-ios.sh starts the server"
         )
