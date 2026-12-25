@@ -1012,22 +1012,6 @@ class UniFfiBayaanNativeEngine(
     ): String? =
         findDownloadedSurahFile(engine, documentsDir, reciterId, rewayatId, surahId)?.absolutePath
 
-    override fun getDownloadedTracks(): List<AudioTrack> = runCatching {
-        engine.listDownloadPacks(FfiDownloadPackKind.AUDIO_SURAH, FfiDownloadStatus.COMPLETED)
-            .mapNotNull { pack ->
-                val localPath = pack.localPath?.takeIf { File(it).isFile } ?: return@mapNotNull null
-                AudioTrack(
-                    id = pack.packId,
-                    source = AudioSourceKind.MAIN,
-                    title = pack.packId,
-                    subtitle = "",
-                    artist = "",
-                    url = localPath,
-                    localPath = localPath,
-                )
-            }
-    }.getOrDefault(emptyList())
-
     // ── Follow-Along Timestamps & Deterministic Audio Coordinator ─────────────
 
     override fun verseAtPositionMs(

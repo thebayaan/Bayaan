@@ -690,11 +690,6 @@ object NativeBayaanWidgetCommandDispatcher : WidgetCommandDispatcher {
         repository: BayaanRepository?,
         engine: BayaanEngine,
     ): Pair<List<AudioTrack>, Int> = when (playlistId) {
-        WidgetConfigJson.DOWNLOADS_SOURCE_ID -> {
-            val downloaded = runCatching { repository?.getDownloadedTracks().orEmpty() }.getOrDefault(emptyList())
-            rotateToItem(downloaded.map { it.id to it }, itemId) to 0
-        }
-
         "favorites", "loved" -> {
             val favs = runCatching { engine.listFavoriteSurahs() }.getOrDefault(emptyList())
             val defaultReciter = resolveReciterId(null, engine)

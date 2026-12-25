@@ -262,7 +262,6 @@ data class AyahThemePassage(
     val ayahFrom: Int,
     val ayahTo: Int,
     val keywords: List<String>,
-    val totalAyahs: Int,
     /** The shown rewayah's own verses holding the passage's words; null in Hafs. */
     val rewayahVerseKeys: List<String>? = null,
 ) {
@@ -275,7 +274,7 @@ data class AyahThemePassage(
         }
     val verseCount: Int
         get() = rewayahVerseKeys?.size
-            ?: totalAyahs.coerceAtLeast((ayahTo - ayahFrom + 1).coerceAtLeast(1))
+            ?: (ayahTo - ayahFrom + 1).coerceAtLeast(1)
     val startVerseKey: VerseKey get() = VerseKey(surahId, ayahFrom.coerceAtLeast(1))
 }
 
