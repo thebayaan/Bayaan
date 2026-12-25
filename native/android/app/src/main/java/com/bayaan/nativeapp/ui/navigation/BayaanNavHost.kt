@@ -66,6 +66,7 @@ import com.bayaan.nativeapp.ui.components.LocalBayaanRepository
 import com.bayaan.nativeapp.ui.components.LocalFloatingChromeBottomPadding
 import com.bayaan.nativeapp.ui.components.TabBarItem
 import com.bayaan.nativeapp.ui.components.TabletLayout
+import com.bayaan.nativeapp.ui.components.recordsLastTouch
 import com.bayaan.nativeapp.ui.mushaf.LocalOpenContentSettings
 import com.bayaan.nativeapp.ui.mushaf.MushafSearchFlash
 import com.bayaan.nativeapp.ui.player.FullPlayerSheet
@@ -731,7 +732,8 @@ fun BayaanNavHost(
         Box(
             modifier = modifier
                 .fillMaxSize()
-                .background(Bayaan.colors.background),
+                .background(Bayaan.colors.background)
+                .recordsLastTouch(),
         ) {
             Row(modifier = Modifier.fillMaxSize()) {
                 if (isTablet && !coversShell) {
