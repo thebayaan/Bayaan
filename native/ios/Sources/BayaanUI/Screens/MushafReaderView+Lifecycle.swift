@@ -76,7 +76,7 @@ extension MushafReaderView {
                 if currentPage != internalPage {
                     currentPage = internalPage
                 }
-                hifzController?.setCurrentMushafPage(internalPage)
+                hifzController?.setCurrentMushafPage(internalPage) { recitationPageAyat(internalPage) }
                 syncReaderKeyboardLayer()
             }
             .onChange(of: script) { _, nextScript in
@@ -269,7 +269,7 @@ extension MushafReaderView {
         store.refreshAnnotations()
         store.syncPreferredReciter()
         store.onPageSettled(currentPage)
-        hifzController?.setCurrentMushafPage(store.currentPage)
+        hifzController?.setCurrentMushafPage(store.currentPage) { recitationPageAyat(store.currentPage) }
         if let deepLinkTarget {
             openDeepLink(deepLinkTarget)
         } else if let highlightVerse = initialHighlightVerse {

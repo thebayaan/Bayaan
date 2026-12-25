@@ -6,6 +6,11 @@ import XCTest
 
 // MARK: - Stubs
 
+private struct PageHint: Equatable {
+    let hint: VerseKey?
+    let pageAyat: [VerseKey]
+}
+
 /// An engine whose answers to each decoded chunk are written by the test.
 private final class ScriptedHifzEngine: HifzEngineBackend, @unchecked Sendable {
     struct Step: Sendable {
@@ -106,12 +111,26 @@ private final class ScriptedHifzEngine: HifzEngineBackend, @unchecked Sendable {
         lock.withLock {
             state = Step(isLocked: false)
             followReplaced = false
+            freeStarts.append(PageHint(hint: hint, pageAyat: pageAyat))
         }
         return []
     }
 
     func isFollowLocked() -> Bool { lock.withLock { state.isLocked } }
     func followSnapshot() -> [HifzWordState] { lock.withLock { state.snapshot } }
+
+    /// What Rust answers for the whole take. `nil` stands for the default, the words on the page.
+    var takeOutcomes: [HifzWordState]?
+    func takeWordStates() -> [HifzWordState] { takeOutcomes ?? followSnapshot() }
+
+    private var hints: [PageHint] = []
+    private var freeStarts: [PageHint] = []
+    /// The page hints sent during a take, and what each free start got.
+    var pageHints: [PageHint] { lock.withLock { hints } }
+    var freeStartHints: [PageHint] { lock.withLock { freeStarts } }
+    func setPageHint(hint: VerseKey?, pageAyat: [VerseKey]) {
+        lock.withLock { hints.append(PageHint(hint: hint, pageAyat: pageAyat)) }
+    }
 
     func feedPcmChunkLe(_ pcmI16Le: Data) -> HifzPcmStepLe { HifzPcmStepLe(windowCount: 1) }
 
@@ -1101,6 +1120,143 @@ final class HifzRegressionTests: XCTestCase {
         XCTAssertEqual(rig.controller.identifyState.status, .listening)
         XCTAssertEqual(rig.log.takes.count, 1, "The first take was saved before.")
         rig.controller.stopWhichAyah()
+    }
+
+    // MARK: The outcomes of the whole take
+
+    private static func offPage(
+        _ surah: UInt16,
+        _ wordInAyah: UInt16,
+        _ status: HifzWordStatus
+    ) -> HifzWordState {
+        HifzWordState(
+            index: Int(UInt32.max), surah: surah, ayah: 1, wordInAyah: wordInAyah, arabicText: "", status: status
+        )
+    }
+
+    private static func rows(_ take: RecitationTakeRecordModel) -> [String] {
+        take.words.map {
+            "\($0.surah):\($0.ayah):\($0.word) \($0.result.rawValue) \($0.hidden ? "hidden" : "shown")"
+        }
+    }
+
+    /// A take over two passages, recited with the text hidden until the second one.
+    @MainActor
+    private func reciteTwoPassages(takeOutcomes: [HifzWordState]) async throws -> Rig {
+        let ikhlas = [
+            Self.word(112, 1, 0, .revealed), Self.word(112, 1, 1, .mistake), Self.word(112, 1, 2, .mistake),
+        ]
+        let falaq = [Self.word(113, 1, 0, .revealed), Self.word(113, 1, 1, .current)]
+        let marks = [Self.mark(112, 1, 2, .wrong, .corrected)]
+        let engine = ScriptedHifzEngine(
+            steps: [
+                .init(snapshot: ikhlas, updates: ikhlas, marks: marks),
+                .init(isLocked: false, marks: marks),
+                .init(snapshot: falaq, updates: falaq, marks: marks),
+            ],
+            finalSummary: Self.summary([112, 113])
+        )
+        engine.takeOutcomes = takeOutcomes
+        let rig = try Rig(engine: engine)
+        rig.controller.prepareFreeRecitation(title: "", hint: nil, pageAyat: [], hideText: true)
+        rig.controller.startRecitation()
+        await Self.wait { rig.controller.uiState.phase == .listening }
+        rig.microphone.hear()
+        rig.microphone.hear()
+        await Self.wait { rig.engine.remainingSteps == 1 }
+        rig.controller.setHideText(false)
+        rig.microphone.hear()
+        await Self.wait { rig.engine.remainingSteps == 0 }
+        await rig.controller.stopFollowAlongAsync(reason: .user)
+        return rig
+    }
+
+    @MainActor
+    func testASavedTakeHasTheOutcomesOfTheWholeTake() async throws {
+        // A second look cleared word 2, word 3 was read again right, and word 4 came in no update.
+        let rig = try await reciteTwoPassages(takeOutcomes: [
+            Self.offPage(112, 0, .revealed), Self.offPage(112, 1, .revealed),
+            Self.offPage(112, 2, .revealed), Self.offPage(112, 3, .skipped),
+            Self.word(113, 1, 0, .revealed),
+        ])
+        defer { rig.cleanUp() }
+
+        XCTAssertEqual(Self.rows(try XCTUnwrap(rig.log.takes.first)), [
+            "112:1:1 correct hidden", "112:1:2 correct hidden", "112:1:3 corrected hidden",
+            "112:1:4 mistake shown", "113:1:1 correct shown",
+        ])
+    }
+
+    @MainActor
+    func testAnEmptyAnswerKeepsTheRecordedWords() async throws {
+        let rig = try await reciteTwoPassages(takeOutcomes: [])
+        defer { rig.cleanUp() }
+
+        XCTAssertEqual(Self.rows(try XCTUnwrap(rig.log.takes.first)), [
+            "112:1:1 correct hidden", "112:1:2 mistake hidden", "112:1:3 corrected hidden",
+            "113:1:1 correct shown",
+        ])
+    }
+
+    @MainActor
+    func testTheTakesOutcomesAddNothingToAStopWithoutASummary() async throws {
+        let engine = ScriptedHifzEngine(finalSummary: Self.summary([1]))
+        engine.takeOutcomes = [Self.word(1, 1, 0, .mistake)]
+        let rig = try Rig(engine: engine)
+        defer { rig.cleanUp() }
+        await rig.startFatihaTake()
+        await rig.controller.stopFollowAlongAsync(reason: .background)
+
+        XCTAssertEqual(rig.log.takes.flatMap(\.words), [])
+    }
+
+    // MARK: The page hint of a free take
+
+    private static let pageThree = [VerseKey(surah: 2, ayah: 6), VerseKey(surah: 2, ayah: 7)]
+
+    @MainActor
+    func testAPageChangeInAFreeTakeSendsTheHintOnce() async throws {
+        let rig = try Rig()
+        defer { rig.cleanUp() }
+        rig.controller.setCurrentMushafPage(1) { Self.pageThree }
+        rig.controller.prepareFreeRecitation(title: "", hint: nil, pageAyat: [], currentPage: 2)
+        rig.controller.startRecitation()
+        await Self.wait { rig.controller.uiState.phase == .listening }
+        rig.controller.setCurrentMushafPage(2) { Self.pageThree }
+        rig.controller.setCurrentMushafPage(3) { Self.pageThree }
+        rig.controller.setCurrentMushafPage(3) { Self.pageThree }
+        await Self.wait { !rig.engine.pageHints.isEmpty }
+        await rig.controller.stopFollowAlongAsync(reason: .user)
+        rig.controller.setCurrentMushafPage(4) { Self.pageThree }
+        await Self.pause(0.05)
+
+        XCTAssertEqual(rig.engine.pageHints, [PageHint(hint: Self.pageThree.first, pageAyat: Self.pageThree)])
+    }
+
+    @MainActor
+    func testAPageChangeWhileAFreeTakeLoadsIsWhatItStartsWith() async throws {
+        let rig = try Rig(inference: StubInference(loadDelay: 0.3))
+        defer { rig.cleanUp() }
+        rig.controller.prepareFreeRecitation(title: "", hint: nil, pageAyat: [], currentPage: 2)
+        rig.controller.startRecitation()
+        await Self.wait { rig.controller.uiState.phase == .loadingEngine }
+        rig.controller.setCurrentMushafPage(3) { Self.pageThree }
+        await Self.wait { rig.controller.uiState.phase == .listening }
+
+        XCTAssertEqual(rig.engine.freeStartHints, [PageHint(hint: Self.pageThree.first, pageAyat: Self.pageThree)])
+        XCTAssertEqual(rig.engine.pageHints, [])
+        await rig.controller.stopFollowAlongAsync(reason: .user)
+    }
+
+    @MainActor
+    func testAPageChangeInAPassageTakeSendsNoHint() async throws {
+        let rig = try Rig()
+        defer { rig.cleanUp() }
+        await rig.startFatihaTake()
+        rig.controller.setCurrentMushafPage(3) { Self.pageThree }
+        await rig.controller.stopFollowAlongAsync(reason: .user)
+
+        XCTAssertEqual(rig.engine.pageHints, [])
     }
 
     // MARK: Stops without a summary
