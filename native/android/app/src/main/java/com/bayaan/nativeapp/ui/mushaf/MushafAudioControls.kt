@@ -5,6 +5,7 @@ import com.bayaan.core.ffi.FfiAudioChannel
 import com.bayaan.core.ffi.FfiAudioUnitTarget
 import com.bayaan.core.ffi.FfiVerseUnit
 import com.bayaan.nativeapp.core.AudioCommand
+import com.bayaan.nativeapp.core.PlayerBridge
 import com.bayaan.nativeapp.core.RustQuranMetadata
 import com.bayaan.nativeapp.core.model.RewayahId
 import com.bayaan.nativeapp.core.model.VerseKey
@@ -12,6 +13,7 @@ import com.bayaan.nativeapp.core.toAppModel
 import com.bayaan.nativeapp.core.toFfi
 import com.bayaan.nativeapp.media.MushafPlayerPreferences
 import com.bayaan.nativeapp.ui.mushaf.MushafViewModel.Companion.KEY_AUTO_PAGE_TURN
+import java.util.WeakHashMap
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
@@ -24,6 +26,30 @@ fun MushafViewModel.playMushafFromVerse(verseKey: VerseKey, unitKey: String? = n
         rangeEnd = lastAyah?.let { VerseKey(verseKey.surah, it) },
         startUnitKey = unitKey,
     )
+}
+
+/**
+ * A chosen range in the numbering of its rewayah, with the Hafs verses it lies in. The player knows only those,
+ * so this is kept as long as the player, not the reader, and counts while the player still has that range.
+ */
+internal class RepeatedUnits(
+    private val rewayah: RewayahId,
+    private val keys: Pair<String, String>,
+    private val hafsStart: VerseKey?,
+    private val hafsEnd: VerseKey?,
+) {
+    companion object {
+        private val kept = WeakHashMap<PlayerBridge, RepeatedUnits>()
+
+        fun keep(player: PlayerBridge, range: RepeatedUnits?) = synchronized(kept) {
+            if (range == null) kept.remove(player) else kept[player] = range
+        }
+
+        fun of(player: PlayerBridge, start: VerseKey?, end: VerseKey?): Pair<RewayahId, Pair<String, String>>? =
+            synchronized(kept) { kept[player] }
+                ?.takeIf { start != null && it.hafsStart == start && it.hafsEnd == end }
+                ?.let { it.rewayah to it.keys }
+    }
 }
 
 /**
@@ -41,7 +67,7 @@ private fun MushafViewModel.startMushafPlayback(
 ) {
     restartOnResume = false
     val rewayah = _uiState.value.rewayah
-    repeatedUnitKeys = rangeUnitKeys?.let { rewayah to it }
+    RepeatedUnits.keep(playerBridge, rangeUnitKeys?.let { RepeatedUnits(rewayah, it, rangeStart, rangeEnd) })
     playbackStartJob?.cancel()
     playbackStartJob = viewModelScope.launch {
         val recording = chosenMushafRecording(repository.getReciters(), savedRewayatId)
@@ -266,7 +292,7 @@ fun MushafViewModel.configureAbRepeat(
 
 /** Drops the range and the repeat counts; playback goes on from the current verse. */
 fun MushafViewModel.clearAbRepeat() {
-    repeatedUnitKeys = null
+    RepeatedUnits.keep(playerBridge, null)
     playerBridge.dispatch(AudioCommand.MushafSetRange(start = null, end = null))
     playerBridge.dispatch(AudioCommand.MushafSetRepeatCounts(verseRepeat = 1, rangeRepeat = 1))
 }

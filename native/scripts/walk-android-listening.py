@@ -123,9 +123,9 @@ def play_surah(name, **page):
     wait_for_title(name)
 
 
-def play_rewayah(name, rewayah):
+def play_rewayah(name, rewayah, order="Desc"):
     """Plays a surah of a reciter who has it in several rewayat."""
-    reciter_page(slug="mahmoud-khalil-al-hussary", name="Mahmoud Khalil Al-Hussary")
+    reciter_page(slug="mahmoud-khalil-al-hussary", name="Mahmoud Khalil Al-Hussary", order=order)
     tap(re.compile(f"^{rewayah}"))
     time.sleep(2)
     x, y = surah_row(name).center
