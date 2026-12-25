@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.database.sqlite.SQLiteFullException
 import android.net.Uri
 import android.os.Looper
 import androidx.compose.ui.test.assertIsDisplayed
@@ -40,6 +41,8 @@ import java.io.FileNotFoundException
 import java.io.InputStream
 import java.time.Duration
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -241,6 +244,25 @@ class BayaanApplicationStartupRobolectricTest {
             "The default start would ignore the app's configuration",
             startup.metaData.containsKey("androidx.work.WorkManagerInitializer"),
         )
+    }
+
+    @Test
+    fun aDiskThatFillsUpWhileWorkManagerWritesDoesNotEndTheProcess() {
+        val tasks = ApplicationProvider.getApplicationContext<BayaanApplication>().workManagerConfiguration.taskExecutor
+        val uncaught = CopyOnWriteArrayList<Throwable>()
+        val before = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { _, err -> uncaught += err }
+        try {
+            tasks.execute { throw SQLiteFullException("database or disk is full") }
+            tasks.execute { throw IllegalStateException("a mistake") }
+            assertTrue(waitUntil(timeoutMs = 10_000L) { uncaught.isNotEmpty() })
+            val done = CountDownLatch(8)
+            repeat(8) { tasks.execute { done.countDown() } }
+            assertTrue(done.await(10, TimeUnit.SECONDS))
+            assertEquals("Only other errors stay visible", listOf("a mistake"), uncaught.map { it.message })
+        } finally {
+            Thread.setDefaultUncaughtExceptionHandler(before)
+        }
     }
 
     @Test

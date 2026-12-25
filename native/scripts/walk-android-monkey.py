@@ -73,6 +73,8 @@ def round_on(name, link, *phone_settings, play=False):
             phone.listening.play_surah("Al-Ikhlas")
         walk.open_link(link)
         monkey(name, SEED * 100 + ORDER.index(name))
+        # Android's own volume panel, which the presses can open, would cover the app.
+        shell("am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS")
         # Whatever the presses left open, a link still has to bring Home up.
         walk.open_link("bayaan://home")
         walk.find(HOME, 60)

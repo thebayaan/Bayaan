@@ -4,6 +4,9 @@ import BayaanFFI
 import BayaanRustBridge
 @testable import BayaanUI
 import Foundation
+#if os(iOS)
+import UIKit
+#endif
 import XCTest
 
 @MainActor
@@ -802,6 +805,45 @@ final class ListeningWidgetTests: XCTestCase {
 
         let snapshot = try XCTUnwrap(fixture.bridge.syncSnapshots())
         XCTAssertEqual(snapshot.bundle?.snapshot.defaultReciter?.id, Self.misharyId)
+    }
+
+    // MARK: - The app ends while it plays
+
+    @MainActor
+    private func writtenNowPlaying(_ fixture: Fixture) throws -> [String: Any] {
+        let file = fixture.tempDir.appendingPathComponent("group", isDirectory: true)
+            .appendingPathComponent(BayaanWidgetAppGroup.widgetsSubdirectory, isDirectory: true)
+            .appendingPathComponent(BayaanWidgetAppGroup.snapshotFilename)
+        let root = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
+        return try XCTUnwrap(root["nowPlaying"] as? [String: Any])
+    }
+
+    @MainActor
+    func testWidgetsShowPlayAtTheReachedPositionAfterTheAppWasSwipedAway() throws {
+        let fixture = try makeReciterFixture()
+        defer { fixture.tearDown() }
+        let surah = try fixture.engine.surah(number: 18)
+        fixture.player.playSurah(surah, reciterId: Self.misharyId, rewayahId: Self.misharyHafs)
+        fixture.player.audioBackendDidBecomeReady(durationMs: 1_800_000)
+        fixture.player.audioBackendDidUpdatePosition(ms: 1_000, durationMs: 1_800_000)
+        fixture.bridge.syncSnapshots()
+        XCTAssertEqual(try writtenNowPlaying(fixture)["isPlaying"] as? Bool, true)
+
+        fixture.player.audioBackendDidUpdatePosition(ms: 190_000, durationMs: 1_800_000)
+        #if os(iOS)
+        fixture.bridge.startObserving()
+        defer { fixture.bridge.stopObserving() }
+        NotificationCenter.default.post(name: UIApplication.willTerminateNotification, object: nil)
+        #else
+        fixture.bridge.handleAppWillTerminate()
+        #endif
+
+        let written = try writtenNowPlaying(fixture)
+        XCTAssertEqual(written["isPlaying"] as? Bool, false)
+        XCTAssertEqual(try XCTUnwrap((written["positionSec"] as? NSNumber)?.doubleValue), 190, accuracy: 1)
+        XCTAssertEqual(fixture.player.currentPlaybackStatus, .paused)
+        let recent = try XCTUnwrap(fixture.engine.listListeningHistory(limit: 1).first)
+        XCTAssertEqual(Double(recent.positionMs), 190_000, accuracy: 1_000)
     }
 
     // MARK: - Commands queued before the observers exist

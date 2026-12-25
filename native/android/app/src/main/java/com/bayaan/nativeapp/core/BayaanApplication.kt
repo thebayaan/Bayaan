@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.Application
 import android.content.ComponentCallbacks2
 import android.content.SharedPreferences
+import android.database.sqlite.SQLiteException
 import android.os.Bundle
 import android.os.SystemClock
 import android.util.Log
@@ -23,6 +24,7 @@ import com.bayaan.nativeapp.analytics.readProcessExits
 import com.bayaan.nativeapp.core.model.LanguageCode
 import com.bayaan.nativeapp.data.bootstrap.AssetBootstrapManager
 import com.bayaan.nativeapp.data.bootstrap.BootstrapPhase
+import com.bayaan.nativeapp.data.bootstrap.bundledFilesOf
 import com.bayaan.nativeapp.data.download.AssetDownloadWorker
 import com.bayaan.nativeapp.data.download.BayaanDownloadExecutor
 import com.bayaan.nativeapp.data.download.BayaanOkHttpFactory
@@ -53,6 +55,8 @@ import com.bayaan.nativeapp.widget.BayaanWidgetSyncManager
 import com.bayaan.nativeapp.widget.WidgetUpdater
 import java.io.File
 import java.time.LocalDateTime
+import java.util.concurrent.Executor
+import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CancellationException
@@ -102,7 +106,22 @@ open class BayaanApplication : Application(), Configuration.Provider {
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder()
             .setInitializationExceptionHandler { err -> Log.w(TAG, "WorkManager could not start", err) }
+            .setTaskExecutor(workTaskExecutor)
             .build()
+
+    /** As many threads as WorkManager's own. The disk can also fill up later, while it writes its queue. */
+    private val workTaskExecutor: Executor by lazy {
+        val threads = Executors.newFixedThreadPool((Runtime.getRuntime().availableProcessors() - 1).coerceIn(2, 4))
+        Executor { task ->
+            threads.execute {
+                try {
+                    task.run()
+                } catch (err: SQLiteException) {
+                    Log.w(TAG, "WorkManager could not use its database", err)
+                }
+            }
+        }
+    }
 
     val okHttpClient: OkHttpClient by lazy {
         BayaanOkHttpFactory.createClient(cacheDir = cacheDir)
@@ -660,7 +679,21 @@ open class BayaanApplication : Application(), Configuration.Provider {
         val cancelToken = FfiCancellationToken()
         hydrationCancelToken = cancelToken
         analyticsCoordinator.coldBootWatchdog.updatePhase(ColdBootWatchdog.PHASE_ASSET_BOOTSTRAP)
-        val state = assetBootstrapManager.bootstrap()
+        val startedAt = SystemClock.elapsedRealtime()
+        fun logStep(step: String) =
+            Log.i(TAG, "Bundled data: $step after ${SystemClock.elapsedRealtime() - startedAt} ms")
+        val preferences = repository.observePreferences().value
+        val state = assetBootstrapManager.bootstrap(
+            firstFiles = bundledFilesOf(preferences.rewayah, preferences.mushafScript),
+            onCoreReady = {
+                logStep("core files ready")
+                // Rust resolved its paths before these files existed. The page comes before the other files.
+                runCatching { engine.reloadAssetsDir(cancelToken) }
+                    .onFailure { err -> Log.w(TAG, "Loading the core files failed", err) }
+                logStep("core files loaded")
+            },
+        )
+        logStep("all files ready")
         applicationScope.launch { FontCopies.prepare(this@BayaanApplication, assetBootstrapManager.paths.fontsDir) }
         analyticsCoordinator.coldBootWatchdog.updatePhase(ColdBootWatchdog.PHASE_RUST_HYDRATE)
         runCatching {
@@ -674,6 +707,7 @@ open class BayaanApplication : Application(), Configuration.Provider {
         }.onFailure { err ->
             Log.w(TAG, "Phase 2 Rust background hydration encountered an error", err)
         }
+        logStep("all files loaded")
         if (state.phase == BootstrapPhase.ERROR) {
             Log.w(TAG, "Unpacking the bundled data failed: ${state.errorMessage}")
             _mushafDataUnavailable.value =

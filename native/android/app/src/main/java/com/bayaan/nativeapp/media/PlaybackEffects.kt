@@ -19,6 +19,7 @@ import com.bayaan.nativeapp.core.RepeatStudioUiState
 import com.bayaan.nativeapp.core.SleepTimerState
 import com.bayaan.nativeapp.core.model.AudioSourceKind
 import com.bayaan.nativeapp.core.model.AudioTrack
+import com.bayaan.nativeapp.core.model.PlaybackState
 import com.bayaan.nativeapp.core.model.PlaybackStatus
 import com.bayaan.nativeapp.core.model.RepeatMode
 import com.bayaan.nativeapp.core.toAppModel
@@ -109,6 +110,7 @@ internal suspend fun BayaanPlaybackController.applyUnifiedTransition(
     var sawLockScreenUpdateInBatch = false
     var emittedMushafError: String? = null
     var loadedCoordinatorTrack: AudioTrack? = null
+    var stoppedPrimaryInBatch = false
     var deferredFocusPauseChannel: FfiAudioChannel? = null
     var deferredFocusAmbientStart: Pair<AmbientSound, Float>? = null
     var deferredFocusWordStop = false
@@ -325,6 +327,7 @@ internal suspend fun BayaanPlaybackController.applyUnifiedTransition(
                                 pendingPreBindPrimaryState = null
                             }
                             stopPrimaryEngine()
+                            stoppedPrimaryInBatch = true
                             loadedPrimaryTrackId = null
                             loadedPrimarySource = null
                             pausedPrimaryInBatch = true
@@ -516,6 +519,7 @@ internal suspend fun BayaanPlaybackController.applyUnifiedTransition(
                                 pendingPreBindPrimaryState = null
                             }
                             stopPrimaryEngine()
+                            stoppedPrimaryInBatch = true
                             loadedPrimaryTrackId = null
                             loadedPrimarySource = null
                             pausedPrimaryInBatch = true
@@ -583,6 +587,10 @@ internal suspend fun BayaanPlaybackController.applyUnifiedTransition(
                 // Handled atomically in step 5 via ambientMixer.applyUnifiedTransition(transition).
             }
         }
+    }
+
+    if (stoppedPrimaryInBatch && loadedPrimaryTrackId == null) {
+        reloadPausedTrack(playback, channel = transition.activeChannel)
     }
 
     // 4. Sync lock-screen channel / Adhkar Play-All vs single-dhikr / carMode context in place
@@ -909,4 +917,32 @@ internal suspend fun BayaanPlaybackController.applyUnifiedTransition(
             )
         }
     }
+}
+
+/**
+ * Another channel stopped the shared player and left it empty, while [playback] is a track that was
+ * paused before. The media session shows only what the player holds, so without the track the
+ * notification and the lock screen could not resume it.
+ */
+private suspend fun BayaanPlaybackController.reloadPausedTrack(
+    playback: PlaybackState,
+    channel: FfiAudioChannel,
+) {
+    if (channel != FfiAudioChannel.MAIN && channel != FfiAudioChannel.ADHKAR) return
+    if (playback.status != PlaybackStatus.PAUSED || isRestoringSession) return
+    if (primaryEngine === NoOpPrimaryPlaybackEngine) return
+    val track = playback.currentTrack ?: return
+    val playable = trackForLoad(track)
+    loadedPrimaryTrackId = track.id
+    loadedPrimarySource = channelToSource(channel)
+    loadOnPrimaryEngine(
+        track = playable,
+        startPositionMs = playback.positionMs,
+        autoPlay = false,
+        playbackRate = playback.playbackRate,
+    )
+    silentPrimaryLoad = primaryLoadCount
+    primaryEngine.setVolume(if (isTransientlyDucked) DUCKED_PRIMARY_VOLUME else 1.0f)
+    // The same listen goes on: its history entry keeps its place and play count.
+    loadTimestampsForTrack(track)
 }

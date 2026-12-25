@@ -505,7 +505,7 @@ class RustBayaanRepository(
             source = AudioSourceKind.MAIN,
             title = surah.name,
             subtitle = surah.nameArabic,
-            artist = reciter?.name ?: reciterId,
+            artist = reciter?.name ?: localizedString("common", "terms.reciter", "Reciter"),
             url = url,
             localPath = localPath,
             artworkUrl = reciter?.imageUrl,
