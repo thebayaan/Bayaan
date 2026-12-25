@@ -180,7 +180,7 @@ extension MushafReaderView {
                 controller?.setCurrentMushafPage(store.currentPage)
                 return
             }
-            store.onPageSettled(turn.toPage)
+            store.turnToPage(turn.toPage)
         }
     }
 

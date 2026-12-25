@@ -293,15 +293,21 @@ public enum MushafPlaybackNoticeEvaluator {
         return mapping?.entries.first { $0.entryAyah == session.currentAyah }?.displayLabel
     }
 
-    /// A stored Hafs range in the numbers of the mushaf on screen; nil while they cannot be read.
+    /// A stored Hafs range in the numbers of the mushaf on screen; nil while they cannot be read. The units it
+    /// was chosen as tell apart two verses that share a Hafs verse.
     @MainActor
     static func repeatRange(
         fromHafs start: VerseKey,
         to end: VerseKey,
+        startUnit: AudioUnitTargetModel? = nil,
+        endUnit: AudioUnitTargetModel? = nil,
         numbering: PlaybackRangeNumbering
     ) -> (start: VerseKey, end: VerseKey)? {
         guard !numbering.isHafsFallback else { return nil }
-        return (numbering.firstVerse(holding: start), numbering.lastVerse(holding: end))
+        return (
+            numbering.verse(of: startUnit) ?? numbering.firstVerse(holding: start),
+            numbering.verse(of: endUnit) ?? numbering.lastVerse(holding: end)
+        )
     }
 }
 
@@ -475,18 +481,29 @@ public struct MushafToolbarView: View {
         return .idle
     }
 
-    private var resolvedBottomPadding: CGFloat {
+    /// The iPad sizes of the buttons (`Stack.Toolbar`, `app/mushaf.tsx`) do not depend on the safe area.
+    private var layout: MushafReaderLayout.Toolbar {
+        MushafReaderLayout.toolbar(isPad: MushafReaderLayout.isPad, safeBottom: windowSafeBottom)
+    }
+
+    private var windowSafeBottom: CGFloat {
         #if os(iOS)
         let scene = UIApplication.shared.connectedScenes
             .compactMap { $0 as? UIWindowScene }
             .first(where: { $0.activationState == .foregroundActive })
             ?? UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first
-        let safeBottom = (scene?.windows.first(where: \.isKeyWindow) ?? scene?.windows.first)?.safeAreaInsets.bottom ?? 0
-        // Keep the 48pt floating glass pill cleanly below the bottom page numeral (`78..92pt`)
+        return (scene?.windows.first(where: \.isKeyWindow) ?? scene?.windows.first)?.safeAreaInsets.bottom ?? 0
+        #else
+        return 0
+        #endif
+    }
+
+    private var resolvedBottomPadding: CGFloat {
+        #if os(iOS)
+        // On a phone, keep the 48pt floating glass pill cleanly below the bottom page numeral (`78..92pt`)
         // on both 6.1" notch iPhones (iPhone 14) and 6.3" Dynamic Island iPhones (iPhone 16/17 Pro),
         // placing the toolbar at `22..70pt` from the screen bottom with 8pt clear air above it.
-        let targetScreenBottomMargin: CGFloat = safeBottom >= 20 ? 22 : 12
-        return targetScreenBottomMargin - safeBottom
+        return layout.bottom - windowSafeBottom
         #else
         return 12
         #endif
@@ -511,25 +528,9 @@ public struct MushafToolbarView: View {
         }
         .background(Color.clear)
         .animation(.easeInOut(duration: 0.20), value: mode)
-        .onChange(of: store.audioTimestampError) { _, _ in
-            emitPlaybackNoticeIfNeeded()
-        }
-        .onChange(of: store.audioIgnoredStartVerseKey) { _, _ in
-            emitPlaybackNoticeIfNeeded()
-        }
-        // The same refusal twice in a row keeps the same error.
-        .onChange(of: store.audioStartSerial) { _, _ in
-            emitPlaybackNoticeIfNeeded()
-        }
-        .onChange(of: store.audioNumberingMode) { _, _ in
-            // A surah asked for from verse 1 skips no verse. RN's player bar says it inline; its toolbar cannot.
-            if Self.hasLiquidGlass {
-                emitPlaybackNoticeIfNeeded()
-            }
-        }
     }
 
-    private static var hasLiquidGlass: Bool {
+    static var hasLiquidGlass: Bool {
         if #available(iOS 26.0, *) { return true }
         return false
     }
@@ -551,7 +552,7 @@ public struct MushafToolbarView: View {
         .padding(.horizontal, 12)
         .frame(minHeight: 52)
         .mushafLiquidGlass(in: Capsule(), isDark: theme.isDark, interactive: false)
-        .padding(.horizontal, 28)
+        .padding(.horizontal, layout.side)
         .padding(.bottom, resolvedBottomPadding)
     }
 
@@ -603,7 +604,7 @@ public struct MushafToolbarView: View {
                             .font(.system(size: 21, weight: .semibold))
                             .foregroundStyle(ink)
                             .offset(x: language.isRTL ? 1.1 : -1.1)
-                            .frame(width: 44, height: 48)
+                            .frame(width: 44, height: layout.button)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -622,7 +623,7 @@ public struct MushafToolbarView: View {
                                     .foregroundStyle(ink)
                             }
                         }
-                        .frame(width: 44, height: 48)
+                        .frame(width: 44, height: layout.button)
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -634,14 +635,14 @@ public struct MushafToolbarView: View {
                     .accessibilityIdentifier("mushaf_toolbar_mic")
                 }
                 .padding(.horizontal, 3)
-                .frame(height: 48)
+                .frame(height: layout.button)
                 .mushafLiquidGlass(in: Capsule(), isDark: theme.isDark)
             } else {
                 Button(action: onOpenOptions) {
                     Image(systemName: "play.fill")
                         .font(.system(size: 21, weight: .semibold))
                         .foregroundStyle(ink)
-                        .frame(width: 48, height: 48)
+                        .frame(width: layout.button, height: layout.button)
                         .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
@@ -656,7 +657,7 @@ public struct MushafToolbarView: View {
                     Image(systemName: "magnifyingglass")
                         .font(.system(size: 22, weight: .medium))
                         .foregroundStyle(ink)
-                        .frame(width: 48, height: 48)
+                        .frame(width: layout.button, height: layout.button)
                         .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
@@ -670,7 +671,7 @@ public struct MushafToolbarView: View {
                     Image(systemName: "ellipsis.circle")
                         .font(.system(size: 22, weight: .regular))
                         .foregroundStyle(ink)
-                        .frame(width: 48, height: 48)
+                        .frame(width: layout.button, height: layout.button)
                         .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
@@ -679,16 +680,9 @@ public struct MushafToolbarView: View {
                 .accessibilityIdentifier("mushaf_toolbar_options")
             }
         }
-        .frame(height: 48)
-        .padding(.horizontal, 28)
+        .frame(height: layout.button)
+        .padding(.horizontal, layout.side)
         .padding(.bottom, resolvedBottomPadding)
-    }
-
-    /// Also named while no verse is recited: during the basmala, before the timings arrive, without tracking.
-    private var playingSurahName: String? {
-        let surahId = store.activePlayingVerse?.surah ?? store.player.mushafState.currentSurah
-        guard let surah = store.surahs.first(where: { $0.id == surahId }) else { return nil }
-        return (language == .ar && !surah.nameArabic.isEmpty) ? surah.nameArabic : surah.name
     }
 
     private var displayedVerseLabel: String? {
@@ -706,6 +700,8 @@ public struct MushafToolbarView: View {
         let shown = MushafPlaybackNoticeEvaluator.repeatRange(
             fromHafs: start,
             to: end,
+            startUnit: store.repeatRangeStartUnit,
+            endUnit: store.repeatRangeEndUnit,
             numbering: PlaybackRangeNumbering(rewayah: store.rewayah, engine: store.engine)
         )
         guard let shown, MushafPlaybackNoticeEvaluator.namesRepeat(
@@ -722,7 +718,7 @@ public struct MushafToolbarView: View {
     private func activeAudioToolbar(theme: MushafReadingThemeSpec) -> some View {
         let skipDisabled = store.audioNumberingMode == .disabled
         let ink = toolbarInk(for: theme)
-        let surahName = playingSurahName
+        let surahName = store.playingSurahName(for: language)
         let repeatRange = displayedRepeatRange
         let playbackInfo = MushafPlaybackNoticeEvaluator.formatPlaybackInfo(
             surahName: surahName,
@@ -764,16 +760,12 @@ public struct MushafToolbarView: View {
                 // Strictly LTR-preserved transport order even in RTL app locales (`origin/develop` parity).
                 HStack(spacing: 6) {
                     Button {
-                        if skipDisabled {
-                            emitPlaybackNoticeIfNeeded()
-                        } else {
-                            store.skipPreviousAyah()
-                        }
+                        store.skipPreviousAyah()
                     } label: {
                         Image(systemName: "backward.end.fill")
                             .font(.system(size: 18))
                             .foregroundStyle(ink.opacity(skipDisabled ? 0.35 : 1.0))
-                            .frame(width: 44, height: 48)
+                            .frame(width: 44, height: layout.button)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -794,7 +786,7 @@ public struct MushafToolbarView: View {
                                     .foregroundStyle(ink)
                             }
                         }
-                        .frame(width: 44, height: 48)
+                        .frame(width: 44, height: layout.button)
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -807,16 +799,12 @@ public struct MushafToolbarView: View {
                     .accessibilityIdentifier("mushaf_toolbar_play_pause")
 
                     Button {
-                        if skipDisabled {
-                            emitPlaybackNoticeIfNeeded()
-                        } else {
-                            store.skipNextAyah()
-                        }
+                        store.skipNextAyah()
                     } label: {
                         Image(systemName: "forward.end.fill")
                             .font(.system(size: 18))
                             .foregroundStyle(ink.opacity(skipDisabled ? 0.35 : 1.0))
-                            .frame(width: 44, height: 48)
+                            .frame(width: 44, height: layout.button)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -826,7 +814,7 @@ public struct MushafToolbarView: View {
                 }
                 .environment(\.layoutDirection, .leftToRight)
                 .padding(.horizontal, 6)
-                .frame(height: 48)
+                .frame(height: layout.button)
                 .mushafLiquidGlass(in: Capsule(), isDark: theme.isDark)
 
                 HStack {
@@ -836,7 +824,7 @@ public struct MushafToolbarView: View {
                         Image(systemName: "stop.fill")
                             .font(.system(size: 20, weight: .semibold))
                             .foregroundStyle(ink)
-                            .frame(width: 48, height: 48)
+                            .frame(width: layout.button, height: layout.button)
                             .contentShape(Circle())
                     }
                     .buttonStyle(.plain)
@@ -850,7 +838,7 @@ public struct MushafToolbarView: View {
                         Image(systemName: "ellipsis.circle")
                             .font(.system(size: 22, weight: .regular))
                             .foregroundStyle(ink)
-                            .frame(width: 48, height: 48)
+                            .frame(width: layout.button, height: layout.button)
                             .contentShape(Circle())
                     }
                     .buttonStyle(.plain)
@@ -859,9 +847,9 @@ public struct MushafToolbarView: View {
                     .accessibilityIdentifier("mushaf_toolbar_options")
                 }
             }
-            .frame(height: 48)
+            .frame(height: layout.button)
         }
-        .padding(.horizontal, 28)
+        .padding(.horizontal, layout.side)
         .padding(.bottom, resolvedBottomPadding)
     }
 
@@ -898,7 +886,7 @@ public struct MushafToolbarView: View {
                         Image(systemName: "chevron.left.2")
                             .font(.system(size: 20, weight: .medium))
                             .foregroundStyle(ink)
-                            .frame(width: 34, height: 48)
+                            .frame(width: 34, height: layout.button)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -911,7 +899,7 @@ public struct MushafToolbarView: View {
                         Image(systemName: "chevron.left")
                             .font(.system(size: 20, weight: .medium))
                             .foregroundStyle(ink)
-                            .frame(width: 44, height: 48)
+                            .frame(width: 44, height: layout.button)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -932,7 +920,7 @@ public struct MushafToolbarView: View {
                                     .foregroundStyle(listeningRed)
                             }
                         }
-                        .frame(width: 34, height: 48)
+                        .frame(width: 34, height: layout.button)
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -941,7 +929,7 @@ public struct MushafToolbarView: View {
                 }
                 .environment(\.layoutDirection, .leftToRight)
                 .padding(.horizontal, 8)
-                .frame(height: 48)
+                .frame(height: layout.button)
                 .mushafLiquidGlass(in: Capsule(), isDark: theme.isDark)
             } else {
                 Button {
@@ -958,7 +946,7 @@ public struct MushafToolbarView: View {
                                 .foregroundStyle(listeningRed)
                         }
                     }
-                    .frame(width: 48, height: 48)
+                    .frame(width: layout.button, height: layout.button)
                     .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
@@ -974,7 +962,7 @@ public struct MushafToolbarView: View {
                     Image(systemName: "stop.fill")
                         .font(.system(size: 20, weight: .semibold))
                         .foregroundStyle(ink)
-                        .frame(width: 48, height: 48)
+                        .frame(width: layout.button, height: layout.button)
                         .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
@@ -990,7 +978,7 @@ public struct MushafToolbarView: View {
                     Image(systemName: store.recitationHideText ? "eye.slash" : "eye")
                         .font(.system(size: 21, weight: .medium))
                         .foregroundStyle(ink)
-                        .frame(width: 48, height: 48)
+                        .frame(width: layout.button, height: layout.button)
                         .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
@@ -1003,29 +991,8 @@ public struct MushafToolbarView: View {
                 .accessibilityIdentifier("mushaf_toolbar_hide_eye")
             }
         }
-        .frame(height: 48)
-        .padding(.horizontal, 28)
+        .frame(height: layout.button)
+        .padding(.horizontal, layout.side)
         .padding(.bottom, resolvedBottomPadding)
-    }
-
-    private func emitPlaybackNoticeIfNeeded() {
-        // The bar already shows it.
-        guard refusalInBar == nil else { return }
-        let numberingMode = MushafPlaybackNoticeEvaluator.noticedNumberingMode(
-            store.audioNumberingMode,
-            ignoredStartVerseKey: store.audioIgnoredStartVerseKey,
-            liquidGlass: Self.hasLiquidGlass
-        )
-        if let notice = MushafPlaybackNoticeEvaluator.evaluate(
-            numberingMode: numberingMode,
-            timestampError: store.audioTimestampError,
-            ignoredStartVerseKey: store.audioIgnoredStartVerseKey,
-            surahName: playingSurahName,
-            rewayahLabel: MushafMetadata.shortRewayahLabel(store.rewayah),
-            engine: store.engine,
-            language: language
-        ) {
-            store.showToast(title: notice.title, message: notice.message, preset: notice.preset)
-        }
     }
 }

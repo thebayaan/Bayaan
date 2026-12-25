@@ -216,8 +216,7 @@ public struct MushafFloatingHeaderView: View {
         let titleDarkTint: Color? = themeSpec.isDark ? Color.black.opacity(0.5) : nil
         // Align iPhone top floating glass pills (`topBarInset = 0`) so all 3 pills sit at exact
         // `centerPillY = 171..332` (`back_cy ≈ 84.1pt = 252px @3x`) matching `origin/develop` (`[R4-01]`).
-        // On iPad (`safeTop = 24pt`), keep a 5pt top inset below the status bar.
-        let topBarInset: CGFloat = BayaanScale.isTablet ? 5 : 0
+        let bar = MushafReaderLayout.header(isPad: MushafReaderLayout.isPad, isTabletWindow: BayaanScale.isTablet)
         // Native iOS 26 light-mode Liquid Glass symbol ink measures `#161915` (`[F-09]`).
         let glassIconInk: Color = themeSpec.isDark ? themeSpec.text : Color(bayaanHex: "#161915")
         let metaText = headerMetaText
@@ -350,8 +349,8 @@ public struct MushafFloatingHeaderView: View {
             }
         }
         .frame(minHeight: 44)
-        .padding(.horizontal, 16)
-        .padding(.top, topBarInset)
+        .padding(.horizontal, bar.side)
+        .padding(.top, bar.top)
         .background(Color.clear)
         .environment(\.layoutDirection, isRTL ? .rightToLeft : .leftToRight)
     }

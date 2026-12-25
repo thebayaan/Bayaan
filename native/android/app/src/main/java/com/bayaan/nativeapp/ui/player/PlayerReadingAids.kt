@@ -11,8 +11,7 @@ import com.bayaan.core.models.LanguageCode as FfiLanguageCode
 import com.bayaan.nativeapp.core.BayaanApplication
 import com.bayaan.nativeapp.core.BayaanRepository
 import com.bayaan.nativeapp.core.model.LanguageCode
-import com.bayaan.nativeapp.ui.settings.RustSettingsBridge
-import com.bayaan.nativeapp.ui.settings.translationLevelToScale
+import com.bayaan.nativeapp.ui.mushaf.readTransliterationScale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -50,10 +49,7 @@ private suspend fun loadPlayerReadingAids(
     language: LanguageCode,
 ): PlayerReadingAids {
     val defaults = PlayerReadingAids.defaultsFor(language)
-    val scale = repository.getPreference(RustSettingsBridge.KEY_TRANSLITERATION_FONT_SCALE)?.toFloatOrNull()
-        ?: repository.getPreference(RustSettingsBridge.KEY_LEGACY_TRANSLITERATION_FONT_LEVEL)?.trim('"')?.toIntOrNull()
-            ?.let(::translationLevelToScale)
-        ?: defaults.transliterationFontScale
+    val scale = withContext(Dispatchers.IO) { readTransliterationScale(repository) }
     val engine = (context.applicationContext as? BayaanApplication)?.nativeEngine?.engine
     val saved = engine?.let {
         withContext(Dispatchers.IO) {

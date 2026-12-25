@@ -187,6 +187,7 @@ jobs:
         run: ./scripts/stage-android-assets.sh --profile phone
 
       - name: Unit tests
+        id: tests
         working-directory: native/android
         run: |
           echo 'allprojects { tasks.withType<Test>().configureEach { maxParallelForks = 2 } }' > "$RUNNER_TEMP/forks.init.gradle.kts"
@@ -194,6 +195,24 @@ jobs:
             -I "$RUNNER_TEMP/forks.init.gradle.kts" \
             -Pkotlin.daemon.jvmargs=-Xmx4g \
             -Djna.library.path="$GITHUB_WORKSPACE/native/target/debug"
+
+      # Shown on the run page while the job is still going.
+      - name: Failed unit tests
+        if: failure() && steps.tests.outcome == 'failure'
+        working-directory: native/android/app/build
+        run: |
+          python3 - <<'EOF'
+          import glob
+          import xml.etree.ElementTree as ElementTree
+
+          for path in sorted(glob.glob("test-results/testDebugUnitTest/*.xml")):
+              for case in ElementTree.parse(path).iter("testcase"):
+                  failure = case.find("failure")
+                  if failure is not None:
+                      name = case.get("classname").rsplit(".", 1)[-1]
+                      reason = (failure.get("message") or "").split("\n")[0][:300]
+                      print(f"::error::{name} > {case.get('name')}: {reason}")
+          EOF
 
       - name: Compile with recitation enabled
         if: success() || failure()
@@ -224,7 +243,7 @@ jobs:
       group: native-android-start-${{ github.ref }}
       cancel-in-progress: ${{ github.event_name == 'pull_request' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 80
     defaults:
       run:
         working-directory: native
@@ -299,11 +318,17 @@ jobs:
 
       - name: Open the app in the emulator
         id: smoke
-        timeout-minutes: 20
+        timeout-minutes: 25
         run: >-
           ./scripts/smoke-android.sh
           android/app/build/outputs/apk/benchmark/app-benchmark.apk
           "$RUNNER_TEMP/screens"
+
+      - name: Use the app
+        if: always() && steps.smoke.outcome != 'skipped'
+        continue-on-error: true
+        timeout-minutes: 20
+        run: ./scripts/walk-android.py "$RUNNER_TEMP/screens"
 
       - name: Upload screenshots
         if: always() && steps.smoke.outcome != 'skipped'
@@ -371,7 +396,11 @@ jobs:
       - name: Swift test errors
         if: failure() && steps.tests.outcome == 'failure'
         working-directory: native/ios
-        run: grep -E "error:|failed \(|Fatal error|XCTAssert" swift-test.log | sort -u | head -400 || true
+        run: |
+          grep -E "error:|failed \(|Fatal error|XCTAssert" swift-test.log | sort -u | head -400 > errors.txt || true
+          cat errors.txt
+          # Shown on the run page while the job is still going.
+          grep "error:" errors.txt | head -10 | sed "s|^$PWD/|::error::|; t; s|^|::error::|" || true
 
       # The app is built even when a test fails, so one run reports both.
       - name: Rust XCFramework (simulator slice)
@@ -441,7 +470,7 @@ jobs:
           app=ios/DerivedData/Build/Products/Debug-iphonesimulator/Bayaan.app
           result=0
           ./scripts/smoke-ios.sh "$app" "$RUNNER_TEMP/screens/iphone" iPhone || result=1
-          ./scripts/smoke-ios.sh "$app" "$RUNNER_TEMP/screens/ipad" iPad || result=1
+          ./scripts/smoke-ios.sh "$app" "$RUNNER_TEMP/screens/ipad" 'iPad Pro 13,iPad' || result=1
           exit "$result"
 
       - name: Upload screenshots

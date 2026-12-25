@@ -351,6 +351,37 @@ struct WordPlayLabel: View {
     }
 }
 
+/// What could not be loaded, and a button that loads it again.
+struct StudyLoadFailedView: View {
+    let message: String
+    let themeSpec: MushafReadingThemeSpec
+    let engine: (any BayaanEngineProtocol)?
+    let language: LanguageCode
+    let onRetry: () -> Void
+
+    var body: some View {
+        VStack(spacing: 4) {
+            Text(message)
+                .font(BayaanFont.ui(size: 13, weight: .regular, language: language))
+                .foregroundStyle(themeSpec.textSecondary)
+                .multilineTextAlignment(.center)
+            Button(action: onRetry) {
+                Text(BayaanPlayerStudyL10n.t("common:actions.tryAgain", engine: engine, language: language, en: "Try again", ar: "حاول مجددًا"))
+                    .font(BayaanFont.ui(size: 13, weight: .semibold, language: language))
+                    .foregroundStyle(themeSpec.text)
+                    .padding(.horizontal, 12)
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                    .bayaanPointerHover(cornerRadius: 8)
+            }
+            .buttonStyle(.plain)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 8)
+        .environment(\.layoutDirection, language.isRTL ? .rightToLeft : .leftToRight)
+    }
+}
+
 // MARK: - Source-Compatible Standalone `IrabStudyView`
 
 public struct IrabStudyView: View {

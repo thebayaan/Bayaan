@@ -280,4 +280,21 @@ class MushafPageLayoutTest {
         assertEquals(1, recitedWordPosition(2, 3, wordIndex = 0, totalWords = 8))
         assertEquals(listOf(1, 2, 3, 3), (0..3).map { recitedWordPosition(37, 130, it, totalWords = 4) })
     }
+
+    @Test
+    fun theToolbarNeverCutsThePagesLabels() {
+        for (statusBar in 24..54) {
+            val metrics = mushafPageMetrics(
+                width = 411.dp,
+                height = 914.dp,
+                isTablet = false,
+                isLandscape = false,
+                isSpreadPane = false,
+                insetTop = statusBar.dp,
+                insetBottom = 24.dp,
+            )
+            assertTrue("status bar $statusBar", metrics.labelTop >= statusBar.dp + 60.dp)
+            assertTrue("status bar $statusBar", metrics.labelTop + 16.dp <= metrics.padTop)
+        }
+    }
 }

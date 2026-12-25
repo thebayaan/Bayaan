@@ -4,6 +4,22 @@ import SwiftUI
 import UIKit
 #endif
 
+/// Asks the opened reader for its playback options, with the target's verse as the start: Repeat on a
+/// verse of the full player (`handlePlayerRepeat`, `VerseActionsSheet.tsx`).
+public struct MushafPlayerOptionsRequest: Equatable, Sendable {
+    /// Reciter and recording (`AudioTrack.rewayahId`) of the player's track.
+    public let reciterId: String?
+    public let rewayahId: String?
+    /// The verse picked in the player as its rewayah numbers it ("S:A"); `nil` for Hafs.
+    public let unitKey: String?
+
+    public init(reciterId: String?, rewayahId: String?, unitKey: String? = nil) {
+        self.reciterId = reciterId
+        self.rewayahId = rewayahId
+        self.unitKey = unitKey
+    }
+}
+
 /// In-place deep-link navigation target delivered to the single mounted `MushafReaderView`
 /// instance (`M9-M4`: honors `rewayahHint`, `anchor`, and `focusWord` without dismissing Mushaf).
 public struct MushafDeepLinkTarget: Equatable, Sendable {
@@ -17,6 +33,7 @@ public struct MushafDeepLinkTarget: Equatable, Sendable {
     public let flashWords: [UInt16]
     /// The surah asked for by name, when the target flashes no verse of it.
     public let surahId: UInt16?
+    public let playerOptions: MushafPlayerOptionsRequest?
 
     public init(
         id: UUID = UUID(),
@@ -26,7 +43,8 @@ public struct MushafDeepLinkTarget: Equatable, Sendable {
         focusWord: UInt16? = nil,
         rewayahHint: RewayahId? = nil,
         flashWords: [UInt16] = [],
-        surahId: UInt16? = nil
+        surahId: UInt16? = nil,
+        playerOptions: MushafPlayerOptionsRequest? = nil
     ) {
         self.id = id
         self.page = page
@@ -36,6 +54,7 @@ public struct MushafDeepLinkTarget: Equatable, Sendable {
         self.rewayahHint = rewayahHint
         self.flashWords = flashWords
         self.surahId = surahId
+        self.playerOptions = playerOptions
     }
 }
 
@@ -237,14 +256,6 @@ public struct MushafReaderView: View {
         readingMode == .dualSpread || (readingMode == .classicPage && isTabletLandscape && !isVerticalScroll)
     }
 
-    var isRegularWidth: Bool {
-        #if os(iOS)
-        return horizontalSizeClass == .regular
-        #else
-        return false
-        #endif
-    }
-
     var isCompactLandscape: Bool {
         #if os(iOS)
         return verticalSizeClass == .compact && horizontalSizeClass != .regular
@@ -416,6 +427,25 @@ public struct MushafReaderView: View {
         #endif
     }
 
+    /// An iPad book page fades into the backdrop at its bottom edge too; other pages only soften.
+    private func bottomVeilStops(
+        backdrop: Color?,
+        cardColor: Color,
+        cardAlpha: Double,
+        isDark: Bool
+    ) -> [Gradient.Stop] {
+        guard let backdrop else {
+            return [
+                .init(color: cardColor.opacity(0.0), location: 0.0),
+                .init(color: cardColor.opacity(cardAlpha), location: 0.35),
+                .init(color: cardColor.opacity(cardAlpha), location: 1.0),
+            ]
+        }
+        let alphas: [Double] = isDark ? [0.0, 0.10, 0.28, 0.50, 0.65] : [0.0, 0.12, 0.35, 0.60, 0.75]
+        let locations: [CGFloat] = [0.0, 0.22, 0.50, 0.78, 1.0]
+        return zip(alphas, locations).map { Gradient.Stop(color: backdrop.opacity($0), location: $1) }
+    }
+
     @ViewBuilder
     private func classicScrollEdgeVeil(theme: MushafReadingThemeSpec) -> some View {
         let isBook = store.pageDesign == .book
@@ -428,8 +458,14 @@ public struct MushafReaderView: View {
         let leadingInset: CGFloat = isBook ? (isRightPage ? 2 : 14) : 0
         let trailingInset: CGFloat = isBook ? (isRightPage ? 14 : 2) : 0
         let sideInset: CGFloat = isBook ? 14 : 0
-        let topH: CGFloat = BayaanScale.isTablet ? 98 : 72
-        let bottomH: CGFloat = BayaanScale.isTablet ? 44 : 36
+        let isPad = MushafReaderLayout.isPad
+        let heights = MushafReaderLayout.veilHeights(isPad: isPad, isTabletWindow: BayaanScale.isTablet)
+        let bottomStops = bottomVeilStops(
+            backdrop: isPad && isBook ? topVeilColor : nil,
+            cardColor: cardColor,
+            cardAlpha: veilAlpha,
+            isDark: theme.isDark
+        )
 
         VStack(spacing: 0) {
             // Smooth iOS 26 UINavigationBar top scroll-edge fade blending `theme.edgeBackground`
@@ -452,7 +488,7 @@ public struct MushafReaderView: View {
                 startPoint: .top,
                 endPoint: .bottom
             )
-            .frame(height: topH)
+            .frame(height: heights.top)
             .padding(.top, verticalAnchor)
             .padding(.leading, leadingInset)
             .padding(.trailing, trailingInset)
@@ -460,15 +496,11 @@ public struct MushafReaderView: View {
             Spacer(minLength: 0)
 
             LinearGradient(
-                stops: [
-                    .init(color: cardColor.opacity(0.0), location: 0.0),
-                    .init(color: cardColor.opacity(veilAlpha), location: 0.35),
-                    .init(color: cardColor.opacity(veilAlpha), location: 1.0),
-                ],
+                stops: bottomStops,
                 startPoint: .top,
                 endPoint: .bottom
             )
-            .frame(height: bottomH)
+            .frame(height: heights.bottom)
             .padding(.bottom, verticalAnchor)
             .padding(.horizontal, sideInset)
         }

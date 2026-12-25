@@ -5,6 +5,7 @@
 
 > **The status columns are a snapshot** of the baseline commit `975090b` below, taken before most of the
 > app was built. They were not updated since: read `[MISSING]` and `[PARTIAL]` as "missing at the start".
+> The IndoPak mushaf has 604 pages today, not the 610 named below.
 
 ## Audited Repository Baseline
 

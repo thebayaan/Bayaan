@@ -862,23 +862,6 @@ class BayaanPlaybackControllerTest {
         for (surah in listOf(36, null)) {
             for (trackId in listOf("upload-u1", "upload:u1")) {
                 TestBayaanRepository().use { repo ->
-                    repo.recordListeningHistory(
-                        FfiListeningHistoryEntry(
-                            id = "upload-u1",
-                            reciterId = "upload",
-                            rewayatId = null,
-                            surahNumber = surah?.toUShort(),
-                            positionMs = 0uL,
-                            durationMs = 0uL,
-                            isUserUpload = true,
-                            userRecitationId = "u1",
-                            titleOverride = "My recitation",
-                            artistOverride = null,
-                            playCount = 1u,
-                            updatedAtMs = 7L,
-                        ),
-                        incrementPlays = true,
-                    )
                     val harness = createControllerHarness(repo = repo)
                     val upload = sampleSurahTrack(surah = 36, source = AudioSourceKind.MAIN, durationMs = 3_600_000L)
                         .copy(id = trackId, surah = surah, reciterId = if (surah == null) null else "alafasy")
@@ -896,6 +879,28 @@ class BayaanPlaybackControllerTest {
                     assertEquals(1u, entry.playCount)
                 }
             }
+        }
+    }
+
+    @Test
+    fun anUploadReachedWithNextGetsItsOwnHistoryEntry() = runTest {
+        TestBayaanRepository().use { repo ->
+            val harness = createControllerHarness(repo = repo)
+            val surah = sampleSurahTrack(surah = 1, source = AudioSourceKind.MAIN)
+            val upload = sampleSurahTrack(surah = 36, source = AudioSourceKind.MAIN)
+                .copy(id = "upload-u1", surah = null, reciterId = null, title = "My recitation", artist = "")
+            harness.controller.dispatchSuspending(AudioCommand.LoadQueue(AudioSourceKind.MAIN, listOf(surah, upload)))
+            runCurrent()
+            assertEquals(1, repo.history().size)
+
+            harness.controller.dispatchSuspending(AudioCommand.SkipNext)
+            runCurrent()
+
+            val entry = repo.history().single { it.isUserUpload }
+            assertEquals("upload-u1", entry.id)
+            assertEquals("u1", entry.userRecitationId)
+            assertEquals("My recitation", entry.titleOverride)
+            assertEquals(1u, entry.playCount)
         }
     }
 
@@ -1690,9 +1695,7 @@ class BayaanPlaybackControllerTest {
 
             start("untimed-rewayat", surah = 36)
             assertEquals(MushafPlaybackError.TIMESTAMPS_UNAVAILABLE, harness.controller.uiState.value.mushafPlaybackError)
-            val failure = harness.controller.uiState.value.playbackFailureNotice
-            assertEquals(repo.localizedString("player", "playback.failedTitle", "missing"), failure?.title)
-            assertFalse(failure?.title, failure?.title.orEmpty().any { it in 'a'..'z' })
+            assertNull(harness.controller.uiState.value.playbackFailureNotice)
 
             start("timed-rewayat", surah = 36)
             assertEquals(MushafPlaybackError.TIMESTAMPS_LOAD_FAILED, harness.controller.uiState.value.mushafPlaybackError)
@@ -1704,6 +1707,15 @@ class BayaanPlaybackControllerTest {
             assertEquals(MushafPlaybackError.AUDIO_LOAD_FAILED, harness.controller.uiState.value.mushafPlaybackError)
             harness.controller.dispatchSuspending(AudioCommand.MushafStop)
             assertNull(harness.controller.uiState.value.mushafPlaybackError)
+
+            val main = sampleSurahTrack(surah = 1, source = AudioSourceKind.MAIN)
+            harness.controller.dispatchSuspending(AudioCommand.LoadQueue(AudioSourceKind.MAIN, listOf(main)))
+            runCurrent()
+            harness.engine.emitError("HTTP 503")
+            runCurrent()
+            val failure = harness.controller.uiState.value.playbackFailureNotice
+            assertEquals(repo.localizedString("player", "playback.failedTitle", "missing"), failure?.title)
+            assertFalse(failure?.title, failure?.title.orEmpty().any { it in 'a'..'z' })
         }
     }
 
@@ -2903,11 +2915,9 @@ class BayaanPlaybackControllerTest {
                 harness.controller.uiState.value.activeChannel,
             )
             assertEquals(PlaybackStatus.PAUSED, harness.controller.uiState.value.status)
-            assertEquals(1, harness.controller.uiState.value.playbackFailureCount)
-            assertEquals(
-                FfiAudioNoticeKind.PLAYBACK_FAILURE,
-                harness.controller.uiState.value.playbackFailureNotice?.kind,
-            )
+            // The reader shows its own reason, so there is no general notice besides.
+            assertNull(harness.controller.uiState.value.playbackFailureNotice)
+            assertNotNull(harness.controller.uiState.value.mushafPlaybackError)
 
             // Null fetcher (offline/unmounted) also calls mushafPlayerOnLoadFailed instead of deadlocking in LOADING
             fakeNowMs += 5_000L
@@ -3038,8 +3048,15 @@ class BayaanPlaybackControllerTest {
             assertTrue("Cross-surah Mushaf transition must keep ExoPlayer playing", harness.engine.isPlaying)
             assertTrue(harness.engine.wantsToPlay)
 
-            // Cross-surah step back from Surah 2:1 -> Surah 1:7 strictly offline with ZERO CDN calls!
+            // On a surah's first verse Previous has nowhere to go, as in the RN app.
             harness.controller.dispatchSuspending(AudioCommand.MushafPreviousVerse)
+            runCurrent()
+            assertEquals(2u.toUShort(), harness.controller.uiState.value.mushafState?.currentSurah)
+            assertEquals(1u.toUShort(), harness.controller.uiState.value.mushafState?.currentAyah)
+
+            harness.controller.dispatchSuspending(
+                AudioCommand.StartMushafPlayback(mushafRequest(rewayatId, surah = 1, startAyah = 7)),
+            )
             runCurrent()
             assertEquals(0, cdnCalls)
             assertEquals(1u.toUShort(), harness.controller.uiState.value.mushafState?.currentSurah)

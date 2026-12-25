@@ -57,7 +57,9 @@ import com.bayaan.nativeapp.ui.components.icons.BayaanIcon
 import com.bayaan.nativeapp.ui.components.icons.BayaanIconImage
 import com.bayaan.nativeapp.ui.mushaf.MushafBasmalaText
 import com.bayaan.nativeapp.ui.mushaf.MushafTextWeight
+import com.bayaan.nativeapp.ui.mushaf.MushafUnitMarksSource
 import com.bayaan.nativeapp.ui.mushaf.MushafVisualTokens
+import com.bayaan.nativeapp.ui.mushaf.shownIn
 import com.bayaan.nativeapp.ui.study.rememberAllahNameColor
 import com.bayaan.nativeapp.ui.study.rememberStudyArabicFontFamily
 import com.bayaan.nativeapp.ui.study.studyArabicScript
@@ -129,6 +131,7 @@ fun PlayerQuranView(
     onOpenVerseRow: ((PlayerVerseSelection) -> Unit)? = null,
     trackingUnavailable: Boolean = false,
     readingAids: PlayerReadingAids? = null,
+    unitMarksSource: MushafUnitMarksSource = rememberEngineUnitMarksSource(),
 ) {
     val colors = Bayaan.colors
     val strings = LocalBayaanStrings.current
@@ -136,12 +139,15 @@ fun PlayerQuranView(
     val prefs by repository.observePreferences().collectAsStateWithLifecycle()
     val settings by repository.observeAppSettings().collectAsStateWithLifecycle()
     val notes by repository.observeNotes().collectAsStateWithLifecycle(initialValue = emptyList())
-    val notedVerseKeys = remember(notes) { notes.mapTo(HashSet()) { it.verseKey } }
     val savedAids = rememberPlayerReadingAids(repository, prefs.language)
     val aids = readingAids ?: savedAids ?: PlayerReadingAids(showTranslation = false)
     val textWeight = MushafTextWeight.fromId(settings.arabicTextWeight)
     val allahNameColor = rememberAllahNameColor(colors.isDark)
     val textRewayah = rewayah ?: RewayahId.HAFS
+    val notedVerseKeys = remember(notes, textRewayah) {
+        notes.shownIn(textRewayah) { it.anchor }.mapTo(HashSet()) { it.verseKey }
+    }
+    val unitMarks = rememberPlayerUnitMarks(repository, unitMarksSource, textRewayah, surahId)
     val arabicFont = rememberStudyArabicFontFamily(studyArabicScript(prefs.mushafScript, textRewayah))
     val wordGridFont = rememberStudyArabicFontFamily(studyArabicScript(prefs.mushafScript, RewayahId.HAFS))
     val rowsTajweed = prefs.tajweedEnabled && rewayah == RewayahId.HAFS
@@ -338,7 +344,7 @@ fun PlayerQuranView(
                 val showTransliteration = aids.showTransliteration && textRewayah == RewayahId.HAFS
                 val transliteration by produceState("", repository, row.verseKey, showTransliteration) {
                     value = if (showTransliteration) {
-                        safeLoad { repository.getVerseTransliteration(row.verseKey) }.orEmpty()
+                        safeLoad { repository.getVerseTransliterationMarkup(row.verseKey) }.orEmpty()
                     } else {
                         ""
                     }
@@ -353,7 +359,14 @@ fun PlayerQuranView(
                     enabled = settings.showWbw,
                 )
                 val isVerse = row.label != null
-                val highlight = row.hafsKeys.firstNotNullOfOrNull(annotations.highlightedVerseColors::get)
+                val highlight = if (unitMarks != null) {
+                    unitMarks.highlightByUnitKey[row.label]?.colorHex
+                } else {
+                    row.hafsKeys.firstNotNullOfOrNull(annotations.highlightedVerseColors::get)
+                }
+                val isBookmarked = unitMarks?.bookmarkedUnitKeys?.contains(row.label)
+                    ?: row.hafsKeys.any(annotations.bookmarkedVerseKeys::contains)
+                val hasNote = unitMarks?.notedUnitKeys?.contains(row.label) ?: row.hafsKeys.any(notedVerseKeys::contains)
                 PlayerVerseRow(
                     row = row,
                     translations = translations,
@@ -363,8 +376,8 @@ fun PlayerQuranView(
                     rewayah = textRewayah,
                     active = row.key in litRowKeys,
                     selection = selection?.takeIf { it.rowKey == row.key },
-                    isBookmarked = isVerse && row.hafsKeys.any(annotations.bookmarkedVerseKeys::contains),
-                    hasNote = isVerse && row.hafsKeys.any(notedVerseKeys::contains),
+                    isBookmarked = isVerse && isBookmarked,
+                    hasNote = isVerse && hasNote,
                     highlightTint = highlight?.takeIf { isVerse }?.let(MushafVisualTokens::resolveHighlightTint),
                     numbering = prefs.language.numberingSystem,
                     arabicFont = arabicFont,

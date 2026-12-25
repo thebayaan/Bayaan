@@ -64,6 +64,24 @@ private func recitationWordRefSubtitle(
     )
 }
 
+private func recitationFlagRefSubtitle(
+    _ flag: RecitationShownFlagModel,
+    engine: (any BayaanEngineProtocol)?,
+    language: LanguageCode
+) -> String {
+    RecitationL10n.tr(
+        "sheets:recitationSummary.flagRef",
+        params: [
+            TranslationParam(key: "surah", value: recitationSurahDisplayName(flag.surah, engine: engine, language: language)),
+            TranslationParam(key: "ayah", value: RecitationL10n.formatNumber(Int(flag.ayah), engine: engine, language: language)),
+        ],
+        engine: engine,
+        language: language,
+        en: "{{surah}} · ayah {{ayah}}",
+        ar: "{{surah}} · الآية {{ayah}}"
+    )
+}
+
 private func recitationHafsVerseText(
     verseKey: VerseKey,
     engine: (any BayaanEngineProtocol)?,
@@ -1034,14 +1052,14 @@ public struct RecitationSummarySheetView: View {
                     .foregroundStyle(palette.textSecondary)
                     .multilineTextAlignment(.leading)
                 HStack(spacing: BayaanScale.ms(8)) {
-                    actionChip(showLabel, palette: palette) {
+                    actionChip(showLabel, place: whereText, palette: palette) {
                         controller.dismissSummarySheet()
                         dismiss()
                         onShowVerse(VerseKey(surah: mark.surah, ayah: mark.ayah))
                     }
                     .accessibilityIdentifier("recitation_summary_show_button")
 
-                    actionChip(retryLabel, palette: palette) {
+                    actionChip(retryLabel, place: whereText, palette: palette) {
                         controller.dismissSummarySheet()
                         dismiss()
                         onRetryTarget(.singleAyah(VerseKey(surah: mark.surah, ayah: mark.ayah), mode: .correction))
@@ -1049,7 +1067,7 @@ public struct RecitationSummarySheetView: View {
                     .accessibilityIdentifier("recitation_summary_retry_button")
 
                     if mark.status == .mistake {
-                        actionChip(readCorrectlyLabel, palette: palette) {
+                        actionChip(readCorrectlyLabel, place: whereText, palette: palette) {
                             controller.dismissSummaryMark(mark)
                         }
                     }
@@ -1077,17 +1095,7 @@ public struct RecitationSummarySheetView: View {
                 .foregroundStyle(palette.textSecondary.opacity(0.70))
 
             ForEach(summary.flags) { flag in
-                let whereText = RecitationL10n.tr(
-                    "sheets:recitationSummary.flagRef",
-                    params: [
-                        TranslationParam(key: "surah", value: recitationSurahDisplayName(flag.surah, engine: eng, language: language)),
-                        TranslationParam(key: "ayah", value: RecitationL10n.formatNumber(Int(flag.ayah), engine: eng, language: language)),
-                    ],
-                    engine: eng,
-                    language: language,
-                    en: "{{surah}} · ayah {{ayah}}",
-                    ar: "{{surah}} · الآية {{ayah}}"
-                )
+                let whereText = recitationFlagRefSubtitle(flag, engine: eng, language: language)
                 VStack(alignment: .leading, spacing: BayaanScale.ms(4)) {
                     Text(whereText)
                         .font(BayaanFont.ui(size: BayaanScale.ms(13), weight: .semibold, language: language))
@@ -1098,17 +1106,17 @@ public struct RecitationSummarySheetView: View {
                         .foregroundStyle(palette.textSecondary)
                         .multilineTextAlignment(.leading)
                     HStack(spacing: BayaanScale.ms(8)) {
-                        actionChip(showLabel, palette: palette) {
+                        actionChip(showLabel, place: whereText, palette: palette) {
                             controller.dismissSummarySheet()
                             dismiss()
                             onShowVerse(VerseKey(surah: flag.surah, ayah: flag.ayah))
                         }
-                        actionChip(retryLabel, palette: palette) {
+                        actionChip(retryLabel, place: whereText, palette: palette) {
                             controller.dismissSummarySheet()
                             dismiss()
                             onRetryTarget(.singleAyah(VerseKey(surah: flag.surah, ayah: flag.ayah), mode: .correction))
                         }
-                        actionChip(readCorrectlyLabel, palette: palette) {
+                        actionChip(readCorrectlyLabel, place: whereText, palette: palette) {
                             controller.dismissShownFlag(flag)
                         }
                     }
@@ -1183,30 +1191,34 @@ public struct RecitationSummarySheetView: View {
                         Rectangle()
                             .fill(palette.textPrimary.opacity(0.06))
                             .frame(height: 1)
+                        let flags = RecitationShownFlagModel.saved(record.flags, dismissed: controller.dismissedFlagKeys)
+                        ForEach(flags) { flag in
+                            historyFlagRow(flag, palette: palette)
+                        }
                         let mistakeWords = record.words.filter { $0.result == .mistake }
-                        if mistakeWords.isEmpty {
+                        if flags.isEmpty && mistakeWords.isEmpty {
                             Text(language == .ar ? "لا توجد علامات كلمات متبقية في هذه الجلسة." : "No remaining word marks in this take.")
                                 .font(BayaanFont.ui(size: BayaanScale.ms(12), weight: .regular, language: language))
                                 .foregroundStyle(palette.textSecondary)
                                 .multilineTextAlignment(.leading)
                         } else {
                             ForEach(mistakeWords) { w in
+                                let whereText = recitationWordRefSubtitle(
+                                    surah: w.surah,
+                                    ayah: w.ayah,
+                                    wordPosition1Based: w.word,
+                                    isAdded: w.added,
+                                    engine: eng,
+                                    language: language
+                                )
+                                let dismissLabel = language == .ar ? "تجاهل" : "Dismiss"
                                 HStack {
-                                    Text(
-                                        recitationWordRefSubtitle(
-                                            surah: w.surah,
-                                            ayah: w.ayah,
-                                            wordPosition1Based: w.word,
-                                            isAdded: w.added,
-                                            engine: eng,
-                                            language: language
-                                        )
-                                    )
+                                    Text(whereText)
                                     .font(BayaanFont.ui(size: BayaanScale.ms(12), weight: .medium, language: language))
                                     .foregroundStyle(palette.textPrimary)
                                     .multilineTextAlignment(.leading)
                                     Spacer()
-                                    Button(language == .ar ? "تجاهل" : "Dismiss") {
+                                    Button(dismissLabel) {
                                         controller.dismissRecitationMark(
                                             RecitationMistakeSelection(
                                                 surah: w.surah,
@@ -1222,6 +1234,7 @@ public struct RecitationSummarySheetView: View {
                                     .font(BayaanFont.ui(size: BayaanScale.ms(12), weight: .semibold, language: language))
                                     .foregroundStyle(palette.textSecondary)
                                     .buttonStyle(.plain)
+                                    .accessibilityLabel("\(dismissLabel), \(whereText)")
                                 }
                             }
                         }
@@ -1261,6 +1274,22 @@ public struct RecitationSummarySheetView: View {
                 ))
             }
         }
+    }
+
+    private func historyFlagRow(_ flag: RecitationShownFlagModel, palette: HifzStudioPalette) -> some View {
+        let eng = resolvedEngine
+        return VStack(alignment: .leading, spacing: 2) {
+            Text(recitationFlagRefSubtitle(flag, engine: eng, language: language))
+                .font(BayaanFont.ui(size: BayaanScale.ms(12), weight: .medium, language: language))
+                .foregroundStyle(palette.textPrimary)
+                .multilineTextAlignment(.leading)
+            Text(RecitationL10n.shownFlagMessage(flag.parsedKind, engine: eng, language: language))
+                .font(BayaanFont.ui(size: BayaanScale.ms(12), weight: .regular, language: language))
+                .foregroundStyle(palette.textSecondary)
+                .multilineTextAlignment(.leading)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
     }
 
     private func clearHistoryText(_ key: String, en: String, ar: String) -> String {
@@ -1319,7 +1348,13 @@ public struct RecitationSummarySheetView: View {
         return "\(count) flag(s)"
     }
 
-    private func actionChip(_ label: String, palette: HifzStudioPalette, action: @escaping () -> Void) -> some View {
+    /// `place` names the row for VoiceOver, as every row has the same buttons.
+    private func actionChip(
+        _ label: String,
+        place: String,
+        palette: HifzStudioPalette,
+        action: @escaping () -> Void
+    ) -> some View {
         Button(action: action) {
             Text(label)
                 .font(BayaanFont.ui(size: BayaanScale.ms(13), weight: .medium, language: language))
@@ -1332,6 +1367,7 @@ public struct RecitationSummarySheetView: View {
                 )
         }
         .buttonStyle(.plain)
+        .accessibilityLabel("\(label), \(place)")
     }
 
     private func formatTakeTimestamp(_ unixMs: Int64) -> String {

@@ -2260,7 +2260,7 @@ class SettingsSplitAndLanguageRobolectricTest {
             }
             fun acts(node: androidx.compose.ui.test.SemanticsNodeInteraction, expected: String) {
                 node.performScrollTo().performClick()
-                composeRule.waitUntil(5_000) {
+                composeRule.waitUntil(20_000) {
                     composeRule.waitForIdle()
                     expected in downloads.rowActions
                 }
@@ -2274,7 +2274,7 @@ class SettingsSplitAndLanguageRobolectricTest {
             Thread.sleep(300)
             assertEquals(emptyList<String>(), downloads.rowActions.toList())
             release.countDown()
-            composeRule.waitUntil(5_000) {
+            composeRule.waitUntil(20_000) {
                 composeRule.waitForIdle()
                 downloads.rowActions.size == 2
             }

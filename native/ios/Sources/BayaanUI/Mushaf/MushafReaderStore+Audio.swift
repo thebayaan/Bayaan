@@ -100,7 +100,17 @@ extension MushafReaderStore {
 
     /// Plays from `startVerse` through `endVerse` once (also across surahs), or to the end of its surah
     /// when `endVerse` is `nil` (the verse actions; only the bar's Play button goes on to the next surah).
-    public func playMushafSelection(startVerse: VerseKey, endVerse: VerseKey? = nil) {
+    ///
+    /// The units name the verses of the shown rewayah behind the two Hafs keys, so that a verse that is only a
+    /// part of a Hafs verse starts and ends where it does itself.
+    public func playMushafSelection(
+        startVerse: VerseKey,
+        endVerse: VerseKey? = nil,
+        startUnit: AudioUnitTargetModel? = nil,
+        endUnit: AudioUnitTargetModel? = nil
+    ) {
+        // Without an end, the range of a verse of the rewayah ends with the last one of its surah.
+        let endUnit = endUnit ?? (endVerse == nil && startUnit != nil ? lastUnit(ofSurah: startVerse.surah) : nil)
         let endVerse = endVerse ?? VerseKey(
             surah: startVerse.surah,
             ayah: QuranCatalog.verseCount(forSurah: startVerse.surah)
@@ -111,9 +121,18 @@ extension MushafReaderStore {
         isAbRepeatActive = false
         repeatRangeStart = start
         repeatRangeEnd = end
+        repeatRangeStartUnit = startIsFirst ? startUnit : endUnit
+        repeatRangeEndUnit = startIsFirst ? endUnit : startUnit
         verseRepeatCount = 1
         rangeRepeatCount = 1
-        startRustMushafPlayback(start: start, end: end, verseRepeat: 1, rangeRepeat: 1)
+        startRustMushafPlayback(
+            start: start,
+            end: end,
+            startUnit: repeatRangeStartUnit,
+            endUnit: repeatRangeEndUnit,
+            verseRepeat: 1,
+            rangeRepeat: 1
+        )
     }
 
     private nonisolated static func makeReciterOption(
@@ -320,6 +339,8 @@ extension MushafReaderStore {
     private func startRustMushafPlayback(
         start: VerseKey,
         end: VerseKey?,
+        startUnit: AudioUnitTargetModel?,
+        endUnit: AudioUnitTargetModel? = nil,
         verseRepeat: Int,
         rangeRepeat: Int
     ) {
@@ -346,10 +367,17 @@ extension MushafReaderStore {
             rate: savedPlaybackRate,
             reciterRewayahName: resolved.rewayahName,
             mushafRewayah: rewayah,
-            reciterId: resolved.reciterId
+            reciterId: resolved.reciterId,
+            startUnit: startUnit,
+            rangeStartUnit: end != nil ? startUnit : nil,
+            rangeEndUnit: end != nil ? endUnit : nil
         )
         _ = try? player.startMushafPlayback(request)
-        readerStart = ReaderStart(reciterId: resolved.reciterId, rewayatId: resolved.rewayahId, surah: start.surah)
+        readerStart = ReaderStart(
+            reciterId: resolved.reciterId,
+            rewayatId: resolved.rewayahId,
+            surah: start.surah
+        )
         audioStartSerial &+= 1
         if player.mushafState.active {
             rememberSessionRange()
@@ -384,15 +412,68 @@ extension MushafReaderStore {
         isAbRepeatActive = false
         repeatRangeStart = nil
         repeatRangeEnd = nil
+        repeatRangeStartUnit = nil
+        repeatRangeEndUnit = nil
         verseRepeatCount = 1
         rangeRepeatCount = 1
         forgetSessionRange()
     }
 
     /// Plays from `verseKey` on, through the following surahs. A range or repeat chosen before ends here.
-    public func playMushafFromVerse(_ verseKey: VerseKey) {
+    public func playMushafFromVerse(_ verseKey: VerseKey, unit: AudioUnitTargetModel? = nil) {
         forgetRange()
-        startRustMushafPlayback(start: verseKey, end: nil, verseRepeat: 1, rangeRepeat: 1)
+        startRustMushafPlayback(start: verseKey, end: nil, startUnit: unit, verseRepeat: 1, rangeRepeat: 1)
+    }
+
+    // MARK: - Verses of the shown rewayah
+
+    /// Play from Here and Play Selection of the verse actions, which hand over Hafs verses only.
+    public func playSheetSelection(from start: VerseKey) {
+        playMushafSelection(startVerse: start, startUnit: sheetUnits(from: start)?.first)
+    }
+
+    /// Repeat of the verse actions: one verse repeats as a verse, several loop as a range.
+    public func repeatSheetSelection(from start: VerseKey, to end: VerseKey) {
+        let units = sheetUnits(from: start, to: end)
+        configureAbRepeat(startVerse: start, endVerse: end, startUnit: units?.first, endUnit: units?.last)
+    }
+
+    /// First and last verse of the shown rewayah that an action on `start`...`end` is about: those selected in
+    /// the open sheet when its Hafs verses are these, else those holding words of them. `nil` for Hafs and
+    /// while the verses cannot be read.
+    private func sheetUnits(
+        from start: VerseKey,
+        to end: VerseKey? = nil
+    ) -> (first: AudioUnitTargetModel, last: AudioUnitTargetModel)? {
+        guard rewayah != .hafs else { return nil }
+        let selection = activeSelectionPayload.flatMap { payload -> VerseSelectionPayload? in
+            payload.rewayah == rewayah && payload.hafsKeys.first == start && (end == nil || payload.hafsKeys.last == end)
+                ? payload : nil
+        }
+        let hafsKeys = selection?.hafsKeys ?? [start, end ?? start]
+        let names = Set(hafsKeys.map(\.keyString))
+        let holding = Set(hafsKeys.map(\.surah)).sorted()
+            .flatMap { verseUnits(ofSurah: $0) }
+            .filter { !names.isDisjoint(with: $0.hafsKeys) }
+        let selected = Set(selection?.unitKeys ?? [])
+        // Only a three-part anchor cannot be mistaken for the number of another verse.
+        let named = holding.filter { unit in
+            selected.contains(unit.key)
+                || (VerseAnnotationAnchors.isSplitAnchor(unit.anchorKey) && selected.contains(unit.anchorKey))
+        }
+        let units = named.isEmpty ? holding : named
+        guard let first = units.first.flatMap(AudioUnitTargetModel.init(unit:)),
+              let last = units.last.flatMap(AudioUnitTargetModel.init(unit:))
+        else { return nil }
+        return (first, last)
+    }
+
+    private func verseUnits(ofSurah surah: UInt16) -> [VerseUnitModel] {
+        (try? engine.rewayahVerseUnitsForSurah(rewayah: rewayah, surah: surah)) ?? []
+    }
+
+    private func lastUnit(ofSurah surah: UInt16) -> AudioUnitTargetModel? {
+        verseUnits(ofSurah: surah).last.flatMap(AudioUnitTargetModel.init(unit:))
     }
 
     /// Auto-turns the Mushaf page when `autoPageTurnEnabled && isAudioPlaying` and the active playing
@@ -424,12 +505,20 @@ extension MushafReaderStore {
         else {
             return false
         }
-        onPageSettled(targetPage)
+        turnToPage(targetPage)
         return true
     }
 
     public func playCurrentPage() {
         let firstWord = loadedPages[currentPage]?.lines.first { !$0.words.isEmpty }?.words.first
+        // In another rewayah the page starts with its own verse holding that word.
+        if rewayah != .hafs, let word = firstWord,
+           let unit = verseUnits(ofSurah: word.verseKey.surah)
+               .first(where: { $0.firstWordId <= word.id && word.id <= $0.lastWordId })
+               .flatMap(AudioUnitTargetModel.init(unit:)) {
+            playMushafFromVerse(VerseKey(surah: unit.surah, ayah: unit.hafsFirstAyah), unit: unit)
+            return
+        }
         let vk = firstWord?.verseKey ?? VerseKey(surah: 1, ayah: 1)
         playMushafFromVerse(vk)
     }
@@ -512,26 +601,36 @@ extension MushafReaderStore {
     ///   - startVerse: First verse of the loop range.
     ///   - endVerse: Last verse of the loop range (defaults to `startVerse`).
     ///   - verseRepeatCount: Repetitions per individual verse (`0` = infinite per-verse loop; `1, 2, 3...` = finite per-verse repetitions).
-    ///     When `nil`, defaults to `0` for single-verse repeat (`start == end`) and `1` for multi-verse A-B ranges (`start != end`)
-    ///     so playback advances cleanly from `start` through `end` and loops the full range.
+    ///     When `nil`, defaults to `0` for single-verse repeat (`start == end`, or one unit at both ends) and `1` for
+    ///     multi-verse A-B ranges so playback advances cleanly from `start` through `end` and loops the full range.
     ///   - rangeRepeatCount: Repetitions of the entire A-B range (`0` = infinite range loop).
     ///   - startPlaybackNow: Starts playback immediately from `start`.
+    ///   - startUnit: The verse of the shown rewayah to start the range at; `endUnit` the one to end it at.
     public func configureAbRepeat(
         startVerse: VerseKey,
         endVerse: VerseKey? = nil,
         verseRepeatCount: Int? = nil,
         rangeRepeatCount: Int = 0,
-        startPlaybackNow: Bool = true
+        startPlaybackNow: Bool = true,
+        startUnit: AudioUnitTargetModel? = nil,
+        endUnit: AudioUnitTargetModel? = nil
     ) {
         let resolvedEnd = endVerse ?? startVerse
         let startIsFirst = (startVerse.surah, startVerse.ayah) <= (resolvedEnd.surah, resolvedEnd.ayah)
         let start = startIsFirst ? startVerse : resolvedEnd
         let end = startIsFirst ? resolvedEnd : startVerse
-        let effectiveVerseRepeat = max(0, verseRepeatCount ?? (start == end ? 0 : 1))
+        let rangeFirst = startIsFirst ? startUnit : endUnit
+        let rangeLast = startIsFirst ? endUnit : startUnit
+        // A Hafs verse the rewayah divides holds two verses, so the units decide where they are known.
+        let isOneVerse = rangeFirst != nil && rangeLast != nil ? rangeFirst == rangeLast : start == end
+        let effectiveVerseRepeat = max(0, verseRepeatCount ?? (isOneVerse ? 0 : 1))
         let effectiveRangeRepeat = max(0, rangeRepeatCount)
 
         repeatRangeStart = start
         repeatRangeEnd = end
+        // Changing the range of a running playback reaches Rust as Hafs verses only.
+        repeatRangeStartUnit = startPlaybackNow ? rangeFirst : nil
+        repeatRangeEndUnit = startPlaybackNow ? rangeLast : nil
         self.verseRepeatCount = effectiveVerseRepeat
         self.rangeRepeatCount = effectiveRangeRepeat
         isAbRepeatActive = true
@@ -539,6 +638,8 @@ extension MushafReaderStore {
             startRustMushafPlayback(
                 start: start,
                 end: end,
+                startUnit: rangeFirst,
+                endUnit: rangeLast,
                 verseRepeat: effectiveVerseRepeat,
                 rangeRepeat: effectiveRangeRepeat
             )

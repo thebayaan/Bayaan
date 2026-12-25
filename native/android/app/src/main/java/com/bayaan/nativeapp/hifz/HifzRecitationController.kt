@@ -560,6 +560,9 @@ class HifzRecitationController(
         activePassage = pageWords
         activeScript = script
         setCurrentPage(page)
+        val pageAyat = pageWords.map { HifzVerseRef(it.surah, it.ayah) }.distinct()
+        if (pageAyat.isEmpty() || engineSession != ActiveRecitationMode.FOLLOW_ALONG || !engine.isLoaded) return
+        scope.launch { runCatchingNonCancellation { engine.setPageHint(pageAyat.first(), pageAyat) } }
     }
 
     private fun setCurrentPage(page: Int) {
@@ -1928,6 +1931,10 @@ class HifzRecitationController(
                             engine.practiceFeedCtcLogitsLe(out.logitsF32Le, out.frames, out.vocab),
                         )
                     }
+                } else if (step.windowCount == 0) {
+                    // A pause can settle the last word wrong, and only this answer says that the take is over.
+                    val update = engine.practiceFeedCtcLogitsLe(ByteArray(0), 0, TilawaTensorSpec.TILAWA_VOCAB_SIZE)
+                    if (update.completedGraceStarted || update.shouldStopReason != null) applyPracticeUpdate(update)
                 }
                 // Silence decodes no window, so the reason to stop also comes with the audio.
                 step.shouldStopReason?.let(::stopPracticeAsAsked)

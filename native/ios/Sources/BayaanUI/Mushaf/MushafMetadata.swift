@@ -230,7 +230,7 @@ public enum MushafMetadata {
         case .warsh: return "Warsh"
         case .qalun: return "Qalun"
         case .shubah: return "Shu'bah"
-        case .duri: return "Al-Duri"
+        case .duri: return "Al-Duri (Abu Amr)"
         case .susi: return "Al-Susi"
         case .bazzi: return "Al-Bazzi"
         case .qunbul: return "Qunbul"

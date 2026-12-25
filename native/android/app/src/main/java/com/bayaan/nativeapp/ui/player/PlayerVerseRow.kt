@@ -56,6 +56,7 @@ import com.bayaan.nativeapp.ui.components.icons.BayaanIconImage
 import com.bayaan.nativeapp.ui.mushaf.MushafTextWeight
 import com.bayaan.nativeapp.ui.mushaf.MushafVerseText
 import com.bayaan.nativeapp.ui.mushaf.footnoteKeyAt
+import com.bayaan.nativeapp.ui.mushaf.transliterationText
 import com.bayaan.nativeapp.ui.theme.Bayaan
 import com.bayaan.nativeapp.ui.theme.BayaanSemantic
 
@@ -230,7 +231,7 @@ internal fun PlayerVerseRow(
                 val sizeSp = 18f * readingAids.transliterationFontScale.coerceIn(0.55f, 2.60f)
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                     Text(
-                        text = transliteration,
+                        text = remember(transliteration) { transliterationText(transliteration) },
                         style = type.style(sizeSp, lineHeight = sizeSp * 1.45f),
                         color = colors.text,
                         textAlign = TextAlign.Start,

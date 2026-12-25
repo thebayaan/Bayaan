@@ -158,6 +158,7 @@ open class BayaanApplication : Application() {
 
     private val phase2BootstrapStarted = AtomicBoolean(false)
     private val assetBootstrapFailed = AtomicBoolean(false)
+    private val bundledDataChecked = AtomicBoolean(false)
     private val deferredAnalyticsHydrationPending = AtomicBoolean(false)
     private val foregroundActivityMounted = AtomicBoolean(false)
     private val mainActivityStartedOnce = AtomicBoolean(false)
@@ -408,7 +409,22 @@ open class BayaanApplication : Application() {
                     WidgetUpdater.updateKinds(this, listOf(FfiWidgetKind.CONTINUE_READING))
                 }
             },
+            onMushafPageUnreadable = ::repairBundledData,
         )
+    }
+
+    /**
+     * Unpacks again the bundled files whose contents differ, once per process. A file can be damaged
+     * on the device without a change of length, which the check at startup does not see.
+     */
+    private fun repairBundledData() {
+        if (!assetBootstrapManager.state.value.isReady || !nativeEngine.isHydrated.value) return
+        if (!bundledDataChecked.compareAndSet(false, true)) return
+        applicationScope.launch {
+            if (assetBootstrapManager.bootstrap(verifyContents = true).didExtractNewFiles) {
+                nativeEngine.reloadAssetsDir(null)
+            }
+        }
     }
 
     /** Single process-wide settings bridge backed by Rust `UserDb`, lifecycle-tied to [applicationScope]. */

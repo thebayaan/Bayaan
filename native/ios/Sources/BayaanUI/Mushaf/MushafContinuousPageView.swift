@@ -102,11 +102,15 @@ struct MushafContinuousPageView: View {
         }
     }
 
-    /// Blank until the page is loaded: a spinner would sit in the middle of the text.
+    /// Blank until the page is loaded: a spinner would sit in the middle of the text. A page that
+    /// could not be read says so.
     @ViewBuilder
     private func canvas(_ shown: MushafShownPage) -> some View {
         if let layout = shown.layout ?? qcfPlaceholderLayout {
             pageCanvas(layout, shown: shown)
+        } else if let failure = store.loadFailure(ofPage: pageNumber) {
+            MushafLoadFailedView(failure: failure, themeSpec: store.themeSpec)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             Color.clear
         }

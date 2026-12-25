@@ -63,6 +63,10 @@ internal class RangeNumbering(
         return first.hafsFirst to last.hafsLast
     }
 
+    /** [start] and [end] as the shown rewayah's own verses, once when they are one; empty in Hafs numbers. */
+    fun unitKeys(start: VerseKey, end: VerseKey): List<String> =
+        if (unitsBySurah == null) emptyList() else listOf(start.asKeyString(), end.asKeyString()).distinct()
+
     /** Saved form of a picked verse: a pick made in the other numbering is not read back. */
     fun save(verse: VerseKey): String = "$tag|${verse.surah}|${verse.ayah}"
 

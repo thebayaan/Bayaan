@@ -16,6 +16,8 @@ import com.bayaan.nativeapp.core.RemoteCapabilities
 import com.bayaan.nativeapp.core.model.AudioSourceKind
 import com.bayaan.nativeapp.core.model.LockScreenMetadata
 import com.bayaan.nativeapp.core.model.RepeatMode
+import com.bayaan.nativeapp.media.car.CarArtworkProvider
+import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -57,9 +59,16 @@ object RemoteCapabilitiesMapper {
         return trimmed.takeIf { LOADABLE_ARTWORK_URI_REGEX.matches(it) }
     }
 
-    /** Parses a validated artwork [Uri], returning `null` for non-loadable strings. */
-    fun sanitizeArtworkUri(raw: String?): Uri? =
-        sanitizeArtworkUriString(raw)?.let { runCatching { Uri.parse(it) }.getOrNull() }
+    /**
+     * Parses a validated artwork [Uri], returning `null` for non-loadable strings. The session is read by
+     * other processes (system UI, watches, Bluetooth), which cannot open the app's own files, so a
+     * picture shipped with the app gets the address [CarArtworkProvider] serves it under.
+     */
+    fun sanitizeArtworkUri(raw: String?): Uri? {
+        val uri = sanitizeArtworkUriString(raw)?.let { runCatching { Uri.parse(it) }.getOrNull() } ?: return null
+        val file = uri.path?.takeIf { uri.scheme.equals("file", ignoreCase = true) }?.let(::File) ?: return uri
+        return CarArtworkProvider.sharedUriFor(file) ?: uri
+    }
 
     /**
      * Resolves whether Next transport is enabled for the active channel & Adhkar mode.

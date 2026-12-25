@@ -137,8 +137,12 @@ internal fun rememberTrackDownload(repository: BayaanRepository?, track: AudioTr
     val isDownloaded by produceState(false, engine, reciterId, rewayatId, surah, task?.state, revision) {
         value = engine != null && reciterId != null && surah != null && withContext(Dispatchers.IO) {
             runCatching {
+                // A download of the old app can have no recitation: it is the reciter's first one.
+                val isFirst by lazy { engine.getReciter(reciterId)?.rewayat?.firstOrNull()?.id == rewayatId }
                 engine.downloadsForReciterSorted(reciterId).any {
-                    it.surahNumber.toInt() == surah && (rewayatId.isEmpty() || it.rewayatId == rewayatId)
+                    it.surahNumber.toInt() == surah && (
+                        rewayatId.isEmpty() || it.rewayatId == rewayatId || (it.rewayatId.isEmpty() && isFirst)
+                        )
                 }
             }.getOrDefault(false)
         }

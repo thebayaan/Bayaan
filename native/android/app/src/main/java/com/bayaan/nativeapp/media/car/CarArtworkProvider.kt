@@ -20,10 +20,12 @@ import android.util.Log
 import androidx.core.graphics.PathParser
 import com.bayaan.core.ffi.FfiCarArtwork
 import com.bayaan.core.ffi.FfiCarSnapshot
+import com.bayaan.nativeapp.core.UniFfiBayaanNativeEngine
 import com.bayaan.nativeapp.data.download.BayaanOkHttpFactory
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
+import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
@@ -118,10 +120,27 @@ class OkHttpCarArtworkFetcher(
  */
 class CarArtworkProvider : ContentProvider() {
 
+    /** Where the files of [ArtworkKey.SharedFile] are: the unpacked bundle, and the cache for the app icon. */
+    private class SharedRoots(private val dataDir: File, private val cacheDir: File) {
+        private fun rootOf(path: String): File = if (path == CarArtworkKeys.APP_ICON_FILE) cacheDir else dataDir
+
+        fun pathOf(file: File): String? = when (file.parentFile) {
+            cacheDir -> file.name
+            else -> file.relativeToOrNull(dataDir)?.invariantSeparatorsPath
+        }?.takeIf(CarArtworkKeys::isSharedPath)
+
+        /** The canonical check keeps a symbolic link from leading out of the folder. */
+        fun fileFor(path: String): File? = runCatching {
+            val expected = File(rootOf(path).canonicalFile, path)
+            expected.canonicalFile.takeIf { it == expected && it.isFile }
+        }.getOrNull()
+    }
+
     override fun onCreate(): Boolean {
         val ctx = context ?: return false
         authority = "${ctx.packageName}$AUTHORITY_SUFFIX"
         reciterImages = CarReciterImages(ctx.assets, ctx.filesDir)
+        sharedRoots = SharedRoots(File(ctx.filesDir, UniFfiBayaanNativeEngine.BAYAAN_DATA_DIR), ctx.cacheDir)
         return true
     }
 
@@ -135,6 +154,10 @@ class CarArtworkProvider : ContentProvider() {
         val (keyString, key) = CarArtworkKeys.parseUriKey(uri) ?: return null
         if (key is ArtworkKey.Tile || key is ArtworkKey.Icon) {
             return openTile(key)
+        }
+        if (key is ArtworkKey.SharedFile) {
+            val picture = sharedRoots?.fileFor(key.path) ?: return null
+            return runCatching { ParcelFileDescriptor.open(picture, ParcelFileDescriptor.MODE_READ_ONLY) }.getOrNull()
         }
         val ctx = context ?: return null
         val dir = artworkCacheDir() ?: return null
@@ -258,6 +281,7 @@ class CarArtworkProvider : ContentProvider() {
         }
         is ArtworkKey.Icon -> renderIconBitmap(ctx, key)
         is ArtworkKey.Reciter -> reciterImages?.readBytes(key.slug)?.let(::decodeSquare)
+        is ArtworkKey.SharedFile -> null
     }
 
     private fun appUpdatedAtMs(ctx: Context): Long =
@@ -369,7 +393,15 @@ class CarArtworkProvider : ContentProvider() {
     ): Cursor? = null
 
     override fun getType(uri: Uri): String? =
-        if (CarArtworkKeys.parseUriKey(uri) != null) "image/png" else null
+        when (val key = CarArtworkKeys.parseUriKey(uri)?.second) {
+            null -> null
+            is ArtworkKey.SharedFile -> when (key.path.substringAfterLast('.').lowercase(Locale.ROOT)) {
+                "jpg", "jpeg" -> "image/jpeg"
+                "webp" -> "image/webp"
+                else -> "image/png"
+            }
+            else -> "image/png"
+        }
 
     override fun insert(uri: Uri, values: ContentValues?): Uri? = null
 
@@ -395,6 +427,9 @@ class CarArtworkProvider : ContentProvider() {
 
         @Volatile
         private var reciterImages: CarReciterImages? = null
+
+        @Volatile
+        private var sharedRoots: SharedRoots? = null
 
         @Volatile
         private var fetcherOverride: CarArtworkFetcher? = null
@@ -437,6 +472,7 @@ class CarArtworkProvider : ContentProvider() {
             cachedAllowlist = null
             authority = null
             reciterImages = null
+            sharedRoots = null
         }
 
         /**
@@ -448,6 +484,19 @@ class CarArtworkProvider : ContentProvider() {
             val key = CarArtworkKeys.keyFor(artwork, isLight = isLight) ?: return null
             return Uri.parse("content://$auth/$key")
         }
+
+        /**
+         * `content://` URI under which other processes can read [file], a picture shipped with the app;
+         * `null` for any other file.
+         */
+        fun sharedUriFor(file: File): Uri? {
+            val auth = authority ?: return null
+            val key = sharedRoots?.pathOf(file)?.let(CarArtworkKeys::sharedFileKey) ?: return null
+            return Uri.parse("content://$auth/$key")
+        }
+
+        fun isSharedFileUri(uri: Uri): Boolean =
+            uri.authority == authority && CarArtworkKeys.parseUriKey(uri)?.second is ArtworkKey.SharedFile
 
         /** `content://` URI of the bundled portrait of the reciter called [name]; `null` when there is none. */
         fun reciterUriFor(name: String): Uri? {

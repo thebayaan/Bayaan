@@ -235,6 +235,8 @@ internal suspend fun BayaanPlaybackController.failMushafTimestampsLoadIfStillWai
         val hasTimings = isTimedSurah(mushaf.reciterId, rewayatId, surah)
         val failed = repository.mushafPlayerOnLoadFailed(reason)
         applyUnifiedTransition(transition = failed, owned = true, refreshQueue = true)
+        // With older timings stored, Rust plays on with those.
+        if (failed.mushafState.active) return@withLock
         showMushafPlaybackError(
             if (hasTimings) {
                 MushafPlaybackError.TIMESTAMPS_LOAD_FAILED

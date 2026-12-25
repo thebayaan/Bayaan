@@ -3,6 +3,8 @@ package com.bayaan.nativeapp.ui.mushaf
 import com.bayaan.core.models.AllahNameHighlightColor
 import com.bayaan.nativeapp.core.BayaanRepository
 import com.bayaan.nativeapp.ui.settings.AppearanceMode
+import com.bayaan.nativeapp.ui.settings.RustSettingsBridge
+import com.bayaan.nativeapp.ui.settings.translationLevelToScale
 
 internal const val DEFAULT_ALLAH_NAME_COLOR = "gold"
 
@@ -58,4 +60,17 @@ internal fun String.toFfiAllahHighlightColorOrNull(): AllahNameHighlightColor? =
     "blue" -> AllahNameHighlightColor.BLUE
     "rose" -> AllahNameHighlightColor.ROSE
     else -> null
+}
+
+/**
+ * The saved size of the transliteration; until it is changed here, the level brought over from the React
+ * Native app.
+ */
+internal fun readTransliterationScale(repository: BayaanRepository): Float {
+    fun saved(key: String) = repository.getPreferenceSync(key)?.trim()?.trim('"')
+    return (
+        saved(RustSettingsBridge.KEY_TRANSLITERATION_FONT_SCALE)?.toFloatOrNull()?.takeIf { it.isFinite() }
+            ?: saved(RustSettingsBridge.KEY_LEGACY_TRANSLITERATION_FONT_LEVEL)?.toIntOrNull()?.let(::translationLevelToScale)
+            ?: 1f
+        ).coerceIn(TRANSLATION_SCALE_RANGE)
 }

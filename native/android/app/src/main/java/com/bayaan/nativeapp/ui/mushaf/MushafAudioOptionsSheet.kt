@@ -116,7 +116,8 @@ fun MushafAudioOptionsSheet(
     onSelectReciter: (String) -> Unit,
     onSetPlaybackRate: (Float) -> Unit,
     onToggleAutoPageTurn: () -> Unit,
-    onPlayRange: (start: VerseKey, end: VerseKey, verseRepeat: Int, rangeRepeat: Int) -> Unit,
+    /** `start` and `end` are Hafs verses, `unitKeys` the picked verses in another rewayah's own numbers. */
+    onPlayRange: (start: VerseKey, end: VerseKey, verseRepeat: Int, rangeRepeat: Int, unitKeys: List<String>) -> Unit,
     onClearAbRepeat: () -> Unit,
     onDismiss: () -> Unit,
     rewayah: RewayahId = RewayahId.HAFS,
@@ -334,13 +335,14 @@ fun MushafAudioOptionsSheet(
         }
 
         Spacer(modifier = Modifier.height(12.dp))
-        // The player takes Hafs verses, whatever the pickers count.
+        // The player takes the Hafs verses, and the picked ones where the rewayah divides them.
         val hafsRange = if (rangeStart != null && rangeEnd != null) numbering.hafsRange(rangeStart, rangeEnd) else null
         val canPlay = hafsRange != null && selectedRewayatId != null
         Surface(
             onClick = {
-                if (hafsRange != null) {
-                    onPlayRange(hafsRange.first, hafsRange.second, verseRepeat, rangeRepeat)
+                if (rangeStart != null && rangeEnd != null && hafsRange != null) {
+                    val unitKeys = numbering.unitKeys(rangeStart, rangeEnd)
+                    onPlayRange(hafsRange.first, hafsRange.second, verseRepeat, rangeRepeat, unitKeys)
                     onDismiss()
                 }
             },

@@ -78,6 +78,20 @@ struct HifzTakeWordLedger: Sendable {
         }
     }
 
+    /// Takes the outcomes of the whole take that the engine gives at its end. They do not say whether
+    /// the text was hidden, so a word that was recorded keeps its setting and time.
+    mutating func settle(_ words: [HifzWordState], atMs: Int64) {
+        for word in words where word.status != .pending && word.status != .current {
+            let key = Key(surah: word.surah, ayah: word.ayah, word: word.wordPosition1Based)
+            if entries[key] == nil {
+                entries[key] = Entry(status: word.status, hidden: isTextHidden, atMs: atMs)
+            } else {
+                entries[key]?.status = word.status
+                entries[key]?.isReopened = false
+            }
+        }
+    }
+
     /// One row per judged or marked word, in reading order. Extra-word (`.added`) marks are not included,
     /// and the missed words of `skippedAyat` are not either, because one flag stands for them.
     ///
@@ -153,6 +167,12 @@ final class HifzTakeWordRecorder: @unchecked Sendable {
         guard !words.isEmpty else { return }
         let nowMs = Int64(Date().timeIntervalSince1970 * 1000.0)
         lock.withLock { ledger.note(words, atMs: nowMs) }
+    }
+
+    func settle(_ words: [HifzWordState]) {
+        guard !words.isEmpty else { return }
+        let nowMs = Int64(Date().timeIntervalSince1970 * 1000.0)
+        lock.withLock { ledger.settle(words, atMs: nowMs) }
     }
 
     func current() -> HifzTakeWordLedger {

@@ -1,0 +1,342 @@
+#!/usr/bin/env python3
+# @ai-generated
+"""Uses the installed app the way a person does, and checks what the screen shows afterwards.
+
+Every flow starts from a link, so a failing flow does not stop the next one. The last flow restarts
+the app and looks for what the earlier ones saved.
+
+Prerequisites: `adb` on the PATH, one emulator or device with a network connection, and the app
+installed with English as its language and no data in it (scripts/smoke-android.sh leaves it so).
+
+Usage:
+  ./scripts/walk-android.py <output-dir> [flow ...]
+
+Output: a screenshot and the element tree of every checked screen. Exits with 1 when a flow failed.
+"""
+
+import re
+import subprocess
+import sys
+import time
+import xml.etree.ElementTree as ElementTree
+from pathlib import Path
+
+PACKAGE = "com.bayaan.app"
+ACTIVITY = f"{PACKAGE}/com.bayaan.nativeapp.MainActivity"
+RECITER = "Mishary Alafasi"
+PLAYING = 3
+PAUSED = 2
+
+out = Path(".")
+steps = 0
+
+
+class Failed(Exception):
+    """The screen does not show what a step expects."""
+
+
+def adb(*args, timeout=60):
+    result = subprocess.run(["adb", *args], capture_output=True, timeout=timeout, check=False)
+    return result.stdout.decode("utf-8", "replace")
+
+
+def shell(command, timeout=60):
+    return adb("shell", command, timeout=timeout)
+
+
+class Element:
+    def __init__(self, node):
+        self.text = node.get("text", "")
+        self.description = node.get("content-desc", "")
+        self.kind = node.get("class", "")
+        left, top, right, bottom = map(int, re.findall(r"-?\d+", node.get("bounds", "[0,0][0,0]")))
+        self.center = ((left + right) // 2, (top + bottom) // 2)
+        self.visible = right > left and bottom > top
+
+    def says(self, wanted):
+        labels = [label.strip() for label in (self.text, self.description) if label.strip()]
+        if isinstance(wanted, re.Pattern):
+            return any(wanted.search(label) for label in labels)
+        return wanted in labels
+
+
+def read_tree():
+    """The element tree as XML, or nothing while the screen keeps changing."""
+    target = "/data/local/tmp/walk.xml"
+    shell(f"rm -f {target}; uiautomator dump {target}")
+    return shell(f"cat {target} 2>/dev/null")
+
+
+def elements():
+    try:
+        return [e for e in map(Element, ElementTree.fromstring(read_tree()).iter("node")) if e.visible]
+    except ElementTree.ParseError:
+        return []
+
+
+def save(name):
+    global steps
+    steps += 1
+    path = out / f"walk-{steps:02d}-{name}"
+    picture = subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True, check=False)
+    path.with_suffix(".png").write_bytes(picture.stdout)
+    path.with_suffix(".xml").write_text(read_tree(), encoding="utf-8")
+
+
+def find(wanted, seconds=20, kind=None):
+    """Waits for the first element that says `wanted`, a whole label or a pattern."""
+    end = time.monotonic() + seconds
+    while True:
+        for element in elements():
+            if element.says(wanted) and (kind is None or kind in element.kind):
+                return element
+        if time.monotonic() > end:
+            label = wanted.pattern if isinstance(wanted, re.Pattern) else wanted
+            raise Failed(f"nothing on the screen says '{label}'")
+        time.sleep(1)
+
+
+def shows(wanted):
+    return any(element.says(wanted) for element in elements())
+
+
+def tap(wanted, seconds=20, kind=None):
+    x, y = find(wanted, seconds, kind).center
+    shell(f"input tap {x} {y}")
+    time.sleep(1.5)
+
+
+def type_text(text):
+    shell(f"input text '{text.replace(' ', '%s')}'")
+    time.sleep(1)
+
+
+def back():
+    shell("input keyevent KEYCODE_BACK")
+    time.sleep(1.5)
+
+
+def open_link(link):
+    shell(f"am start -W -a android.intent.action.VIEW -d '{link}' {PACKAGE}")
+    time.sleep(3)
+
+
+def media():
+    """State, position and description of the app's media session."""
+    dump = shell("dumpsys media_session")
+    session = dump[dump.find(f"package={PACKAGE}"):] if f"package={PACKAGE}" in dump else ""
+    state = re.search(r"state=(?:\w+\()?(\d+)\)?, position=(\d+)", session)
+    description = re.search(r"description=(.*)", session)
+    return (
+        int(state.group(1)) if state else 0,
+        int(state.group(2)) if state else 0,
+        description.group(1).strip() if description else "",
+    )
+
+
+def wait_for_media(state, seconds=40):
+    end = time.monotonic() + seconds
+    while True:
+        now = media()
+        if now[0] == state:
+            return now
+        if time.monotonic() > end:
+            raise Failed(f"the media session is in state {now[0]}, not {state} ({now[2]})")
+        time.sleep(1)
+
+
+def expect(condition, message):
+    if not condition:
+        raise Failed(message)
+
+
+def open_verse_sheet():
+    open_link("bayaan://mushaf?page=3")
+    find(re.compile(r"^Page 3\b"))
+    shell("input swipe 540 1000 540 1000 900")
+    find("Play from Here")
+
+
+# ── Flows ────────────────────────────────────────────────────────────────────────────────────────
+
+
+def listen():
+    """A surah plays from the page of a reciter, and the small player stays on every tab."""
+    open_link("bayaan://reciter/mishary-alafasi")
+    find(RECITER)
+    tap(re.compile(r"^1\. Al-Fatihah$"))
+    started = wait_for_media(PLAYING)
+    save("reciter-playing")
+    expect("Al-Fatihah" in started[2], f"it plays '{started[2]}'")
+
+    small_player = re.compile(r"^Al-Fatihah(, .*)?$")
+    if shows("Close player"):
+        tap("Close player")
+    for tab in ("Surahs", "Search", "Collection", "Settings", "Home"):
+        tap(tab)
+        find(small_player)
+    save("small-player")
+    tap("Pause")
+    # The session tells its position only when something changes.
+    paused = wait_for_media(PAUSED)
+    expect(paused[1] > started[1] + 5000, f"it stopped at {paused[1]} ms, after {started[1]} ms")
+
+
+def bookmark():
+    """A bookmark of a verse is in the collection and leads back to its page."""
+    open_verse_sheet()
+    save("verse-sheet")
+    tap("Bookmark")
+    open_link("bayaan://collection")
+    tap("Bookmarks")
+    save("bookmarks")
+    tap(re.compile(r"\b2:\d+\b"))
+    find(re.compile(r"^Page 3\b"))
+
+
+def note():
+    """A note keeps its text."""
+    open_verse_sheet()
+    tap("Add Note")
+    if shows("Write your note here..."):
+        tap("Write your note here...")
+    type_text("walk note")
+    save("note")
+    tap("Save Note")
+    open_link("bayaan://collection")
+    tap("Notes")
+    find(re.compile("walk note"))
+    save("notes")
+
+
+def highlight():
+    """A highlight can be set and is offered for removal afterwards."""
+    open_verse_sheet()
+    tap("Highlight")
+    save("highlight-colors")
+    colors = [e for e in elements() if re.search(r"(?i)yellow|green|blue|pink|purple|orange", e.description)]
+    expect(colors, "no color has a name")
+    shell("input tap {} {}".format(*colors[0].center))
+    time.sleep(1.5)
+    open_verse_sheet()
+    tap("Highlight")
+    find("Remove Highlight")
+    save("highlighted")
+
+
+def search():
+    """A word of the translation finds verses, and a result opens the reader."""
+    open_link("bayaan://search")
+    tap("Search surahs, reciters or ayahs")
+    type_text("mercy")
+    result = find(re.compile(r"\b\d{1,3}:\d{1,3}\b"), seconds=40)
+    save("search")
+    shell("input tap {} {}".format(*result.center))
+    find(re.compile(r"^Page \d+\b"))
+    save("search-opened")
+
+
+def playlist():
+    """A new playlist takes a surah and plays it."""
+    open_link("bayaan://collection")
+    tap("Add to Collection")
+    tap("Create New Playlist")
+    tap("Playlist Name")
+    type_text("Walk")
+    save("playlist-new")
+    tap("Create")
+    open_link("bayaan://reciter/mishary-alafasi")
+    find(re.compile(r"^1\. Al-Fatihah$"))
+    tap(re.compile("(?i)more options"))
+    tap("Add to Collection")
+    tap("Walk")
+    open_link("bayaan://collection")
+    tap("Playlists")
+    tap("Walk")
+    find(re.compile("Al-Fatihah"))
+    save("playlist")
+
+
+def read_and_listen():
+    """The reader plays the page with a chosen reciter, and shows another rewayah on request."""
+    open_link("bayaan://mushaf?page=1")
+    tap("Play")
+    if shows("Playback Settings"):
+        tap("Select Reciter")
+        save("choose-reciter")
+        tap(re.compile(rf"^{RECITER}"))
+        tap("Play")
+    state = wait_for_media(PLAYING)
+    save("reader-playing")
+    expect("Al-Fatihah" in state[2], f"it plays '{state[2]}'")
+    tap("Pause")
+    wait_for_media(PAUSED)
+    open_link("bayaan://mushaf?surah=2&ayah=255&rewayah=warsh")
+    find(re.compile("Warsh"))
+
+
+def appearance():
+    """Dark mode and Arabic apply without a restart."""
+    open_link("bayaan://settings")
+    tap("Dark")
+    save("dark")
+    tap("Light")
+    tap("Language")
+    tap("العربية")
+    find("الإعدادات", seconds=30)
+    save("arabic")
+    tap("English")
+    find("Settings", seconds=30)
+
+
+def restart():
+    """What the other flows saved is still there after a restart."""
+    shell(f"am force-stop {PACKAGE}")
+    shell(f"am start -W -n {ACTIVITY}")
+    find("Home", seconds=40)
+    missing = []
+    for section, wanted in (
+        ("Bookmarks", re.compile(r"\b2:\d+\b")),
+        ("Notes", re.compile("walk note")),
+        ("Playlists", "Walk"),
+    ):
+        open_link("bayaan://collection")
+        tap(section)
+        try:
+            find(wanted, seconds=10)
+        except Failed:
+            missing.append(section)
+        save(f"restart-{section.lower()}")
+    expect(not missing, f"gone after a restart: {', '.join(missing)}")
+
+
+FLOWS = [listen, bookmark, note, highlight, search, playlist, read_and_listen, appearance, restart]
+
+
+def main():
+    global out
+    if len(sys.argv) < 2:
+        print(__doc__, file=sys.stderr)
+        return 1
+    out = Path(sys.argv[1])
+    out.mkdir(parents=True, exist_ok=True)
+    chosen = [flow for flow in FLOWS if not sys.argv[2:] or flow.__name__ in sys.argv[2:]]
+
+    failed = 0
+    for flow in chosen:
+        adb("logcat", "-b", "crash", "-c")
+        try:
+            flow()
+            crash = adb("logcat", "-d", "-b", "crash")
+            expect(f"Process: {PACKAGE}" not in crash, "the app crashed")
+            print(f"ok      {flow.__name__}", flush=True)
+        except (Failed, subprocess.TimeoutExpired) as problem:
+            failed += 1
+            print(f"::error::{flow.__name__}: {problem}", flush=True)
+            save(f"FAILED-{flow.__name__}")
+    print(f"{len(chosen) - failed} of {len(chosen)} flows passed")
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

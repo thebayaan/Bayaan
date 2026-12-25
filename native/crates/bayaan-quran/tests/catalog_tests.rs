@@ -306,7 +306,7 @@ fn page_bounds_cover_all_604_madani_and_indopak_pages() {
         assert!(bounds.first_verse.validate().is_ok());
         assert!(bounds.last_verse.validate().is_ok());
         assert!(bounds.first_verse <= bounds.last_verse);
-        assert!((1..=30).contains(&bounds.juz));
+        assert_eq!(Ok(bounds.juz), juz_for_madani_page(page));
         if let Some(prev_last) = prev_madani_last {
             assert!(
                 prev_last <= bounds.first_verse,
@@ -315,6 +315,13 @@ fn page_bounds_cover_all_604_madani_and_indopak_pages() {
         }
         prev_madani_last = Some(bounds.last_verse);
     }
+    // @ai-start
+    // On these pages a juz begins below the first line.
+    for (page, juz) in [(62, 4), (121, 7), (201, 11), (502, 26)] {
+        let shown = page_bounds(MushafScript::Madani1421, page).map(|bounds| bounds.juz);
+        assert_eq!(shown, Ok(juz), "page {page}");
+    }
+    // @ai-end
     assert!(page_bounds(MushafScript::Madani1421, 0).is_err());
     assert!(page_bounds(MushafScript::Madani1421, 605).is_err());
 

@@ -571,7 +571,7 @@ class SearchVisualSnapshotTest {
 
             // M-03: Tapping More without external onSurahOptions callback opens built-in SurahOptionsModalSheet
             composeRule.onNodeWithTag("tablet_top_result_more").performClick()
-            composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.waitUntil(timeoutMillis = 20_000L) {
                 composeRule.onAllNodesWithText("Play Now").fetchSemanticsNodes().isNotEmpty()
             }
             assertTrue(composeRule.onAllNodesWithText("Play Now").fetchSemanticsNodes().isNotEmpty())

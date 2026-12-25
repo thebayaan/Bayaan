@@ -81,7 +81,7 @@ public struct PlayerDisplayOptionsContent: View {
                 Slider(
                     value: $arabicFontSize,
                     in: FullPlayerView.DisplayOptionsSnapshot.arabicFontSizeRange,
-                    step: 1.3
+                    step: FullPlayerView.DisplayOptionsSnapshot.arabicFontSizeStep
                 )
                     .tint(theme.readableAccent())
                     .accessibilityIdentifier("display_option_font_size_slider")

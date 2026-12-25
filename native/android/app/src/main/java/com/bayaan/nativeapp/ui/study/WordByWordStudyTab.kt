@@ -33,6 +33,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.bayaan.nativeapp.core.WordClipStatus
 import com.bayaan.nativeapp.core.model.LanguageCode
 import com.bayaan.nativeapp.core.model.RewayahId
 import com.bayaan.nativeapp.core.model.VerseKey
@@ -284,7 +285,7 @@ fun WordByWordStudyTab(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         if (playableUrl != null) {
-                            val isPlaying = clipControl.isPlaying(selectedWord.verseKey, selectedWord.position)
+                            val clipStatus = clipControl.statusOf(selectedWord.verseKey, selectedWord.position)
                             Surface(
                                 shape = RoundedCornerShape(10.dp),
                                 color = palette.accent.copy(alpha = 0.14f),
@@ -302,7 +303,13 @@ fun WordByWordStudyTab(
                                     horizontalArrangement = Arrangement.Center,
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    if (isPlaying) {
+                                    if (clipStatus == WordClipStatus.LOADING) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(16.dp),
+                                            strokeWidth = 2.dp,
+                                            color = palette.accent,
+                                        )
+                                    } else if (clipStatus == WordClipStatus.PLAYING) {
                                         BayaanIconImage(
                                             icon = BayaanIcon.Pause,
                                             contentDescription = null,
@@ -319,11 +326,11 @@ fun WordByWordStudyTab(
                                     }
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(
-                                        text = if (isPlaying) {
-                                            strings.get("common:actions.pause", "Pause")
-                                        } else {
-                                            strings.get("sheets:wordView.playWord", "Play the word")
-                                        },
+                                        text = wordClipLabel(
+                                            status = clipStatus,
+                                            strings = strings,
+                                            idle = strings.get("sheets:wordView.playWord", "Play the word"),
+                                        ),
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.SemiBold,
                                         color = palette.accent,

@@ -30,6 +30,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -64,6 +65,7 @@ import com.bayaan.nativeapp.ui.surahs.toAppSurahMeta
 import com.bayaan.nativeapp.ui.theme.Bayaan
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -72,6 +74,9 @@ private val LovedColor = Color(0xFFFF6B6B)
 
 /** `PLAYLIST_MAX_NAME_LENGTH` in Rust, counted in code points. */
 private const val PLAYLIST_NAME_MAX_CODE_POINTS = 50
+
+/** Where the picker reads and writes playlists. Tests run it in place. */
+internal val LocalPlaylistPickerDispatcher = staticCompositionLocalOf<CoroutineDispatcher> { Dispatchers.IO }
 
 /** Cuts [raw] to the longest name Rust accepts, never inside a surrogate pair. */
 internal fun limitPlaylistName(raw: String): String =
@@ -174,6 +179,7 @@ fun PlaylistPickerDialog(
     val type = Bayaan.type
     val isRtl = LocalBayaanStrings.current.isRtl
     val scope = rememberCoroutineScope()
+    val ioDispatcher = LocalPlaylistPickerDispatcher.current
     val picked = remember(surahId, reciterId, rewayatId, userRecitationId) {
         PickedRecitation(surahId, reciterId, rewayatId, userRecitationId?.takeIf { it.isNotBlank() })
     }
@@ -191,7 +197,7 @@ fun PlaylistPickerDialog(
 
     LaunchedEffect(resolvedEngine, picked) {
         val eng = resolvedEngine ?: return@LaunchedEffect
-        val (loadedSurah, loadedLoved, loadedPlaylists) = withContext(Dispatchers.IO) {
+        val (loadedSurah, loadedLoved, loadedPlaylists) = withContext(ioDispatcher) {
             Triple(
                 runCatching { eng.surah(picked.surahId.toUShort()).toAppSurahMeta() }.getOrNull(),
                 runCatching { isPickedLoved(eng, picked) }.getOrDefault(false),
@@ -215,7 +221,7 @@ fun PlaylistPickerDialog(
         busy = true
         scope.launch {
             try {
-                val savedName = withContext(Dispatchers.IO) { save(eng) }
+                val savedName = withContext(ioDispatcher) { save(eng) }
                 onAdded(savedName)
                 onDismiss()
             } catch (cancelled: CancellationException) {
@@ -248,7 +254,7 @@ fun PlaylistPickerDialog(
         togglingLoved = true
         scope.launch {
             try {
-                loved = withContext(Dispatchers.IO) {
+                loved = withContext(ioDispatcher) {
                     eng.toggleLovedRecitation(
                         picked.surahId.toUShort(),
                         picked.reciterId,
