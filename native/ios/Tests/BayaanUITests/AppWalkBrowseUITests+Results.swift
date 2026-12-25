@@ -144,6 +144,7 @@ extension AppWalkBrowseUITests {
         launch(["-BayaanOpenURL", "bayaan://quran/2/255"] + english)
         seeReader(page: 42)
         shot("verse")
+        report()
     }
 
     // MARK: - Long press on a surah
