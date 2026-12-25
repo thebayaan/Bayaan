@@ -114,7 +114,7 @@ class SurahDisplayComponentsTest {
         row().assertContentDescriptionEquals("Surah Al-Baqarah, The Cow, 286 verses")
         val config = node("row").config
         assertEquals("Opens the surah in the reader", config[SemanticsActions.OnClick].label)
-        assertEquals("More options", config[SemanticsActions.OnLongClick].label)
+        assertEquals("Play", config[SemanticsActions.OnLongClick].label)
         composeRule.onNodeWithText("2. Al-Baqarah").assertExists()
         val glyph = composeRule.onNode(hasText(SurahGlyphMap.glyphFor(2)), useUnmergedTree = true)
             .fetchSemanticsNode()

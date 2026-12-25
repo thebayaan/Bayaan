@@ -285,12 +285,11 @@ def loved_list():
 
 
 def reciter_choice():
-    """Playing a surah from the Surahs tab does what "Reciter Choice" says."""
+    """A long press on a surah in the Surahs tab plays it as "Reciter Choice" says."""
 
     def play(name):
         open_tab("Surahs")
         hold(surah_row(name))
-        tap("Play Now")
 
     set_choice("Use Default Reciter")
     open_tab("Settings")

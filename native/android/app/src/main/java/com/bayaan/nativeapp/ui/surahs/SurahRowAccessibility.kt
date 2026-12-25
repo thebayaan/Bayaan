@@ -17,6 +17,13 @@ internal val SurahRowPressAction.hintKey: String
         SurahRowPressAction.PLAY -> "home:surahItem.a11yPlayHint"
     }
 
+/** The long press does the other of the two: it plays where a tap reads. */
+internal val SurahRowPressAction.longPressLabelKey: String
+    get() = when (this) {
+        SurahRowPressAction.READ -> "home:surahItem.a11yPlayAction"
+        SurahRowPressAction.PLAY -> "home:surahItem.a11yMoreAction"
+    }
+
 /** One spoken label for a surah row or card (`SurahItem.tsx:219-227`); null parts are left out. */
 internal fun surahRowA11yLabel(
     name: String,
