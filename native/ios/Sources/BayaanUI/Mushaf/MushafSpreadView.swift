@@ -254,7 +254,7 @@ private struct MushafSpreadFacingContentView: View {
                 store.handleDragSelectCancel()
             },
             onViewportMeasured: { widthPx, fontSizePx in
-                store.updateViewportMetrics(widthPx: widthPx, fontSizePx: fontSizePx)
+                store.updateViewportMetrics(widthPx: widthPx, fontSizePx: fontSizePx, inSpread: true)
             }
         )
     }

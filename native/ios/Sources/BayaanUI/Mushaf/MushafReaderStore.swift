@@ -628,6 +628,14 @@ public final class MushafReaderStore {
         )
     }
 
+    struct MeasuredViewport {
+        let widthPx: Float
+        let fontSizePx: Float
+        let heightPx: Float?
+    }
+
+    /// The last size reported by the pages of the two-page view (`true`) and of the single page (`false`).
+    @ObservationIgnored var measuredViewports: [Bool: MeasuredViewport] = [:]
     var lastMeasuredWidth: Float = 360
     var lastMeasuredHeight: Float = 620
     var lastMeasuredFontSize: Float = 20.0

@@ -110,7 +110,7 @@ extension MushafReaderView {
                 store.handleDragSelectCancel()
             },
             onViewportMeasured: { widthPx, fontSizePx in
-                store.updateViewportMetrics(widthPx: widthPx, fontSizePx: fontSizePx)
+                store.updateViewportMetrics(widthPx: widthPx, fontSizePx: fontSizePx, inSpread: false)
             }
         )
         .environment(\.bayaanLanguage, language == .en ? store.language : language)
@@ -281,7 +281,7 @@ private struct MushafPagedCellContentView: View {
                 store.handleDragSelectCancel()
             },
             onViewportMeasured: { widthPx, fontSizePx in
-                store.updateViewportMetrics(widthPx: widthPx, fontSizePx: fontSizePx)
+                store.updateViewportMetrics(widthPx: widthPx, fontSizePx: fontSizePx, inSpread: false)
             }
         )
     }
