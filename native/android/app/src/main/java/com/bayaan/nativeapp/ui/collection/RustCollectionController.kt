@@ -641,10 +641,10 @@ class RustCollectionController(
         withContext(ioDispatcher) {
             val trimmed = query.trim()
             if (trimmed.isEmpty()) return@withContext candidates
-            val hits = runCatching { engineProvider().rankReciters(trimmed, null, null) }
-                .getOrDefault(emptyList())
             val byId = candidates.associateBy { it.id }
-            hits.mapNotNull { byId[it.reciterId] }
+            runCatching { engineProvider().rankRecitersWithin(trimmed, candidates.map { it.id }) }
+                .getOrDefault(emptyList())
+                .mapNotNull { byId[it] }
         }
 
     /** [candidates] matching [query] in the shared surah search, best first. */

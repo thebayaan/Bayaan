@@ -56,6 +56,11 @@ pub struct MistakeEvent {
 pub enum AlignEvent {
     /// A word's status changed.
     Word(WordUpdate),
+    /// A word shown as read before it was settled was not read after all: it is pending again.
+    Withdrawn {
+        /// Passage-relative word index.
+        index: u32,
+    },
     /// A mistake became final (judge disabled or judge confirmed through [`Aligner::confirm`]).
     Mistake(MistakeEvent),
     /// A mistake is suspected and waits for the second-look judge (only with `hold_for_judge`).

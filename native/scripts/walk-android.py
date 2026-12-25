@@ -106,17 +106,6 @@ def tap(wanted, seconds=20, kind=None):
     time.sleep(1.5)
 
 
-def scroll_to(wanted, swipes=12):
-    """Swipes up until an element says `wanted`."""
-    for _ in range(swipes):
-        for element in elements():
-            if element.says(wanted):
-                return element
-        shell("input swipe 540 1500 540 700 300")
-        time.sleep(1)
-    raise Failed(f"nothing in the list says '{wanted.pattern}'")
-
-
 def type_text(text):
     shell(f"input text '{text.replace(' ', '%s')}'")
     time.sleep(1)
@@ -242,22 +231,19 @@ def highlight():
 
 
 def search():
-    """An Arabic word finds verses, and a result opens the reader.
+    """An Arabic word finds verses, and a result opens the reader at the matched word.
 
-    `adb` types only Latin letters. The app reads letters that find nothing as the Arabic ones on
-    the same keys: these spell the word for "the Merciful".
+    `adb` types only Latin letters. The app reads letters that find no surah and no reciter as the
+    Arabic ones on the same keys: these spell the word for "patience", first in verse 2:45.
     """
     open_tab("Search")
-    tap(re.compile(""), kind="EditText")
-    type_text("hgvplk")
-    find(re.compile("Ar-Rahman"))
+    tap(re.compile("^Search surahs, reciters or ayahs"), kind="EditText")
+    type_text("hgwfv")
+    find(re.compile(r"\b2:45\b"), seconds=40)
     save("search")
-    # The ayahs follow the surahs and reciters.
     shell("input keyevent KEYCODE_BACK")
-    result = scroll_to(re.compile(r"\b\d{1,3}:\d{1,3}\b"))
-    save("search-ayahs")
-    shell("input tap {} {}".format(*result.center))
-    find(re.compile(r"^Page \d+\b"))
+    tap(re.compile(r"\b2:45\b"))
+    find(re.compile(r"^Page 7\b"))
     save("search-opened")
 
 

@@ -20,7 +20,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -293,10 +295,13 @@ fun CollectionOptionsSheet(
         title = title,
         subtitle = subtitle,
     ) {
-        CollectionOptionsCard(
-            actions = actions,
-            onActionExecuted = onDismiss,
-        )
+        // A long menu does not fit on a small phone or with large text.
+        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+            CollectionOptionsCard(
+                actions = actions,
+                onActionExecuted = onDismiss,
+            )
+        }
     }
 }
 

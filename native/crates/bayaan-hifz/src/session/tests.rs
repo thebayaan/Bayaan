@@ -1,7 +1,8 @@
 //! Tests for `HifzSession`: modes, peeks, the mistake log and the summary.
 
 use super::*;
-use crate::aligner::{MistakeEvent, WordUpdate};
+use crate::aligner::{Aligner, AlignerConfig, MistakeEvent, WordUpdate};
+use crate::ctc::DecodedToken;
 use crate::marks::{WordMarkKind, WordMarkStatus};
 
 const MINI: &[u8] = include_bytes!("../../tests/fixtures/ref-mini.json");
@@ -682,3 +683,108 @@ fn cross_surah_session_peeking_and_empty_session_safety() {
     assert_eq!(empty.revealed_through(), None);
     assert_eq!(empty.summary().peeks, 0);
 }
+
+// @ai-start
+#[test]
+fn a_withdrawn_word_counts_only_by_its_earlier_reading() {
+    let mut s = session(HifzMode::HideAll);
+    let read = [upd(0, WordStatus::Revealed), upd(1, WordStatus::Revealed)];
+    s.apply(&read, 0, &mut Vec::new());
+    let mut d = Vec::new();
+    s.apply(&[AlignEvent::Withdrawn { index: 1 }], 0, &mut d);
+    assert_eq!(d[0].status, WordStatus::Pending);
+    assert_eq!((s.settled_status(1), s.summary().attempted), (None, 1));
+
+    // Read, gone back over, shown again and withdrawn: the first reading stays.
+    s.apply(&read, 0, &mut Vec::new());
+    s.apply(&[AlignEvent::Restart { index: 0 }], 0, &mut Vec::new());
+    s.apply(&read[1..], 0, &mut Vec::new());
+    s.apply(&[AlignEvent::Withdrawn { index: 1 }], 0, &mut Vec::new());
+    assert_eq!(s.settled_status(1), Some(WordStatus::Revealed));
+}
+
+#[test]
+fn words_shown_on_the_sounds_of_a_closing_repeat_are_not_reported() {
+    let r = Arc::new(ReferenceIndex::from_json_bytes(MINI).expect("fixture"));
+    let (a, b) = r.passage_range((1, 1), (1, 7)).expect("range");
+    let n = (b - a) as usize;
+    let mut withdrawn = 0;
+    for cut in 2..n {
+        for back in 1..=cut.min(4) {
+            let mut aligner = Aligner::new(r.clone(), a, b, AlignerConfig::default());
+            let mut s = HifzSession::new(&r, a, b, HifzMode::HideAll);
+            let words = (0..cut).chain(cut - back..cut);
+            let ids = words.flat_map(|w| r.primary_form(a + w as u32).to_vec());
+            let mut events = Vec::new();
+            for (i, id) in ids.enumerate() {
+                let token = DecodedToken {
+                    id,
+                    start_frame: i as u32 * 2,
+                    end_frame: i as u32 * 2 + 1,
+                    conf: 0.9,
+                };
+                aligner.push_tokens(&[token], &mut events);
+            }
+            let went_back = events
+                .iter()
+                .any(|e| matches!(e, AlignEvent::Restart { .. }));
+            aligner.on_pause(&mut events);
+            aligner.finish(&mut events);
+            if went_back {
+                continue;
+            }
+            withdrawn += events
+                .iter()
+                .filter(|e| matches!(e, AlignEvent::Withdrawn { .. }))
+                .count();
+            s.apply(&events, 0, &mut Vec::new());
+            let shown = (0..n).filter(|&w| is_settled(aligner.status(w))).count();
+            assert_eq!(
+                s.summary().attempted as usize,
+                shown,
+                "{cut} words, the last {back} again"
+            );
+        }
+    }
+    assert!(withdrawn > 0, "no take showed a word too early");
+}
+
+#[test]
+fn going_back_without_a_pause_reports_just_the_words_read() {
+    let r = Arc::new(ReferenceIndex::from_json_bytes(MINI).expect("fixture"));
+    let (a, b) = r.passage_range((1, 1), (1, 7)).expect("range");
+    let (mut takes, mut more, mut fewer) = (0, 0, 0);
+    for cut in 5..(b - a) as usize {
+        for to in 0..cut - 4 {
+            let mut aligner = Aligner::new(r.clone(), a, b, AlignerConfig::default());
+            let mut s = HifzSession::new(&r, a, b, HifzMode::HideAll);
+            let words = (0..cut).chain(to..to + 4);
+            let ids = words.flat_map(|w| r.primary_form(a + w as u32).to_vec());
+            let mut events = Vec::new();
+            for (i, id) in ids.enumerate() {
+                let token = DecodedToken {
+                    id,
+                    start_frame: i as u32 * 2,
+                    end_frame: i as u32 * 2 + 1,
+                    conf: 0.9,
+                };
+                aligner.push_tokens(&[token], &mut events);
+            }
+            if !events.contains(&AlignEvent::Restart { index: to as u32 }) {
+                continue;
+            }
+            s.apply(&events, 0, &mut Vec::new());
+            takes += 1;
+            let reported = |w: usize| s.settled_status(w).is_some();
+            more += usize::from((cut..s.len()).any(reported));
+            fewer += usize::from(!(0..cut).all(reported));
+        }
+    }
+    assert!(takes > 100);
+    // In one take the new reading passes for the next words long enough to settle one.
+    assert!(
+        fewer == 0 && more <= 1,
+        "{more} more, {fewer} fewer of {takes}"
+    );
+}
+// @ai-end

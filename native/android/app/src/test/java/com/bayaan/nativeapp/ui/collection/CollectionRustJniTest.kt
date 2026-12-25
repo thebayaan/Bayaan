@@ -285,6 +285,21 @@ class CollectionRustJniTest {
         assertEquals(1u, controller.uiState.value.counts.favoriteReciters)
     }
 
+    // @ai-start
+    @Test
+    fun aFavouriteIsFoundThoughAnotherReciterMatchesBetter() = withController("rank_within") { session, controller, _, _ ->
+        val engine = session.nativeEngine.engine
+        val catalog = controller.uiState.value.catalogReciters
+        // Another reciter has the whole query in the name, the favourite only a part of it.
+        val (query, favourite) = catalog.asSequence().filter { ' ' in it.name.trim() }.firstNotNullOf { other ->
+            val inCatalog = engine.rankReciters(other.name, null, null).map { it.reciterId }.toSet()
+            engine.rankRecitersWithin(other.name, catalog.map { it.id }.filterNot { it in inCatalog }).firstOrNull()
+                ?.let { id -> other.name to catalog.first { it.id == id } }
+        }
+        assertEquals(listOf(favourite.id), controller.rankReciters(query, listOf(favourite)).map { it.id })
+    }
+    // @ai-end
+
     @Test
     fun lovedSurahsUploadIsolationAndClearAll() = withController("loved_surahs") { session, controller, _, _ ->
         val reciter = controller.uiState.value.catalogReciters.first()

@@ -258,6 +258,18 @@ impl Aligner {
         }
     }
 
+    /// Makes a word that was shown before it was settled pending again.
+    fn withdraw(&mut self, index: usize, out: &mut Vec<AlignEvent>) {
+        if let Some(slot) = self.status.get_mut(index)
+            && *slot != WordStatus::Pending
+        {
+            *slot = WordStatus::Pending;
+            out.push(AlignEvent::Withdrawn {
+                index: index as u32,
+            });
+        }
+    }
+
     /// Feeds newly decoded tokens and emits events.
     pub fn push_tokens(&mut self, tokens: &[DecodedToken], out: &mut Vec<AlignEvent>) {
         let mut added = false;

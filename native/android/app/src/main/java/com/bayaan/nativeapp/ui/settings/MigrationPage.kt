@@ -69,6 +69,12 @@ import kotlinx.coroutines.withContext
  */
 private val manualMigrationScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
+/** An import that a page started and whose result no page has shown yet, with the [owner] that runs it. */
+private class PendingManualMigration(val owner: Any?, val run: Deferred<Result<ManualMigrationOutcome>>)
+
+/** Used on the main thread only. The page can be left and opened again while its import runs. */
+private var pendingManualMigration: PendingManualMigration? = null
+
 /** Exactly one of [upgrade] (migrator) and [runnerReport] (legacy runner) is set. */
 private class ManualMigrationOutcome(
     val inventory: AndroidLegacySandboxInventory,
@@ -210,8 +216,63 @@ fun MigrationPage(
         }
     }
 
+    /** Waits for an import and shows how it ended. Leaving the page leaves the result to its next visit. */
+    suspend fun follow(pending: PendingManualMigration) {
+        busy = true
+        try {
+            pending.run.await().also { pendingManualMigration = null }.onSuccess { outcome ->
+                detectedStores = LegacyInventory.fromInventory(outcome.inventory)
+                when (val result = outcome.upgrade) {
+                    is AndroidUpgradeResult.Completed -> {
+                        upgradeOutcome = result.outcome
+                        fullReport = result.outcome.report
+                        verification = result.outcome.verification
+                        journal = result.outcome.journal
+                        isCompleted = true
+                        isVerified = true
+                        errorMessage = null
+                    }
+                    is AndroidUpgradeResult.Failed -> {
+                        errorMessage = localizedMigrationFailureMessage(result.failure, strings)
+                    }
+                    AndroidUpgradeResult.NotNeeded -> if (resolvedMigrator != null) {
+                        isVerified = readVerified()
+                        val ver = runCatching {
+                            resolvedMigrator.verifyCurrentMigration(outcome.inventory.paths)
+                        }.getOrNull()
+                        if (ver != null) verification = ver
+                        journal = runCatching {
+                            resolvedMigrator.loadJournal()
+                        }.getOrDefault(journal)
+                        isCompleted = resolvedRunner?.isCompleted() ?: isCompleted
+                    }
+                    null -> if (resolvedRunner != null && outcome.runnerReport != null) {
+                        fullReport = outcome.runnerReport
+                        isCompleted = resolvedRunner.isCompleted()
+                        journal = resolvedRunner.journal()
+                        errorMessage = null
+                    }
+                }
+            }.onFailure { err ->
+                errorMessage = localizedMigrationFailureMessage(
+                    failure = AndroidUpgradeFailure.MigrationFailed(
+                        message = err.message ?: err.javaClass.simpleName,
+                        cause = err,
+                    ),
+                    strings = strings,
+                )
+            }
+        } finally {
+            busy = false
+        }
+    }
+
     LaunchedEffect(resolvedMigrator, resolvedRunner, context) {
         refreshDiagnostics()
+    }
+
+    LaunchedEffect(resolvedMigrator, resolvedRunner) {
+        pendingManualMigration?.takeIf { it.owner === (resolvedMigrator ?: resolvedRunner) }?.let { follow(it) }
     }
 
     val isActionBusy = busy || migratorState is AndroidUpgradeState.Migrating
@@ -265,6 +326,7 @@ fun MigrationPage(
                         Button(
                             enabled = !isActionBusy,
                             onClick = {
+                                // At once, so that a second tap finds the button off.
                                 busy = true
                                 errorMessage = null
                                 val run = startManualMigration(
@@ -275,54 +337,9 @@ fun MigrationPage(
                                     analytics = resolvedAnalytics,
                                     ioDispatcher = ioDispatcher,
                                 )
-                                scope.launch {
-                                    try {
-                                        run.await().onSuccess { outcome ->
-                                            detectedStores = LegacyInventory.fromInventory(outcome.inventory)
-                                            when (val result = outcome.upgrade) {
-                                                is AndroidUpgradeResult.Completed -> {
-                                                    upgradeOutcome = result.outcome
-                                                    fullReport = result.outcome.report
-                                                    verification = result.outcome.verification
-                                                    journal = result.outcome.journal
-                                                    isCompleted = true
-                                                    isVerified = true
-                                                    errorMessage = null
-                                                }
-                                                is AndroidUpgradeResult.Failed -> {
-                                                    errorMessage = localizedMigrationFailureMessage(result.failure, strings)
-                                                }
-                                                AndroidUpgradeResult.NotNeeded -> if (resolvedMigrator != null) {
-                                                    isVerified = readVerified()
-                                                    val ver = runCatching {
-                                                        resolvedMigrator.verifyCurrentMigration(outcome.inventory.paths)
-                                                    }.getOrNull()
-                                                    if (ver != null) verification = ver
-                                                    journal = runCatching {
-                                                        resolvedMigrator.loadJournal()
-                                                    }.getOrDefault(journal)
-                                                    isCompleted = resolvedRunner?.isCompleted() ?: isCompleted
-                                                }
-                                                null -> if (resolvedRunner != null && outcome.runnerReport != null) {
-                                                    fullReport = outcome.runnerReport
-                                                    isCompleted = resolvedRunner.isCompleted()
-                                                    journal = resolvedRunner.journal()
-                                                    errorMessage = null
-                                                }
-                                            }
-                                        }.onFailure { err ->
-                                            errorMessage = localizedMigrationFailureMessage(
-                                                failure = AndroidUpgradeFailure.MigrationFailed(
-                                                    message = err.message ?: err.javaClass.simpleName,
-                                                    cause = err,
-                                                ),
-                                                strings = strings,
-                                            )
-                                        }
-                                    } finally {
-                                        busy = false
-                                    }
-                                }
+                                val pending = PendingManualMigration(resolvedMigrator ?: resolvedRunner, run)
+                                pendingManualMigration = pending
+                                scope.launch { follow(pending) }
                             },
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = colors.text,

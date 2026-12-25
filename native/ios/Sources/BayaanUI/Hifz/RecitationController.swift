@@ -168,7 +168,7 @@ public extension HifzEngineBackend {
     }
 
     func takeWordStates() -> [HifzWordState] {
-        followSnapshot()
+        []
     }
 
     func setPageHint(hint: VerseKey?, pageAyat: [VerseKey]) {

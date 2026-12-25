@@ -2,10 +2,13 @@ package com.bayaan.nativeapp.ui.settings
 
 import com.bayaan.core.ffi.BayaanEngine
 import com.bayaan.core.ffi.FfiCategoryVerification
+import com.bayaan.core.ffi.FfiEditionInstallState
 import com.bayaan.core.ffi.FfiMediaContinuityReport
 import com.bayaan.core.ffi.FfiMemoryTier
 import com.bayaan.core.ffi.FfiMigrationVerificationReport
+import com.bayaan.core.ffi.FfiTafseerCatalogEntry
 import com.bayaan.core.models.LanguageCode as FfiLanguageCode
+import com.bayaan.core.models.TextDirection
 import com.bayaan.nativeapp.core.BUILT_IN_DEFAULT_RECITER_ID
 import com.bayaan.nativeapp.core.model.LanguageCode
 import com.bayaan.nativeapp.core.model.MushafScript
@@ -484,6 +487,27 @@ class SettingsLogicTest {
         assertNull(editionTask("16", isTafseer = false, tasks = tasks))
         assertEquals(setOf("16"), incompleteTafseerIds(listOf("16", "169", "14"), tasks))
     }
+
+    // @ai-start
+    @Test fun aDeletedTafseerIsReplacedByTheLatestDownload() {
+        fun entry(id: String, downloadedAtMs: Long?) = FfiTafseerCatalogEntry(
+            identifier = id,
+            language = "en",
+            name = id,
+            englishName = id,
+            authorName = null,
+            direction = TextDirection.LTR,
+            installState = FfiEditionInstallState.INSTALLED,
+            isRecommended = false,
+            verseCount = 6236u,
+            downloadedAtMs = downloadedAtMs,
+        )
+        assertEquals(
+            listOf("new", "old", "unknown"),
+            tafseerIdsNewestFirst(listOf(entry("unknown", null), entry("old", 1L), entry("new", 2L))),
+        )
+    }
+    // @ai-end
 
     @Test fun aRequestedDownloadFailsOnlyAfterItWasSeenUnderway() {
         val edition = RequestedEdition("16", isTafseer = true)

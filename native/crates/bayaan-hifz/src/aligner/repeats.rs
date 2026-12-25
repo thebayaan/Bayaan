@@ -182,7 +182,7 @@ impl Aligner {
         // The dropped tokens may already show on the words ahead.
         for w in next..self.tentative_to.min(n) {
             if !matches!(self.status[w], WordStatus::Mistake | WordStatus::Skipped) {
-                self.set_status(w, WordStatus::Pending, out);
+                self.withdraw(w, out);
             }
         }
         self.tentative_to = self.tentative_to.min(next);

@@ -3,6 +3,7 @@ package com.bayaan.nativeapp.ui.collection
 
 import android.app.Application
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.LayoutDirection
 import com.bayaan.nativeapp.ui.components.icons.BayaanIcon
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -411,6 +412,23 @@ class CollectionPlaylistsRobolectricTest : CollectionRobolectricTestBase() {
             val label = composeRule.onNodeWithText("Alpha", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
             // Right to left, the icon sits to the right of the label.
             assertTrue("$label in $row", label.left - row.left < row.right - label.right)
+        }
+    }
+
+    @Test
+    fun theLastRowOfALongMenuCanBeReached() {
+        withHarness("ui_long_menu") { session, _, i18n, fontProvider ->
+            composeRule.setContent {
+                TestShell(session, i18n, fontProvider) {
+                    CollectionOptionsSheet(
+                        title = "Al-Fatihah",
+                        actions = (1..40).map { CollectionOptionAction(label = "Row $it", icon = BayaanIcon.Trash, onClick = {}) },
+                        onDismiss = {},
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithText("Row 40").performScrollTo().assertIsDisplayed()
         }
     }
 

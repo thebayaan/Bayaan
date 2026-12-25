@@ -586,8 +586,9 @@ fun ReciterDetailScreen(
         val tasks = executor.tasks.value
         val running = batchFor(stream.id)?.takeIf { batchSummary(tasks, it).isRunning }
         if (running != null) {
-            saveBatch(running.copy(cancelled = true))
-            val unfinished = running.taskIds.filter { tasks[it]?.isTerminal == false }
+            val stopped = running.stopped()
+            saveBatch(stopped)
+            val unfinished = stopped.taskIds.filter { tasks[it]?.isTerminal == false }
             scope.launch(Dispatchers.IO) { runCatching { executor.cancelAll(unfinished) } }
             return
         }
@@ -611,7 +612,9 @@ fun ReciterDetailScreen(
         enqueuingRewayat = enqueuingRewayat + stream.id
         // Saved before the queueing, which finishes even when the page is left during it. Ignored here
         // until then: the executor still lists how these ids ended last time.
-        saveBatch(ReciterDownloadBatch(stream.id, missing.map { taskId(it) }))
+        // With nothing left to add, these are the downloads of an earlier batch: it can be stopped again.
+        val joined = if (toEnqueue.isEmpty()) emptySet() else underWay.mapTo(LinkedHashSet()) { taskId(it) }
+        saveBatch(ReciterDownloadBatch(stream.id, missing.map { taskId(it) }, joined = joined))
         scope.launch {
             var unqueued = 0
             val queued = withContext(Dispatchers.IO) {
@@ -633,7 +636,7 @@ fun ReciterDetailScreen(
             enqueuingRewayat = enqueuingRewayat - stream.id
             val taskIds = underWay.map { taskId(it) } + queued
             if (taskIds.isNotEmpty()) {
-                saveBatch(ReciterDownloadBatch(stream.id, taskIds, unqueued = unqueued))
+                saveBatch(ReciterDownloadBatch(stream.id, taskIds, unqueued = unqueued, joined = joined))
             } else if (unqueued > 0) {
                 dropBatch(stream.id)
                 batchMessage = strings.get("player:reciterProfile.downloadAll.errorTitle") to
