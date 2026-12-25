@@ -45,6 +45,7 @@ import com.bayaan.nativeapp.ui.components.icons.BayaanIcon
 import com.bayaan.nativeapp.ui.components.icons.BayaanIconImage
 import com.bayaan.nativeapp.ui.mushaf.rememberSurahNamesGlyphFontFamily
 import com.bayaan.nativeapp.ui.theme.Bayaan
+import com.bayaan.nativeapp.ui.theme.withRnHeight
 
 /**
  * Authoritative Surah list row matching `develop-ref/components/SurahItem.tsx` (`A5A-V01`,
@@ -105,7 +106,7 @@ fun SurahListRow(
         isCurrentlyPlaying = isCurrentlyPlaying,
         isDownloaded = isDownloaded && downloadProgress == null,
     )
-    val titleStyle = type.style(if (tableColumns) 16f else 13f, FontWeight.Bold, lineHeight = if (tableColumns) null else 20.4f)
+    val titleStyle = type.style(if (tableColumns) 16f else 13f, FontWeight.Bold).withRnHeight()
     val activeTitleStyle = remember(titleStyle, surah.id) { activeSurahTitleStyle(titleStyle, surah.id) }
     // Sized in dp: the glyph has a fixed box and cannot wrap, so it must not follow the font scale.
     val glyphSize = with(LocalDensity.current) { (if (tableColumns) 22.dp else 20.dp).toSp() }
@@ -204,7 +205,7 @@ fun SurahListRow(
                 }
                 Text(
                     text = subtitle,
-                    style = type.style(if (tableColumns) 13f else 11f, FontWeight.Medium, lineHeight = if (tableColumns) null else 16.8f),
+                    style = type.style(if (tableColumns) 13f else 11f, FontWeight.Medium).withRnHeight(),
                     color = colors.textSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -237,7 +238,7 @@ fun SurahListRow(
                     }
                     Text(
                         text = revelationLabel,
-                        style = type.style(9f, FontWeight.Medium, lineHeight = 13.8f),
+                        style = type.style(9f, FontWeight.Medium).withRnHeight(),
                         color = colors.textSecondary,
                         maxLines = 1,
                     )
