@@ -1,0 +1,561 @@
+#!/usr/bin/env python3
+# @ai-generated
+"""Uses what the app offers around listening: downloads, uploads, the queue, repeat, speed, the text that
+follows the recitation, ambient sounds, adhkar and Continue Listening.
+
+Prerequisites: as for walk-android.py, with an emulator whose image allows `adb root` (google_apis).
+
+Usage:
+  ./scripts/walk-android-listening.py <output-dir> [flow ...]
+
+Output: a line per flow, and screenshots with their element trees. Exits with 1 when a flow failed.
+"""
+
+import importlib.util
+import re
+import sys
+import time
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+spec = importlib.util.spec_from_file_location("walk", HERE / "walk-android.py")
+walk = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(walk)
+
+from_walk = ("adb", "shell", "elements", "expect", "find", "media", "open_link", "open_tab", "save", "shows", "tap", "type_text", "wait_for_media")
+adb, shell, elements, expect, find, media, open_link, open_tab, save, shows, tap, type_text, wait_for_media = (
+    getattr(walk, name) for name in from_walk
+)
+Failed, PLAYING, PAUSED, PACKAGE = walk.Failed, walk.PLAYING, walk.PAUSED, walk.PACKAGE
+
+OTHER_RECITER = ("nasser-alqatami", "Nasser Alqatami")
+
+
+# ── The phone ────────────────────────────────────────────────────────────────────────────────────
+
+
+def headset(name):
+    shell(f"cmd media_session dispatch {name} || media dispatch {name}")
+
+
+def network(on):
+    word = "enable" if on else "disable"
+    shell(f"svc wifi {word}; svc data {word}")
+    time.sleep(8 if on else 3)
+
+
+def network_speed(name):
+    adb("emu", "network", "speed", name)
+
+
+def playback():
+    """State, position now, speed and title of the media session."""
+    dump = shell("dumpsys media_session; echo uptime=$(cat /proc/uptime)")
+    session = dump[dump.find(f"package={PACKAGE}"):]
+    state = re.search(r"state=(?:\w+\()?(\d+)\)?, position=(\d+).*?speed=([\d.]+), updated=(\d+)", session)
+    now = re.search(r"uptime=([\d.]+)", dump)
+    title = re.search(r"description=(.*)", session)
+    if not state or not now:
+        return 0, 0, 0.0, ""
+    number, at, speed = int(state.group(1)), int(state.group(2)), float(state.group(3))
+    if number == PLAYING:
+        at += int((float(now.group(1)) * 1000 - int(state.group(4))) * speed)
+    return number, at, speed, title.group(1).strip() if title else ""
+
+
+def wait_for(condition, seconds, message):
+    end = time.monotonic() + seconds
+    while not condition():
+        if time.monotonic() > end:
+            raise Failed(message)
+        time.sleep(1)
+
+
+def wait_for_title(wanted, seconds=30):
+    wait_for(lambda: wanted in playback()[3], seconds, f"it never came to '{wanted}'")
+    wait_for_media(PLAYING)
+
+
+def restart():
+    # A moment to write down what has just happened.
+    time.sleep(4)
+    shell(f"am force-stop {PACKAGE}")
+    shell(f"am start -W -n {walk.ACTIVITY}")
+    find("Home", seconds=40)
+    time.sleep(3)
+
+
+def hold(element):
+    x, y = element.center
+    shell(f"input swipe {x} {y} {x} {y} 900")
+    time.sleep(1.5)
+
+
+# ── The app ──────────────────────────────────────────────────────────────────────────────────────
+
+
+def scroll_to(wanted, swipes=12):
+    for _ in range(swipes):
+        for element in elements():
+            if element.says(wanted) and element.box[3] < 1900:
+                return element
+        shell("input swipe 540 1500 540 800 400")
+        time.sleep(1)
+    raise Failed(f"nothing in the list says '{getattr(wanted, 'pattern', wanted)}'")
+
+
+def reciter_page(slug="mishary-alafasi", name=walk.RECITER, order="Desc"):
+    """The page of a reciter. From the last surah on, the short ones are on the screen."""
+    open_link(f"bayaan://reciter/{slug}")
+    find(name)
+    tap(order)
+
+
+def surah_row(name):
+    return scroll_to(re.compile(rf"^Surah {name},"))
+
+
+def play_surah(name, **page):
+    reciter_page(**page)
+    x, y = surah_row(name).center
+    shell(f"input tap {x} {y}")
+    wait_for_title(name)
+
+
+def surah_menu(name):
+    row = surah_row(name)
+    dots = [e for e in elements() if e.says("More options")]
+    expect(dots, "no row has a menu")
+    x, y = min(dots, key=lambda e: abs(e.center[1] - row.center[1])).center
+    shell(f"input tap {x} {y}")
+    time.sleep(1.5)
+    find("Play Next")
+
+
+def open_player():
+    if not shows("Close player"):
+        find(re.compile("^(Play|Pause)$"))
+        bar = [e for e in elements() if ", " in e.description and e.box[1] > 1700]
+        expect(bar, "there is no small player")
+        shell("input tap {} {}".format(*bar[-1].center))
+        time.sleep(2)
+    find("Close player")
+
+
+def seek_to(share):
+    """Taps the full player's bar at a share of the recitation."""
+    left, top, right, bottom = find("Playback").box
+    shell(f"input tap {int(left + (right - left) * share)} {(top + bottom) // 2}")
+    time.sleep(3)
+
+
+def upcoming():
+    """The titles under "Up Next", from top to bottom."""
+    found = sorted((e for e in elements() if e.text), key=lambda e: e.box[1])
+    names = [e.text for e in found]
+    if "Up Next" not in names:
+        return []
+    rows = found[names.index("Up Next"):]
+    return [e.text for e in rows if re.match(r"^\d+\. ", e.text)]
+
+
+def open_queue():
+    open_player()
+    if not shows("Now Playing"):
+        tap("Queue")
+    find("Now Playing")
+
+
+def first_verse():
+    verses = [e for e in elements() if re.match(r"^\d+:\d+$", e.text)]
+    return min(verses, key=lambda e: e.box[1]).text if verses else ""
+
+
+# ── Flows ────────────────────────────────────────────────────────────────────────────────────────
+
+
+def download_and_play_offline():
+    """A downloaded surah plays without a network, also after a restart."""
+    reciter_page()
+    surah_menu("Al-Ikhlas")
+    tap("Download")
+
+    def is_there():
+        surah_menu("Al-Ikhlas")
+        found = shows("Remove Download")
+        walk.back()
+        return found
+
+    wait_for(is_there, 60, "the download did not finish")
+    save("downloaded")
+    network(False)
+    restart()
+    play_surah("Al-Ikhlas")
+    start = playback()[1]
+    time.sleep(5)
+    state, at, _, _ = playback()
+    expect(state == PLAYING and at > start + 3000, f"it does not play without a network: state {state} at {at} ms")
+    save("played-offline")
+    open_tab("Collection")
+    tap("Downloads")
+    find(walk.RECITER)
+
+
+def download_interrupted():
+    """A download can be cancelled, and one that lost its network goes on by itself."""
+    network_speed("umts")
+    reciter_page()
+    surah_menu("Al-Mulk")
+    tap("Download")
+    open_tab("Collection")
+    tap("Downloads")
+    find(re.compile("Al-Mulk"), seconds=15)
+    save("downloading")
+    tap("Cancel")
+    wait_for(lambda: not shows(re.compile(r"Downloading|\d+%")), 15, "the download goes on")
+    save("download-cancelled")
+
+    reciter_page()
+    surah_menu("Al-Mulk")
+    tap("Download")
+    time.sleep(6)
+    network(False)
+    open_tab("Collection")
+    tap("Downloads")
+    time.sleep(15)
+    save("download-without-network")
+    network_speed("full")
+    network(True)
+
+    def is_there():
+        reciter_page()
+        surah_menu("Al-Mulk")
+        found = shows("Remove Download")
+        walk.back()
+        return found
+
+    wait_for(is_there, 180, "the download did not go on once the network was back")
+    save("download-finished")
+
+
+def upload():
+    """A recording from the phone gets a name, plays and can be deleted."""
+    source = HERE.parent.parent / "assets/audio/adhkar/adhkar_100.mp3"
+    shell("mkdir -p /sdcard/Download")
+    adb("push", str(source), "/sdcard/Download/walk-recording.mp3")
+    shell("content call --uri content://media --method scan_volume --arg external_primary")
+    time.sleep(3)
+    open_tab("Collection")
+    tap("Uploads")
+    tap("Add Recitation")
+    time.sleep(3)
+    save("file-picker")
+    tap(re.compile("^walk-recording"), seconds=30)
+    time.sleep(3)
+    save("upload-imported")
+    if not shows("Save"):
+        if shows("Edit Details"):
+            tap("Edit Details")
+        else:
+            tap("More options")
+            tap("Edit Details")
+    tap("Other")
+    tap("e.g., Morning Adhkar")
+    type_text("Walk recording")
+    save("upload-details")
+    tap("Save")
+    find(re.compile("Walk recording"))
+    restart()
+    open_tab("Collection")
+    tap("Uploads")
+    tap(re.compile("^Walk recording"))
+    wait_for(lambda: "Walk recording" in playback()[3], 20, f"it plays '{playback()[3]}'")
+    save("upload-playing")
+    headset("pause")
+    tap("More options")
+    tap("Delete Recitation")
+    save("upload-delete")
+    tap("Delete")
+    wait_for(lambda: not shows(re.compile("Walk recording")), 15, "the recording is still there")
+
+
+def queue():
+    """The queue takes surahs next and at the end, moves, removes, jumps and empties."""
+    play_surah("An-Nas")
+    reciter_page()
+    surah_menu("Al-Kawthar")
+    tap("Add to Queue")
+    surah_menu("Al-Asr")
+    tap("Play Next")
+    open_queue()
+    names = upcoming()
+    save("queue")
+    print(f"        up next: {names}", flush=True)
+    expect(names and "Al-Asr" in names[0], f"Al-Asr is not next: {names}")
+    expect(len(names) > 2, "the queue is too short for the rest")
+
+    tap(re.compile(f"^Remove {re.escape(names[1].split('. ', 1)[1])} from queue"))
+    without = upcoming()
+    expect(without[0] == names[0] and without[1] == names[2], f"after removing: {without}")
+
+    # The handle has no name: it stands right of the button that removes the row.
+    button = find(re.compile(f"^Remove {re.escape(without[1].split('. ', 1)[1])} from queue"))
+    above = find(re.compile(f"^Remove {re.escape(without[0].split('. ', 1)[1])} from queue"))
+    x, y = button.box[2] + 60, button.center[1]
+    shell(f"input draganddrop {x} {y} {x} {above.center[1] - 40} 2000")
+    time.sleep(3)
+    moved = upcoming()
+    save("queue-moved")
+    expect(moved[:2] == [without[1], without[0]], f"after moving: {moved}")
+
+    tap(moved[1])
+    wait_for_title(moved[1].split(". ", 1)[1])
+    tap("Clear")
+    find("Nothing up next")
+    save("queue-empty")
+    expect(media()[0] == PLAYING, "emptying what follows stopped the surah that plays")
+
+
+def shuffle_and_repeat():
+    """Shuffle mixes what follows; repeat one starts the surah again, repeat all goes on after the last."""
+    play_surah("An-Nas")
+    open_queue()
+    before = upcoming()
+    tap("Shuffle")
+    time.sleep(2)
+    after = upcoming()
+    save("shuffled")
+    if len(before) > 3:
+        expect(after != before, f"shuffle left the order: {after}")
+        tap("Shuffle")
+        time.sleep(2)
+        expect(upcoming() == before, f"without shuffle the order is {upcoming()}, not {before}")
+
+    if shows("Clear"):
+        tap("Clear")
+    # Off, all, one.
+    tap("Repeat")
+    seek_to(0.97)
+    wait_for(lambda: playback()[1] < 15000, 40, "repeat all did not start the only surah again")
+    wait_for_title("An-Nas")
+    tap("Repeat")
+    save("repeat-one")
+    seek_to(0.97)
+    wait_for(lambda: playback()[1] < 15000, 40, "repeat one did not start the surah again")
+    wait_for_title("An-Nas")
+    tap("Repeat")
+    seek_to(0.97)
+    wait_for(lambda: playback()[0] != PLAYING, 40, "without repeat it did not stop after the last surah")
+
+
+def repeat_verses():
+    """The repeat settings play a range of verses again."""
+    play_surah("Al-Mulk")
+    open_player()
+    hold(find("Repeat"))
+    find("Repeat Settings")
+    save("repeat-settings")
+    tap("Start")
+    wait_for_media(PLAYING)
+    time.sleep(10)
+    save("repeat-range")
+    expect(playback()[0] == PLAYING, "the range does not play")
+
+
+def speed_is_kept():
+    """The chosen speed holds for the next surah and after a restart."""
+    play_surah("Al-Mulk")
+    open_player()
+    tap(re.compile("^Playback Speed"))
+    save("speeds")
+    tap("1.5x")
+    wait_for(lambda: playback()[2] == 1.5, 10, f"it plays at {playback()[2]}")
+    restart()
+    play_surah("Al-Kahf", order="Asc")
+    expect(playback()[2] == 1.5, f"after a restart it plays at {playback()[2]}")
+    open_player()
+    tap(re.compile("^Playback Speed"))
+    tap("1x")
+    wait_for(lambda: playback()[2] == 1.0, 10, f"it plays at {playback()[2]}")
+
+
+def text_follows():
+    """The full player's text moves with the recitation, and a tap on a verse goes there."""
+    play_surah("Al-Mulk")
+    open_player()
+    find("67:1")
+    at = playback()[1]
+    seek_to(0.6)
+    wait_for(lambda: first_verse() not in ("", "67:1", "67:2"), 20, f"the text stands at {first_verse()}")
+    save("text-followed")
+    expect(playback()[1] > at + 60000, "the bar did not move the recitation")
+
+    # A verse further down than the one that plays.
+    before = playback()[1]
+    verses = sorted((e for e in elements() if re.match(r"^67:\d+$", e.text)), key=lambda e: e.box[1])
+    print(f"        on the screen: {[e.text for e in verses]}", flush=True)
+    target = verses[-1]
+    shell(f"input tap 540 {target.center[1] + 130}")
+    time.sleep(4)
+    after = playback()[1]
+    save("verse-tapped")
+    print(f"        {target.text}: from {before} to {after} ms", flush=True)
+    expect(abs(after - before - 4000) > 3000, f"the tap on {target.text} did not move the recitation")
+
+
+def ambient():
+    """An ambient sound plays under the recitation and stops with it."""
+    play_surah("Al-Mulk")
+    open_player()
+
+    def players():
+        dump = shell("dumpsys audio")
+        uid = shell(f"dumpsys package {PACKAGE} | grep -m1 -oE 'userId=[0-9]+|appId=[0-9]+'").strip().split("=")[-1]
+        return len(re.findall(rf"u/pid:{uid}/\d+.*state:started", dump))
+
+    alone = players()
+    tap("Ambient Sounds")
+    tap("Rain")
+    time.sleep(3)
+    save("ambient")
+    both = players()
+    print(f"        players: {alone}, with rain {both}", flush=True)
+    expect(both > alone, "no second sound plays")
+    expect(media()[0] == PLAYING, "the recitation stopped")
+    headset("pause")
+    wait_for(lambda: players() == 0, 15, f"{players()} sounds go on after pause")
+    headset("play")
+    wait_for(lambda: players() == both, 15, "the rain did not come back with the recitation")
+    tap("None")
+    wait_for(lambda: players() == alone, 15, "the rain goes on")
+
+
+def adhkar():
+    """Adhkar are counted, saved and played, and the card on Home continues the session."""
+    open_link("bayaan://adhkar/morning-adhkar")
+    save("adhkar-category")
+    listed = [e for e in elements() if len(e.text) > 25 and e.box[1] > 500]
+    expect(listed, "the category shows no dhikr")
+    shell("input tap {} {}".format(*listed[0].center))
+    counter = find(re.compile(r"^Tasbeeh counter, 0 of \d+"))
+    save("dhikr")
+    shell("input tap {} {}".format(*counter.center))
+    find(re.compile(r"^Tasbeeh counter, 1 of \d+"))
+    tap("Add bookmark")
+    find("Remove bookmark")
+    tap("Play audio")
+    wait_for_media(PLAYING)
+    headset("pause")
+
+    open_link("bayaan://adhkar/saved")
+    save("adhkar-saved")
+    expect(any(len(e.text) > 25 for e in elements()), "the saved dhikr is not there")
+
+    open_link("bayaan://adhkar/morning-adhkar")
+    tap(re.compile("(?i)^play all"))
+    wait_for_media(PLAYING)
+    first = playback()[3]
+    headset("next")
+    wait_for(lambda: playback()[3] not in ("", first), 15, "next left it at the first dhikr")
+    second = playback()[3]
+    headset("pause")
+    open_tab("Home")
+    save("adhkar-card")
+    find("Play adhkar")
+    restart()
+    tap("Play adhkar")
+    wait_for_media(PLAYING)
+    print(f"        paused at '{second}', went on with '{playback()[3]}'", flush=True)
+    expect(playback()[3] == second, f"it went on with '{playback()[3]}', not '{second}'")
+    tap("Stop adhkar")
+    wait_for(lambda: playback()[0] != PLAYING, 10, "stop did not stop it")
+
+
+def continue_listening():
+    """The card on Home goes on where the listener was, also after a restart."""
+    play_surah("Al-Mulk")
+    open_player()
+    seek_to(0.4)
+    time.sleep(5)
+    headset("pause")
+    wait_for_media(PAUSED)
+    place = playback()[1]
+    restart()
+    open_tab("Home")
+    save("continue-listening")
+    find("Continue Listening")
+    cards = [e for e in elements() if e.says(re.compile("Al-Mulk")) and e.box[3] < 1850]
+    expect(cards, "Continue Listening does not show Al-Mulk")
+    shell("input tap {} {}".format(*cards[0].center))
+    wait_for_title("Al-Mulk")
+    at = playback()[1]
+    print(f"        paused at {place} ms, went on at {at} ms", flush=True)
+    expect(place - 5000 <= at <= place + 12000, f"it went on at {at} ms, not at {place} ms")
+
+
+def reciters_and_rewayat():
+    """Another reciter takes over in the middle of a surah, and each rewayah of a reciter plays."""
+    play_surah("Al-Mulk")
+    time.sleep(4)
+    slug, name = OTHER_RECITER
+    play_surah("Al-Mulk", slug=slug, name=name)
+    open_player()
+    find(name)
+    save("other-reciter")
+    tap("Close player")
+
+    reciter_page()
+    tap(re.compile("^Al-Duri"))
+    time.sleep(2)
+    x, y = surah_row("Al-Mulk").center
+    shell(f"input tap {x} {y}")
+    wait_for(lambda: "Duri" in playback()[3], 30, f"it plays '{playback()[3]}'")
+    save("other-rewayah")
+    tap(re.compile("^Hafs"))
+    time.sleep(2)
+    x, y = surah_row("Al-Mulk").center
+    shell(f"input tap {x} {y}")
+    wait_for(lambda: "Hafs" in playback()[3], 30, f"it plays '{playback()[3]}'")
+
+
+FLOWS = [
+    download_and_play_offline,
+    download_interrupted,
+    upload,
+    queue,
+    shuffle_and_repeat,
+    repeat_verses,
+    speed_is_kept,
+    text_follows,
+    ambient,
+    adhkar,
+    continue_listening,
+    reciters_and_rewayat,
+]
+
+
+def restore():
+    """Leaves the phone as the next flow expects it, also after a failed one."""
+    network_speed("full")
+    shell("svc wifi enable; svc data enable")
+    headset("pause")
+    time.sleep(3)
+    # Closes what a failed flow left open.
+    shell(f"am force-stop {PACKAGE}")
+    shell(f"am start -W -n {walk.ACTIVITY}")
+    time.sleep(4)
+
+
+def main():
+    if len(sys.argv) < 2:
+        print(__doc__, file=sys.stderr)
+        return 1
+    # Only root may switch the network off on every Android.
+    adb("root")
+    adb("wait-for-device")
+    restore()
+    return walk.run(FLOWS, after_each=restore, prefix="listening")
+
+
+if __name__ == "__main__":
+    sys.exit(main())
