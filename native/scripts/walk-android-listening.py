@@ -634,7 +634,10 @@ def reciters_and_rewayat():
     tap("Close player")
     for rewayah in ("Warsh", "Hafs"):
         play_rewayah("Al-Mulk", rewayah)
+        open_player()
+        find(re.compile(f"^{rewayah} • "))
         save(f"rewayah-{rewayah.lower()}")
+        tap("Close player")
 
 
 FLOWS = [
