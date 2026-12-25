@@ -514,6 +514,79 @@ final class ParitySettingsTests: XCTestCase {
         XCTAssertNil(sentProperties["count"] as? String)
     }
 
+    private func makeQueueDirectory() -> URL {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("telemetry-\(UUID().uuidString)", isDirectory: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
+        return directory
+    }
+
+    func testEventsOfAnOfflineSessionAreSentByTheNextOne() async throws {
+        let directory = makeQueueDirectory()
+        let engine = try UniFfiBayaanEngine.inMemory()
+        func session(_ server: TelemetryServer) -> BayaanPostHogClient {
+            BayaanPostHogClient(
+                config: engine.settingsTelemetryConfig(),
+                engine: engine,
+                apiKey: "test_key",
+                queueDirectory: directory,
+                transport: { try server.answer($0) }
+            )
+        }
+        let offline = session(TelemetryServer([0]))
+        offline.optIn()
+        offline.capture(event: "typed", properties: ["count": .int(3), "none": .null, "done": .bool(true)])
+        let whileOffline = await offline.flush()
+        XCTAssertFalse(whileOffline)
+
+        let online = session(TelemetryServer([]))
+        XCTAssertTrue(online.queuedEvents.isEmpty, "Consent comes first")
+        online.optIn()
+        XCTAssertEqual(online.queuedEvents, offline.queuedEvents)
+        let sent = await online.flush()
+        XCTAssertTrue(sent)
+
+        let later = session(TelemetryServer([]))
+        later.optIn()
+        XCTAssertTrue(later.queuedEvents.isEmpty, "Nothing is sent twice")
+    }
+
+    func testOptingOutDeletesStoredEventsAndErrors() async throws {
+        let directory = makeQueueDirectory()
+        let engine = try UniFfiBayaanEngine.inMemory()
+        let store = AppSettingsStore(engine: engine, initialSystemIsDark: false)
+        store.analyticsConsent = true
+        let server = TelemetryServer([0, 0])
+        func session() -> BayaanAnalyticsPolicyCoordinator {
+            BayaanAnalyticsPolicyCoordinator(
+                settingsStore: store,
+                buildAnalyticsEnabled: true,
+                postHogApiKey: "test_key",
+                sentryDsn: "https://publickey@example.invalid/1",
+                queueDirectory: directory,
+                postHogTransport: { try server.answer($0) },
+                sentryTransport: { try server.answer($0) }
+            )
+        }
+        let offline = session()
+        offline.captureEvent("offline")
+        _ = await offline.postHogClient.flush()
+        _ = await offline.captureErrorBoundaryFailure("offline error")
+
+        let next = session()
+        XCTAssertEqual(next.postHogClient.queuedEvents.map(\.event), ["offline"])
+        XCTAssertEqual(next.sentryClient.pendingEnvelopes.map(\.message), ["offline error"])
+
+        store.analyticsConsent = false
+        next.syncConsentToSDK()
+        store.analyticsConsent = true
+        let afterOptOut = session()
+        XCTAssertTrue(afterOptOut.postHogClient.queuedEvents.isEmpty)
+        XCTAssertTrue(afterOptOut.sentryClient.pendingEnvelopes.isEmpty)
+        let files = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
+        XCTAssertEqual(files, [])
+    }
+
     func testAppOpenedWaitsForAnActiveAppAndBackgroundedCarriesTheSession() throws {
         let engine = try UniFfiBayaanEngine.inMemory()
         let store = AppSettingsStore(engine: engine, initialSystemIsDark: false)
