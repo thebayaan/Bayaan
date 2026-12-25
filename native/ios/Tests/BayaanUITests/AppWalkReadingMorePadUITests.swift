@@ -52,7 +52,8 @@ final class AppWalkReadingMorePadUITests: AppWalkReadingCase {
         app.typeKey(.space, modifierFlags: [])
         waitForStillScreen()
         note(element("verse_action_bookmark").exists, "Space closed the verse sheet")
-        note(!waitUntil(5) { !toggle.label.hasPrefix("Pause") }, "Space over the verse sheet paused the player")
+        // Play and pause belong to the whole app, so a sheet never takes Space from them (`keyCommands.ts`).
+        note(waitUntil(10) { toggle.label.hasPrefix("Play") }, "Space over the verse sheet does not pause the player: '\(toggle.label)'")
         shot("sheet-after-space")
         report()
     }

@@ -13,7 +13,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceModifier
 import androidx.glance.Image
 import androidx.glance.ImageProvider
@@ -180,7 +179,7 @@ fun Eyebrow(text: String, color: ColorProvider = WidgetColors.SECONDARY) {
     Text(
         text = text.uppercase(),
         maxLines = 1,
-        style = TextStyle(color = color, fontSize = 10.sp, fontWeight = FontWeight.Bold),
+        style = TextStyle(color = color, fontSize = 10.widgetSp, fontWeight = FontWeight.Bold),
     )
 }
 
@@ -339,7 +338,7 @@ fun GeneratedSurahTile(context: Context, surah: WidgetSurahInfo?, sizeDp: Int) {
                 text = surah.id.toString(),
                 style = TextStyle(
                     color = WidgetColors.WHITE,
-                    fontSize = (sizeDp / 3).sp,
+                    fontSize = (sizeDp / 3).boxedSp,
                     fontWeight = FontWeight.Bold,
                 ),
             )
@@ -399,7 +398,7 @@ fun ReciterPhoto(
     Box(modifier.background(ColorProvider(WidgetPalette.RECITER_TILE)), contentAlignment = Alignment.Center) {
         Text(
             text = WidgetText.initials(name),
-            style = TextStyle(color = WidgetColors.WHITE, fontSize = minOf(20, minOf(widthDp, heightDp) * 2 / 5).sp, fontWeight = FontWeight.Bold),
+            style = TextStyle(color = WidgetColors.WHITE, fontSize = minOf(20, minOf(widthDp, heightDp) * 2 / 5).boxedSp, fontWeight = FontWeight.Bold),
         )
     }
 }
@@ -422,14 +421,15 @@ fun ArabicText(
     val metrics = context.resources.displayMetrics
     val widthPx = maxOf(1, (widthDp * metrics.density).roundToInt())
     val heightPx = maxOf(1, (maxHeightDp * metrics.density).roundToInt())
-    val bmp = remember(text, font, widthPx, heightPx, maxSp, minDp, maxLines, center, wholeLines, color) {
+    val largestSp = maxSp * widgetTextFactor(context)
+    val bmp = remember(text, font, widthPx, heightPx, largestSp, minDp, maxLines, center, wholeLines, color) {
         ArabicBitmap.render(
             context = context,
             text = text,
             fontAsset = font,
             widthPx = widthPx,
             maxHeightPx = heightPx,
-            maxTextPx = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, maxSp, metrics),
+            maxTextPx = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, largestSp, metrics),
             minTextPx = minDp * metrics.density,
             color = color,
             center = center,

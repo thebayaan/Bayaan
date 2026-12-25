@@ -5,7 +5,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.LocalSize
@@ -60,7 +59,9 @@ import com.bayaan.nativeapp.widget.ui.playTrackCommand
 import com.bayaan.nativeapp.widget.ui.playingTrack
 import com.bayaan.nativeapp.widget.ui.recordMissingArtwork
 import com.bayaan.nativeapp.widget.ui.surahCardShowsName
+import com.bayaan.nativeapp.widget.ui.reciterNames
 import com.bayaan.nativeapp.widget.ui.surahNames
+import com.bayaan.nativeapp.widget.ui.widgetSp
 
 class QuickSurahWidget : GlanceAppWidget() {
     override val sizeMode = SizeMode.Responsive(setOf(WidgetSizes.SMALL, WidgetSizes.MEDIUM))
@@ -131,10 +132,13 @@ class QuickSurahWidget : GlanceAppWidget() {
                         ReciterPhoto(context, photoFile, reciterName, 20, 20, 10)
                         Spacer(GlanceModifier.width(8.dp))
                     }
-                    Text(
-                        text = "with $reciterName",
-                        maxLines = 1,
-                        style = TextStyle(color = WidgetColors.SECONDARY, fontSize = 12.sp, fontWeight = FontWeight.Medium),
+                    WholeText(
+                        context = context,
+                        names = reciterNames(reciterName).map { "with $it" },
+                        widthDp = LocalSize.current.width.value - 28f - (if (photoId != null) 28f else 0f),
+                        maxSp = 12,
+                        color = WidgetColors.SECONDARY,
+                        fontWeight = FontWeight.Medium,
                     )
                 }
                 val short = WidgetSizes.isShort(LocalSize.current)
@@ -174,7 +178,7 @@ class QuickSurahWidget : GlanceAppWidget() {
                 Text(
                     text = reciterLine,
                     maxLines = 1,
-                    style = TextStyle(color = WidgetColors.SECONDARY, fontSize = 12.sp, fontWeight = FontWeight.Medium),
+                    style = TextStyle(color = WidgetColors.SECONDARY, fontSize = 12.widgetSp, fontWeight = FontWeight.Medium),
                 )
             }
             return
@@ -187,7 +191,7 @@ class QuickSurahWidget : GlanceAppWidget() {
                     text = reciterLine,
                     maxLines = 1,
                     modifier = GlanceModifier.defaultWeight(),
-                    style = TextStyle(color = WidgetColors.SECONDARY, fontSize = 12.sp, fontWeight = FontWeight.Medium),
+                    style = TextStyle(color = WidgetColors.SECONDARY, fontSize = 12.widgetSp, fontWeight = FontWeight.Medium),
                 )
                 Spacer(GlanceModifier.width(4.dp))
                 PrimaryButton(context, isPlaying, "Play ${first.name}", action = null, sizeDp = 32)

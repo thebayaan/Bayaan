@@ -272,6 +272,32 @@ class CollectionPlaylistsRobolectricTest : CollectionRobolectricTestBase() {
     }
 
     @Test
+    fun aReciterWhoLeftTheCatalogueKeepsTheNameInThePlaylist() {
+        withHarness("ui_playlist_gone_name") { session, controller, i18n, fontProvider ->
+            val (kept, gone) = controller.uiState.value.catalogReciters
+            val page = """{"data":[{"id":"${kept.id}","name":"${kept.name}","rewayat":[{"id":"${kept.rewayat[0].id}",""" +
+                """"reciter_id":"${kept.id}","name":"Hafs A'n Assem","style":"murattal",""" +
+                """"server":"https://cdn.test/kept","surah_total":1,"surah_list":[1]}]}],"meta":{"total_pages":1}}"""
+            session.nativeEngine.engine.replaceRecitersFromApiPages(listOf(page))
+            val playlist = runBlocking {
+                controller.createPlaylist("Gone", "#6366F1")!!.also {
+                    controller.addTrackToPlaylist(it.id, 1, gone.id, null)
+                }
+            }
+            composeRule.setContent {
+                TestShell(session, i18n, fontProvider) {
+                    Screen(session, controller, CollectionDestination.PlaylistDetail(playlist.id))
+                }
+            }
+            composeRule.waitForIdle()
+
+            assertEquals(null, session.nativeEngine.engine.getReciter(gone.id))
+            composeRule.onNodeWithText(gone.name).assertIsDisplayed()
+            assertEquals(0, countOf("Unknown Reciter"))
+        }
+    }
+
+    @Test
     fun rowOfAGoneReciterOffersNoDownload() {
         withHarness("ui_playlist_gone_download") { session, controller, i18n, fontProvider ->
             val playlist = runBlocking {

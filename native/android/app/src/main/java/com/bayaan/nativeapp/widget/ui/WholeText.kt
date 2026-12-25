@@ -44,8 +44,9 @@ fun WholeText(
     textAlign: TextAlign? = null,
     modifier: GlanceModifier = GlanceModifier,
 ) {
-    val (name, sp) = remember(names, widthDp, maxSp, minSp, maxLines, fontWeight) {
-        fittingName(context, names, widthDp, maxSp, minSp, maxLines, isBold = fontWeight != FontWeight.Normal)
+    val factor = widgetTextFactor(context)
+    val (name, sp) = remember(names, widthDp, maxSp, minSp, maxLines, fontWeight, factor) {
+        fittingName(context, names, widthDp, maxSp * factor, minSp, maxLines, isBold = fontWeight != FontWeight.Normal)
     }
     Text(
         text = name,
@@ -59,11 +60,11 @@ internal fun fittingName(
     context: Context,
     names: List<String>,
     widthDp: Float,
-    maxSp: Int,
+    maxSp: Float,
     minSp: Int,
     maxLines: Int,
     isBold: Boolean,
-): Pair<String, Int> {
+): Pair<String, Float> {
     val metrics = context.resources.displayMetrics
     // The launcher rounds its own way: a little less than the whole width is safe.
     val widthPx = ((widthDp - 2f) * metrics.density).roundToInt().coerceAtLeast(1)
@@ -71,12 +72,14 @@ internal fun fittingName(
         typeface = if (isBold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
     }
     // The width does not grow with the system's font size, so the least size must not either.
-    val leastSp = (minSp / context.resources.configuration.fontScale.coerceAtLeast(1f)).toInt().coerceAtLeast(1)
+    val leastSp = (minSp / context.resources.configuration.fontScale.coerceAtLeast(1f)).coerceAtMost(maxSp)
     for (name in names) {
-        for (sp in maxSp downTo leastSp) {
-            paint.textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp.toFloat(), metrics)
+        var sp = maxSp
+        while (sp >= leastSp) {
+            paint.textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp, metrics)
             val layout = StaticLayout.Builder.obtain(name, 0, name.length, paint, widthPx).build()
             if (layout.lineCount <= maxLines && layout.breaksBetweenWords(name)) return name to sp
+            sp -= 0.5f
         }
     }
     return names.last() to leastSp
