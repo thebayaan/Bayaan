@@ -248,24 +248,20 @@ fun OrganizeRecitationContent(
     }
     val hasSelectedReciter = resolvedReciterDisplay != null
 
+    var filteredCustomReciters by remember(upload.id) { mutableStateOf<List<CustomReciter>>(emptyList()) }
     LaunchedEffect(repository, hasSelectedReciter, reciterSearchQuery, isArabic) {
-        catalogReciterResults = if (hasSelectedReciter || reciterSearchQuery.isBlank()) {
-            emptyList()
+        val (catalog, customs) = if (hasSelectedReciter || reciterSearchQuery.isBlank()) {
+            emptyList<CatalogReciterSummary>() to emptyList()
         } else {
             withContext(ioDispatcher) {
                 runCatching { repository.searchCatalogReciters(reciterSearchQuery, isArabic).take(10) }
-                    .getOrDefault(emptyList())
+                    .getOrDefault(emptyList()) to
+                    runCatching { repository.searchCustomReciters(reciterSearchQuery, limit = 3) }
+                        .getOrDefault(emptyList())
             }
         }
-    }
-
-    val filteredCustomReciters: List<CustomReciter> = remember(customReciters, reciterSearchQuery, hasSelectedReciter) {
-        if (hasSelectedReciter || reciterSearchQuery.isBlank()) {
-            emptyList()
-        } else {
-            val q = reciterSearchQuery.trim()
-            customReciters.filter { it.name.contains(q, ignoreCase = true) }
-        }
+        catalogReciterResults = catalog
+        filteredCustomReciters = customs
     }
 
     val parsedStart = startVerseText.trim().toIntOrNull()

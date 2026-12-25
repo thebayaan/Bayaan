@@ -118,6 +118,7 @@ fun SystemPlaylistDetailScreen(
     engine: BayaanEngine? = null,
     downloadExecutor: BayaanDownloadExecutor? = null,
     ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    newReciterSeed: () -> Long = System::currentTimeMillis,
 ) {
     val context = LocalContext.current
     val resolvedEngine = remember(context, engine) { resolveBayaanEngine(context, engine) }
@@ -146,6 +147,9 @@ fun SystemPlaylistDetailScreen(
     var lovedSurahIds by remember(playlistId) { mutableStateOf<Set<Int>>(emptySet()) }
     var downloadedSurahIds by remember(playlistId) { mutableStateOf<Set<Int>>(emptySet()) }
     var loaded by remember(playlistId) { mutableStateOf(false) }
+    // Another featured reciter each time a playlist is opened (`getFeaturedReciters` in the RN app),
+    // but the same one for as long as this screen lives.
+    val reciterSeed = rememberSaveable(playlistId) { newReciterSeed() }
     // The reciter chosen with Switch Reciter; it outlives a reload, a return and a recreation.
     var pickedReciterId by rememberSaveable(playlistId) { mutableStateOf<String?>(null) }
     var pickedRewayahId by rememberSaveable(playlistId) { mutableStateOf<String?>(null) }
@@ -199,7 +203,7 @@ fun SystemPlaylistDetailScreen(
             val palettes = plSurahs.associate { s ->
                 s.id to runCatching { eng.meshPaletteForSurah(s.id.toUShort()).colors }.getOrDefault(emptyList())
             }
-            val resolvedDefault = runCatching { eng.resolveReciterForSystemPlaylist(playlistId) }.getOrNull()
+            val resolvedDefault = runCatching { eng.resolveReciterForSystemPlaylistSeeded(playlistId, reciterSeed) }.getOrNull()
 
             // Find capable reciters who have every surah in the playlist
             val neededSet = pl.surahIds.map { it.toInt() }.toSet()

@@ -8,8 +8,8 @@ use std::sync::{Arc, Mutex};
 
 use bayaan_db::async_storage::write_ios_async_storage;
 use bayaan_ffi::{
-    BayaanEngine, BayaanEngineConfig, BayaanEngineObserver, FfiCancellationToken, FfiEngineEvent,
-    FfiIosMigrationPaths,
+    BayaanEngine, BayaanEngineConfig, BayaanEngineObserver, FfiAndroidMigrationPaths,
+    FfiCancellationToken, FfiEngineEvent, FfiIosMigrationPaths,
 };
 use rusqlite::Connection;
 use serde_json::{Value, json};
@@ -166,6 +166,46 @@ fn player_and_recitation_choices_reach_the_native_app() {
     let session = pref(&engine, "bayaan.mainPlayerSession.v1");
     assert_eq!(session.as_deref(), Some(""));
 }
+
+// @ai-start
+#[test]
+fn the_android_import_leaves_the_paused_queue_to_the_player() {
+    let queue = json!({"state": {
+        "queue": {"tracks": [{"id": "rec-a:2", "url": "https://cdn/a/002.mp3",
+            "title": "Al-Baqarah", "artist": "A", "reciterId": "rec-a", "surahId": "2",
+            "rewayatId": "rw-a"}], "currentIndex": 0},
+        "playback": {"position": 750, "duration": 7000, "rate": 1.25},
+        "settings": {"repeatMode": "none"}}, "version": 0});
+    let sb = Sandbox::new(&[]);
+    Connection::open(sb.0.join("RKStorage"))
+        .expect("open")
+        .execute_batch(&format!(
+            "CREATE TABLE catalystLocalStorage (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+             INSERT INTO catalystLocalStorage VALUES ('player-store', '{queue}');"
+        ))
+        .expect("seed");
+    let dir = |name: &str| sb.0.join(name).to_string_lossy().into_owned();
+    let engine = sb.engine();
+    engine
+        .migrate_android_rn_v2(
+            FfiAndroidMigrationPaths {
+                files_dir: dir("Documents"),
+                sqlite_dir: dir("Documents/SQLite"),
+                rk_storage_db_path: Some(dir("RKStorage")),
+                mmkv_dir: None,
+                widgets_prefs_json: None,
+                i18n_util_prefs_json: None,
+                current_system_locales: vec!["en-US".to_owned()],
+            },
+            None,
+        )
+        .expect("migrate");
+
+    // Android reads another shape under this key, and `player-store` only while it is absent.
+    assert_eq!(pref(&engine, "bayaan.mainPlayerSession.v1"), None);
+    assert!(pref(&engine, "player-store").is_some_and(|raw| raw.contains("002.mp3")));
+}
+// @ai-end
 
 #[test]
 fn recitation_switches_default_to_on() {

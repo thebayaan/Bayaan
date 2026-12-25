@@ -38,10 +38,7 @@ extension BayaanWidgetSyncBridge {
                 overrideContainerURL: overrideContainer
             ) {
                 guard let defaults = UserDefaults(suiteName: suiteName) else { return }
-                let existing = defaults.string(forKey: BayaanWidgetAppGroup.pendingTasbeehKey)
-                if existing?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty != false {
-                    defaults.set(pendingJson, forKey: BayaanWidgetAppGroup.pendingTasbeehKey)
-                }
+                Self.restorePendingTasbeeh(pendingJson, in: defaults)
             }
             return nil
         }
@@ -66,13 +63,9 @@ extension BayaanWidgetSyncBridge {
 
         guard let pendingJson else { return nil }
         guard let report = try? engine.drainPendingWidgetTasbeehDetailed(pendingJson: pendingJson, time: time) else {
-            // Restore unapplied entries safely without clobbering any newer taps written concurrently.
             _ = withQueueLock {
                 guard let defaults else { return }
-                let existing = defaults.string(forKey: BayaanWidgetAppGroup.pendingTasbeehKey)
-                if existing?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty != false {
-                    defaults.set(pendingJson, forKey: BayaanWidgetAppGroup.pendingTasbeehKey)
-                }
+                Self.restorePendingTasbeeh(pendingJson, in: defaults)
             }
             return nil
         }
@@ -83,6 +76,23 @@ extension BayaanWidgetSyncBridge {
             scheduleSync(changedKinds: [.tasbeeh, .bayaanNow], delayMilliseconds: 0)
         }
         return report
+    }
+
+    /// Puts the taps of a failed drain back in front of the ones made since. Call it with the queue lock held.
+    nonisolated static func restorePendingTasbeeh(_ pendingJson: String, in defaults: UserDefaults) {
+        func entries(_ json: String?) -> [Any]? {
+            json.flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [Any] }
+        }
+        let key = BayaanWidgetAppGroup.pendingTasbeehKey
+        guard let newer = entries(defaults.string(forKey: key)), !newer.isEmpty else {
+            defaults.set(pendingJson, forKey: key)
+            return
+        }
+        // A queue that is not a list can never be counted; the newer taps can.
+        guard let older = entries(pendingJson),
+              let merged = try? JSONSerialization.data(withJSONObject: older + newer)
+        else { return }
+        defaults.set(String(decoding: merged, as: UTF8.self), forKey: key)
     }
 
     // MARK: - Drain Pending Widget Analytics Events (`widgets.pendingEvents`, `M9-M2`)
