@@ -159,7 +159,7 @@ final class AppWalkBrowsePadUITests: AppWalkCase {
 
         launch(["-BayaanStartTab", "search"] + english)
         enter("Kahf", into: searchField, "the search field")
-        openMenu(element("tablet_search_surah_options_18"), "the options of Al-Kahf in the results")
+        openMenu(element("tablet_search_top_surah_options_18"), "the options of Al-Kahf in the results")
         chooseSheetEntry(from: "the search")
 
         openCollection("loved")
