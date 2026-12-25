@@ -431,14 +431,19 @@ jobs:
           retention-days: 7
 
   # Longer walks through one part of the app each: native/scripts/walk-android-<part>.py. Runs for a
-  # push whose message contains [android-walks].
+  # push whose message contains [android-walks], or only one part for [android-walks-browse].
   android-walks:
     name: Android walks (${{ matrix.part }})
-    if: github.event_name == 'push' && contains(github.event.head_commit.message, '[android-walks]')
+    if: github.event_name == 'push' && contains(github.event.head_commit.message, '[android-walks')
     strategy:
       fail-fast: false
       matrix:
-        part: [browse, listening, reading]
+        part: >-
+          ${{ fromJSON(
+            contains(github.event.head_commit.message, '[android-walks-browse]') && '["browse"]' ||
+            contains(github.event.head_commit.message, '[android-walks-listening]') && '["listening"]' ||
+            contains(github.event.head_commit.message, '[android-walks-reading]') && '["reading"]' ||
+            '["browse", "listening", "reading"]') }}
     concurrency:
       group: native-android-walks-${{ matrix.part }}-${{ github.ref }}
       cancel-in-progress: true
@@ -768,14 +773,20 @@ jobs:
           retention-days: 3
 
   # Longer walks through one part of the app each: the UI test classes AppWalk<Part>UITests, and
-  # AppWalk<Part>PadUITests on an iPad. Runs for a push whose message contains [ios-walks].
+  # AppWalk<Part>PadUITests on an iPad. Runs for a push whose message contains [ios-walks], or only
+  # one part for [ios-walks-browse].
   ios-walks:
     name: iOS walks (${{ matrix.part }})
-    if: github.event_name == 'push' && contains(github.event.head_commit.message, '[ios-walks]')
+    if: github.event_name == 'push' && contains(github.event.head_commit.message, '[ios-walks')
     strategy:
       fail-fast: false
       matrix:
-        part: [Browse, Listening, Reading]
+        part: >-
+          ${{ fromJSON(
+            contains(github.event.head_commit.message, '[ios-walks-browse]') && '["Browse"]' ||
+            contains(github.event.head_commit.message, '[ios-walks-listening]') && '["Listening"]' ||
+            contains(github.event.head_commit.message, '[ios-walks-reading]') && '["Reading"]' ||
+            '["Browse", "Listening", "Reading"]') }}
     concurrency:
       group: native-ios-walks-${{ matrix.part }}-${{ github.ref }}
       cancel-in-progress: true
