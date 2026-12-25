@@ -10,7 +10,9 @@ Prerequisites (macOS with Xcode): Maestro, and both apps built for the simulator
 signature, because without one they have no app group.
 
 Usage:
-  ./scripts/upgrade-lab-ios.py <rn.app> <native.app> <output-dir>
+  ./scripts/upgrade-lab-ios.py <rn.app> <native.app> <output-dir> [<output-dir of an earlier run>]
+
+With an earlier run, the data that the old app saved there is used again: using it takes an hour.
 """
 
 import hashlib
@@ -52,14 +54,20 @@ def picture(name):
     simctl("io", device, "screenshot", str(out / f"{name}.png"))
 
 
-def maestro(name, commands):
+def maestro(name, commands, timeout=420):
     """One step in the app. The words on a button come after the name of its icon: "<icon>, Name"."""
     flow = out / "flows" / f"{name}.yaml"
     flow.parent.mkdir(exist_ok=True)
     flow.write_text(f"appId: {BUNDLE}\n---\n{commands}", encoding="utf-8")
-    result = subprocess.run(
-        ["maestro", "--device", device, "test", str(flow)], capture_output=True, text=True, timeout=420, check=False
-    )
+    try:
+        result = subprocess.run(
+            ["maestro", "--device", device, "test", str(flow)], capture_output=True, text=True, timeout=timeout,
+            check=False, cwd=out,
+        )
+    except subprocess.TimeoutExpired:
+        lab.results.append((name, "FAILED: took too long"))
+        print(f"::warning::{name} took too long", flush=True)
+        return
     picture(name)
     ok = result.returncode == 0
     lab.results.append((name, "ok" if ok else "FAILED"))
@@ -167,7 +175,22 @@ def as_on_android(name):
                 # Longer values have a file of their own, named by the hash of the key.
                 value = (stores / hashlib.md5(key.encode()).hexdigest()).read_text(encoding="utf-8")
             db.execute("INSERT INTO catalystLocalStorage VALUES (?, ?)", (key, value))
+            if key == "player-store":
+                tracks = json.loads(value)["state"].get("queue", {}).get("tracks", [])
+                (target / "queue.json").write_text(json.dumps(tracks[0]["rewayatId"] if tracks else None))
     return target
+
+
+def new_facts(root, facts=lab.new_facts):
+    """Until something plays, the iPhone app reads the queue from the imported store of the old app."""
+    found = facts(root)
+    if not found["queue length"]:
+        saved = dict(lab.rows(root / "files/bayaan_user.db", "SELECT key, value_json FROM user_preferences WHERE key = 'player-store'"))
+        state = json.loads(saved.get("player-store", "{}")).get("state", {})
+        found["queue length"] = len(state.get("queue", {}).get("tracks", []))
+        found["queue place"] = state.get("queue", {}).get("currentIndex")
+        found["position"] = round(state.get("playback", {}).get("position", 0) * 1000)
+    return found
 
 
 def write_upload():
@@ -186,6 +209,61 @@ def write_upload():
             (int(time.time() * 1000),),
         )
     lab.results.append(("upload", "written, not used"))
+
+
+def write_the_rest(name):
+    """What Maestro did not reach in the old app, in the tables that the old app has created."""
+    databases = out / "data" / name / "data/Documents/SQLite"
+    now = int(time.time() * 1000)
+
+    def fill(database, table, rows):
+        with sqlite3.connect(databases / database) as db:
+            if db.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]:
+                return
+            for row in rows:
+                marks = ", ".join("?" * len(row))
+                db.execute(f"INSERT INTO {table} ({', '.join(row)}) VALUES ({marks})", list(row.values()))
+        lab.results.append((f"{name}: {table}", "written, not used"))
+
+    def verse(number, surah, ayah, **more):
+        return {
+            "id": f"lab-{number}", "verse_key": f"{surah}:{ayah}", "surah_number": surah, "ayah_number": ayah,
+            "created_at": now - number, "rewayah_id": "hafs", **more,
+        }
+
+    fill("verse-annotations.db", "bookmarks", [verse(1, 2, 6), verse(2, 18, 10)])
+    fill("verse-annotations.db", "highlights", [verse(3, 3, 1, color="yellow"), verse(4, 3, 2, color="green")])
+    fill("verse-annotations.db", "notes", [verse(5, 4, 135, content="lab note", updated_at=now)])
+    fill(
+        "playlists.db", "user_playlists",
+        [{"id": "lab-list", "name": "Lab list", "color": "#6366F1", "created_at": now, "updated_at": now}],
+    )
+    with sqlite3.connect(out / "data" / name / "data/Documents/SQLite/adhkar.db") as db:
+        dhikr = db.execute("SELECT id FROM adhkar ORDER BY id LIMIT 1").fetchone()[0]
+    fill("adhkar.db", "dhikr_favorites", [{"dhikr_id": dhikr, "created_at": now}])
+    fill("adhkar.db", "dhikr_counts", [{"dhikr_id": dhikr, "count": 7, "last_updated": now}])
+    rewayah = json.loads(lab.unpack(name).joinpath("queue.json").read_text(encoding="utf-8"))
+    fill(
+        "playlists.db", "playlist_items",
+        [
+            {
+                "id": f"lab-item-{surah}", "playlist_id": "lab-list", "surah_id": str(surah), "reciter_id": NASSER,
+                "rewayat_id": rewayah, "order_index": surah - 1, "added_at": now,
+            }
+            for surah in (1, 2)
+        ],
+    )
+
+
+def accepted_by_the_old_app(name, rn):
+    """The old app starts once with that data, and what it has saved then is what gets updated."""
+    simctl("uninstall", device, BUNDLE)
+    simctl("install", device, rn)
+    put_back(name)
+    simctl("launch", device, BUNDLE)
+    time.sleep(40)
+    picture(f"{name}-in-the-old-app")
+    keep(name)
 
 
 # ── The old app ──────────────────────────────────────────────────────────────────────────────────
@@ -268,6 +346,70 @@ def case(name, old, rn, native, killed_after=None):
     update(name, old, native, killed_after)
 
 
+def goes_on():
+    """The app takes the old queue over when it plays; only then is it saved as its own."""
+    maestro(
+        "new-goes-on",
+        "- launchApp:\n    stopApp: false\n" + link("bayaan://home", "Continue Listening.*")
+        + "- tapOn:\n    text: '(.*, )?Play'\n    index: -1\n- extendedWaitUntil:\n    visible: '(.*, )?Pause'\n    timeout: 40000\n"
+        + "- waitForAnimationToEnd:\n    timeout: 8000\n" + tap("Pause"),
+    )
+    time.sleep(5)
+    keep("new-played")
+    # The position has moved on since.
+    lab.compare("rn", "new-played", ignored=("position",))
+
+
+def tour(app):
+    """The same screens in both apps, to lay next to each other as <app>-<screen>.png.
+
+    One flow, because each start of Maestro costs a minute. Where only the old app has a link, the
+    tour taps, on a word or on the place that both tab bars share."""
+    still = "- waitForAnimationToEnd:\n    timeout: 5000\n"
+
+    def shot(name):
+        return f"{still}- takeScreenshot: {app}-{name}\n"
+
+    def open_(address, name):
+        # iOS asks before it hands a link to the app.
+        return f"- openLink: 'bayaan://{address}'\n- tapOn:\n    text: 'Open'\n    optional: true\n{still}" + shot(name)
+
+    def at(x, y=94, times=1):
+        return f"- tapOn:\n    point: '{x}%,{y}%'\n" * times + still
+
+    def on(words):
+        return f"- tapOn:\n    text: '(.*, )?{words}'\n    optional: true\n{still}"
+
+    home, surahs, collection, settings, search = (lambda x=x: at(x, times=2) for x in (15, 31, 49, 67, 87))
+    with sqlite3.connect(out / "data/rn/data/Documents/SQLite/adhkar.db") as db:
+        dhikr = db.execute("SELECT id FROM adhkar WHERE category_id = '27' LIMIT 1").fetchone()[0]
+    maestro(
+        f"{app}-tour",
+        "- launchApp\n- tapOn:\n    text: 'Skip'\n    optional: true\n"
+        # A link to a tab's page also leaves the reader, where the app may have started.
+        + open_("collection/playlists", "playlists")
+        + collection() + shot("collection")
+        + on("Bookmarks.*") + shot("bookmarks") + collection()
+        + on("Notes.*") + shot("notes") + collection()
+        + home() + shot("home") + "- swipe:\n    start: '50%,80%'\n    end: '50%,25%'\n    duration: 800\n" + shot("home-further")
+        + surahs() + shot("surahs")
+        + open_(f"reciter/{NASSER}", "reciter")
+        + open_("adhkar", "adhkar") + open_("adhkar/morning-adhkar", "adhkar-list")
+        + open_(f"adhkar/morning-adhkar/{dhikr}", "dhikr")
+        + settings() + shot("settings") + on("Mushaf Settings.*") + shot("mushaf-settings")
+        + open_("mushaf/293", "page-293") + open_("mushaf/1", "page-1")
+        + open_("player", "player") + on("Queue") + shot("player-queue") + on("Queue") + on("Text") + shot("player-text")
+        # From here on it changes what is saved; every case puts the data back first.
+        + open_("collection/playlists", "playlists-again")
+        + settings() + on("Mushaf Settings.*") + on("List.*") + open_("mushaf/293", "verse-list")
+        + open_("collection/playlists", "playlists-again")
+        + settings() + on("Light") + shot("light-settings") + home() + shot("light-home") + open_("mushaf/293", "light-page")
+        + open_("collection/playlists", "playlists-again")
+        + search() + on("Search surahs, reciters or ayahs") + "- inputText: 'Nasser'\n" + shot("search"),
+        timeout=1200,
+    )
+
+
 def look_around():
     for name, address, expected in (
         ("home", "bayaan://home", "Continue Listening.*"),
@@ -275,7 +417,7 @@ def look_around():
         ("bookmarks", "bayaan://collection/bookmarks", "Bookmarks.*"),
         ("surahs", "bayaan://surahs", "Al-Fatihah.*"),
         ("saved-adhkar", "bayaan://adhkar/saved", "Saved.*"),
-        ("page-50", "bayaan://mushaf?page=50", "Page.*"),
+        ("page-50", "bayaan://mushaf?page=50", ".*[Pp]age.*"),
     ):
         maestro(f"new-{name}", "- launchApp:\n    stopApp: false\n" + link(address, expected))
     for section, words in (("Downloads", ".*Al-Fatihah.*"), ("Uploads", ".*lab-upload.*")):
@@ -288,14 +430,14 @@ def look_around():
 
 def main():
     global out, device
-    if len(sys.argv) != 4:
+    if len(sys.argv) not in (4, 5):
         print(__doc__, file=sys.stderr)
         return 1
     rn, native = sys.argv[1:3]
     out = Path(sys.argv[3]).resolve()
     out.mkdir(parents=True, exist_ok=True)
     lab.walk.out = out
-    lab.unpack = as_on_android
+    lab.unpack, lab.new_facts = as_on_android, new_facts
     runtimes = json.loads(run("xcrun", "simctl", "list", "devices", "available", "-j"))["devices"]
     version = lambda name: [int(part) for part in re.findall(r"\d+", name.split("SimRuntime.")[-1])]
     newest = max((r for r in runtimes if "iOS" in r and any("iPhone" in d["name"] for d in runtimes[r])), key=version)
@@ -305,16 +447,29 @@ def main():
     simctl("boot", device)
     simctl("bootstatus", device, "-b", timeout=600)
     try:
-        use_old_app(rn)
-        update("new", "rn", native)
+        if len(sys.argv) == 5:
+            for name in ("rn", "rn-reader"):
+                shutil.copytree(Path(sys.argv[4]) / "data" / name, out / "data" / name, symlinks=True)
+        else:
+            use_old_app(rn)
+        for name in ("rn", "rn-reader"):
+            write_the_rest(name)
+            accepted_by_the_old_app(name, rn)
+            if name == "rn":
+                tour("old")
+        case("new", "rn", rn, native)
         simctl("launch", device, BUNDLE)
         time.sleep(15)
         keep("new-second")
         lab.compare("rn", "new-second")
-        look_around()
+        goes_on()
         case("reader", "rn-reader", rn, native)
         for seconds in (0.5, 1.0, 1.5, 2.5, 4.0):
             case(f"killed-{seconds}", "rn", rn, native, seconds)
+        case("last", "rn", rn, native)
+        tour("new")
+        case("last", "rn", rn, native)
+        look_around()
     finally:
         shutil.rmtree(out / "compared", ignore_errors=True)
         (out / "steps.txt").write_text("\n".join(f"{n}: {r}" for n, r in lab.results) + "\n", encoding="utf-8")

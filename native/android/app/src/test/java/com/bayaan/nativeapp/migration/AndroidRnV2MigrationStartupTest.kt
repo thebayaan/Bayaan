@@ -464,6 +464,7 @@ class AndroidRnV2MigrationStartupTest : AndroidRnV2MigrationTestBase() {
             for (failure in listOf(
                 AndroidUpgradeFailure.MigrationFailed("message=database or disk is full"),
                 AndroidUpgradeFailure.MigrationFailed("write failed", IOException("No space left on device")),
+                AndroidUpgradeFailure.VerificationError("message=database or disk is full"),
             )) {
                 assertEquals(diskFull, localizedMigrationFailureMessage(failure, enStrings))
             }

@@ -1,6 +1,6 @@
 //! Transactional, crash-safe, idempotent React Native v2.x -> Bayaan 4.0 upgrade migrator.
 //!
-//! Reads every legacy React Native v2.1.2–v2.3.x storage source in strict
+//! Reads every legacy React Native v1.3.2–v2.4.0 storage source in strict
 //! `SQLITE_OPEN_READ_ONLY` mode (8 user/app SQLite databases, Android `RKStorage`
 //! `catalystLocalStorage`, iOS `RCTAsyncLocalStorage_V1` key-value maps, decoded MMKV v4
 //! store maps, iOS App Group `UserDefaults` JSON, and Android `bayaan_widgets.xml` JSON)
@@ -148,7 +148,7 @@ pub const REWAYAH_PERSISTED_ID_MIGRATIONS_ALL_8: [(&str, &str); 8] = [
 /// Exact fallback for unknown/corrupt persisted rewayah IDs (`RewayahIdentity.ts`).
 pub const REWAYAH_UNKNOWN_FALLBACK: &str = "hafs";
 
-/// The 8 user/app SQLite databases migrated from legacy RN v2.1.2–v2.3.x.
+/// The 8 user/app SQLite databases migrated from legacy RN v1.3.2–v2.4.0.
 pub const USER_MIGRATABLE_SQLITE_DBS: [&str; 8] = [
     "verse-annotations.db",
     "playlists.db",

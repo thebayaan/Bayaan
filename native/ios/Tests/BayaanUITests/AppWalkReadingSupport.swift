@@ -261,4 +261,38 @@ class AppWalkReadingCase: AppWalkCase {
         tap(element("mushaf_toolbar_stop"), "Stop in the reader's toolbar")
         see(element("mushaf_toolbar_play"), "the idle toolbar")
     }
+
+    // MARK: - What the screen says
+
+    /// Every identifier and label on the screen, read at once.
+    func screen() -> [(id: String, label: String)] {
+        guard let root = try? app.snapshot() else { return [] }
+        var found: [(String, String)] = []
+        var open: [XCUIElementSnapshot] = [root]
+        while let next = open.popLast() {
+            found.append((next.identifier, next.label))
+            open.append(contentsOf: next.children)
+        }
+        return found
+    }
+
+    func shows(arabic text: String) -> Bool {
+        let wanted = QuranFiles.letters(text)
+        return waitUntil(10) { screen().contains { QuranFiles.letters($0.label).contains(wanted) } }
+    }
+
+    func shows(latin text: String) -> Bool {
+        let wanted = QuranFiles.latin(text)
+        return waitUntil(10) { screen().contains { QuranFiles.latin($0.label).contains(wanted) } }
+    }
+
+    func openList(page: Int, rewayah: String = "hafs") {
+        start(page: page)
+        resetReader()
+        openSettings()
+        choose("settings_view_list")
+        if rewayah != "hafs" { pickRewayah(rewayah) }
+        closeSettings()
+        see(element(identifierStartsWith: "reading_list_badge_"), "numbered verses in the list", timeout: 30)
+    }
 }
