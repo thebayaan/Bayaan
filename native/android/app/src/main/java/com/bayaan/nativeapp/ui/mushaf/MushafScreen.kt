@@ -68,7 +68,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.bayaan.nativeapp.core.RustQuranMetadata
 import com.bayaan.nativeapp.core.BayaanApplication
 import com.bayaan.nativeapp.core.BayaanRepository
 import com.bayaan.nativeapp.core.PlayerBridge
@@ -747,14 +746,14 @@ fun MushafScreen(
         val pageVerses by produceState<Pair<VerseKey, VerseKey>?>(initialValue = null) {
             value = viewModel.currentPageVerses()
         }
+        val pendingEnd by produceState<VerseKey?>(initialValue = null, pendingStart) {
+            value = pendingStart?.let { viewModel.offeredRangeEnd(it) }
+        }
         val rangeStart = uiState.repeatRangeStart
         val rangeEnd = uiState.repeatRangeEnd
         // "Play from here" has an end but no start: its options open on the page.
         val defaultRange = when {
-            pendingStart != null -> pendingStart to VerseKey(
-                pendingStart.surah,
-                RustQuranMetadata.maxAyahForSurah(pendingStart.surah) ?: pendingStart.ayah,
-            )
+            pendingStart != null -> pendingStart to (pendingEnd ?: pendingStart)
             rangeStart != null && rangeEnd != null -> rangeStart to rangeEnd
             else -> pageVerses
         }

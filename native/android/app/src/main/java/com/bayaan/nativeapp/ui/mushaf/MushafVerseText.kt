@@ -29,6 +29,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -240,11 +241,15 @@ internal fun MushafVerseText(
             fontSizeSp = fontSizeSp,
             textWeight = textWeight,
             style = digitalKhattTightTextStyle(fontFamily, fontSizeSp, textColor)
-                .copy(lineHeight = (fontSizeSp * 1.65f).sp, textAlign = textAlign),
+                .copy(
+                    // As far apart as Skia sets them, so that marks of two lines never meet.
+                    lineHeight = (fontSizeSp * 2.4f).sp,
+                    lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
+                    textAlign = textAlign,
+                ),
             onTextLayout = { layout = it },
             modifier = modifier
                 .fillMaxWidth()
-                .trimDigitalKhattVerticalPadding(fontSizeSp = fontSizeSp, ascentEm = 1.20f, descentEm = 0.50f)
                 .pointerInput(ranges) {
                     detectTapGestures(
                         onLongPress = {
