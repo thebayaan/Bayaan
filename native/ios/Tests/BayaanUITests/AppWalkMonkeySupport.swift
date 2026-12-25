@@ -68,7 +68,8 @@ class AppWalkMonkeyCase: AppWalkCase {
         require(app.state != .notRunning, "the app to live on after \(actions) actions with seed \(seed)")
         app.activate()
         for _ in 0..<3 {
-            app.open(URL(string: "bayaan://home")!)
+            // Not `app.open`, which would start the app anew and hide one that hangs.
+            openInRunningApp("bayaan://home")
             if element("home_scroll_view").waitForExistence(timeout: 15) { return }
             leaveSystemSheet()
         }

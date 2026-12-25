@@ -139,6 +139,19 @@ class AppWalkCase: XCTestCase {
         waitForStillScreen()
     }
 
+    /// Follows a link while the app runs, as from another app. `XCUIApplication.open` ends the app and starts
+    /// it anew, which only checks a start by a link.
+    func openInRunningApp(_ link: String, file: StaticString = #filePath, line: UInt = #line) {
+        guard let url = URL(string: link) else { return require(false, "\(link) to be a link", file: file, line: line) }
+        require(app.state != .notRunning, "the app to run before the link", file: file, line: line)
+        XCUIDevice.shared.system.open(url)
+        // iOS may ask first.
+        let ask = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.buttons["Open"].firstMatch
+        waitUntil(2) { ask.exists }
+        if ask.exists { ask.tap() }
+        require(app.wait(for: .runningForeground, timeout: 30), "the app in front after \(link)", file: file, line: line)
+    }
+
     // MARK: - Screenshots
 
     func shot(_ name: String) {

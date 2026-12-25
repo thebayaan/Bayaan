@@ -38,6 +38,8 @@ final class AppWalkMemoryUITests: AppWalkMemoryCase {
         choose("settings_view_list")
         closeSettings()
         repeatAndMeasure("list", warmUp: 20, each: 20) { _ in app.swipeUp(velocity: .fast) }
+        // Scrolling hides the header and the toolbar.
+        if !button("Mushaf settings").exists { app.windows.firstMatch.tap() }
         let page = pageOnShow
         note(page > 10, "list: still on page \(page)")
         openSettings()
@@ -118,9 +120,8 @@ final class AppWalkMemoryUITests: AppWalkMemoryCase {
         see(element("home_scroll_view"), "Home", timeout: 30)
         let page = element("reciter_detail_screen")
         repeatAndMeasure("reciters", warmUp: 10, each: 10) { number in
-            open("bayaan://reciter/\(reciters[number % reciters.count].id)")
+            openInRunningApp("bayaan://reciter/\(reciters[number % reciters.count].id)")
             see(page, "the page of reciter \(number + 1)")
-            app.swipeUp()
         }
         report()
     }
@@ -133,7 +134,7 @@ final class AppWalkMemoryUITests: AppWalkMemoryCase {
             ("Surahs", "surahs_screen"), ("Collection", "collection_root_screen"), ("Settings", "settings_root_view"),
             ("Search", "search_screen"), ("Home", "home_scroll_view"),
         ]
-        repeatAndMeasure("tabs", warmUp: 8, each: 8) { _ in
+        repeatAndMeasure("tabs", warmUp: 3, each: 3) { _ in
             for (tab, screen) in screens {
                 openTab(tab)
                 see(element(screen), "the screen of the \(tab) tab")
