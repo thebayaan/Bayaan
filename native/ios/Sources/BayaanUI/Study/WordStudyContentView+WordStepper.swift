@@ -37,14 +37,14 @@ extension WordStudyContentView {
                 } label: {
                     HStack(spacing: 4) {
                         Image(systemName: "chevron.left")
-                            .font(.system(size: 12.5, weight: .semibold))
+                            .font(.system(size: BayaanScale.ms(12.5), weight: .semibold))
                         Text(tr("sheets:wordView.next", en: "Next", ar: "التالية"))
-                            .font(BayaanFont.ui(size: 13, weight: .semibold, language: language))
+                            .font(BayaanFont.ui(size: StudyTypeScale.callout, weight: .semibold, language: language))
                     }
                     .foregroundStyle(canNext ? themeSpec.text : themeSpec.textSecondary.opacity(0.35))
-                    .padding(.vertical, 8)
-                    .padding(.horizontal, 10)
-                    .bayaanPointerHover(cornerRadius: 8)
+                    .padding(.vertical, BayaanScale.ms(8))
+                    .padding(.horizontal, BayaanScale.ms(10))
+                    .bayaanPointerHover(cornerRadius: BayaanScale.ms(10))
                 }
                 .buttonStyle(.plain)
                 .disabled(!canNext)
@@ -54,7 +54,7 @@ extension WordStudyContentView {
                 Spacer()
 
                 Text(wordOfText)
-                    .font(BayaanFont.ui(size: 12, weight: .semibold, language: language))
+                    .font(BayaanFont.ui(size: BayaanScale.ms(13), weight: .semibold, language: language))
                     .foregroundStyle(themeSpec.textSecondary)
 
                 Spacer()
@@ -67,14 +67,14 @@ extension WordStudyContentView {
                 } label: {
                     HStack(spacing: 4) {
                         Text(tr("sheets:wordView.previous", en: "Previous", ar: "السابقة"))
-                            .font(BayaanFont.ui(size: 13, weight: .semibold, language: language))
+                            .font(BayaanFont.ui(size: StudyTypeScale.callout, weight: .semibold, language: language))
                         Image(systemName: "chevron.right")
-                            .font(.system(size: 12.5, weight: .semibold))
+                            .font(.system(size: BayaanScale.ms(12.5), weight: .semibold))
                     }
                     .foregroundStyle(canPrev ? themeSpec.text : themeSpec.textSecondary.opacity(0.35))
-                    .padding(.vertical, 8)
-                    .padding(.horizontal, 10)
-                    .bayaanPointerHover(cornerRadius: 8)
+                    .padding(.vertical, BayaanScale.ms(8))
+                    .padding(.horizontal, BayaanScale.ms(10))
+                    .bayaanPointerHover(cornerRadius: BayaanScale.ms(10))
                 }
                 .buttonStyle(.plain)
                 .disabled(!canPrev)
@@ -82,8 +82,8 @@ extension WordStudyContentView {
                 .accessibilityIdentifier("word_study_prev_word")
             }
             .environment(\.layoutDirection, .leftToRight)
-            .padding(.horizontal, 16)
-            .padding(.vertical, 6)
+            .padding(.horizontal, BayaanScale.ms(16))
+            .padding(.vertical, BayaanScale.ms(6))
             .background(themeSpec.background)
         }
     }

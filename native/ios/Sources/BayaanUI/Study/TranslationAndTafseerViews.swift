@@ -104,7 +104,7 @@ public struct TranslationStudyView: View {
         // The panel adds, removes and orders; switching is the pill on a translation.
         let manageLabel = "\(tr("common:actions.edit", en: "Edit", ar: "تعديل")) (\(countDigits))"
 
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: BayaanScale.ms(12)) {
             HStack {
                 StudyFontScaleStepper(
                     fontScale: fontScale,
@@ -116,18 +116,18 @@ public struct TranslationStudyView: View {
                 Button {
                     showManagePanel.toggle()
                 } label: {
-                    HStack(spacing: 5) {
+                    HStack(spacing: BayaanScale.ms(5)) {
                         Image(systemName: "slider.horizontal.3")
-                            .font(.system(size: 12.5, weight: .medium))
+                            .font(.system(size: BayaanScale.ms(12.5), weight: .medium))
                         Text(showManagePanel ? tr("common:actions.done", en: "Done", ar: "تم") : manageLabel)
-                            .font(BayaanFont.ui(size: 12, weight: .semibold, language: language))
+                            .font(BayaanFont.ui(size: BayaanScale.ms(12), weight: .semibold, language: language))
                     }
                     .foregroundStyle(showManagePanel ? themeSpec.background : themeSpec.text)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
+                    .padding(.horizontal, BayaanScale.ms(10))
+                    .padding(.vertical, BayaanScale.ms(6))
                     .background(
                         showManagePanel ? themeSpec.text : themeSpec.text.opacity(0.06),
-                        in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        in: RoundedRectangle(cornerRadius: BayaanScale.ms(10), style: .continuous)
                     )
                 }
                 .buttonStyle(.plain)
@@ -195,10 +195,10 @@ public struct TranslationStudyView: View {
         place: CardPlace
     ) -> some View {
         let name = localizedEditionName(identifier: editionId, fallbackName: editionName)
-        return VStack(alignment: .leading, spacing: 8) {
+        return VStack(alignment: .leading, spacing: BayaanScale.ms(8)) {
             HStack {
                 Text(language == .ar ? name : name.uppercased())
-                    .font(BayaanFont.ui(size: 10.5, weight: .semibold, language: language))
+                    .font(BayaanFont.ui(size: BayaanScale.ms(10.5), weight: .semibold, language: language))
                     .tracking(BayaanTypographyRegistry.safeTracking(1.1, for: language))
                     .foregroundStyle(place == .active ? themeSpec.text : themeSpec.textSecondary.opacity(0.70))
                 Spacer()
@@ -214,21 +214,21 @@ public struct TranslationStudyView: View {
                 color: place == .other ? themeSpec.textSecondary : themeSpec.text
             )
         }
-        .padding(14)
-        .background(themeSpec.text.opacity(0.04), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .padding(BayaanScale.ms(14))
+        .background(themeSpec.text.opacity(0.04), in: RoundedRectangle(cornerRadius: BayaanScale.ms(12), style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
+            RoundedRectangle(cornerRadius: BayaanScale.ms(12), style: .continuous)
                 .stroke(themeSpec.text.opacity(0.06), lineWidth: 1)
         )
     }
 
     private var activeBadge: some View {
         Text(tr("home:translations.active", en: "Active", ar: "مفعّل"))
-            .font(BayaanFont.ui(size: 10, weight: .semibold, language: language))
+            .font(BayaanFont.ui(size: BayaanScale.ms(11), weight: .semibold, language: language))
             .foregroundStyle(themeSpec.text)
-            .padding(.horizontal, 6)
-            .padding(.vertical, 2)
-            .background(themeSpec.text.opacity(0.10), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+            .padding(.horizontal, BayaanScale.ms(6))
+            .padding(.vertical, BayaanScale.ms(2))
+            .background(themeSpec.text.opacity(0.10), in: RoundedRectangle(cornerRadius: BayaanScale.ms(6), style: .continuous))
     }
 
     private func switchPill(editionId: String, name: String) -> some View {
@@ -237,12 +237,12 @@ public struct TranslationStudyView: View {
             makeActive(editionId)
         } label: {
             Text(title)
-                .font(BayaanFont.ui(size: 11, weight: .semibold, language: language))
+                .font(BayaanFont.ui(size: BayaanScale.ms(11), weight: .semibold, language: language))
                 .foregroundStyle(themeSpec.text)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 4)
+                .padding(.horizontal, BayaanScale.ms(10))
+                .padding(.vertical, BayaanScale.ms(4))
                 .background(themeSpec.text.opacity(0.10), in: Capsule())
-                .bayaanPointerHover(cornerRadius: 12)
+                .bayaanPointerHover(cornerRadius: BayaanScale.ms(12))
         }
         .buttonStyle(.plain)
         .accessibilityLabel("\(title), \(name)")
@@ -263,13 +263,13 @@ public struct TranslationStudyView: View {
     private func translationBody(_ cleanedText: String, isRtl: Bool, color: Color) -> some View {
         if cleanedText.isEmpty {
             Text(tr("sheets:translationContent.notAvailable", en: "Translation not available", ar: "الترجمة غير متاحة"))
-                .font(BayaanFont.ui(size: 13, weight: .regular, language: language))
+                .font(BayaanFont.ui(size: BayaanScale.ms(13), weight: .regular, language: language))
                 .foregroundStyle(themeSpec.textSecondary.opacity(0.75))
         } else {
-            let bodySize = CGFloat(15.5 * min(max(0.8, fontScale), 1.6))
+            let bodySize = BayaanScale.ms(15) * CGFloat(min(max(0.8, fontScale), 1.6))
             Text(cleanedText)
                 .font(BayaanFont.ui(size: bodySize, weight: .regular, language: isRtl ? .ar : language))
-                .lineSpacing(6)
+                .lineSpacing(BayaanScale.ms(6))
                 .foregroundStyle(color)
                 .multilineTextAlignment(.leading)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -285,7 +285,7 @@ public struct TranslationStudyView: View {
             if let to { onReorderEdition(from, to) }
         } label: {
             Image(systemName: icon)
-                .font(.system(size: 12, weight: .semibold))
+                .font(.system(size: BayaanScale.ms(12), weight: .semibold))
                 .foregroundStyle(themeSpec.text)
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
@@ -297,9 +297,9 @@ public struct TranslationStudyView: View {
 
     private var managePanel: some View {
         let active = activeList
-        return VStack(alignment: .leading, spacing: 8) {
+        return VStack(alignment: .leading, spacing: BayaanScale.ms(8)) {
             Text(tr("home:translations.activeTranslation", en: "ACTIVE TRANSLATION", ar: "الترجمة الحالية"))
-                .font(BayaanFont.ui(size: 10, weight: .semibold, language: language))
+                .font(BayaanFont.ui(size: BayaanScale.ms(10), weight: .semibold, language: language))
                 .tracking(BayaanTypographyRegistry.safeTracking(1.1, for: language))
                 .foregroundStyle(themeSpec.textSecondary.opacity(0.70))
 
@@ -316,7 +316,7 @@ public struct TranslationStudyView: View {
                 )
                 HStack(spacing: 0) {
                     Text("\(idxDigits). \(editionTitle)")
-                        .font(BayaanFont.ui(size: 13, weight: .semibold, language: language))
+                        .font(BayaanFont.ui(size: BayaanScale.ms(13), weight: .semibold, language: language))
                         .foregroundStyle(themeSpec.text)
                     Spacer()
                     reorderButton("chevron.up", edition: editionTitle, from: row.savedIndex, to: indexAbove)
@@ -327,7 +327,7 @@ public struct TranslationStudyView: View {
             if !availableEditions.isEmpty {
                 Rectangle().fill(themeSpec.text.opacity(0.06)).frame(height: 1)
                 Text(tr("home:translations.available", en: "AVAILABLE", ar: "المتاحة"))
-                    .font(BayaanFont.ui(size: 10, weight: .semibold, language: language))
+                    .font(BayaanFont.ui(size: BayaanScale.ms(10), weight: .semibold, language: language))
                     .tracking(BayaanTypographyRegistry.safeTracking(1.1, for: language))
                     .foregroundStyle(themeSpec.textSecondary.opacity(0.70))
 
@@ -343,29 +343,29 @@ public struct TranslationStudyView: View {
                         if active.canToggle(edition.identifier) { onToggleEdition(edition.identifier) }
                     } label: {
                         HStack {
-                            VStack(alignment: .leading, spacing: 2) {
+                            VStack(alignment: .leading, spacing: BayaanScale.ms(2)) {
                                 Text(editionTitle)
-                                    .font(BayaanFont.ui(size: 13.5, weight: isSelected ? .semibold : .regular, language: language))
+                                    .font(BayaanFont.ui(size: BayaanScale.ms(13.5), weight: isSelected ? .semibold : .regular, language: language))
                                     .foregroundStyle(themeSpec.text)
                                 Text("\(edition.name) · \(langLabel)")
-                                    .font(BayaanFont.ui(size: 11.5, weight: .regular, language: language))
+                                    .font(BayaanFont.ui(size: BayaanScale.ms(11.5), weight: .regular, language: language))
                                     .foregroundStyle(themeSpec.textSecondary.opacity(0.75))
                             }
                             Spacer()
                             if isSelected {
-                                BayaanIconView(.check, size: 16, color: themeSpec.text.opacity(0.70))
+                                BayaanIconView(.check, size: BayaanScale.ms(16), color: themeSpec.text.opacity(0.70))
                             }
                         }
-                        .padding(.vertical, 5)
+                        .padding(.vertical, BayaanScale.ms(5))
                     }
                     .buttonStyle(.plain)
                 }
             }
         }
-        .padding(14)
-        .background(themeSpec.text.opacity(0.04), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .padding(BayaanScale.ms(14))
+        .background(themeSpec.text.opacity(0.04), in: RoundedRectangle(cornerRadius: BayaanScale.ms(12), style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
+            RoundedRectangle(cornerRadius: BayaanScale.ms(12), style: .continuous)
                 .stroke(themeSpec.text.opacity(0.06), lineWidth: 1)
         )
     }
@@ -484,13 +484,13 @@ public struct TafseerStudyView: View {
     @ViewBuilder
     private var emptyState: some View {
         if !availableTafaseer.isEmpty {
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: BayaanScale.ms(8)) {
                 // With no picker, this is all that names the tafsir (`TafseerContent.tsx`).
                 if !offersChoice, let only = availableTafaseer.first {
                     editionHeading(localizedName(of: only))
                 }
                 Text(notAvailableText)
-                    .font(BayaanFont.ui(size: 13, weight: .regular, language: language))
+                    .font(BayaanFont.ui(size: BayaanScale.ms(13), weight: .regular, language: language))
                     .foregroundStyle(themeSpec.textSecondary.opacity(0.75))
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -514,7 +514,7 @@ public struct TafseerStudyView: View {
 
     private func editionHeading(_ name: String) -> some View {
         Text(language == .ar ? name : name.uppercased())
-            .font(BayaanFont.ui(size: 10.5, weight: .semibold, language: language))
+            .font(BayaanFont.ui(size: BayaanScale.ms(10.5), weight: .semibold, language: language))
             .tracking(BayaanTypographyRegistry.safeTracking(1.1, for: language))
             .foregroundStyle(themeSpec.text)
     }
@@ -600,13 +600,13 @@ public struct TafseerStudyView: View {
                 .foregroundStyle(tafseerInk(style))
                 .multilineTextAlignment(.leading)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(10)
-                .background(themeSpec.text.opacity(0.06), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .padding(BayaanScale.ms(10))
+                .background(themeSpec.text.opacity(0.06), in: RoundedRectangle(cornerRadius: BayaanScale.ms(10), style: .continuous))
                 .environment(\.layoutDirection, .rightToLeft)
         case .paragraph(let spans):
             // Scheherazade's own line is already about twice its size.
             Text(styledParagraph(spans, isRtl: isRtl))
-                .lineSpacing(isRtl ? 0 : 6)
+                .lineSpacing(isRtl ? 0 : BayaanScale.ms(6))
                 .multilineTextAlignment(.leading)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -620,7 +620,7 @@ public struct TafseerStudyView: View {
         )
         return ScrollViewReader { proxy in
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
+                HStack(spacing: BayaanScale.ms(8)) {
                     ForEach(editions) { ed in
                         tafseerChip(ed, title: titles[ed.identifier] ?? ed.englishName).id(ed.identifier)
                     }
@@ -636,17 +636,17 @@ public struct TafseerStudyView: View {
             onSelectTafseer(ed.identifier)
         } label: {
             Text(title)
-                .font(BayaanFont.ui(size: 12, weight: selected ? .semibold : .medium, language: language))
+                .font(BayaanFont.ui(size: BayaanScale.ms(12), weight: selected ? .semibold : .medium, language: language))
                 .foregroundStyle(selected ? themeSpec.text : themeSpec.textSecondary)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
+                .padding(.horizontal, BayaanScale.ms(12))
+                .padding(.vertical, BayaanScale.ms(6))
                 .background(selected ? themeSpec.text.opacity(0.15) : themeSpec.text.opacity(0.06), in: Capsule())
         }
         .buttonStyle(.plain)
     }
 
     public var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: BayaanScale.ms(12)) {
             HStack {
                 StudyFontScaleStepper(
                     fontScale: fontScale,
@@ -664,13 +664,13 @@ public struct TafseerStudyView: View {
                                 ? tr("common:actions.done", en: "Done", ar: "تم")
                                 : tr("sheets:tafseerContent.select", en: "Select Tafseer", ar: "اختر التفسير")
                         )
-                        .font(BayaanFont.ui(size: 12, weight: .semibold, language: language))
+                        .font(BayaanFont.ui(size: BayaanScale.ms(12), weight: .semibold, language: language))
                         .foregroundStyle(showManageTafaseer ? themeSpec.background : themeSpec.text)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 6)
+                        .padding(.horizontal, BayaanScale.ms(10))
+                        .padding(.vertical, BayaanScale.ms(6))
                         .background(
                             showManageTafaseer ? themeSpec.text : themeSpec.text.opacity(0.06),
-                            in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            in: RoundedRectangle(cornerRadius: BayaanScale.ms(10), style: .continuous)
                         )
                     }
                     .buttonStyle(.plain)
@@ -683,7 +683,7 @@ public struct TafseerStudyView: View {
             }
 
             if showManageTafaseer && offersChoice {
-                VStack(spacing: 8) {
+                VStack(spacing: BayaanScale.ms(8)) {
                     ForEach(orderedTafaseer) { ed in
                         let selected = ed.identifier == selectedTafseerId
                         let edLabel = localizedName(of: ed)
@@ -692,28 +692,28 @@ public struct TafseerStudyView: View {
                             showManageTafaseer = false
                         } label: {
                             HStack {
-                                VStack(alignment: .leading, spacing: 2) {
+                                VStack(alignment: .leading, spacing: BayaanScale.ms(2)) {
                                     Text(edLabel)
-                                        .font(BayaanFont.ui(size: 13.5, weight: .semibold, language: language))
+                                        .font(BayaanFont.ui(size: BayaanScale.ms(13), weight: .semibold, language: language))
                                         .foregroundStyle(themeSpec.text)
                                     Text(languageName(of: ed))
-                                        .font(BayaanFont.ui(size: 11.5, weight: .regular, language: language))
+                                        .font(BayaanFont.ui(size: BayaanScale.ms(11), weight: .regular, language: language))
                                         .foregroundStyle(themeSpec.textSecondary.opacity(0.75))
                                 }
                                 Spacer()
                                 if selected {
-                                    BayaanIconView(.check, size: 16, color: themeSpec.text.opacity(0.70))
+                                    BayaanIconView(.check, size: BayaanScale.ms(16), color: themeSpec.text.opacity(0.70))
                                 }
                             }
-                            .padding(.vertical, 4)
+                            .padding(.vertical, BayaanScale.ms(4))
                         }
                         .buttonStyle(.plain)
                     }
                 }
-                .padding(14)
-                .background(themeSpec.text.opacity(0.04), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .padding(BayaanScale.ms(14))
+                .background(themeSpec.text.opacity(0.04), in: RoundedRectangle(cornerRadius: BayaanScale.ms(12), style: .continuous))
                 .overlay(
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    RoundedRectangle(cornerRadius: BayaanScale.ms(12), style: .continuous)
                         .stroke(themeSpec.text.opacity(0.06), lineWidth: 1)
                 )
             }
@@ -726,15 +726,15 @@ public struct TafseerStudyView: View {
                     englishName: tafseer.editionName,
                     nativeName: matchedEdition?.name
                 )
-                VStack(alignment: .leading, spacing: 10) {
+                VStack(alignment: .leading, spacing: BayaanScale.ms(10)) {
                     editionHeading(displayEdition)
                     if let badge = rangeBadge(of: tafseer) {
                         Text(badge)
-                            .font(BayaanFont.ui(size: 11, weight: .medium, language: language))
+                            .font(BayaanFont.ui(size: BayaanScale.ms(11), weight: .medium, language: language))
                             .foregroundStyle(themeSpec.textSecondary.opacity(0.75))
                     }
 
-                    VStack(alignment: .leading, spacing: 10) {
+                    VStack(alignment: .leading, spacing: BayaanScale.ms(10)) {
                         ForEach(Array(displayBlocks(of: tafseer).enumerated()), id: \.offset) { _, block in
                             tafseerBlock(block, isRtl: isRtl)
                         }
@@ -742,10 +742,10 @@ public struct TafseerStudyView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .environment(\.layoutDirection, isRtl ? .rightToLeft : .leftToRight)
                 }
-                .padding(14)
-                .background(themeSpec.text.opacity(0.04), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .padding(BayaanScale.ms(14))
+                .background(themeSpec.text.opacity(0.04), in: RoundedRectangle(cornerRadius: BayaanScale.ms(12), style: .continuous))
                 .overlay(
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    RoundedRectangle(cornerRadius: BayaanScale.ms(12), style: .continuous)
                         .stroke(themeSpec.text.opacity(0.06), lineWidth: 1)
                 )
             } else {

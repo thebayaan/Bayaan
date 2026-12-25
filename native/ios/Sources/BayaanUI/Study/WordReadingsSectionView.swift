@@ -192,9 +192,9 @@ public struct WordReadingsSectionView: View {
         )
         return HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(name)
-                .font(BayaanFont.ui(size: 11.5, weight: .medium, language: language))
+                .font(BayaanFont.ui(size: BayaanScale.ms(13), weight: .medium, language: language))
                 .foregroundStyle(themeSpec.textSecondary.opacity(0.75))
-            readingText(line, renderer: renderer, size: 19)
+            readingText(line, renderer: renderer, size: BayaanScale.ms(19))
                 .environment(\.layoutDirection, .rightToLeft)
         }
         .padding(.top, 4)
@@ -208,8 +208,8 @@ public struct WordReadingsSectionView: View {
 
         VStack(alignment: .leading, spacing: 8) {
             Text(language == .ar ? titleText : titleText.uppercased())
-                .font(BayaanFont.ui(size: 10.5, weight: .semibold, language: language))
-                .tracking(BayaanTypographyRegistry.safeTracking(1.1, for: language))
+                .font(BayaanFont.ui(size: BayaanScale.ms(12), weight: .semibold, language: language))
+                .tracking(BayaanTypographyRegistry.safeTracking(0.5, for: language))
                 .foregroundStyle(themeSpec.textSecondary.opacity(0.70))
 
             if isUnreadable {
@@ -226,12 +226,12 @@ public struct WordReadingsSectionView: View {
         smallText(tr("sheets:wordReadings.loadFailed", en: "Couldn't load the readings.", ar: "تعذّر تحميل القراءات."))
         Button(action: onRetry) {
             Text(tr("common:actions.tryAgain", en: "Try again", ar: "حاول مجددًا"))
-                .font(BayaanFont.ui(size: 12, weight: .semibold, language: language))
+                .font(BayaanFont.ui(size: BayaanScale.ms(14), weight: .semibold, language: language))
                 .foregroundStyle(themeSpec.text)
-                .padding(.horizontal, 12)
+                .padding(.horizontal, 16)
                 .frame(minHeight: 44)
                 .contentShape(Rectangle())
-                .bayaanPointerHover(cornerRadius: 8)
+                .bayaanPointerHover(cornerRadius: BayaanScale.ms(8))
         }
         .buttonStyle(.plain)
     }
@@ -241,7 +241,7 @@ public struct WordReadingsSectionView: View {
         let renderer = savedRenderer
 
         Text(summaryText)
-            .font(BayaanFont.ui(size: 12, weight: .regular, language: language))
+            .font(BayaanFont.ui(size: BayaanScale.ms(14), weight: .regular, language: language))
             .foregroundStyle(themeSpec.textSecondary.opacity(0.85))
         if let spanLine {
             smallText(spanLine)
@@ -272,7 +272,7 @@ public struct WordReadingsSectionView: View {
 
     private func smallText(_ text: String) -> some View {
         Text(text)
-            .font(BayaanFont.ui(size: 11, weight: .regular, language: language))
+            .font(BayaanFont.ui(size: BayaanScale.ms(12), weight: .regular, language: language))
             .foregroundStyle(themeSpec.textSecondary.opacity(0.72))
             .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -282,14 +282,14 @@ public struct WordReadingsSectionView: View {
         let group = WordReadingGroupModel(kind: .differs, text: text, members: [currentRewayah])
         let label = ReadingNarrators.groupLabel(group, current: currentRewayah, engine: engine, language: language)
         return VStack(alignment: .leading, spacing: 4) {
-            readingText(MemberReadingLine(rewayah: currentRewayah, text: text), renderer: renderer, size: 24)
+            readingText(MemberReadingLine(rewayah: currentRewayah, text: text), renderer: renderer, size: BayaanScale.ms(24))
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .environment(\.layoutDirection, .rightToLeft)
             narratorsRow([currentRewayah])
         }
-        .padding(.vertical, 8)
-        .padding(.horizontal, 10)
-        .background(themeSpec.background.opacity(0.55), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .padding(.vertical, 12)
+        .padding(.horizontal, 16)
+        .background(themeSpec.background.opacity(0.55), in: RoundedRectangle(cornerRadius: BayaanScale.ms(14), style: .continuous))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(label)
     }
@@ -299,11 +299,11 @@ public struct WordReadingsSectionView: View {
         let isCurrent = members.contains(currentRewayah)
         return HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(ReadingNarrators.line(members, engine: engine, language: language))
-                .font(BayaanFont.ui(size: 11.5, weight: isCurrent ? .semibold : .regular, language: language))
+                .font(BayaanFont.ui(size: BayaanScale.ms(14), weight: isCurrent ? .semibold : .regular, language: language))
                 .foregroundStyle(isCurrent ? themeSpec.text : themeSpec.textSecondary.opacity(0.75))
             if isCurrent {
                 Text(tr("sheets:wordReadings.current", en: "Current", ar: "الحالية"))
-                    .font(BayaanFont.ui(size: 10.5, weight: .semibold, language: language))
+                    .font(BayaanFont.ui(size: BayaanScale.ms(11), weight: .semibold, language: language))
                     .foregroundStyle(themeSpec.text)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 2)
@@ -321,7 +321,7 @@ public struct WordReadingsSectionView: View {
                 groupRow(group, in: slot, renderer: renderer)
             }
         }
-        .background(themeSpec.background.opacity(0.55), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .background(themeSpec.background.opacity(0.55), in: RoundedRectangle(cornerRadius: BayaanScale.ms(14), style: .continuous))
     }
 
     private func groupRow(_ group: WordReadingGroupModel, in slot: WordReadingSlotModel, renderer: MushafRenderer) -> some View {
@@ -329,7 +329,7 @@ public struct WordReadingsSectionView: View {
         let includesCurrent = group.members.contains(currentRewayah)
         let ownLines = MemberReadingLine.lines(of: group, in: slot, current: currentRewayah, mushafText: currentText)
 
-        return HStack(alignment: .top, spacing: 10) {
+        return HStack(alignment: .top, spacing: 12) {
             RoundedRectangle(cornerRadius: 2)
                 .fill(
                     isDiff
@@ -346,9 +346,9 @@ public struct WordReadingsSectionView: View {
                 }
             }
         }
-        .padding(.vertical, 8)
-        .padding(.horizontal, 10)
-        .bayaanPointerHover(cornerRadius: 8)
+        .padding(.vertical, 12)
+        .padding(.horizontal, 16)
+        .bayaanPointerHover(cornerRadius: BayaanScale.ms(8))
     }
 
     /// A group's text and readers, one element to a screen reader.
@@ -356,11 +356,11 @@ public struct WordReadingsSectionView: View {
         VStack(alignment: .leading, spacing: 4) {
             if group.kind == .omitted {
                 Text(tr("sheets:wordReadings.notRead", en: "Not read", ar: "لا تُقرأ"))
-                    .font(BayaanFont.ui(size: 13, weight: .medium, language: language))
+                    .font(BayaanFont.ui(size: BayaanScale.ms(15), weight: .medium, language: language))
                     .italic()
                     .foregroundStyle(themeSpec.textSecondary)
             } else {
-                readingText(MemberReadingLine.groupLine(of: group, in: slot), renderer: renderer, size: 24)
+                readingText(MemberReadingLine.groupLine(of: group, in: slot), renderer: renderer, size: BayaanScale.ms(24))
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .environment(\.layoutDirection, .rightToLeft)
             }

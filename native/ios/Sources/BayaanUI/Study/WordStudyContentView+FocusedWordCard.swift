@@ -47,15 +47,15 @@ extension WordStudyContentView {
             ? (focusedWord?.translation.trimmingCharacters(in: .whitespaces) ?? "")
             : ""
 
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: BayaanScale.ms(14)) {
             // 1. Header: Hafs chip (if non-Hafs), calligraphy word, gloss, Play pill & reference
-            VStack(spacing: 6) {
+            VStack(spacing: BayaanScale.ms(6)) {
                 if store.rewayah != .hafs {
                     Text(tr("content:rewayah.short.hafs", en: "Hafs", ar: "حفص"))
-                        .font(BayaanFont.ui(size: 11, weight: .semibold, language: language))
+                        .font(BayaanFont.ui(size: StudyTypeScale.caption, weight: .semibold, language: language))
                         .foregroundStyle(themeSpec.text)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 3)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 2)
                         .background(themeSpec.text.opacity(0.08), in: Capsule())
                 }
 
@@ -71,12 +71,12 @@ extension WordStudyContentView {
                         trimmedGloss.isEmpty ? nil : "“\(trimmedGloss)”",
                     ].compactMap { $0 }
                     Text(parts.joined(separator: " · "))
-                        .font(BayaanFont.ui(size: 13.5, weight: .regular, language: language))
+                        .font(BayaanFont.ui(size: StudyTypeScale.callout, weight: .regular, language: language))
                         .foregroundStyle(themeSpec.textSecondary)
                         .multilineTextAlignment(.center)
                 }
 
-                HStack(spacing: 10) {
+                HStack(spacing: BayaanScale.ms(12)) {
                     if let focusedWord {
                         playPill(for: focusedWord)
                     }
@@ -94,7 +94,7 @@ extension WordStudyContentView {
                             ar: "{{verse}} · الكلمة {{n}}"
                         )
                     )
-                    .font(BayaanFont.ui(size: 12, weight: .medium, language: language))
+                    .font(BayaanFont.ui(size: BayaanScale.ms(13), weight: .medium, language: language))
                     .foregroundStyle(themeSpec.textSecondary.opacity(0.75))
                 }
 
@@ -110,10 +110,10 @@ extension WordStudyContentView {
                             ar: "المعاني والنطق والإعراب والصرف والرسم على رواية حفص، وتبيّن «القراءات» قراءة رواية {{rewayah}}."
                         )
                     )
-                    .font(BayaanFont.ui(size: 11.5, weight: .regular, language: language))
+                    .font(BayaanFont.ui(size: BayaanScale.ms(13), weight: .regular, language: language))
                     .foregroundStyle(themeSpec.textSecondary.opacity(0.75))
                     .multilineTextAlignment(.center)
-                    .padding(.top, 2)
+                    .padding(.top, BayaanScale.ms(2))
                 }
             }
             .frame(maxWidth: .infinity)
@@ -130,9 +130,9 @@ extension WordStudyContentView {
                         irabLoadFailure {
                             store.retryWordStudyLoad()
                         }
-                        .padding(.top, 6)
+                        .padding(.top, BayaanScale.ms(6))
                     } else if let focusedIrab {
-                        VStack(alignment: .leading, spacing: 8) {
+                        VStack(alignment: .leading, spacing: BayaanScale.ms(8)) {
                             // Two lines of a word can be the same text, so the index is the identity.
                             ForEach(Array(focusedIrab.entries.enumerated()), id: \.offset) { _, entry in
                                 irabEntryRow(entry)
@@ -142,12 +142,12 @@ extension WordStudyContentView {
                             }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.top, 6)
+                        .padding(.top, BayaanScale.ms(6))
                         .environment(\.layoutDirection, .rightToLeft)
                     }
                 } label: {
                     Text(tr("sheets:verseActions.irab", en: "I'rab", ar: "الإعراب"))
-                        .font(BayaanFont.ui(size: 13.5, weight: .bold, language: language))
+                        .font(BayaanFont.ui(size: StudyTypeScale.callout, weight: .bold, language: language))
                         .foregroundStyle(themeSpec.text)
                 }
                 .tint(themeSpec.textSecondary)
@@ -161,27 +161,27 @@ extension WordStudyContentView {
 
                 Rectangle().fill(themeSpec.text.opacity(0.06)).frame(height: 1)
                 DisclosureGroup(isExpanded: $morphExpanded) {
-                    VStack(spacing: 8) {
+                    VStack(spacing: BayaanScale.ms(8)) {
                         if let rootFact {
                             HStack {
                                 Text(rootFact.label)
-                                    .font(BayaanFont.ui(size: 12.5, weight: .semibold, language: language))
+                                    .font(BayaanFont.ui(size: BayaanScale.ms(12.5), weight: .semibold, language: language))
                                     .foregroundStyle(themeSpec.textSecondary.opacity(0.80))
                                 Spacer()
                                 Button {
                                     store.openRootSearch(root: rootFact.value, initialLemma: lemmaFact?.value)
                                 } label: {
-                                    HStack(spacing: 5) {
+                                    HStack(spacing: BayaanScale.ms(6)) {
                                         Text(rootFact.value)
-                                            .font(irabFont(15.5).bold())
+                                            .font(irabFont(BayaanScale.ms(15.5)).bold())
                                         Image(systemName: "magnifyingglass")
-                                            .font(.system(size: 11, weight: .semibold))
+                                            .font(.system(size: BayaanScale.ms(13), weight: .semibold))
                                     }
                                     .foregroundStyle(themeSpec.text)
-                                    .padding(.horizontal, 10)
-                                    .padding(.vertical, 5)
+                                    .padding(.horizontal, BayaanScale.ms(10))
+                                    .padding(.vertical, BayaanScale.ms(5))
                                     .background(themeSpec.text.opacity(0.10), in: Capsule())
-                                    .bayaanPointerHover(cornerRadius: 14)
+                                    .bayaanPointerHover(cornerRadius: BayaanScale.ms(14))
                                 }
                                 .buttonStyle(.plain)
                                 .accessibilityIdentifier("word_study_root_chip")
@@ -195,11 +195,11 @@ extension WordStudyContentView {
                             let resolvedLemma = linkedText(lemmaFact.value)
                             HStack {
                                 Text(lemmaFact.label)
-                                    .font(BayaanFont.ui(size: 12.5, weight: .semibold, language: language))
+                                    .font(BayaanFont.ui(size: BayaanScale.ms(12.5), weight: .semibold, language: language))
                                     .foregroundStyle(themeSpec.textSecondary.opacity(0.80))
                                 Spacer()
                                 Text(resolvedLemma)
-                                    .font(irabFont(15.5))
+                                    .font(irabFont(BayaanScale.ms(15.5)))
                                     .foregroundStyle(themeSpec.text)
                                     .tint(themeSpec.accent)
                                     .environment(\.layoutDirection, .rightToLeft)
@@ -214,11 +214,11 @@ extension WordStudyContentView {
                                 String(resolvedFactValue.characters)
                             )
                             let valueFont: Font = isArabicValue
-                                ? irabFont(15.5)
-                                : BayaanFont.ui(size: 13.5, weight: .semibold, language: language)
+                                ? irabFont(BayaanScale.ms(15.5))
+                                : BayaanFont.ui(size: BayaanScale.ms(13.5), weight: .semibold, language: language)
                             HStack {
                                 Text(fact.label)
-                                    .font(BayaanFont.ui(size: 12.5, weight: .semibold, language: language))
+                                    .font(BayaanFont.ui(size: BayaanScale.ms(12.5), weight: .semibold, language: language))
                                     .foregroundStyle(themeSpec.textSecondary.opacity(0.80))
                                 Spacer()
                                 Text(resolvedFactValue)
@@ -241,10 +241,10 @@ extension WordStudyContentView {
                             .frame(maxWidth: .infinity, alignment: .leading)
                         }
                     }
-                    .padding(.top, 6)
+                    .padding(.top, BayaanScale.ms(6))
                 } label: {
                     Text(tr("sheets:irab.morphology", en: "Morphology (ṣarf)", ar: "الصرف"))
-                        .font(BayaanFont.ui(size: 13.5, weight: .bold, language: language))
+                        .font(BayaanFont.ui(size: StudyTypeScale.callout, weight: .bold, language: language))
                         .foregroundStyle(themeSpec.text)
                 }
                 .tint(themeSpec.textSecondary)
@@ -254,9 +254,9 @@ extension WordStudyContentView {
             if !wordGharib.isEmpty {
                 let gharibTitle = tr("sheets:wordStudy.gharib.title", en: "Arabic meaning", ar: "معنى الكلمة")
                 Rectangle().fill(themeSpec.text.opacity(0.06)).frame(height: 1)
-                VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: BayaanScale.ms(8)) {
                     Text(language == .ar ? gharibTitle : gharibTitle.uppercased())
-                        .font(BayaanFont.ui(size: 10.5, weight: .semibold, language: language))
+                        .font(BayaanFont.ui(size: BayaanScale.ms(10.5), weight: .semibold, language: language))
                         .tracking(BayaanTypographyRegistry.safeTracking(1.1, for: language))
                         .foregroundStyle(themeSpec.textSecondary.opacity(0.70))
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -268,15 +268,15 @@ extension WordStudyContentView {
                             ? String(entry.gloss.prefix(320)) + "…"
                             : entry.gloss
 
-                        VStack(alignment: .leading, spacing: 5) {
+                        VStack(alignment: .leading, spacing: BayaanScale.ms(5)) {
                             // The mushaf's own words of a longer span; never the book's headword.
                             if let quote = GharibQuote.text(of: entry, in: activeWords) {
                                 Text("«\(quote)»")
-                                    .font(MushafFontLoader.shared.arabicReadingFont(size: 20, weight: .semibold))
+                                    .font(MushafFontLoader.shared.arabicReadingFont(size: BayaanScale.ms(20), weight: .semibold))
                                     .foregroundStyle(themeSpec.text)
                             }
                             Text(shownGloss)
-                                .font(BayaanFont.ui(size: CGFloat(14.5 * min(max(0.85, store.fontScale), 1.4)), weight: .regular, language: .ar))
+                                .font(BayaanFont.ui(size: BayaanScale.ms(14.5) * irabScale, weight: .regular, language: .ar))
                                 .foregroundStyle(themeSpec.text)
                                 .multilineTextAlignment(.leading)
                                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -294,13 +294,13 @@ extension WordStudyContentView {
                             }
                             if let src = gharibSourcesById[entry.sourceId] {
                                 Text("\(src.nameAr) — \(src.authorAr)")
-                                    .font(BayaanFont.ui(size: 11, weight: .regular, language: .ar))
+                                    .font(BayaanFont.ui(size: BayaanScale.ms(11), weight: .regular, language: .ar))
                                     .foregroundStyle(themeSpec.textSecondary.opacity(0.72))
                             }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(10)
-                        .background(themeSpec.background.opacity(0.55), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .padding(BayaanScale.ms(10))
+                        .background(themeSpec.background.opacity(0.55), in: RoundedRectangle(cornerRadius: BayaanScale.ms(12), style: .continuous))
                         .environment(\.layoutDirection, .rightToLeft)
                     }
 
@@ -313,10 +313,10 @@ extension WordStudyContentView {
                 rasmSection(wordRasm)
             }
         }
-        .padding(14)
-        .background(themeSpec.text.opacity(0.04), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .padding(BayaanScale.ms(14))
+        .background(themeSpec.text.opacity(0.04), in: RoundedRectangle(cornerRadius: BayaanScale.ms(14), style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
+            RoundedRectangle(cornerRadius: BayaanScale.ms(14), style: .continuous)
                 .stroke(themeSpec.text.opacity(0.06), lineWidth: 1)
         )
     }
@@ -338,12 +338,12 @@ extension WordStudyContentView {
             }
         } label: {
             label
-                .font(BayaanFont.ui(size: 12, weight: .semibold, language: language))
+                .font(BayaanFont.ui(size: StudyTypeScale.callout, weight: .semibold, language: language))
                 .foregroundStyle(themeSpec.text)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
+                .padding(.horizontal, BayaanScale.ms(14))
+                .padding(.vertical, BayaanScale.ms(6))
                 .background(themeSpec.text.opacity(0.08), in: Capsule())
-                .bayaanPointerHover(cornerRadius: 14)
+                .bayaanPointerHover(cornerRadius: BayaanScale.ms(14))
         }
         .buttonStyle(.plain)
         .accessibilityLabel(tr("sheets:wordView.playWord", en: "Play the word", ar: "تشغيل الكلمة"))
@@ -369,7 +369,7 @@ extension WordStudyContentView {
                     ar: "النص من \(isolated)."
                 )
             )
-            .font(BayaanFont.ui(size: 11, weight: .regular, language: language))
+            .font(BayaanFont.ui(size: BayaanScale.ms(11), weight: .regular, language: language))
             .foregroundStyle(themeSpec.textSecondary.opacity(0.72))
             .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -418,25 +418,25 @@ extension WordStudyContentView {
             language: language
         )
         Rectangle().fill(themeSpec.text.opacity(0.06)).frame(height: 1)
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: BayaanScale.ms(8)) {
             Text(language == .ar ? rasmTitle : rasmTitle.uppercased())
-                .font(BayaanFont.ui(size: 10.5, weight: .semibold, language: language))
+                .font(BayaanFont.ui(size: BayaanScale.ms(10.5), weight: .semibold, language: language))
                 .tracking(BayaanTypographyRegistry.safeTracking(1.1, for: language))
                 .foregroundStyle(themeSpec.textSecondary.opacity(0.70))
                 .frame(maxWidth: .infinity, alignment: .leading)
 
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: BayaanScale.ms(6)) {
                 RasmUnitView(
                     unit: unit,
                     mushafText: unit.mushafText(in: activeWords),
-                    arabicSize: 20,
+                    arabicSize: BayaanScale.ms(20),
                     language: language,
                     themeSpec: themeSpec,
                     engine: store.engine
                 )
                 if let rasmCitation {
                     Text(rasmCitation)
-                        .font(BayaanFont.ui(size: 11, weight: .regular, language: language))
+                        .font(BayaanFont.ui(size: BayaanScale.ms(11), weight: .regular, language: language))
                         .foregroundStyle(themeSpec.textSecondary.opacity(0.72))
                         .multilineTextAlignment(.leading)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -445,8 +445,8 @@ extension WordStudyContentView {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(10)
-            .background(themeSpec.background.opacity(0.55), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .padding(BayaanScale.ms(10))
+            .background(themeSpec.background.opacity(0.55), in: RoundedRectangle(cornerRadius: BayaanScale.ms(12), style: .continuous))
         }
     }
 
@@ -459,27 +459,27 @@ extension WordStudyContentView {
             .padding(.leading, isPhrase ? 8 : 0)
             .overlay(alignment: .leading) {
                 if isPhrase {
-                    Rectangle().fill(themeSpec.accent.opacity(0.45)).frame(width: 2)
+                    Rectangle().fill(themeSpec.accent.opacity(0.45)).frame(width: BayaanScale.ms(2))
                 }
             }
             .padding(.horizontal, isAlt ? 8 : 0)
             .padding(.vertical, isAlt ? 3 : 0)
-            .background(themeSpec.accent.opacity(isAlt ? 0.07 : 0), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .background(themeSpec.accent.opacity(isAlt ? 0.07 : 0), in: RoundedRectangle(cornerRadius: BayaanScale.ms(8), style: .continuous))
     }
 
     private func irabEntryLines(_ entry: IrabEntryModel) -> some View {
         let resolvedText = linkedText(entry.text)
         let label = IrabCardRules.label(of: entry, engine: store.engine, language: language)
         let dimmed: Double = entry.kind == .phrase ? 0.82 : (entry.kind == .implied ? 0.75 : 1)
-        return VStack(alignment: .leading, spacing: 3) {
+        return VStack(alignment: .leading, spacing: BayaanScale.ms(3)) {
             if !label.isEmpty {
                 Text(label)
-                    .font(irabFont(17).bold())
+                    .font(irabFont(BayaanScale.ms(17)).bold())
                     // The accent tells the label from its line: only the Regular face is bundled.
                     .foregroundStyle(themeSpec.accent)
             }
             Text(resolvedText)
-                .font(irabFont(17 * irabScale))
+                .font(irabFont(BayaanScale.ms(17) * irabScale))
                 .foregroundStyle(themeSpec.text.opacity(dimmed))
                 .tint(themeSpec.accent)
                 .multilineTextAlignment(.leading)
@@ -491,18 +491,18 @@ extension WordStudyContentView {
     /// "Show more" and "Show less", with room for a finger.
     private func moreLabel(_ text: String) -> some View {
         Text(text)
-            .font(BayaanFont.ui(size: 12, weight: .semibold, language: language))
+            .font(BayaanFont.ui(size: BayaanScale.ms(13), weight: .semibold, language: language))
             .foregroundStyle(themeSpec.text)
-            .padding(.horizontal, 6)
+            .padding(.horizontal, BayaanScale.ms(8))
             .frame(minHeight: 44)
             .contentShape(Rectangle())
-            .bayaanPointerHover(cornerRadius: 6)
+            .bayaanPointerHover(cornerRadius: BayaanScale.ms(8))
     }
 
     /// Both analyses read the word the same way.
     var irabAgreedRow: some View {
-        HStack(spacing: 5) {
-            BayaanIconView(.check, size: 14, color: themeSpec.text.opacity(0.70))
+        HStack(spacing: BayaanScale.ms(5)) {
+            BayaanIconView(.check, size: BayaanScale.ms(14), color: themeSpec.text.opacity(0.70))
             Text(
                 tr(
                     "sheets:irab.agreed",
@@ -510,7 +510,7 @@ extension WordStudyContentView {
                     ar: "متفق عليه في تحليلين مستقلين"
                 )
             )
-            .font(BayaanFont.ui(size: 11.5, weight: .medium, language: language))
+            .font(BayaanFont.ui(size: BayaanScale.ms(11), weight: .medium, language: language))
             .foregroundStyle(themeSpec.textSecondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)

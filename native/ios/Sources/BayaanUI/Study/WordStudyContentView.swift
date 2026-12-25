@@ -188,24 +188,24 @@ public struct WordStudyContentView: View {
 
     private var contentScroll: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: BayaanScale.ms(12)) {
                 // Internal tabs: 'words' vs 'books' (exact `WordStudyContent.tsx:599-609`)
-                HStack(spacing: 4) {
+                HStack(spacing: BayaanScale.ms(4)) {
                     ForEach(WordStudyInternalTab.allCases) { tab in
                         let selected = store.wordStudyTab == tab
                         Button {
                             store.selectWordStudyTab(tab)
                         } label: {
                             Text(tab.localizedTitle(engine: store.engine, language: language))
-                                .font(BayaanFont.ui(size: 13, weight: .semibold, language: language))
+                                .font(BayaanFont.ui(size: BayaanScale.ms(13), weight: .semibold, language: language))
                                 .foregroundStyle(selected ? themeSpec.text : themeSpec.textSecondary)
                                 .frame(maxWidth: .infinity)
-                                .padding(.vertical, 8)
+                                .padding(.vertical, BayaanScale.ms(8))
                                 .background(
                                     selected ? themeSpec.text.opacity(0.14) : .clear,
-                                    in: RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                    in: RoundedRectangle(cornerRadius: BayaanScale.ms(8), style: .continuous)
                                 )
-                                .bayaanPointerHover(cornerRadius: 9)
+                                .bayaanPointerHover(cornerRadius: BayaanScale.ms(8))
                                 .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
@@ -213,10 +213,10 @@ public struct WordStudyContentView: View {
                         .accessibilityAddTraits(selected ? .isSelected : [])
                     }
                 }
-                .padding(4)
-                .background(themeSpec.text.opacity(0.04), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .padding(3)
+                .background(themeSpec.text.opacity(0.04), in: RoundedRectangle(cornerRadius: BayaanScale.ms(10), style: .continuous))
                 .overlay(
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    RoundedRectangle(cornerRadius: BayaanScale.ms(10), style: .continuous)
                         .stroke(themeSpec.text.opacity(0.06), lineWidth: 1)
                 )
 
@@ -226,8 +226,8 @@ public struct WordStudyContentView: View {
                     booksTabContent
                 }
             }
-            .padding(.horizontal, 20)
-            .padding(.bottom, 16)
+            .padding(.horizontal, BayaanScale.ms(20))
+            .padding(.bottom, BayaanScale.ms(16))
         }
     }
 

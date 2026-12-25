@@ -533,7 +533,7 @@ public struct MushafToolbarView: View {
 
     /// Takes the place of the idle buttons (`errorContainer`, `MushafPlayerBar.tsx`).
     private func refusalToolbar(_ refusal: MushafPlaybackErrorCode, theme: MushafReadingThemeSpec) -> some View {
-        HStack(spacing: 10) {
+        HStack(spacing: BayaanScale.ms(10)) {
             Text(refusal.localizedMessage(engine: store.engine, language: language))
                 .font(BayaanFont.ui(size: BayaanScale.ms(11.5), weight: .regular, language: language))
                 .foregroundStyle(theme.text.opacity(0.7))
@@ -541,8 +541,8 @@ public struct MushafToolbarView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             changeReciterButton(theme: theme)
         }
-        .padding(.horizontal, 12)
-        .frame(minHeight: 52)
+        .padding(.horizontal, BayaanScale.ms(12))
+        .frame(minHeight: BayaanScale.ms(52))
         .mushafLiquidGlass(in: Capsule(), isDark: theme.isDark, interactive: false)
         .padding(.horizontal, layout.side)
         .padding(.bottom, resolvedBottomPadding)
@@ -556,9 +556,9 @@ public struct MushafToolbarView: View {
             Text(tr("reader:playerBar.changeReciterButton", en: "Change Reciter", ar: "تغيير القارئ"))
                 .font(BayaanFont.ui(size: BayaanScale.ms(12), weight: .semibold, language: language))
                 .foregroundStyle(theme.text)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 8)
-                .background(theme.text.opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .padding(.horizontal, BayaanScale.ms(14))
+                .padding(.vertical, BayaanScale.ms(8))
+                .background(theme.text.opacity(0.08), in: RoundedRectangle(cornerRadius: BayaanScale.ms(10), style: .continuous))
         }
         .buttonStyle(.plain)
         .accessibilityLabel(tr("reader:playerBar.changeReciter", en: "Change reciter", ar: "تغيير القارئ"))

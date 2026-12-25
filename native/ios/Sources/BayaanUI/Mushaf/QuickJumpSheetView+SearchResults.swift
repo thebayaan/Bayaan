@@ -47,14 +47,14 @@ extension QuickJumpSheetView {
 
     /// `common:status.noResults`, with the ayah hint under a Quran query (`MushafSearchView.tsx`).
     private func noSearchResults(theme: MushafReadingThemeSpec) -> some View {
-        VStack(spacing: 6) {
+        VStack(spacing: BayaanScale.ms(6)) {
             Spacer()
             Text(t("common:status.noResults", fallbackEn: "No results found", fallbackAr: "لا توجد نتائج"))
-                .font(BayaanFont.ui(size: 15, weight: .semibold, language: activeLanguage))
+                .font(BayaanFont.ui(size: BayaanScale.ms(15), weight: .semibold, language: activeLanguage))
                 .foregroundStyle(theme.textSecondary.opacity(0.65))
             if store.engine.isQuranQuery(trimmedQuery) {
                 Text(QuranResultCopy.noResultsHint(isQuranQuery: true, engine: store.engine, language: activeLanguage))
-                    .font(BayaanFont.ui(size: 13.5, weight: .regular, language: activeLanguage))
+                    .font(BayaanFont.ui(size: BayaanScale.ms(12.5), weight: .regular, language: activeLanguage))
                     .foregroundStyle(theme.textSecondary.opacity(0.65))
             }
             Spacer()
@@ -71,10 +71,10 @@ extension QuickJumpSheetView {
             EmptyView()
         case .searching:
             Text(QuranResultCopy.searching(engine: store.engine, language: activeLanguage))
-                .font(BayaanFont.ui(size: 13, weight: .medium, language: activeLanguage))
+                .font(BayaanFont.ui(size: BayaanScale.ms(13), weight: .medium, language: activeLanguage))
                 .foregroundStyle(theme.textSecondary)
-                .padding(.horizontal, 18)
-                .padding(.vertical, 16)
+                .padding(.horizontal, BayaanScale.ms(18))
+                .padding(.vertical, BayaanScale.ms(16))
                 .accessibilityIdentifier("quick_jump_quran_searching")
         case .failed:
             QuranSearchFailedRowView(engine: store.engine)
@@ -88,7 +88,7 @@ extension QuickJumpSheetView {
             }
         } header: {
             Text(isRTL ? "انتقال إلى" : "JUMP TO")
-                .font(BayaanFont.ui(size: 10.5, weight: .semibold, language: activeLanguage))
+                .font(BayaanFont.ui(size: BayaanScale.ms(10.5), weight: .semibold, language: activeLanguage))
                 .tracking(headerTracking)
                 .foregroundStyle(theme.sectionLabelColor)
         }
@@ -101,17 +101,17 @@ extension QuickJumpSheetView {
             dismiss()
         } label: {
             HStack {
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: BayaanScale.ms(2)) {
                     Text(labels.primary)
-                        .font(BayaanFont.ui(size: 15, weight: .semibold, language: activeLanguage))
+                        .font(BayaanFont.ui(size: BayaanScale.ms(15), weight: .semibold, language: activeLanguage))
                         .foregroundStyle(theme.text)
                     Text(labels.secondary)
-                        .font(BayaanFont.ui(size: 12, weight: .regular, language: activeLanguage))
+                        .font(BayaanFont.ui(size: BayaanScale.ms(12), weight: .regular, language: activeLanguage))
                         .foregroundStyle(theme.textSecondary.opacity(0.75))
                 }
                 Spacer()
                 Image(systemName: "arrow.forward")
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.system(size: BayaanScale.ms(12), weight: .semibold))
                     .foregroundStyle(theme.accent)
             }
         }
@@ -141,10 +141,10 @@ extension QuickJumpSheetView {
         }
         if let note = results.flatMap({ quranNote($0.note) }) {
             Text(note)
-                .font(BayaanFont.ui(size: 12.5, weight: .medium, language: activeLanguage))
+                .font(BayaanFont.ui(size: BayaanScale.ms(12.5), weight: .medium, language: activeLanguage))
                 .foregroundStyle(theme.text)
-                .padding(.horizontal, 18)
-                .padding(.vertical, 6)
+                .padding(.horizontal, BayaanScale.ms(18))
+                .padding(.vertical, BayaanScale.ms(6))
                 .accessibilityIdentifier("quick_jump_quran_note")
         }
         if let rootResult {
@@ -199,7 +199,7 @@ extension QuickJumpSheetView {
             visibleQuranCount += M5SearchLayoutConstants.quranPageSize
         } label: {
             Text(showMoreLabel(count))
-                .font(BayaanFont.ui(size: 13.5, weight: .semibold, language: activeLanguage))
+                .font(BayaanFont.ui(size: BayaanScale.ms(13.5), weight: .semibold, language: activeLanguage))
                 .foregroundStyle(store.themeSpec.chrome.accent)
                 .frame(maxWidth: .infinity, minHeight: 44)
                 .contentShape(Rectangle())
@@ -214,13 +214,13 @@ extension QuickJumpSheetView {
     ) -> some View {
         HStack(alignment: .firstTextBaseline) {
             Text(t("common:terms.ayahs", fallbackEn: "Ayahs", fallbackAr: "آيات"))
-                .font(BayaanFont.ui(size: 10.5, weight: .semibold, language: activeLanguage))
+                .font(BayaanFont.ui(size: BayaanScale.ms(10.5), weight: .semibold, language: activeLanguage))
                 .textCase(isRTL ? nil : .uppercase)
                 .tracking(headerTracking)
                 .foregroundStyle(theme.sectionLabelColor)
             Spacer()
             Text(quranSummary(results))
-                .font(BayaanFont.ui(size: 12, weight: .medium, language: activeLanguage))
+                .font(BayaanFont.ui(size: BayaanScale.ms(12), weight: .medium, language: activeLanguage))
                 .textCase(nil)
                 .foregroundStyle(theme.textSecondary)
                 .accessibilityIdentifier("quick_jump_quran_summary")
