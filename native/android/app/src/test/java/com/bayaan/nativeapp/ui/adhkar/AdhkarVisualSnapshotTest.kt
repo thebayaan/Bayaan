@@ -96,6 +96,7 @@ import com.bayaan.nativeapp.ui.components.LocalBayaanRepository
 import com.bayaan.nativeapp.ui.components.LocalFloatingChromeBottomPadding
 import com.bayaan.nativeapp.ui.components.MenuAnchorPoint
 import com.bayaan.nativeapp.ui.components.SheetDragHandle
+import com.bayaan.nativeapp.ui.home.HomeSession
 import com.bayaan.nativeapp.ui.mushaf.MushafFontLoader
 import com.bayaan.nativeapp.ui.theme.Bayaan
 import com.bayaan.nativeapp.ui.theme.BayaanSemantic
@@ -1425,7 +1426,7 @@ class AdhkarVisualSnapshotTest {
             visit.intValue = 1
             composeRule.waitForIdle()
             assertTrue(firstVisit > 0 && seeds.size > firstVisit)
-            assertEquals(setOf(ADHKAR_HERO_SEED), seeds.toSet())
+            assertEquals(setOf(HomeSession.seed), seeds.toSet())
         }
     }
 
