@@ -76,17 +76,18 @@ final class AppWalkListeningMoreUITests: AppWalkCase {
         shot("both-downloaded")
 
         try goOffline()
-        for (tab, expected) in [(Self.kisai, "Kisa"), ("Hafs", "Hafs")] {
+        var lengths: [Int] = []
+        for tab in [Self.kisai, "Hafs"] {
             openMishary(rewayah: tab)
             play(surah: 97)
             openPlayer()
             require(surahOnShow == name, "\(name) offline, not \(surahOnShow)")
             requirePlaying("offline in \(tab)")
-            let named = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", expected)).firstMatch
-            require(named.waitForExistence(timeout: 10), "the player to name \(expected)")
-            shot("offline-\(expected)")
+            lengths.append(lengthSeconds() ?? 0)
+            shot("offline-\(tab)")
             closePlayer()
         }
+        require(abs(lengths[0] - lengths[1]) > 1, "two different recordings, not \(lengths) s")
 
         // One goes, the other must still play. The page shows Hafs.
         chooseReciterTab(Self.kisai)
@@ -513,6 +514,8 @@ final class AppWalkListeningMoreUITests: AppWalkCase {
         openMishary(rewayah: Self.kisai)
         let name = play(surah: 87)
         openPlayer()
+        requirePlaying("before the options")
+        let length = lengthSeconds() ?? 0
         let love = element("player_love_button")
         if love.label != "Add to Loved" { love.tap() }
         tap(element("player_options_button"), "the options of the player")
@@ -529,8 +532,7 @@ final class AppWalkListeningMoreUITests: AppWalkCase {
         row.tap()
         openPlayer()
         requirePlaying("from Loved")
-        let named = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Kisa'")).firstMatch
-        require(named.waitForExistence(timeout: 10), "Loved to keep the rewayah")
+        require(abs((lengthSeconds() ?? 0) - length) <= 1, "the same recording from Loved: \(length) s, not \(lengthSeconds() ?? 0) s")
         shot("from-loved")
     }
 

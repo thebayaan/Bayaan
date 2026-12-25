@@ -134,6 +134,7 @@ final class AppWalkReadingUITests: AppWalkReadingCase {
 
     private func openKursi() {
         start(page: 42)
+        resetReader()
         choosing("settings_view_list")
         openVerseInList("2:255")
         shot("menu")
@@ -204,6 +205,7 @@ final class AppWalkReadingUITests: AppWalkReadingCase {
     func testE_SecondTranslation() {
         flow = "re"
         start(page: 604)
+        resetReader()
         openSettings()
         choose("settings_view_list")
         set("settings_show_translation_toggle", on: true)
