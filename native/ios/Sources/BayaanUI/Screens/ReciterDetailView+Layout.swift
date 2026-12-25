@@ -336,15 +336,17 @@ extension ReciterDetailView {
     ) -> some View {
         // Tall enough that a short tab leaves the header pinned, as in RN. Search has no hero to keep away.
         let minHeight = inSearch ? page.size.height / 2 : max(0, page.size.height - pinnedHeaderHeight)
+        let showsUploads = (inSearch ? selectedTabIndex : pageTabIndex) == 0
 
         return Group {
-            if (inSearch ? selectedTabIndex : pageTabIndex) == 0 {
+            if showsUploads {
                 uploadsTabContent(isTablet: isTablet, inSearch: inSearch)
             } else {
                 surahContent(isTablet: isTablet, tableColumns: tableColumns, inSearch: inSearch)
             }
         }
-        .padding(.bottom, 112)
+        // The phone's tab bar and mini player need the room, which an iPad's surahs do not.
+        .padding(.bottom, BayaanScale.isTablet && !inSearch && !showsUploads ? 0 : 112)
         .frame(maxWidth: .infinity, minHeight: minHeight, alignment: .top)
         .modifier(
             ReciterTabSwipeModifier(

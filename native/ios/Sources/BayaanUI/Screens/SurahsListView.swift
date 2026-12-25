@@ -262,7 +262,8 @@ public struct SurahsListView: View {
                         phonePinnedJuzList(built: built, lookup: lookup)
                     }
                 }
-                .padding(.bottom, 108)
+                // Room for the phone's tab bar and mini player. The iPad has both in its sidebar.
+                .padding(.bottom, BayaanScale.isTablet ? 0 : 108)
             }
             .background(theme.background.ignoresSafeArea())
         }

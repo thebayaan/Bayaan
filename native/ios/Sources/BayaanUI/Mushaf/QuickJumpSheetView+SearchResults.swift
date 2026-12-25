@@ -40,6 +40,8 @@ extension QuickJumpSheetView {
             }
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
+            // The answer to another query starts at the top.
+            .id(searchedQuery)
         }
     }
 

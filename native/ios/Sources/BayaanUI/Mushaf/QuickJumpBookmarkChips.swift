@@ -86,7 +86,7 @@ struct QuickJumpBookmarkChips: View {
         Text(title)
             .font(BayaanFont.ui(size: 10.5, weight: .semibold, language: store.language))
             .textCase(store.engine.isLanguageRTL(store.language) ? nil : .uppercase)
-            .foregroundStyle(store.themeSpec.sectionLabelColor)
+            .foregroundStyle(store.themeSpec.chrome.textTertiary)
             .padding(.horizontal, 16)
     }
 
