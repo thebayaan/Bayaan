@@ -420,9 +420,7 @@ extension BayaanAudioPlayer {
             rewayatId: rewayahId,
             surah: surah.id
         )) ?? "\(cleanBase)/\(padded).mp3"
-        let offlineURL = remoteUrlString.contains("?v=")
-            ? nil
-            : downloadedSurahURL(surah: surah.id, reciterId: reciterId, rewayatId: rewayahId)
+        let offlineURL = downloadedSurahURL(surah: surah.id, reciterId: reciterId, rewayatId: rewayahId)
         let catalogReciter = try? engine.reciter(id: reciterId)
         return AudioTrack(
             id: "\(reciterId)-\(rewayahId)-\(surah.id)",

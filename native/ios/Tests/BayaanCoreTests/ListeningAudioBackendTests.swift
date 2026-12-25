@@ -301,9 +301,11 @@ final class ListeningAudioBackendTests: XCTestCase {
         let elsewhere = "https://server.example.com/other/002.mp3"
         XCTAssertEqual(resolve(elsewhere), elsewhere, "Another path is another recording")
 
-        // The download holds the file from before the replacement.
-        try Data([1]).write(to: docs.appendingPathComponent("002_hasan-saleh_\(rewayah).mp3"))
-        XCTAssertEqual(resolve("https://server.example.com/saleh/002.mp3"), current)
+        // A finished download plays, also offline, whichever version its file holds.
+        let download = docs.appendingPathComponent("002_hasan-saleh_\(rewayah).mp3")
+        try Data([1]).write(to: download)
+        XCTAssertEqual(resolve("https://server.example.com/saleh/002.mp3"), download.absoluteString)
+        XCTAssertEqual(resolve(current), download.absoluteString)
     }
 
     // MARK: - Ambient sounds
