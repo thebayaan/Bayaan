@@ -149,42 +149,45 @@ internal fun UploadsTabSection(
             .padding(horizontal = horizontalPadding, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        if (onRequestImportUpload != null) {
-            Surface(
-                onClick = onRequestImportUpload,
-                enabled = !isImportingUpload,
-                shape = RoundedCornerShape(12.dp),
-                color = colors.text(0.06f),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center,
+        val addButton: @Composable () -> Unit = {
+            if (onRequestImportUpload != null) {
+                Surface(
+                    onClick = onRequestImportUpload,
+                    enabled = !isImportingUpload,
+                    shape = RoundedCornerShape(12.dp),
+                    color = colors.text(0.06f),
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
-                    if (isImportingUpload) {
-                        CircularProgressIndicator(
+                    Row(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center,
+                    ) {
+                        if (isImportingUpload) {
+                            CircularProgressIndicator(
+                                color = colors.textSecondary,
+                                strokeWidth = 2.dp,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        } else {
+                            BayaanIconImage(
+                                icon = BayaanIcon.Plus,
+                                contentDescription = null,
+                                tint = colors.textSecondary,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = bayaanString("player:uploads.addRecitation"),
+                            style = type.style(13f, FontWeight.SemiBold),
                             color = colors.textSecondary,
-                            strokeWidth = 2.dp,
-                            modifier = Modifier.size(16.dp),
-                        )
-                    } else {
-                        BayaanIconImage(
-                            icon = BayaanIcon.Plus,
-                            contentDescription = null,
-                            tint = colors.textSecondary,
-                            modifier = Modifier.size(16.dp),
                         )
                     }
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = bayaanString("player:uploads.addRecitation"),
-                        style = type.style(13f, FontWeight.SemiBold),
-                        color = colors.textSecondary,
-                    )
                 }
             }
         }
+        if (uploads.isNotEmpty()) addButton()
 
         if (uploads.isEmpty()) {
             Column(
@@ -211,6 +214,8 @@ internal fun UploadsTabSection(
                     color = colors.textSecondary,
                     textAlign = TextAlign.Center,
                 )
+                Spacer(modifier = Modifier.height(8.dp))
+                addButton()
             }
         } else if (!isListView) {
             // Card View matching UploadCard.tsx (m-01)
