@@ -13,6 +13,7 @@
 # device-names: how the name of the simulator starts, "iPhone" by default. Of several, separated by
 # commas, the first that exists is taken.
 # test-class: AppWalkUITests (iPhone, the default) or AppWalkPadUITests (iPad).
+# IOS_VERSION (environment): only simulators whose iOS version starts so, such as 18 or 18.5.
 #
 # Output: the screenshots and the log of xcodebuild in <output-dir>, a line for each flow, and a GitHub
 # error annotation for each flow that failed. Exits with 1 when a flow failed or none ran.
@@ -49,7 +50,9 @@ UDID="$(xcrun simctl list devices available -j | python3 -c '
 import json, re, sys
 runtimes = json.load(sys.stdin)["devices"]
 version = lambda name: [int(part) for part in re.findall(r"\d+", name.split("SimRuntime.")[-1])]
-newest_first = sorted((r for r in runtimes if "iOS" in r), key=version, reverse=True)
+wanted = [int(part) for part in sys.argv[2].split(".") if part]
+usable = (r for r in runtimes if "iOS" in r and version(r)[:len(wanted)] == wanted)
+newest_first = sorted(usable, key=version, reverse=True)
 for name in sys.argv[1].split(","):
     for runtime in newest_first:
         for device in runtimes[runtime]:
@@ -58,7 +61,7 @@ for name in sys.argv[1].split(","):
                 print(device["name"], runtime.split(".")[-1], file=sys.stderr)
                 sys.exit()
 sys.exit("no simulator named " + sys.argv[1])
-' "$DEVICE")"
+' "$DEVICE" "${IOS_VERSION:-}")"
 
 work="$(mktemp -d)"
 touch "$work/started"
