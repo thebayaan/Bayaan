@@ -52,7 +52,10 @@ class AppWalkReadingCase: AppWalkCase {
     /// `share` is the part of the page's middle that differs from the paper; `atEdges` counts the rows
     /// with something drawn on the outermost points of the screen.
     func pageInk() -> (share: Double, atEdges: Int) {
-        guard let image = XCUIScreen.main.screenshot().image.cgImage else { return (0, 0) }
+        // Drawn upright first: the picture of a turned phone carries its rotation beside the pixels.
+        let raw = XCUIScreen.main.screenshot().image
+        let upright = UIGraphicsImageRenderer(size: raw.size).image { _ in raw.draw(at: .zero) }
+        guard let image = upright.cgImage else { return (0, 0) }
         let turned = image.width > image.height
         let width = turned ? 1200 : 600
         let height = width * image.height / max(image.width, 1)

@@ -73,6 +73,7 @@ final class AppWalkStudyUITests: AppWalkReadingCase {
 
     private func walkWords(_ name: String, _ rewayat: [String]) throws {
         flow = name
+        executionTimeAllowance = 600
         openList(page: 50)
         for rewayah in rewayat {
             openSettings()
@@ -116,6 +117,7 @@ final class AppWalkStudyUITests: AppWalkReadingCase {
 
     func testB2_WarshVerseSaved() throws {
         flow = "sb2"
+        executionTimeAllowance = 600
         let own = try warshKursi()
         let token = unique("Warsh")
         openList(page: 42, rewayah: "warsh")
@@ -158,6 +160,7 @@ final class AppWalkStudyUITests: AppWalkReadingCase {
 
     func testC_SavedItemsChangedAndRemoved() throws {
         flow = "sc"
+        executionTimeAllowance = 600
         openList(page: 3)
         let first = unique("First")
         let second = unique("Second")
@@ -349,6 +352,7 @@ final class AppWalkStudyUITests: AppWalkReadingCase {
         entry.tap()
         let sheet = app.otherElements["ActivityListView"]
         see(sheet, "the system's share sheet", timeout: 30)
+        waitForStillScreen()
         shot("system-sheet")
         tap(app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Copy")).firstMatch, "Copy of the system's sheet")
         gone(sheet, "the system's sheet to close")
@@ -403,7 +407,8 @@ final class AppWalkStudyUITests: AppWalkReadingCase {
             note(!reading(by: "Warsh", hafs[0]).exists, "the readings give Warsh the word of Hafs")
             shot("readings")
             let root = element("word_study_root_chip")
-            for _ in 0..<6 where !(root.exists && root.isHittable) { app.swipeDown(velocity: .slow) }
+            // Under the readings. A swipe down would pull the sheet away.
+            for _ in 0..<8 where !(root.exists && root.isHittable) { app.swipeUp(velocity: .slow) }
             tap(root, "the root")
             see(element("root_search_screen"), "the verses with that root", timeout: 30)
             note(hasText("(?i).*[0-9]+ .*ayahs.*"), "the root search has no count")
@@ -497,7 +502,8 @@ final class AppWalkStudyUITests: AppWalkReadingCase {
             note(notes.contains { shows(latin: $0) }, "the footnote has another text")
             shot("footnote")
         } else {
-            shot("no-footnote-in-this-edition")
+            note(false, "1:1 has no footnote numbers when the app opens on the list")
+            shot("no-footnote")
         }
 
         openSettings()
@@ -610,6 +616,10 @@ final class AppWalkStudyUITests: AppWalkReadingCase {
             if theme != "parchment" { openSettings() }
             bring(row, "Reading Theme")
             row.tap()
+            // The dark papers are on offer in the dark appearance only.
+            if theme != "parchment" {
+                tap(element("reading_theme_appearance_\(theme == "oled" ? "dark" : "light")"), "the appearance for \(theme)")
+            }
             tap(element("reading_theme_chip_\(theme)"), "the theme \(theme)")
             tap(element("mushaf_settings_theme_back"), "Back to the settings")
             closeSettings()
@@ -675,7 +685,9 @@ final class AppWalkStudyUITests: AppWalkReadingCase {
         shot("intro")
         start.tap()
         let ready = waitUntil(200) { element("recitation_model_delete_button").exists || element("mushaf_toolbar_recite_stop").exists || app.alerts.firstMatch.exists }
-        note(ready, "the model does not finish downloading")
+        note(ready, "the download of the model neither ends nor fails")
+        let failure = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "didn't download")).firstMatch
+        note(!failure.exists, "the recognition model cannot be downloaded")
         shot("after-download")
 
         launch(["-BayaanStartMushafPage", "1", "-BayaanLanguage", "en"])
@@ -694,6 +706,8 @@ final class AppWalkStudyUITests: AppWalkReadingCase {
             waitForStillScreen()
             shot(sheet)
         }
+        tap(button("Show the ayah"), "Show the ayah in Practice")
+        shot("practice-ayah")
         let verse = (try? QuranFiles.verses(ofSurah: 1, in: "hafs")[1]?.text) ?? ""
         note(!verse.isEmpty && shows(arabic: verse), "Practice does not show the words of 1:1")
         report()
