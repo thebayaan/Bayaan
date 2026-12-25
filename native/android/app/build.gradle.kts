@@ -87,6 +87,16 @@ val proguardUuid: String = resolveSetting("bayaanProguardUuid", "BAYAAN_PROGUARD
 if (proguardUuid.isNotEmpty() && !Regex("^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$").matches(proguardUuid)) {
     throw GradleException("Invalid BAYAAN_PROGUARD_UUID (expected a UUID): '$proguardUuid'")
 }
+if (sentryDsn.isNotEmpty() && proguardUuid.isEmpty()) {
+    gradle.taskGraph.whenReady {
+        if (hasTask(":app:minifyReleaseWithR8")) {
+            logger.warn(
+                "WARNING: this release reports crashes (Sentry DSN set) without BAYAAN_PROGUARD_UUID: " +
+                    "their stack traces will be unreadable. See native/README.md.",
+            )
+        }
+    }
+}
 
 // Optional remote catalog sync & killswitch endpoints (empty string default = strict zero-network no-op).
 val bayaanApiUrl: String =
