@@ -329,16 +329,21 @@ final class DataAndScreensTests: XCTestCase {
         {"ayahs":[
             {"ayah_number":1,"timestamp_from":0,"timestamp_to":4200},
             {"ayah_number":2,"timestamp_from":4200,"timestamp_to":8900},
-            {"ayah_number":3,"timestamp_from":8900,"timestamp_to":12400}
+            {"ayah_number":3,"timestamp_from":8900,"timestamp_to":12400},
+            {"ayah_number":4,"timestamp_from":12400,"timestamp_to":16000},
+            {"ayah_number":5,"timestamp_from":16000,"timestamp_to":21000},
+            {"ayah_number":6,"timestamp_from":21000,"timestamp_to":25000},
+            {"ayah_number":7,"timestamp_from":25000,"timestamp_to":38000}
         ]}
         """
+        // The reciter's rewayah is unknown here, so verses are tracked only when all 7 have an entry.
         player.applyCdnTimestampsJson(
             rewayahId: BayaanAudioPlayer.defaultRewayahId,
             surah: 1,
             json: cdnJson,
             seekToAyah: 2
         )
-        XCTAssertEqual(player.currentSurahTimestamps.count, 3)
+        XCTAssertEqual(player.currentSurahTimestamps.count, 7)
         XCTAssertEqual(player.currentSurahTimestamps[1].timestampFromMs, 4200)
         XCTAssertEqual(player.currentSurahTimestamps[1].timestampToMs, 8900)
         XCTAssertEqual(player.currentAyahTimestamp?.ayahNumber, 2)
