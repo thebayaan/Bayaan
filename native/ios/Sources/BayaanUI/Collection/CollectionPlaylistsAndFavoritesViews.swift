@@ -45,7 +45,8 @@ public struct CollectionPlaylistsView: View {
     }
 
     public var body: some View {
-        Group {
+        // A stack, so `navigationDestination` survives the switch between the empty state and the list.
+        ZStack {
             if collectionStore.playlists.isEmpty {
                 CollectionMaxWidthContainer {
                     CollectionEmptyStateView(

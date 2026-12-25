@@ -391,6 +391,29 @@ class BayaanPlaybackControllerTest : BayaanPlaybackControllerTestBase() {
     }
 
     @Test
+    fun aRepeatOfTheSurahThatEndedTheQueueStaysOnThatSurah() = runTest {
+        TestBayaanRepository().use { repo ->
+            val harness = createControllerHarness(repo = repo)
+            val tracks = listOf(19, 20).map { sampleSurahTrack(surah = it, source = AudioSourceKind.MAIN) }
+            harness.controller.dispatchSuspending(AudioCommand.LoadQueue(AudioSourceKind.MAIN, tracks, startIndex = 1))
+            runCurrent()
+            harness.engine.emitTrackEnded()
+            runCurrent()
+            assertEquals(PlaybackStatus.ENDED, harness.controller.uiState.value.status)
+
+            harness.controller.dispatchSuspending(
+                AudioCommand.StartRepeatStudio(repeatRequest(AudioSourceKind.MAIN, surah = 20, from = 3, to = 4)),
+            )
+            runCurrent()
+            val state = harness.controller.uiState.value
+            assertEquals(20, state.currentTrack?.surah)
+            assertEquals(PlaybackStatus.PLAYING, state.status)
+            assertEquals(3_000L, harness.engine.currentPositionMs)
+            assertTrue(state.repeatStudio.isActive)
+        }
+    }
+
+    @Test
     fun verseAudioShowsNoQueueAndLeavesTheMainQueueAlone() = runTest {
         TestBayaanRepository().use { repo ->
             repo.cacheTimings("mushaf_queue", "queue-rewayat", surah = 2, verses = 286, startMs = 0L)

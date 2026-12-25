@@ -117,7 +117,6 @@ fun BayaanNavHost(
         MiniPlayerBar(state = state, actions = actions, modifier = slotModifier)
     },
     fullPlayerSlot: (@Composable (PlayerUiState, PlayerActions, onDismiss: () -> Unit) -> Unit)? = null,
-    fullPlayerWithQueueSlot: (@Composable (PlayerUiState, PlayerActions, startWithQueue: Boolean, onDismiss: () -> Unit) -> Unit)? = null,
     /** Retained for source compatibility: the queue now lives inside the Full Player (toggle in place). */
     @Suppress("UNUSED_PARAMETER")
     queueSlot: (@Composable (PlayerUiState, PlayerActions, onDismiss: () -> Unit) -> Unit)? = null,
@@ -397,14 +396,10 @@ fun BayaanNavHost(
         )
     }
 
-    val isPlayerSlotUsed = fullPlayerWithQueueSlot != null
-    val playerActions = remember(playerBridge, navigateToVerse, isPlayerSlotUsed) {
+    val playerActions = remember(playerBridge, navigateToVerse) {
         playerBridge.createActions(
-            onOpenFullPlayer = {
-                // The player comes back as it was left, unless a slot stands in, which does not say how.
-                if (isPlayerSlotUsed) openFullPlayerOnQueue = false
-                showFullPlayer = true
-            },
+            // The player comes back as it was left.
+            onOpenFullPlayer = { showFullPlayer = true },
             onOpenQueue = {
                 openFullPlayerOnQueue = true
                 showFullPlayer = true
@@ -858,9 +853,7 @@ fun BayaanNavHost(
                     .pointerInput(Unit) {},
             ) {
                 val dismiss: () -> Unit = { showFullPlayer = false }
-                if (fullPlayerWithQueueSlot != null) {
-                    fullPlayerWithQueueSlot(shownPlayerState, playerActions, openFullPlayerOnQueue, dismiss)
-                } else if (fullPlayerSlot != null) {
+                if (fullPlayerSlot != null) {
                     fullPlayerSlot(shownPlayerState, playerActions, dismiss)
                 } else {
                     FullPlayerSheet(

@@ -62,7 +62,7 @@ extension MushafReaderView {
                     isMainActivelyPlaying: { store.isAudioPlaying }
                 ),
                 onDismiss: {
-                    ambientMixer.stopSamplingIfMainIdle(isMainActivelyPlaying: store.isAudioPlaying)
+                    ambientMixer.stopSamplingIfMainIdle(isMainActivelyPlaying: store.isAnyRecitationPlaying)
                 }
             )
         } else {

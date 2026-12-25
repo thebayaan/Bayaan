@@ -70,6 +70,11 @@ extension MushafReaderStore {
         (isMushafAudioChannel && player.playbackState.status != .idle)
             || player.mushafState.active
     }
+    /// Whether ambient sound has a recitation to go with: the reader's, or the Quran player's behind it.
+    var isAnyRecitationPlaying: Bool {
+        isAudioPlaying || player.isActivelyPlaying || player.currentPlaybackStatus == .loading
+    }
+
     public var isAudioPlaying: Bool {
         guard isMushafAudioChannel else { return false }
         if player.mushafState.active {

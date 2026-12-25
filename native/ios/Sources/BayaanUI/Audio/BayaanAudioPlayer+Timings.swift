@@ -832,6 +832,9 @@ extension BayaanAudioPlayer {
             }
             // `MINOR-2`: a pause can also come from a position, such as `RepeatStudioAction::CompleteAndPause`.
             followPrimaryWithAmbient(unified, sawExplicitAmbientEffect: sawExplicitAmbientEffect)
+            if executed.contains(.pause(source: source)) {
+                audioSessionCoordinator.releaseWhenIdle()
+            }
         } else {
             let effects = engine.audioSyncPositionMs(source: source, positionMs: ms)
             if self.lastEffects != effects {
