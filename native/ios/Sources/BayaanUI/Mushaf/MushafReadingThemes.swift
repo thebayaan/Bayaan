@@ -174,6 +174,11 @@ public struct MushafReadingThemeSpec: Sendable, Equatable {
         }
     }
 
+    /// A word already recited in a take.
+    var recitedWordFill: Color {
+        text.opacity(isDark ? 0.05 : 0.06)
+    }
+
     /// The words a Quran search matched (`useWordFlashHighlights.ts`): `Color(text).alpha(isDark ? 0.22 : 0.25)`,
     /// never the accent. The flashed verse under them takes `selectedVerseFill`, as RN flashes it by selecting it.
     public var searchFlashFill: Color {

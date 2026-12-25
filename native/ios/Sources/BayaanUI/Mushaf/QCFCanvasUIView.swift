@@ -345,6 +345,13 @@ public final class QCFCanvasUIView: UIView, UIGestureRecognizerDelegate {
         let radius: CGFloat = 4
         let sortedWords = line.words.sorted { $0.x < $1.x }
 
+        // Words already recited, under every other tint (`useRecitationLineHighlights.ts`)
+        let recitedColor = UIColor(model.themeSpec.recitedWordFill).cgColor
+        for pw in sortedWords where !pw.word.isAyahEnd && model.recitationWordStatuses[pw.wordKey] == .revealed {
+            let rect = bandRect(line, minX: pw.x, maxX: pw.x + pw.width)
+            fillRoundedRect(ctx: ctx, rect: rect, radius: radius, color: recitedColor)
+        }
+
         // The verse's one tint: selection or search flash, playback, colour highlight, bookmark, theme zebra.
         // Mushaf 1440 glyph pages are Hafs, so the flashed verse needs no word ids.
         let searchFlash = MushafSearchFlash(
@@ -385,16 +392,14 @@ public final class QCFCanvasUIView: UIView, UIGestureRecognizerDelegate {
             let recStatus = !pw.word.isAyahEnd ? model.recitationWordStatuses[pw.wordKey] : nil
             let isHiddenWord = model.recitationHideText && !pw.word.isAyahEnd && !isWordRevealed(pw, model: model)
 
-            if let recStatus, recStatus != .pending {
+            if let recStatus, recStatus != .pending, recStatus != .revealed {
                 let recColor: Color? = {
                     switch recStatus {
                     case .current:
                         return isHiddenWord
                             ? nil
                             : model.themeSpec.text.opacity(model.themeSpec.isDark ? 0.22 : 0.25)
-                    case .revealed:
-                        return model.themeSpec.text.opacity(model.themeSpec.isDark ? 0.05 : 0.06)
-                    case .mistake, .skipped, .pending:
+                    case .revealed, .mistake, .skipped, .pending:
                         return nil
                     }
                 }()

@@ -81,6 +81,8 @@ public struct BayaanRootView: View {
         let bookmarks: [FlatBookmarkModel]
         let highlights: [AnnotatedHighlightModel]
         let notes: [MultiVerseNoteModel]
+        /// The reading aids too: transliteration and its size, and what the word grid shows.
+        let textStyle: PlayerTextStyle
     }
 
     private let cachedActiveTabs: [BayaanTab]
@@ -422,6 +424,11 @@ public struct BayaanRootView: View {
                         studyService: studyService,
                         startWithQueue: openOnQueue,
                         followAlongKeyPresses: followAlongKeyPresses,
+                        onOpenMushafLayout: {
+                            sheetCoordinator.present(
+                                .mushafLayout(store: nil, onSyncReadingTheme: { syncReadingTheme($0) })
+                            )
+                        },
                         onGoToReciter: { reciterId in
                             goToReciter(reciterId)
                         },

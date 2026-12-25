@@ -340,6 +340,7 @@ public struct MushafAudioOptionsSheetView: View {
                                             )
                                     }
                                     .buttonStyle(.plain)
+                                    .accessibilityAddTraits(isActive ? .isSelected : [])
                                 }
                             }
                         }
@@ -370,6 +371,7 @@ public struct MushafAudioOptionsSheetView: View {
                                             )
                                     }
                                     .buttonStyle(.plain)
+                                    .accessibilityAddTraits(isActive ? .isSelected : [])
                                     .accessibilityIdentifier("mushaf_audio_ab_verse_repeat_\(opt.value)")
                                 }
                             }
@@ -401,6 +403,7 @@ public struct MushafAudioOptionsSheetView: View {
                                             )
                                     }
                                     .buttonStyle(.plain)
+                                    .accessibilityAddTraits(isActive ? .isSelected : [])
                                 }
                             }
                         }

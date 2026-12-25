@@ -1348,6 +1348,26 @@ final class ReaderStoreRegressionTests: XCTestCase {
     }
 
     @MainActor
+    func testARangeSetWhilePlayingKeepsTheWarshVerse() async throws {
+        let reader = try makeReader(reciterId: "reader-warsh")
+        try serveWarshSet(to: reader.player)
+        try cache(try warshFixture(1), surah: 1, rewayatId: "rw-warsh", in: reader)
+        reader.store.setRewayah(.warsh)
+        let seven = Key(surah: 1, ayah: 7)
+        let unit = AudioUnitTargetModel(rewayah: .warsh, surah: 1, ayah: 7, hafsFirstAyah: 7, hafsLastAyah: 7)
+        reader.store.playMushafFromVerse(seven, unit: unit)
+        try await waitUntil { !reader.backend.loads.isEmpty }
+        reader.backend.effects.removeAll()
+
+        reader.store.configureAbRepeat(
+            startVerse: seven, startPlaybackNow: false, startUnit: unit, endUnit: unit
+        )
+        XCTAssertEqual(reader.store.repeatRangeStartUnit, unit)
+        XCTAssertEqual(reader.backend.loads, [])
+        assertWarshSevenLoopsAlone(reader.player, reader.backend)
+    }
+
+    @MainActor
     func testTheVerseActionsActOnTheSelectedWarshVerse() async throws {
         let backend = ReaderStoreRecordingBackend()
         let (store, engine) = try makeDataStore(rewayah: .warsh, backend: backend)

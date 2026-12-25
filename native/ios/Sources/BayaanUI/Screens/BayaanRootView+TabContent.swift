@@ -375,15 +375,7 @@ extension BayaanRootView {
                         shareCardVerse = verseKey
                     }
                 },
-                onSyncReadingTheme: { nextTheme in
-                    transientDeepLinkTheme = nil
-                    if settingsStore.readingTheme != nextTheme {
-                        settingsStore.readingTheme = nextTheme
-                    }
-                    if themeMode != nextTheme.themeMode {
-                        themeMode = nextTheme.themeMode
-                    }
-                },
+                onSyncReadingTheme: { syncReadingTheme($0) },
                 onShownSurahChange: { page, surahId in
                     // Kept as the asked surah, so that `saveLastRead` does not replace a pick made
                     // in the reader on the same page.

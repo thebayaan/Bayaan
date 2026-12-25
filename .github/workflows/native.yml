@@ -348,7 +348,7 @@ jobs:
       group: native-ios-${{ github.ref }}
       cancel-in-progress: ${{ github.event_name == 'pull_request' }}
     runs-on: macos-26
-    timeout-minutes: 90
+    timeout-minutes: 120
     defaults:
       run:
         working-directory: native
@@ -471,6 +471,16 @@ jobs:
           result=0
           ./scripts/smoke-ios.sh "$app" "$RUNNER_TEMP/screens/iphone" iPhone || result=1
           ./scripts/smoke-ios.sh "$app" "$RUNNER_TEMP/screens/ipad" 'iPad Pro 13,iPad' || result=1
+          exit "$result"
+
+      # Taps through the app as a person does, and on an iPad turns it with the Mushaf and the player up.
+      - name: Walk through the app
+        if: always() && steps.build.outcome == 'success'
+        timeout-minutes: 30
+        run: |
+          result=0
+          ./scripts/walk-ios.sh ios "$RUNNER_TEMP/screens/walk" iPhone AppWalkUITests || result=1
+          ./scripts/walk-ios.sh ios "$RUNNER_TEMP/screens/walk-ipad" 'iPad Pro 13,iPad' AppWalkPadUITests || result=1
           exit "$result"
 
       - name: Upload screenshots

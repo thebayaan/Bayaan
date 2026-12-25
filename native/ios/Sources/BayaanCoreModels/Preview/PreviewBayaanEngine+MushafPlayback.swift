@@ -47,6 +47,14 @@ extension PreviewBayaanEngine {
         return try audioUnifiedSnapshot()
     }
 
+    public func mushafPlayerSetUnitRange(
+        start: AudioUnitTargetModel,
+        end: AudioUnitTargetModel
+    ) throws -> UnifiedAudioTransition {
+        _ = (start, end)
+        return try audioUnifiedSnapshot()
+    }
+
     public func m4MushafPlayerOnLoadFailed(errorMessage: String) throws -> UnifiedAudioTransition {
         try m4AudioUnifiedOnLoadFailed(source: .mushaf, errorMessage: errorMessage)
     }

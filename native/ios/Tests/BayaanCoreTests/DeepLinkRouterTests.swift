@@ -70,15 +70,28 @@ final class DeepLinkRouterTests: XCTestCase {
             .unknown(raw: "https://evil.example.com/quran/1/1")
         )
 
-        // Full Rust metadata preservation (`themeHint`, `rewayahHint`, `focusWord`).
+        // A shared Quran link keeps its theme, but opens in the reader's own rewayah and names no word.
         let detailed = BayaanDeepLinkRouter.parseDetailed(
             "https://app.thebayaan.com/quran/2/255?rewayah=warsh&word=3&theme=dark",
             engine: engine
         )
         XCTAssertEqual(detailed.destination, .quran(surah: 2, ayah: 255))
-        XCTAssertEqual(detailed.rewayahHint, .warsh)
-        XCTAssertEqual(detailed.focusWord, 3)
+        XCTAssertNil(detailed.rewayahHint)
+        XCTAssertNil(detailed.focusWord)
         XCTAssertEqual(detailed.themeHint, .dark)
+        // @ai-start
+        let surahLink = BayaanDeepLinkRouter.parseDetailed("bayaan://quran/2?ayah=255&rewayah=warsh", engine: engine)
+        XCTAssertEqual(surahLink.destination, .quran(surah: 2, ayah: 255))
+        XCTAssertNil(surahLink.rewayahHint)
+
+        // The reader's own link brings the rewayah a verse was saved in.
+        let savedVerse = BayaanDeepLinkRouter.parseDetailed(
+            "bayaan://mushaf?surah=2&ayah=255&rewayah=warsh",
+            engine: engine
+        )
+        XCTAssertEqual(savedVerse.destination, .quran(surah: 2, ayah: 255))
+        XCTAssertEqual(savedVerse.rewayahHint, .warsh)
+        // @ai-end
 
         // Canonical Rust URL builder round-trips.
         let roundTrips: [(DeepLinkRouteModel, BayaanDeepLinkDestination)] = [

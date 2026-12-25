@@ -716,7 +716,8 @@ extension BayaanAudioPlayer {
 
     /// Resolves the user's preferred reciter & audio stream in priority order:
     /// 1. `explicitReciterId` (if supplied),
-    /// 2. Mushaf reciter preference (`ui.mushafPlayerReciterId`), only with `preferMushafReciter`,
+    /// 2. Mushaf reciter and recording (`ui.mushafPlayerReciterId`, `ui.mushafPlayerRewayatId`), only with
+    ///    `preferMushafReciter`,
     /// 3. App Default Reciter (`app_settings.default_reciter_id`),
     /// 4. Built-in Mishary.
     public func resolvePreferredReciter(
@@ -751,6 +752,12 @@ extension BayaanAudioPlayer {
         for candidateId in candidates {
             if let rec = try? engine.reciter(id: candidateId) {
                 let stream: CatalogRewayatStream? = {
+                    // The Mushaf's choice is a recording, not only a reciter; it plays even without timings.
+                    if preferMushafReciter, explicitId?.isEmpty != false, candidateId == savedMushafId,
+                       let chosen = (try? engine.getPreference(key: MushafReaderStore.rewayatPrefKey)) ?? nil,
+                       let exact = rec.rewayat.first(where: { $0.id == chosen && coversSurah($0) }) {
+                        return exact
+                    }
                     if let preferredRewayahId, !preferredRewayahId.isEmpty,
                        let exact = rec.rewayat.first(where: { $0.id == preferredRewayahId && coversSurah($0) }) {
                         return exact

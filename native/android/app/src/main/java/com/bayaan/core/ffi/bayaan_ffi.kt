@@ -1653,6 +1653,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_player_set_repeat_counts(
     ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_player_set_unit_range(
+    ): Int
     external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_player_start(
     ): Int
     external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_player_stop(
@@ -3191,6 +3193,8 @@ internal object UniffiLib {
     external fun uniffi_bayaan_ffi_fn_method_bayaanengine_mushaf_player_set_rate(`ptr`: Long,`rate`: Float,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_bayaan_ffi_fn_method_bayaanengine_mushaf_player_set_repeat_counts(`ptr`: Long,`verseRepeat`: Int,`rangeRepeat`: Int,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_mushaf_player_set_unit_range(`ptr`: Long,`rangeStartUnit`: RustBuffer.ByValue,`rangeEndUnit`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_bayaan_ffi_fn_method_bayaanengine_mushaf_player_start(`ptr`: Long,`req`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -5341,6 +5345,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_player_set_repeat_counts() and 0xFFFF) != 39231) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_player_set_unit_range() and 0xFFFF) != 34117) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_player_start() and 0xFFFF) != 10946) {
@@ -8858,6 +8865,12 @@ public interface BayaanEngineInterface {
      * play counters).
      */
     fun `mushafPlayerSetRepeatCounts`(`verseRepeat`: kotlin.UInt, `rangeRepeat`: kotlin.UInt): FfiUnifiedAudioTransition
+    
+    /**
+     * As `mushaf_player_set_range`, for verses of a rewayah, which can be a part of a Hafs verse.
+     * The same verse at both ends repeats only that verse.
+     */
+    fun `mushafPlayerSetUnitRange`(`rangeStartUnit`: FfiAudioUnitTarget, `rangeEndUnit`: FfiAudioUnitTarget): FfiUnifiedAudioTransition
     
     /**
      * Starts Mushaf ayah-by-ayah playback atomically, consulting local `timestamps_v5.db` /
@@ -16904,6 +16917,26 @@ open class BayaanEngine: Disposable, AutoCloseable, BayaanEngineInterface
         
         FfiConverterUInt.lower(`verseRepeat`),
         FfiConverterUInt.lower(`rangeRepeat`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * As `mushaf_player_set_range`, for verses of a rewayah, which can be a part of a Hafs verse.
+     * The same verse at both ends repeats only that verse.
+     */
+    @Throws(BayaanException::class)override fun `mushafPlayerSetUnitRange`(`rangeStartUnit`: FfiAudioUnitTarget, `rangeEndUnit`: FfiAudioUnitTarget): FfiUnifiedAudioTransition {
+            return FfiConverterTypeFfiUnifiedAudioTransition.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_mushaf_player_set_unit_range(
+        it,
+        
+        FfiConverterTypeFfiAudioUnitTarget.lower(`rangeStartUnit`),
+        FfiConverterTypeFfiAudioUnitTarget.lower(`rangeEndUnit`),_status)
 }
     }
     )

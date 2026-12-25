@@ -184,19 +184,25 @@ extension BayaanWidgetSyncBridge {
 
     /// `rewayatForSurah` in `handleWidgetCommand.ts`: the fullest rewayah that has the surah, as a
     /// reciter's first one can hold a few surahs in another reading (Mishary's has 6). A command
-    /// with an ayah carries a Hafs verse number, so it prefers a Hafs one.
+    /// with an ayah carries a Hafs verse number, so it prefers a Hafs one. The default reciter lists
+    /// Hafs first (`withHafsFirst` in `reciterStore.ts`), which decides between equally full ones.
     static func rewayahForCommand(
         _ reciter: CatalogReciter,
         surah: UInt16,
         rewayatId: String?,
-        hasAyah: Bool
+        hasAyah: Bool,
+        hafsFirst: Bool = false
     ) -> CatalogRewayatStream? {
         if let rewayatId, let exact = reciter.rewayat.first(where: { $0.id == rewayatId }) {
             return exact
         }
-        let withSurah = reciter.rewayat.filter { $0.surahList.contains(surah) }
+        var rewayat = reciter.rewayat
+        if hafsFirst, let index = rewayat.firstIndex(where: { $0.slug == "hafs" }) {
+            rewayat.insert(rewayat.remove(at: index), at: 0)
+        }
+        let withSurah = rewayat.filter { $0.surahList.contains(surah) }
         let hafs = hasAyah ? withSurah.filter { $0.slug == "hafs" } : []
-        return fullestRewayah(hafs.isEmpty ? withSurah : hafs) ?? reciter.rewayat.first
+        return fullestRewayah(hafs.isEmpty ? withSurah : hafs) ?? rewayat.first
     }
 
     /// The first of the largest; `max(by:)` would return the last.
@@ -222,10 +228,13 @@ extension BayaanWidgetSyncBridge {
         guard let surah = try? engine.surah(number: clampedSurah) else { return }
 
         let rewayah = reciter.flatMap {
-            // The default reciter plays as in the app. An ayah is a Hafs number and needs a Hafs recording.
-            (usesDefaultReciter && rewayatId == nil && ayah == nil
-                ? player.preferredStream(for: $0, surah: clampedSurah) : nil)
-                ?? Self.rewayahForCommand($0, surah: clampedSurah, rewayatId: rewayatId, hasAyah: ayah != nil)
+            Self.rewayahForCommand(
+                $0,
+                surah: clampedSurah,
+                rewayatId: rewayatId,
+                hasAyah: ayah != nil,
+                hafsFirst: usesDefaultReciter
+            )
         }
         player.playSurah(
             surah,

@@ -161,7 +161,7 @@ public struct VerseRepeatStudioSheet: View {
         player: BayaanAudioPlayer,
         engine: any BayaanEngineProtocol
     ) -> Bool {
-        if player.mushafState.active {
+        if player.readerOwnsPlayback {
             return player.mushafState.numberingMode != .disabled
         }
         guard let track = player.playbackState.currentTrack else { return true }

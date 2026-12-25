@@ -190,8 +190,6 @@ extension MushafPageCanvasView {
         let wordFill: Color = {
             if !word.isAyahEnd && recStatus == .current && !isHidden {
                 return themeSpec.text.opacity(themeSpec.isDark ? 0.22 : 0.25)
-            } else if !word.isAyahEnd && recStatus == .revealed {
-                return themeSpec.text.opacity(themeSpec.isDark ? 0.05 : 0.06)
             } else if isKaraoke {
                 return themeSpec.activeWordFill
             } else if isSearchMatch {
@@ -242,11 +240,13 @@ extension MushafPageCanvasView {
         }
         .padding(.horizontal, 2)
         .padding(.vertical, max(1, lineHeight * 0.04))
-        // Each background goes behind the one before: the word, the ayah flag, the verse's tint, the difference.
+        // Each background goes behind the one before: the word, the ayah flag, the verse's tint, the difference,
+        // the recited word.
         .background(wordFill, in: bandShape)
         .background(isFlaggedAyah ? flaggedAyahColor : .clear, in: bandShape)
         .background(verseTint.map(themeSpec.pageFill) ?? .clear, in: bandShape)
         .background(isRewayahDiff ? themeSpec.rewayahDiffFill : .clear, in: bandShape)
+        .background(!word.isAyahEnd && recStatus == .revealed ? themeSpec.recitedWordFill : .clear, in: bandShape)
         .overlay {
             if wordMark != nil || hasAddedMark {
                 Canvas { context, size in

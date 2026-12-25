@@ -1381,6 +1381,9 @@ public final class IosRecitationController {
         let judgeLoaded = checkMistakes
             && modelManager.state.isJudgeReady
             && inference.isJudgeLoaded
+        // Without the judge most marks would be false, so the take follows without checking.
+        checkMistakesForTake = judgeLoaded
+        uiState.activeTakeChecksMistakes = judgeLoaded
         let engineRef = engine
         let stateBox = captureState
         let takeWordsRef = takeWords
@@ -1404,7 +1407,7 @@ public final class IosRecitationController {
                         pageAyat: freePageAyat,
                         hideText: hideText,
                         enableSecondLook: judgeLoaded,
-                        checkMistakes: checkMistakes
+                        checkMistakes: judgeLoaded
                     )
                     locked = engineRef.isFollowLocked()
                     ok = true
@@ -1413,7 +1416,7 @@ public final class IosRecitationController {
                         passageWords: passage,
                         hideText: hideText,
                         enableSecondLook: judgeLoaded,
-                        checkMistakes: checkMistakes
+                        checkMistakes: judgeLoaded
                     )
                     locked = !snapshot.isEmpty
                     ok = !snapshot.isEmpty
@@ -3546,8 +3549,12 @@ public final class IosRecitationController {
                 identifyState.match = placed
                 identifyAnalytics?.matched(nowMs: Self.currentUnixMs())
             }
-            identifyState.current = update.current ?? placed
-            identifyState.twins = update.twins.isEmpty ? engine.identicalAyatOf(surah: placed.surah, ayah: placed.ayah) : update.twins
+            let current = update.current ?? placed
+            identifyState.current = current
+            // Those of the ayah the sheet names, which can be past the one first matched.
+            identifyState.twins = update.twins.isEmpty
+                ? engine.identicalAyatOf(surah: current.surah, ayah: current.ayah)
+                : update.twins
             identifyState.status = .found
         } else if update.status == .notFound {
             Task { @MainActor [weak self] in
