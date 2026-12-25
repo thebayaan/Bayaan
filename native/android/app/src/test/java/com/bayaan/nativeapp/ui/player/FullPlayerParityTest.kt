@@ -37,6 +37,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.unit.dp
 import com.bayaan.core.ffi.BayaanEngine
 import com.bayaan.core.ffi.FfiAudioNoticeKind
 import com.bayaan.core.ffi.FfiAudioNoticePreset
@@ -625,8 +626,45 @@ class FullPlayerParityTest {
         composeRule.onNodeWithTag("player_queue_row_0").assertExists()
         composeRule.onNodeWithTag("player_pane_text").performClick().assertIsSelected()
         assertTrue(
-            composeRule.onNodeWithTag("player_header").fetchSemanticsNode().boundsInRoot.width <=
+            composeRule.onNodeWithTag("player_transport_card").fetchSemanticsNode().boundsInRoot.width <=
                 with(composeRule.density) { ReadingColumnMaxWidth.toPx() } + 1f,
         )
+    }
+
+    @Test
+    @Config(sdk = [34], application = Application::class, qualifiers = "w1280dp-h800dp-xhdpi")
+    fun aWideTabletHasANowPlayingColumnBesideThePane() = withEngine { engine, i18n ->
+        var dismissals = 0
+        composeRule.setContent {
+            Shell(engine, i18n) { FullPlayerSheet(playing(track(2)), PlayerActions(), onDismiss = { dismissals += 1 }) }
+        }
+        composeRule.onNodeWithTag("player_header").assertDoesNotExist()
+        composeRule.onNodeWithTag("player_transport_card").assertDoesNotExist()
+        val column = composeRule.onNodeWithTag("player_now_playing_column").fetchSemanticsNode().boundsInRoot
+        fun dp(value: Int) = with(composeRule.density) { value.dp.toPx() }
+        assertEquals("40% of the window", dp(512), column.width, 1f)
+        val art = composeRule.onNodeWithTag("player_artwork").fetchSemanticsNode().boundsInRoot
+        assertTrue("large artwork in the column", art.width > dp(300) && art.right <= column.right)
+        for (label in listOf("Close player", "Previous", "Next", "Repeat", "Sleep Timer", "Ambient Sounds")) {
+            val button = composeRule.onNodeWithContentDescription(label).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+            assertTrue("$label is in the column", button.right <= column.right)
+        }
+
+        // The reading tools belong to the text.
+        composeRule.onNodeWithContentDescription("Follow along").assertIsDisplayed()
+        composeRule.onNodeWithTag("player_pane_queue").performClick()
+        composeRule.onNodeWithContentDescription("Follow along").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("Display options").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("Close player").performClick()
+        assertEquals(1, dismissals)
+    }
+
+    @Test
+    fun tabletSizesAreThoseOfTheOriginal() {
+        assertEquals(listOf(24.dp, 32.dp, 40.dp), listOf(899.dp, 900.dp, 1280.dp).map(::tabletPageMargin))
+        assertEquals(listOf(380.dp, 512.dp, 520.dp), listOf(900.dp, 1280.dp, 1600.dp).map(::nowPlayingColumnWidth))
+        assertEquals(380.dp, nowPlayingArtSize(512.dp, 40.dp, 800.dp))
+        assertEquals("never over 420", 420.dp, nowPlayingArtSize(520.dp, 40.dp, 1200.dp))
+        assertEquals("nor below nothing", 0.dp, nowPlayingArtSize(380.dp, 32.dp, 400.dp))
     }
 }

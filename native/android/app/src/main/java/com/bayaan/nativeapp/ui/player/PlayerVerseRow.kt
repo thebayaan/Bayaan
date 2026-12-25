@@ -56,6 +56,7 @@ import com.bayaan.nativeapp.ui.components.icons.BayaanIconImage
 import com.bayaan.nativeapp.ui.mushaf.MushafTextWeight
 import com.bayaan.nativeapp.ui.mushaf.MushafVerseText
 import com.bayaan.nativeapp.ui.mushaf.footnoteKeyAt
+import com.bayaan.nativeapp.ui.mushaf.translationWithFootnotes
 import com.bayaan.nativeapp.ui.mushaf.transliterationText
 import com.bayaan.nativeapp.ui.theme.Bayaan
 import com.bayaan.nativeapp.ui.theme.BayaanSemantic
@@ -91,7 +92,6 @@ internal fun PlayerVerseRow(
     val type = Bayaan.type
     val strings = LocalBayaanStrings.current
     val haptics = LocalHapticFeedback.current
-    val activeAccent = colors.playerActiveAccent()
     val latestOnTap by rememberUpdatedState(onTap)
     val latestOnOpenVerseActions by rememberUpdatedState(onOpenVerseActions)
 
@@ -242,13 +242,12 @@ internal fun PlayerVerseRow(
 
             // Upright Manrope-Regular 18sp Translations at full 100% textColor + Upright Attribution
             translations.forEach { translation ->
-                val annotated = remember(translation.rawText, translation.plainText, translation.footnotes, activeAccent, translationSizeSp) {
-                    buildPlayerTranslationAnnotated(
-                        rawText = translation.rawText,
-                        plainText = translation.plainText,
-                        footnotes = translation.footnotes,
-                        supSizeSp = (translationSizeSp * 0.65f).coerceAtLeast(10f),
-                        supColor = activeAccent,
+                val annotated = remember(translation.rawText, translation.plainText, translation.footnotes, translationSizeSp) {
+                    translationWithFootnotes(
+                        translation.rawText,
+                        translation.plainText,
+                        translation.footnotes,
+                        translationSizeSp,
                     )
                 }
                 var transLayout by remember(annotated) {

@@ -224,15 +224,6 @@ fun PlayerHeaderOverlay(
     val colors = Bayaan.colors
     val type = Bayaan.type
     val strings = LocalBayaanStrings.current
-    val configuration = LocalConfiguration.current
-    val isTablet = AdaptiveSheetMetrics.isTabletWindow(
-        widthDp = configuration.screenWidthDp,
-        heightDp = configuration.screenHeightDp,
-    )
-    val useTabletDropdown = AndroidOptionsSurfacePolicy.useNativeDropdownMenu(
-        isTablet = isTablet,
-        trigger = MenuTriggerKind.TAP,
-    ) && optionsMenuEntries.isNotEmpty()
     val surah = remember(track?.surah) { track?.surah?.let { id -> RustQuranMetadata.surahById(id) } }
 
     Surface(
@@ -281,29 +272,13 @@ fun PlayerHeaderOverlay(
                 }
             }
 
-            val moreOptionsLabel = strings.get("player:a11y.moreOptions", fallback = "More options")
-            if (showOptions && useTabletDropdown && onSelectOption != null && onDismissOptionsMenu != null) {
-                BayaanAdaptiveOptionsHost(
-                    expanded = optionsMenuExpanded,
-                    onDismissRequest = onDismissOptionsMenu,
-                    entries = optionsMenuEntries,
-                    onSelect = onSelectOption,
-                    title = moreOptionsLabel,
-                    trigger = MenuTriggerKind.TAP,
-                    isTabletOverride = true,
-                    modifier = Modifier.align(Alignment.CenterEnd),
-                ) {
-                    HeaderCircleAction(
-                        icon = BayaanIcon.MoreHorizontal,
-                        contentDescription = moreOptionsLabel,
-                        onClick = onOptions,
-                    )
-                }
-            } else if (showOptions) {
-                HeaderCircleAction(
-                    icon = BayaanIcon.MoreHorizontal,
-                    contentDescription = moreOptionsLabel,
-                    onClick = onOptions,
+            if (showOptions) {
+                PlayerMoreButton(
+                    onOptions = onOptions,
+                    menuExpanded = optionsMenuExpanded,
+                    menuEntries = optionsMenuEntries,
+                    onSelectOption = onSelectOption,
+                    onDismissMenu = onDismissOptionsMenu,
                     modifier = Modifier.align(Alignment.CenterEnd),
                 )
             }
@@ -311,8 +286,51 @@ fun PlayerHeaderOverlay(
     }
 }
 
+/** The "..." of the track: a menu on the button on tablets, else [onOptions] opens the sheet. */
 @Composable
-private fun HeaderCircleAction(
+internal fun PlayerMoreButton(
+    onOptions: () -> Unit,
+    menuExpanded: Boolean,
+    menuEntries: List<BayaanMenuEntry>,
+    onSelectOption: ((String) -> Unit)?,
+    onDismissMenu: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
+    val configuration = LocalConfiguration.current
+    val isTablet = AdaptiveSheetMetrics.isTabletWindow(
+        widthDp = configuration.screenWidthDp,
+        heightDp = configuration.screenHeightDp,
+    )
+    val useTabletDropdown = AndroidOptionsSurfacePolicy.useNativeDropdownMenu(
+        isTablet = isTablet,
+        trigger = MenuTriggerKind.TAP,
+    ) && menuEntries.isNotEmpty()
+    val label = LocalBayaanStrings.current.get("player:a11y.moreOptions", fallback = "More options")
+    if (useTabletDropdown && onSelectOption != null && onDismissMenu != null) {
+        BayaanAdaptiveOptionsHost(
+            expanded = menuExpanded,
+            onDismissRequest = onDismissMenu,
+            entries = menuEntries,
+            onSelect = onSelectOption,
+            title = label,
+            trigger = MenuTriggerKind.TAP,
+            isTabletOverride = true,
+            modifier = modifier,
+        ) {
+            HeaderCircleAction(icon = BayaanIcon.MoreHorizontal, contentDescription = label, onClick = onOptions)
+        }
+    } else {
+        HeaderCircleAction(
+            icon = BayaanIcon.MoreHorizontal,
+            contentDescription = label,
+            onClick = onOptions,
+            modifier = modifier,
+        )
+    }
+}
+
+@Composable
+internal fun HeaderCircleAction(
     icon: BayaanIcon,
     contentDescription: String,
     onClick: () -> Unit,
