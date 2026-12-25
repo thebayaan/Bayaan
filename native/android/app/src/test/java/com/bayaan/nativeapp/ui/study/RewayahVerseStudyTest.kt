@@ -89,6 +89,25 @@ class RewayahVerseStudyTest {
     }
 
     @Test
+    fun sharedPhrasesAreColouredAlsoWhenSimilarVersesLoadedTheirText() = withRepository("phrase_colours") { session ->
+        val candidates = (2..80).map { VerseKey(2, it) }
+        var checked = 0
+        for (key in candidates) {
+            val sheet = controller(session.repository, RewayahId.HAFS, listOf(key))
+            sheet.ensureSimilarVersesLoaded()
+            val fromSimilar = sheet.state.value.similarArabicPreviews.keys
+            sheet.ensureSharedPhrasesLoaded()
+            val state = sheet.state.value
+            val shared = state.sharedPhraseGroups.flatMap { it.matches }.map { it.matchedVerseKey }.filter { it in fromSimilar }
+            checked += shared.size
+            assertTrue("$key", state.previewTajweed.keys.containsAll(shared))
+            sheet.close()
+            if (checked > 0) break
+        }
+        assertTrue("no verse has both", checked > 0)
+    }
+
+    @Test
     fun aVerseInsideAHafsVerseIsCopiedSharedAndSteppedAlone() = withRepository("divided") { session ->
         val sheet = controller(session.repository, RewayahId.WARSH, listOf(VerseKey(2, 255)), listOf("2:253"))
         sheet.loadForVerse()
