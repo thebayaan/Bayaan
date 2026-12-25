@@ -241,13 +241,9 @@ extension ReciterDetailView {
     // MARK: - Playback, Downloads & Upload Import Handlers
 
     /// The address a queued surah keeps. The player looks for a download itself each time it loads a
-    /// track, so a remote address survives the download being removed. It streams `?v=` recordings even
-    /// when they are downloaded, so those keep the file's address, or they would not play offline.
+    /// track, so a remote address survives the download being removed.
     static func trackURL(remote: String?, downloadedFile: () -> URL?) -> String? {
-        if let remote, !remote.contains("?v=") {
-            return remote
-        }
-        return downloadedFile()?.absoluteString ?? remote
+        remote ?? downloadedFile()?.absoluteString
     }
 
     /// `items` from `startIndex` to the end, then the ones before it, so that playback goes round.

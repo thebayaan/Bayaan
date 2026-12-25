@@ -5,7 +5,7 @@ import Foundation
 
 /// Pure local-first URL resolver for all Bayaan playback sources:
 /// 1. User uploaded recitations (`Documents/user-recitations/<relativePath>`)
-/// 2. Offline downloaded surahs (`Documents/{padded3}_{reciterId}[_{rewayatId}].mp3`, bypassed when remote URL has `?v=`)
+/// 2. Offline downloaded surahs (`Documents/{padded3}_{reciterId}[_{rewayatId}].mp3`, bypassed when the Mushaf's stream has `?v=`)
 /// 3. Bundled Adhkar MP3s (`bayaan_data/audio/adhkar/<filename>.mp3`)
 /// 4. Remote CDN/stream URLs (`https://...`)
 public enum BayaanAudioURLResolver {
@@ -149,8 +149,9 @@ public enum BayaanAudioURLResolver {
     /// Resolves the best playable `URL` for an `AudioTrack`, enforcing `audio_contract_reference.json`:
     /// - Uploads resolve via `Documents/user-recitations/`
     /// - Adhkar prefers bundled `bayaan_data/audio/adhkar/*.mp3`
-    /// - Catalog surahs prefer offline `Documents/{padded3}_{reciterId}[_{rewayatId}].mp3` UNLESS
-    ///   the remote URL carries `?v=` (replaced CDN recording must stream updated audio!)
+    /// - Catalog surahs prefer offline `Documents/{padded3}_{reciterId}[_{rewayatId}].mp3`. Only the Mushaf
+    ///   streams an address with `?v=`: that recording was replaced, and an older download may hold the
+    ///   one that the verse timings no longer fit (`mushafAudioUtils.ts`).
     public static func resolvePlayableURL(
         for track: AudioTrack,
         unkeyedRewayatId: String? = nil,
@@ -162,10 +163,10 @@ public enum BayaanAudioURLResolver {
         let address = track.url.hasPrefix("http")
             ? currentVersion(of: track.url, catalogue: catalogueStream())
             : track.url
-        let hasVersionedRemoteOverride = address.contains("?v=") || address.contains("&v=")
+        let mustStream = track.source == .mushaf && (address.contains("?v=") || address.contains("&v="))
 
         // 1. Explicit localPath (uploads or pre-resolved local downloads)
-        if let localPath = track.localPath, !localPath.isEmpty, !hasVersionedRemoteOverride,
+        if let localPath = track.localPath, !localPath.isEmpty, !mustStream,
            !isUnkeyedDownloadOfOtherRewayah(localPath, track: track, unkeyedRewayatId: unkeyedRewayatId) {
             if let resolved = resolveUploadedRecitationURL(localPath: localPath, documentsDirectory: documentsDirectory) {
                 return resolved
@@ -179,9 +180,9 @@ public enum BayaanAudioURLResolver {
             }
         }
 
-        // 3. Offline downloaded catalog surah MP3 (unless remote URL carries `?v=` version override). An
+        // 3. Offline downloaded catalog surah MP3. An
         //    upload whose file is gone must not play the catalogue recording under its title.
-        if !hasVersionedRemoteOverride,
+        if !mustStream,
            !track.id.hasPrefix("upload-"),
            let surah = track.surah,
            let reciterId = track.reciterId,

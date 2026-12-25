@@ -171,7 +171,7 @@ class UploadImporter(
             if (reportedSize > dir.usableSpace) {
                 return ImportResult.Failure(
                     reason = "Not enough free storage",
-                    reasonKey = "native:upgrade.diskFull",
+                    reasonKey = "native:uploads.diskFull",
                 )
             }
             val partFile = File(dir, "$relativeFilename.part")

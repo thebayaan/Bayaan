@@ -225,12 +225,9 @@ final class ParityReciterTests: XCTestCase {
             remote
         )
 
-        // The player streams `?v=` addresses even when downloaded, so the file's address is kept.
-        XCTAssertEqual(
-            ReciterDetailView.trackURL(remote: remote + "?v=2") { file },
-            file.absoluteString
-        )
-        XCTAssertEqual(ReciterDetailView.trackURL(remote: remote + "?v=2") { nil }, remote + "?v=2")
+        // The player finds the download of a replaced recording (`?v=`) too.
+        XCTAssertEqual(ReciterDetailView.trackURL(remote: remote + "?v=2") { file }, remote + "?v=2")
+        XCTAssertEqual(ReciterDetailView.trackURL(remote: nil) { file }, file.absoluteString)
         XCTAssertNil(ReciterDetailView.trackURL(remote: nil) { nil })
     }
 
