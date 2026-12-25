@@ -248,16 +248,19 @@ public final class BayaanAudioSessionCoordinator {
         idleReleaseTask = Task { @MainActor [weak self] in
             try? await Task.sleep(nanoseconds: delay)
             guard !Task.isCancelled, let self else { return }
-            let isPlayerBusy = self.observerBox.snapshotActivityProbes().contains { $0() }
-                || WordPronunciationPlayer.shared.state.phase.isActive
             guard AudioPlaybackDecisions.shouldReleaseSession(
                 mode: self.currentMode,
                 isInterrupted: self.isInterrupted,
-                isPlayerBusy: isPlayerBusy
+                isPlayerBusy: self.isAnyPlayerBusy
             ) else { return }
             self.apply(mode: .inactive)
             self.isReleasedWhileIdle = true
         }
+    }
+
+    private var isAnyPlayerBusy: Bool {
+        observerBox.snapshotActivityProbes().contains { $0() }
+            || WordPronunciationPlayer.shared.state.phase.isActive
     }
 
     private func notifyListeners(_ event: AudioSessionEvent) {
@@ -532,7 +535,8 @@ public final class BayaanAudioSessionCoordinator {
         let expectsSound = AudioPlaybackDecisions.expectsSound(transition)
         // A released session is taken back only for something that will be heard, so that a seek
         // while paused does not interrupt the other app again.
-        let staysReleased = isReleasedWhileIdle && transition.sessionMode == .playback && !expectsSound
+        let staysReleased = isReleasedWhileIdle && transition.sessionMode == .playback
+            && !expectsSound && !isAnyPlayerBusy
         if !appliedExplicitEffect && currentMode != transition.sessionMode && !staysReleased {
             apply(mode: transition.sessionMode)
         }
