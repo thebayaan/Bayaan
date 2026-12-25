@@ -353,10 +353,20 @@ extension BayaanDownloadExecutor {
 
                 // Rust executes pure-Rust streaming SHA-256 + expected-bytes verification and
                 // atomic rename (`commit_staged_file_atomic`) off the main thread.
-                let commitAction = try engineRef.downloadOnCompleted(
-                    taskId: taskId,
-                    headerExpectedBytes: expectedHeaderBytes
-                )
+                // The file can be in place already when its record cannot be written. A second call then
+                // repeats only the record.
+                let commitAction: DownloadCommitActionModel
+                do {
+                    commitAction = try engineRef.downloadOnCompleted(
+                        taskId: taskId,
+                        headerExpectedBytes: expectedHeaderBytes
+                    )
+                } catch {
+                    commitAction = try engineRef.downloadOnCompleted(
+                        taskId: taskId,
+                        headerExpectedBytes: expectedHeaderBytes
+                    )
+                }
 
                 switch commitAction {
                 case let .commitAtomicRename(partPath, finalPath, _, _):
@@ -405,9 +415,16 @@ extension BayaanDownloadExecutor {
                         self.refreshTasksFromEngine()
                     }
                 case let .failure(error):
+                    self.refreshTasksFromEngine()
+                    // A completed task without its record would read as finished, and nothing would list the
+                    // file. Rust fails a completed task only for this code.
+                    let isMissingRecord = self.tasks[taskId]?.state == .completed
+                    if isMissingRecord {
+                        try? FileManager.default.removeItem(atPath: spec.finalPath)
+                    }
                     self.handleFailure(
                         taskId: taskId,
-                        errorCode: "io_commit",
+                        errorCode: isMissingRecord ? "import_failed" : "io_commit",
                         message: error.localizedDescription,
                         httpStatus: nil
                     )
