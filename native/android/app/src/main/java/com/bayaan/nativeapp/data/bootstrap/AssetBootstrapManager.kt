@@ -10,6 +10,7 @@ import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
+import java.io.RandomAccessFile
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
@@ -155,10 +156,16 @@ class AssetBootstrapManager(
      *
      * [verifyContents] hashes every file instead of trusting the stamp and unpacks only those that
      * differ, for a file that was damaged on the device without a change of length.
+     *
+     * The files the Mushaf needs come first, and with them [firstFiles], the ones of the saved rewayah and font.
+     * [onCoreReady] runs once they are safely stored, while others are still missing: with most of the bytes yet
+     * to come, a slow phone would otherwise show no page for minutes.
      */
     suspend fun bootstrap(
         forceReextract: Boolean = false,
         verifyContents: Boolean = false,
+        firstFiles: Set<String> = emptySet(),
+        onCoreReady: suspend () -> Unit = {},
     ): BootstrapState =
         withContext(ioDispatcher) {
             mutex.withLock {
@@ -184,29 +191,33 @@ class AssetBootstrapManager(
                         return@withLock readyState
                     }
 
-                    val (validEntries, missingEntries) = manifest.entries.partition { entry ->
-                        !forceReextract && isExistingFileValid(entry)
+                    val stamp = readStamp()
+                    val verifiedHashes = stamp?.verifiedFiles.orEmpty().toMutableMap()
+                    val (coreEntries, otherEntries) =
+                        manifest.entries.partition { it.isCore() || it.relativePath in firstFiles }
+
+                    fun missingOf(entries: List<AssetEntry>): List<AssetEntry> = entries.filterNot { entry ->
+                        val isValid = !forceReextract &&
+                            (!verifyContents && isStampedFile(entry, stamp) || isExistingFileValid(entry))
+                        // Files kept from an interrupted run are not in the stamp yet.
+                        if (isValid) entry.sha256?.let { verifiedHashes[entry.sanitizedPath()] = it }
+                        isValid
                     }
+
                     // The core files come first and only need room for themselves, so a nearly full
                     // device still gets the Mushaf, search and adhkar when the rest does not fit.
-                    val (coreEntries, otherEntries) = missingEntries.partition { it.isCore() }
-                    val entriesToExtract = coreEntries + otherEntries
-
-                    val verifiedHashes = readStamp()?.verifiedFiles.orEmpty().toMutableMap()
-                    // Files kept from an interrupted run are not in the stamp yet.
-                    validEntries.forEach { entry ->
-                        entry.sha256?.let { hash ->
-                            verifiedHashes[BayaanDataPaths.sanitizeRelativePath(entry.relativePath)] = hash
-                        }
-                    }
-                    val totalCount = entriesToExtract.size
-                    val totalBytes = totalSizeBytes(entriesToExtract)
+                    val missingCore = missingOf(coreEntries)
+                    // Read before anything else is hashed; what an interrupted run left is sorted out after it.
+                    val expectedOthers = otherEntries.filterNot { !forceReextract && hasExpectedSize(it) }
+                    var totalCount = missingCore.size + expectedOthers.size
+                    var totalBytes = totalSizeBytes(missingCore) + totalSizeBytes(expectedOthers)
+                    var extractedCount = 0
                     var processedBytes = 0L
 
                     _state.value = _state.value.copy(
                         phase = BootstrapPhase.EXTRACTING_BUNDLED,
                         progress = if (totalCount == 0) 1f else 0f,
-                        currentAsset = entriesToExtract.firstOrNull()?.relativePath,
+                        currentAsset = (missingCore + expectedOthers).firstOrNull()?.relativePath,
                         extractedCount = 0,
                         totalCount = totalCount,
                         bytesProcessed = 0L,
@@ -216,58 +227,76 @@ class AssetBootstrapManager(
                         didExtractNewFiles = false,
                     )
 
-                    entriesToExtract.forEachIndexed { index, entry ->
-                        when (index) {
-                            coreEntries.size -> checkStorageOrThrow(totalSizeBytes(otherEntries))
-                            0 -> checkStorageOrThrow(totalSizeBytes(coreEntries))
-                        }
-                        val sanitized = BayaanDataPaths.sanitizeRelativePath(entry.relativePath)
-                        val dest = paths.resolve(sanitized)
-                        val expectedHash = entry.sha256
-
+                    fun publish(phase: BootstrapPhase, asset: String) {
                         _state.value = _state.value.copy(
-                            phase = BootstrapPhase.EXTRACTING_BUNDLED,
-                            currentAsset = sanitized,
-                            extractedCount = index,
+                            phase = phase,
+                            currentAsset = asset,
+                            extractedCount = extractedCount,
                             totalCount = totalCount,
                             bytesProcessed = processedBytes,
                             totalBytes = totalBytes,
-                            progress = computeProgress(index, totalCount, processedBytes, totalBytes),
-                        )
-
-                        val extraction = extractSingleAssetAtomically(
-                            assetRelativePath = sanitized,
-                            destination = dest,
-                            expectedSha256 = expectedHash,
-                        )
-                        extractedAny = true
-                        processedBytes += extraction.bytesWritten
-                        verifiedHashes[sanitized] = extraction.sha256
-
-                        _state.value = _state.value.copy(
-                            phase = BootstrapPhase.VERIFYING,
-                            currentAsset = sanitized,
-                            extractedCount = index + 1,
-                            totalCount = totalCount,
-                            bytesProcessed = processedBytes,
-                            totalBytes = totalBytes,
-                            progress = computeProgress(index + 1, totalCount, processedBytes, totalBytes),
+                            progress = computeProgress(extractedCount, totalCount, processedBytes, totalBytes),
                         )
                     }
 
-                    writeStampAtomically(
-                        BootstrapStamp(
-                            bundleVersion = targetVersion,
-                            completedAtMs = clockMs(),
-                            verifiedFiles = verifiedHashes,
-                        ),
-                    )
+                    fun unpack(entries: List<AssetEntry>) {
+                        if (entries.isEmpty()) return
+                        checkStorageOrThrow(totalSizeBytes(entries))
+                        val unpacked = ArrayList<File>(entries.size)
+                        for (entry in entries) {
+                            val sanitized = entry.sanitizedPath()
+                            val destination = paths.resolve(sanitized)
+                            publish(BootstrapPhase.EXTRACTING_BUNDLED, sanitized)
+                            val extraction = extractSingleAssetAtomically(
+                                assetRelativePath = sanitized,
+                                destination = destination,
+                                expectedSha256 = entry.sha256,
+                                // The stamp calls this very content good already, so it must be stored
+                                // before it takes the old file's place.
+                                syncFirst = entry.sha256 != null &&
+                                    stamp?.verifiedFiles?.get(sanitized).equals(entry.sha256, ignoreCase = true),
+                            )
+                            extractedAny = true
+                            extractedCount += 1
+                            processedBytes += extraction.bytesWritten
+                            verifiedHashes[sanitized] = extraction.sha256
+                            unpacked += destination
+                            publish(BootstrapPhase.VERIFYING, sanitized)
+                        }
+                        // One after the other at the end: most of them are on their way to the disk by then.
+                        // Until the stamp names them, the next start checks their contents.
+                        unpacked.forEach(::syncToDisk)
+                        writeStampAtomically(
+                            BootstrapStamp(
+                                bundleVersion = targetVersion,
+                                completedAtMs = clockMs(),
+                                verifiedFiles = verifiedHashes.toMap(),
+                            ),
+                        )
+                    }
+
+                    unpack(missingCore)
+                    if (expectedOthers.isNotEmpty()) onCoreReady()
+
+                    val missingOthers = missingOf(otherEntries)
+                    totalCount = missingCore.size + missingOthers.size
+                    totalBytes = totalSizeBytes(missingCore) + totalSizeBytes(missingOthers)
+                    unpack(missingOthers)
+                    if (missingOthers.isEmpty()) {
+                        writeStampAtomically(
+                            BootstrapStamp(
+                                bundleVersion = targetVersion,
+                                completedAtMs = clockMs(),
+                                verifiedFiles = verifiedHashes,
+                            ),
+                        )
+                    }
 
                     val readyState = buildReadyState(
                         extractedCount = totalCount,
                         totalCount = totalCount,
                         totalBytes = totalBytes,
-                        didExtractNewFiles = entriesToExtract.isNotEmpty(),
+                        didExtractNewFiles = extractedAny,
                     )
                     _state.value = readyState
                     readyState
@@ -631,6 +660,23 @@ class AssetBootstrapManager(
         }
     }
 
+    private fun AssetEntry.sanitizedPath(): String = BayaanDataPaths.sanitizeRelativePath(relativePath)
+
+    private fun hasExpectedSize(entry: AssetEntry): Boolean {
+        val length = paths.resolve(entry.sanitizedPath()).length()
+        return length > 0L && (entry.sizeBytes <= 0L || length == entry.sizeBytes)
+    }
+
+    /** An earlier run stored and checked this very content. */
+    private fun isStampedFile(entry: AssetEntry, stamp: BootstrapStamp?): Boolean =
+        entry.sha256 != null &&
+            stamp?.verifiedFiles?.get(entry.sanitizedPath()).equals(entry.sha256, ignoreCase = true) &&
+            hasExpectedSize(entry)
+
+    private fun syncToDisk(file: File) {
+        runCatching { RandomAccessFile(file, "rw").use { it.fd.sync() } }
+    }
+
     private fun isExistingFileValid(entry: AssetEntry): Boolean {
         val sanitized = BayaanDataPaths.sanitizeRelativePath(entry.relativePath)
         val file = paths.resolve(sanitized)
@@ -653,6 +699,7 @@ class AssetBootstrapManager(
         assetRelativePath: String,
         destination: File,
         expectedSha256: String?,
+        syncFirst: Boolean,
     ): ExtractionOutcome {
         destination.parentFile?.mkdirs()
         val tempFile = tempFileFor(destination)
@@ -677,7 +724,7 @@ class AssetBootstrapManager(
                         }
                     }
                     output.flush()
-                    runCatching { output.fd.sync() }
+                    if (syncFirst) runCatching { output.fd.sync() }
                 }
             }
 

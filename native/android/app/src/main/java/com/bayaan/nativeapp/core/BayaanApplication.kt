@@ -23,6 +23,7 @@ import com.bayaan.nativeapp.analytics.readProcessExits
 import com.bayaan.nativeapp.core.model.LanguageCode
 import com.bayaan.nativeapp.data.bootstrap.AssetBootstrapManager
 import com.bayaan.nativeapp.data.bootstrap.BootstrapPhase
+import com.bayaan.nativeapp.data.bootstrap.bundledFilesOf
 import com.bayaan.nativeapp.data.download.AssetDownloadWorker
 import com.bayaan.nativeapp.data.download.BayaanDownloadExecutor
 import com.bayaan.nativeapp.data.download.BayaanOkHttpFactory
@@ -660,7 +661,21 @@ open class BayaanApplication : Application(), Configuration.Provider {
         val cancelToken = FfiCancellationToken()
         hydrationCancelToken = cancelToken
         analyticsCoordinator.coldBootWatchdog.updatePhase(ColdBootWatchdog.PHASE_ASSET_BOOTSTRAP)
-        val state = assetBootstrapManager.bootstrap()
+        val startedAt = SystemClock.elapsedRealtime()
+        fun logStep(step: String) =
+            Log.i(TAG, "Bundled data: $step after ${SystemClock.elapsedRealtime() - startedAt} ms")
+        val preferences = repository.observePreferences().value
+        val state = assetBootstrapManager.bootstrap(
+            firstFiles = bundledFilesOf(preferences.rewayah, preferences.mushafScript),
+            onCoreReady = {
+                logStep("core files ready")
+                // Rust resolved its paths before these files existed. The page comes before the other files.
+                runCatching { engine.reloadAssetsDir(cancelToken) }
+                    .onFailure { err -> Log.w(TAG, "Loading the core files failed", err) }
+                logStep("core files loaded")
+            },
+        )
+        logStep("all files ready")
         applicationScope.launch { FontCopies.prepare(this@BayaanApplication, assetBootstrapManager.paths.fontsDir) }
         analyticsCoordinator.coldBootWatchdog.updatePhase(ColdBootWatchdog.PHASE_RUST_HYDRATE)
         runCatching {
@@ -674,6 +689,7 @@ open class BayaanApplication : Application(), Configuration.Provider {
         }.onFailure { err ->
             Log.w(TAG, "Phase 2 Rust background hydration encountered an error", err)
         }
+        logStep("all files loaded")
         if (state.phase == BootstrapPhase.ERROR) {
             Log.w(TAG, "Unpacking the bundled data failed: ${state.errorMessage}")
             _mushafDataUnavailable.value =
