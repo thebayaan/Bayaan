@@ -15,6 +15,7 @@ import com.bayaan.core.ffi.FfiVerseUnit
 import com.bayaan.core.models.LanguageCode as FfiLanguageCode
 import com.bayaan.core.models.RewayahId as FfiRewayahId
 import com.bayaan.core.models.VerseKey as FfiVerseKey
+import com.bayaan.nativeapp.analytics.BayaanAnalyticsEvents
 import com.bayaan.nativeapp.core.AudioCommand
 import com.bayaan.nativeapp.core.BayaanRepository
 import com.bayaan.nativeapp.core.MiniPlayerState
@@ -46,6 +47,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
@@ -89,7 +91,7 @@ class MushafReaderStateTest {
         val session: StagedRustSession,
         val player: FakePlayer,
         private val store: ViewModelStore,
-        private val create: (BayaanRepository, Int, VerseKey?, RewayahId?, Int?) -> MushafViewModel,
+        private val create: (BayaanRepository, Int, VerseKey?, RewayahId?, Int?, () -> BayaanAnalyticsEvents?) -> MushafViewModel,
     ) {
         fun open(
             page: Int = 1,
@@ -97,9 +99,10 @@ class MushafReaderStateTest {
             repository: BayaanRepository = session.repository,
             linkRewayah: RewayahId? = null,
             surah: Int? = verse?.surah,
+            analytics: () -> BayaanAnalyticsEvents? = { null },
         ): MushafViewModel {
             store.clear()
-            return create(repository, page, verse, linkRewayah, surah)
+            return create(repository, page, verse, linkRewayah, surah, analytics)
         }
     }
 
@@ -113,7 +116,7 @@ class MushafReaderStateTest {
             ).use { session ->
                 val store = ViewModelStore()
                 val player = FakePlayer()
-                val reader = Reader(session, player, store) { repository, page, verse, linkRewayah, surah ->
+                val reader = Reader(session, player, store) { repository, page, verse, linkRewayah, surah, analytics ->
                     ViewModelProvider(
                         store,
                         MushafViewModel.factory(
@@ -125,6 +128,7 @@ class MushafReaderStateTest {
                             unitMarksSource = EngineUnitMarksSource(testDispatcher) { session.nativeEngine.engine },
                             initialRewayah = linkRewayah,
                             initialSurah = surah,
+                            analytics = analytics,
                         ),
                     )[MushafViewModel::class.java]
                 }
@@ -524,6 +528,24 @@ class MushafReaderStateTest {
         assertEquals(112, viewModel.uiState.value.headerSurah)
         assertEquals(listOf<Pair<Int, Int?>>(604 to 112), saved)
         assertNull(viewModel.uiState.value.searchHighlightedVerse)
+    }
+
+    @Test
+    fun aVisitReportsThePagesOpenedAndTheOnesRead() = withReader("analytics") { reader ->
+        val sent = mutableListOf<String>()
+        val events = BayaanAnalyticsEvents { event, properties ->
+            sent += "$event ${properties["page_number"] ?: listOf(properties["pages_opened"], properties["pages_read"])}"
+        }
+        val viewModel = reader.open(page = 50, analytics = { events })
+        runCurrent()
+        advanceTimeBy(5_000)
+        viewModel.onPageSettled(51)
+        advanceUntilIdle()
+        reader.open()
+        assertEquals(
+            listOf("mushaf_page_opened 50", "mushaf_page_opened 51", "mushaf_page_read 51", "mushaf_session_ended [2, 1]"),
+            sent,
+        )
     }
 
     @Test
