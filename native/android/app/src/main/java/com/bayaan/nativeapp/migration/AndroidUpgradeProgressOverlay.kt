@@ -289,7 +289,9 @@ private inline fun localizedMigrationFailureMessage(
         }
     }
     is AndroidUpgradeFailure.VerificationError -> {
-        if (isArabic) {
+        if (isDiskFull(failure.message, failure.cause)) {
+            translate("native:upgrade.diskFull")
+        } else if (isArabic) {
             "تعذّر التحقق من نقل البيانات. بياناتك السابقة محفوظة بأمان، يرجى إعادة المحاولة."
         } else {
             "Could not verify migrated data. Your previous data is safe — please try again."
@@ -297,14 +299,14 @@ private inline fun localizedMigrationFailureMessage(
     }
     is AndroidUpgradeFailure.MigrationFailed ->
         // The raw exception text only picks the message; it is never shown.
-        translate(if (isDiskFull(failure)) "native:upgrade.diskFull" else "native:upgrade.failed")
+        translate(if (isDiskFull(failure.message, failure.cause)) "native:upgrade.diskFull" else "native:upgrade.failed")
 }
 
 /** How SQLite (`SQLITE_FULL`) and the OS (`ENOSPC`) word a full disk. */
 private val DISK_FULL_MARKERS = listOf("disk is full", "disk full", "no space left", "enospc")
 
-private fun isDiskFull(failure: AndroidUpgradeFailure.MigrationFailed): Boolean =
-    listOfNotNull(failure.message, failure.cause?.message).any { text ->
+private fun isDiskFull(message: String, cause: Throwable?): Boolean =
+    listOfNotNull(message, cause?.message).any { text ->
         DISK_FULL_MARKERS.any { marker -> text.contains(marker, ignoreCase = true) }
     }
 
