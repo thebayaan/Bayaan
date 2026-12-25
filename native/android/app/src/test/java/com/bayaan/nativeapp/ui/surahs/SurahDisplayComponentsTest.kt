@@ -353,7 +353,11 @@ class SurahDisplayComponentsTest {
 
     @Test
     fun dropdownEntriesForDownloadAndLearnAbout() = withShell {
-        assertEquals("info", menuItems(hasLearnAbout = true).last().id)
+        // RN's rows in RN's order, then what only this app offers.
+        assertEquals(
+            listOf("love", "download", "add_queue", "playlist", "share", "info", "play", "mushaf", "play_next"),
+            menuItems(hasLearnAbout = true).map { it.id },
+        )
         assertTrue(menuItems().none { it.id == "info" })
 
         val running = menuItems(isDownloading = true, progress = 0.42f).single { it.id == "download" }

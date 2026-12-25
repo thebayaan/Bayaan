@@ -184,6 +184,7 @@ internal fun SearchSurahOptionsHost(
         )
         SurahOptionsModalSheet(
             surah = surah,
+            reciterName = play?.let { reciterLocalizedName(it.reciter, LocalBayaanStrings.current.isRtl) },
             onDismiss = onDismiss,
             onPlayNow = { onPlay(surah) },
             onOpenInMushaf = { onOpenInMushaf(surah) },
