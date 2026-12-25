@@ -204,6 +204,7 @@ extension BayaanAudioPlayer {
                   nowMs: clockMsProvider()
               )
         else { return }
+        BayaanAnalytics.track(.favoriteToggled(surahId: Int(surahNum), reciterId: track.reciterId, added: isNowLoved))
         persistedLovedSurahs = (try? engine.listFavoriteSurahs()) ?? persistedLovedSurahs
         if isNowLoved {
             lovedTrackIDs.insert(track.id)

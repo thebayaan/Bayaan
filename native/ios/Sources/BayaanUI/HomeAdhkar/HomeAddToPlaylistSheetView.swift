@@ -197,6 +197,7 @@ public struct HomeAddToPlaylistSheetView: View {
                 itemCount: 0
             )
             try engine.createPlaylist(created)
+            BayaanAnalytics.track(.playlistModified(.create, trackCount: 0))
             addTrack(to: created)
         } catch {
             errorMessage = error.localizedDescription
@@ -216,7 +217,9 @@ public struct HomeAddToPlaylistSheetView: View {
             orderIndex: UInt32(existingCount),
             addedAtMs: nowMs
         )
-        _ = try? engine.addPlaylistTrackDedup(track, nowMs: nowMs)
+        if (try? engine.addPlaylistTrackDedup(track, nowMs: nowMs)) == true {
+            BayaanAnalytics.track(.playlistModified(.addTrack, trackCount: existingCount + 1))
+        }
         onAdded(playlist.id)
         dismiss()
     }

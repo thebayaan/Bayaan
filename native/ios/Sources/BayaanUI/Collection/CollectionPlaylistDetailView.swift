@@ -512,12 +512,14 @@ public struct CollectionPlaylistDetailView: View {
                     label: CollectionCategoryKind.t(engine, "common:actions.share", fallback: "Share"),
                     systemImage: "square.and.arrow.up"
                 ) {
-                    shareURLItem = engine.shareRecitationUrl(
+                    let url = engine.shareRecitationUrl(
                         reciterSlug: rec.slug,
                         surahNum: item.surahId,
                         rewayahId: playableRewayahId,
                         timestampSec: nil
                     )
+                    BayaanAnalytics.track(.shareCreated(url: url))
+                    shareURLItem = url
                 }
             )
         }

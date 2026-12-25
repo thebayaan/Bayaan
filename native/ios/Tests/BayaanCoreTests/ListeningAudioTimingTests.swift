@@ -658,6 +658,7 @@ final class ListeningAudioTimingTests: XCTestCase {
         player.audioBackendDidEncounterError("The stream broke")
         XCTAssertFalse(player.mushafState.active)
         XCTAssertEqual(player.lastMushafErrorMessage, "AUDIO_LOAD_FAILED_ERROR")
+        XCTAssertNil(player.activeNotice, "The reader's bar says it")
 
         // The following surah has no timings here and none can be fetched.
         for (rewayatId, reciterId, code) in [

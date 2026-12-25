@@ -40,6 +40,7 @@ extension BayaanAudioPlayer {
             syncPositionMsInternal(ms, enforceRepeatSeekSettle: true, timestampsAlreadyUpdatedAtMs: ms)
         }
         persistCurrentTrackProgress(force: false, overridePositionMs: ms)
+        listeningAnalytics.playerChanged(self, loadedDurationMs: durationMs)
     }
 
     public func audioBackendDidBecomeReady(durationMs: UInt64?) {
@@ -48,6 +49,7 @@ extension BayaanAudioPlayer {
             updateBufferingSpinnerDebounce()
         }
         guard loadedPrimary == nil || loadedPrimary?.source == playbackState.activeSource else { return }
+        listeningAnalytics.playerChanged(self, loadedDurationMs: durationMs)
         if let durationMs, durationMs > 0 {
             if activeTrackDurationMs != durationMs {
                 activeTrackDurationMs = durationMs
@@ -172,6 +174,7 @@ extension BayaanAudioPlayer {
     }
 
     public func audioBackendDidFinishCurrentItem() {
+        listeningAnalytics.itemFinished(self)
         persistCurrentTrackProgress(force: true, finished: true)
         if activeChannel == .mushaf && mushafState.active {
             if let transition = try? engine.mushafPlayerOnSurahEnded() {
@@ -195,7 +198,7 @@ extension BayaanAudioPlayer {
             return
         }
         if activeChannel == .mushaf && mushafState.active {
-            lastMushafErrorMessage = MushafPlaybackErrorCode.audioLoadFailed.rawValue
+            reportMushafFailure(.audioLoadFailed)
             if let transition = try? engine.mushafPlayerOnLoadFailed(errorMessage: message) {
                 applyOwnedUnifiedTransition(transition)
                 return

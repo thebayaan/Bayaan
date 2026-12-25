@@ -417,6 +417,7 @@ public struct ReciterDetailView: View {
         if !(isNotFoundSlug && sortedRewayat.isEmpty && resolvedReciter.rewayat.isEmpty) {
             Button {
                 let url = engine.shareReciterUrl(slug: resolvedReciter.slug)
+                BayaanAnalytics.track(.shareCreated(url: url))
                 M5ShareSheetPresenter.present(items: [url])
             } label: {
                 BayaanExtendedIconView(.featherShare, size: BayaanScale.ms(20), color: theme.text)

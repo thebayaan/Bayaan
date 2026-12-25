@@ -1,8 +1,67 @@
-//! Seek settling and timing-entry lookup.
+//! Listener seeks, seek settling and timing-entry lookup.
 
-use super::{MushafAyahTiming, MushafPlaybackController};
+use super::{MushafAyahTiming, MushafPlaybackController, MushafPlayerEffect};
+use crate::timing_numbering::{TimingNumberingMode, is_in_basmala_intro};
 
 impl MushafPlaybackController {
+    /// A listener's seek within the surah (lock screen, progress bar). The jump itself ends
+    /// neither a verse nor the range: both apply from the verse reached.
+    pub(crate) fn seek_to(&mut self, position_ms: u64) -> Vec<MushafPlayerEffect> {
+        if !self.active || self.is_loading() || self.duration_ms == 0 {
+            return Vec::new();
+        }
+        let target = position_ms.min(self.duration_ms);
+        let from = std::mem::replace(&mut self.position_ms, target);
+        let tracked = self.numbering_mode != TimingNumberingMode::Disabled;
+        let intro = tracked
+            && is_in_basmala_intro(&self.raw_timings_snapshot(), target, self.current_surah);
+        // Before the first verse, the verse reached is the one that comes next.
+        let reached = self.find_ayah_at_ms(target).or_else(|| {
+            self.timestamps
+                .iter()
+                .find(|t| t.ayah != 0 && t.start_ms >= target)
+                .copied()
+        });
+        if tracked && let Some(reached) = reached {
+            let (first, last) = self.verse_loop_unit(self.current_ayah);
+            if !(first..=last).contains(&reached.ayah) {
+                self.verse_play_count = 1;
+            }
+            self.current_ayah = reached.ayah;
+        }
+        self.arm_seek_settle(target, Some(from));
+        self.listener_seek_ms = target;
+
+        let mut effects = vec![MushafPlayerEffect::SeekToMs {
+            position_ms: target,
+            surah: self.current_surah,
+            ayah: self.current_ayah,
+        }];
+        if tracked && !intro {
+            effects.push(self.emit_current_ayah());
+        }
+        if intro != self.in_basmala_intro {
+            self.in_basmala_intro = intro;
+            effects.push(MushafPlayerEffect::EmitBasmalaIntro {
+                surah: if intro { self.current_surah } else { 0 },
+            });
+        }
+        effects
+    }
+
+    pub(super) fn emit_current_ayah(&self) -> MushafPlayerEffect {
+        let verse_key = self
+            .current_verse_keys()
+            .into_iter()
+            .next()
+            .unwrap_or_else(|| format!("{}:{}", self.current_surah, self.current_ayah));
+        MushafPlayerEffect::EmitAyah {
+            surah: self.current_surah,
+            ayah: self.current_ayah,
+            verse_key,
+        }
+    }
+
     pub(super) fn effective_end_margin_ms(t: MushafAyahTiming) -> u64 {
         let duration = t.end_ms.saturating_sub(t.start_ms);
         60u64.min(duration / 4)
@@ -25,8 +84,11 @@ impl MushafPlaybackController {
         if position_ms < target_ms.saturating_sub(back_tol) {
             return false;
         }
+        // A seek into the middle of a verse may land anywhere after it: only a jump to a verse's
+        // start is bounded by that verse's end.
         if let Some(cur) = self.timing_for_ayah(self.current_ayah)
             && cur.end_ms > cur.start_ms
+            && cur.start_ms >= target_ms
         {
             let margin = Self::effective_end_margin_ms(cur);
             let end_trigger = cur.end_ms.saturating_sub(margin);
@@ -54,6 +116,7 @@ impl MushafPlaybackController {
         self.pending_seek_target_ms = Some(target_ms);
         self.pending_seek_trigger_ms = trigger_ms;
         self.stale_seek_ticks_remaining = crate::repeat_studio::REPEAT_SEEK_SETTLE_MAX_TICKS;
+        self.listener_seek_ms = 0;
     }
 
     pub(super) fn clear_seek_settle(&mut self) {

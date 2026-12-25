@@ -207,7 +207,6 @@ pub struct MushafPlaybackController {
     /// `true` once the host holds the current surah's audio; `false` while its timings or
     /// set-level vote are outstanding and the host still holds the previous item (if any).
     audio_loaded: bool,
-    pending_target_last_entry: bool,
     /// `true` until the surah the session starts with is activated: only there is a repeat
     /// refused for lack of verse tracking. Later surahs without it are recited untracked.
     starting: bool,
@@ -237,7 +236,7 @@ pub struct MushafPlaybackController {
     duration_ms: u64,
     position_ms: u64,
     timestamps: Vec<MushafAyahTiming>,
-    pending_vote_timings: Option<(u16, u16, bool, Vec<MushafAyahTiming>)>,
+    pending_vote_timings: Option<(u16, u16, Vec<MushafAyahTiming>)>,
     numbering: Option<TimingNumbering>,
     numbering_mode: TimingNumberingMode,
     timing_set_class: Option<(String, TimingSetClass)>,
@@ -250,6 +249,9 @@ pub struct MushafPlaybackController {
     pending_seek_target_ms: Option<u64>,
     pending_seek_trigger_ms: Option<u64>,
     stale_seek_ticks_remaining: u16,
+    /// Target of the listener's seek, until playback jumps again: a verse end at or before it was
+    /// skipped over, not played.
+    listener_seek_ms: u64,
 }
 
 impl Default for MushafPlaybackController {

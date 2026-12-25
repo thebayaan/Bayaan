@@ -294,6 +294,7 @@ extension ReciterDetailView {
                 rewayahId: rew.id,
                 timestampSec: nil
             )
+            BayaanAnalytics.track(.shareCreated(url: url))
             afterOptionsSheet(inSheet) { M5ShareSheetPresenter.present(items: [url]) }
         case .removeDownload:
             afterOptionsSheet(inSheet) { removingDownloadSurah = surah }
