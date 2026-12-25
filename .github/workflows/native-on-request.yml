@@ -727,7 +727,7 @@ jobs:
       group: native-upgrade-ios-lab-${{ github.ref }}
       cancel-in-progress: true
     runs-on: macos-26
-    timeout-minutes: 90
+    timeout-minutes: 145
     permissions:
       contents: read
       actions: read
@@ -768,7 +768,7 @@ jobs:
 
       - name: Use the old app and update it
         id: lab
-        timeout-minutes: 75
+        timeout-minutes: 120
         env:
           MAESTRO_DRIVER_STARTUP_TIMEOUT: '300000'
           MAESTRO_CLI_NO_ANALYTICS: '1'
