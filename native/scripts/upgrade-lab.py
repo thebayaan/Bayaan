@@ -14,7 +14,10 @@ Output: screenshots, element trees, logs, and the data directories before and af
 """
 
 import importlib.util
+import json
 import re
+import shutil
+import sqlite3
 import subprocess
 import sys
 import time
@@ -159,11 +162,13 @@ def playlist():
     walk.type_text("Lab list")
     save("rn-playlist-name")
     tap("Save")
-    time.sleep(3)
+
+
+def playlist_second():
     open_nasser()
     surah_options("Al-Baqarah")
     tap("Add to Collection")
-    tap("Lab list")
+    tap(re.compile("^Lab list"))
     time.sleep(2)
     save("rn-playlist-second")
 
@@ -225,17 +230,40 @@ def upload():
     adb("push", str(path), "/sdcard/Download/lab-upload.wav")
     shell("content call --uri content://media --method scan_file --arg /sdcard/Download/lab-upload.wav")
     time.sleep(3)
+    tab("Home")
+    tab("Collection")
+    tap("Add to Collection")
+    tap("Upload Recitation")
+    time.sleep(4)
+    save("rn-picker")
+    tap(re.compile("lab-upload"), 30)
+    time.sleep(6)
+    save("rn-upload")
+
+
+def share(name, activity):
+    """Shares a file with the app. The uri is the data too: `am` grants access only to that."""
+    adb("push", str(walk.out / "lab-upload.wav"), f"/sdcard/Download/{name}.wav")
+    shell(f"content call --uri content://media --method scan_file --arg /sdcard/Download/{name}.wav")
+    time.sleep(3)
     listed = shell("content query --uri content://media/external/audio/media --projection _id:_display_name")
-    found = re.search(r"_id=(\d+), _display_name=lab-upload", listed)
+    found = re.search(rf"_id=(\d+), _display_name={name}", listed)
     if not found:
-        raise Failed(f"the media store does not list the file: {listed[-200:]}")
+        raise Failed(f"the media store does not list {name}")
     uri = f"content://media/external/audio/media/{found.group(1)}"
     shell(
-        f"am start -W -a android.intent.action.SEND -t audio/x-wav --eu android.intent.extra.STREAM {uri} "
-        f"--grant-read-uri-permission -n {PACKAGE}/.MainActivity"
+        f"am start -W -a android.intent.action.SEND -d {uri} -t audio/x-wav --eu android.intent.extra.STREAM {uri} "
+        f"--grant-read-uri-permission -n {activity}"
     )
-    time.sleep(8)
-    save("rn-upload")
+    time.sleep(10)
+    save(f"shared-{name}")
+    if name not in shell(f"grep -rl {name} {DATA}/files 2>/dev/null; ls {DATA}/files/user-recitations; "
+                         f"sqlite3 {DATA}/files/SQLite/uploads.db 'SELECT original_filename FROM uploaded_recitations'"):
+        raise Failed("nothing was imported")
+
+
+def share_old():
+    share("shared-old", f"{PACKAGE}/.MainActivity")
 
 
 def listen():
@@ -267,8 +295,7 @@ def old_settings():
     tap("Search reciters...")
     walk.type_text("Husary")
     save("rn-default-reciter")
-    shell("input keyevent KEYCODE_ENTER")
-    tap(re.compile("Husary$|Husary,"), kind="")
+    tap(re.compile("^Mahmoud Khalil Al-Hussary"))
     save("rn-default-reciter-chosen")
 
 
@@ -276,8 +303,27 @@ def translation():
     tab("Home")
     tab("Settings")
     tap("Translations & Tafaseer")
-    time.sleep(4)
-    save("rn-translations")
+    tap("Abdullah Yusuf Ali")
+    time.sleep(25)
+    save("rn-translation-downloaded")
+    tap("Abdullah Yusuf Ali")
+    time.sleep(2)
+    save("rn-translation-chosen")
+
+
+def tasbeeh():
+    """Counts a dhikr three times."""
+    walk.open_link("bayaan://adhkar")
+    tap("Istighfar")
+    time.sleep(3)
+    cards = [n for n in nodes() if n.get("clickable") == "true" and bounds(n)[3] - bounds(n)[1] > 250]
+    left, upper, right, lower = bounds(cards[0])
+    tap_at((left + right) // 2, (upper + min(lower, 1900)) // 2, 4)
+    counter = re.compile("^Tasbeeh counter")
+    scroll_to(counter)
+    for _ in range(3):
+        tap(counter)
+    save("rn-tasbeeh")
 
 
 def last_page():
@@ -313,13 +359,203 @@ def use_old_app(rn):
     time.sleep(30)
     step("welcome", lambda: tap("Skip", 60))
     for action in (
-        favourite, love, playlist, download, bookmark, highlight, note, dhikr, old_settings, translation,
-        listen, last_page, upload, collection,
+        favourite, love, playlist, playlist_second, download, bookmark, highlight, note, dhikr, tasbeeh, old_settings,
+        translation,
+        listen, last_page, upload, share_old, collection,
     ):
         step(action.__name__, restarted(action))
+    step("widget", place_widget)
     time.sleep(3)
     stop()
     pull_data("rn")
+    step("old app left in the reader", left_in_reader)
+    restore_data("rn")
+    step("old app in Arabic", in_arabic)
+    restore_data("rn")
+
+
+def place_widget():
+    """Puts one of the old app's widgets on the home screen."""
+    shell("input keyevent KEYCODE_HOME")
+    time.sleep(2)
+    shell("input swipe 540 1100 540 1100 1200")
+    tap("Widgets")
+    time.sleep(3)
+    save("widget-picker")
+    tap(re.compile("^Search"))
+    walk.type_text("Bayaan")
+    time.sleep(2)
+    if walk.shows(re.compile("^Bayaan")):
+        tap(re.compile("^Bayaan"), kind="TextView")
+    time.sleep(2)
+    save("widget-list")
+    tap(re.compile("Continue Listening"))
+    if walk.shows(re.compile("^Add")):
+        tap(re.compile("^Add"))
+    time.sleep(4)
+    save("widget-placed")
+    if PACKAGE not in shell("dumpsys appwidget | grep -A200 '^Widgets:'"):
+        raise Failed("no widget was placed")
+
+
+def left_in_reader():
+    start_old()
+    time.sleep(9)
+    walk.open_link("bayaan://mushaf?page=50")
+    find(re.compile(r"^Page 50\b"), 30)
+    time.sleep(4)
+    stop()
+    pull_data("rn-reader")
+
+
+def in_arabic():
+    start_old()
+    time.sleep(9)
+    tab("Settings")
+    scroll_to("Language")
+    tap("Language")
+    tap("العربية")
+    save("rn-arabic-asked")
+    if walk.shows(re.compile("(?i)^restart$")):
+        tap(re.compile("(?i)^restart$"))
+    time.sleep(12)
+    save("rn-arabic")
+    stop()
+    pull_data("rn-arabic")
+
+
+# ── What is saved ────────────────────────────────────────────────────────────────────────────────
+
+
+def unpack(name):
+    """The files of a copy, without the ones the app brings along."""
+    target = walk.out / "files" / name
+    shutil.rmtree(target, ignore_errors=True)
+    target.mkdir(parents=True)
+    subprocess.run(
+        ["tar", "-xf", str(walk.out / f"{name}.tar"), "-C", str(target), "--exclude=*/bayaan_data", "--exclude=*/app_webview"],
+        check=False, capture_output=True,
+    )
+    return target / PACKAGE
+
+
+def rows(database, query):
+    if not database.exists():
+        return []
+    with sqlite3.connect(database) as db:
+        return db.execute(query).fetchall()
+
+
+def store(root, name):
+    found = rows(root / "databases/RKStorage", f"SELECT value FROM catalystLocalStorage WHERE key = '{name}'")
+    return json.loads(found[0][0]).get("state", {}) if found else {}
+
+
+def old_facts(root):
+    annotations, playlists = root / "files/SQLite/verse-annotations.db", root / "files/SQLite/playlists.db"
+    player, mushaf = store(root, "player-store"), store(root, "mushaf-settings")
+    queue = player.get("queue", {})
+    renderers = {"dk_v1": "Madani1405", "dk_v2": "Madani1421", "dk_indopak": "IndoPak", "qcf_v2": "QcfV2"}
+    return {
+        "bookmarks": rows(annotations, "SELECT verse_key, created_at FROM bookmarks ORDER BY 1"),
+        "highlights": rows(annotations, "SELECT id, verse_key, created_at FROM highlights ORDER BY 1"),
+        "notes": rows(annotations, "SELECT verse_key, content FROM notes ORDER BY 1"),
+        "playlists": rows(playlists, "SELECT id, name, color FROM user_playlists ORDER BY 1"),
+        "playlist surahs": rows(
+            playlists,
+            "SELECT playlist_id, order_index, CAST(surah_id AS INTEGER), reciter_id, rewayat_id FROM playlist_items ORDER BY 1, 2",
+        ),
+        "uploads": rows(root / "files/SQLite/uploads.db", "SELECT original_filename FROM uploaded_recitations ORDER BY 1"),
+        "saved adhkar": rows(root / "files/SQLite/adhkar.db", "SELECT dhikr_id FROM dhikr_favorites ORDER BY 1"),
+        "dhikr counts": rows(root / "files/SQLite/adhkar.db", "SELECT dhikr_id, count FROM dhikr_counts WHERE count > 0 ORDER BY 1"),
+        "loved": sorted((t["reciterId"], int(t["surahId"])) for t in store(root, "loved-tracks-store").get("tracks", [])),
+        "favourite reciters": sorted(store(root, "player-favorite-reciters-storage").get("favoriteReciterIds", [])),
+        "downloads": sorted((d["reciterId"], int(d["surahId"])) for d in store(root, "downloads-store").get("downloads", [])),
+        "translations": rows(root / "files/SQLite/translations.db", "SELECT identifier, COUNT(*) FROM translations GROUP BY 1 ORDER BY 1"),
+        "recently played": sorted(
+            (t["reciter"]["id"], t["surah"]["id"]) for t in store(root, "player-recently-played-storage").get("recentTracks", [])
+        ),
+        "queue length": len(queue.get("tracks", [])),
+        "queue place": queue.get("currentIndex"),
+        "position": round(player.get("playback", {}).get("position", 0) * 1000),
+        "last page": (mushaf.get("recentPages") or [{}])[0].get("page"),
+        "recent pages": [r["page"] for r in mushaf.get("recentPages", [])],
+        "appearance": store(root, "theme-storage").get("themeMode"),
+        "script": renderers.get(mushaf.get("mushafRenderer")),
+        "translation": mushaf.get("selectedTranslationId"),
+        "default reciter": store(root, "reciter-storage").get("defaultReciterId"),
+    }
+
+
+def new_facts(root):
+    user = root / "files/bayaan_user.db"
+    saved = dict(rows(user, "SELECT key, value_json FROM user_preferences"))
+    settings = json.loads(saved.get("app:settings:v1", "{}"))
+    session = json.loads(saved.get("mushaf:session:v1", "{}"))
+    queue = json.loads(saved.get("bayaan.mainPlayerSession.v1", "[]"))
+    place = json.loads(saved.get("bayaan.mainPlayerSession.place.v1", "{}"))
+    # Before the player has opened, the queue is still in one piece.
+    if isinstance(queue, dict):
+        place = {"index": queue.get("currentIndex"), "positionMs": queue.get("positionMs")}
+        queue = queue.get("tracks", [])
+    return {
+        "bookmarks": rows(user, "SELECT verse_key, created_at_ms FROM bookmarks ORDER BY 1"),
+        "highlights": rows(user, "SELECT id, verse_key, created_at_ms FROM verse_highlights ORDER BY 1"),
+        "notes": rows(user, "SELECT verse_key, body FROM verse_notes ORDER BY 1"),
+        "playlists": rows(user, "SELECT id, name, color FROM playlists ORDER BY 1"),
+        "playlist surahs": rows(
+            user, "SELECT playlist_id, order_index, surah_number, reciter_id, rewayat_id FROM playlist_items ORDER BY 1, 2"
+        ),
+        "uploads": rows(user, "SELECT original_filename FROM user_uploads ORDER BY 1"),
+        "saved adhkar": rows(user, "SELECT dhikr_id FROM favorite_adhkar ORDER BY 1"),
+        "dhikr counts": rows(user, "SELECT dhikr_key, count FROM tasbih_daily_counts WHERE count > 0 ORDER BY 1"),
+        "loved": sorted(rows(user, "SELECT reciter_id, surah_number FROM favorite_surahs")),
+        "favourite reciters": sorted(r[0] for r in rows(user, "SELECT reciter_id FROM favorite_reciters")),
+        "downloads": sorted(rows(user, "SELECT reciter_id, surah_number FROM downloaded_surahs")),
+        "translations": rows(
+            root / "files/translations.db",
+            # The other two come with the app.
+            "SELECT identifier, COUNT(*) FROM translations WHERE identifier NOT IN ('saheeh', 'clear-quran') GROUP BY 1 ORDER BY 1",
+        ),
+        "recently played": sorted(rows(user, "SELECT reciter_id, surah_number FROM listening_history")),
+        "queue length": len(queue),
+        "queue place": place.get("index"),
+        "position": place.get("positionMs"),
+        "last page": session.get("page"),
+        "recent pages": [r["page"] for r in json.loads(saved.get("mushaf.recentPages", "[]"))],
+        "appearance": settings.get("appearance_mode"),
+        "script": settings.get("mushaf_script"),
+        "translation": (settings.get("active_translation_ids") or [None])[0],
+        "default reciter": settings.get("default_reciter_id"),
+    }
+
+
+def files_are_there(root):
+    """Every saved recording has its file, in the place where the new app looks for it."""
+    user, missing = root / "files/bayaan_user.db", []
+    for (path,) in rows(user, "SELECT local_path FROM downloaded_surahs"):
+        if not (root / "files" / Path(path).name).exists():
+            missing.append(path)
+    for (path,) in rows(user, "SELECT local_path FROM user_uploads"):
+        if not (root / "files/user-recitations" / Path(path).name).exists():
+            missing.append(path)
+    return missing
+
+
+def compare(old, new, ignored=()):
+    before, after = old_facts(unpack(old)), new_facts(unpack(new))
+    lines, lost = [f"== {old} -> {new}"], 0
+    for name, wanted in before.items():
+        same = wanted == after[name] or name in ignored
+        lost += not same
+        lines.append(f"{'ok  ' if same else 'LOST'} {name}: {wanted}" + ("" if same else f"  ->  {after[name]}"))
+    missing = files_are_there(walk.out / "files" / new / PACKAGE)
+    lost += len(missing)
+    lines += [f"LOST the file {path}" for path in missing]
+    with open(walk.out / "comparison.txt", "a", encoding="utf-8") as report:
+        report.write("\n".join(lines) + "\n")
+    print("\n".join(line[:300] for line in lines), flush=True)
+    results.append((f"{old} -> {new}", "ok" if not lost else f"{lost} LOST"))
 
 
 # ── The update ───────────────────────────────────────────────────────────────────────────────────
@@ -340,6 +576,62 @@ def update(native):
     save("new-open")
 
 
+def plays(name):
+    """The media session plays `name` and moves on."""
+    first = walk.wait_for_media(walk.PLAYING, 30)
+    time.sleep(6)
+    second = walk.media()
+    print(f"         {first} -> {second}", flush=True)
+    if name not in first[2]:
+        raise Failed(f"it plays {first[2]}")
+    if second[1] <= first[1] and second[0] != walk.PLAYING:
+        raise Failed(f"it stands still at {second[1]}")
+
+
+def play_from(section, row, title):
+    def run():
+        walk.open_tab("Collection")
+        tap(re.compile(rf"^{section}"))
+        tap(re.compile(row))
+        save(f"plays-{section.lower()}")
+        plays(title)
+        shell("cmd media_session dispatch pause")
+
+    return run
+
+
+def goes_on():
+    """The mini player goes on where the old app stopped."""
+    walk.open_link("bayaan://settings")
+    tap("Play")
+    state = walk.wait_for_media(walk.PLAYING, 60)
+    save("goes-on")
+    print("        ", state, flush=True)
+    wanted = old_facts(unpack("rn"))["position"]
+    if not wanted - 2000 <= state[1] <= wanted + 60000:
+        raise Failed(f"it plays from {state[1]} ms, not from {wanted}")
+    shell("cmd media_session dispatch pause")
+
+
+def widget_is_there():
+    shell("input keyevent KEYCODE_HOME")
+    time.sleep(4)
+    save("widget-after")
+    (walk.out / "widgets.txt").write_text(shell("dumpsys appwidget"), encoding="utf-8")
+    if not walk.shows(re.compile("(?i)Al-Baqarah|Nasser")):
+        raise Failed("the widget shows no recitation")
+
+
+def saved_dhikr():
+    walk.open_link("bayaan://adhkar/saved")
+    time.sleep(3)
+    save("new-saved-adhkar")
+    walk.open_link("bayaan://adhkar")
+    tap("Istighfar")
+    time.sleep(3)
+    save("new-istighfar")
+
+
 def look_around():
     for name in ("home", "collection", "settings", "surahs"):
         walk.open_link(f"bayaan://{name}")
@@ -355,6 +647,59 @@ def look_around():
             save(f"new-{section.lower().replace(' ', '-')}")
 
         step(f"new: {section}", look)
+
+
+def case(name, old, native, rn, start=start_new):
+    """The update once more, from a copy of the old app's data."""
+    adb("uninstall", PACKAGE)
+    install(rn, "-r", "-g")
+    restore_data(old)
+    install(native, "-r", "-d", "-g")
+    start()
+    step(f"{name} opens", lambda: find(re.compile("^(Settings|الإعدادات|Mushaf settings|إعدادات المصحف)$"), 90))
+    time.sleep(12)
+    save(name)
+    stop()
+    pull_data(name)
+    compare(old, name)
+    # The whole copy is large, and the comparison has read it.
+    shutil.copy(walk.out / "files" / name / PACKAGE / "files/bayaan_user.db", walk.out / f"{name}.db")
+    (walk.out / f"{name}.tar").unlink()
+    shutil.rmtree(walk.out / "files" / name)
+    shell(f"rm -f /data/local/tmp/{name}.tar")
+
+
+def killed_after(seconds):
+    def start():
+        shell(f"am start -n {NATIVE_ACTIVITY} >/dev/null; sleep {seconds}; kill -9 $(pidof {PACKAGE})")
+        journal = shell(
+            f"sqlite3 {DATA}/files/bayaan_user.db \"SELECT COUNT(*) FROM migration_journal; "
+            "SELECT value FROM user_meta WHERE key = 'migration_v2_live_hydration'\" 2>&1"
+        )
+        print(f"         killed after {seconds} s; stages and state: {journal.split()}", flush=True)
+        start_new()
+
+    return start
+
+
+def with_full_disk():
+    """The first start has almost no room; then there is room again and the app is started anew."""
+    free = int(shell("df -k /data | tail -1 | awk '{print $4}'").strip() or 0)
+    shell(f"fallocate -l {max(free - 20_000, 0)}K /data/local/tmp/filler", timeout=300)
+    print("         " + shell("df -h /data | tail -1").strip(), flush=True)
+    start_new()
+    time.sleep(25)
+    save("disk-full-first-start")
+    print(f"         the screen says {[e.text for e in walk.elements() if e.text][:12]}", flush=True)
+    stop()
+    shell("rm -f /data/local/tmp/filler")
+    start_new()
+
+
+def without_network():
+    shell("svc wifi disable; svc data disable")
+    time.sleep(4)
+    start_new()
 
 
 def main():
@@ -373,6 +718,7 @@ def main():
         run(rn, native)
     finally:
         (walk.out / "logcat.txt").write_text(adb("logcat", "-d", timeout=120), encoding="utf-8")
+        shutil.rmtree(walk.out / "files", ignore_errors=True)
         (walk.out / "steps.txt").write_text("\n".join(f"{n}: {r}" for n, r in results) + "\n", encoding="utf-8")
     return 0
 
@@ -380,7 +726,9 @@ def main():
 def run(rn, native):
     use_old_app(rn)
     update(native)
+    step("widget after the update", widget_is_there)
     look_around()
+    step("saved adhkar", saved_dhikr)
     stop()
     pull_data("new")
     start_new()
@@ -388,6 +736,24 @@ def run(rn, native):
     save("new-second-start")
     stop()
     pull_data("new-second")
+    compare("rn", "new")
+    compare("rn", "new-second")
+    start_new()
+    time.sleep(8)
+    step("listening goes on", goes_on)
+    shell("svc wifi disable; svc data disable")
+    time.sleep(3)
+    step("the old download plays offline", play_from("Downloads", r"Al-Fatihah", "Al-Fatihah"))
+    step("the old upload plays offline", play_from("Uploads", r"lab-upload", "lab-upload"))
+    shell("svc wifi enable; svc data enable")
+    time.sleep(10)
+    step("share with the new app", lambda: share("shared-new", NATIVE_ACTIVITY))
+    case("reader", "rn-reader", native, rn)
+    case("arabic", "rn-arabic", native, rn)
+    for seconds in (0.4, 0.7, 1.0, 1.3, 1.6, 2.0, 2.5):
+        case(f"killed-{seconds}", "rn", native, rn, killed_after(seconds))
+    case("disk-full", "rn", native, rn, with_full_disk)
+    case("offline", "rn", native, rn, without_network)
 
 
 if __name__ == "__main__":

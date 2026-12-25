@@ -47,6 +47,23 @@ class PlayerTextLocalizerTest {
     }
 
     @Test
+    fun theVerseInATitleHasArabicDigitsInArabic() = runTest {
+        TestBayaanRepository().use { repo ->
+            var arabic = true
+            val names = PlayerTextLocalizer(repository = repo, isArabic = { arabic }, reciterName = { _, _ -> null })
+            val surah = requireNotNull(RustQuranMetadata.surahById(1))
+            val expected = "${surah.nameArabic} · \u0661:\u0664"
+            for (name in listOf(surah.name, surah.nameArabic)) {
+                val queued = track(title = "$name · 1:4", artist = "").copy(source = AudioSourceKind.MUSHAF, surah = 1)
+                assertEquals(expected, names.localize(queued).title)
+            }
+            arabic = false
+            val queued = track(title = "${surah.name} · 1:4", artist = "").copy(source = AudioSourceKind.MUSHAF, surah = 1)
+            assertEquals("${surah.name} · 1:4", names.localize(queued).title)
+        }
+    }
+
+    @Test
     fun noticesUseTheTranslatedTextOfTheirKind() = runTest {
         TestBayaanRepository().use { repo ->
             repo.nativeEngine.setLanguage(LanguageCode.AR)

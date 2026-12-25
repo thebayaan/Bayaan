@@ -105,7 +105,7 @@ class BayaanPlaybackControllerChannelsTest : BayaanPlaybackControllerTestBase() 
                 AudioCommand.StartMushafPlayback(mushafRequest("arabic-rewayat", surah = 2, startAyah = 4)),
             )
             runCurrent()
-            assertEquals("$arabicSurah · 2:4", harness.controller.miniPlayerState.value.title)
+            assertEquals("$arabicSurah · \u0662:\u0664", harness.controller.miniPlayerState.value.title)
             assertEquals("$arabicSurah · 2:4", harness.lockScreen.updates.last().metadata.title)
             assertEquals(arabicReciter, harness.lockScreen.updates.last().metadata.artist)
 

@@ -73,4 +73,11 @@ runs:
     - name: Shrunk app
       shell: bash
       working-directory: native/android
+      # The walk through hard conditions answers for the server of the reciters, and stops and
+      # counts what would go to the statistics service.
+      env:
+        BAYAAN_API_URL: ${{ matrix.part == 'conditions' && 'http://127.0.0.1:8099' || '' }}
+        BAYAAN_API_KEY: ${{ matrix.part == 'conditions' && 'walk' || '' }}
+        BAYAAN_KILLSWITCH_URL: ${{ matrix.part == 'conditions' && 'http://127.0.0.1:8099/killswitch' || '' }}
+        BAYAAN_POSTHOG_API_KEY: ${{ matrix.part == 'conditions' && 'walk' || '' }}
       run: ./gradlew assembleBenchmark --no-daemon -I gradle/ci.init.gradle.kts -Pkotlin.daemon.jvmargs=-Xmx4g

@@ -91,7 +91,8 @@ switch_tajweed() {
 # system <command...>: Android's own switches. An old version lacks some of them: `uimode` came with
 # Android 10 and `locale` with Android 13, so its screens stay light and English.
 system() {
-  adb shell cmd "$@" >/dev/null 2>&1 || true
+  # As root where the emulator allows it: Android 10 refuses `uimode` to the shell.
+  adb shell su 0 cmd "$@" >/dev/null 2>&1 || adb shell cmd "$@" >/dev/null 2>&1 || true
 }
 
 adb shell am start -W -n "$PACKAGE/com.bayaan.nativeapp.MainActivity" || failed=1

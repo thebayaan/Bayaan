@@ -61,6 +61,26 @@ extension AppWalkCase {
         app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.04)).tap()
     }
 
+    /// Starts the app three times from a link that plays a surah at once, and times how long it takes to
+    /// answer. Once, an iPad gave no answer for 30 s here; `walk-ios.sh` samples the app when it happens.
+    func walkColdLinks() {
+        for (round, surah) in [18, 36, 67].enumerated() {
+            launch(["-BayaanOpenURL", "bayaan://reciter/mishary-alafasi/\(surah)", "-BayaanLanguage", "en"])
+            see(element("reciter_detail_screen"), "the reciter's page after the link", timeout: 60)
+            var slowest = 0.0
+            for _ in 0..<12 {
+                let asked = Date()
+                _ = smallPlayerButton.exists
+                slowest = max(slowest, Date().timeIntervalSince(asked))
+                waitUntil(1) { false }
+            }
+            note(slowest < 8, "start \(round + 1): the app took \(Int(slowest)) s to answer")
+            require(waitUntil(45) { smallPlayerButton.exists && smallPlayerButton.label == "Pause" }, "surah \(surah) to play from the link")
+            shot("surah-\(surah)")
+        }
+        report()
+    }
+
     // MARK: - Player
 
     /// The mini player, or the one in the iPad's sidebar.
@@ -81,17 +101,17 @@ extension AppWalkCase {
     func openPlayer() {
         tap(smallPlayer, "the small player")
         see(playPause, "the full player", timeout: 30)
-        require(waitUntil(60) { elapsed() != nil }, "an elapsed time")
+        require(waitUntil(60) { elapsedSeconds() != nil }, "an elapsed time")
     }
 
     func requirePlaying(_ when: String, file: StaticString = #filePath, line: UInt = #line) {
-        guard let start = elapsed() else { return require(false, "an elapsed time \(when)", file: file, line: line) }
-        let moves = waitUntil(40) { playPause.label == "Pause" && (elapsed() ?? start) != start }
+        guard let start = elapsedSeconds() else { return require(false, "an elapsed time \(when)", file: file, line: line) }
+        let moves = waitUntil(40) { playPause.label == "Pause" && (elapsedSeconds() ?? start) != start }
         require(moves, "the recitation to play \(when); it stays at \(start) s", file: file, line: line)
     }
 
     /// Seconds from the scrubber's "1:02" or "1:02:03".
-    func elapsed() -> Int? {
+    func elapsedSeconds() -> Int? {
         guard let text = element("player_scrubber").value as? String, !text.isEmpty else { return nil }
         let parts = text.split(separator: ":").map { Int($0.trimmingCharacters(in: .whitespaces)) }
         guard parts.count >= 2, !parts.contains(nil) else { return nil }
@@ -104,9 +124,9 @@ extension AppWalkCase {
 
     /// Whether the time jumps back within `timeout`, as at the start of a repeat.
     func jumpsBack(within timeout: TimeInterval) -> Bool {
-        var last = elapsed() ?? 0
+        var last = elapsedSeconds() ?? 0
         return waitUntil(timeout) {
-            guard let now = elapsed() else { return false }
+            guard let now = elapsedSeconds() else { return false }
             defer { last = now }
             return now < last
         }
