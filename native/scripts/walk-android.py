@@ -278,7 +278,7 @@ def playlist():
     tap("Playlist Name")
     type_text("Walk")
     save("playlist-new")
-    tap("Create")
+    tap("Save")
     open_link("bayaan://reciter/mishary-alafasi")
     find(re.compile("^Surah Al-Fatihah,"))
     tap("More options")

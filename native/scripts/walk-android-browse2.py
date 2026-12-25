@@ -123,7 +123,7 @@ def new_playlist(name):
     tap("Create New Playlist")
     tap("Playlist Name")
     type_text(name)
-    tap("Create")
+    tap("Save")
 
 
 def open_playlist(name):

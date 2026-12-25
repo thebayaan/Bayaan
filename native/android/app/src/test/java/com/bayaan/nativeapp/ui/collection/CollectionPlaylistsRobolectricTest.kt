@@ -558,7 +558,7 @@ class CollectionPlaylistsRobolectricTest : CollectionRobolectricTestBase() {
 
             composeRule.onNode(hasSetTextAction()).performTextInput("n".repeat(60))
             composeRule.waitForIdle()
-            composeRule.onNodeWithText("50/50").assertExists()
+            composeRule.onNodeWithText("50/50 characters").assertExists()
 
             composeRule.onNodeWithContentDescription("Indigo").assertIsSelected()
             composeRule.onNodeWithContentDescription("Emerald").assertIsNotSelected().performClick()
