@@ -189,6 +189,35 @@ final class ReaderStoreRegressionTests: XCTestCase {
         XCTAssertEqual(reader.player.activeNotice?.kind, .playbackFailure)
     }
 
+    // @ai-start
+    @MainActor
+    func testTheReaderSaysWhyNothingPlaysWithTheToolbarHidden() async throws {
+        let reader = try makeReader()
+        reader.store.configureAbRepeat(startVerse: Key(surah: 2, ayah: 255))
+        try await waitUntil { !reader.player.mushafState.active }
+
+        reader.store.showPlaybackNoticeIfNeeded(toolbarShown: false, liquidGlass: false, language: .en)
+        XCTAssertEqual(reader.store.activeToast?.preset, .error)
+        XCTAssertNil(reader.player.activeNotice, "No second, general notice beside the reader's")
+        XCTAssertNil(reader.player.playbackFailureMessage)
+    }
+
+    /// The reader can be mounted behind the screen that asked: the player's notice is the one seen there.
+    @MainActor
+    func testTheReaderLeavesTheFailureOfAnotherScreensStartAlone() async throws {
+        let reader = try makeReader()
+        try cache(timingsJson(surah: 2, ayahs: 286), surah: 2, in: reader)
+        reader.store.playMushafFromVerse(Key(surah: 2, ayah: 1))
+        reader.player.playVerse(Key(surah: 3, ayah: 1), surahName: "Ali 'Imran", reciterId: "reader-hafs")
+        try await waitUntil { !reader.player.mushafState.active }
+
+        reader.store.showPlaybackNoticeIfNeeded(toolbarShown: false, liquidGlass: false, language: .en)
+        XCTAssertNil(reader.store.audioTimestampError)
+        XCTAssertNil(reader.store.activeToast)
+        XCTAssertNotNil(reader.player.activeNotice)
+    }
+    // @ai-end
+
     @MainActor
     func testRepeatWaitsForItsTimings() throws {
         let reader = try makeReader()
@@ -918,7 +947,12 @@ final class ReaderStoreRegressionTests: XCTestCase {
 
     /// A reader over the app's bundled data, which holds the other rewayat.
     @MainActor
-    private func makeDataStore(rewayah: BayaanCoreModels.RewayahId) throws -> (MushafReaderStore, UniFfiBayaanEngine) {
+    private func makeDataStore(
+        rewayah: BayaanCoreModels.RewayahId,
+        // @ai-start
+        backend: ReaderStoreRecordingBackend? = nil
+        // @ai-end
+    ) throws -> (MushafReaderStore, UniFfiBayaanEngine) {
         let dataDir = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
             .deletingLastPathComponent()
@@ -938,7 +972,9 @@ final class ReaderStoreRegressionTests: XCTestCase {
             memoryTier: .standard4Gb
         )
         _ = try engine.hydrateBackground(cancel: nil)
-        let player = BayaanAudioPlayer(engine: engine, backend: ReaderStoreRecordingBackend())
+        // @ai-start
+        let player = BayaanAudioPlayer(engine: engine, backend: backend ?? ReaderStoreRecordingBackend())
+        // @ai-end
         let store = MushafReaderStore(
             engine: engine,
             player: player,
@@ -1198,6 +1234,11 @@ final class ReaderStoreRegressionTests: XCTestCase {
         XCTAssertEqual(second.verseRepeatCount, 1)
         XCTAssertEqual(second.rangeRepeatCount, 0)
 
+        // The range is the player's: it does not take a copy the reader kept.
+        MushafSessionRange.kept = nil
+        XCTAssertEqual(reopen(reader).repeatRangeStart, Key(surah: 112, ayah: 3))
+        XCTAssertEqual(reopen(reader).repeatRangeEnd, Key(surah: 113, ayah: 2))
+
         second.clearAbRepeat()
         XCTAssertNil(reopen(reader).repeatRangeStart)
     }
@@ -1224,12 +1265,13 @@ final class ReaderStoreRegressionTests: XCTestCase {
     }
 
     @MainActor
-    func testAReopenedReaderDoesNotTakeTheRangeOfAReplacedPlayback() throws {
+    func testAReopenedReaderShowsTheRangeOfTheReplacingPlayback() throws {
         let reader = try makeReader()
         reader.store.configureAbRepeat(startVerse: Key(surah: 2, ayah: 1), endVerse: Key(surah: 2, ayah: 5))
         reader.player.playVerse(Key(surah: 2, ayah: 10), surahName: "Al-Baqarah", reciterId: "reader-hafs")
         let second = reopen(reader)
-        XCTAssertNil(second.repeatRangeStart)
+        XCTAssertEqual(second.repeatRangeStart, Key(surah: 2, ayah: 10))
+        XCTAssertEqual(second.repeatRangeEnd, Key(surah: 2, ayah: 286))
         XCTAssertFalse(second.hasActiveAbRepeat)
     }
 
@@ -1251,6 +1293,172 @@ final class ReaderStoreRegressionTests: XCTestCase {
         let second = reopen(reader)
         XCTAssertFalse(second.allahNameHighlightEnabled)
         XCTAssertEqual(second.allahNamePalette, .emerald)
+    }
+    // @ai-end
+
+    // @ai-start
+    // MARK: - C079: a verse that is only a part of a Hafs verse
+
+    /// Al-Fatihah has 7 verses in both counts, so the numbering of the Warsh set is told by other surahs.
+    @MainActor
+    private func serveWarshSet(to player: BayaanAudioPlayer) throws {
+        var samples: [UInt16: String] = [:]
+        for surah: UInt16 in [96, 99, 101, 106, 107] {
+            samples[surah] = try warshFixture(surah)
+        }
+        let served = samples
+        player.timingVoteSampleFetcher = { _, surah in
+            guard let json = served[surah] else { throw URLError(.fileDoesNotExist) }
+            return json
+        }
+    }
+
+    /// Repeats the verse playing from 37.64 s to 45.3 s and checks that it returns to its own start.
+    @MainActor
+    private func assertWarshSevenLoopsAlone(_ player: BayaanAudioPlayer, _ backend: ReaderStoreRecordingBackend) {
+        // The first two ticks settle the start's seek.
+        for ms: UInt64 in [37_700, 37_750, 45_250] {
+            player.syncPositionMs(ms)
+        }
+        XCTAssertEqual(backend.seeks, [37_640])
+    }
+
+    @MainActor
+    func testPlayAndRepeatStartAtTheWarshVerseInsideAHafsVerse() async throws {
+        let reader = try makeReader(reciterId: "reader-warsh")
+        try serveWarshSet(to: reader.player)
+        try cache(try warshFixture(1), surah: 1, rewayatId: "rw-warsh", in: reader)
+        reader.store.setRewayah(.warsh)
+        // Warsh divides Hafs 1:7 into its 1:6 (from 33.2 s) and 1:7 (from 37.64 s).
+        let seven = Key(surah: 1, ayah: 7)
+        let unit = AudioUnitTargetModel(rewayah: .warsh, surah: 1, ayah: 7, hafsFirstAyah: 7, hafsLastAyah: 7)
+
+        reader.store.playMushafFromVerse(seven, unit: unit)
+        try await waitUntil { !reader.backend.loads.isEmpty }
+        XCTAssertEqual(reader.backend.loads, ["1@37640"])
+
+        reader.backend.effects.removeAll()
+        reader.store.configureAbRepeat(startVerse: seven, startUnit: unit, endUnit: unit)
+        try await waitUntil { !reader.backend.loads.isEmpty }
+        XCTAssertEqual(reader.backend.loads, ["1@37640"])
+        XCTAssertEqual(reader.store.verseRepeatCount, 0)
+        assertWarshSevenLoopsAlone(reader.player, reader.backend)
+    }
+
+    @MainActor
+    func testTheVerseActionsActOnTheSelectedWarshVerse() async throws {
+        let backend = ReaderStoreRecordingBackend()
+        let (store, engine) = try makeDataStore(rewayah: .warsh, backend: backend)
+        _ = try engine.loadRecitersJson(Self.recitersJson())
+        store.autoPageTurnEnabled = false
+        store.selectReciter("reader-warsh")
+        try serveWarshSet(to: store.player)
+        _ = try engine.timestampsCacheSurahJson(
+            rewayatId: "rw-warsh",
+            surah: 1,
+            json: try warshFixture(1),
+            source: "r2"
+        )
+        let seven = Key(surah: 1, ayah: 7)
+
+        // The sixth word of Hafs 1:7 is in Warsh 1:7.
+        store.openWordStudyFromReadingList(verseKey: seven, wordPosition: 6)
+        XCTAssertEqual(store.selectedHit?.unitKeys, ["1:7"])
+        store.playSheetSelection(from: seven)
+        try await waitUntil { !backend.loads.isEmpty }
+        XCTAssertEqual(backend.loads, ["1@37640"])
+
+        backend.effects.removeAll()
+        store.repeatSheetSelection(from: seven, to: seven)
+        try await waitUntil { !backend.loads.isEmpty }
+        XCTAssertEqual(backend.loads, ["1@37640"])
+        assertWarshSevenLoopsAlone(store.player, backend)
+        let shown = MushafPlaybackNoticeEvaluator.repeatRange(
+            fromHafs: seven,
+            to: seven,
+            startUnit: store.repeatRangeStartUnit,
+            endUnit: store.repeatRangeEndUnit,
+            numbering: PlaybackRangeNumbering(rewayah: .warsh, engine: engine)
+        )
+        XCTAssertEqual(shown?.start, seven)
+        XCTAssertEqual(shown?.end, seven)
+
+        // Both halves selected loop as a range from the first.
+        backend.effects.removeAll()
+        store.openVerseActionsHub(verseKey: seven)
+        store.repeatSheetSelection(from: seven, to: seven)
+        try await waitUntil { !backend.loads.isEmpty }
+        XCTAssertEqual(backend.loads, ["1@33200"])
+        XCTAssertEqual(store.verseRepeatCount, 1)
+    }
+    // @ai-end
+
+    // @ai-start
+    // MARK: - C278: Repeat on a verse in the full player opens the playback options
+
+    func testALinkAsksForThePlaybackOptionsOnlyWhenToldTo() {
+        XCTAssertNil(MushafDeepLinkTarget(verseKey: Key(surah: 2, ayah: 5)).playerOptions)
+        let request = MushafPlayerOptionsRequest(reciterId: "reader-warsh", rewayahId: "rw-warsh")
+        XCTAssertNil(request.unitKey)
+        let target = MushafDeepLinkTarget(verseKey: Key(surah: 2, ayah: 5), playerOptions: request)
+        XCTAssertEqual(target.playerOptions, request)
+    }
+
+    @MainActor
+    func testThePlaybackOptionsStartAtThePickedVerseAndEndNoEarlier() {
+        /// Both parts of Hafs 1:7, numbered from `first`.
+        func parts(_ rewayah: BayaanCoreModels.RewayahId, from first: Int) -> [VerseUnitModel] {
+            ["1:7:1", "1:7:5"].enumerated().map { offset, anchor in
+                VerseUnitModel(
+                    rewayah: rewayah, surah: 1, ayah: UInt16(first + offset), key: "1:\(first + offset)",
+                    index: UInt32(first + offset), firstWordId: 0, lastWordId: 0, hafsKeys: ["1:7"],
+                    anchorKey: anchor
+                )
+            }
+        }
+        let seven = Key(surah: 1, ayah: 7)
+        // The player's numbers need not be those of the mushaf on screen.
+        let track = parts(.warsh, from: 6)
+        let shown = parts(.qalun, from: 7)
+        func start(_ unitKey: String?, _ rewayah: BayaanCoreModels.RewayahId = .qalun) -> UInt16? {
+            let word = MushafReaderStore.firstWord(ofUnit: unitKey, in: track, of: seven)
+            return MushafReaderStore.startUnit(of: seven, word: word, rewayah: rewayah, units: shown)?.ayah
+        }
+        XCTAssertEqual(start(nil), 7)
+        XCTAssertEqual(start("1:6"), 7)
+        XCTAssertEqual(start("1:7"), 8)
+        XCTAssertNil(start("1:7", .hafs))
+        XCTAssertNil(MushafReaderStore.firstWord(ofUnit: "1:7", in: track, of: Key(surah: 1, ayah: 6)))
+
+        let end = Key(surah: 2, ayah: 5)
+        func ending(after start: Key) -> Key {
+            MushafAudioOptionsSheetView.endingVerse(end, notBefore: start)
+        }
+        XCTAssertEqual(ending(after: Key(surah: 2, ayah: 1)), end)
+        XCTAssertEqual(ending(after: Key(surah: 2, ayah: 9)), Key(surah: 2, ayah: 9))
+        XCTAssertEqual(ending(after: Key(surah: 3, ayah: 1)), Key(surah: 3, ayah: 1))
+    }
+
+    @MainActor
+    func testTheTracksReciterAndRecordingStayChosenForThePlaybackOptions() throws {
+        let reader = try makeReader()
+        XCTAssertFalse(reader.store.preparePlayerOptions(MushafDeepLinkTarget(verseKey: Key(surah: 2, ayah: 5))))
+        let target = MushafDeepLinkTarget(
+            verseKey: Key(surah: 2, ayah: 5),
+            playerOptions: MushafPlayerOptionsRequest(reciterId: "reader-two", rewayahId: "rw-two-warsh")
+        )
+        XCTAssertTrue(reader.store.preparePlayerOptions(target))
+        XCTAssertEqual(reader.store.pendingPlaybackStart, PendingPlaybackStart(verseKey: Key(surah: 2, ayah: 5), unit: nil))
+
+        // As the sheet does on appearing, and on Play without another pick.
+        reader.store.ensureReciterCatalogLoaded()
+        reader.store.syncPreferredReciter()
+        reader.store.selectReciter(reader.store.activeReciterId)
+        XCTAssertEqual(reader.store.activeReciterId, "reader-two")
+        XCTAssertEqual(reader.store.selectedReciterOptionId, "rw-two-warsh")
+
+        // The reader opens its link again when it reappears.
+        XCTAssertFalse(reader.store.preparePlayerOptions(target))
     }
     // @ai-end
 }

@@ -326,6 +326,13 @@ public final class MushafReaderStore {
     public var autoPageTurnEnabled: Bool = true
     public var repeatRangeStart: VerseKey?
     public var repeatRangeEnd: VerseKey?
+    /// The verses of the shown rewayah the stored range was chosen as; `nil` for Hafs.
+    var repeatRangeStartUnit: AudioUnitTargetModel?
+    var repeatRangeEndUnit: AudioUnitTargetModel?
+    /// The start a link asked the playback options for, until they open and take it.
+    var pendingPlaybackStart: PendingPlaybackStart?
+    /// The last such link: the reader opens its link again each time it reappears.
+    var playerOptionsTargetId: UUID?
     public var verseRepeatCount: Int = 1
     public var rangeRepeatCount: Int = 1
     public internal(set) var isAbRepeatActive: Bool = false

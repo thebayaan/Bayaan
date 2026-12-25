@@ -4,6 +4,22 @@ import SwiftUI
 import UIKit
 #endif
 
+/// Asks the opened reader for its playback options, with the target's verse as the start: Repeat on a
+/// verse of the full player (`handlePlayerRepeat`, `VerseActionsSheet.tsx`).
+public struct MushafPlayerOptionsRequest: Equatable, Sendable {
+    /// Reciter and recording (`AudioTrack.rewayahId`) of the player's track.
+    public let reciterId: String?
+    public let rewayahId: String?
+    /// The verse picked in the player as its rewayah numbers it ("S:A"); `nil` for Hafs.
+    public let unitKey: String?
+
+    public init(reciterId: String?, rewayahId: String?, unitKey: String? = nil) {
+        self.reciterId = reciterId
+        self.rewayahId = rewayahId
+        self.unitKey = unitKey
+    }
+}
+
 /// In-place deep-link navigation target delivered to the single mounted `MushafReaderView`
 /// instance (`M9-M4`: honors `rewayahHint`, `anchor`, and `focusWord` without dismissing Mushaf).
 public struct MushafDeepLinkTarget: Equatable, Sendable {
@@ -17,6 +33,7 @@ public struct MushafDeepLinkTarget: Equatable, Sendable {
     public let flashWords: [UInt16]
     /// The surah asked for by name, when the target flashes no verse of it.
     public let surahId: UInt16?
+    public let playerOptions: MushafPlayerOptionsRequest?
 
     public init(
         id: UUID = UUID(),
@@ -26,7 +43,8 @@ public struct MushafDeepLinkTarget: Equatable, Sendable {
         focusWord: UInt16? = nil,
         rewayahHint: RewayahId? = nil,
         flashWords: [UInt16] = [],
-        surahId: UInt16? = nil
+        surahId: UInt16? = nil,
+        playerOptions: MushafPlayerOptionsRequest? = nil
     ) {
         self.id = id
         self.page = page
@@ -36,6 +54,7 @@ public struct MushafDeepLinkTarget: Equatable, Sendable {
         self.rewayahHint = rewayahHint
         self.flashWords = flashWords
         self.surahId = surahId
+        self.playerOptions = playerOptions
     }
 }
 

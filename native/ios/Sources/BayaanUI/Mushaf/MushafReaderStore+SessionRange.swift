@@ -1,15 +1,18 @@
 import BayaanCoreModels
 
 extension MushafReaderStore {
-    /// Keeps the range of the playback going on for the next opening of the reader.
+    /// Keeps what the player cannot tell of the range going on for the next opening of the reader.
     func rememberSessionRange() {
-        guard player.mushafState.active, let start = repeatRangeStart, let end = repeatRangeEnd else {
+        let state = player.mushafState
+        guard state.active, let range = MushafSessionRange.range(of: state) else {
             forgetSessionRange()
             return
         }
         MushafSessionRange.kept = MushafSessionRange(
-            start: start,
-            end: end,
+            start: range.start,
+            end: range.end,
+            startUnit: repeatRangeStartUnit,
+            endUnit: repeatRangeEndUnit,
             verseRepeat: verseRepeatCount,
             rangeRepeat: rangeRepeatCount,
             isAbRepeat: isAbRepeatActive,
@@ -35,15 +38,20 @@ extension MushafReaderStore {
         if studioLoopsReader {
             repeatRangeStart = VerseKey(surah: studio.surahNumber, ayah: studio.fromAyah)
             repeatRangeEnd = VerseKey(surah: studio.surahNumber, ayah: studio.toAyah)
+            repeatRangeStartUnit = nil
+            repeatRangeEndUnit = nil
             verseRepeatCount = studio.verseRepeatCount
             rangeRepeatCount = studio.rangeRepeatCount
             isAbRepeatActive = verseRepeatCount != 1 || rangeRepeatCount != 1
-        } else if let kept = MushafSessionRange.kept, kept.player === player, kept.describes(state) {
-            repeatRangeStart = kept.start
-            repeatRangeEnd = kept.end
-            verseRepeatCount = kept.verseRepeat
-            rangeRepeatCount = kept.rangeRepeat
-            isAbRepeatActive = kept.isAbRepeat
+        } else if let range = MushafSessionRange.range(of: state) {
+            let kept = MushafSessionRange.kept.flatMap { $0.player === player && $0.describes(state) ? $0 : nil }
+            repeatRangeStart = range.start
+            repeatRangeEnd = range.end
+            repeatRangeStartUnit = kept?.startUnit
+            repeatRangeEndUnit = kept?.endUnit
+            verseRepeatCount = Int(state.verseRepeatCount)
+            rangeRepeatCount = Int(state.rangeRepeatCount)
+            isAbRepeatActive = kept?.isAbRepeat ?? (verseRepeatCount != 1 || rangeRepeatCount != 1)
         } else {
             return
         }

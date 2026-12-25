@@ -1,11 +1,15 @@
 import BayaanCoreModels
 
-/// The range and counts of the reader's Mushaf playback. Every opening of the reader builds a new store while
-/// the loop goes on in the player, so they are kept here (RN keeps them in its global `mushafPlayerStore`).
+/// What the reader knows of its playback's range beyond what the player reports: the verses of the shown
+/// rewayah it was chosen as, and whether it was chosen as a repeat. Every opening of the reader builds a new
+/// store while the loop goes on in the player, so they are kept here (RN keeps them in its global
+/// `mushafPlayerStore`).
 @MainActor
 struct MushafSessionRange {
     let start: VerseKey
     let end: VerseKey
+    let startUnit: AudioUnitTargetModel?
+    let endUnit: AudioUnitTargetModel?
     let verseRepeat: Int
     let rangeRepeat: Int
     let isAbRepeat: Bool
@@ -14,16 +18,19 @@ struct MushafSessionRange {
 
     static var kept: MushafSessionRange?
 
-    /// Whether `state` can still be the playback started with this range: another screen can replace it.
+    /// The Hafs range `state` plays, or `nil` when it has none.
+    static func range(of state: MushafPlaybackSnapshotModel) -> (start: VerseKey, end: VerseKey)? {
+        guard let startSurah = state.rangeStartSurah, let startAyah = state.rangeStartAyah,
+              let endSurah = state.rangeEndSurah, let endAyah = state.rangeEndAyah
+        else { return nil }
+        return (VerseKey(surah: startSurah, ayah: startAyah), VerseKey(surah: endSurah, ayah: endAyah))
+    }
+
+    /// Whether `state` still plays this range: another screen can replace it.
     func describes(_ state: MushafPlaybackSnapshotModel) -> Bool {
-        guard state.active,
-              state.verseRepeatCount == UInt32(verseRepeat),
-              state.rangeRepeatCount == UInt32(rangeRepeat),
-              (start.surah...max(start.surah, end.surah)).contains(state.currentSurah)
-        else { return false }
-        // Only Hafs numbering compares with the ayahs of the range.
-        guard state.numberingMode == .hafs else { return true }
-        let heard = (state.currentSurah, max(1, state.currentAyah))
-        return (start.surah, start.ayah) <= heard && heard <= (end.surah, end.ayah)
+        guard let range = Self.range(of: state) else { return false }
+        return range.start == start && range.end == end
+            && state.verseRepeatCount == UInt32(verseRepeat)
+            && state.rangeRepeatCount == UInt32(rangeRepeat)
     }
 }

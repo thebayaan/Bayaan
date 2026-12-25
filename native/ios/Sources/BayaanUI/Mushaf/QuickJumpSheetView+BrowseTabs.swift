@@ -32,11 +32,11 @@ extension QuickJumpSheetView {
         } label: {
             Label(localizedSortTitle(option), systemImage: option.systemImage)
                 .font(BayaanFont.ui(size: 11.5, weight: .semibold, language: activeLanguage))
-                .foregroundStyle(active ? theme.background : theme.text)
+                .foregroundStyle(theme.text)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 5)
                 .background(
-                    active ? theme.accent : theme.sheetCardBackground,
+                    active ? theme.text.opacity(0.10) : theme.sheetCardBackground,
                     in: RoundedRectangle(cornerRadius: 8)
                 )
         }
