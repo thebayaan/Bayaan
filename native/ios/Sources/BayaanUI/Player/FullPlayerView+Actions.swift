@@ -204,8 +204,8 @@ extension FullPlayerView {
     }
 
     var canShareCurrentTrack: Bool {
-        guard let track = currentTrack, track.source != .adhkar, track.surah != nil else { return false }
-        return track.reciterId?.isEmpty == false && track.rewayahId?.isEmpty == false
+        guard let track = currentTrack else { return false }
+        return Self.recitationShareURL(for: track, positionMs: 0, engine: engine) != nil
     }
 
     func shareAction(closingSheet: @escaping () -> Void) -> (() -> Void)? {
