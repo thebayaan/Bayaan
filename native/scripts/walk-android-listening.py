@@ -3,7 +3,7 @@
 """Uses what the app offers around listening: downloads, uploads, the queue, repeat, speed, the text that
 follows the recitation, ambient sounds, adhkar and Continue Listening.
 
-Prerequisites: as for walk-android.py, with an emulator whose image allows `adb root` (google_apis).
+Prerequisites: as for walk-android.py (the app may be new), with an emulator whose image allows `adb root` (google_apis).
 
 Usage:
   ./scripts/walk-android-listening.py <output-dir> [flow ...]
@@ -554,6 +554,11 @@ def main():
     adb("root")
     adb("wait-for-device")
     restore()
+    # The first start of a new installation takes a while and shows the welcome cards.
+    find(re.compile("^(Skip|Home)$"), seconds=90)
+    if shows("Skip"):
+        tap("Skip")
+    find("Home")
     return walk.run(FLOWS, after_each=restore, prefix="listening")
 
 
