@@ -1,4 +1,5 @@
 // @ai-generated
+import UIKit
 import XCTest
 
 /// Longer walks through listening on an iPhone: downloads, the queue, repeats, speed, the player's text,
