@@ -1,15 +1,16 @@
 package com.bayaan.nativeapp.ui.mushaf
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -19,8 +20,8 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -55,6 +56,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -74,6 +76,8 @@ import com.bayaan.nativeapp.ui.components.BayaanMushafIcons
 import com.bayaan.nativeapp.ui.components.LocalBayaanRepository
 import com.bayaan.nativeapp.ui.components.TabletSheetPresentation
 import com.bayaan.nativeapp.ui.components.clearOfStatusBar
+import com.bayaan.nativeapp.ui.components.icons.BayaanIcon
+import com.bayaan.nativeapp.ui.components.icons.BayaanIconImage
 import com.bayaan.nativeapp.ui.components.skipLayoutWithoutRoom
 import com.bayaan.nativeapp.ui.player.sheets.PlaybackSpeed
 import com.bayaan.nativeapp.ui.reciters.localizedRecitationStyle
@@ -183,8 +187,8 @@ fun MushafAudioOptionsSheet(
         ) {
             Text(
                 text = sheetTitle,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.SemiBold,
+                fontSize = 20.sp,
+                fontWeight = FontWeight.Bold,
                 color = themeSpec.text,
             )
 
@@ -201,7 +205,9 @@ fun MushafAudioOptionsSheet(
                     onPick = { pick(rangeWithStart(it, rangeEnd)) },
                     tag = "mushaf_range_start",
                 )
-                HorizontalDivider(color = themeSpec.hairlineDivider)
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            OptionsCard(themeSpec) {
                 RangeRow(
                     label = strings.get("sheets:mushafPlayer.endingVerse", fallback = "Ending Verse"),
                     verse = rangeEnd,
@@ -215,17 +221,56 @@ fun MushafAudioOptionsSheet(
                 )
             }
 
-            SectionLabel(strings.get("sheets:playbackSpeed.title", fallback = "Playback Speed"), themeSpec)
-            LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                contentPadding = PaddingValues(end = 4.dp),
-            ) {
-                items(SPEED_PRESETS) { rate ->
+            SectionLabel(strings.termReciter, themeSpec)
+            OptionsCard(themeSpec) {
+                val selected = reciters.firstOrNull { it.rewayatId == selectedRewayatId }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(role = Role.Button) { showReciters = true }
+                        .testTag("mushaf_reciter_row")
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = selected?.let { reciterDisplayName(strings, it) }
+                                ?: strings.get("sheets:selectReciter.title", fallback = "Select Reciter"),
+                            fontSize = 14.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = themeSpec.text,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (selected != null) {
+                            Text(
+                                text = recordingLabel(strings, selected),
+                                fontSize = 12.sp,
+                                color = themeSpec.textSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    Icon(
+                        imageVector = if (strings.isRtl) BayaanMushafIcons.ChevronLeft else BayaanMushafIcons.ChevronRight,
+                        contentDescription = null,
+                        tint = themeSpec.textSecondary,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+            }
+
+            SectionLabel(strings.get("sheets:repeat.playSpeed", fallback = "Play speed"), themeSpec)
+            ChipRow { chip ->
+                SPEED_PRESETS.forEach { rate ->
                     OptionChip(
                         label = PlaybackSpeed.label(rate, strings.language, strings),
                         selected = kotlin.math.abs(playbackRate - rate) < 0.05f,
                         themeSpec = themeSpec,
                         onClick = { onSetPlaybackRate(rate) },
+                        modifier = chip,
                     )
                 }
             }
@@ -305,49 +350,10 @@ fun MushafAudioOptionsSheet(
                     }
                 }
             }
-
-            SectionLabel(strings.termReciter, themeSpec)
-            OptionsCard(themeSpec) {
-                val selected = reciters.firstOrNull { it.rewayatId == selectedRewayatId }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable(role = Role.Button) { showReciters = true }
-                        .testTag("mushaf_reciter_row")
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = selected?.let { reciterDisplayName(strings, it) }
-                                ?: strings.get("sheets:selectReciter.title", fallback = "Select Reciter"),
-                            fontSize = 14.5.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = themeSpec.text,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        if (selected != null) {
-                            Text(
-                                text = recordingLabel(strings, selected),
-                                fontSize = 12.sp,
-                                color = themeSpec.textSecondary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                    Icon(
-                        imageVector = if (strings.isRtl) BayaanMushafIcons.ChevronLeft else BayaanMushafIcons.ChevronRight,
-                        contentDescription = null,
-                        tint = themeSpec.textSecondary,
-                        modifier = Modifier.size(16.dp),
-                    )
-                }
-            }
         }
 
+        Spacer(modifier = Modifier.height(16.dp))
+        HorizontalDivider(color = themeSpec.text.copy(alpha = 0.10f))
         Spacer(modifier = Modifier.height(12.dp))
         // The player takes the Hafs verses, and the picked ones where the rewayah divides them.
         val hafsRange = if (rangeStart != null && rangeEnd != null) numbering.hafsRange(rangeStart, rangeEnd) else null
@@ -362,19 +368,31 @@ fun MushafAudioOptionsSheet(
             },
             enabled = canPlay,
             shape = RoundedCornerShape(14.dp),
-            color = themeSpec.text.copy(alpha = if (canPlay) 1f else 0.25f),
+            color = themeSpec.text.copy(alpha = if (canPlay) 0.10f else 0.05f),
             modifier = Modifier
-                .fillMaxWidth()
+                .align(Alignment.CenterHorizontally)
+                .heightIn(min = 42.dp)
                 .testTag("mushaf_options_play"),
         ) {
-            Text(
-                text = strings.get("sheets:mushafPlayer.play", fallback = "Play"),
-                fontSize = 15.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = themeSpec.pageBg,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(vertical = 13.dp),
-            )
+            val ink = themeSpec.text.copy(alpha = if (canPlay) 1f else 0.25f)
+            Row(
+                modifier = Modifier.padding(horizontal = 40.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                BayaanIconImage(
+                    icon = BayaanIcon.Play,
+                    contentDescription = null,
+                    tint = ink,
+                    modifier = Modifier.size(16.dp),
+                )
+                Text(
+                    text = strings.get("sheets:mushafPlayer.play", fallback = "Play"),
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = ink,
+                )
+            }
         }
     }
 
@@ -458,11 +476,11 @@ fun MushafAudioOptionsSheet(
 @Composable
 private fun SectionLabel(text: String, themeSpec: ReadingThemeSpec) {
     Text(
-        text = text.uppercase(),
-        fontSize = 11.sp,
+        text = text,
+        fontSize = 13.sp,
         fontWeight = FontWeight.SemiBold,
-        color = themeSpec.sectionLabelColor,
-        modifier = Modifier.padding(top = 16.dp, bottom = 8.dp),
+        color = themeSpec.textSecondary,
+        modifier = Modifier.padding(top = 20.dp, bottom = 10.dp),
     )
 }
 
@@ -473,12 +491,26 @@ private fun OptionsCard(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = themeSpec.sheetCardBackground,
-        border = BorderStroke(1.dp, themeSpec.sheetCardBorder),
+        shape = RoundedCornerShape(12.dp),
+        color = themeSpec.text.copy(alpha = 0.06f),
+        contentColor = themeSpec.text,
         modifier = modifier.fillMaxWidth(),
     ) {
         Column(modifier = Modifier.fillMaxWidth(), content = content)
+    }
+}
+
+/** Chips of one width across the sheet; with large text, where they would be cut, a row that scrolls. */
+@Composable
+private fun ChipRow(content: @Composable RowScope.(chip: Modifier) -> Unit) {
+    val scrolls = LocalDensity.current.fontScale > 1.2f
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(if (scrolls) Modifier.horizontalScroll(rememberScrollState()) else Modifier),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        content(if (scrolls) Modifier.widthIn(min = 64.dp) else Modifier.weight(1f))
     }
 }
 
@@ -489,25 +521,26 @@ private fun OptionChip(
     themeSpec: ReadingThemeSpec,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    horizontalPadding: Int = 12,
 ) {
     Surface(
         selected = selected,
         onClick = onClick,
-        shape = RoundedCornerShape(10.dp),
-        color = if (selected) themeSpec.text else themeSpec.sheetCardBackground,
-        border = BorderStroke(1.dp, if (selected) themeSpec.text else themeSpec.sheetCardBorder),
+        shape = RoundedCornerShape(20.dp),
+        color = themeSpec.text.copy(alpha = if (selected) 0.15f else 0.06f),
         modifier = modifier,
     ) {
         Text(
             text = label,
             fontSize = 13.sp,
-            fontWeight = FontWeight.Medium,
-            color = if (selected) themeSpec.pageBg else themeSpec.text,
+            fontWeight = FontWeight.SemiBold,
+            color = if (selected) themeSpec.text else themeSpec.toBayaanColors().textTertiary,
             textAlign = TextAlign.Center,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = horizontalPadding.dp, vertical = 8.dp),
+            modifier = Modifier.padding(
+                horizontal = if (LocalDensity.current.fontScale > 1.2f) 14.dp else 2.dp,
+                vertical = 8.dp,
+            ),
         )
     }
 }
@@ -520,10 +553,7 @@ private fun RepeatChips(
     tagPrefix: String,
 ) {
     val strings = LocalBayaanStrings.current
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
+    ChipRow { chip ->
         REPEAT_PRESETS.forEach { count ->
             OptionChip(
                 label = if (count == 0) {
@@ -539,10 +569,7 @@ private fun RepeatChips(
                 selected = selected == count,
                 themeSpec = themeSpec,
                 onClick = { onSelect(count) },
-                modifier = Modifier
-                    .weight(1f)
-                    .testTag("${tagPrefix}_$count"),
-                horizontalPadding = 4,
+                modifier = chip.testTag("${tagPrefix}_$count"),
             )
         }
     }
@@ -586,20 +613,20 @@ private fun RangeRow(
             .fillMaxWidth()
             .clickable(role = Role.Button, onClick = onToggle)
             .testTag(tag)
-            .padding(horizontal = 14.dp, vertical = 13.dp),
+            .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(
             text = label,
             fontSize = 14.sp,
-            fontWeight = FontWeight.Medium,
-            color = themeSpec.text,
+            color = themeSpec.textSecondary,
         )
         Text(
             text = verseLabel,
-            fontSize = 13.sp,
-            color = themeSpec.textSecondary,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = themeSpec.text,
             textAlign = TextAlign.End,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
