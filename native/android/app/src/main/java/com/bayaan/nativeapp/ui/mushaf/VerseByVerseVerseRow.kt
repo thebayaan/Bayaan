@@ -272,7 +272,7 @@ private fun VerseTransliteration(verseKey: VerseKey, themeSpec: ReadingThemeSpec
     val repository = LocalBayaanRepository.current ?: return
     val transliteration by produceState("", repository, verseKey) {
         value = try {
-            repository.getVerseTransliteration(verseKey)
+            repository.getVerseTransliterationMarkup(verseKey)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
@@ -283,7 +283,7 @@ private fun VerseTransliteration(verseKey: VerseKey, themeSpec: ReadingThemeSpec
     val sizeSp = (18f * fontScale).coerceIn(10f, 46f)
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Text(
-            text = transliteration,
+            text = remember(transliteration) { transliterationText(transliteration) },
             fontSize = sizeSp.sp,
             lineHeight = (sizeSp * 1.45f).sp,
             color = themeSpec.text,

@@ -35,6 +35,8 @@ import com.bayaan.nativeapp.core.model.Reciter
 import com.bayaan.nativeapp.core.model.RewayahId
 import com.bayaan.nativeapp.core.model.VerseKey
 import com.bayaan.nativeapp.ui.settings.AppearanceMode
+import com.bayaan.nativeapp.ui.settings.RustSettingsBridge
+import com.bayaan.nativeapp.ui.settings.translationLevelToScale
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -87,15 +89,17 @@ class MushafReaderStateTest {
         val session: StagedRustSession,
         val player: FakePlayer,
         private val store: ViewModelStore,
-        private val create: (BayaanRepository, Int, VerseKey?) -> MushafViewModel,
+        private val create: (BayaanRepository, Int, VerseKey?, RewayahId?, Int?) -> MushafViewModel,
     ) {
         fun open(
             page: Int = 1,
             verse: VerseKey? = null,
             repository: BayaanRepository = session.repository,
+            linkRewayah: RewayahId? = null,
+            surah: Int? = verse?.surah,
         ): MushafViewModel {
             store.clear()
-            return create(repository, page, verse)
+            return create(repository, page, verse, linkRewayah, surah)
         }
     }
 
@@ -109,7 +113,7 @@ class MushafReaderStateTest {
             ).use { session ->
                 val store = ViewModelStore()
                 val player = FakePlayer()
-                val reader = Reader(session, player, store) { repository, page, verse ->
+                val reader = Reader(session, player, store) { repository, page, verse, linkRewayah, surah ->
                     ViewModelProvider(
                         store,
                         MushafViewModel.factory(
@@ -119,6 +123,8 @@ class MushafReaderStateTest {
                             playerBridge = player,
                             readingAidsStore = EngineReadingAidsStore(testDispatcher) { session.nativeEngine.engine },
                             unitMarksSource = EngineUnitMarksSource(testDispatcher) { session.nativeEngine.engine },
+                            initialRewayah = linkRewayah,
+                            initialSurah = surah,
                         ),
                     )[MushafViewModel::class.java]
                 }
@@ -503,6 +509,61 @@ class MushafReaderStateTest {
             viewModel.uiState.value.toast?.i18nKey,
         )
         assertEquals(RewayahId.HAFS, reader.session.repository.observePreferences().value.rewayah)
+    }
+
+    @Test
+    fun aSurahOpenedOnAPageWithOthersIsTheOneToContinue() = withReader("opened_surah") { reader ->
+        val saved = mutableListOf<Pair<Int, Int?>>()
+        val repository = object : BayaanRepository by reader.session.repository {
+            override suspend fun setLastReadPage(pageNumber: Int, surahId: Int?) {
+                saved += pageNumber to surahId
+            }
+        }
+        val viewModel = reader.open(page = 604, surah = 112, repository = repository)
+        advanceUntilIdle()
+        assertEquals(112, viewModel.uiState.value.headerSurah)
+        assertEquals(listOf<Pair<Int, Int?>>(604 to 112), saved)
+        assertNull(viewModel.uiState.value.searchHighlightedVerse)
+    }
+
+    @Test
+    fun theTransliterationSizeOfTheOldAppIsKeptUntilItIsChanged() = withReader("aid_size") { reader ->
+        val repository = reader.session.repository
+        assertEquals(1f, readTransliterationScale(repository), 0f)
+        repository.setPreference(RustSettingsBridge.KEY_LEGACY_TRANSLITERATION_FONT_LEVEL, "8")
+        assertEquals(translationLevelToScale(8), reader.open().uiState.value.transliterationFontScale, 0f)
+        repository.setPreference(RustSettingsBridge.KEY_TRANSLITERATION_FONT_SCALE, "1.2")
+        assertEquals(1.2f, reader.open().uiState.value.transliterationFontScale, 0f)
+    }
+
+    @Test
+    fun aLinksRewayahIsShownWithoutBeingSaved() = withReader("rewayah_link") { reader ->
+        val saved = reader.session.repository.observePreferences()
+        val indoPak = MushafRenderer.DK_INDOPAK.toMushafScript()
+        reader.session.repository.updatePreferences { it.copy(mushafScript = indoPak) }
+        val viewModel = reader.open(page = 5, linkRewayah = RewayahId.WARSH)
+        advanceUntilIdle()
+        assertEquals(RewayahId.WARSH, viewModel.uiState.value.rewayah)
+        assertNotNull(viewModel.uiState.value.pageDataMap[5]?.shapedPage)
+
+        // Another setting that changes does not end it.
+        reader.session.repository.updatePreferences { it.copy(translationFontScale = 1.2f) }
+        advanceUntilIdle()
+        assertEquals(RewayahId.WARSH, viewModel.uiState.value.rewayah)
+        assertEquals(RewayahId.HAFS to indoPak, saved.value.rewayah to saved.value.mushafScript)
+
+        // A choice made in the reader is saved as always.
+        viewModel.setRewayah(RewayahId.QALUN)
+        advanceUntilIdle()
+        assertEquals(RewayahId.QALUN, viewModel.uiState.value.rewayah)
+        assertEquals(RewayahId.QALUN, saved.value.rewayah)
+
+        // One made in Settings ends the link's too.
+        val again = reader.open(page = 5, linkRewayah = RewayahId.WARSH)
+        advanceUntilIdle()
+        reader.session.repository.updatePreferences { it.copy(rewayah = RewayahId.HAFS) }
+        advanceUntilIdle()
+        assertEquals(RewayahId.HAFS, again.uiState.value.rewayah)
     }
 
     @Test

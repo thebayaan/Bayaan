@@ -91,6 +91,8 @@ internal suspend fun MushafViewModel.switchRewayah(rewayah: RewayahId, isForVers
         )
     }
     fallbackFrom = null
+    // Kept on screen until it is saved, when the saved rewayah counts again.
+    if (linkRewayah != null) linkRewayah = rewayah
     _uiState.update {
         it.withoutSearchHighlight().copy(
             rewayah = rewayah,
@@ -107,6 +109,7 @@ internal suspend fun MushafViewModel.switchRewayah(rewayah: RewayahId, isForVers
             mushafScript = nextRenderer.toMushafScript(),
         )
     }
+    linkRewayah = null
 }
 
 internal fun MushafViewModel.shortLabel(rewayah: RewayahId): String = repository.localizedString(
@@ -129,7 +132,7 @@ internal fun MushafViewModel.rewayahNotice(key: String, fallback: String, shown:
  */
 internal fun MushafViewModel.showHafsInstead(rewayah: RewayahId) {
     if (rewayah == RewayahId.HAFS || rewayah in readableRewayat || _uiState.value.rewayah != rewayah) return
-    fallbackFrom = rewayah
+    if (linkRewayah != null) linkRewayah = RewayahId.HAFS else fallbackFrom = rewayah
     _uiState.update {
         it.copy(
             rewayah = RewayahId.HAFS,

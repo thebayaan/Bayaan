@@ -235,7 +235,7 @@ class MushafTabletAdaptiveSheetsRobolectricTest {
                                 onSelectReciter = {},
                                 onSetPlaybackRate = {},
                                 onToggleAutoPageTurn = {},
-                                onPlayRange = { _, _, _, _ -> },
+                                onPlayRange = { _, _, _, _, _ -> },
                                 onClearAbRepeat = {},
                                 onDismiss = {
                                     dismissed = true
@@ -321,7 +321,7 @@ class MushafTabletAdaptiveSheetsRobolectricTest {
                                 onSelectReciter = {},
                                 onSetPlaybackRate = {},
                                 onToggleAutoPageTurn = {},
-                                onPlayRange = { _, _, _, _ -> },
+                                onPlayRange = { _, _, _, _, _ -> },
                                 onClearAbRepeat = {},
                                 onDismiss = {},
                             )
@@ -487,7 +487,7 @@ class MushafTabletAdaptiveSheetsRobolectricTest {
                             onSelectReciter = {},
                             onSetPlaybackRate = {},
                             onToggleAutoPageTurn = {},
-                            onPlayRange = { start, end, verse, range -> played.add(listOf<Any>(start, end, verse, range)) },
+                            onPlayRange = { start, end, verse, range, _ -> played.add(listOf<Any>(start, end, verse, range)) },
                             onClearAbRepeat = {},
                             onDismiss = {},
                             isTablet = false,
