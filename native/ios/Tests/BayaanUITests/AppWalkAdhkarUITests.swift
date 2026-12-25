@@ -62,6 +62,9 @@ final class AppWalkAdhkarUITests: AppWalkCase {
 
     func testA_EveryMorningText() {
         flow = "adhkar-text"
+        // The first start after an installation unpacks a lot, and a busy Mac then answers nothing for a while.
+        launch(["-BayaanStartTab", "home", "-BayaanLanguage", "en"])
+        waitUntil(45) { false }
         // Twenty-three pages, read one by one, take longer than the usual limit.
         executionTimeAllowance = 660
         let adhkar = morningAdhkar()
@@ -200,7 +203,7 @@ final class AppWalkAdhkarUITests: AppWalkCase {
 
     private func closeLayout() {
         let toggle = element("adhkar_layout_toggle_translation")
-        app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.06)).tap()
+        app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.13)).tap()
         gone(toggle, "the layout settings to close")
     }
 
@@ -313,7 +316,7 @@ final class AppWalkAdhkarUITests: AppWalkCase {
                 openTab("Settings")
                 see(element("settings_theme_picker_light"), "Settings")
             }
-            open("bayaan://adhkar-playing")
+            openInRunningApp("bayaan://adhkar-playing")
             see(page("78"), "the playing dhikr after the link in \(place)", timeout: 30)
             waitForStillScreen()
             shot("from-\(place.replacingOccurrences(of: " ", with: "-"))")
@@ -325,6 +328,24 @@ final class AppWalkAdhkarUITests: AppWalkCase {
         }
         openTab("Home")
         see(element("home_hero_section"), "Home itself")
+
+        // Another dhikr on show gives way to the one of the link.
+        openMorning("81")
+        openInRunningApp("bayaan://adhkar/morning-adhkar/78")
+        see(page("78"), "the dhikr of a second link", timeout: 30)
+        waitForStillScreen()
+        shot("second-link")
+        goBack()
+        see(element("adhkar_category_detail_morning-adhkar"), "the list after Back from the second link")
+    }
+
+    /// `XCUIApplication.open` starts the app anew; a tap on a Live Activity does not.
+    private func openInRunningApp(_ link: String) {
+        guard let url = URL(string: link) else { return }
+        XCUIDevice.shared.system.open(url)
+        let question = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Open"].firstMatch
+        if question.waitForExistence(timeout: 3) { question.tap() }
+        require(app.wait(for: .runningForeground, timeout: 20), "the app in front after \(link)")
     }
 
     private func goBack() {

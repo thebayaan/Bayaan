@@ -233,15 +233,7 @@ extension BayaanRootView {
             if slots.homeView != nil {
                 showAdhkarModal = true
             } else {
-                deepLinkNavigationNonce &+= 1
-                selectedTab = .home
-                homeRoute = .adhkar(
-                    categoryId: category,
-                    dhikrId: dhikrId,
-                    openSaved: category == "saved",
-                    navigationNonce: deepLinkNavigationNonce,
-                    focusesDhikrInList: resolved.focusesDhikrInList
-                )
+                openAdhkar(listId: category, dhikrId: dhikrId, focusesDhikrInList: resolved.focusesDhikrInList)
             }
         case .adhkarPlaying:
             dismissMushafIfNeededForNonMushafDeepLink()
@@ -254,14 +246,7 @@ extension BayaanRootView {
             if slots.homeView != nil {
                 showAdhkarModal = true
             } else {
-                deepLinkNavigationNonce &+= 1
-                selectedTab = .home
-                homeRoute = .adhkar(
-                    categoryId: listId,
-                    dhikrId: dhikrId,
-                    openSaved: listId == "saved",
-                    navigationNonce: deepLinkNavigationNonce
-                )
+                openAdhkar(listId: listId, dhikrId: dhikrId)
             }
         case let .reciter(slug, surah, rewayahFilter, timestampSec):
             dismissMushafIfNeededForNonMushafDeepLink()

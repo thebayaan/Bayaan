@@ -46,12 +46,41 @@ extension BayaanRootView {
         if slots.homeView != nil {
             showAdhkarModal = true
         } else {
-            selectedTab = .home
-            homeRoute = .adhkar(
-                categoryId: target.listId,
-                dhikrId: target.dhikrId,
-                openSaved: target.listId == "saved"
-            )
+            openAdhkar(listId: target.listId, dhikrId: target.dhikrId)
+        }
+    }
+
+    /// Lays out the hub, the list and the reader in Home, whatever adhkar screens are open there.
+    func openAdhkar(listId: String?, dhikrId: String?, focusesDhikrInList: Bool = false) {
+        var isAdhkarOpen = false
+        if case .adhkar = homeRoute { isAdhkarOpen = true }
+        if selectedTab == .home, isAdhkarOpen, !focusesDhikrInList, let listId, let dhikrId,
+           AdhkarPlaybackCoordinator.shared.shownDhikr
+               == AdhkarPlaybackCoordinator.ShownDhikr(listId: listId, dhikrId: dhikrId) {
+            return
+        }
+        deepLinkNavigationNonce &+= 1
+        let nonce = deepLinkNavigationNonce
+        let route = BayaanHomeNavigationRoute.adhkar(
+            categoryId: listId,
+            dhikrId: dhikrId,
+            openSaved: listId == "saved",
+            navigationNonce: nonce,
+            focusesDhikrInList: focusesDhikrInList
+        )
+        selectedTab = .home
+        guard isAdhkarOpen else {
+            homeRoute = route
+            return
+        }
+        // Replaced in one step, the list would keep its state and close the reader without opening it again.
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) { homeRoute = nil }
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(80))
+            guard nonce == deepLinkNavigationNonce, homeRoute == nil else { return }
+            homeRoute = route
         }
     }
 
