@@ -108,7 +108,7 @@ fun SavedAdhkarScreen(
                 DetailListRow.SingleCard(
                     key = "saved_card_${dhikr.id}",
                     dhikr = dhikr,
-                    globalIndex = idx,
+                    displayIndex = idx,
                     sectionTitle = savedTitle,
                 )
             }
@@ -242,7 +242,7 @@ fun SavedAdhkarScreen(
                                 is DetailListRow.SingleCard -> {
                                     DhikrListItemCard(
                                         dhikr = row.dhikr,
-                                        index = row.globalIndex,
+                                        index = row.displayIndex,
                                         backend = store.backend,
                                         assetsRootDir = assetsRootDir,
                                         isCurrent = row.dhikr.id == activeDhikrId,

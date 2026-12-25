@@ -9,9 +9,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -19,6 +24,7 @@ import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -904,6 +910,110 @@ class UploadsUiInteractionRobolectricTest {
             assertPresent("Edit Details")
         }
     }
+
+    // @ai-start
+    @Test
+    fun recitersCanBeSearchedWhenTheStoredOneNoLongerResolves() {
+        withHarness("ui_stale_reciter") { session, repo, i18n, fontProvider ->
+            repo.createCustomReciter("Mishary Local")
+            val upload = seedUpload(repo).copy(reciterId = "not-in-catalog").also(repo::upsertUpload)
+            showSheet(session, i18n, fontProvider, repo, upload) {}
+
+            // The reciter search is the last text field, below the verse range.
+            composeRule.onAllNodes(hasSetTextAction()).onLast().performScrollTo().performTextInput("Mishary")
+            composeRule.waitForIdle()
+
+            assertPresent("Mishary Local")
+        }
+    }
+
+    @Test
+    fun chipsTellWhichOneIsSelected() {
+        withHarness("ui_chip_selection") { session, repo, i18n, fontProvider ->
+            showSheet(session, i18n, fontProvider, repo, seedUpload(repo)) {}
+            composeRule.onNodeWithText("Salah").assertIsSelected()
+            composeRule.onNodeWithText("Studio").assertIsNotSelected()
+            composeRule.onNodeWithText("Other").assertIsNotSelected()
+        }
+    }
+
+    @Test
+    fun otherUploadWithAReciterOffersMoreOptionsAndKeepsItsRewayah() {
+        withHarness("ui_other_more_options") { session, repo, i18n, fontProvider ->
+            val custom = repo.createCustomReciter("Local Imam")
+            val upload = seedUpload(repo).copy(
+                surahNumber = null,
+                startVerse = null,
+                endVerse = null,
+                uploadType = UploadType.OTHER,
+                title = "Talk",
+                customReciterId = custom.id,
+                rewayah = "Warsh A'n Nafi'",
+                style = "mojawwad",
+            ).also(repo::upsertUpload)
+            var saved: UploadOrganizeDraft? = null
+            showSheet(session, i18n, fontProvider, repo, upload) { saved = it }
+
+            assertPresent("More Options")
+            clickScrolled("Lecture")
+            clickScrolled("Save")
+            assertEquals("Warsh A'n Nafi'", saved!!.rewayah)
+            assertEquals("mojawwad", saved!!.style)
+        }
+    }
+
+    @Test
+    fun emptyStateWaitsForTheListToBeRead() {
+        withHarness("ui_loading") { session, repo, i18n, fontProvider ->
+            seedUpload(repo)
+            val held = ArrayDeque<Runnable>()
+            var holding = true
+            val dispatcher = object : CoroutineDispatcher() {
+                override fun dispatch(context: CoroutineContext, block: Runnable) {
+                    if (holding) held.add(block) else block.run()
+                }
+            }
+            composeRule.setContent {
+                TestShell(session, i18n, fontProvider) {
+                    UploadsScreen(
+                        playerBridge = InMemoryPlayerBridge(),
+                        onBack = {},
+                        repository = repo,
+                        ioDispatcher = dispatcher,
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+            assertAbsent("No uploads yet")
+
+            holding = false
+            composeRule.runOnIdle { while (held.isNotEmpty()) held.removeFirst().run() }
+            composeRule.waitForIdle()
+            assertPresent("2. Al-Baqarah")
+        }
+    }
+
+    @Test
+    fun thePlayingRowIsMarkedAndKeepsItsOptions() {
+        withHarness("ui_now_playing") { session, repo, i18n, fontProvider ->
+            listOf("a", "b").forEachIndexed { index, id ->
+                repo.upsertUpload(
+                    seedUpload(repo, id = id).copy(surahNumber = 112 + index, startVerse = null, endVerse = null),
+                )
+            }
+            showUploads(session, i18n, fontProvider, repo)
+
+            clickText("112. Al-Ikhlas")
+
+            composeRule.onNodeWithText("112. Al-Ikhlas").assertIsSelected()
+            composeRule.onNodeWithText("113. Al-Falaq")
+                .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.Selected))
+            composeRule.onNodeWithTag("collection_now_playing", useUnmergedTree = true).assertExists()
+            openOptions(repo.listUploads().indexOfFirst { it.id == "a" })
+            assertPresent("Edit Details")
+        }
+    }
+    // @ai-end
 
     @Test
     fun secondTapOnSaveWhileSavingIsIgnored() {

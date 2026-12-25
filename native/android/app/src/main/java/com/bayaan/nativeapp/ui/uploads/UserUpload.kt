@@ -405,8 +405,8 @@ data class UploadOrganizeDraft(
         val cleanStyle = style?.trim()?.takeIf { it.isNotEmpty() }
 
         val effectiveStart = if (isSurah && surahNumber != null) startVerse?.takeIf { it >= 1 } else null
-        val effectiveEnd = if (isSurah && effectiveStart != null) {
-            endVerse?.takeIf { it >= effectiveStart } ?: effectiveStart
+        val effectiveEnd = if (isSurah && surahNumber != null) {
+            endVerse?.takeIf { it >= 1 && (effectiveStart == null || it >= effectiveStart) }
         } else {
             null
         }
@@ -454,12 +454,12 @@ data class UploadOrganizeDraft(
             } else {
                 FfiU16Patch.Clear
             },
-            rewayah = if (isSurah && cleanRewayah != null) {
+            rewayah = if (cleanRewayah != null) {
                 FfiStringPatch.Set(cleanRewayah)
             } else {
                 FfiStringPatch.Clear
             },
-            style = if (isSurah && cleanStyle != null) {
+            style = if (cleanStyle != null) {
                 FfiStringPatch.Set(cleanStyle)
             } else {
                 FfiStringPatch.Clear
@@ -489,8 +489,8 @@ data class UploadOrganizeDraft(
                 reciterId = upload.reciterId,
                 customReciterId = upload.customReciterId,
                 newCustomReciterName = null,
-                rewayah = if (isSurah) (upload.rewayah ?: DEFAULT_UPLOAD_REWAYAH) else null,
-                style = if (isSurah) (upload.style ?: DEFAULT_UPLOAD_STYLE) else null,
+                rewayah = upload.rewayah ?: DEFAULT_UPLOAD_REWAYAH.takeIf { isSurah },
+                style = upload.style ?: DEFAULT_UPLOAD_STYLE.takeIf { isSurah },
                 recordingType = upload.recordingType,
             )
         }
