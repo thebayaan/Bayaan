@@ -5,7 +5,7 @@
 Both run on one emulator with one user's data: the old app gets the data of the update lab, and the
 native app is installed over it. Both share their texts, so one list of steps opens the screens in both.
 
-A push with "[compare-android]" in its message runs it on GitHub.
+A push that changes something in native/ and has "[compare-android]" in its message runs it on GitHub.
 
 Prerequisites: `adb` on the PATH, one emulator that allows `adb root`, and two apps signed with one key.
 
@@ -13,7 +13,8 @@ Usage:
   ./scripts/compare-android.py <rn.apk> <native.apk> <output-dir> <rn.tar> [screen ...]
 
 Output: <output-dir>/rn and <output-dir>/new with a picture and the element tree of every screen, and
-missed.txt with the steps that found nothing to tap.
+missed.txt with the steps that found nothing to tap. log-<app>.txt is the phone's log. It fails when the
+emulator hung and pages are missing.
 """
 
 import importlib.util
