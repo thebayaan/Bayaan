@@ -158,9 +158,7 @@ extension ReadingListSurfaceView {
         .padding(.horizontal, BayaanScale.ms(8))
         .padding(.vertical, BayaanScale.vs(12))
         .overlay(alignment: .bottom) {
-            Rectangle()
-                .fill(theme.edgeBorderColor.opacity(0.55))
-                .frame(height: 0.5)
+            ReadingListRowRule(color: theme.edgeBorderColor)
         }
         .contentShape(Rectangle())
         .onTapGesture {
@@ -392,9 +390,7 @@ extension ReadingListSurfaceView {
             in: RoundedRectangle(cornerRadius: BayaanScale.ms(6), style: .continuous)
         )
         .overlay(alignment: .bottom) {
-            Rectangle()
-                .fill(theme.edgeBorderColor.opacity(0.55))
-                .frame(height: 0.5)
+            ReadingListRowRule(color: theme.edgeBorderColor)
         }
         .contentShape(Rectangle())
         .onLongPressGesture(minimumDuration: 0.40) {
@@ -527,5 +523,19 @@ extension ReadingListSurfaceView {
                 allahSpans: []
             )
         }
+    }
+}
+
+/// The line under a verse: one pixel, ending where the row's rounded corners begin to rise (the bottom
+/// border of `VerseItem.tsx`).
+private struct ReadingListRowRule: View {
+    @Environment(\.displayScale) private var displayScale
+    let color: Color
+
+    var body: some View {
+        Rectangle()
+            .fill(color)
+            .frame(height: 1 / max(displayScale, 1))
+            .padding(.horizontal, BayaanScale.ms(6))
     }
 }

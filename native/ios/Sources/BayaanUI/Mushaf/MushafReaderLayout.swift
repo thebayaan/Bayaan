@@ -98,18 +98,22 @@ enum MushafReaderLayout {
 
     static func toolbar(isPad: Bool, safeBottom: CGFloat) -> Toolbar {
         if isPad { return Toolbar(button: 44, side: 10, bottom: 20) }
-        return Toolbar(button: 48, side: 28, bottom: safeBottom >= 20 ? 22 : 12)
+        // The system bar RN uses rests 28pt up over the home indicator of an upright phone (34pt).
+        let bottom: CGFloat = safeBottom >= 30 ? 28 : (safeBottom >= 20 ? 22 : 12)
+        return Toolbar(button: 48, side: 28, bottom: bottom)
     }
 
-    /// The floating header: its offset from the safe area and its distance from the sides. On an
-    /// iPad it starts above the safe area, which centres it 22pt below, as a navigation bar.
+    /// The floating header: its offset from the safe area and its distance from the sides. On an iPad and
+    /// an upright phone it starts above the safe area, which centres it 22pt below, as a navigation bar.
     struct Header: Equatable {
         let top: CGFloat
         let side: CGFloat
     }
 
-    static func header(isPad: Bool, isTabletWindow: Bool) -> Header {
+    static func header(isPad: Bool, isTabletWindow: Bool, safeTop: CGFloat) -> Header {
         if isPad { return Header(top: -6, side: 10) }
-        return Header(top: isTabletWindow ? 5 : 0, side: 16)
+        if isTabletWindow { return Header(top: 5, side: 16) }
+        // A phone on its side has no safe area above: the title would leave the screen.
+        return Header(top: safeTop > 0 ? -5 : 0, side: 16)
     }
 }
