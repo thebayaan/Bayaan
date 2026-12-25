@@ -193,7 +193,7 @@ struct ReadingListSurfaceView: View {
             ?? UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first
         let window = scene?.windows.first(where: \.isKeyWindow) ?? scene?.windows.first
         let winSize = window?.bounds.size ?? scene?.screen.bounds.size ?? fallbackSize
-        let insets = window?.safeAreaInsets ?? .zero
+        let insets = BayaanWindowInsets.shared
         return WindowMetrics(
             size: (winSize.width > 0 && winSize.height > 0) ? winSize : fallbackSize,
             safeTop: insets.top,

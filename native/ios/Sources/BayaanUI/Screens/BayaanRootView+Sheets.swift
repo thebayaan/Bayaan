@@ -276,6 +276,7 @@ extension BayaanRootView {
                     .accessibilityIdentifier("mushaf_player_notices_overlay")
             }
             .networkStatusMonitorOverlay(networkMonitor, language: language)
+            .reportsWindowInsets()
             .accessibilityHidden(whatsNewController.isPresented)
             .overlay { whatsNewOverlay }
             .sheet(item: $mushafShareCardVerse) { verseKey in

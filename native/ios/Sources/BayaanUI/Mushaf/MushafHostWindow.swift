@@ -93,13 +93,14 @@ private struct MushafHostWindowReader: UIViewRepresentable {
         }
 
         func report() {
-            guard let window, let geometry = MushafWindowGeometry(reading: window), geometry != reported
-            else { return }
-            reported = geometry
-            // These callbacks run inside a view update, where SwiftUI state must not change.
-            let onChange = onChange
-            Task { @MainActor in
-                onChange?(geometry)
+            // These callbacks run inside a view update, where SwiftUI state must not change. Asking the
+            // window for its safe area there can also make UIKit lay it out, back into that update.
+            Task { @MainActor [weak self] in
+                guard let self, let window = self.window,
+                      let geometry = MushafWindowGeometry(reading: window), geometry != self.reported
+                else { return }
+                self.reported = geometry
+                self.onChange?(geometry)
             }
         }
     }

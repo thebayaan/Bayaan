@@ -74,9 +74,7 @@ internal struct PlayerFlushActionSheet<Content: View>: View {
     private static var windowBottomSafeInset: CGFloat {
         #if os(iOS)
         guard UIDevice.current.userInterfaceIdiom != .pad else { return 0 }
-        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-        let window = scenes.flatMap(\.windows).first(where: \.isKeyWindow) ?? scenes.flatMap(\.windows).first
-        return window?.safeAreaInsets.bottom ?? 0
+        return BayaanWindowInsets.shared.bottom
         #else
         return 0
         #endif
