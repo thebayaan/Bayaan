@@ -115,10 +115,10 @@ private fun rememberMushafRecitation(
     }.collectAsStateWithLifecycle(remember(controller) { controller.uiState.value.toOverlayState() })
     val isLocked by remember(controller) {
         controller.uiState.map { it.isLocked }.distinctUntilChanged()
-    }.collectAsStateWithLifecycle(controller.uiState.value.isLocked)
+    }.collectAsStateWithLifecycle(remember(controller) { controller.uiState.value.isLocked })
     val errorCode by remember(controller) {
         controller.uiState.map { it.errorCode }.distinctUntilChanged()
-    }.collectAsStateWithLifecycle(controller.uiState.value.errorCode)
+    }.collectAsStateWithLifecycle(remember(controller) { controller.uiState.value.errorCode })
     val state = remember(overlay, isLocked, strings) {
         overlay.copy(statusLabel = overlay.statusLabel(strings, isLocked))
     }
@@ -275,7 +275,7 @@ fun MushafRecitationSheets(
     val strings = LocalBayaanStrings.current
     val state by remember(controller) {
         controller.uiState.map { it.toSheetsState() }.distinctUntilChanged()
-    }.collectAsStateWithLifecycle(controller.uiState.value.toSheetsState())
+    }.collectAsStateWithLifecycle(remember(controller) { controller.uiState.value.toSheetsState() })
     var practiceVerse by remember { mutableStateOf<HifzVerseRef?>(null) }
 
     CompositionLocalProvider(LocalBayaanColors provides themeSpec.toBayaanColors()) {

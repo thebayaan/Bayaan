@@ -180,6 +180,9 @@ class HifzSessionRulesTest {
         controller.setOpenPage(52, fatiha1, MushafScript.MADANI_1421)
         runCurrent()
         assertEquals(listOf(50, 52), engine.mushafPages)
+        // The take starts with the first page's verses; a page opened later is told on its own.
+        val verse = HifzVerseRef(1, 1)
+        assertEquals(listOf(verse to listOf(verse)), engine.pageHints)
     }
 
     @Test
@@ -765,6 +768,20 @@ class HifzSessionRulesTest {
         runCurrent()
         assertFalse(controller.practiceState.value.isListening)
         assertEquals(PracticeOutcome.CLEAN, controller.practiceState.value.summary?.outcome)
+        assertEquals("completed", log.loggedTakes.single().stopReason)
+    }
+
+    @Test
+    fun practiceEndsWhenAPauseSettlesItsLastWordWrong() = sessionTest {
+        engine.pcmWindows = 0
+        val controller = controller()
+        controller.startPractice(ayah, fatiha1)
+        runCurrent()
+        engine.nextPracticeUpdate = PracticeUpdate(completedGraceStarted = true)
+        controller.processPcmFrameLeForTest(frame)
+        advanceTimeBy(HifzRecitationController.PRACTICE_COMPLETE_GRACE_MS + 100L)
+        runCurrent()
+        assertFalse(controller.practiceState.value.isListening)
         assertEquals("completed", log.loggedTakes.single().stopReason)
     }
 
