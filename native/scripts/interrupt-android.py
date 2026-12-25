@@ -288,7 +288,10 @@ def sleep_timer():
     if not shows("Sleep Timer"):
         tap(re.compile(r"^Al-Baqarah(, .*)?$"))
     tap("Sleep Timer")
-    tap("5 min")
+    # The menu is a window of its own.
+    entry = next((e for e in walk.elements("--windows") if e.says("5 min")), None)
+    expect(entry, "the menu does not offer 5 minutes")
+    shell("input tap {} {}".format(*entry.center))
     set_at = time.monotonic()
     key("KEYCODE_SLEEP")
     shell("dumpsys battery unplug; dumpsys deviceidle force-idle")

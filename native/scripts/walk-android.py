@@ -63,11 +63,11 @@ class Element:
         return wanted in labels
 
 
-def read_tree():
+def read_tree(options=""):
     """The element tree as XML, or nothing while the screen keeps changing."""
     global restless
     target = "/data/local/tmp/walk.xml"
-    shell(f"rm -f {target}; uiautomator dump {target}")
+    shell(f"rm -f {target}; uiautomator dump {options} {target}")
     tree = shell(f"cat {target} 2>/dev/null")
     restless = 0 if tree else restless + 1
     if restless == 4:
@@ -77,9 +77,9 @@ def read_tree():
     return tree
 
 
-def elements():
+def elements(options=""):
     try:
-        return [e for e in map(Element, ElementTree.fromstring(read_tree()).iter("node")) if e.visible]
+        return [e for e in map(Element, ElementTree.fromstring(read_tree(options)).iter("node")) if e.visible]
     except ElementTree.ParseError:
         return []
 

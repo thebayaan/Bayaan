@@ -116,11 +116,11 @@ def surah_row(name):
     return scroll_to(re.compile(rf"^Surah {name},"))
 
 
-def play_surah(name, **page):
+def play_surah(surah, **page):
     reciter_page(**page)
-    x, y = surah_row(name).center
+    x, y = surah_row(surah).center
     shell(f"input tap {x} {y}")
-    wait_for_title(name)
+    wait_for_title(surah)
 
 
 def play_rewayah(name, rewayah, order="Desc"):
@@ -161,6 +161,19 @@ def seek_to(share):
     left, top, right, bottom = find("Playback").box
     shell(f"input tap {int(left + (right - left) * share)} {(top + bottom) // 2}")
     time.sleep(3)
+
+
+def tap_menu(wanted):
+    """Taps an entry of an open drop-down menu. It is a window of its own, which only `--windows` shows."""
+    end = time.monotonic() + 20
+    while time.monotonic() < end:
+        for element in elements("--windows"):
+            if element.says(wanted):
+                shell("input tap {} {}".format(*element.center))
+                time.sleep(1.5)
+                return
+        time.sleep(1)
+    raise Failed(f"no menu says '{wanted}'")
 
 
 def pick_file(name):
@@ -227,16 +240,16 @@ def download_and_play_offline():
 
 def download_interrupted():
     """A download can be cancelled, and one that lost its network goes on by itself."""
-    network_speed("umts")
-    reciter_page()
-    surah_menu("Al-Mulk")
+    network_speed("edge")
+    reciter_page(order="Asc")
+    surah_menu("Al-Baqarah")
     tap("Download")
     open_tab("Collection")
     tap("Downloads")
-    find(re.compile("Al-Mulk"), seconds=15)
+    find(re.compile("Al-Baqarah"), seconds=15)
     save("downloading")
     tap("Cancel")
-    wait_for(lambda: not shows(re.compile(r"Downloading|\d+%")), 15, "the download goes on")
+    wait_for(lambda: not shows(re.compile("Al-Baqarah")), 15, "the download goes on")
     save("download-cancelled")
 
     reciter_page()
@@ -303,8 +316,9 @@ def upload():
     save("upload-playing")
     headset("pause")
     tap("More options")
-    tap("Delete Recitation")
+    tap("Delete")
     save("upload-delete")
+    find("Delete Recitation")
     tap("Delete")
     wait_for(lambda: not shows(re.compile("Walk recording")), 15, "the recording is still there")
 
@@ -415,14 +429,14 @@ def speed_is_kept():
     open_player()
     tap(re.compile("^Playback Speed"))
     save("speeds")
-    tap("1.5x")
+    tap_menu("1.5x")
     wait_for(lambda: playback()[2] == 1.5, 10, f"it plays at {playback()[2]}")
     restart()
     play_surah("Al-Kahf", order="Asc")
     expect(playback()[2] == 1.5, f"after a restart it plays at {playback()[2]}")
     open_player()
     tap(re.compile("^Playback Speed"))
-    tap("1x")
+    tap_menu("1x")
     wait_for(lambda: playback()[2] == 1.0, 10, f"it plays at {playback()[2]}")
 
 
@@ -430,10 +444,14 @@ def text_follows():
     """The full player's text moves with the recitation, and a tap on a verse goes there."""
     play_surah("Al-Mulk")
     open_player()
-    find("67:1")
-    at = playback()[1]
+    at, before = playback()[1], first_verse()
     seek_to(0.6)
-    wait_for(lambda: first_verse() not in ("", "67:1", "67:2"), 20, f"the text stands at {first_verse()}")
+
+    def far_down():
+        verse = first_verse()
+        return verse.startswith("67:") and int(verse[3:]) > 10
+
+    wait_for(far_down, 20, f"the text went from {before} to {first_verse()}")
     save("text-followed")
     expect(playback()[1] > at + 60000, "the bar did not move the recitation")
 
@@ -484,20 +502,17 @@ def adhkar():
     listed = [e for e in elements() if len(e.text) > 25 and e.box[1] > 500]
     expect(listed, "the category shows no dhikr")
     shell("input tap {} {}".format(*listed[0].center))
-    find("Play audio")
-    # The counter stands under the translation, and only where a dhikr is said several times.
-    counters = re.compile(r"^Tasbeeh counter, 0 of \d+")
-    for _ in range(4):
-        try:
-            scroll_to(counters, swipes=3)
-            break
-        except Failed:
-            shell("input swipe 900 700 150 700 200")
-            time.sleep(2)
-    counter = scroll_to(counters, swipes=1)
+    # The second dhikr is said three times; its badge opens the counter.
+    find("1 of 23")
+    shell("input swipe 900 700 150 700 200")
+    find("2 of 23")
+    badge = scroll_to(re.compile(r"^Recite 3 times$"), swipes=5)
+    shell("input tap {} {}".format(*badge.center))
+    time.sleep(2)
+    counter = scroll_to(re.compile(r"^Tasbeeh counter, 0 of 3$"), swipes=3)
     save("dhikr")
     shell("input tap {} {}".format(*counter.center))
-    find(re.compile(r"^Tasbeeh counter, 1 of \d+"))
+    find(re.compile(r"^Tasbeeh counter, 1 of 3$"))
     for _ in range(3):
         shell("input swipe 540 800 540 1700 300")
     time.sleep(1)
