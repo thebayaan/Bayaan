@@ -163,16 +163,21 @@ public struct MushafReadingThemeSpec: Sendable, Equatable {
         text.opacity(0.12)
     }
 
+    /// The band of a verse on a mushaf page.
+    func pageFill(_ tint: MushafVerseTint) -> Color {
+        switch tint {
+        case .selected: selectedVerseFill
+        case .playing: activeVerseFill
+        case .highlight(let color): BayaanHighlightPalette.resolveCanvasColor(hexOrKey: color, isDark: isDark)
+        case .bookmark: bookmarkHighlightFill
+        case .zebra: themeZebraFill
+        }
+    }
+
     /// The words a Quran search matched (`useWordFlashHighlights.ts`): `Color(text).alpha(isDark ? 0.22 : 0.25)`,
     /// never the accent. The flashed verse under them takes `selectedVerseFill`, as RN flashes it by selecting it.
     public var searchFlashFill: Color {
         text.opacity(isDark ? 0.22 : 0.25)
-    }
-
-    /// `searchFlashFill` over `selectedVerseFill`: a matched word of the flashed verse, where one fill is drawn
-    /// per word.
-    var searchMatchFill: Color {
-        text.opacity(isDark ? 0.34 : 0.39)
     }
 
     /// Exact `origin/develop` book-edge border stroke (`main.tsx:728-730`):

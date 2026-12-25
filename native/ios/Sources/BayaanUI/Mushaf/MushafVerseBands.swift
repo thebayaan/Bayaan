@@ -57,6 +57,40 @@ public struct MushafVerseBand: Equatable, Sendable {
     }
 }
 
+/// The one translucent tint behind a verse. The tints replace each other: a verse shows only the highest it
+/// has (`computePageHighlightLayers` in `verseHighlightLayers.ts`).
+///
+/// Recitation marks, ayah flags, the word highlight, the rewayah difference tint and the matched search words
+/// are not verse tints: they are drawn whatever the tint is.
+enum MushafVerseTint: Equatable, Sendable {
+    case selected
+    case playing
+    case highlight(String)
+    case bookmark
+    case zebra
+
+    static func top(
+        selected: Bool, playing: Bool, highlight: String?, bookmarked: Bool = false, zebra: Bool = false
+    ) -> MushafVerseTint? {
+        if selected { return .selected }
+        if playing { return .playing }
+        if let highlight { return .highlight(highlight) }
+        if bookmarked { return .bookmark }
+        return zebra ? .zebra : nil
+    }
+
+    /// Words next to each other with the same key share one band.
+    var mergeKey: String {
+        switch self {
+        case .selected: "selected"
+        case .playing: "play"
+        case .highlight(let color): "hl:\(color.lowercased())"
+        case .bookmark: "bookmark"
+        case .zebra: "zebra"
+        }
+    }
+}
+
 /// Every verse layer of a page: what is selected, recited, bookmarked and highlighted.
 public struct MushafVerseBands: Equatable, Sendable {
     public var selected: MushafVerseBand
@@ -97,6 +131,18 @@ public struct MushafVerseBands: Equatable, Sendable {
 
     public func highlightColor(wordId: UInt32, verseKey: VerseKey) -> String? {
         highlighted.first { $0.value.contains(wordId: wordId, verseKey: verseKey) }?.key
+    }
+
+    /// The tint of one word of a mushaf page, decided per word since a rewayah can divide a Hafs verse.
+    /// A flashed verse counts as selected: RN flashes a verse by selecting it (`main.tsx` `flashSelection`).
+    func tint(wordId: UInt32, verseKey: VerseKey, flashed: Bool, zebra: Bool) -> MushafVerseTint? {
+        MushafVerseTint.top(
+            selected: flashed || selected.contains(wordId: wordId, verseKey: verseKey),
+            playing: playing.contains(wordId: wordId, verseKey: verseKey),
+            highlight: highlightColor(wordId: wordId, verseKey: verseKey),
+            bookmarked: bookmarked.contains(wordId: wordId, verseKey: verseKey),
+            zebra: zebra
+        )
     }
 
     public func highlightColor(unitKey: String?, verseKey: VerseKey) -> String? {
