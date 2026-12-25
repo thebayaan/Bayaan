@@ -21,6 +21,13 @@ OUT="$2"
 PACKAGE="com.bayaan.app"
 SETTLE_SECONDS="${SETTLE_SECONDS:-7}"
 
+# An emulator that died leaves `adb` waiting for ever.
+adb() {
+  local seconds=60
+  [[ "$1" == install ]] && seconds=300
+  timeout "$seconds" adb "$@"
+}
+
 mkdir -p "$OUT"
 adb logcat -c || true
 adb install -r -g "$APK"
