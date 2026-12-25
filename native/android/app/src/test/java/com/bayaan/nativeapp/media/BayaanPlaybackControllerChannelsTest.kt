@@ -584,12 +584,12 @@ class BayaanPlaybackControllerChannelsTest : BayaanPlaybackControllerTestBase() 
             runCurrent()
             harness.assertHoldsPaused(surah, 20_000L)
 
-            val loads = harness.engine.loadedTrackIds.size
             harness.controller.dispatchSuspending(AudioCommand.Play)
             runCurrent()
             assertEquals(PlaybackStatus.PLAYING, harness.controller.uiState.value.status)
             assertTrue(harness.engine.isPlaying)
-            assertEquals("The track is already there", loads, harness.engine.loadedTrackIds.size)
+            assertEquals(surah.id, harness.engine.loadedTrackIds.last())
+            assertEquals(20_000L, harness.engine.currentPositionMs)
         }
     }
 

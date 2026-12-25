@@ -196,6 +196,52 @@ def adhkar_repeated():
     expect(playback()[3] == title and places[1] > places[0] + 1000, f"taps on the bar went to {places} ms")
 
 
+def paused_surah_returns():
+    """After adhkar or verses the paused surah is in the shade again and goes on from there at its place."""
+    listening.play_surah("Al-Mulk")
+    listening.open_player()
+    listening.seek_to(0.4)
+    headset("pause")
+    wait_for_media(PAUSED)
+    place = playback()[1]
+
+    def is_back(after):
+        wait_for(lambda: "Al-Mulk" in playback()[3], 20, f"after {after} the media session has '{playback()[3]}'")
+        state, at, _, _ = playback()
+        expect(state == PAUSED and abs(at - place) < 3000, f"after {after}: state {state} at {at}, paused at {place}")
+        shell("input keyevent KEYCODE_HOME; cmd statusbar expand-notifications")
+        time.sleep(2)
+        save(f"paused-after-{after}")
+        find("Al-Mulk")
+        return find("Play")
+
+    open_link("bayaan://adhkar/morning-adhkar")
+    tap(re.compile("(?i)^(play|resume) all$"))
+    wait_for(lambda: " of " in playback()[3], 30, f"the adhkar play '{playback()[3]}'")
+    headset("pause")
+    open_tab("Home")
+    hold(find(re.compile(r"^Dhikr \d+ of \d+$")))
+    tap("Stop adhkar")
+    is_back("adhkar")
+    shell("cmd statusbar collapse")
+
+    third.second.reader_settings(1)
+    tap("Ending Verse")
+    time.sleep(1)
+    third.tap_at(third.below("Ending Verse", "2"))
+    time.sleep(1)
+    tap(re.compile("^Play$"))
+    wait_for(lambda: "Al-Fatihah" in playback()[3], 30, f"the reader plays '{playback()[3]}'")
+    wait_for(lambda: playback()[0] != PLAYING, 60, "the range does not end")
+    play = is_back("verses")
+    third.tap_at(play)
+    wait_for_media(PLAYING)
+    at = playback()[1]
+    print(f"        paused at {place} ms, from the shade it went on at {at} ms", flush=True)
+    expect("Al-Mulk" in playback()[3] and place - 1000 <= at < place + 15000, f"it went on at {at}, not at {place}")
+    shell("cmd statusbar collapse")
+
+
 def options_of_the_player():
     """The menu of the full player acts on the surah and the rewayah that play."""
     listening.play_rewayah("Al-Kawthar", "Warsh")
@@ -275,6 +321,7 @@ FLOWS = [
     loved_as_a_whole,
     adhkar_swiped,
     adhkar_repeated,
+    paused_surah_returns,
     options_of_the_player,
     tablet_player,
 ]
