@@ -1368,6 +1368,23 @@ final class ReaderStoreRegressionTests: XCTestCase {
     }
 
     @MainActor
+    func testTheVerseActionsKeepTheSelectedVerseWhileAReciterIsChosen() throws {
+        let (store, engine) = try makeDataStore(rewayah: .warsh, backend: ReaderStoreRecordingBackend())
+        _ = try engine.loadRecitersJson(Self.recitersJson())
+        let seven = Key(surah: 1, ayah: 7)
+        // The sixth word of Hafs 1:7 is in Warsh 1:7.
+        store.openWordStudyFromReadingList(verseKey: seven, wordPosition: 6)
+        XCTAssertTrue(store.keepsSheetSelectionForReciterChoice(from: seven))
+        XCTAssertEqual(store.pendingPlaybackStart?.verseKey, seven)
+        XCTAssertEqual(store.pendingPlaybackStart?.unit?.ayah, 7)
+
+        store.pendingPlaybackStart = nil
+        store.selectReciter("reader-warsh")
+        XCTAssertFalse(store.keepsSheetSelectionForReciterChoice(from: seven))
+        XCTAssertNil(store.pendingPlaybackStart)
+    }
+
+    @MainActor
     func testTheVerseActionsActOnTheSelectedWarshVerse() async throws {
         let backend = ReaderStoreRecordingBackend()
         let (store, engine) = try makeDataStore(rewayah: .warsh, backend: backend)
