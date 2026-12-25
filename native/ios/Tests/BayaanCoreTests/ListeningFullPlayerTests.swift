@@ -734,7 +734,7 @@ final class ListeningFullPlayerTests: XCTestCase {
         var options = FullPlayerView.loadPersistedDisplayOptions(from: engine)
         XCTAssertTrue(options.showWordByWord)
         XCTAssertFalse(options.showTranslation)
-        XCTAssertEqual(options.arabicFontSize, 36.4, accuracy: 0.01)
+        XCTAssertEqual(options.arabicFontSize, 34, "Step 7 of 10, as in the Mushaf's list")
         XCTAssertEqual(options.translationFontSize, 22)
 
         options.showWordByWord = false
