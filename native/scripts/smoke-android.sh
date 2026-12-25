@@ -7,7 +7,7 @@
 # Usage:
 #   ./scripts/smoke-android.sh <path/to/app.apk> <output-dir>
 #
-# Output: a PNG and the element tree (XML) of each screen, plus logcat.txt.
+# Output: a PNG and the element tree (XML) of each screen, plus logcat.txt, and crashes.txt after a crash.
 
 set -euo pipefail
 
@@ -48,6 +48,9 @@ check_screen() {
   else
     echo "::error::The app stopped running on '$name'"
     failed=1
+    printf '== %s\n%s\n' "$name" "$crashes" >>"$OUT/crashes.txt"
+    # The error and the first lines of the app's own code.
+    grep -E 'FATAL|Exception|Error|Caused by|com\.bayaan|signal [0-9]' <<<"$crashes" | head -25 || true
     adb logcat -b crash -c || true
   fi
 }

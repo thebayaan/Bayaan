@@ -379,7 +379,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [24]
+        api: [28]
     concurrency:
       group: native-android-old-${{ matrix.api }}-${{ github.ref }}
       cancel-in-progress: true
