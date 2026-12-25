@@ -108,24 +108,29 @@ final class PlayerCarAndLockScreenTests: XCTestCase {
         }
         XCTAssertFalse(flashedMainLockScreen, "#503 Invariant 1: Adhkar -> Mushaf must never flash Main on lock screen")
 
-        // 5. Mushaf load failure cleanly restores Adhkar paused + surfaces debounced PlaybackFailureNotice (#503 invariant 5)
+        // 5. Mushaf load failure cleanly restores Adhkar paused (#503 invariant 5)
         player.audioBackendDidEncounterError("network offline")
         XCTAssertEqual(player.activeChannel, .adhkar)
         XCTAssertEqual(player.playbackState.status, .paused)
+        // @ai-start
+        XCTAssertEqual(player.lastMushafErrorMessage, MushafPlaybackErrorCode.audioLoadFailed.rawValue)
+        XCTAssertEqual(player.playbackFailureCounter, 0, "The reader words its own failure")
+
+        // Debounce within 4000ms suppresses duplicate toast; > 4000ms emits next toast.
+        // A paused player that fails has nothing to report, so ask for playback first.
+        player.dispatch(.play)
+        player.audioBackendDidEncounterError("network offline")
         XCTAssertEqual(player.playbackFailureCounter, 1)
         XCTAssertEqual(player.activeNotice?.kind, .playbackFailure)
-
-        // Debounce within 4000ms suppresses duplicate toast; > 4000ms emits next toast
         fakeClockMs += 1_500
+        player.dispatch(.play)
         player.audioBackendDidEncounterError("second transient failure")
         XCTAssertEqual(player.playbackFailureCounter, 1, "Failures within 4000ms must be debounced")
         fakeClockMs += 4_500
-        // @ai-start
-        // A paused player that fails has nothing to report, so ask for playback first.
         player.dispatch(.play)
-        // @ai-end
         player.audioBackendDidEncounterError("persistent failure")
         XCTAssertEqual(player.playbackFailureCounter, 2, "Failures after 4000ms gap must surface cleanly")
+        // @ai-end
 
         // 6. Clearing Main queue never clobbers active Adhkar lock screen
         player.clearQueue(source: .main)
