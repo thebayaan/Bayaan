@@ -135,13 +135,13 @@ extension MushafReaderView {
                     coordinator.dismissActive()
                 },
                 onPlaySelection: { start, _ in
-                    store.playSheetSelection(from: start)
+                    playSheetSelection(from: start)
                 },
                 onRepeatVerse: { vk in
-                    store.repeatSheetSelection(from: vk, to: vk)
+                    repeatSheetSelection(from: vk, to: vk)
                 },
                 onRepeatRange: { start, end in
-                    store.repeatSheetSelection(from: start, to: end)
+                    repeatSheetSelection(from: start, to: end)
                 },
                 onToggleTranslationEdition: { id in
                     store.toggleTranslationEdition(id)

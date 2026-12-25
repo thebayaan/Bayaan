@@ -204,8 +204,30 @@ extension MushafReaderView {
         showVerseAskedFromSheet()
     }
 
+    func playSheetSelection(from start: VerseKey) {
+        if store.keepsSheetSelectionForReciterChoice(from: start) {
+            opensPlaybackOptionsNext = true
+        } else {
+            store.playSheetSelection(from: start)
+        }
+    }
+
+    func repeatSheetSelection(from start: VerseKey, to end: VerseKey) {
+        if store.keepsSheetSelectionForReciterChoice(from: start, to: end) {
+            opensPlaybackOptionsNext = true
+        } else {
+            store.repeatSheetSelection(from: start, to: end)
+        }
+    }
+
     /// A verse or word picked in the verse sheet is lit on its page; the sheet stays closed, as in RN.
     func showVerseAskedFromSheet() {
+        if opensPlaybackOptionsNext {
+            opensPlaybackOptionsNext = false
+            Task { @MainActor in
+                presentMushafAudioOptionsSheet()
+            }
+        }
         if let target = pendingJumpVerseTarget {
             pendingJumpVerseTarget = nil
             Task { @MainActor in
@@ -248,13 +270,13 @@ extension MushafReaderView {
             },
             // Play goes on to the end of the surah (RN `startPlaybackForSelection`); Repeat keeps the end.
             onPlaySelection: { start, _ in
-                store.playSheetSelection(from: start)
+                playSheetSelection(from: start)
             },
             onRepeatVerse: { vk in
-                store.repeatSheetSelection(from: vk, to: vk)
+                repeatSheetSelection(from: vk, to: vk)
             },
             onRepeatRange: { start, end in
-                store.repeatSheetSelection(from: start, to: end)
+                repeatSheetSelection(from: start, to: end)
             },
             onToggleTranslationEdition: { id in
                 store.toggleTranslationEdition(id)
