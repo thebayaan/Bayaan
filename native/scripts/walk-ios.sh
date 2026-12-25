@@ -1,0 +1,216 @@
+#!/usr/bin/env bash
+# @ai-generated
+# Walks through the app in a simulator: runs one class of UI tests of BayaanUITests, which taps through
+# the app and checks what the screen shows, then saves its screenshots and prints a line for each flow.
+# The app is removed first, so that the walk starts as a new install does.
+#
+# Prerequisites (macOS with Xcode): the Xcode project, and a Debug `build-for-testing` for the
+# simulator in <path/to/native/ios>/DerivedData. The flows need a network connection for audio.
+#
+# Usage:
+#   ./scripts/walk-ios.sh <path/to/native/ios> <output-dir> [device-names] [test-class]
+#
+# device-names: how the name of the simulator starts, "iPhone" by default. Of several, separated by
+# commas, the first that exists is taken.
+# test-class: AppWalkUITests (iPhone, the default) or AppWalkPadUITests (iPad).
+#
+# Output: the screenshots and the log of xcodebuild in <output-dir>, a line for each flow, and a GitHub
+# error annotation for each flow that failed. Exits with 1 when a flow failed or none ran.
+
+set -euo pipefail
+
+if [[ $# -lt 2 ]]; then
+  echo "Usage: $0 <path/to/native/ios> <output-dir> [device-names] [test-class]" >&2
+  exit 1
+fi
+
+IOS="$(cd "$1" && pwd)"
+mkdir -p "$2"
+OUT="$(cd "$2" && pwd)"
+DEVICE="${3:-iPhone}"
+CLASS="${4:-AppWalkUITests}"
+FLOW_SECONDS="${FLOW_SECONDS:-240}"
+REPORTS="$HOME/Library/Logs/DiagnosticReports"
+
+PRODUCTS="$IOS/DerivedData/Build/Products/Debug-iphonesimulator"
+APP="$PRODUCTS/Bayaan.app"
+RUNNER="$PRODUCTS/BayaanUITests-Runner.app"
+for product in "$APP" "$RUNNER"; do
+  if [[ ! -d "$product" ]]; then
+    echo "::error::$product is missing; run build-for-testing first"
+    exit 1
+  fi
+done
+BUNDLE_ID="$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist")"
+RUNNER_ID="$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$RUNNER/Info.plist")"
+
+# The first available device with that name, on the newest iOS that has one.
+UDID="$(xcrun simctl list devices available -j | python3 -c '
+import json, re, sys
+runtimes = json.load(sys.stdin)["devices"]
+version = lambda name: [int(part) for part in re.findall(r"\d+", name.split("SimRuntime.")[-1])]
+newest_first = sorted((r for r in runtimes if "iOS" in r), key=version, reverse=True)
+for name in sys.argv[1].split(","):
+    for runtime in newest_first:
+        for device in runtimes[runtime]:
+            if device["name"].startswith(name):
+                print(device["udid"])
+                print(device["name"], runtime.split(".")[-1], file=sys.stderr)
+                sys.exit()
+sys.exit("no simulator named " + sys.argv[1])
+' "$DEVICE")"
+
+work="$(mktemp -d)"
+touch "$work/started"
+trap 'xcrun simctl shutdown "$UDID" >/dev/null 2>&1 || true; rm -rf "$work"' EXIT
+xcrun simctl boot "$UDID" 2>/dev/null || true
+xcrun simctl bootstatus "$UDID" -b >/dev/null
+xcrun simctl uninstall "$UDID" "$BUNDLE_ID" >/dev/null 2>&1 || true
+xcrun simctl uninstall "$UDID" "$RUNNER_ID" >/dev/null 2>&1 || true
+# smoke-ios.sh leaves the simulator dark.
+xcrun simctl ui "$UDID" appearance light >/dev/null 2>&1 || true
+# A new simulator explains swipe typing on top of its first keyboard.
+xcrun simctl spawn "$UDID" defaults write com.apple.keyboard.preferences DidShowContinuousPathIntroduction -bool true \
+  >/dev/null 2>&1 || true
+# The products are built without signing. An ad-hoc signature is all a simulator asks of the runner,
+# which Xcode assembles from its own signed template and then changes.
+for bundle in "$RUNNER/PlugIns/BayaanUITests.xctest" "$RUNNER"; do
+  codesign --force --sign - --preserve-metadata=entitlements "$bundle" >/dev/null 2>&1 ||
+    echo "warning: could not sign $bundle"
+done
+
+# xcodebuild hands a TEST_RUNNER_ variable to the tests without that prefix.
+export TEST_RUNNER_BAYAAN_WALK_CLEAN_INSTALL=1
+export TEST_RUNNER_BAYAAN_WALK_SCREENS="$OUT/live"
+
+cd "$IOS"
+set +e
+xcodebuild test-without-building \
+  -project Bayaan.xcodeproj \
+  -scheme Bayaan \
+  -configuration Debug \
+  -sdk iphonesimulator \
+  -destination "platform=iOS Simulator,id=$UDID" \
+  -derivedDataPath DerivedData \
+  -only-testing:"BayaanUITests/$CLASS" \
+  -resultBundlePath "$work/walk.xcresult" \
+  -parallel-testing-enabled NO \
+  -test-timeouts-enabled YES \
+  -default-test-execution-time-allowance "$FLOW_SECONDS" \
+  -maximum-test-execution-time-allowance "$FLOW_SECONDS" \
+  ARCHS=arm64 ONLY_ACTIVE_ARCH=YES \
+  CODE_SIGNING_ALLOWED=NO \
+  COMPILER_INDEX_STORE_ENABLE=NO \
+  2>&1 | tee "$OUT/xcodebuild.log" | grep --line-buffered -E "^Test (Case|Suite) |: error: |TEST EXECUTE"
+status=${PIPESTATUS[0]}
+set -e
+
+if [[ -d "$work/walk.xcresult" ]]; then
+  xcrun xcresulttool export attachments --path "$work/walk.xcresult" --output-path "$work/attachments" \
+    >/dev/null || echo "warning: the screenshots could not be exported"
+  xcrun xcresulttool get test-results tests --path "$work/walk.xcresult" >"$work/tests.json" ||
+    echo "warning: the results could not be read"
+fi
+
+failed=0
+python3 -I - "$work/tests.json" "$OUT/xcodebuild.log" <<'PY' || failed=1
+import json, re, sys
+from pathlib import Path
+
+flows = []  # (name, result, messages)
+
+
+def messages(node):
+    for child in node.get("children", []):
+        if child.get("nodeType") == "Failure Message":
+            yield child.get("name", "")
+        yield from messages(child)
+
+
+def walk(node):
+    if node.get("nodeType") == "Test Case":
+        flows.append((node.get("name", "?").removesuffix("()"), node.get("result", "?"), list(messages(node))))
+        return
+    for child in node.get("children", []):
+        walk(child)
+
+
+try:
+    for root in json.loads(Path(sys.argv[1]).read_text(encoding="utf-8")).get("testNodes", []):
+        walk(root)
+except (OSError, ValueError):
+    pass
+
+# Without a result bundle, the log still names the tests.
+if not flows:
+    log = Path(sys.argv[2]).read_text(encoding="utf-8", errors="replace")
+    for name, result in re.findall(r"Test Case '-\[\S+ (\w+)\]' (passed|failed|skipped)", log):
+        found = re.findall(rf"error: -\[\S+ {name}\] : (.*)", log)
+        flows.append((name, result.capitalize(), found))
+
+
+# GitHub's escapes for the text of a workflow command, and the two more for a property of it.
+def data(text):
+    return text.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+
+
+def prop(text):
+    return data(text).replace(":", "%3A").replace(",", "%2C")
+
+
+failed = 0
+for name, result, found in flows:
+    if result in ("Passed", "Expected Failure"):
+        print(f"passed   {name}")
+    elif result == "Skipped":
+        print(f"skipped  {name}")
+    else:
+        failed += 1
+        # The first failure, on one line: it stops the flow, and what follows it comes from stopping.
+        message = " ".join((found[0] if found else result).split())
+        print(f"failed   {name}: {message}")
+        print(f"::error title={prop('Walk: ' + name)}::{data(message)}")
+if not flows:
+    print("::error::No flow ran")
+sys.exit(1 if failed or not flows else 0)
+PY
+
+# Gives the exported files their names. The copies written during the walk are then not needed.
+python3 -I - "$work/attachments" "$OUT" <<'PY'
+import json, re, shutil, sys
+from pathlib import Path
+
+source, out = Path(sys.argv[1]), Path(sys.argv[2])
+manifest = source / "manifest.json"
+pictures = 0
+if manifest.is_file():
+    for test in json.loads(manifest.read_text(encoding="utf-8")):
+        for item in test.get("attachments", []):
+            exported = source / item.get("exportedFileName", "")
+            if not exported.is_file():
+                continue
+            # The name ends in "_<number>_<UUID>".
+            name = item.get("suggestedHumanReadableName") or exported.name
+            name = re.sub(r"_\d+_[0-9A-Fa-f-]{36}(?=\.|$)", "", name).replace("/", "-")
+            stem, suffix = Path(name).stem, Path(name).suffix or exported.suffix
+            target, copy = out / f"{stem}{suffix}", 1
+            while target.exists():
+                copy += 1
+                target = out / f"{stem}-{copy}{suffix}"
+            shutil.copyfile(exported, target)
+            pictures += suffix.lower() in (".png", ".jpg", ".jpeg")
+if pictures:
+    shutil.rmtree(out / "live", ignore_errors=True)
+PY
+
+# A run that stopped outside a flow, such as a runner that did not start.
+if [[ "$status" -ne 0 && "$failed" -eq 0 ]]; then
+  echo "::error::xcodebuild ended with $status"
+  failed=1
+fi
+
+if [[ "$failed" -ne 0 ]]; then
+  [[ "$status" -eq 0 ]] || tail -40 "$OUT/xcodebuild.log"
+  find "$REPORTS" -name 'Bayaan*' -newer "$work/started" -exec cp {} "$OUT/" \; 2>/dev/null || true
+  exit 1
+fi

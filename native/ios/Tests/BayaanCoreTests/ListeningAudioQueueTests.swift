@@ -320,6 +320,32 @@ final class ListeningAudioQueueTests: XCTestCase {
         XCTAssertEqual(asked.reciterId, "partial")
     }
 
+    @MainActor
+    func testVerseAudioPlaysTheRecordingChosenInTheMushaf() throws {
+        let engine = try UniFfiBayaanEngine.inMemory()
+        _ = try engine.loadRecitersJson("""
+        [{"id": "two", "name": "Two Recordings", "slug": "two", "rewayat": [
+            {"id": "two-a", "name": "Hafs A'n Assem", "style": "Murattal",
+             "server": "https://example.com/a", "surah_total": 114, "has_timestamps": true},
+            {"id": "two-b", "name": "Hafs A'n Assem", "style": "Mojawwad",
+             "server": "https://example.com/b", "surah_total": 114}
+        ]}]
+        """)
+        _ = try engine.updateAppSettings(AppSettingsPatchModel(setDefaultReciter: true, defaultReciterId: "two"))
+        let (player, _) = try makePlayer(engine: engine)
+        try engine.setPreference(key: MushafReaderStore.reciterPrefKey, value: "two", updatedAtMs: 1)
+        XCTAssertEqual(player.resolvePreferredReciter(forSurah: 2, preferTimestamps: true).rewayahId, "two-a")
+
+        try engine.setPreference(key: MushafReaderStore.rewayatPrefKey, value: "two-b", updatedAtMs: 1)
+        player.playVerse(BayaanCoreModels.VerseKey(surah: 2, ayah: 1), surahName: "Al-Baqarah")
+        XCTAssertEqual(player.mushafState.rewayatId, "two-b")
+
+        // A reciter asked for by name, and the main player, do not take it over.
+        let asked = player.resolvePreferredReciter(explicitReciterId: "two", forSurah: 2, preferTimestamps: true)
+        XCTAssertEqual(asked.rewayahId, "two-a")
+        XCTAssertEqual(player.resolvePreferredReciter(forSurah: 2, preferMushafReciter: false).rewayahId, "two-a")
+    }
+
     // MARK: - Seeking
 
     @MainActor
