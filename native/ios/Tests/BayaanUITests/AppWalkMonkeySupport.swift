@@ -23,29 +23,24 @@ struct SeededNumbers: RandomNumberGenerator {
 /// itself. An app that hangs does not bring Home up at the end.
 ///
 /// Every CI run uses other numbers. The log names the seed of each round, and `WALK_SEED` for
-/// `scripts/walk-ios.sh` repeats it. Except where something has to play, the Mac's network is off, so that
-/// a tap on "Download" fetches nothing.
+/// `scripts/walk-ios.sh` repeats it. The network stays on: without it for that long, GitHub loses the Mac.
 @MainActor
 class AppWalkMonkeyCase: AppWalkCase {
     private static let seconds: TimeInterval = 200
     private var random = SeededNumbers(seed: 0)
-    private var isOffline = false
 
     override func endFlow() {
         super.endFlow()
-        if isOffline { _ = askScript("network-on") }
-        isOffline = false
         XCUIDevice.shared.orientation = .portrait
         XCUIDevice.shared.appearance = .light
     }
 
-    func press(_ name: String, _ arguments: [String], online: Bool = false, turning: Bool = false) {
+    func press(_ name: String, _ arguments: [String], turning: Bool = false) {
         flow = "monkey-\(name)"
         executionTimeAllowance = 600
         let seed = UInt64(ProcessInfo.processInfo.environment["BAYAAN_WALK_SEED"] ?? "") ?? 1
         random = SeededNumbers(seed: seed)
         print("Seed of \(name): \(seed)")
-        if !online { isOffline = askScript("network-off") }
         launch(arguments)
         let skip = element("whats_new_onboarding_skip")
         if skip.waitForExistence(timeout: 5) { skip.tap() }
