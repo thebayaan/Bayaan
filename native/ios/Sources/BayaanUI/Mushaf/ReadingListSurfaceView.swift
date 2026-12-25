@@ -598,7 +598,9 @@ struct ReadingListSurfaceView: View {
     }
 
     private func scrollToTargetIfLoaded(_ target: VerseKey?, using proxy: ScrollViewProxy) {
-        let rowId = target.flatMap { VerseByVerseView.targetRowId(for: $0, in: pageRows) }
+        let rowId = target.flatMap {
+            VerseByVerseView.targetRowId(for: $0, unitKey: store.searchHighlightedUnitKey, in: pageRows)
+        }
         scroll(toRow: rowId, using: proxy)
     }
 

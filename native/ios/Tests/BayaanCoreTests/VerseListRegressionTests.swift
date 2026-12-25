@@ -60,6 +60,27 @@ final class VerseListRegressionTests: XCTestCase {
         XCTAssertNil(VerseByVerseView.targetRowId(for: VerseKey(surah: 2, ayah: 5), in: rows))
     }
 
+    /// Warsh divides Ayat al-Kursi, Hafs 2:255, into its 2:253 and 2:254.
+    func testASearchForOnePartOfADividedVerseFindsOnlyThatPart() {
+        let kursi = VerseKey(surah: 2, ayah: 255)
+        let rows = [Self.warshRow("2:253", hafs: [kursi]), Self.warshRow("2:254", hafs: [kursi])]
+        func flashed(_ unitKey: String?) -> [String] {
+            rows.filter { $0.isFlashed(verse: kursi, unitKey: unitKey) }.map(\.id)
+        }
+        XCTAssertEqual(flashed("2:254"), ["2:254"])
+        XCTAssertEqual(VerseByVerseView.targetRowId(for: kursi, unitKey: "2:254", in: rows), "2:254")
+        XCTAssertEqual(
+            ReadingListTargets.startRowKey(
+                page: 42, rows: rows, searchVerse: kursi, searchUnitKey: "2:254", surahJump: nil, followedVerse: nil
+            ),
+            "2:254"
+        )
+        // A Hafs verse that names no part means both, from the first.
+        XCTAssertEqual(flashed(nil), ["2:253", "2:254"])
+        XCTAssertEqual(VerseByVerseView.targetRowId(for: kursi, in: rows), "2:253")
+        XCTAssertFalse(rows[1].isFlashed(verse: nil, unitKey: "2:254"))
+    }
+
     // MARK: - Go to surah
 
     /// Al-Ikhlas, Al-Falaq and An-Nas share the last page.

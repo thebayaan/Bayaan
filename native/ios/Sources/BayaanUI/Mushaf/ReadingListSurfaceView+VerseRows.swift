@@ -279,7 +279,8 @@ extension ReadingListSurfaceView {
         // very top of the page (eliminates `int_04` `t=1.3s` timer-expiry repaint pop-in while preserving
         // mid-page search result highlighting).
         let isOpeningSurahStart = fixedPage != nil && row.isSurahStart && row.id == pageRows.first?.id
-        let isSearchFlash = row.holds(store.searchHighlightedVerse) && !isOpeningSurahStart
+        let isSearchFlash = !isOpeningSurahStart
+            && row.isFlashed(verse: store.searchHighlightedVerse, unitKey: store.searchHighlightedUnitKey)
         let isBookmarked = ReadingListTargets.isLit(row, in: bands.bookmarked)
         // The continuous list shows no themes (RN `ContinuousListView.tsx`).
         let isThemeZebra = store.showThemes && fixedPage != nil
