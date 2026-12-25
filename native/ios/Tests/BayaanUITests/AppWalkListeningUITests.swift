@@ -202,10 +202,10 @@ final class AppWalkListeningUITests: AppWalkCase {
         tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH '1.5'")).firstMatch, "1.5x")
         require(waitUntil(10) { speed.label.contains("1.5x") }, "the speed to be 1.5x, not \(speed.label)")
         requirePlaying("at 1.5x")
-        let from = elapsed() ?? 0
+        let from = elapsedSeconds() ?? 0
         let began = Date()
         waitUntil(20) { false }
-        let ran = Double((elapsed() ?? 0) - from) / Date().timeIntervalSince(began)
+        let ran = Double((elapsedSeconds() ?? 0) - from) / Date().timeIntervalSince(began)
         note(ran > 1.25 && ran < 1.75, "at 1.5x the time ran \(ran) times as fast")
         shot("faster")
 
@@ -229,9 +229,9 @@ final class AppWalkListeningUITests: AppWalkCase {
         requirePlaying("with its text")
         let verse = element("player_verse_seek_2_5")
         scrollTo(verse, "verse 2:5 in the player", bottomMargin: 380, from: 0.45, to: 0.25)
-        let before = elapsed() ?? 0
+        let before = elapsedSeconds() ?? 0
         verse.tap()
-        require(waitUntil(20) { (elapsed() ?? 0) > before + 5 }, "a tap on 2:5 to jump on from \(before) s")
+        require(waitUntil(20) { (elapsedSeconds() ?? 0) > before + 5 }, "a tap on 2:5 to jump on from \(before) s")
         requirePlaying("after the jump")
         shot("jumped-to-2-5")
 
@@ -243,7 +243,7 @@ final class AppWalkListeningUITests: AppWalkCase {
         let follows = waitUntil(120) {
             later.exists && later.frame.midY > height * 0.12 && later.frame.midY < height * 0.55
         }
-        require(follows, "the text to follow the recitation to 2:7, at \(elapsed() ?? -1) s")
+        require(follows, "the text to follow the recitation to 2:7, at \(elapsedSeconds() ?? -1) s")
         shot("followed-to-2-7")
     }
 
@@ -377,10 +377,10 @@ final class AppWalkListeningUITests: AppWalkCase {
         let name = play(surah: 18)
         openPlayer()
         scrub(to: 0.3)
-        require(waitUntil(30) { (elapsed() ?? 0) > 60 }, "the player to jump forward, not \(elapsed() ?? -1) s")
+        require(waitUntil(30) { (elapsedSeconds() ?? 0) > 60 }, "the player to jump forward, not \(elapsedSeconds() ?? -1) s")
         requirePlaying("after the jump")
         waitUntil(12) { false }
-        let left = elapsed() ?? 0
+        let left = elapsedSeconds() ?? 0
         shot("left-at")
         XCUIDevice.shared.press(.home)
         waitUntil(3) { false }
@@ -395,7 +395,7 @@ final class AppWalkListeningUITests: AppWalkCase {
         require(waitUntil(45) { smallPlayerButton.exists && smallPlayerButton.label == "Pause" }, "\(name) to go on")
         openPlayer()
         requirePlaying("after the restart")
-        let now = elapsed() ?? 0
+        let now = elapsedSeconds() ?? 0
         require(now >= left - 15 && now <= left + 60, "to go on near \(left) s, not at \(now) s")
         shot("went-on")
     }
@@ -406,14 +406,14 @@ final class AppWalkListeningUITests: AppWalkCase {
         play(surah: 2)
         openPlayer()
         requirePlaying("before the app leaves the screen")
-        let before = elapsed() ?? 0
+        let before = elapsedSeconds() ?? 0
         XCUIDevice.shared.press(.home)
         require(waitUntil(20) { app.state != .runningForeground }, "the app to leave the screen")
         waitUntil(20) { false }
         app.activate()
         require(app.wait(for: .runningForeground, timeout: 30), "the app to come back")
         see(playPause, "the player, still open")
-        let after = elapsed() ?? 0
+        let after = elapsedSeconds() ?? 0
         require(after >= before + 15, "20 s more than \(before) s, not \(after) s")
         requirePlaying("after coming back")
         shot("back")
