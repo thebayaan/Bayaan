@@ -91,6 +91,8 @@ open_screen 17-home-dark -BayaanStartTab home -BayaanTheme system -BayaanLanguag
 open_screen 18-mushaf-dark -BayaanStartMushafPage 42 -BayaanTheme system
 open_screen 19-reciter-link -BayaanOpenURL 'bayaan://reciter/mishary-alafasi/18'
 open_screen 20-settings-dark -BayaanStartTab settings
+# The link above left a surah in the player.
+open_screen 21-player-dark -BayaanStartTab player
 
 if [[ "$failed" -ne 0 ]]; then
   find "$REPORTS" -name 'Bayaan*' -newer "$started_at" -exec cp {} "$OUT/" \; 2>/dev/null || true
