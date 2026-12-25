@@ -100,6 +100,13 @@ internal suspend fun BayaanPlaybackController.handleTrackEnded() {
 
 internal suspend fun BayaanPlaybackController.handlePlaybackError(message: String) {
     val current = _uiState.value
+    if (silentPrimaryLoad == primaryLoadCount && current.status == PlaybackStatus.PAUSED) {
+        // Nobody asked for this load: it is tried again, and may fail aloud, once the user plays the track.
+        loadedPrimaryTrackId = null
+        loadedPrimarySource = null
+        restoredTrackAwaitsLoad = true
+        return
+    }
     stopPositionSync()
 
     val transition = when {
