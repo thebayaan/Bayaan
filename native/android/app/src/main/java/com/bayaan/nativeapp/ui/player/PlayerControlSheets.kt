@@ -3,6 +3,7 @@ package com.bayaan.nativeapp.ui.player
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import com.bayaan.core.ffi.FfiAudioChannel
 import com.bayaan.nativeapp.core.BayaanRepository
@@ -23,6 +24,8 @@ import com.bayaan.nativeapp.ui.player.sheets.SleepTimerOptions
 import com.bayaan.nativeapp.ui.player.sheets.SleepTimerSheet
 import com.bayaan.nativeapp.ui.player.sheets.SpeedPickerSheet
 import com.bayaan.nativeapp.ui.surahs.surahMeaningOrNull
+
+private class OpenedRepeat(val track: AudioTrack, val surahId: Int, val ayah: Int)
 
 /** The control sheet that is open over the player, if any. */
 @Composable
@@ -84,16 +87,23 @@ internal fun PlayerControlSheets(
             } else {
                 state.repeatStudio
             }
+            // The verses belong to the surah the sheet was opened for, also when the next one begins meanwhile.
+            val opened = remember { OpenedRepeat(track, surahId ?: 1, currentAyah) }
             RepeatStudioSheet(
-                surahId = surahId ?: 1,
-                currentAyah = currentAyah,
+                surahId = opened.surahId,
+                currentAyah = opened.ayah,
                 seed = repeatSeed,
                 currentRate = state.playbackRate,
                 repeatStudio = effectiveRepeatState,
                 activeSource = state.activeSource,
-                rewayatId = track.rewayahId,
+                rewayatId = opened.track.rewayahId,
                 mushafRewayah = prefs.rewayah,
-                onStart = { request, rate -> actions.onStartRepeatStudio(request, rate) },
+                onStart = { request, rate ->
+                    if (state.activeSource == AudioSourceKind.MAIN && track.id != opened.track.id) {
+                        state.queue.indexOfFirst { it.id == opened.track.id }.takeIf { it >= 0 }?.let(actions.onSelectQueueItem)
+                    }
+                    actions.onStartRepeatStudio(request, rate)
+                },
                 onStop = actions.onStopRepeatStudio,
                 onDismiss = {
                     repeatSeed = null
