@@ -93,6 +93,7 @@ open_screen 13-mushaf-warsh -BayaanOpenURL 'bayaan://mushaf?surah=2&ayah=255&rew
 open_screen 14-home-arabic -BayaanStartTab home -BayaanLanguage ar
 open_screen 15-settings-arabic -BayaanStartTab settings
 open_screen 16-mushaf-arabic -BayaanStartMushafPage 3
+open_screen 16-reciter-arabic -BayaanOpenURL 'bayaan://reciter/mishary-alafasi'
 
 xcrun simctl ui "$UDID" appearance dark
 open_screen 17-home-dark -BayaanStartTab home -BayaanTheme system -BayaanLanguage en
