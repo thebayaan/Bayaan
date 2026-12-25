@@ -1069,5 +1069,24 @@ class UploadsUiInteractionRobolectricTest {
             assertAbsent("Edit Details")
         }
     }
+
+    @Test
+    fun aSavedReciterIsFoundWithoutItsHamza() {
+        withHarness("ui_custom_reciter_search") { session, repo, i18n, fontProvider ->
+            val custom = repo.createCustomReciter("\u0623\u062d\u0645\u062f")
+            val upload = seedUpload(repo).copy(reciterId = null, customReciterId = null)
+            repo.upsertUpload(upload)
+            var saved: UploadOrganizeDraft? = null
+            showSheet(session, i18n, fontProvider, repo, upload) { saved = it }
+
+            composeRule.onAllNodes(hasSetTextAction()).onLast().performScrollTo()
+                .performTextInput("\u0627\u062d\u0645\u062f")
+            composeRule.waitForIdle()
+            clickScrolled(custom.name)
+            clickScrolled("Save")
+
+            assertEquals(custom.id, saved!!.customReciterId)
+        }
+    }
     // @ai-end
 }

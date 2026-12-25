@@ -349,8 +349,8 @@ private fun rememberOpenSurah(scope: BayaanDestinationScope): (SurahMeta) -> Uni
 }
 
 /**
- * What picking a reciter for [surahId] does: plays that surah and closes the picker, as the app's
- * own slot does. `null` when no surah is being picked for.
+ * What picking a reciter for [surahId] does: plays that surah and closes the picker.
+ * `null` when no surah is being picked for.
  */
 @Composable
 private fun rememberPlayPickedSurah(

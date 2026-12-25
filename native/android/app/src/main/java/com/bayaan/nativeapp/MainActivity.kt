@@ -42,14 +42,9 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.bayaan.core.ffi.BayaanEngine
 import com.bayaan.core.ffi.FfiAppLifecycleState
-import com.bayaan.core.ffi.FfiCatalogReciter
-import com.bayaan.core.ffi.FfiCatalogRewayahStream
 import com.bayaan.core.ffi.FfiShareExtensionPostImportAction
-import com.bayaan.nativeapp.core.AudioCommand
 import com.bayaan.nativeapp.core.BayaanApplication
 import com.bayaan.nativeapp.core.RustQuranMetadata
-import com.bayaan.nativeapp.core.model.AudioSourceKind
-import com.bayaan.nativeapp.core.model.AudioTrack
 import com.bayaan.nativeapp.core.model.LanguageCode
 import com.bayaan.nativeapp.core.model.RewayahId
 import com.bayaan.nativeapp.core.model.VerseKey
@@ -68,14 +63,10 @@ import com.bayaan.nativeapp.share.ShareCardContent
 import com.bayaan.nativeapp.share.ShareCardTheme
 import com.bayaan.nativeapp.share.ShareTranslation
 import com.bayaan.nativeapp.share.StudioShareCardPresenter
-import com.bayaan.nativeapp.ui.adhkar.AdhkarScreen
 import com.bayaan.nativeapp.ui.adhkar.AdhkarSessionRuntime
-import com.bayaan.nativeapp.ui.browse.BrowseAllScreen
-import com.bayaan.nativeapp.ui.browse.BrowseAllSurahsScreen
 import com.bayaan.nativeapp.ui.browse.SystemPlaylistDetailScreen
 import com.bayaan.nativeapp.ui.collection.CollectionScreen
 import com.bayaan.nativeapp.ui.components.TabletLayout
-import com.bayaan.nativeapp.ui.home.HomeScreen
 import com.bayaan.nativeapp.ui.mushaf.MushafScreen
 import com.bayaan.nativeapp.ui.navigation.BayaanBackStackPolicy
 import com.bayaan.nativeapp.ui.navigation.BayaanDestinationScope
@@ -86,8 +77,6 @@ import com.bayaan.nativeapp.ui.navigation.DeepLinkTarget
 import com.bayaan.nativeapp.ui.navigation.DeepLinkWordStudyOverlay
 import com.bayaan.nativeapp.ui.navigation.RootBackAction
 import com.bayaan.nativeapp.ui.reciters.ReciterDetailScreen
-import com.bayaan.nativeapp.ui.reciters.localizedRewayahShortName
-import com.bayaan.nativeapp.ui.reciters.reciterLocalizedName
 import com.bayaan.nativeapp.ui.resilience.AppErrorBoundaryScreen
 import com.bayaan.nativeapp.ui.resilience.AppErrorBoundaryState
 import com.bayaan.nativeapp.ui.resilience.AppErrorScreen
@@ -97,7 +86,6 @@ import com.bayaan.nativeapp.ui.settings.SettingsScreen
 import com.bayaan.nativeapp.ui.settings.WhatsNewLaunchHost
 import com.bayaan.nativeapp.ui.share.ShareCardSheet
 import com.bayaan.nativeapp.ui.share.ShareCardStudioHost
-import com.bayaan.nativeapp.ui.surahs.SurahsScreen
 import com.bayaan.nativeapp.ui.surahs.surahDisplayName
 import com.bayaan.nativeapp.ui.theme.BayaanTheme
 import com.bayaan.nativeapp.ui.theme.PrimaryAccent
@@ -106,10 +94,8 @@ import com.bayaan.nativeapp.ui.theme.RootColors
 import com.bayaan.nativeapp.ui.uploads.ImportResult
 import com.bayaan.nativeapp.ui.uploads.RustUploadsRepository
 import com.bayaan.nativeapp.ui.uploads.UploadImporter
-import com.bayaan.nativeapp.ui.uploads.UploadsScreen
 import com.bayaan.nativeapp.widget.BayaanWidgetSyncManager
 import com.bayaan.nativeapp.widget.WidgetStorage
-import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -181,9 +167,6 @@ class MainActivity : AppCompatActivity() {
 
     /** Looks up the page of the last surah link; a newer link replaces it. */
     private var surahLinkJob: Job? = null
-
-    /** The dhikr a `?dhikr=` link asks to see in its list; the adhkar route cannot say so. */
-    private var listFocusDhikrId: String? = null
 
     /**
      * Level-6 root Back callback registered BEFORE `setContent` so all Compose `BackHandler`s
@@ -415,62 +398,8 @@ class MainActivity : AppCompatActivity() {
                 activeReadingTheme,
             ) {
                 val engine = app.nativeEngine.engine
+                // Only the screens that need more than the graph's own slots give them.
                 BayaanScreenSlots(
-                    home = { scope ->
-                        val strings = LocalBayaanStrings.current
-                        HomeScreen(
-                            repository = scope.repository,
-                            playerBridge = scope.playerBridge,
-                            onOpenMushafPage = { page -> scope.actions.openMushafPage(page, null) },
-                            onOpenVerse = scope.actions.openVerse,
-                            onOpenAdhkar = { scope.actions.openAdhkarTarget(null, null, false) },
-                            onOpenSurahs = { scope.actions.selectTab(BayaanRoutes.SURAHS) },
-                            onOpenReciters = scope.actions.openReciters,
-                            onOpenCollection = { scope.actions.selectTab(BayaanRoutes.COLLECTION) },
-                            onOpenSettings = { scope.actions.selectTab(BayaanRoutes.SETTINGS) },
-                            onOpenReciter = scope.actions.openReciter,
-                            onOpenAdhkarCategory = { catId ->
-                                scope.actions.openAdhkarTarget(catId, null, false)
-                            },
-                            onOpenAdhkarSession = { listId, dhikrId ->
-                                scope.actions.openAdhkarTarget(
-                                    listId,
-                                    dhikrId,
-                                    listId.equals("saved", ignoreCase = true),
-                                )
-                            },
-                            onOpenPlaylist = scope.actions.openPlaylist,
-                            onOpenRewayah = { canonicalName ->
-                                scope.actions.openBrowseReciters(
-                                    BayaanRoutes.BrowseRecitersArgs(
-                                        initialStudent = canonicalName,
-                                        title = localizedRewayahShortName(
-                                            rawName = canonicalName,
-                                            slug = null,
-                                            fallbackDisplayName = canonicalName,
-                                            engine = engine,
-                                            strings = strings,
-                                        ),
-                                    ),
-                                )
-                            },
-                            onOpenBrowseAll = {
-                                scope.actions.openBrowseReciters(BayaanRoutes.BrowseRecitersArgs())
-                            },
-                        )
-                    },
-                    surahs = { scope ->
-                        SurahsScreen(
-                            repository = scope.repository,
-                            playerBridge = scope.playerBridge,
-                            onOpenSurah = { surah -> openSurahInMushaf(scope, surah.id) },
-                            onOpenPage = { page -> scope.actions.openMushafPage(page, null) },
-                            engine = engine,
-                            onBrowseRecitersForSurah = { surah ->
-                                scope.actions.openBrowseReciters(BayaanRoutes.BrowseRecitersArgs(surahId = surah.id))
-                            },
-                        )
-                    },
                     collection = { scope ->
                         key(scope.collectionNavNonce) {
                             CollectionScreen(
@@ -499,22 +428,6 @@ class MainActivity : AppCompatActivity() {
                             engine = engine,
                             localizationController = deps.localizationController,
                             analyticsCoordinator = deps.analyticsCoordinator,
-                        )
-                    },
-                    adhkar = { scope, args ->
-                        // Kept with this destination, so a later visit to the dhikr opens its reader.
-                        val focusInList = rememberSaveable {
-                            args.dhikrId != null && args.dhikrId == listFocusDhikrId
-                        }
-                        LaunchedEffect(Unit) { if (focusInList) listFocusDhikrId = null }
-                        AdhkarScreen(
-                            repository = scope.repository,
-                            playerBridge = scope.playerBridge,
-                            onNavigateBack = scope.actions.back,
-                            initialCategoryId = args.categoryId,
-                            initialDhikrId = args.dhikrId,
-                            openSavedInitially = args.openSaved,
-                            focusDhikrInList = focusInList,
                         )
                     },
                     mushaf = { scope, args ->
@@ -555,56 +468,6 @@ class MainActivity : AppCompatActivity() {
                             }
                         }
                     },
-                    reciters = { scope ->
-                        BrowseAllScreen(
-                            repository = scope.repository,
-                            onBack = scope.actions.back,
-                            onOpenReciter = scope.actions.openReciter,
-                            engine = engine,
-                        )
-                    },
-                    browseReciters = { scope, args ->
-                        val hasPicked = remember { AtomicBoolean(false) }
-                        BrowseAllScreen(
-                            repository = scope.repository,
-                            onBack = scope.actions.back,
-                            onOpenReciter = scope.actions.openReciter,
-                            surahId = args.surahId,
-                            initialTeacher = args.initialTeacher,
-                            initialStudent = args.initialStudent,
-                            collectionKind = args.collectionKind,
-                            title = args.title,
-                            onPickReciterForSurah = if (args.surahId != null) {
-                                { reciter, rewayah ->
-                                    // A second tap during the exit animation would pop one more screen.
-                                    if (hasPicked.compareAndSet(false, true)) {
-                                        scope.actions.back()
-                                        playSingleSurah(scope, deps, engine, args.surahId, reciter, rewayah)
-                                    }
-                                }
-                            } else {
-                                null
-                            },
-                            engine = engine,
-                        )
-                    },
-                    browseSurahs = { scope ->
-                        BrowseAllSurahsScreen(
-                            repository = scope.repository,
-                            playerBridge = scope.playerBridge,
-                            onBack = scope.actions.back,
-                            onOpenSurahInMushaf = { surah ->
-                                openSurahInMushaf(scope, surah.id)
-                            },
-                            onPickReciterForSurah = { surah ->
-                                scope.actions.openBrowseReciters(
-                                    BayaanRoutes.BrowseRecitersArgs(surahId = surah.id),
-                                )
-                            },
-                            onOpenPage = { page -> scope.actions.openMushafPage(page, null) },
-                            engine = engine,
-                        )
-                    },
                     systemPlaylist = { scope, playlistId ->
                         SystemPlaylistDetailScreen(
                             repository = scope.repository,
@@ -637,14 +500,6 @@ class MainActivity : AppCompatActivity() {
                             onRequestImportUploadForReciter = importForReciter,
                             engine = engine,
                             downloadExecutor = deps.downloadExecutor,
-                        )
-                    },
-                    uploads = { scope, organizeUploadId ->
-                        UploadsScreen(
-                            playerBridge = scope.playerBridge,
-                            onBack = scope.actions.back,
-                            initialOrganizeUploadId = organizeUploadId,
-                            onNavigateToReciter = scope.actions.openReciter,
                         )
                     },
                     shareCard = { scope, args ->
@@ -823,49 +678,6 @@ class MainActivity : AppCompatActivity() {
             val script = scope.repository.observePreferences().value.mushafScript
             val page = scope.repository.getPageForVerse(VerseKey(surahId, 1), script)
             scope.actions.openMushafSurah(page, surahId)
-        }
-    }
-
-    /** Plays one surah of [stream]; runs in the Activity scope because its screen is closing. */
-    private fun playSingleSurah(
-        scope: BayaanDestinationScope,
-        deps: ShellDependencies,
-        engine: BayaanEngine,
-        surahId: Int,
-        reciter: FfiCatalogReciter,
-        stream: FfiCatalogRewayahStream,
-    ) {
-        val strings = deps.localizationController.strings.value
-        lifecycleScope.launch {
-            val track = withContext(Dispatchers.IO) {
-                val surah = RustQuranMetadata.surahById(surahId) ?: return@withContext null
-                val localPath = scope.repository.resolveLocalSurahPath(reciter.id, stream.id, surahId)
-                val url = localPath ?: runCatching {
-                    engine.buildSurahAudioUrl(reciter.id, stream.id, surahId.toUShort())
-                }.getOrDefault("")
-                if (url.isBlank()) return@withContext null
-                AudioTrack(
-                    id = "${reciter.id}:${stream.id}:$surahId",
-                    source = AudioSourceKind.MAIN,
-                    title = surahDisplayName(surah, strings.isRtl),
-                    subtitle = localizedRewayahShortName(stream, engine, strings),
-                    artist = reciterLocalizedName(reciter, strings.isRtl),
-                    url = url,
-                    localPath = localPath,
-                    artworkUrl = reciter.imageUrl,
-                    surah = surahId,
-                    reciterId = reciter.id,
-                    rewayahId = stream.id,
-                )
-            } ?: return@launch
-            scope.playerBridge.dispatch(
-                AudioCommand.LoadQueue(
-                    source = AudioSourceKind.MAIN,
-                    tracks = listOf(track),
-                    startIndex = 0,
-                    autoPlay = true,
-                ),
-            )
         }
     }
 
@@ -1097,7 +909,6 @@ class MainActivity : AppCompatActivity() {
                 hasIncomingLaunchIntent = true
             }
             surahLinkJob?.cancel()
-            listFocusDhikrId = (destination as? DeepLinkDestination.Adhkar)?.takeIf { it.focusOnly }?.dhikrId
             if (destination is DeepLinkDestination.Quran && destination.ayah == null) {
                 openSurahLink(VerseKey(destination.surah, 1), destination.rewayah, app)
             } else {
@@ -1197,6 +1008,7 @@ class MainActivity : AppCompatActivity() {
                 categoryId = dest.category,
                 dhikrId = dest.dhikrId,
                 openSaved = dest.openSaved,
+                focusInList = dest.focusOnly,
             )
             DeepLinkDestination.AdhkarPlaying -> DeepLinkTarget.AdhkarPlaying
             is DeepLinkDestination.Mushaf -> DeepLinkTarget.MushafPage(

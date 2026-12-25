@@ -418,6 +418,14 @@ impl HifzSession {
                         }
                     }
                 }
+                AlignEvent::Withdrawn { index } => {
+                    let i = index as usize;
+                    // It never settled, so it must not count as read (`Self::cleared`).
+                    if let Some(slot) = self.status.get_mut(i) {
+                        *slot = WordStatus::Pending;
+                        note(i, &mut touched);
+                    }
+                }
                 AlignEvent::Mistake(m) => {
                     let i = m.index as usize;
                     if let Some(meta) = self.meta.get(i) {

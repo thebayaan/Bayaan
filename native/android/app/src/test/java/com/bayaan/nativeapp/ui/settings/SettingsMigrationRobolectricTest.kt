@@ -15,6 +15,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
@@ -46,8 +48,10 @@ import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -376,6 +380,55 @@ class SettingsMigrationRobolectricTest : SettingsRobolectricTestBase() {
             composeRule.onNodeWithTag("settings_migration_page").assertIsDisplayed()
             composeRule.onNodeWithTag("migration_error_banner").assertDoesNotExist()
             bridge.close()
+        }
+    }
+
+    @Test
+    fun aPageOpenedAgainDuringAnImportShowsItRunningAndHowItEnds() {
+        StagedRustTestHarness.openHydratedSession(
+            tempRoot = tempFolder.newFolder("migration_reopened"),
+            ioDispatcher = Dispatchers.Unconfined,
+        ).use { session ->
+            val engine = session.nativeEngine.engine
+            val i18n = BayaanLocalizationController(UniFfiRustI18nBridge { engine }, LanguageCode.EN)
+            val catalog = session.repository.getReadingThemeCatalog()
+            val release = CompletableDeferred<Unit>()
+            val runs = AtomicInteger()
+            val runner = object : LegacyMigrationRunner {
+                override suspend fun hasLegacyData(paths: FfiAndroidMigrationPaths): Boolean = true
+                override suspend fun migrateFullAndroid(
+                    paths: FfiAndroidMigrationPaths,
+                    cancel: FfiCancellationToken?,
+                ): Result<FfiRnV2FullMigrationReport> {
+                    runs.incrementAndGet()
+                    release.await()
+                    return Result.failure(IllegalStateException("disk"))
+                }
+            }
+            var isOpen by mutableStateOf(true)
+            composeRule.setContent {
+                BayaanLocalizationProvider(controller = i18n) {
+                    BayaanTheme(readingTheme = catalog.defaultLight, themeCatalog = catalog) {
+                        if (isOpen) MigrationPage(runner = runner, onBack = {}, engine = engine, ioDispatcher = Dispatchers.IO)
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("migration_run_button").performScrollTo().performClick()
+            composeRule.waitUntil(20_000L) { runs.get() == 1 }
+
+            isOpen = false
+            composeRule.waitForIdle()
+            isOpen = true
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("migration_run_button").assertIsNotEnabled()
+
+            release.complete(Unit)
+            composeRule.waitUntil(20_000L) {
+                composeRule.onAllNodesWithTag("migration_error_banner").fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithTag("migration_run_button").assertIsEnabled()
+            assertEquals(1, runs.get())
         }
     }
 

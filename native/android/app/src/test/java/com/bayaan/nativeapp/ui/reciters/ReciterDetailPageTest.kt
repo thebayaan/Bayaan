@@ -373,7 +373,9 @@ class ReciterDetailPageTest {
 
             composeRule.onNodeWithContentDescription(cancel).performClick()
             waitForText(stopped)
-            assertEquals(ids.toSet(), scheduler.cancelled.toSet())
+            // The surah started on its own before goes on.
+            assertEquals(ids.drop(1).toSet(), scheduler.cancelled.toSet())
+            assertTrue(executor.tasks.value[ids[0]]?.isActive == true)
             assertTrue(
                 shows(
                     strings.plural(

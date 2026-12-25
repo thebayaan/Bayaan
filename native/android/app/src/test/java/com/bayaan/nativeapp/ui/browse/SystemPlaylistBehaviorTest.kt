@@ -65,9 +65,11 @@ class SystemPlaylistBehaviorTest {
     private fun withScreen(
         language: LanguageCode = LanguageCode.EN,
         before: (ReciterUiTestShell) -> Unit = {},
+        seed: (ReciterUiTestShell) -> Long = { SEED },
         block: Fixture.() -> Unit,
     ) = ReciterUiTestShell.use(tempFolder.newFolder(), language) { shell ->
         before(shell)
+        val openingSeed = seed(shell)
         val player = RecordingPlayerBridge()
         var backs = 0
         val openedReciters = mutableListOf<String>()
@@ -81,6 +83,7 @@ class SystemPlaylistBehaviorTest {
                     onBack = { backs += 1 },
                     onOpenReciter = { openedReciters += it },
                     engine = shell.engine,
+                    newReciterSeed = { openingSeed },
                 )
             }
         }
@@ -157,7 +160,7 @@ class SystemPlaylistBehaviorTest {
     @Test
     fun theSwitchedReciterSurvivesARecreation() = withScreen {
         val needed = playlist.surahIds.map { it.toInt().toUShort() }
-        val standard = shell.engine.resolveReciterForSystemPlaylist(PLAYLIST)!!.reciter.id
+        val standard = shell.engine.resolveReciterForSystemPlaylistSeeded(PLAYLIST, SEED)!!.reciter.id
         val all = shell.engine.browseReciters(
             filter = FfiBrowseRecitersFilter(
                 surahId = null,
@@ -200,7 +203,7 @@ class SystemPlaylistBehaviorTest {
     // @ai-start
     @Test
     fun theOptionsOpenThePlayingReciter() = withScreen {
-        val reciterId = shell.engine.resolveReciterForSystemPlaylist(PLAYLIST)!!.reciter.id
+        val reciterId = shell.engine.resolveReciterForSystemPlaylistSeeded(PLAYLIST, SEED)!!.reciter.id
         openOptions()
         tapOption("sheets:options.goToReciter")
         composeRule.waitForIdle()
@@ -217,7 +220,7 @@ class SystemPlaylistBehaviorTest {
         withScreen(
             before = { shell ->
                 val engine = shell.engine
-                val target = engine.resolveReciterForSystemPlaylist(PLAYLIST)!!
+                val target = engine.resolveReciterForSystemPlaylistSeeded(PLAYLIST, SEED)!!
                 val documents = ApplicationProvider.getApplicationContext<Context>().filesDir
                 val spec = engine.downloadPlanSurah(
                     reciterId = target.reciter.id,
@@ -263,7 +266,7 @@ class SystemPlaylistBehaviorTest {
     // @ai-start
     @Test
     fun aSurahLovedElsewhereIsOfferedForRemoval() = withScreen {
-        val target = shell.engine.resolveReciterForSystemPlaylist(PLAYLIST)!!
+        val target = shell.engine.resolveReciterForSystemPlaylistSeeded(PLAYLIST, SEED)!!
         val surah = playlist.surahIds.first().toInt().toUShort()
         // The full player lies over this screen and writes while it stays composed.
         shell.engine.toggleLovedRecitation(surah, target.reciter.id, target.rewayah.id, null, 1_000L)
@@ -275,7 +278,30 @@ class SystemPlaylistBehaviorTest {
     }
     // @ai-end
 
+    // @ai-start
+    @Test
+    fun anOpeningOffersTheReciterOfItsOwnSeed() {
+        fun ReciterUiTestShell.offered(seed: Long) =
+            engine.resolveReciterForSystemPlaylistSeeded(PLAYLIST, seed)!!.reciter
+
+        var openingSeed = SEED
+        withScreen(
+            seed = { shell ->
+                val fixed = shell.engine.resolveReciterForSystemPlaylist(PLAYLIST)!!.reciter.id
+                (1L..100L).first { shell.offered(it).id != fixed }.also { openingSeed = it }
+            },
+        ) {
+            val name = reciterLocalizedName(shell.offered(openingSeed), false)
+            openOptions()
+            waitFor {
+                hasNodeWithText(shell.strings.format("collection:systemPlaylist.withReciter", mapOf("reciter" to name)))
+            }
+        }
+    }
+    // @ai-end
+
     private companion object {
         const val PLAYLIST = "juz-amma"
+        const val SEED = 7L
     }
 }
