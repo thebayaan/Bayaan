@@ -599,6 +599,16 @@ jobs:
           flows=$flows,AppWalkUITests/testD_Search,AppWalkUITests/testH_Persistence
           ./scripts/walk-ios.sh ios "$RUNNER_TEMP/screens/store" iPhone "$flows"
 
+      - name: Walk through downloads, uploads, adhkar and the queue of the store build
+        if: always() && steps.release.outcome == 'success'
+        timeout-minutes: 25
+        env:
+          STORE_BUILD: '1'
+        run: |
+          flows=AppWalkListeningUITests/testA_DownloadAndPlay,AppWalkListeningUITests/testC_Queue
+          flows=$flows,AppWalkListeningUITests/testJ_Adhkar,AppWalkListeningMoreUITests/testP_Uploads
+          ./scripts/walk-ios.sh ios "$RUNNER_TEMP/screens/store-listening" iPhone "$flows"
+
       - name: Upload screenshots
         if: always() && steps.smoke.outcome != 'skipped'
         uses: actions/upload-artifact@v4

@@ -31,12 +31,7 @@ final class AppWalkListeningMorePadUITests: AppWalkCase {
         require(waitUntil(15) { Array(upNext().prefix(3)) == [names[0], names[2], names[3]] }, "\(names[1]) to leave the queue, not \(upNext().prefix(4))")
 
         let rows = app.buttons.matching(NSPredicate(format: "identifier MATCHES 'queue_row_[0-9]+'"))
-        rows.element(boundBy: 2).press(
-            forDuration: 1.2,
-            thenDragTo: rows.element(boundBy: 0),
-            withVelocity: .slow,
-            thenHoldForDuration: 0.5
-        )
+        dragToTopOfQueue(row: 2)
         note(waitUntil(10) { upNext().first == names[3] }, "dragging \(names[3]) to the top gave \(upNext().prefix(3))")
         shot("moved")
 

@@ -198,4 +198,61 @@ final class AppWalkReadingMoreUITests: AppWalkReadingCase {
         shot("adhkar")
         report()
     }
+
+    // MARK: - g) The scrolling list opens where the reader was
+
+    func testG_ScrollingListKeepsItsPlace() {
+        flow = "mg"
+        start(page: 50)
+        resetReader()
+        openSettings()
+        choose("settings_view_list")
+        choose("settings_scroll_vertical")
+        closeSettings()
+        waitForStillScreen()
+        noteTopOfPage50("after changing to the list")
+        shot("changed")
+        restart()
+        waitForStillScreen()
+        noteTopOfPage50("after a restart")
+        shot("restarted")
+        visit("bayaan://mushaf?page=300")
+        notePage(300, "after a link in the list")
+        visit("bayaan://mushaf?page=50")
+        notePage(50, "after a link back")
+        waitForStillScreen()
+        noteTopOfPage50("after a link back")
+        shot("link-back")
+        // The list does not hold on to its verse against the reader.
+        app.swipeUp()
+        waitForStillScreen()
+        let first = element("reading_list_badge_3:1")
+        note(!first.exists || first.frame.maxY < 60, "the list went back to 3:1 after a swipe")
+        shot("swiped")
+        resetReader()
+        report()
+    }
+
+    // MARK: - h) Following the recitation
+
+    func testH_RecitationTurnsThePage() {
+        flow = "mh"
+        start(page: 50)
+        resetReader()
+        // Once a reciter is chosen, Play from Here goes on to the end of the surah.
+        tap(element("mushaf_toolbar_play"), "Play in the reader's toolbar")
+        confirmPlayback()
+        note(waitUntil(60) { !recitedVerse().isEmpty }, "the page is not recited")
+        stopReciting()
+        // Near the end of the page, in a surah that goes on.
+        let verse = longPressVerse(atHeight: 0.84)
+        tap(element("verse_action_play"), "Play from Here at \(verse)")
+        note(waitUntil(60) { recitedVerse() == verse }, "the recitation is at '\(recitedVerse())', not at \(verse)")
+        pageShot("playing")
+        let turned = waitUntil(150) { pageTitle(51).exists }
+        note(turned, "the reader stays on '\(readerTitleText)' while \(recitedVerse()) is recited")
+        pageShot("turned")
+        stopReciting()
+        report()
+    }
 }

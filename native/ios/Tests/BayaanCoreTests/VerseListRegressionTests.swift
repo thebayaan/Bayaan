@@ -800,6 +800,21 @@ final class VerseListRegressionTests: XCTestCase {
         }
     }
 
+    /// Verses above the row that a jump went to can push it down once they are drawn.
+    func testAPinnedRowIsPutBackForAWhileAndNotForever() {
+        let start = Date(timeIntervalSince1970: 1_000)
+        var pin = ReadingListPin(rowID: "3:1", until: start.addingTimeInterval(5))
+        XCTAssertFalse(pin.shouldCorrect(offset: 1, at: start))
+        XCTAssertTrue(pin.shouldCorrect(offset: 900, at: start))
+        XCTAssertTrue(pin.shouldCorrect(offset: -40, at: start))
+        XCTAssertEqual(pin.corrections, 2)
+        XCTAssertFalse(pin.shouldCorrect(offset: 900, at: start.addingTimeInterval(5)))
+
+        while pin.shouldCorrect(offset: 900, at: start) {}
+        XCTAssertEqual(pin.corrections, ReadingListPin.mostCorrections)
+        XCTAssertFalse(pin.isActive(at: start))
+    }
+
     /// The rows take the footnotes from the loader, so a list that opens with the app gets them too.
     @MainActor
     func testFootnotesLoadWithTheRows() async {
