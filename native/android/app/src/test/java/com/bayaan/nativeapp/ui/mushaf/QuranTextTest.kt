@@ -141,8 +141,10 @@ class QuranTextTest {
             MarksFont.remember(family, script)
             draw { Text("") }
             draw { Word(coloured) }
-            // The copy is made in the background.
-            compose.waitUntil(20_000) { draw { Word(coloured) }.any(::isBlue) }
+            // The copy is made in the background, and the text on the screen takes it up by itself.
+            compose.waitUntil(60_000) { MarksFont.ready(compose.activity.applicationContext, family) != null }
+            compose.waitUntil(60_000) { pictureOfNow().any(::isBlue) }
+            // A text that comes after that has its colours from the start.
             val inColours = draw { Word(coloured) }
             assertTrue("$name: the alef is blue", inColours.count(::isBlue) > 40)
             assertTrue("$name: the waw is red", inColours.count(::isRed) > 150)
@@ -179,6 +181,10 @@ class QuranTextTest {
 
     private fun draw(content: @Composable () -> Unit): IntArray {
         shown = content
+        return pictureOfNow()
+    }
+
+    private fun pictureOfNow(): IntArray {
         compose.waitForIdle()
         val view = compose.activity.window.decorView
         val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)

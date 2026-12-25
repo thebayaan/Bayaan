@@ -109,6 +109,9 @@ def reciter_page(slug="mishary-alafasi", name=walk.RECITER, order="Desc"):
     """The page of a reciter. From the last surah on, the short ones are on the screen."""
     open_link(f"bayaan://reciter/{slug}")
     find(name)
+    if slug == "mishary-alafasi":
+        # The page opens on the rewayah of last time.
+        tap(re.compile("^Hafs"))
     tap(order)
 
 
@@ -527,7 +530,7 @@ def adhkar():
     expect(any(len(e.text) > 25 for e in elements()), "the saved dhikr is not there")
 
     open_link("bayaan://adhkar/morning-adhkar")
-    tap(re.compile("(?i)^play all"))
+    tap(re.compile("(?i)^(play|resume) all$"))
     wait_for_media(PLAYING)
     first = playback()[3]
     headset("next")
@@ -623,6 +626,8 @@ def start(flows, prefix, about):
     find(re.compile("^(Skip|Home)$"), seconds=90)
     if shows("Skip"):
         tap("Skip")
+        # Until its data is unpacked the app has no reciters. Slow emulators need two minutes.
+        wait_for(lambda: "Hot-reloaded" in adb("logcat", "-d", "-s", "UniFfiBayaanEngine"), 300, "nothing was unpacked")
     find("Home")
     return walk.run(flows, after_each=restore, prefix=prefix)
 

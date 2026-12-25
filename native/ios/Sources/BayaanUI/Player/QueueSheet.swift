@@ -212,10 +212,11 @@ public struct PlayerQueueListView: View {
                 List {
                     // Header: Up Next count + Repeat / Shuffle / Clear chips (`QueuePane.tsx:494-536`)
                     queueHeaderSection(trackCount: tracks.count, upNextCount: upNext.count)
+                        .modifier(QueueTopReader(space: Self.listSpace, topMargin: topInset, isAtTop: $isAtTop))
+                        // Outermost: the list does not see what a row sets inside a modifier of its own.
                         .listRowBackground(Color.clear)
                         .listRowSeparator(.hidden)
                         .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 4, trailing: 16))
-                        .modifier(QueueTopReader(space: Self.listSpace, topMargin: topInset, isAtTop: $isAtTop))
 
                     // Now Playing section (inert tap while playing/paused; playable when ended)
                     if let currentTrack {
