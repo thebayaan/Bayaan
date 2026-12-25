@@ -61,6 +61,7 @@ import com.bayaan.nativeapp.ui.components.LocalFloatingChromeBottomPadding
 import com.bayaan.nativeapp.ui.components.icons.BayaanIcon
 import com.bayaan.nativeapp.ui.components.icons.BayaanIconImage
 import com.bayaan.nativeapp.ui.navigation.LocalCollectionDestinationObserver
+import com.bayaan.nativeapp.ui.navigation.LocalCollectionSinglePane
 import com.bayaan.nativeapp.ui.reciters.PlaylistPickerDialog
 import com.bayaan.nativeapp.ui.resilience.NetworkStatusMonitor
 import com.bayaan.nativeapp.ui.surahs.SurahInfoSheet
@@ -223,7 +224,8 @@ fun CollectionScreen(
     }
 
     val isTablet = isCollectionTablet()
-    val useTwoPane = isTablet && LocalConfiguration.current.screenWidthDp >= 960
+    // A page pushed outside Collection shows its destination alone.
+    val useTwoPane = isTablet && LocalConfiguration.current.screenWidthDp >= 960 && !LocalCollectionSinglePane.current
 
     fun openCategory(category: CollectionCategoryId, replaceRoot: Boolean = false) {
         when (category) {
@@ -833,6 +835,7 @@ private fun CollectionDestinationHost(
                 onRankReciters = { query, candidates ->
                     controller?.rankReciters(query, candidates) ?: candidates
                 },
+                onRankSurahs = controller?.let { it::rankSurahs },
             )
         }
 

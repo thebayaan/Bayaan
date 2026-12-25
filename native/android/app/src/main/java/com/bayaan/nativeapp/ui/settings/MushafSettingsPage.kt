@@ -1063,7 +1063,7 @@ private fun MushafSwitchRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clickable(role = Role.Switch) { onCheckedChange(!checked) }
+            .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange)
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -1086,7 +1086,7 @@ private fun MushafSwitchRow(
         Spacer(Modifier.width(12.dp))
         BayaanSwitch(
             checked = checked,
-            onCheckedChange = onCheckedChange,
+            onCheckedChange = null,
             scale = 0.8f,
         )
     }

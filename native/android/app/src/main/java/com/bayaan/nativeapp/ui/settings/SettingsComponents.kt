@@ -299,7 +299,8 @@ fun SettingsRow(
 @Composable
 fun BayaanSwitch(
     checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
+    /** `null` when the surrounding row is the toggle, so TalkBack finds one control, not two. */
+    onCheckedChange: ((Boolean) -> Unit)?,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     scale: Float = 1.0f,

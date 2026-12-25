@@ -40,6 +40,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -50,6 +51,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -87,11 +89,14 @@ import com.bayaan.nativeapp.ui.components.TabletLayout
 import com.bayaan.nativeapp.ui.components.icons.BayaanIcon
 import com.bayaan.nativeapp.ui.components.icons.BayaanIconImage
 import com.bayaan.nativeapp.ui.mushaf.rememberSurahNamesGlyphFontFamily
+import com.bayaan.nativeapp.ui.reciters.LocalReciterSyncImageLoad
 import com.bayaan.nativeapp.ui.reciters.ReciterPortraitAssets
 import com.bayaan.nativeapp.ui.surahs.A5FeatherIcons
 import com.bayaan.nativeapp.ui.surahs.NowPlayingBars
 import com.bayaan.nativeapp.ui.surahs.activeSurahTitleStyle
 import com.bayaan.nativeapp.ui.theme.Bayaan
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** Single menu / sheet action entry matching `CollectionOptionsPayload` in `develop-ref`. */
 @Immutable
@@ -670,6 +675,8 @@ fun CollectionHeroHeader(
         if (showPlaybackActions) {
             Spacer(Modifier.height(14.dp))
             // Visual LTR order preserved for audio transport buttons even in Arabic RTL (`forceLTR`).
+            // The menu opened from the row is not part of it and keeps the page's direction.
+            val pageDirection = LocalLayoutDirection.current
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -683,18 +690,20 @@ fun CollectionHeroHeader(
                                 .background(colors.textSecondary(0.08f)),
                             contentAlignment = Alignment.Center,
                         ) {
-                            CollectionOptionsTrigger(
-                                title = optionsTitle,
-                                subtitle = optionsSubtitle,
-                                actions = optionsActions,
-                                iconTint = colors.text,
-                                iconSize = 20.dp,
-                                contentDescription = strings.format(
-                                    key = "player:queue.moreFor",
-                                    params = mapOf("title" to optionsTitle),
-                                    fallback = "More options for $optionsTitle",
-                                ),
-                            )
+                            CompositionLocalProvider(LocalLayoutDirection provides pageDirection) {
+                                CollectionOptionsTrigger(
+                                    title = optionsTitle,
+                                    subtitle = optionsSubtitle,
+                                    actions = optionsActions,
+                                    iconTint = colors.text,
+                                    iconSize = 20.dp,
+                                    contentDescription = strings.format(
+                                        key = "player:queue.moreFor",
+                                        params = mapOf("title" to optionsTitle),
+                                        fallback = "More options for $optionsTitle",
+                                    ),
+                                )
+                            }
                         }
                     }
 
@@ -1090,9 +1099,8 @@ fun CollectionReciterImage(
     val shape = RoundedCornerShape(cornerRadius)
     val placeholderBg = if (colors.isDark) colors.text(0.08f) else colors.text(0.06f)
     val placeholderTint = colors.textSecondary(0.55f)
-    val localBitmap = remember(context, reciterLookupName, contentDescription) {
-        ReciterPortraitAssets.loadLocalBitmap(context, reciterLookupName, contentDescription)
-    }
+    val portrait = rememberLocalPortrait(reciterLookupName, contentDescription)
+    val localBitmap = portrait.bitmap
     val validUrl = remember(imageUrl) {
         imageUrl?.trim()?.takeIf { url ->
             url.startsWith("https://", ignoreCase = true) || url.startsWith("http://", ignoreCase = true)
@@ -1111,9 +1119,12 @@ fun CollectionReciterImage(
                 bitmap = localBitmap,
                 contentDescription = contentDescription,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag("collection_local_portrait"),
             )
-        } else if (validUrl != null) {
+        } else if (validUrl != null && portrait.isResolved) {
+            // Not before the bundled portrait is known to be missing: it needs no network.
             SubcomposeAsyncImage(
                 model = validUrl,
                 contentDescription = contentDescription,
@@ -1145,6 +1156,35 @@ fun CollectionReciterImage(
             )
         }
     }
+}
+
+/** A reciter's bundled portrait; [isResolved] once it is known whether there is one. */
+private data class LocalPortrait(val bitmap: ImageBitmap?, val isResolved: Boolean)
+
+/** Indexes and decodes off the main thread, except in snapshot tests ([LocalReciterSyncImageLoad]). */
+@Composable
+private fun rememberLocalPortrait(lookupName: String?, displayName: String?): LocalPortrait {
+    val context = LocalContext.current
+    if (LocalReciterSyncImageLoad.current) {
+        return remember(context, lookupName, displayName) {
+            LocalPortrait(ReciterPortraitAssets.loadLocalBitmap(context, lookupName, displayName), true)
+        }
+    }
+    var portrait by remember(lookupName, displayName) {
+        val cached = ReciterPortraitAssets.cachedLocalBitmap(lookupName, displayName)
+        mutableStateOf(LocalPortrait(cached, cached != null))
+    }
+    LaunchedEffect(context, lookupName, displayName) {
+        if (!portrait.isResolved) {
+            withContext(Dispatchers.Main.immediate) {
+                val loaded = withContext(Dispatchers.IO) {
+                    ReciterPortraitAssets.loadLocalBitmap(context, lookupName, displayName)
+                }
+                portrait = LocalPortrait(loaded, true)
+            }
+        }
+    }
+    return portrait
 }
 
 internal val CollectionTabletRowShape = RoundedCornerShape(12.dp)
