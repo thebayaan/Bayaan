@@ -138,10 +138,9 @@ def transport():
     tap("Next")
     wait_for(lambda: "Al-Mulk" not in playback()[3], 15, "next stayed at Al-Mulk")
     following = playback()[3]
-    # Later than a moment after its start, previous only starts the surah again.
-    tap("Previous")
-    if "Al-Mulk" not in playback()[3]:
-        tap("Previous")
+    # After its first three seconds previous starts the surah again, so the second tap has to be quick.
+    x, y = find("Previous").center
+    shell(f"input tap {x} {y}; sleep 1; input tap {x} {y}")
     wait_for_title("Al-Mulk")
     save("transport")
     print(f"        next was '{following}'", flush=True)
@@ -178,6 +177,9 @@ def adhkar_link():
     save("adhkar-link")
     find(now)
     open_tab("Home")
+    # Holding its card under Continue Listening offers it.
+    x, y = find(re.compile(r"^Dhikr \d+ of \d+$")).center
+    shell(f"input swipe {x} {y} {x} {y} 900")
     tap("Stop adhkar")
     open_link("bayaan://adhkar-playing")
     save("adhkar-link-without-session")
