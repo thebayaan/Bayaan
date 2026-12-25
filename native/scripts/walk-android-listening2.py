@@ -336,12 +336,15 @@ def text_of_the_rewayah():
         headset("pause")
         open_player()
         time.sleep(4)
-        for _ in range(2):
-            shell("input swipe 540 1400 540 900 600")
-        time.sleep(2)
+        lines = []
+        for _ in range(6):
+            # Only the letters: the two rewayat are written with different marks.
+            lines = [line for line in arabic_text() if re.match("ما?لك يوم الدين", re.sub("[^\u0621-\u064A ]", "", line.replace("\u0671", "\u0627")))]
+            if lines:
+                break
+            shell("input swipe 540 1300 540 900 600")
+            time.sleep(2)
         save(f"text-{rewayah.lower()}")
-        # Only the letters: the two rewayat are written with different marks.
-        lines = [line for line in arabic_text() if re.match("ما?لك يوم الدين", re.sub("[^\u0621-\u064A ]", "", line.replace("\u0671", "\u0627")))]
         print(f"        {rewayah}: {lines[:1]}", flush=True)
         expect(lines, f"verse 'Master of the Day of Judgement' is not on the screen for {rewayah}")
         # Hafs reads maaliki with a long a, Warsh maliki.
