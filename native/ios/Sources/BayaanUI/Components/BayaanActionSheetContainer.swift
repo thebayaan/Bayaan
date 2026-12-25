@@ -274,8 +274,9 @@ public struct BayaanActionSheetContainer<Content: View>: View {
         let scene = scenes.first(where: { $0.activationState == .foregroundActive }) ?? scenes.first
         let keyWindow = scene?.windows.first(where: \.isKeyWindow) ?? scene?.windows.first
         let h = keyWindow?.bounds.height ?? scene?.screen.bounds.height ?? fallbackHeight
-        let top = keyWindow?.safeAreaInsets.top ?? 0
-        let bot = keyWindow?.safeAreaInsets.bottom ?? fallbackBottomSafe
+        let insets = BayaanWindowInsets.shared
+        let top = insets.top
+        let bot = keyWindow != nil ? insets.bottom : fallbackBottomSafe
         return (h, top, bot)
         #else
         return (fallbackHeight, 0, fallbackBottomSafe)
