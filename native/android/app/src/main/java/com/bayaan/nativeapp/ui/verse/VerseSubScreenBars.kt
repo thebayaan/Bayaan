@@ -10,9 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
@@ -20,7 +18,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -30,12 +30,10 @@ import androidx.compose.ui.unit.sp
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.ui.components.BayaanMushafIcons
 import com.bayaan.nativeapp.ui.study.StudyPalette
-import com.bayaan.nativeapp.ui.study.VerseSheetScreen
 
 @Composable
 internal fun SubScreenBackHeader(
-    screen: VerseSheetScreen,
-    verseRefLabel: String,
+    title: String,
     palette: StudyPalette,
     showContentSettings: Boolean,
     onBack: () -> Unit,
@@ -45,7 +43,7 @@ internal fun SubScreenBackHeader(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(bottom = 10.dp),
+            .padding(top = 4.dp, bottom = 7.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -53,9 +51,9 @@ internal fun SubScreenBackHeader(
             modifier = Modifier
                 .clip(RoundedCornerShape(8.dp))
                 .clickable(role = Role.Button, onClick = onBack)
-                .padding(vertical = 4.dp, horizontal = 2.dp),
+                .padding(vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             Icon(
                 imageVector = if (LocalLayoutDirection.current == LayoutDirection.Rtl) {
@@ -68,7 +66,7 @@ internal fun SubScreenBackHeader(
                 modifier = Modifier.size(16.dp),
             )
             Text(
-                text = strings.get(screen.titleKey, screen.fallbackTitle),
+                text = title,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = palette.text,
@@ -77,11 +75,12 @@ internal fun SubScreenBackHeader(
 
         if (showContentSettings) {
             Icon(
-                imageVector = Icons.Filled.Settings,
+                imageVector = Icons.Outlined.Settings,
                 contentDescription = strings.get("sheets:verseActions.contentSettings", "Content settings"),
-                tint = palette.text.copy(alpha = 0.55f),
+                tint = palette.text.copy(alpha = 0.5f),
                 modifier = Modifier
-                    .size(20.dp)
+                    .padding(4.dp)
+                    .size(16.dp)
                     .clickable(role = Role.Button, onClick = onOpenContentSettings),
             )
         }
@@ -98,42 +97,24 @@ internal fun VerseStepperFooter(
     onNext: () -> Unit,
 ) {
     val strings = LocalBayaanStrings.current
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
 
     HorizontalDivider(color = palette.rowDivider)
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 10.dp),
+            .padding(start = 16.dp, top = 15.dp, end = 16.dp, bottom = 13.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Surface(
-            shape = RoundedCornerShape(10.dp),
-            color = palette.cardBackground,
-            border = BorderStroke(1.dp, palette.cardBorder),
-            modifier = Modifier
-                .heightIn(min = 44.dp)
-                .clickable(enabled = hasPrev, role = Role.Button, onClick = onPrevious),
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = null,
-                    tint = if (hasPrev) palette.text else palette.text.copy(alpha = 0.25f),
-                    modifier = Modifier.size(15.dp),
-                )
-                Text(
-                    text = strings.get("sheets:translationContent.prev", "Prev"),
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (hasPrev) palette.text else palette.text.copy(alpha = 0.25f),
-                )
-            }
-        }
+        StepperButton(
+            label = strings.get("sheets:translationContent.prev", "Prev"),
+            icon = if (isRtl) BayaanMushafIcons.ChevronRight else BayaanMushafIcons.ChevronLeft,
+            iconLeads = true,
+            enabled = hasPrev,
+            palette = palette,
+            onClick = onPrevious,
+        )
 
         Text(
             text = verseLabel,
@@ -142,32 +123,57 @@ internal fun VerseStepperFooter(
             color = palette.textTertiary,
         )
 
-        Surface(
-            shape = RoundedCornerShape(10.dp),
-            color = palette.cardBackground,
-            border = BorderStroke(1.dp, palette.cardBorder),
-            modifier = Modifier
-                .heightIn(min = 44.dp)
-                .clickable(enabled = hasNext, role = Role.Button, onClick = onNext),
+        StepperButton(
+            label = strings.get("common:actions.next", "Next"),
+            icon = if (isRtl) BayaanMushafIcons.ChevronLeft else BayaanMushafIcons.ChevronRight,
+            iconLeads = false,
+            enabled = hasNext,
+            palette = palette,
+            onClick = onNext,
+        )
+    }
+}
+
+@Composable
+private fun StepperButton(
+    label: String,
+    icon: ImageVector,
+    iconLeads: Boolean,
+    enabled: Boolean,
+    palette: StudyPalette,
+    onClick: () -> Unit,
+) {
+    val content = if (enabled) palette.text else palette.text.copy(alpha = 0.3f)
+    val image: @Composable () -> Unit = {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = content,
+            modifier = Modifier.size(18.dp),
+        )
+    }
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = palette.cardBackground,
+        border = BorderStroke(1.dp, palette.cardBorder),
+        modifier = Modifier
+            .alpha(if (enabled) 1f else 0.4f)
+            .heightIn(min = 40.dp)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
         ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Text(
-                    text = strings.get("common:actions.next", "Next"),
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (hasNext) palette.text else palette.text.copy(alpha = 0.25f),
-                )
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                    contentDescription = null,
-                    tint = if (hasNext) palette.text else palette.text.copy(alpha = 0.25f),
-                    modifier = Modifier.size(15.dp),
-                )
-            }
+            if (iconLeads) image()
+            Text(
+                text = label,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = content,
+            )
+            if (!iconLeads) image()
         }
     }
 }
