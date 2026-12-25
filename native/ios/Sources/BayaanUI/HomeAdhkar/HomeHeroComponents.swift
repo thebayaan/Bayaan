@@ -390,6 +390,7 @@ public struct SavedAdhkarHeroView: View {
                         }
                     }
                     .padding(BayaanScale.ms(10))
+                    .frame(maxHeight: .infinity, alignment: .top)
                 }
                 .frame(maxWidth: .infinity)
                 .frame(height: height)

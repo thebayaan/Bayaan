@@ -226,6 +226,7 @@ public struct AdhkarCategoryDetailView: View {
             }
             ToolbarItem(placement: .adhkarTrailing) {
                 playAllButton
+                    .padding(.trailing, BayaanScale.ms(6))
             }
         }
         .navigationDestination(item: $readerStart) { start in

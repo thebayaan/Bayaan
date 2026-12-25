@@ -217,7 +217,7 @@ extension ReciterDetailView {
             Spacer(minLength: 0)
 
             HStack(spacing: 0) {
-                // Loved-only Heart Filter Toggle (outline when inactive, filled red when active)
+                // Loved-only Heart Filter Toggle (always filled, red when active)
                 Button {
                     #if os(iOS)
                     BayaanHaptics.impact(.light)
@@ -237,7 +237,7 @@ extension ReciterDetailView {
                         .heart,
                         size: BayaanScale.ms(22),
                         color: lovedOnlyFilter ? theme.error : theme.textSecondary,
-                        filled: lovedOnlyFilter
+                        filled: true
                     )
                     .scaleEffect(lovedHeartScale)
                     .padding(.horizontal, BayaanScale.ms(6))

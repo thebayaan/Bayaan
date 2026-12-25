@@ -492,9 +492,7 @@ public struct MushafToolbarView: View {
 
     private var resolvedBottomPadding: CGFloat {
         #if os(iOS)
-        // On a phone, keep the 48pt floating glass pill cleanly below the bottom page numeral (`78..92pt`)
-        // on both 6.1" notch iPhones (iPhone 14) and 6.3" Dynamic Island iPhones (iPhone 16/17 Pro),
-        // placing the toolbar at `22..70pt` from the screen bottom with 8pt clear air above it.
+        // On an upright phone the 48pt bar stands 28 to 76pt from the bottom, below the page number at 78pt.
         return layout.bottom - windowSafeBottom
         #else
         return 12

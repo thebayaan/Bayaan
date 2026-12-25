@@ -76,6 +76,16 @@ public struct CollectionMaxWidthContainer<Content: View>: View {
 
 // MARK: - Centered Hero Circle & Action Buttons (`downloads.tsx`, `playlists.tsx`, `LovedHeader.tsx`, `uploads.tsx`)
 
+/// The sizes under the hero icon, which differ between RN's pages.
+public enum CollectionHeroStyle: Sendable {
+    /// `downloads.tsx`, `uploads.tsx`, `LovedHeader.tsx`, `PlaylistHeader.tsx`
+    case standard
+    /// `playlists.tsx`, `favorite-reciters.tsx`: more room below.
+    case aboveActionBar
+    /// `bookmarks.tsx`, `notes.tsx`: a larger title and a secondary count.
+    case savedVerses
+}
+
 public struct CollectionHeroHeader<HeroGlyph: View>: View {
     @Environment(\.bayaanTheme) private var theme
     @Environment(\.bayaanLanguage) private var language
@@ -88,6 +98,7 @@ public struct CollectionHeroHeader<HeroGlyph: View>: View {
     public let onShuffle: (() -> Void)?
     /// Disables Play and Shuffle only: an empty playlist can still be renamed or deleted.
     public let actionsDisabled: Bool
+    public let style: CollectionHeroStyle
     public let heroGlyph: () -> HeroGlyph
 
     public init(
@@ -98,6 +109,7 @@ public struct CollectionHeroHeader<HeroGlyph: View>: View {
         onPlayAll: (() -> Void)? = nil,
         onShuffle: (() -> Void)? = nil,
         actionsDisabled: Bool = false,
+        style: CollectionHeroStyle = .standard,
         @ViewBuilder heroGlyph: @escaping () -> HeroGlyph
     ) {
         self.title = title
@@ -107,10 +119,20 @@ public struct CollectionHeroHeader<HeroGlyph: View>: View {
         self.onPlayAll = onPlayAll
         self.onShuffle = onShuffle
         self.actionsDisabled = actionsDisabled
+        self.style = style
         self.heroGlyph = heroGlyph
     }
 
+    private var bottomPadding: CGFloat {
+        switch style {
+        case .standard: 10
+        case .aboveActionBar: 30
+        case .savedVerses: 24
+        }
+    }
+
     public var body: some View {
+        let isSavedVerses = style == .savedVerses
         VStack(spacing: 0) {
             VStack(spacing: 0) {
                 ZStack {
@@ -125,19 +147,24 @@ public struct CollectionHeroHeader<HeroGlyph: View>: View {
                 .padding(.bottom, BayaanScale.ms(12))
 
                 Text(title)
-                    .bayaanTextStyle(size: BayaanScale.ms(17), weight: .bold, language: language, tracking: -0.3)
+                    .bayaanTextStyle(
+                        size: BayaanScale.ms(isSavedVerses ? 22 : 17),
+                        weight: .bold,
+                        language: language,
+                        tracking: isSavedVerses ? 0 : -0.3
+                    )
                     .foregroundStyle(theme.text)
                     .multilineTextAlignment(.center)
-                    .padding(.bottom, BayaanScale.ms(8))
+                    .padding(.bottom, BayaanScale.ms(isSavedVerses ? 4 : 8))
 
                 Text(subtitle)
-                    .font(BayaanFont.ui(size: BayaanScale.ms(12), weight: .regular, language: language))
-                    .foregroundStyle(theme.text)
+                    .font(BayaanFont.ui(size: BayaanScale.ms(isSavedVerses ? 14 : 12), weight: .regular, language: language))
+                    .foregroundStyle(isSavedVerses ? theme.textSecondary : theme.text)
                     .multilineTextAlignment(.center)
-                    .padding(.bottom, BayaanScale.ms(8))
+                    .padding(.bottom, isSavedVerses ? 0 : BayaanScale.ms(8))
             }
-            .padding(.top, BayaanScale.ms(16))
-            .padding(.bottom, BayaanScale.ms(10))
+            .padding(.top, BayaanScale.ms(isSavedVerses ? 24 : 16))
+            .padding(.bottom, BayaanScale.ms(bottomPadding))
             .padding(.horizontal, BayaanScale.ms(20))
 
             if optionsMenuModel != nil || onPlayAll != nil || onShuffle != nil {
