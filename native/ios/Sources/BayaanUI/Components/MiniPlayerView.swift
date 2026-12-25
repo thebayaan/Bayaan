@@ -130,7 +130,7 @@ public struct MiniPlayerView: View {
 
                             Text(subtitle)
                                 .font(BayaanFont.ui(size: 11, weight: .medium, language: language))
-                                .foregroundStyle(theme.text.opacity(0.68))
+                                .foregroundStyle(theme.text.opacity(0.5))
                                 .lineLimit(1)
                         }
 

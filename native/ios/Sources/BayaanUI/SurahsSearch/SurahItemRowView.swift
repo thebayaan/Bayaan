@@ -304,13 +304,13 @@ public struct SurahItemRowView<OptionsMenuContent: View>: View {
             if !glyph.isEmpty {
                 Text(glyph)
                     .font(BayaanSurahCalligraphy.font(size: BayaanScale.ms(20)))
-                    .foregroundStyle(isCurrentTrack ? theme.readableAccent() : theme.text)
+                    .foregroundStyle(theme.text)
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
             } else {
                 Text(surah.nameArabic)
                     .font(BayaanFont.quranArabic(size: BayaanScale.ms(16)))
-                    .foregroundStyle(isCurrentTrack ? theme.readableAccent() : theme.text)
+                    .foregroundStyle(theme.text)
                     .lineLimit(1)
             }
         }
@@ -332,13 +332,7 @@ public struct SurahItemRowView<OptionsMenuContent: View>: View {
                 titleView
 
                 if isLoved {
-                    M5FeatherIconView(
-                        .heart,
-                        size: BayaanScale.ms(13),
-                        color: theme.text,
-                        lineWidth: 2.0,
-                        filled: true
-                    )
+                    BayaanIconView(.heart, size: BayaanScale.ms(14), color: theme.text, filled: true)
                 }
             }
 
@@ -352,8 +346,12 @@ public struct SurahItemRowView<OptionsMenuContent: View>: View {
                     )
                 } else if isDownloaded {
                     Image(systemName: "arrow.down.circle.fill")
-                        .font(.system(size: BayaanScale.ms(12), weight: .medium))
+                        .resizable()
+                        .scaledToFit()
                         .foregroundStyle(theme.textSecondary)
+                        // The disc of Ionicons takes 416 of the icon's 512 units.
+                        .frame(width: BayaanScale.ms(12) * 416 / 512)
+                        .frame(width: BayaanScale.ms(12), height: BayaanScale.ms(12))
                 }
 
                 Text(secondaryText)

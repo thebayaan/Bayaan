@@ -704,6 +704,12 @@ final class ListeningPanesTests: XCTestCase {
         XCTAssertEqual(subtitle(upload(type: .other, category: .lecture)), "My Recitations · Lecture")
         XCTAssertEqual(subtitle(upload(type: .surah, category: .lecture)), "My Recitations")
         XCTAssertEqual(subtitle(nil), "My Recitations")
+        // The phone's list shows the same words apart, the tags as small labels.
+        let names = BayaanPlayerStudyL10n.queueRowNames(
+            uploadTrack(), upload: upload(verses: 1...5, recordingType: .salah), engine: nil, language: .en
+        )
+        XCTAssertEqual(names.artist, "My Recitations")
+        XCTAssertEqual(names.tags, ["1-5", "Salah"])
 
         var fromVerse = upload()
         fromVerse.startVerse = 12
