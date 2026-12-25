@@ -2,6 +2,7 @@
 package com.bayaan.nativeapp.ui.mushaf
 
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.sp
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -47,5 +48,19 @@ class MushafDrawingRulesTest {
             text.spanStyles.sortedBy { it.start }.map { text.text.substring(it.start, it.end) },
         )
         assertEquals(TextDecoration.Underline, text.spanStyles.first { it.start == 2 }.item.textDecoration)
+    }
+
+    @Test
+    fun footnotesAreMarkedInBracketsOnTheLine() {
+        val raw = "In the name of Allah,<sup foot_note=226402>1</sup> the Merciful.<sup foot_note=\"226403\">2</sup>"
+        val notes = mapOf("226402" to "a", "226403" to "b")
+        val text = translationWithFootnotes(raw, "plain", notes, 20f)
+        assertEquals("In the name of Allah,[1] the Merciful.[2]", text.text)
+        assertEquals(
+            listOf("226402" to "[1]", "226403" to "[2]"),
+            text.getStringAnnotations("footnote", 0, text.length).map { it.item to text.text.substring(it.start, it.end) },
+        )
+        assertEquals(15.sp, text.spanStyles.first().item.fontSize)
+        assertEquals("a text without marks shows none", "plain", translationWithFootnotes("plain", "plain", notes, 20f).text)
     }
 }

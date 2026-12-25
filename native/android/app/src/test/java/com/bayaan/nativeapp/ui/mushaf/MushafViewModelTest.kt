@@ -882,6 +882,18 @@ class MushafViewModelTest {
         assertNull(viewModel.uiState.value.pendingPlaybackStart)
     }
 
+    @Test
+    fun theVerseChosenInARewayahIsKeptWhileAReciterIsPicked() = withPlayback("no_recording_unit", chooseRecording = false) { _, viewModel, _ ->
+        viewModel.setRewayah(RewayahId.WARSH)
+        advanceUntilIdle()
+        viewModel.playMushafFromVerse(VerseKey(1, 7), "1:7")
+        advanceUntilIdle()
+        assertEquals(VerseKey(1, 7), viewModel.uiState.value.pendingPlaybackStart)
+        assertEquals("1:7", viewModel.uiState.value.pendingPlaybackUnitKey)
+        viewModel.clearPendingPlaybackStart()
+        assertNull(viewModel.uiState.value.pendingPlaybackUnitKey)
+    }
+
     private fun withPlayback(
         name: String,
         bridge: RecordingPlayerBridge = RecordingPlayerBridge(),

@@ -31,7 +31,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
-import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
@@ -314,7 +313,6 @@ fun MushafScreen(
     // Page state of each surface (strictly 604 pages)
     val firstIndex = (uiState.currentPage - 1).coerceIn(0, TOTAL_MUSHAF_PAGES - 1)
     val horizontalPagerState = rememberPagerState(initialPage = firstIndex, pageCount = { TOTAL_MUSHAF_PAGES })
-    val versePagerState = rememberPagerState(initialPage = firstIndex, pageCount = { TOTAL_MUSHAF_PAGES })
     val verticalListState = rememberLazyListState(initialFirstVisibleItemIndex = firstIndex)
 
     // The view follows jumps and playback, never the page it reported itself.
@@ -326,24 +324,22 @@ fun MushafScreen(
         followedJump.intValue = target.jumpCount
         when (surface) {
             ReaderSurface.PAGES, ReaderSurface.VERSE_PAGES -> horizontalPagerState.goTo(targetIndex, isAnimated)
-            ReaderSurface.VERSE_SCROLL -> versePagerState.goTo(targetIndex, isAnimated)
             ReaderSurface.PAGE_SCROLL ->
                 if (isAnimated && abs(verticalListState.firstVisibleItemIndex - targetIndex) == 1) {
                     verticalListState.animateScrollToItem(targetIndex)
                 } else {
                     verticalListState.scrollToItem(targetIndex)
                 }
-            // MushafSpreadView follows the current page itself.
-            ReaderSurface.SPREAD -> Unit
+            // These follow the current page themselves.
+            ReaderSurface.SPREAD, ReaderSurface.VERSE_SCROLL -> Unit
         }
     }
 
     LaunchedEffect(surface) {
         val shownPages = when (surface) {
             ReaderSurface.PAGES, ReaderSurface.VERSE_PAGES -> snapshotFlow { horizontalPagerState.currentPage + 1 }
-            ReaderSurface.VERSE_SCROLL -> snapshotFlow { versePagerState.currentPage + 1 }
             ReaderSurface.PAGE_SCROLL -> snapshotFlow { verticalListState.layoutInfo.readPage() }.filterNotNull()
-            ReaderSurface.SPREAD -> return@LaunchedEffect
+            ReaderSurface.SPREAD, ReaderSurface.VERSE_SCROLL -> return@LaunchedEffect
         }
         // The first page is where this surface was left, before the effect above moves it.
         shownPages
@@ -437,18 +433,6 @@ fun MushafScreen(
                     }
                 }
             }
-        val versePage: @Composable (pageNumber: Int, startsAtEnd: Boolean) -> Unit = { pageNumber, startsAtEnd ->
-            VerseListPage(
-                pageNumber = pageNumber,
-                // Only a page of the sideways pager names its surahs and juz and has the page design.
-                pageDesign = uiState.pageDesign.takeIf { surface == ReaderSurface.VERSE_PAGES },
-                startsAtEnd = startsAtEnd,
-                uiState = uiState,
-                themeSpec = themeSpec,
-                viewModel = viewModel,
-            )
-        }
-
         // The cutout and side navigation bar of a phone held sideways stay clear of the text.
         Box(
             modifier = Modifier
@@ -471,7 +455,14 @@ fun MushafScreen(
                                 if (surface == ReaderSurface.PAGES) {
                                     pageFrame(pageIndex + 1, uiState.pageDesign, true, Modifier.fillMaxSize())
                                 } else {
-                                    versePage(pageIndex + 1, false)
+                                    VerseListPage(
+                                        pageNumber = pageIndex + 1,
+                                        // Only here a list names its surahs and juz and has the page design.
+                                        pageDesign = uiState.pageDesign,
+                                        uiState = uiState,
+                                        themeSpec = themeSpec,
+                                        viewModel = viewModel,
+                                    )
                                 }
                             }
                         }
@@ -501,17 +492,20 @@ fun MushafScreen(
                         }
                     }
 
-                // The end of one page's list pulls the next page in.
-                ReaderSurface.VERSE_SCROLL ->
-                    VerticalPager(
-                        state = versePagerState,
-                        beyondViewportPageCount = 1,
-                        key = { pageIndex -> pageIndex + 1 },
-                        modifier = Modifier.fillMaxSize(),
-                    ) { pageIndex ->
-                        // Scrolling back goes on from the end of the page before.
-                        versePage(pageIndex + 1, pageIndex + 1 < uiState.currentPage)
+                // One list of the whole mushaf.
+                ReaderSurface.VERSE_SCROLL -> {
+                    val continuous = remember(uiState.verseEntriesByPage, uiState.failedVersePages) {
+                        ContinuousVerseList(uiState.verseEntriesByPage, uiState.failedVersePages)
                     }
+                    VerseListPage(
+                        pageNumber = uiState.currentPage,
+                        pageDesign = null,
+                        uiState = uiState,
+                        themeSpec = themeSpec,
+                        viewModel = viewModel,
+                        continuous = continuous,
+                    )
+                }
 
                 ReaderSurface.SPREAD -> {
                     MushafSpreadView(
@@ -777,6 +771,7 @@ fun MushafScreen(
             },
             rewayah = uiState.rewayah,
             isTablet = isTablet,
+            defaultStartUnit = uiState.pendingPlaybackUnitKey?.let(VerseKey::parse),
         )
     }
 
@@ -924,25 +919,20 @@ private fun PageLoadFailed(themeSpec: ReadingThemeSpec, onRetry: () -> Unit, mod
     )
 }
 
-/** One page of the verse list. */
+/** One page of the verse list, or all of them as one list. */
 @Composable
 private fun VerseListPage(
     pageNumber: Int,
     pageDesign: MushafPageDesign?,
-    startsAtEnd: Boolean,
     uiState: MushafUiState,
     themeSpec: ReadingThemeSpec,
     viewModel: MushafViewModel,
+    /** The whole mushaf in one list, in place of the one page. */
+    continuous: ContinuousVerseList? = null,
 ) {
-    val strings = LocalBayaanStrings.current
-    if (pageNumber in uiState.failedVersePages) {
-        val rewayahLabel = strings.rewayahShortName(uiState.rewayah)
+    if (continuous == null && pageNumber in uiState.failedVersePages) {
         MushafLoadFailedNotice(
-            title = strings.format(
-                "reader:verseUnits.loadFailed",
-                mapOf("rewayah" to rewayahLabel),
-                fallback = "Couldn't load the $rewayahLabel verses.",
-            ),
+            title = verseListFailedTitle(LocalBayaanStrings.current, uiState.rewayah),
             body = null,
             themeSpec = themeSpec,
             onRetry = viewModel::reloadPages,
@@ -991,7 +981,12 @@ private fun VerseListPage(
         isJumpTarget = uiState.jumpPage == pageNumber,
         askedSurah = uiState.askedSurah?.takeIf { it.page == pageNumber }?.surah,
         pageDesign = pageDesign,
-        startsAtEnd = startsAtEnd,
+        continuous = continuous,
+        jumpPage = uiState.jumpPage,
+        isTurn = uiState.isJumpAnimated,
+        onShownPage = viewModel::onPageSettled,
+        onRetry = viewModel::reloadPages,
+        followsToNextPage = uiState.autoPageTurnEnabled,
         modifier = Modifier.fillMaxSize(),
     )
 }

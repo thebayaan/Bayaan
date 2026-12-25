@@ -32,6 +32,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -67,7 +68,7 @@ import com.bayaan.nativeapp.ui.theme.ReadingThemeSpec
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun VerseByVerseScreen(
+internal fun VerseByVerseScreen(
     pageNumber: Int,
     rewayah: RewayahId,
     entries: List<VerseByVerseDisplayEntry>,
@@ -121,9 +122,19 @@ fun VerseByVerseScreen(
     askedSurah: Int? = null,
     /** Set where the list is one page of a sideways pager: it then names its surahs and juz, in this design. */
     pageDesign: MushafPageDesign? = null,
-    /** The page is reached from the one below it, by scrolling up. */
-    startsAtEnd: Boolean = false,
+    /** The list of the whole mushaf, in place of [entries]; [pageNumber] is then the page being read. */
+    continuous: ContinuousVerseList? = null,
+    /** The page the last jump went to, and whether it was a turn to the next one. */
+    jumpPage: Int = pageNumber,
+    isTurn: Boolean = false,
+    /** The continuous list was scrolled to a page. */
+    onShownPage: (Int) -> Unit = {},
+    onRetry: () -> Unit = {},
+    /** Whether the continuous list goes on to the next page with the recitation, or follows it on its page only. */
+    followsToNextPage: Boolean = true,
 ) {
+    @Suppress("NAME_SHADOWING")
+    val entries = continuous?.entries ?: entries
     val strings = LocalBayaanStrings.current
     val arabicFont = rememberStudyArabicFontFamily(studyArabicScript(script, rewayah))
     val hafsFont = rememberStudyArabicFontFamily(studyArabicScript(script, RewayahId.HAFS))
@@ -133,8 +144,13 @@ fun VerseByVerseScreen(
 
     // A page keeps its place until a jump goes to it: then it starts at the verse or surah asked for, or its top.
     val searchedRow = entries.rowIndexOf(searchHighlightedVerse, searchHighlightedUnitKey)
-    val listState = rememberSaveable(pageNumber, saver = LazyListState.Saver) {
-        LazyListState(firstVisibleItemIndex = searchedRow ?: if (startsAtEnd) PAST_THE_LAST_ITEM else 0)
+    val listState = if (continuous != null) {
+        // Its indices change as pages load, so a saved one would mean another verse.
+        remember { LazyListState(firstVisibleItemIndex = searchedRow ?: continuous.startOf(pageNumber)) }
+    } else {
+        rememberSaveable(pageNumber, saver = LazyListState.Saver) {
+            LazyListState(firstVisibleItemIndex = searchedRow ?: 0)
+        }
     }
     val followedJump = rememberSaveable(pageNumber) { mutableIntStateOf(0) }
     val recitedRowAtSurahJump = remember(pageNumber) { mutableIntStateOf(-1) }
@@ -143,44 +159,65 @@ fun VerseByVerseScreen(
     } else {
         -1
     }
-    // A page loaded ahead waits at the edge the reader will come from. A jump can put it on their other side;
-    // scrolling into it moves nothing.
-    val wait = remember(listState) { PageWait(startsAtEnd, jumpCount) }
-    LaunchedEffect(listState, startsAtEnd, jumpCount) {
-        if (jumpCount != wait.jumpCount && wait.atEnd && !startsAtEnd && !isJumpTarget) listState.scrollToItem(0)
-        wait.atEnd = startsAtEnd
-        wait.jumpCount = jumpCount
-    }
-    LaunchedEffect(
-        listState,
-        entries.isEmpty(),
-        jumpCount,
-        searchedRow,
-        searchHighlightedVerse,
-        searchHighlightedUnitKey,
-    ) {
-        if (!isJumpTarget) {
+    if (continuous != null) {
+        ContinuousListPlace(
+            listState = listState,
+            list = continuous,
+            currentPage = pageNumber,
+            jumpPage = jumpPage,
+            jumpCount = jumpCount,
+            isRecitedTurn = isTurn && recitedRow >= 0,
+            searchedRow = searchedRow,
+            searched = searchHighlightedUnitKey ?: searchHighlightedVerse,
+            askedSurah = askedSurah,
+            onShownPage = onShownPage,
+        )
+        // By its verse: the index changes when pages before it load. A verse followed once is left to the
+        // reader, who may have scrolled away from it.
+        val recitedKey = if (recitedRow >= 0) continuous.keyAt(recitedRow) else null
+        val followedKey = remember { mutableStateOf<String?>(null) }
+        LaunchedEffect(listState, recitedKey, recitedRow, isAudioPlaying) {
+            if (!isAudioPlaying) followedKey.value = null
+            if (recitedKey == null || recitedKey == followedKey.value) return@LaunchedEffect
+            val isOnThisPage = pageOfKey(recitedKey) == pageNumber
+            // Starts again when pages load on the way, as the row then has another index.
+            if (searchHighlightedVerse == null && (followsToNextPage || isOnThisPage)) {
+                scrollUnlessTouched { listState.animateScrollToItem(recitedRow) }
+            }
+            followedKey.value = recitedKey
+        }
+    } else {
+        LaunchedEffect(
+            listState,
+            entries.isEmpty(),
+            jumpCount,
+            searchedRow,
+            searchHighlightedVerse,
+            searchHighlightedUnitKey,
+        ) {
+            if (!isJumpTarget) {
+                followedJump.intValue = jumpCount
+                return@LaunchedEffect
+            }
+            if (entries.isEmpty()) return@LaunchedEffect
+            // The count starts over when Android ended the app: at 0 the reader has not jumped since.
+            val isNewJump = jumpCount != 0 && jumpCount != followedJump.intValue
             followedJump.intValue = jumpCount
-            return@LaunchedEffect
+            if (searchedRow != null) {
+                listState.scrollToItem(searchedRow)
+            } else if (isNewJump) {
+                val surahRow = entries.surahHeaderIndexOf(askedSurah)
+                recitedRowAtSurahJump.intValue = if (surahRow != null) recitedRow else -1
+                listState.scrollToItem(surahRow ?: 0)
+            }
         }
-        if (entries.isEmpty()) return@LaunchedEffect
-        // The count starts over when Android ended the app: at 0 the reader has not jumped since.
-        val isNewJump = jumpCount != 0 && jumpCount != followedJump.intValue
-        followedJump.intValue = jumpCount
-        if (searchedRow != null) {
-            listState.scrollToItem(searchedRow)
-        } else if (isNewJump) {
-            val surahRow = entries.surahHeaderIndexOf(askedSurah)
-            recitedRowAtSurahJump.intValue = if (surahRow != null) recitedRow else -1
-            listState.scrollToItem(surahRow ?: 0)
-        }
-    }
-    LaunchedEffect(listState, recitedRow) {
-        // A surah just asked for stays in view until the recitation moves on.
-        val isBehindJump = recitedRow == recitedRowAtSurahJump.intValue
-        if (recitedRow >= 0 && searchHighlightedVerse == null && !isBehindJump) {
-            recitedRowAtSurahJump.intValue = -1
-            listState.animateScrollToItem(recitedRow)
+        LaunchedEffect(listState, recitedRow) {
+            // A surah just asked for stays in view until the recitation moves on.
+            val isBehindJump = recitedRow == recitedRowAtSurahJump.intValue
+            if (recitedRow >= 0 && searchHighlightedVerse == null && !isBehindJump) {
+                recitedRowAtSurahJump.intValue = -1
+                listState.animateScrollToItem(recitedRow)
+            }
         }
     }
     val wordGrids = if (wbwInlineEnabled) {
@@ -237,9 +274,10 @@ fun VerseByVerseScreen(
                 itemsIndexed(
                     items = entries,
                     key = { index, entry ->
-                        when (entry) {
+                        continuous?.keyAt(index) ?: when (entry) {
                             is VerseByVerseDisplayEntry.SurahHeader -> "hdr_${entry.banner.surahNumber}_$index"
                             is VerseByVerseDisplayEntry.VerseRow -> "v_${entry.readingVerse.rowKey}_$index"
+                            is VerseByVerseDisplayEntry.WaitingPage -> "wait_${entry.pageNumber}"
                         }
                     },
                 ) { index, entry ->
@@ -248,6 +286,14 @@ fun VerseByVerseScreen(
                         ReadingListPageLabels(entries, pageNumber, themeSpec)
                     }
                     when (entry) {
+                        is VerseByVerseDisplayEntry.WaitingPage -> VerseListWaitingPage(
+                            hasFailed = entry.hasFailed,
+                            rewayah = rewayah,
+                            themeSpec = themeSpec,
+                            onRetry = onRetry,
+                            modifier = Modifier.fillParentMaxHeight().fillMaxWidth(),
+                        )
+
                         is VerseByVerseDisplayEntry.SurahHeader -> {
                             ReadingListSurahDivider(
                                 banner = entry.banner,
@@ -310,7 +356,7 @@ fun VerseByVerseScreen(
                 }
 
                 // Subtle bottom page stepper (strictly 1..604)
-                item(key = "page_footer_$pageNumber") {
+                if (continuous == null) item(key = "page_footer_$pageNumber") {
                     Spacer(modifier = Modifier.height(10.dp))
                     Row(
                         modifier = Modifier
@@ -372,12 +418,6 @@ fun VerseByVerseScreen(
         }
     }
 }
-
-/** Where a page of the vertical pager was left waiting, and at which jump. */
-private class PageWait(var atEnd: Boolean, var jumpCount: Int)
-
-/** An index no page reaches: the list brings it back to its end, also when the rows arrive later. */
-private const val PAST_THE_LAST_ITEM = 10_000
 
 /** The page card of the Book design: rounded on its outer edge, on both where there is room beside it. */
 private fun Modifier.bookCard(
