@@ -93,7 +93,7 @@ class ReciterDownloadBatchTest {
 
     @Test
     fun aSavedBatchReadsBackAsItWas() {
-        val saved = ReciterDownloadBatch("w", ids, cancelled = true, unqueued = 2)
+        val saved = ReciterDownloadBatch("w", ids, cancelled = true, unqueued = 2, joined = setOf(ids.first()))
         assertEquals(saved, ReciterDownloadBatch.decode(saved.encode()))
         assertNull(ReciterDownloadBatch.decode("broken"))
     }
