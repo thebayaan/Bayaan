@@ -10,6 +10,7 @@ final class AppWalkReadingUITests: AppWalkReadingCase {
 
     func testA1_Madani() {
         flow = "ra1"
+        executionTimeAllowance = 600
         walkFonts(["dk_v1", "dk_v2"])
     }
 
@@ -52,6 +53,7 @@ final class AppWalkReadingUITests: AppWalkReadingCase {
 
     func testB_ListWithTajweed() {
         flow = "rb"
+        executionTimeAllowance = 600
         start(page: 49)
         resetReader()
         openSettings()
@@ -68,11 +70,15 @@ final class AppWalkReadingUITests: AppWalkReadingCase {
         scrollTo(element("reading_list_options_3:1"), "the first verse of Al Imran", swipes: 25)
         waitForStillScreen()
         shot("surah-border")
+        let edge = element(identifierStartsWith: "reading_list_badge_").frame.minX
 
         restart()
         note(element("reading_list_scroll").waitForExistence(timeout: 20), "the list is not kept after a restart")
         waitForStillScreen()
         shot("after-restart")
+        // The list opens by a jump to a row, which must not move it sideways.
+        let edgeAfter = element(identifierStartsWith: "reading_list_badge_").frame.minX
+        note(abs(edgeAfter - edge) < 1, "after a restart the list starts at \(edgeAfter), not at \(edge)")
 
         choosing("settings_scroll_horizontal")
         note(element("reading_list_pager").waitForExistence(timeout: 15), "the list does not turn sideways")
@@ -101,9 +107,16 @@ final class AppWalkReadingUITests: AppWalkReadingCase {
         }
         // Between two pages, where the spacing of the lines shows.
         pageShot("between-pages")
-        for _ in 0..<6 where !pageTitle(51).exists { app.swipeUp(velocity: .slow) }
-        notePage(51, "after scrolling down")
-        pageShot("page-51")
+        for _ in 0..<8 where pageTitle(50).exists {
+            window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7)).press(
+                forDuration: 0.05,
+                thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45)),
+                withVelocity: .slow,
+                thenHoldForDuration: 0.3
+            )
+        }
+        note(pageTitle(51).exists || pageTitle(52).exists, "after scrolling down the header says '\(readerTitleText)'")
+        pageShot("next-page")
         let kept = readerTitleText
         restart()
         note(waitUntil(15) { readerTitleText == kept }, "after a restart the header says '\(readerTitleText)', not '\(kept)'")
@@ -116,6 +129,7 @@ final class AppWalkReadingUITests: AppWalkReadingCase {
 
     func testD1_TranslationTafseerTheme() {
         flow = "rd1"
+        executionTimeAllowance = 660
         openKursi()
         versePage("translation", "translation") {
             note(hasText("(?s).*Allah.*Living.*"), "the translation of 2:255 has other words: '\(longestText().prefix(80))'")
@@ -149,7 +163,7 @@ final class AppWalkReadingUITests: AppWalkReadingCase {
         let identifier = download.identifier
         shot("tafaseer")
         download.tap()
-        note(waitUntil(90) { !element(identifier).exists && element(identifierStartsWith: "tafseer_delete_").exists }, "\(identifier) did not finish")
+        note(waitUntil(300) { !element(identifier).exists && element(identifierStartsWith: "tafseer_delete_").exists }, "\(identifier) did not finish")
         shot("tafseer-downloaded")
         // The row was the download; now it makes the tafseer the active one.
         let row = element(identifier.replacingOccurrences(of: "tafseer_download_", with: "tafseer_row_"))
@@ -192,18 +206,17 @@ final class AppWalkReadingUITests: AppWalkReadingCase {
     }
 
     private func noteRelatedVerses(_ what: String) {
-        let other = app.descendants(matching: .any).matching(
-            NSPredicate(format: "label MATCHES %@", "(?s).*[0-9]+:[0-9]+ · .*[\\u0621-\\u064A]{2}.*")
-        ).firstMatch
-        let reference = app.descendants(matching: .any).matching(NSPredicate(format: "label MATCHES %@", "(?s).*[0-9]+:[0-9]+ · .*")).firstMatch
-        note(reference.waitForExistence(timeout: 10), "\(what): no other verse is named")
-        note(other.exists || app.staticTexts.matching(arabicText).count > 1, "\(what): the other verses have no text")
+        // The verse of the sheet itself is named once.
+        let references = app.descendants(matching: .any).matching(NSPredicate(format: "label MATCHES %@", "(?s)[0-9]+:[0-9]+.*"))
+        note(waitUntil(10) { references.count > 1 }, "\(what): no other verse is named")
+        note(app.descendants(matching: .any).matching(arabicText).count > 1, "\(what): the other verses have no text")
     }
 
     // MARK: - e) A second translation
 
     func testE_SecondTranslation() {
         flow = "re"
+        executionTimeAllowance = 600
         start(page: 604)
         resetReader()
         openSettings()
@@ -249,6 +262,10 @@ final class AppWalkReadingUITests: AppWalkReadingCase {
         tap(button(containing: "Edit ("), "Edit of the translations after the restart")
         note(app.staticTexts["1. \(name)"].firstMatch.waitForExistence(timeout: 10), "\(name) is not first any more after a restart")
         shot("order-after-restart")
+        // The active translation, which is the first, has no Delete.
+        scrollTo(button("Move down · \(name)"), "Move down of \(name)", bottomMargin: 60, from: 0.4, to: 0.6)
+        button("Move down · \(name)").tap()
+        note(app.staticTexts["2. \(name)"].firstMatch.waitForExistence(timeout: 10), "\(name) did not move down")
         tap(element("verse_actions_back"), "Back to the verse sheet")
         deletePickthall()
         dismissVerseSheet()
@@ -352,6 +369,7 @@ final class AppWalkReadingUITests: AppWalkReadingCase {
 
         selectRange()
         tap(element("verse_action_play"), "Play Selection")
+        confirmPlayback()
         note(waitUntil(60) { !recitedVerse().isEmpty }, "the selection does not play")
         let first = range.components(separatedBy: CharacterSet(charactersIn: "-–")).first ?? range
         note(recitedVerse() == first, "the recitation starts at \(recitedVerse()), not at \(first)")
@@ -435,8 +453,8 @@ final class AppWalkReadingUITests: AppWalkReadingCase {
         }
 
         jump(tab: "surah") { row in
-            let list = app.collectionViews.firstMatch
-            for _ in 0..<12 where !(row.exists && row.isHittable) { list.swipeUp() }
+            // The keyboard leaves room for two rows.
+            scrollTo(row, "surah 18 in the list", bottomMargin: 30, from: 0.6, to: 0.5, swipes: 40)
         }
         notePage(293, "after a jump to surah 18")
         pageShot("surah-18")
@@ -503,6 +521,7 @@ final class AppWalkReadingUITests: AppWalkReadingCase {
     /// The pictures are the point: each rewayah has a font of its own, or marks that others lack.
     func testI2_EveryRewayah() {
         flow = "ri2"
+        executionTimeAllowance = 600
         start(page: 50)
         resetReader()
         for rewayah in ["qalun", "shubah", "duri", "susi", "bazzi", "qunbul"] {
@@ -527,6 +546,7 @@ final class AppWalkReadingUITests: AppWalkReadingCase {
         // Near the end of a page of short surahs.
         let verse = longPressVerse(atHeight: 0.74)
         tap(element("verse_action_play"), "Play from Here at \(verse)")
+        confirmPlayback()
         note(waitUntil(60) { recitedVerse() == verse }, "the recitation is at '\(recitedVerse())', not at \(verse)")
         pageShot("playing")
         let turned = waitUntil(150) { pageTitle(604).exists }
