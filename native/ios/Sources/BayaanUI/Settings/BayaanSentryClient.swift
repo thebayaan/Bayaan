@@ -17,6 +17,7 @@ public final class BayaanSentryClient {
         public let context: [String: String]
         /// An error can be sent in a later session than it happened in.
         public let capturedAt: Date
+        public var crash: CrashReport?
     }
 
     public let dsn: String
@@ -55,10 +56,7 @@ public final class BayaanSentryClient {
         transport: TelemetryHTTPTransport? = nil
     ) {
         self.dsn = dsn
-            ?? (Bundle.main.object(forInfoDictionaryKey: "BAYAAN_SENTRY_DSN") as? String)?
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-            ?? ProcessInfo.processInfo.environment["BAYAAN_SENTRY_DSN"]?
-                .trimmingCharacters(in: .whitespacesAndNewlines)
+            ?? telemetrySetting("BAYAAN_SENTRY_DSN")
             ?? ""
         // A build without a DSN can never send, so it stores nothing either.
         self.queueFile = self.dsn.isEmpty
@@ -81,18 +79,44 @@ public final class BayaanSentryClient {
             droppedBeforeSendCount += 1
             return false
         }
-        let envelope = CapturedEnvelope(
-            eventId: UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased(),
+        add(CapturedEnvelope(
+            eventId: Self.newEventId(),
             message: message,
             releaseTag: releaseTag,
             dist: dist,
             context: context,
             capturedAt: Date()
-        )
+        ))
+        return true
+    }
+
+    /// `releaseTag` is the one of the version that crashed.
+    @discardableResult
+    public func captureCrash(_ crash: CrashReport, releaseTag: String) -> Bool {
+        guard isEnabledProvider() else {
+            droppedBeforeSendCount += 1
+            return false
+        }
+        add(CapturedEnvelope(
+            eventId: Self.newEventId(),
+            message: crash.type,
+            releaseTag: releaseTag,
+            dist: crash.buildNumber,
+            context: [:],
+            capturedAt: crash.crashedAt,
+            crash: crash
+        ))
+        return true
+    }
+
+    private static func newEventId() -> String {
+        UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
+    }
+
+    private func add(_ envelope: CapturedEnvelope) {
         pendingEnvelopes.append(envelope)
         trimPending()
         savePending()
-        return true
     }
 
     /// Drops the errors that wait to be sent, when the user opts out.
@@ -233,7 +257,7 @@ public final class BayaanSentryClient {
             "dsn": dsn,
         ]
         let itemHeaderObj: [String: Any] = ["type": "event"]
-        let eventPayloadObj: [String: Any] = [
+        var eventPayloadObj: [String: Any] = [
             "event_id": item.eventId,
             "timestamp": item.capturedAt.timeIntervalSince1970,
             "level": "error",
@@ -243,6 +267,11 @@ public final class BayaanSentryClient {
             "message": item.message,
             "extra": item.context,
         ]
+        if let crash = item.crash {
+            // The exception stands in for the message.
+            eventPayloadObj["message"] = nil
+            eventPayloadObj.merge(crash.sentryFields) { _, new in new }
+        }
         guard let h1 = try? JSONSerialization.data(withJSONObject: headerObj),
               let h2 = try? JSONSerialization.data(withJSONObject: itemHeaderObj),
               let p = try? JSONSerialization.data(withJSONObject: eventPayloadObj)
