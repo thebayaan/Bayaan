@@ -1175,11 +1175,6 @@ public struct RecitationSummarySheetView: View {
                                     .foregroundStyle(palette.textSecondary)
                             }
                             Spacer()
-                            if take.flagCount > 0 {
-                                Text(localizedFlagCount(Int(take.flagCount)))
-                                    .font(BayaanFont.ui(size: BayaanScale.ms(12), weight: .semibold, language: language))
-                                    .foregroundStyle(palette.red.foreground)
-                            }
                             Image(systemName: expandedTakeId == take.id ? "chevron.up" : "chevron.down")
                                 .font(.system(size: BayaanScale.ms(12), weight: .semibold))
                                 .foregroundStyle(palette.textSecondary)
@@ -1333,19 +1328,6 @@ public struct RecitationSummarySheetView: View {
             }
         }
         return "\(count) ayat"
-    }
-
-    private func localizedFlagCount(_ count: Int) -> String {
-        let num = RecitationL10n.formatNumber(count, engine: resolvedEngine, language: language)
-        if language == .ar {
-            switch count {
-            case 1: return "ملاحظة واحدة"
-            case 2: return "ملاحظتان"
-            case 3...10: return "\(num) ملاحظات"
-            default: return "\(num) ملاحظة"
-            }
-        }
-        return "\(count) flag(s)"
     }
 
     /// `place` names the row for VoiceOver, as every row has the same buttons.
