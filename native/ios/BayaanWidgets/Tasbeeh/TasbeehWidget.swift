@@ -113,15 +113,9 @@ struct TasbeehRing: View {
   }
 
   var body: some View {
-    let bead = size * 0.056
-    let radius = Double(size / 2 - bead)
     ZStack {
-      ForEach(0..<Self.beads, id: \.self) { i in
-        let angle = (-90 + Double(i) * 360 / Double(Self.beads)) * .pi / 180
-        Circle()
-          .fill(i < filled ? WidgetPalette.accent : .white.opacity(0.2))
-          .frame(width: bead, height: bead)
-          .offset(x: CGFloat(radius * cos(angle)), y: CGFloat(radius * sin(angle)))
+      ForEach(0..<Self.beads, id: \.self) { index in
+        bead(index)
       }
       VStack(spacing: 0) {
         if let label {
@@ -141,6 +135,21 @@ struct TasbeehRing: View {
       .frame(width: size * 0.66)
     }
     .frame(width: size, height: size)
+  }
+
+  // On its own, with every type written out: as part of `body` it could take the compiler too long.
+  private func bead(_ index: Int) -> some View {
+    let diameter: CGFloat = size * 0.056
+    let radius: CGFloat = size / 2 - diameter
+    let degrees: Double = Double(index) * 360 / Double(Self.beads) - 90
+    let angle: Double = degrees * Double.pi / 180
+    let x: CGFloat = radius * CGFloat(cos(angle))
+    let y: CGFloat = radius * CGFloat(sin(angle))
+    let color: Color = index < filled ? WidgetPalette.accent : Color.white.opacity(0.2)
+    return Circle()
+      .fill(color)
+      .frame(width: diameter, height: diameter)
+      .offset(x: x, y: y)
   }
 }
 
