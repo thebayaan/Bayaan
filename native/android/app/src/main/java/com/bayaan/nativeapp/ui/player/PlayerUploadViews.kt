@@ -165,10 +165,11 @@ internal fun PlayerUploadPlaylistSheet(
                         showChevron = false,
                         onClick = {
                             scope.launch {
-                                withContext(Dispatchers.IO) {
-                                    runCatching { uploads.addUploadToPlaylist(playlist.id, upload) }
+                                val isAdded = withContext(Dispatchers.IO) {
+                                    uploads.addUploadToPlaylist(playlist.id, upload)
                                 }
-                                onDismiss()
+                                // Left open when it was not saved, so that it can be tried again.
+                                if (isAdded) onDismiss()
                             }
                         },
                     )
