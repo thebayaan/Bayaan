@@ -42,8 +42,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.bayaan.nativeapp.core.model.SurahMeta
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
+import com.bayaan.nativeapp.ui.components.foundReciterColumns
 import com.bayaan.nativeapp.ui.mushaf.MushafTextWeight
 import com.bayaan.nativeapp.ui.theme.Bayaan
+import com.bayaan.nativeapp.ui.theme.currentUiScale
 import com.bayaan.nativeapp.ui.theme.inWindowDp
 
 private val TABLET_TWO_COLUMN_MIN_WIDTH = 900.dp
@@ -505,9 +507,7 @@ internal fun TabletSearchResultsView(
 
                 TabletSearchScope.RECITERS -> {
                     val gridWidth = (availableWidth - TABLET_PANE_MARGIN * 2).coerceAtLeast(240.dp)
-                    val cols = ((gridWidth.inWindowDp + TABLET_RECITER_GAP) / (TABLET_RECITER_TILE_WIDTH + TABLET_RECITER_GAP))
-                        .toInt()
-                        .coerceAtLeast(3)
+                    val cols = foundReciterColumns(gridWidth.inWindowDp.value, currentUiScale)
                     val tileWidth = (gridWidth - TABLET_RECITER_GAP * (cols - 1)) / cols
                     val rows = remember(reciterHits, cols) { reciterHits.chunked(cols) }
 

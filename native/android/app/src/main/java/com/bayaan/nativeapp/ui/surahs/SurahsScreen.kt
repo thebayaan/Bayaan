@@ -48,14 +48,16 @@ import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.ui.components.LoadingIndicator
 import com.bayaan.nativeapp.ui.components.LocalFloatingChromeBottomPadding
 import com.bayaan.nativeapp.ui.components.TabletLayout
+import com.bayaan.nativeapp.ui.components.gridColumns
+import com.bayaan.nativeapp.ui.components.surahCardColumns
 import com.bayaan.nativeapp.ui.home.HomeSession
 import com.bayaan.nativeapp.ui.player.collectStateWithoutPlace
 import com.bayaan.nativeapp.ui.player.collectSteppedTiming
 import com.bayaan.nativeapp.ui.reciters.rememberSurahPlaybackChooser
 import com.bayaan.nativeapp.ui.theme.Bayaan
+import com.bayaan.nativeapp.ui.theme.currentUiScale
 import com.bayaan.nativeapp.ui.theme.inWindowDp
 import java.util.Locale
-import kotlin.math.floor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -64,15 +66,11 @@ import kotlinx.coroutines.withContext
 private const val PREF_BROWSE_VIEW_MODE = "browseViewMode"
 private const val PREF_BROWSE_SORT_OPTION = "browseSortOption"
 /** Columns of the Surahs tab: `computeGridLayout` with `components/SurahsView.tsx`'s tablet measures. */
-internal fun surahGridColumns(isTablet: Boolean, isListView: Boolean, paneWidthDp: Float): Int {
-    if (!isTablet) return if (isListView) 1 else 2
-    fun fit(padding: Float, gap: Float, minWidth: Float) =
-        floor((paneWidthDp - 2 * padding + gap) / (minWidth + gap)).toInt()
-    return if (isListView) {
-        fit(padding = 4f, gap = 24f, minWidth = 300f).coerceAtLeast(1)
-    } else {
-        fit(padding = 16f, gap = 12f, minWidth = 150f).coerceAtLeast(2)
-    }
+internal fun surahGridColumns(isTablet: Boolean, isListView: Boolean, paneWidthDp: Float, scale: Float = 1f): Int = when {
+    !isTablet -> if (isListView) 1 else 2
+    // Only the padding is scaled in RN's list.
+    isListView -> gridColumns(paneWidthDp, minCardWidth = 300f, padding = 4f * scale, gap = 24f)
+    else -> surahCardColumns(paneWidthDp, padding = 16f * scale, scale = scale)
 }
 
 /**
@@ -310,7 +308,7 @@ fun SurahsScreen(
         val paneWidthDp = paneWidth.inWindowDp.value
         val configuration = LocalConfiguration.current
         val isTablet = TabletLayout.usesSidebar(configuration.screenWidthDp, configuration.screenHeightDp)
-        val numColumns = surahGridColumns(isTablet, isListView, paneWidthDp)
+        val numColumns = surahGridColumns(isTablet, isListView, paneWidthDp, currentUiScale)
         // Only the main player's surah is marked, not one heard in the Mushaf or in adhkar.
         val mainTrack = playerState.currentTrack?.takeIf { it.source == AudioSourceKind.MAIN }
 

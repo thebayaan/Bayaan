@@ -54,6 +54,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
@@ -83,6 +84,8 @@ import com.bayaan.nativeapp.i18n.bayaanString
 import com.bayaan.nativeapp.ui.components.LoadingIndicator
 import com.bayaan.nativeapp.ui.components.LocalFloatingChromeBottomPadding
 import com.bayaan.nativeapp.ui.components.fieldPlaceholder
+import com.bayaan.nativeapp.ui.components.reciterCardColumns
+import com.bayaan.nativeapp.ui.components.tabletPageMarginDp
 import com.bayaan.nativeapp.ui.components.textFieldLabel
 import com.bayaan.nativeapp.ui.search.withCancellableFfi
 import com.bayaan.nativeapp.ui.surahs.A5FeatherIcons
@@ -91,6 +94,7 @@ import com.bayaan.nativeapp.ui.surahs.surahDisplayName
 import com.bayaan.nativeapp.ui.surahs.toAppSurahMeta
 import com.bayaan.nativeapp.ui.theme.Bayaan
 import com.bayaan.nativeapp.ui.theme.inWindowDp
+import com.bayaan.nativeapp.ui.theme.windowDp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -99,7 +103,6 @@ import kotlinx.coroutines.withContext
 
 private const val RECITERS_TABLET_MIN_DP = 600
 private const val RECITERS_EXPANDED_MIN_DP = 900
-private const val TABLET_RECITER_MIN_CARD_DP = 160
 
 /**
  * The stream that plays [surahId] when the user picks [reciter] for it (`BrowseReciters.tsx`):
@@ -491,28 +494,16 @@ fun RecitersScreen(
     ) {
         val paneWidthDp = maxWidth.inWindowDp.value
         val isTablet = paneWidthDp >= RECITERS_TABLET_MIN_DP
-        val isExpandedTablet = paneWidthDp >= RECITERS_EXPANDED_MIN_DP
-        val chromeHorizontalMargin = when {
-            isExpandedTablet -> 32.dp
-            isTablet -> 24.dp
-            else -> 16.dp
-        }
-        // Symmetric 10dp phone grid padding matching BrowseGrid.tsx:43-66 (A5B-V06)
-        val gridHorizontalPadding = when {
-            isExpandedTablet -> 32.dp
-            isTablet -> 24.dp
-            else -> 10.dp
-        }
-        val numColumns = remember(isTablet, paneWidthDp, gridHorizontalPadding) {
-            if (!isTablet) {
-                3
-            } else {
-                val usable = paneWidthDp - gridHorizontalPadding.value * 2f
-                ((usable + 16f) / (TABLET_RECITER_MIN_CARD_DP + 16f)).toInt().coerceAtLeast(3)
-            }
-        }
-        val gridGap = if (isTablet) 16.dp else 10.dp
-        val gridRowGap = if (isTablet) 20.dp else 10.dp
+        val isExpandedTablet =
+            isTablet && LocalConfiguration.current.screenWidthDp >= RECITERS_EXPANDED_MIN_DP
+        val chromeHorizontalMargin =
+            if (isTablet) windowDp(tabletPageMarginDp(LocalConfiguration.current.screenWidthDp)) else 16.dp
+        val margin = tabletPageMarginDp(LocalConfiguration.current.screenWidthDp)
+        // The grid's sizes are plain numbers in RN on a tablet, scaled ones on a phone (BrowseGrid.tsx).
+        val gridHorizontalPadding = if (isTablet) windowDp(margin) else 10.dp
+        val numColumns = if (isTablet) reciterCardColumns(paneWidthDp, margin) else 3
+        val gridGap = if (isTablet) windowDp(16f) else 10.dp
+        val gridRowGap = if (isTablet) windowDp(20f) else 10.dp
 
         Column(modifier = Modifier.fillMaxSize()) {
             // Android Header.tsx: 56dp bar, 44dp start=16dp auto-mirrored 24dp arrow-left, centered 18sp SemiBold

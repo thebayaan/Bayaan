@@ -50,6 +50,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -83,6 +84,8 @@ import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.i18n.bayaanString
 import com.bayaan.nativeapp.ui.components.LoadingIndicator
 import com.bayaan.nativeapp.ui.components.LocalFloatingChromeBottomPadding
+import com.bayaan.nativeapp.ui.components.surahCardColumns
+import com.bayaan.nativeapp.ui.components.tabletPageMarginDp
 import com.bayaan.nativeapp.ui.player.collectStateWithoutPlace
 import com.bayaan.nativeapp.ui.resilience.NetworkStatusMonitor
 import com.bayaan.nativeapp.ui.surahs.JuzStickyHeader
@@ -92,7 +95,9 @@ import com.bayaan.nativeapp.ui.surahs.resolveDownloadExecutor
 import com.bayaan.nativeapp.ui.surahs.surahDisplayName
 import com.bayaan.nativeapp.ui.theme.Bayaan
 import com.bayaan.nativeapp.ui.theme.RealDensity
+import com.bayaan.nativeapp.ui.theme.currentUiScale
 import com.bayaan.nativeapp.ui.theme.inWindowDp
+import com.bayaan.nativeapp.ui.theme.windowDp
 import com.bayaan.nativeapp.ui.uploads.ImportResult
 import com.bayaan.nativeapp.ui.uploads.RustUploadsRepository
 import com.bayaan.nativeapp.ui.uploads.UploadImporter
@@ -989,16 +994,14 @@ fun ReciterDetailScreen(
         val listPaneWidthDp = if (useSplitLayout) paneWidthDp - PROFILE_PINNED_HERO_WIDTH_DP else paneWidthDp
         val useTableColumns = isListView && listPaneWidthDp >= PROFILE_TABLE_MIN_DP
         // A5B-R2-V02: Exact ReciterProfile.tsx pageMargin (`32dp` >= 900dp, `24dp` < 900dp tablet, `16dp` phone)
-        val pageMargin = when {
-            paneWidthDp >= 900f -> 32.dp
-            isTablet -> 24.dp
-            else -> 16.dp
-        }
+        val margin = tabletPageMarginDp(LocalConfiguration.current.screenWidthDp)
+        val pageMargin = if (isTablet) windowDp(margin) else 16.dp
+        val uiScale = currentUiScale
         val tableHorizontalInset = if (isTablet) (pageMargin - 12.dp).coerceAtLeast(0.dp) else 0.dp
         val rewayatTabHorizontalPadding = if (isTablet) (pageMargin - 12.dp).coerceAtLeast(0.dp) else 16.dp
-        val cardColumns = remember(isTablet, listPaneWidthDp) {
+        val cardColumns = remember(isTablet, listPaneWidthDp, margin, uiScale) {
             if (!isTablet) 2
-            else ((listPaneWidthDp - pageMargin.value * 2f) / 162f).toInt().coerceAtLeast(3)
+            else surahCardColumns(listPaneWidthDp, padding = margin, scale = uiScale)
         }
 
         // Compute Rust-built Surah list for active Rewayah tab (with optional search & loved filter)
@@ -1285,7 +1288,7 @@ fun ReciterDetailScreen(
                 Row(modifier = Modifier.fillMaxSize()) {
                     Column(
                         modifier = Modifier
-                            .width(PROFILE_PINNED_HERO_WIDTH_DP.dp)
+                            .width(windowDp(PROFILE_PINNED_HERO_WIDTH_DP.toFloat()))
                             .fillMaxHeight()
                             .background(colors.background)
                             .statusBarsPadding()
@@ -1299,7 +1302,7 @@ fun ReciterDetailScreen(
                                 surahCount = totalSurahsForHeader,
                                 rewayatCount = sortedRewayat.size,
                                 avatarSizeDp = 240,
-                                horizontalMargin = pageMargin,
+                                horizontalMargin = margin.dp,
                                 isFavorite = isFavoriteReciter,
                                 allDownloaded = allShownDownloaded,
                                 downloadProgress = batchDownloadProgress,
@@ -1397,7 +1400,7 @@ fun ReciterDetailScreen(
                                         surahCount = totalSurahsForHeader,
                                         rewayatCount = sortedRewayat.size,
                                         avatarSizeDp = if (paneWidthDp >= 900f) 240 else 200,
-                                        horizontalMargin = pageMargin,
+                                        horizontalMargin = margin.dp,
                                         isFavorite = isFavoriteReciter,
                                         allDownloaded = allShownDownloaded,
                                         downloadProgress = batchDownloadProgress,
