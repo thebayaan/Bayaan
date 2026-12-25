@@ -85,6 +85,16 @@ extension AppWalkBrowseUITests {
         require(element("player_reciter_switcher_button").label.contains("Hafs") || anything(containing: "Hafs").exists, "Hafs in the player")
         shot("in-order")
 
+        // Play all follows the order of the list on show.
+        openMishary()
+        showShortSurahs()
+        tap(element("reciter_play_all_button"), "Play all in descending order")
+        // The order is kept, and the flows after this one look for the first surahs.
+        tap(element("reciter_sort_asc"), "Asc on the reciter's page")
+        seeMiniPlayer("An-Nas")
+        require(upNextOfPlayer().first == "Al-Falaq", "Al-Falaq after An-Nas")
+        shot("descending")
+
         openMishary()
         tap(element("reciter_shuffle_button"), "Shuffle")
         require(waitUntil(60) { miniPlayerButton.exists && miniPlayerButton.label == "Pause" }, "a surah to play")

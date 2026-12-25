@@ -118,11 +118,11 @@ fun SurahListRow(
             .combinedClickable(
                 role = Role.Button,
                 onClickLabel = bayaanString(pressAction.hintKey),
-                onLongClickLabel = bayaanString("home:surahItem.a11yMoreAction"),
-                onLongClick = (onLongClick ?: onOptionsClick)?.let { openOptions ->
+                onLongClickLabel = bayaanString(pressAction.longPressLabelKey),
+                onLongClick = (onLongClick ?: onOptionsClick)?.let { longPress ->
                     {
                         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                        openOptions()
+                        longPress()
                     }
                 },
                 onClick = onClick,

@@ -12,6 +12,7 @@ Usage:
 Output: a screenshot and the element tree of every checked screen. Exits with 1 when a flow failed.
 """
 
+import functools
 import importlib.util
 import re
 import sys
@@ -57,13 +58,32 @@ PLAYING, PAUSED, RECITER = walk.PLAYING, walk.PAUSED, walk.RECITER
 OTHER_SLUG, OTHER = listening.OTHER_RECITER
 
 
-def wait_for_track(*parts, seconds=40):
-    """Waits until the player's title and reciter hold every part, and it plays."""
-    wait_for(
-        lambda: all(part in playback()[3] for part in parts), seconds,
-        f"it plays '{playback()[3]}', not {' by '.join(parts)}",
-    )
+def guarded(flow):
+    """A slip in one flow counts as its failure and does not end the round."""
+
+    @functools.wraps(flow)
+    def run():
+        try:
+            flow()
+        except (AttributeError, IndexError, KeyError, TypeError, ValueError) as error:
+            raise Failed(f"{type(error).__name__}: {error}") from error
+
+    return run
+
+
+def wait_for_track(title, *parts, seconds=40):
+    """Waits until the title plays. The other parts are its rewayah or its reciter.
+
+    The media session knows the title and the rewayah; the reciter stands in the app's player.
+    """
+    wait_for(lambda: title in playback()[3], seconds, f"it plays '{playback()[3]}', not {title}")
     wait_for_media(PLAYING)
+    for part in parts:
+        if part in playback()[3]:
+            continue
+        full = shows("Close player")
+        wanted = re.compile(re.escape(part)) if full else re.compile(f"^{re.escape(title)}, .*{re.escape(part)}")
+        wait_for(lambda wanted=wanted: shows(wanted), 15, f"{title} is not by {part}")
 
 
 def numbers():
@@ -85,9 +105,9 @@ def tap_play_all(label="Play"):
     time.sleep(2)
 
 
-def add_to_playlist(playlist, name, **page):
+def add_to_playlist(playlist, surah, **page):
     reciter_page(**page)
-    surah_menu(name)
+    surah_menu(surah)
     tap("Add to Collection")
     tap(re.compile(f"^{playlist}"))
 
@@ -285,12 +305,11 @@ def loved_list():
 
 
 def reciter_choice():
-    """Playing a surah from the Surahs tab does what "Reciter Choice" says."""
+    """A long press on a surah in the Surahs tab plays it as "Reciter Choice" says."""
 
     def play(name):
         open_tab("Surahs")
         hold(surah_row(name))
-        tap("Play Now")
 
     set_choice("Use Default Reciter")
     open_tab("Settings")
@@ -486,4 +505,4 @@ FLOWS = [
 
 
 if __name__ == "__main__":
-    sys.exit(listening.start(FLOWS, "browse2", __doc__))
+    sys.exit(listening.start([guarded(flow) for flow in FLOWS], "browse2", __doc__))

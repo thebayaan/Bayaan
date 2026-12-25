@@ -62,8 +62,11 @@ def is_reachable(element):
 def scroll_to(wanted, tries=8):
     """Scrolls down until something that says `wanted` can be tapped."""
     for _ in range(tries):
-        for element in elements():
-            if element.says(wanted) and is_reachable(element):
+        seen = elements()
+        # A sheet lies over the tab bar.
+        is_sheet = any(element.says("Close sheet") for element in seen)
+        for element in seen:
+            if element.says(wanted) and (is_sheet or is_reachable(element)):
                 return element
         scroll()
     label = wanted.pattern if isinstance(wanted, re.Pattern) else wanted
@@ -517,6 +520,7 @@ def back_button():
 
     def to_reciter_options():
         open_link(RECITER_LINK)
+        tap("Asc")
         surah_options("Al-Fatihah")
 
     def to_storage():

@@ -114,6 +114,8 @@ def reader_range():
 def reader_steps_and_verse_repeat():
     """Next and previous go one verse, and Repeat on a verse stays on that verse."""
     reader_settings(1)
+    for chip in [e for e in elements() if e.says("1 time")]:
+        tap_at(chip)
     tap(re.compile("^Play$"))
     wait_for(lambda: "1:2" in playback()[3], 40, "it never came to verse 2")
     tap("Pause")
@@ -143,6 +145,8 @@ def reader_in_another_rewayah():
     wrong = []
     for reciter in ("Mahmoud Khalil Al-Hussary", walk.RECITER):
         reader_settings(1, rewayah="warsh", reciter=reciter)
+        for chip in [e for e in elements() if e.says("1 time")]:
+            tap_at(chip)
         save("warsh-settings")
         tap(re.compile("^Play$"))
         wait_for_media(PLAYING)
@@ -179,9 +183,11 @@ def player_range():
     places, end = [], time.monotonic() + 100
     while time.monotonic() < end:
         state, at, _, _ = playback()
-        if state != PLAYING and places:
+        if state == PLAYING:
+            places.append(at)
+        # A jump loads for a moment.
+        elif places and state != 6:
             break
-        places.append(at)
     returns = sum(1 for before, after in zip(places, places[1:]) if after < before - 400)
     print(f"        went back {returns} times, between {min(places)} and {max(places)} ms", flush=True)
     save("player-range-over")
@@ -270,9 +276,11 @@ def shared_recording():
         expect(row, f"the phone does not list {name}")
         if closed:
             shell(f"am force-stop {PACKAGE}")
+        # `am` grants access only to the address that is the data too.
+        uri = f"content://media/external/audio/media/{row.group(1)}"
         shell(
-            "am start -a android.intent.action.SEND -t audio/mpeg --grant-read-uri-permission "
-            f"--eu android.intent.extra.STREAM content://media/external/audio/media/{row.group(1)} -n {walk.ACTIVITY}"
+            f"am start -a android.intent.action.SEND -d {uri} -t audio/mpeg --grant-read-uri-permission "
+            f"--eu android.intent.extra.STREAM {uri} -n {walk.ACTIVITY}"
         )
         time.sleep(8)
         save(name)
@@ -290,7 +298,7 @@ def text_of_the_rewayah():
     """The player shows the words of the rewayah that is recited, and the next surah's when that begins."""
     shown = {}
     for rewayah in ("Warsh", "Hafs"):
-        play_rewayah("Al-Fatihah", rewayah)
+        play_rewayah("Al-Fatihah", rewayah, order="Asc")
         headset("pause")
         open_player()
         time.sleep(4)

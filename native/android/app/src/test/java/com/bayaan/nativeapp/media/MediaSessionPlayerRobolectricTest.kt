@@ -27,6 +27,7 @@ import com.bayaan.nativeapp.core.model.AudioTrack
 import com.bayaan.nativeapp.core.model.LockScreenMetadata
 import com.bayaan.nativeapp.core.model.RepeatMode
 import com.bayaan.nativeapp.media.car.CarArtworkForwardingPlayer
+import java.time.Duration
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -43,6 +44,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowSystemClock
 
 /** What the media session and its controllers (notification, headset, car) see of the player. */
 @androidx.annotation.OptIn(UnstableApi::class)
@@ -278,6 +280,31 @@ class MediaSessionPlayerRobolectricTest {
             assertFalse(controller.uiState.value.isActivelyPlaying)
             assertTrue(service.isPlaybackOngoing)
         }
+    }
+
+    @Test
+    fun aFailedTrackStaysOnTheLockScreenUntilTheSessionEnds() {
+        val engine = ExoPlayerPrimaryEngine(exo)
+        engine.loadAndPlay(track(surah = 2).copy(url = "file:///missing/002.mp3"), startPositionMs = 60_000L, autoPlay = true)
+        // The player's own thread waits on the clock of the test.
+        repeat(500) {
+            if (exo.playerError == null) {
+                ShadowSystemClock.advanceBy(Duration.ofMillis(100))
+                idleMainLooper()
+                Thread.sleep(10L)
+            }
+        }
+        assertNotNull(exo.playerError)
+
+        engine.stop()
+        assertEquals(1, sessionPlayer.mediaItemCount)
+        assertEquals(60_000L, sessionPlayer.currentPosition)
+        assertFalse(sessionPlayer.playWhenReady)
+
+        // What ends a session stops the player again and then clears the lock screen.
+        engine.stop()
+        forwarding.clearLockScreen()
+        assertEquals(0, sessionPlayer.mediaItemCount)
     }
 
     @Test
