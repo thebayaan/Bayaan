@@ -24,7 +24,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -56,6 +55,7 @@ import com.bayaan.nativeapp.ui.collection.CollectionTopBar
 import com.bayaan.nativeapp.ui.components.LocalFloatingChromeBottomPadding
 import com.bayaan.nativeapp.ui.components.icons.BayaanIcon
 import com.bayaan.nativeapp.ui.components.icons.BayaanIconImage
+import com.bayaan.nativeapp.ui.player.collectStateWithoutPlace
 import com.bayaan.nativeapp.ui.reciters.PlaylistPickerDialog
 import com.bayaan.nativeapp.ui.surahs.A5FeatherIcons
 import com.bayaan.nativeapp.ui.surahs.SurahInfoSheet
@@ -102,7 +102,7 @@ fun UploadsScreen(
     val colors = Bayaan.colors
     val type = Bayaan.type
     val bottomChromePadding = LocalFloatingChromeBottomPadding.current
-    val playerState by playerBridge.uiState.collectAsState()
+    val playerState by playerBridge.collectStateWithoutPlace()
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val isArabic = strings.isRtl

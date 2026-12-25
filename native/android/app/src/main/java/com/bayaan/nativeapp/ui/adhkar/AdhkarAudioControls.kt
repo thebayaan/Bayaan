@@ -24,10 +24,12 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,6 +57,7 @@ import com.bayaan.nativeapp.i18n.bayaanString
 import com.bayaan.nativeapp.ui.components.MenuAnchorPoint
 import com.bayaan.nativeapp.ui.components.icons.BayaanIcon
 import com.bayaan.nativeapp.ui.components.icons.BayaanIconImage
+import com.bayaan.nativeapp.ui.player.steppedProgress
 import com.bayaan.nativeapp.ui.theme.Bayaan
 
 // ── 1. Inline Audio Controls (`AdhkarAudioControls.tsx`) ──────────────────────
@@ -76,6 +79,8 @@ fun AdhkarAudioControls(
     onShare: () -> Unit,
     onOpenLayout: () -> Unit,
     modifier: Modifier = Modifier,
+    /** The clip's position, for a [playerState] that comes without it: only the progress line follows it. */
+    positionMs: () -> Long = { playerState.positionMs },
 ) {
     val colors = Bayaan.colors
     val hasAudio = !dhikr.audioFile.isNullOrBlank() || !dhikr.audioUrl.isNullOrBlank()
@@ -112,13 +117,18 @@ fun AdhkarAudioControls(
         isCurrentCard && savedDurationMs > 0L -> savedDurationMs
         else -> 0L
     }
-    val positionMs = when {
-        isLiveTrack && (playerState.durationMs > 0L || playerState.positionMs > 0L) ->
-            playerState.positionMs.coerceIn(0L, durationMs.coerceAtLeast(1L))
-        isCurrentCard -> savedPositionMs.coerceIn(0L, durationMs.coerceAtLeast(1L))
-        else -> 0L
+    val livePositionMs by rememberUpdatedState(positionMs)
+    val hasLiveDuration = playerState.durationMs > 0L
+    val liveProgress = remember(isLiveTrack, hasLiveDuration, isCurrentCard, durationMs, savedPositionMs) {
+        derivedStateOf {
+            val playedMs = when {
+                isLiveTrack && (hasLiveDuration || livePositionMs() > 0L) -> livePositionMs()
+                isCurrentCard -> savedPositionMs
+                else -> 0L
+            }
+            steppedProgress(playedMs, durationMs)
+        }
     }
-    val liveProgress = if (durationMs > 0L) (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f
 
     var dragging by remember(dhikr.id) { mutableStateOf(false) }
     var dragFraction by remember(dhikr.id) { mutableFloatStateOf(0f) }
@@ -156,7 +166,7 @@ fun AdhkarAudioControls(
                 ) {
                     Slider(
                         value = if (isCurrentCard) {
-                            if (dragging) dragFraction else liveProgress
+                            if (dragging) dragFraction else liveProgress.value
                         } else {
                             0f
                         },

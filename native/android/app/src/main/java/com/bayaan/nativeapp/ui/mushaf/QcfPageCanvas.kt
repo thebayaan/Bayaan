@@ -22,7 +22,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -57,6 +56,7 @@ import com.bayaan.nativeapp.core.model.QcfFontVariant
 import com.bayaan.nativeapp.core.model.RewayahId
 import com.bayaan.nativeapp.core.model.VerseKey
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
+import com.bayaan.nativeapp.ui.components.LoadingIndicator
 import com.bayaan.nativeapp.ui.hifz.MushafRecitationOverlayState
 import com.bayaan.nativeapp.ui.hifz.MushafRecitationWordMark
 import com.bayaan.nativeapp.ui.theme.ReadingThemeSpec
@@ -363,10 +363,10 @@ fun QcfPageCanvas(
                         ),
                     contentAlignment = Alignment.Center,
                 ) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(28.dp),
+                    LoadingIndicator(
+                        color = themeSpec.text.copy(alpha = 0.55f),
+                        spinnerSize = 28.dp,
                         strokeWidth = 2.5.dp,
-                        color = themeSpec.text.copy(alpha = 0.35f),
                     )
                 }
             }

@@ -38,6 +38,7 @@ internal fun rememberPlayerTranslations(
     editionIds,
     fallbackEditionId,
     enabled,
+    rememberDataRevision(repository),
 ) {
     if (!enabled) {
         value = emptyList()

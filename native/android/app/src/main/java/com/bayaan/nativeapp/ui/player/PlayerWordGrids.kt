@@ -111,6 +111,7 @@ internal fun rememberPlayerWordGrids(
     darkMode,
     tajweedEnabled,
     enabled,
+    rememberDataRevision(repository),
 ) {
     value = if (!enabled) {
         emptyList()

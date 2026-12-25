@@ -19,7 +19,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -52,8 +51,10 @@ import com.bayaan.nativeapp.core.BayaanRepository
 import com.bayaan.nativeapp.core.PlayerBridge
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.i18n.bayaanString
+import com.bayaan.nativeapp.ui.components.LoadingIndicator
 import com.bayaan.nativeapp.ui.components.LocalFloatingChromeBottomPadding
 import com.bayaan.nativeapp.ui.home.HomeSession
+import com.bayaan.nativeapp.ui.player.collectStateWithoutPlace
 import com.bayaan.nativeapp.ui.theme.Bayaan
 import com.bayaan.nativeapp.widget.WidgetUpdater
 import java.io.File
@@ -197,7 +198,10 @@ fun AdhkarScreen(
     }
 
     val uiState by store.state.collectAsStateWithLifecycle()
-    val playerState by playerBridge.uiState.collectAsStateWithLifecycle()
+    val playerState by playerBridge.collectStateWithoutPlace()
+    val livePlayerState = playerBridge.uiState.collectAsStateWithLifecycle()
+    // Read by the clip's progress line alone.
+    val positionMs = remember(livePlayerState) { { livePlayerState.value.positionMs } }
 
     var routeStack by rememberSaveable(stateSaver = AdhkarRouteStackSaver) {
         mutableStateOf<List<AdhkarRoute>>(listOf(AdhkarRoute.Hub))
@@ -351,7 +355,7 @@ fun AdhkarScreen(
                     ) {
                         AdhkarTopBar(title = bayaanString("common:terms.adhkar"), onBack = ::popRoute, centerTitle = true)
                         Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator(color = colors.primary)
+                            LoadingIndicator(color = colors.primary)
                         }
                     }
                 } else if (loadedBundle == null) {
@@ -401,7 +405,7 @@ fun AdhkarScreen(
                     ) {
                         AdhkarTopBar(title = savedLabel, onBack = ::popRoute, centerTitle = true)
                         Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator(color = colors.primary)
+                            LoadingIndicator(color = colors.primary)
                         }
                     }
                 } else {
@@ -472,7 +476,7 @@ fun AdhkarScreen(
                     ) {
                         AdhkarTopBar(title = bayaanString("home:adhkar.dhikr"), onBack = ::popRoute, centerTitle = true)
                         Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator(color = colors.primary)
+                            LoadingIndicator(color = colors.primary)
                         }
                     }
                 } else {
@@ -484,6 +488,7 @@ fun AdhkarScreen(
                         isSavedList = activeRoute.isSaved,
                         uiState = uiState,
                         playerState = playerState,
+                        positionMs = positionMs,
                         store = store,
                         assetsRootDir = resolvedAssetsDir,
                         onBack = ::popRoute,
@@ -544,7 +549,7 @@ fun AdhkarHubContent(
                     .testTag("adhkar_hub_loading"),
                 contentAlignment = Alignment.Center,
             ) {
-                CircularProgressIndicator(color = colors.primary)
+                LoadingIndicator(color = colors.primary)
             }
             return
         }
