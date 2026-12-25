@@ -18,8 +18,8 @@ use crate::fbank::{self, Fbank, HOP, NUM_BINS, SAMPLE_RATE};
 use crate::identify::{IdentifyIndex, align_prefix_phrase, align_suffix_phrase};
 use crate::istiadha::{self, IstiadhaFilter};
 use crate::judge::{
-    self, Answer, CHECK_QUEUE_CAP, CHECK_TIMEOUT_MS, JudgeOptions, LEAST_LETTERS,
-    MAX_SKIPPED_WORDS_MARKED, MIN_MEL_FRAMES, MODEL_FRAME_SECONDS, SlicePlaces,
+    self, Answer, CHECK_QUEUE_CAP, CHECK_TIMEOUT_MS, JudgeOptions, LEAST_LETTERS, MIN_MEL_FRAMES,
+    MODEL_FRAME_SECONDS, SlicePlaces,
 };
 use crate::marks::{
     RecitationWordMark, RevealSource, RevealedThrough, WordMarkKind, WordMarkStatus,

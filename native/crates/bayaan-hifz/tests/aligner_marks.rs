@@ -1,0 +1,109 @@
+// @ai-generated
+//! Which words the aligner marks, on the committed reference fixture.
+
+use std::sync::Arc;
+
+use bayaan_hifz::aligner::{Aligner, AlignerConfig, MistakeKind, WordStatus};
+use bayaan_hifz::ctc::DecodedToken;
+use bayaan_hifz::reference::ReferenceIndex;
+
+const REFERENCE: &[u8] = include_bytes!("fixtures/ref-identify.json");
+
+fn reference() -> Arc<ReferenceIndex> {
+    Arc::new(ReferenceIndex::from_json_bytes(REFERENCE).expect("fixture"))
+}
+
+/// An aligner over the ayat `from` to `to` and the global index of its first word.
+fn passage(
+    r: &Arc<ReferenceIndex>,
+    from: (u16, u16),
+    to: (u16, u16),
+    cfg: AlignerConfig,
+) -> (Aligner, u32) {
+    let (s, e) = r.passage_range(from, to).expect("range");
+    (Aligner::new(Arc::clone(r), s, e, cfg), s)
+}
+
+/// Phonemes of the passage words `words`, read in connected speech.
+fn speak(r: &ReferenceIndex, first: u32, words: std::ops::Range<u32>) -> Vec<u8> {
+    words
+        .flat_map(|w| r.primary_form(first + w).iter().copied())
+        .collect()
+}
+
+/// Feeds `ids` in small chunks and finishes the take.
+fn recite(a: &mut Aligner, ids: &[u8]) {
+    let mut out = Vec::new();
+    let mut frame = 0;
+    for chunk in ids.chunks(5) {
+        let tokens: Vec<DecodedToken> = chunk
+            .iter()
+            .map(|&id| {
+                frame += 2;
+                DecodedToken {
+                    id,
+                    start_frame: frame,
+                    end_frame: frame,
+                    conf: 0.95,
+                }
+            })
+            .collect();
+        a.push_tokens(&tokens, &mut out);
+    }
+    a.finish(&mut out);
+}
+
+fn marked(a: &Aligner) -> Vec<u32> {
+    a.mistakes()
+        .iter()
+        .filter(|m| !m.resolved)
+        .map(|m| m.index)
+        .collect()
+}
+
+#[test]
+fn every_word_of_skipped_whole_ayat_is_marked() {
+    let r = reference();
+    // 2:1 is one word; 2:2 to 2:4 hold 27.
+    let (mut a, s) = passage(&r, (2, 1), (2, 5), AlignerConfig::default());
+    let mut ids = speak(&r, s, 0..1);
+    ids.extend(speak(&r, s, 28..36));
+    recite(&mut a, &ids);
+    assert_eq!(marked(&a), (1..28).collect::<Vec<_>>());
+    assert!(a.mistakes().iter().all(|m| m.kind == MistakeKind::Omitted));
+
+    let judged = AlignerConfig {
+        hold_for_judge: true,
+        ..AlignerConfig::default()
+    };
+    let (mut a, _) = passage(&r, (2, 1), (2, 5), judged);
+    recite(&mut a, &ids);
+    let held: Vec<u32> = a.held().iter().map(|h| h.0).collect();
+    assert_eq!(held, (1..28).collect::<Vec<_>>());
+}
+
+#[test]
+fn single_words_of_a_skip_are_marked_up_to_twenty() {
+    let r = reference();
+    // 2:104 (12 words) and 2:105 (25 words): left after word 2, taken up again in 2:105.
+    let (mut a, s) = passage(&r, (2, 104), (2, 105), AlignerConfig::default());
+    let mut ids = speak(&r, s, 0..3);
+    ids.extend(speak(&r, s, 30..37));
+    recite(&mut a, &ids);
+    assert_eq!(marked(&a), (3..23).collect::<Vec<_>>());
+    assert!((23..30).all(|w| a.status(w) == WordStatus::Pending));
+}
+
+#[test]
+fn a_long_jump_with_checking_off_shows_nothing_in_between_as_recited() {
+    let r = reference();
+    let off = AlignerConfig {
+        check_mistakes: false,
+        ..AlignerConfig::default()
+    };
+    let (mut a, s) = passage(&r, (2, 1), (2, 5), off);
+    let mut ids = speak(&r, s, 0..1);
+    ids.extend(speak(&r, s, 28..36));
+    recite(&mut a, &ids);
+    assert!((1..28).all(|w| a.status(w) == WordStatus::Pending));
+}

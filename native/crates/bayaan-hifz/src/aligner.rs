@@ -17,6 +17,7 @@
 use std::sync::Arc;
 
 use crate::ctc::DecodedToken;
+use crate::judge::MAX_SKIPPED_WORDS_MARKED;
 use crate::reference::ReferenceIndex;
 use crate::tokens::{GHUNNAH, WORD_BOUNDARY, confusable, is_soft_token, is_vowel};
 
@@ -697,17 +698,6 @@ impl Aligner {
         }
         self.mistakes
             .retain(|m| !(m.index == index && (m.kind == MistakeKind::Added) == added));
-    }
-
-    /// Removes a held suspect `(index, added)` without confirming or changing `self.status[index]`.
-    /// Used when excess words in a `SkippedPassage` exceed `MAX_SKIPPED_WORDS_MARKED` so
-    /// end-of-take `confirm_all_held` never unexpectedly marks beyond the cap.
-    pub fn drop_held_kind(&mut self, index: u32, added: bool) {
-        self.held
-            .retain(|&(i, k)| !(i == index && (k == MistakeKind::Added) == added));
-        if !added {
-            self.soft_held.retain(|&i| i != index);
-        }
     }
 
     /// Words currently held for the judge.
@@ -1595,6 +1585,25 @@ impl Aligner {
         }
     }
 
+    /// How many tokens at the start of `spoken` (at its end with `at_end`) clearly say word `w`.
+    fn tokens_saying(&self, w: usize, spoken: &[u8], at_end: bool) -> Option<usize> {
+        let mut best: Option<(f32, usize)> = None;
+        for form in self.reference.forms(self.first_global + w as u32) {
+            for len in form.len().saturating_sub(2).max(1)..=(form.len() + 2).min(spoken.len()) {
+                let run = if at_end {
+                    &spoken[spoken.len() - len..]
+                } else {
+                    &spoken[..len]
+                };
+                let score = similarity(run, form);
+                if score >= self.cfg.reveal_fraction && best.is_none_or(|(s, _)| score >= s) {
+                    best = Some((score, len));
+                }
+            }
+        }
+        best.map(|(_, len)| len)
+    }
+
     /// Tries to explain the pending tail by an earlier position (the reader restarted).
     fn try_restart(&mut self, forward_avg: f32, out: &mut Vec<AlignEvent>) -> bool {
         if self.settled == 0 {
@@ -1652,6 +1661,25 @@ impl Aligner {
         usize::from(to_ref.ayah.saturating_sub(first_whole))
     }
 
+    /// The words of a skip from `from_w` to `to_w` that get a mark (`v1/marks.ts::shownV1`):
+    /// every word of an ayah left out whole, and at most `MAX_SKIPPED_WORDS_MARKED` of the others.
+    fn skipped_words_to_mark(&self, from_w: usize, to_w: usize) -> Vec<usize> {
+        let word = |w: usize| self.reference.word_ref(self.first_global + w as u32);
+        let resumed = word(to_w).map(|r| (r.surah, r.ayah));
+        let mut single = 0usize;
+        (from_w..to_w)
+            .filter(|&w| {
+                let whole = word(w).is_some_and(|r| {
+                    Some((r.surah, r.ayah)) != resumed && w - from_w >= usize::from(r.word_in_ayah)
+                });
+                if !whole {
+                    single += 1;
+                }
+                whole || single <= MAX_SKIPPED_WORDS_MARKED
+            })
+            .collect()
+    }
+
     /// Global re-sync over the whole passage (lost lock or far forward jump).
     fn try_resync(&mut self, forward_avg: f32, out: &mut Vec<AlignEvent>) -> bool {
         let tail = self
@@ -1674,19 +1702,48 @@ impl Aligner {
         let span_tokens = res.end.saturating_sub(res.start);
         let cand = res.cost / tail as f32;
         if cand <= 0.3 && span_tokens * 10 >= tail * 7 && cand + 0.15 < forward_avg {
-            let (target, from) = self.resync_landing(lo + res.start, lo, from);
+            let (mut target, mut from) = self.resync_landing(lo + res.start, lo, from);
+            // The tail has a fixed length: the words the reader went on with may start before it.
+            if target > self.settled {
+                self.hyp_ids.clear();
+                self.hyp_ids.extend(self.hyp.iter().map(|h| h.id));
+                while target > self.settled
+                    && let Some(len) = self.tokens_saying(target - 1, &self.hyp_ids[..from], true)
+                {
+                    target -= 1;
+                    from -= len;
+                }
+                if target == self.settled {
+                    return false;
+                }
+            }
             if target < self.settled {
                 self.restart_at(target, from, out);
                 return true;
             }
             if target > self.settled {
-                // Forward jump: settle genuine short/mid skips (`<= 3` whole ayahs & `<= 20` words)
-                // as `Wrong`/`Omitted` suspects instead of silently erasing them! Only jumps over
-                // `> 3` whole ayahs (reader moved elsewhere, matching `v1/marks.ts:251`) jump cleanly.
+                // Forward jump: a skip over at most 3 whole ayat is marked, however long; over
+                // more, the reader moved elsewhere (`v1/marks.ts::shownV1`). With checking off a
+                // long jump stays a jump, so the words are not shown as recited.
                 let skipped_words = target - self.settled;
                 let whole_ayat = self.whole_ayat_skipped(self.settled, target);
-                if whole_ayat <= 3 && skipped_words <= 20 {
+                if whole_ayat <= 3
+                    && (self.cfg.check_mistakes || skipped_words <= MAX_SKIPPED_WORDS_MARKED)
+                {
+                    // Words read before the gap may not be settled yet.
+                    while self.settled < target
+                        && let Some(len) =
+                            self.tokens_saying(self.settled, &self.hyp_ids[..from], false)
+                    {
+                        self.frames[self.settled] = (self.hyp[0].start, self.hyp[len - 1].end);
+                        self.settle_word(self.settled, None, out);
+                        self.hyp.drain(..len);
+                        self.hyp_ids.drain(..len);
+                        self.settled += 1;
+                        from -= len;
+                    }
                     let old_settled = self.settled;
+                    let skipped_words = target - old_settled;
                     let prefix_span = if from > 0 {
                         Some((self.hyp[0].start, self.hyp[from - 1].end))
                     } else {
@@ -1702,7 +1759,7 @@ impl Aligner {
                     } else {
                         0
                     };
-                    for w in old_settled..target {
+                    for w in self.skipped_words_to_mark(old_settled, target) {
                         let (kind, span) = if skipped_words == 1 && from >= 2 {
                             (
                                 MistakeKind::Wrong,
@@ -1715,6 +1772,14 @@ impl Aligner {
                             self.frames[w] = span;
                         }
                         self.settle_word(w, Some((kind, 0.5)), out);
+                    }
+                    // Words past the cap are passed without a mark.
+                    for w in old_settled..target {
+                        if self.status[w] == WordStatus::Current
+                            && !self.held.iter().any(|&(i, _)| i as usize == w)
+                        {
+                            self.set_status(w, WordStatus::Pending, out);
+                        }
                     }
                     self.settled = target;
                     self.tentative_to = target;
