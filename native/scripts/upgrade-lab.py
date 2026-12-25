@@ -787,6 +787,7 @@ def fill_the_disk(rn, native):
         ("full-0-restart", 0, None, "restart"),
         ("full-5-button", 5, None, "button"),
         ("full-20-button", 20, None, "button"),
+        ("full-35-button", 35, None, "button"),
         ("full-60-button", 60, None, "button"),
         ("full-120-button", 120, None, "button"),
         ("full-120-new-start", 120, None, "new start"),
