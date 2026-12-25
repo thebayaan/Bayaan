@@ -58,6 +58,9 @@ final class AppWalkReadingMoreUITests: AppWalkReadingCase {
         followLink(to: 255, over: element("verse_action_bookmark"), "the verse sheet")
         tap(element("mushaf_toolbar_search"), "Search in the reader")
         see(element("quick_jump_tab_surah"), "Quick Jump")
+        // The heading of the juz stays above the rows that pass under it.
+        scrollTo(element("quick_jump_surah_8"), "surah 8 in the list", bottomMargin: 30, from: 0.6, to: 0.5, swipes: 20)
+        shot("pinned-heading")
         followLink(to: 604, over: element("quick_jump_tab_surah"), "Quick Jump")
         report()
     }
