@@ -212,7 +212,7 @@ extension ReciterDetailView {
         refreshDownloadedSurahs()
 
         // Handle `?t=<seconds>` deep-link recitation jump once (`app/reciter/[slug]/[surah].tsx:95-104`)
-        if !hasHandledInitialDeepLink, let targetSurahId = deepLinkSurahId {
+        if !hasHandledInitialDeepLink, let targetSurahId = deepLinkSurahId, claimsLinkedPlayback() {
             hasHandledInitialDeepLink = true
             // Ensure a valid rewayah tab (never `"uploads"`) is active when streams exist.
             if selectedTabIndex == 0, !sortedRewayat.isEmpty {
@@ -315,21 +315,13 @@ extension ReciterDetailView {
 
         guard let rew = heroRewayat else { return }
         let lookup = surahById
-        let hasActiveSearchResults = !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && searchedSurahIds != nil
-        let built: BuiltSurahListModel = hasActiveSearchResults
-            ? engine.buildSurahListItemsPreservingOrder(
-                surahIds: filteredSurahIdsForHeroRewayat,
-                isListView: true,
-                numColumns: 1,
-                juzHeaders: false
-            )
-            : engine.buildSurahListItems(
-                mode: sortOption.sortModeKind,
-                surahIdsOverride: filteredSurahIdsForHeroRewayat,
-                isListView: true,
-                numColumns: 1,
-                juzHeaders: false
-            )
+        let built = engine.buildSurahListItems(
+            mode: sortOption.sortModeKind,
+            surahIdsOverride: surahIdsForHeroRewayat(searching: false),
+            isListView: true,
+            numColumns: 1,
+            juzHeaders: false
+        )
         let orderedSurahs = built.items.flatMap { row -> [SurahMeta] in
             if case let .surahRow(ids, _, _, _) = row {
                 return ids.compactMap { lookup[$0] }
@@ -392,8 +384,8 @@ extension ReciterDetailView {
             return
         }
 
-        // The surahs shown, as in RN, so a search or the heart filter narrows them.
-        let shownIds = cachedFilteredSurahIds.isEmpty ? filteredSurahIdsForHeroRewayat : cachedFilteredSurahIds
+        // The surahs shown, as in RN, so the heart filter narrows them.
+        let shownIds = pageList.ids.isEmpty ? surahIdsForHeroRewayat(searching: false) : pageList.ids
         let activeTasks = ReciterSurahTasks.active(
             in: downloadExecutor.tasks,
             reciterId: resolvedReciter.id,
@@ -406,20 +398,6 @@ extension ReciterDetailView {
                 reciterId: resolvedReciter.id,
                 rewayatId: rew.id,
                 surah: surah,
-                isBatch: true
-            )
-        }
-    }
-
-    private func downloadJuz(_ juzSection: JuzHeaderSectionModel) {
-        guard let rew = activeRewayat else { return }
-        let available = Set(filteredSurahIdsForHeroRewayat)
-        for sid in juzSection.surahIds where available.contains(sid) {
-            _ = try? downloadExecutor.downloadSurah(
-                serverUrl: rew.serverUrl,
-                reciterId: resolvedReciter.id,
-                rewayatId: rew.id,
-                surah: sid,
                 isBatch: true
             )
         }

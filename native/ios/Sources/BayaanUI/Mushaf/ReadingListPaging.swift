@@ -36,20 +36,25 @@ enum ReadingListPaging {
         return UInt16(total - min(max(0, index), total - 1))
     }
 
-    /// Identity of a verse row in the continuous list. A verse divided over two pages has a row on both.
-    static func rowID(page: UInt16, rowKey: String) -> String {
-        "\(page)|\(rowKey)"
-    }
-
-    static func page(ofRowID rowID: String) -> UInt16? {
-        guard let separator = rowID.firstIndex(of: "|") else { return nil }
-        return UInt16(rowID[..<separator])
+    /// Rows of the continuous list. A rewayah's verse that runs over a page break is a whole row of both
+    /// pages (Warsh 4:44): it is listed once, on the page it begins on when that one is loaded.
+    static func flowRows(
+        on pages: ClosedRange<UInt16>,
+        rows: (UInt16) -> [VerseByVerseRowItem]
+    ) -> [ReadingListFlowRow] {
+        var listed: [ReadingListFlowRow] = []
+        for page in pages {
+            for row in rows(page) where row.rowKey != listed.last?.row.rowKey {
+                listed.append(ReadingListFlowRow(page: page, row: row))
+            }
+        }
+        return listed
     }
 
     /// Page the reader has scrolled to, when it differs from the reader's current page. While a jump
     /// is being carried out the rows passing by are not where the reader is.
-    static func pageToReport(topRowID: String?, currentPage: UInt16, isPositioning: Bool) -> UInt16? {
-        guard !isPositioning, let topRowID, let page = page(ofRowID: topRowID), page != currentPage else {
+    static func pageToReport(topRowPage: UInt16?, currentPage: UInt16, isPositioning: Bool) -> UInt16? {
+        guard !isPositioning, let page = topRowPage, page != currentPage else {
             return nil
         }
         return page

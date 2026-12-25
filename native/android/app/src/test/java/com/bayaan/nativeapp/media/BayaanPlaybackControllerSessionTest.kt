@@ -88,6 +88,35 @@ class BayaanPlaybackControllerSessionTest : BayaanPlaybackControllerTestBase() {
     }
 
     @Test
+    fun aRestoredTrackKnowsItsVersesBeforeItPlays() = runTest {
+        val saved = mutableMapOf<String, String>()
+        val track = sampleSurahTrack(surah = 2, source = AudioSourceKind.MAIN)
+        TestBayaanRepository().use { firstProcess ->
+            TestBayaanRepository().use { secondProcess ->
+                val before = createControllerHarness(
+                    repo = SavedPreferencesRepository(firstProcess, saved),
+                    ioDispatcher = StandardTestDispatcher(testScheduler),
+                )
+                before.controller.dispatchSuspending(AudioCommand.LoadQueue(AudioSourceKind.MAIN, listOf(track)))
+                before.controller.dispatchSuspending(AudioCommand.Pause)
+                runCurrent()
+
+                secondProcess.cacheTimings("restored", requireNotNull(track.rewayahId), surah = 2, verses = 286, startMs = 0L)
+                val after = createControllerHarness(
+                    repo = SavedPreferencesRepository(secondProcess, saved),
+                    ioDispatcher = StandardTestDispatcher(testScheduler),
+                )
+                after.controller.restoreSession()
+                runCurrent()
+
+                val state = after.controller.uiState.value
+                assertEquals(PlaybackStatus.PAUSED, state.status)
+                assertTrue(state.isFollowAlongAvailable)
+            }
+        }
+    }
+
+    @Test
     fun aQueueStartedBeforeTheRestoreIsKept() = runTest {
         val saved = mutableMapOf<String, String>()
         TestBayaanRepository().use { firstProcess ->

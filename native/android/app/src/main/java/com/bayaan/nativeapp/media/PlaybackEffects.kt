@@ -64,6 +64,12 @@ internal suspend fun BayaanPlaybackController.applyUnifiedTransition(
             isApplyingOwnTransition = false
         }
     }
+    // No other app gives the volume back once the focus was let go while it was lowered.
+    if (isTransientlyDucked && !audioFocusCoordinator.hasAudioFocus.value) {
+        isTransientlyDucked = false
+        primaryEngine.setVolume(1.0f)
+        ambientMixer.setFocusDucked(false)
+    }
 
     val previous = _uiState.value
     val playback = transition.playbackState.toAppModel()
@@ -198,6 +204,8 @@ internal suspend fun BayaanPlaybackController.applyUnifiedTransition(
                             loadedCoordinatorTrack = appTrack
                             if (isRestoringSession) {
                                 restoredTrackAwaitsLoad = true
+                                // The player shows its verses before it plays, and a car only resumes it.
+                                loadTimestampsForTrack(appTrack)
                                 continue
                             }
                             val playable = trackForLoad(appTrack)

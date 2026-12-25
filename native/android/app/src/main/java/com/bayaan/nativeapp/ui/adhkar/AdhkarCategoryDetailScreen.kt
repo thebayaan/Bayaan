@@ -39,6 +39,7 @@ import com.bayaan.core.ffi.FfiAdhkarSuperCategory
 import com.bayaan.core.ffi.FfiDhikrEntry
 import com.bayaan.core.ffi.FfiPlayAllButtonState
 import com.bayaan.core.ffi.FfiSuperCategoryAdhkar
+import com.bayaan.nativeapp.analytics.ReportPageOpened
 import com.bayaan.nativeapp.core.model.LanguageCode
 import com.bayaan.nativeapp.i18n.BayaanStrings
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
@@ -100,6 +101,7 @@ fun AdhkarCategoryDetailScreen(
     val scope = rememberCoroutineScope()
 
     val superCategory = bundle.superCategory
+    ReportPageOpened(superCategory.id) { adhkarSessionStarted(superCategory.title.ifBlank { superCategory.id }) }
     val title = if (isArabicUi && superCategory.arabicTitle.isNotBlank()) {
         superCategory.arabicTitle
     } else {

@@ -428,7 +428,8 @@ extension BayaanRootView {
                     initialRewayatId: initialRewayatId,
                     initialSurahId: initialSurahId,
                     initialTimestampSec: initialTimestampSec,
-                    isNotFoundSlug: isNotFoundSlug
+                    isNotFoundSlug: isNotFoundSlug,
+                    claimsLinkedPlayback: { [playedLinks] in playedLinks.claim(nonce) }
                 )
                 .id("\(reciter.id)|\(initialRewayatId ?? "")|\(initialSurahId.map(String.init) ?? "")|\(initialTimestampSec.map(String.init) ?? "")|\(nonce)")
             }

@@ -99,9 +99,9 @@ final class ListeningAudioTests: XCTestCase {
     }
 
     /// The timestamps cache is only open next to a user database on disk.
-    private func makeEngineWithTimings() throws -> UniFfiBayaanEngine {
+    private func makeEngineWithTimings(in directory: URL? = nil) throws -> UniFfiBayaanEngine {
         var config = BayaanFFI.defaultEngineConfig()
-        config.userDbPath = try makeTempDir().appendingPathComponent("user.db").path
+        config.userDbPath = try (directory ?? makeTempDir()).appendingPathComponent("user.db").path
         return try UniFfiBayaanEngine(config: config)
     }
 
@@ -875,10 +875,9 @@ final class ListeningAudioTests: XCTestCase {
     private func makePlayerWithTimingsServer(
         body: String?,
         failureStatus: Int = 404,
-        prepare: (UniFfiBayaanEngine) throws -> Void = { _ in }
+        engineDirectory: URL? = nil
     ) throws -> (player: BayaanAudioPlayer, backend: ListeningAudioRecordingBackend) {
-        let engine = try makeEngineWithTimings()
-        try prepare(engine)
+        let engine = try makeEngineWithTimings(in: engineDirectory)
         ListeningAudioTimingsProtocol.body = body
         ListeningAudioTimingsProtocol.failureStatus = failureStatus
         let configuration = URLSessionConfiguration.ephemeral
@@ -956,34 +955,114 @@ final class ListeningAudioTests: XCTestCase {
         XCTAssertEqual(player.currentPlaybackStatus, .paused)
     }
 
-    // @ai-start
     @MainActor
-    func testOlderStoredTimingsPlayWithoutAFailureNotice() async throws {
-        let cachePath = try makeTempDir().appendingPathComponent("timestamps-cache.db").path
-        let writer = try makeEngineWithTimings()
-        try writer.m4ConfigureTimestampsCacheDb(dbPath: cachePath)
-        _ = try writer.timestampsCacheSurahJson(
+    func testPausingDuringAStallEndsTheStall() throws {
+        let (player, _) = try makePlayer(engine: makeEngineWithTimings())
+        player.loadQueue(source: .main, tracks: [mainTrack()], autoPlay: true)
+        player.audioBackendDidBecomeReady(durationMs: 60_000)
+        player.audioBackendDidChangeBuffering(true)
+        XCTAssertTrue(player.isBuffering)
+        player.dispatch(.pause)
+        XCTAssertFalse(player.isBuffering, "The backend reports nothing more of it")
+    }
+
+    /// The reader plays Al-Ikhlas over the paused Quran player.
+    @MainActor
+    private func makePlayerWithReaderOverMain(
+        defaults: UserDefaults
+    ) throws -> (player: BayaanAudioPlayer, backend: ListeningAudioRecordingBackend) {
+        let engine = try makeEngineWithTimings()
+        _ = try engine.timestampsCacheSurahJson(
             rewayatId: "rw-mushaf",
             surah: 112,
             json: timingsJson(surah: 112, ayahs: 4),
             source: "r2"
         )
-        var db: OpaquePointer?
-        XCTAssertEqual(sqlite3_open(cachePath, &db), SQLITE_OK)
-        XCTAssertEqual(sqlite3_exec(db, "UPDATE cached_surahs SET data_version = 0", nil, nil, nil), SQLITE_OK)
-        sqlite3_close(db)
+        let made = try makePlayer(engine: engine, defaults: defaults)
+        made.player.loadQueue(source: .main, tracks: [mainTrack()], autoPlay: true)
+        made.player.audioBackendDidBecomeReady(durationMs: 20_000)
+        playIkhlasFromVerse3(made.player)
+        XCTAssertEqual(made.player.playbackState.activeSource, .mushaf)
+        return made
+    }
 
-        let (player, backend) = try makePlayerWithTimingsServer(body: nil, failureStatus: 500) { engine in
-            try engine.m4ConfigureTimestampsCacheDb(dbPath: cachePath)
-        }
+    @MainActor
+    func testTheReaderLeavesItsDurationBehind() throws {
+        let (player, _) = try makePlayerWithReaderOverMain(defaults: makeDefaults())
+        player.audioBackendDidBecomeReady(durationMs: 90_000)
+        XCTAssertEqual(player.effectiveDurationMs, 90_000)
+        _ = try player.mushafStop()
+        XCTAssertEqual(player.playbackState.activeSource, .main)
+        XCTAssertEqual(player.effectiveDurationMs, 20_000)
+    }
+
+    @MainActor
+    func testATrackQueuedWhileTheReaderPlaysIsSaved() throws {
+        let defaults = try makeDefaults()
+        let (player, _) = try makePlayerWithReaderOverMain(defaults: defaults)
+        let first = mainTrack()
+        let added = BayaanCoreModels.AudioTrack(
+            id: "added-113",
+            source: .main,
+            title: "Al-Falaq",
+            subtitle: "",
+            artist: "",
+            url: "https://example.com/113.mp3",
+            surah: 113
+        )
+        player.addToQueue([added])
+        XCTAssertEqual(player.playbackState.activeSource, .mushaf)
+
+        let (relaunched, _) = try makePlayer(engine: makeEngineWithTimings(), defaults: defaults)
+        XCTAssertTrue(relaunched.restorePersistedSessionIfNeeded())
+        XCTAssertEqual(relaunched.queueTracks.map(\.id), [first.id, added.id])
+        XCTAssertEqual(relaunched.playbackState.currentTrack?.id, first.id)
+    }
+
+    /// Timings of Al-Ikhlas from an earlier version of the data, as an older app left them.
+    private func storeOutdatedTimings(in directory: URL) throws {
+        var db: OpaquePointer?
+        XCTAssertEqual(sqlite3_open(directory.appendingPathComponent("timestamps_v5.db").path, &db), SQLITE_OK)
+        defer { sqlite3_close(db) }
+        let rows = (0 ..< 4).map { "('rw-mushaf', 112, \($0 + 1), \($0 * 4_000), \($0 * 4_000 + 4_000), 4000)" }
+        let sql = """
+        CREATE TABLE ayah_timestamps (
+            rewayat_id TEXT NOT NULL, surah_number INTEGER NOT NULL, ayah_number INTEGER NOT NULL,
+            timestamp_from INTEGER NOT NULL, timestamp_to INTEGER NOT NULL, duration_ms INTEGER NOT NULL,
+            PRIMARY KEY (rewayat_id, surah_number, ayah_number)
+        );
+        CREATE TABLE cached_surahs (
+            rewayat_id TEXT NOT NULL, surah_number INTEGER NOT NULL, source TEXT NOT NULL,
+            fetched_at INTEGER NOT NULL, data_version INTEGER NOT NULL DEFAULT 0,
+            PRIMARY KEY (rewayat_id, surah_number)
+        );
+        INSERT INTO ayah_timestamps VALUES \(rows.joined(separator: ", "));
+        INSERT INTO cached_surahs VALUES ('rw-mushaf', 112, 'r2', 0, 1);
+        """
+        XCTAssertEqual(sqlite3_exec(db, sql, nil, nil, nil), SQLITE_OK)
+    }
+
+    @MainActor
+    func testOutdatedTimingsPlayWithoutAnErrorWhenNewOnesCannotBeFetched() async throws {
+        let directory = try makeTempDir()
+        try storeOutdatedTimings(in: directory)
+        let (player, backend) = try makePlayerWithTimingsServer(
+            body: nil,
+            failureStatus: 500,
+            engineDirectory: directory
+        )
         playIkhlasFromVerse3(player)
+        XCTAssertEqual(backend.playerEffects, [], "The current timings are asked for first")
 
         try await waitUntil { !backend.playerEffects.isEmpty }
+        guard case let .loadAndPlay(.mushaf, _, startMs, _) = backend.playerEffects.first else {
+            return XCTFail("The surah plays from the stored timings")
+        }
+        XCTAssertEqual(startMs, 8_000)
         XCTAssertTrue(player.mushafState.active)
         XCTAssertNil(player.activeNotice)
         XCTAssertNil(player.lastMushafErrorMessage)
     }
-    // @ai-end
 
     @MainActor
     func testPausingWhileTheTimingsLoadKeepsTheMushafSilentUntilPlay() async throws {

@@ -627,6 +627,35 @@ extension BayaanAudioPlayer {
         savePersistedSession(session)
     }
 
+    /// The queue is saved on every change, whichever audio is playing (`playerStore.ts` `partialize`).
+    /// While Main does not play, only its queue can have changed: the saved place stays.
+    func persistMainQueue() {
+        guard playbackState.activeSource != .main else {
+            persistMainSessionSnapshot()
+            return
+        }
+        guard !isReadOnlyPreview,
+              let queue = try? engine.audioQueueSnapshot(source: .main),
+              queue.tracks.indices.contains(Int(queue.currentIndex))
+        else { return }
+        let current = queue.tracks[Int(queue.currentIndex)]
+        let saved = sessionPersistenceDefaults.data(forKey: sessionPersistenceKey)
+            .flatMap { try? JSONDecoder().decode(PersistedMainPlayerSession.self, from: $0) }
+        let savedCurrent = saved.flatMap { session in
+            session.tracks.indices.contains(Int(session.currentIndex)) ? session.tracks[Int(session.currentIndex)] : nil
+        }
+        let place = savedCurrent?.id == current.id ? saved : nil
+        savePersistedSession(PersistedMainPlayerSession(
+            tracks: queue.tracks,
+            currentIndex: queue.currentIndex,
+            positionMs: place?.positionMs ?? 0,
+            durationMs: place?.durationMs ?? current.durationMs ?? 0,
+            playbackRate: saved?.playbackRate ?? persistedPlaybackRate,
+            repeatModeRaw: saved?.repeatModeRaw ?? persistedRepeatMode.rawValue,
+            updatedAtMs: clockMsProvider()
+        ))
+    }
+
     private func savePersistedSession(_ session: PersistedMainPlayerSession) {
         guard let data = try? JSONEncoder().encode(session) else { return }
         sessionPersistenceDefaults.set(data, forKey: sessionPersistenceKey)

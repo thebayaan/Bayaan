@@ -351,7 +351,7 @@ public struct MushafReaderView: View {
                         themeSpec: theme,
                         store: store,
                         ambientMixer: ambientMixer,
-                        isMainAudioPlaying: store.isAudioPlaying,
+                        isMainAudioPlaying: store.isAnyRecitationPlaying,
                         onSyncThemeMode: { mappedMode in
                             themeMode = mappedMode
                         },

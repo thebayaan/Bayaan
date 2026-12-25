@@ -353,6 +353,12 @@ jobs:
           android/app/build/outputs/apk/benchmark/app-benchmark.apk
           "$RUNNER_TEMP/screens"
 
+      - name: Emulator log
+        if: failure() && steps.smoke.outcome == 'failure'
+        run: |
+          tail -60 "$RUNNER_TEMP/emulator.log"
+          timeout 20 adb devices || true
+
       - name: Use the app
         if: always() && steps.smoke.outcome != 'skipped'
         continue-on-error: true
@@ -529,6 +535,15 @@ jobs:
           exit "$result"
 
       # Taps through the app as a person does, and on an iPad turns it with the Mushaf and the player up.
+      # Can be read while the job goes on.
+      - name: Upload the start screenshots
+        if: always() && steps.smoke.outcome != 'skipped'
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-ios-start-screens
+          path: ${{ runner.temp }}/screens
+          retention-days: 7
+
       - name: Walk through the app
         if: always() && steps.build.outcome == 'success'
         timeout-minutes: 30

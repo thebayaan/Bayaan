@@ -68,7 +68,7 @@ extension MushafReaderView {
                     .presentationDetents([.medium, .large])
             }
             .sheet(isPresented: sheetCoordinator == nil ? $showAmbientSheet : Binding<Bool>.constant(false), onDismiss: {
-                ambientMixer.stopSamplingIfMainIdle(isMainActivelyPlaying: store.isAudioPlaying)
+                ambientMixer.stopSamplingIfMainIdle(isMainActivelyPlaying: store.isAnyRecitationPlaying)
             }) {
                 NavigationStack {
                     AmbientSoundsPopoverContentView(
@@ -127,15 +127,16 @@ extension MushafReaderView {
                 }
             }
             // Sheet 2 of 5: Recitation Mistake Sheet (`recitation-mistake`, single-tap `markAtChar`)
-            .sheet(item: sheetCoordinator == nil ? $store.activeRecitationMistake : Binding<RecitationMistakeSelection?>.constant(nil)) { mistake in
+            .sheet(
+                item: sheetCoordinator == nil ? $store.activeRecitationMistake : Binding<RecitationMistakeSelection?>.constant(nil),
+                onDismiss: showVerseAskedFromSheet
+            ) { mistake in
                 RecitationMistakeSheetView(
                     mark: mistake,
                     controller: hifzController,
                     engine: engine,
                     studyService: store.dataSource,
-                    onListenToAyah: { vk in
-                        store.playMushafSelection(startVerse: vk, endVerse: vk)
-                    },
+                    onListenToAyah: { listenToAyah($0) },
                     onDismissMark: { mark in
                         hifzController?.dismissRecitationMark(mark)
                     }

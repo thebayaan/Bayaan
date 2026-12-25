@@ -9,6 +9,7 @@ import com.bayaan.nativeapp.core.TestBayaanRepository
 import com.bayaan.nativeapp.core.model.AudioSourceKind
 import com.bayaan.nativeapp.core.model.PlaybackStatus
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -318,4 +319,27 @@ class BayaanPlaybackControllerSleepAndAmbientTest : BayaanPlaybackControllerTest
             )
         }
     }
+
+    // @ai-start
+    @Test
+    fun stoppingWhileAnotherAppSpeaksDoesNotKeepTheNextRecitationQuiet() = runTest {
+        TestBayaanRepository().use { repo ->
+            val harness = createControllerHarness(repo = repo, ioDispatcher = StandardTestDispatcher(testScheduler))
+            val queue = AudioCommand.LoadQueue(
+                AudioSourceKind.MAIN,
+                listOf(sampleSurahTrack(surah = 1, source = AudioSourceKind.MAIN)),
+            )
+            harness.controller.dispatchSuspending(queue)
+            runCurrent()
+            harness.focusCoordinator.emitTestEvent(AudioFocusEvent.FocusLostTransientCanDuck)
+            runCurrent()
+            assertEquals(BayaanPlaybackController.DUCKED_PRIMARY_VOLUME, harness.engine.volume, 0.001f)
+
+            harness.controller.dispatchSuspending(AudioCommand.Dismiss)
+            harness.controller.dispatchSuspending(queue)
+            runCurrent()
+            assertEquals(1f, harness.engine.volume, 0.001f)
+        }
+    }
+    // @ai-end
 }

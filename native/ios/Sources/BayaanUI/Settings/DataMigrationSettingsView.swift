@@ -10,6 +10,7 @@ public struct DataMigrationSettingsView: View {
 
     @Bindable public var settingsStore: AppSettingsStore
     public let collectionStore: UserCollectionStore
+    public let downloadExecutor: BayaanDownloadExecutor
     public let hideBackButtonInSplit: Bool
 
     @State private var ownCoordinator = RnUpgradeCoordinator()
@@ -17,10 +18,12 @@ public struct DataMigrationSettingsView: View {
     public init(
         settingsStore: AppSettingsStore,
         collectionStore: UserCollectionStore,
+        downloadExecutor: BayaanDownloadExecutor,
         hideBackButtonInSplit: Bool = false
     ) {
         self.settingsStore = settingsStore
         self.collectionStore = collectionStore
+        self.downloadExecutor = downloadExecutor
         self.hideBackButtonInSplit = hideBackButtonInSplit
     }
 
@@ -80,9 +83,15 @@ public struct DataMigrationSettingsView: View {
         Button {
             let settingsStore = settingsStore
             let collectionStore = collectionStore
+            let downloadExecutor = downloadExecutor
             coordinator.importLater(engine: settingsStore.engine) {
                 settingsStore.refreshFromEngine()
+                AdhkarLayoutSettingsStore.shared.resetAndRehydrate(
+                    engine: settingsStore.engine,
+                    language: settingsStore.language
+                )
                 collectionStore.refreshFromEngine()
+                downloadExecutor.forgetDownloadRecords()
             }
         } label: {
             Text(DataMigrationText.button(settingsStore))

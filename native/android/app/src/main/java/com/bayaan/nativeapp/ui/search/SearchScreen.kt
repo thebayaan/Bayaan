@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.bayaan.core.ffi.BayaanEngine
+import com.bayaan.nativeapp.analytics.currentAnalyticsEvents
 import com.bayaan.nativeapp.core.BayaanApplication
 import com.bayaan.nativeapp.core.BayaanRepository
 import com.bayaan.nativeapp.core.PlayerBridge
@@ -148,6 +149,7 @@ fun SearchScreen(
     val bottomChromePadding = LocalFloatingChromeBottomPadding.current
     var surahOptionsTarget by remember { mutableStateOf<SurahMeta?>(null) }
 
+    val analyticsEvents = currentAnalyticsEvents()
     val surahGlyphFont = rememberSurahNamesGlyphFont()
     val quranSnippetFont = rememberQuranSnippetFont(prefs.mushafScript)
     val uthmaniLemmaFont = rememberUthmaniLemmaFont()
@@ -223,6 +225,10 @@ fun SearchScreen(
                 // A repeated search can put better matches first; without this the list stays on its
                 // old first row and hides them above the top.
                 phoneListState.requestScrollToItem(0)
+            }
+            // The assets' arrival searches the same words again.
+            if (holder.searchedQuery != trimmedQuery) {
+                analyticsEvents?.searchPerformed(trimmedQuery, result.catalogHits.size)
             }
             holder.store(result, trimmedQuery, isHydrated)
         } catch (cancelled: CancellationException) {

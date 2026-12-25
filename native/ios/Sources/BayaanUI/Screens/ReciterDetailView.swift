@@ -43,6 +43,9 @@ public struct ReciterDetailView: View {
     public let initialRewayatId: String?
     public let initialSurahId: UInt16?
     public let initialTimestampSec: Int?
+    /// Asked before the surah of a link plays: false when the link was played already, by a page that has
+    /// been built anew since.
+    let claimsLinkedPlayback: @MainActor () -> Bool
     public let isNotFoundSlug: Bool
 
     @State var resolvedReciter: CatalogReciter
@@ -82,9 +85,9 @@ public struct ReciterDetailView: View {
     @State var selectPlaylistTrack: PlaylistTrackItem?
     @State var surahInfoTarget: SurahMeta?
     @State var cachedSurahById: [UInt16: SurahMeta] = [:]
-    @State var cachedFilteredSurahIds: [UInt16] = []
-    @State var cachedBuiltList: BuiltSurahListModel = BuiltSurahListModel(items: [], stickyIndices: [])
-    @State var cachedOrderedSurahs: [SurahMeta] = []
+    /// Surahs of the page itself. A search has its own, so that the page under it keeps its place.
+    @State var pageList = ReciterSurahList()
+    @State var searchList = ReciterSurahList()
     @State var cachedDownloadedSurahIds: Set<UInt16> = []
     @Namespace var tabUnderlineNamespace
 
@@ -98,7 +101,8 @@ public struct ReciterDetailView: View {
         initialRewayatId: String? = nil,
         initialSurahId: UInt16? = nil,
         initialTimestampSec: Int? = nil,
-        isNotFoundSlug: Bool = false
+        isNotFoundSlug: Bool = false,
+        claimsLinkedPlayback: @escaping @MainActor () -> Bool = { true }
     ) {
         self.reciter = reciter
         self.engine = engine
@@ -110,6 +114,7 @@ public struct ReciterDetailView: View {
         self.initialSurahId = initialSurahId
         self.initialTimestampSec = initialTimestampSec
         self.isNotFoundSlug = isNotFoundSlug
+        self.claimsLinkedPlayback = claimsLinkedPlayback
         self._resolvedReciter = State(initialValue: reciter)
     }
 
@@ -149,8 +154,8 @@ public struct ReciterDetailView: View {
         collectionStore.uploads.filter { $0.reciterId == resolvedReciter.id }
     }
 
-    /// The uploads listed. The heart filter leaves them all, as in RN.
-    var reciterUploads: [UserAudioUpload] {
+    /// The uploads a search lists. The heart filter leaves them all, as in RN.
+    var searchedUploads: [UserAudioUpload] {
         let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !q.isEmpty else { return allReciterUploads }
         return allReciterUploads.filter { upload in
@@ -163,15 +168,16 @@ public struct ReciterDetailView: View {
         }
     }
 
-    /// Eligible surah IDs for `heroRewayat` after search + loved-only filter (sorting/Juz layout delegated to Rust!).
-    var filteredSurahIdsForHeroRewayat: [UInt16] {
+    /// Eligible surah IDs for `heroRewayat` after loved-only filter and, when `searching`, the search
+    /// (sorting/Juz layout delegated to Rust!).
+    func surahIdsForHeroRewayat(searching: Bool) -> [UInt16] {
         let all = engine.surahs()
         let allowed: Set<UInt16>? = heroRewayat.flatMap { $0.surahList.isEmpty ? nil : Set($0.surahList) }
         let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
         let heroRewId = heroRewayat?.id
 
         var matchedIds: [UInt16]
-        if !q.isEmpty, let searchedSurahIds {
+        if searching, !q.isEmpty, let searchedSurahIds {
             matchedIds = searchedSurahIds.filter { sid in
                 allowed == nil || allowed?.contains(sid) == true
             }
@@ -213,7 +219,7 @@ public struct ReciterDetailView: View {
         if let batch = ReciterDownloadTracker.shared.batches[downloadKey(for: rew)] {
             return (true, batch.progress(in: downloadExecutor.tasks), false)
         }
-        let ids = cachedFilteredSurahIds.isEmpty ? filteredSurahIdsForHeroRewayat : cachedFilteredSurahIds
+        let ids = pageList.ids.isEmpty ? surahIdsForHeroRewayat(searching: false) : pageList.ids
         let allDownloaded = !ids.isEmpty && ids.allSatisfy { cachedDownloadedSurahIds.contains($0) }
         return (false, allDownloaded ? 1 : 0, allDownloaded)
     }
@@ -237,10 +243,19 @@ public struct ReciterDetailView: View {
         if cachedSurahById.isEmpty {
             cachedSurahById = Dictionary(uniqueKeysWithValues: engine.surahs().map { ($0.id, $0) })
         }
-        let ids = filteredSurahIdsForHeroRewayat
-        cachedFilteredSurahIds = ids
+        pageList = surahList(searching: false)
+        if isSearchActive { rebuildSearchList() }
+    }
 
-        let isSearching = !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    @MainActor
+    func rebuildSearchList() {
+        searchList = surahList(searching: true)
+    }
+
+    @MainActor
+    private func surahList(searching: Bool) -> ReciterSurahList {
+        let ids = surahIdsForHeroRewayat(searching: searching)
+        let isSearching = searching && !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         let hasActiveSearchResults = isSearching && searchedSurahIds != nil
         let showJuz = Self.showsJuzHeaders(viewMode: viewMode, sort: sortOption, isSearching: isSearching)
         let built: BuiltSurahListModel = hasActiveSearchResults
@@ -257,14 +272,14 @@ public struct ReciterDetailView: View {
                 numColumns: 1,
                 juzHeaders: showJuz
             )
-        cachedBuiltList = built
         let lookup = cachedSurahById
-        cachedOrderedSurahs = built.items.flatMap { row -> [SurahMeta] in
+        let orderedSurahs = built.items.flatMap { row -> [SurahMeta] in
             switch row {
             case .juzHeader: return []
             case let .surahRow(rowIds, _, _, _): return rowIds.compactMap { lookup[$0] }
             }
         }
+        return ReciterSurahList(ids: ids, built: built, orderedSurahs: orderedSurahs)
     }
 
     /// Kept in state so that `body` does not look up 114 files on every render.
@@ -285,8 +300,21 @@ public struct ReciterDetailView: View {
             if isNotFoundSlug && sortedRewayat.isEmpty && resolvedReciter.rewayat.isEmpty {
                 reciterNotFoundView
             } else {
-                GeometryReader { proxy in
-                    pageLayout(proxy)
+                ZStack {
+                    GeometryReader { proxy in
+                        pageLayout(proxy)
+                    }
+                    // The page has no text field; the keyboard of the search must not resize it.
+                    .ignoresSafeArea(.keyboard)
+                    .allowsHitTesting(!isSearchActive)
+                    .accessibilityHidden(isSearchActive)
+
+                    // Over the page, which keeps its place meanwhile (`ReciterProfile.tsx`).
+                    if isSearchActive {
+                        GeometryReader { proxy in
+                            searchLayout(proxy)
+                        }
+                    }
                 }
                 .modifier(uploadPresentations)
                 .modifier(removeDownloadPresentation)
@@ -373,10 +401,10 @@ public struct ReciterDetailView: View {
         }
         .onChange(of: searchText) { _, newValue in
             runProfileSurahSearch(newValue)
-            rebuildCachedSurahList()
+            rebuildSearchList()
         }
         .onChange(of: searchedSurahIds) { _, _ in
-            rebuildCachedSurahList()
+            rebuildSearchList()
         }
         .onChange(of: selectedTabIndex) { _, index in
             if index > 0 { lastRewayatTabIndex = index }

@@ -20,7 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -54,6 +54,7 @@ import com.bayaan.nativeapp.core.model.SurahMeta
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.i18n.bayaanPlural
 import com.bayaan.nativeapp.i18n.bayaanString
+import com.bayaan.nativeapp.ui.collection.CollectionTextField
 import com.bayaan.nativeapp.ui.components.BayaanModalSheet
 import com.bayaan.nativeapp.ui.components.icons.BayaanIcon
 import com.bayaan.nativeapp.ui.components.icons.BayaanIconImage
@@ -316,23 +317,18 @@ fun PlaylistPickerDialog(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                OutlinedTextField(
+                CollectionTextField(
                     value = newName,
                     onValueChange = {
                         newName = limitPlaylistName(it)
                         errorText = null
                     },
-                    placeholder = {
-                        Text(
-                            text = bayaanString("sheets:createPlaylist.namePlaceholder"),
-                            style = type.style(14f),
-                            color = colors.textSecondary,
-                        )
-                    },
-                    singleLine = true,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("playlist_picker_name"),
+                    placeholder = bayaanString("sheets:createPlaylist.namePlaceholder"),
+                    placeholderStyle = type.style(14f),
+                    placeholderColor = colors.textSecondary,
+                    shape = OutlinedTextFieldDefaults.shape,
+                    modifier = Modifier.weight(1f),
+                    fieldModifier = Modifier.testTag("playlist_picker_name"),
                 )
                 Surface(
                     onClick = ::createAndAdd,

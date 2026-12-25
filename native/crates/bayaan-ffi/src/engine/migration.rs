@@ -596,9 +596,12 @@ impl BayaanEngine {
     ) -> Result<(), BayaanError> {
         self.sync_migrated_offline_content_to_live_engines(now_ms, cancel)?;
 
-        if let Some(lang) =
+        // A later import runs while the app is in use and may save settings of its own.
+        let migrated_language = {
+            let _settings_guard = lock_state(&self.app_settings_lock, "app_settings")?;
             hydrate_canonical_settings_from_migrated_prefs(&self.user_db, current_locales, now_ms)?
-        {
+        };
+        if let Some(lang) = migrated_language {
             self.set_language(lang);
         }
 

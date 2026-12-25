@@ -464,11 +464,17 @@ public final class RnUpgradeCoordinator {
         return true
     }
 
+    /// Whether opening without the old data leaves an import for Settings to offer: none when everything
+    /// was carried over and only the check of it failed.
+    public nonisolated static func leavesImportForLater(engine: any BayaanEngineProtocol) -> Bool {
+        (try? engine.isRnV2MigrationCompleted()) != true
+    }
+
     /// Whether Settings offers to import the data of the old app.
     public nonisolated static func canImportLater(engine: any BayaanEngineProtocol) -> Bool {
         let state = importState(engine)
         guard state == importSkipped || state == importFailed else { return false }
-        return (try? engine.isRnV2MigrationCompleted()) != true
+        return leavesImportForLater(engine: engine)
     }
 
     /// Imports while the app is in use, so nothing covers the screen. It goes on when Settings is left.

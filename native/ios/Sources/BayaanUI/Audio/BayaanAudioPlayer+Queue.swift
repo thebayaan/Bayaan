@@ -29,7 +29,7 @@ extension BayaanAudioPlayer {
             if source == .main {
                 syncPersistedRateAndRepeatIntoActiveMainIfNeeded()
                 syncCuedMainTrack()
-                persistMainSessionSnapshot()
+                persistMainQueue()
             }
         }
     }
@@ -42,7 +42,7 @@ extension BayaanAudioPlayer {
             if source == .main {
                 syncPersistedRateAndRepeatIntoActiveMainIfNeeded()
                 syncCuedMainTrack()
-                persistMainSessionSnapshot()
+                persistMainQueue()
             }
         }
     }

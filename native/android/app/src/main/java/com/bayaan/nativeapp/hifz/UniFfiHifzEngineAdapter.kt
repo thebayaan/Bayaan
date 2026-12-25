@@ -328,6 +328,11 @@ class UniFfiHifzEngineAdapter(
         requireEngineLocked().judgeStats().toAppModel()
     }
 
+    override fun takeWordStates(): List<HifzWordState> = synchronized(lock) {
+        // The recorder needs places and results, not the words' text.
+        requireEngineLocked().takeWordStates().map { it.toAppModel(emptyList()) }
+    }
+
     // ── Hide/Reveal, Marks, Dismissal, Auto Page-Turn & Hit-Testing ───────────
 
     override fun setHideText(hidden: Boolean): List<HifzWordState> = synchronized(lock) {

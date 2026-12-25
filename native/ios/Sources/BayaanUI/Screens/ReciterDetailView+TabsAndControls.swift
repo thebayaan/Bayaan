@@ -35,11 +35,12 @@ extension ReciterDetailView {
         return styleLabel.isEmpty ? base : "\(base) · \(styleLabel)"
     }
 
-    var rewayatTabBar: some View {
+    /// `selected` is the tab of the page, or of the search over it.
+    func rewayatTabBar(selected: Int, inSearch: Bool) -> some View {
         ScrollViewReader { proxy in
-            rewayatTabStrip
-                .onAppear { proxy.scrollTo(selectedTabIndex, anchor: .center) }
-                .onChange(of: selectedTabIndex) { _, index in
+            rewayatTabStrip(selected: selected, inSearch: inSearch)
+                .onAppear { proxy.scrollTo(selected, anchor: .center) }
+                .onChange(of: selected) { _, index in
                     withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
                         proxy.scrollTo(index, anchor: .center)
                     }
@@ -47,7 +48,7 @@ extension ReciterDetailView {
                 .onChange(of: sortedRewayat) { _, _ in
                     // The new tabs are laid out only after this update.
                     Task { @MainActor in
-                        proxy.scrollTo(selectedTabIndex, anchor: .center)
+                        proxy.scrollTo(selected, anchor: .center)
                     }
                 }
         }
@@ -57,7 +58,7 @@ extension ReciterDetailView {
         .accessibilityIdentifier("reciter_rewayat_tab_bar")
     }
 
-    private var rewayatTabStrip: some View {
+    private func rewayatTabStrip(selected: Int, inSearch: Bool) -> some View {
         let myUploadsTitle = BayaanLocalizedText.t(
             engine,
             "player:reciterProfile.myUploads",
@@ -70,6 +71,8 @@ extension ReciterDetailView {
                 // Index 0: My Uploads tab
                 rewayatTabItem(
                     index: 0,
+                    selected: selected,
+                    inSearch: inSearch,
                     title: myUploadsTitle,
                     accessibilityId: "reciter_tab_uploads"
                 )
@@ -78,6 +81,8 @@ extension ReciterDetailView {
                 ForEach(Array(sortedRewayat.enumerated()), id: \.element.id) { idx, rew in
                     rewayatTabItem(
                         index: idx + 1,
+                        selected: selected,
+                        inSearch: inSearch,
                         title: localizedRewayatTabTitle(rew),
                         accessibilityId: "reciter_tab_\(rew.id)"
                     )
@@ -118,8 +123,14 @@ extension ReciterDetailView {
         }
     }
 
-    private func rewayatTabItem(index: Int, title: String, accessibilityId: String) -> some View {
-        let isSelected = selectedTabIndex == index
+    private func rewayatTabItem(
+        index: Int,
+        selected: Int,
+        inSearch: Bool,
+        title: String,
+        accessibilityId: String
+    ) -> some View {
+        let isSelected = selected == index
 
         return Button {
             selectTab(index)
@@ -156,7 +167,10 @@ extension ReciterDetailView {
                                 .frame(width: 1, height: BayaanScale.ms(2.5))
                                 .scaleEffect(x: targetWidth, y: 1, anchor: .center)
                                 .frame(width: targetWidth, height: BayaanScale.ms(2.5))
-                                .matchedGeometryEffect(id: "reciterRewayatUnderline", in: tabUnderlineNamespace)
+                                .matchedGeometryEffect(
+                                    id: inSearch ? "reciterSearchUnderline" : "reciterRewayatUnderline",
+                                    in: tabUnderlineNamespace
+                                )
                                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
                                 .padding(.bottom, max(0, BayaanScale.ms(2) - 0.34))
                         }
@@ -172,7 +186,7 @@ extension ReciterDetailView {
 
     var controlsBar: some View {
         HStack(spacing: 0) {
-            if !isUploadsTab {
+            if pageTabIndex != 0 {
                 HStack(spacing: BayaanScale.ms(8)) {
                     ForEach(SurahBrowseSortOption.allCases) { option in
                         let isActive = sortOption == option

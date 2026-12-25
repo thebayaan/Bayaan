@@ -43,7 +43,7 @@ extension BayaanAudioPlayer {
                     en: "Couldn't load the verse timings. Check your internet connection and try again.",
                     ar: "تعذّر تحميل توقيت الآيات. يُرجى التحقق من اتصالك بالإنترنت والمحاولة مرة أخرى."
                 )
-                self.failMushafTimings(rewayatId: rewayatId, surah: surah, message: localizedTimingError)
+                self.mushafTimingsDidFail(rewayatId: rewayatId, surah: surah, message: localizedTimingError)
             }
             return
         }
@@ -62,7 +62,7 @@ extension BayaanAudioPlayer {
                 }
             } catch {
                 guard !Task.isCancelled, let self else { return }
-                self.failMushafTimings(
+                self.mushafTimingsDidFail(
                     rewayatId: rewayatId,
                     surah: surah,
                     message: error.localizedDescription,
@@ -72,34 +72,23 @@ extension BayaanAudioPlayer {
         }
     }
 
-    /// Ends the wait for the timings. The engine may still play with older ones that it has stored;
-    /// then there is no failure to tell.
-    private func failMushafTimings(
+    /// Stored timings that are out of date still play without a network, and then there is nothing to say.
+    /// The reason is the one the reader's bar gives (`timingsErrorFor` in `mushafPlayerStore.ts`).
+    private func mushafTimingsDidFail(
         rewayatId: String,
         surah: UInt16,
         message: String,
         error: (any Error)? = nil
     ) {
-        let code = mushafTimingsFailure(rewayatId: rewayatId, surah: surah, error: error)
-        let failed = try? engine.mushafPlayerOnLoadFailed(errorMessage: message)
-        if let failed {
-            applyOwnedUnifiedTransition(failed)
+        if let transition = try? engine.mushafPlayerOnLoadFailed(errorMessage: message) {
+            applyOwnedUnifiedTransition(transition)
         }
-        if failed?.mushafState.active != true {
-            reportMushafFailure(code)
-        }
-    }
-
-    /// The reason the reader's bar gives (`timingsErrorFor` in `mushafPlayerStore.ts`).
-    private func mushafTimingsFailure(
-        rewayatId: String,
-        surah: UInt16,
-        error: (any Error)?
-    ) -> MushafPlaybackErrorCode {
+        guard !mushafState.active else { return }
         // `BayaanDownloadExecutor.ExecutorError.httpStatus`: the server has no such file.
         let isMissing = error.map { String(describing: $0) == "httpStatus(404)" } ?? false
         let isListed = catalogueHasTimings(reciterId: activeMushafReciterId, rewayatId: rewayatId, surah: surah)
-        return isMissing || !isListed ? .timestampsUnavailable : .timestampsLoadFailed
+        let code: MushafPlaybackErrorCode = isMissing || !isListed ? .timestampsUnavailable : .timestampsLoadFailed
+        reportMushafFailure(code)
     }
 
     private func resolvedSampleSurahFetcher() -> (@Sendable (String, UInt16) async throws -> String)? {
@@ -843,6 +832,9 @@ extension BayaanAudioPlayer {
             }
             // `MINOR-2`: a pause can also come from a position, such as `RepeatStudioAction::CompleteAndPause`.
             followPrimaryWithAmbient(unified, sawExplicitAmbientEffect: sawExplicitAmbientEffect)
+            if executed.contains(.pause(source: source)) {
+                audioSessionCoordinator.releaseWhenIdle()
+            }
         } else {
             let effects = engine.audioSyncPositionMs(source: source, positionMs: ms)
             if self.lastEffects != effects {

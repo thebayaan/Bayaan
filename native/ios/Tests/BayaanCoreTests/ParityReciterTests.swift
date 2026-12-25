@@ -542,6 +542,9 @@ final class ParityReciterTests: XCTestCase {
         XCTAssertEqual(ReciterTabs.searchTab(selected: 0, lastRewayat: 5, rewayatCount: 3), 3)
         XCTAssertEqual(ReciterTabs.searchTab(selected: 3, lastRewayat: 2, rewayatCount: 3), 3)
         XCTAssertEqual(ReciterTabs.searchTab(selected: 0, lastRewayat: 1, rewayatCount: 0), 0)
+        // The page under the search stays on My Uploads, unless a tab is chosen in the search.
+        XCTAssertEqual(ReciterTabs.tabUnderSearch(selected: 2, returnsToUploads: true), 0)
+        XCTAssertEqual(ReciterTabs.tabUnderSearch(selected: 2, returnsToUploads: false), 2)
     }
 
     func testReciterSwipeOnARowIsNotATap() {

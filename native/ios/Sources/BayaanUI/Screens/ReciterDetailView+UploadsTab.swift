@@ -10,12 +10,13 @@ extension ReciterDetailView {
     // MARK: - Tab 0: `UploadsTabContent` (`UploadsTabContent.tsx` 1:1)
 
     @ViewBuilder
-    func uploadsTabContent(isTablet: Bool) -> some View {
-        let uploads = reciterUploads
+    func uploadsTabContent(isTablet: Bool, inSearch: Bool) -> some View {
+        let uploads = inSearch ? searchedUploads : allReciterUploads
 
         VStack(alignment: .leading, spacing: BayaanScale.ms(12)) {
             // `Add Recitation` Button
             Button {
+                guard swipeTapGuard.allowsTap() else { return }
                 showUploadFileImporter = true
             } label: {
                 HStack(spacing: BayaanScale.ms(8)) {

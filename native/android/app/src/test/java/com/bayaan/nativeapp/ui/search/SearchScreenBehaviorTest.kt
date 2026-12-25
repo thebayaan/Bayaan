@@ -52,6 +52,8 @@ import androidx.test.core.app.ApplicationProvider
 import com.bayaan.core.ffi.FfiCancellationToken
 import com.bayaan.core.ffi.FfiVerseUnit
 import com.bayaan.core.models.DownloadSpec
+import com.bayaan.nativeapp.analytics.BayaanAnalyticsEvents
+import com.bayaan.nativeapp.analytics.LocalAnalyticsEvents
 import com.bayaan.nativeapp.core.AudioCommand
 import com.bayaan.nativeapp.core.BUILT_IN_DEFAULT_RECITER_ID
 import com.bayaan.nativeapp.core.BayaanRepository
@@ -162,6 +164,10 @@ class SearchScreenBehaviorTest {
     private var host = Host()
     // @ai-end
 
+    // @ai-start
+    private val sentEvents = mutableListOf<Pair<String, Map<String, Any?>>>()
+    // @ai-end
+
     private fun withSearch(
         query: String,
         paneWidth: Dp? = null,
@@ -219,6 +225,7 @@ class SearchScreenBehaviorTest {
                 CompositionLocalProvider(
                     LocalBayaanRepository provides repository,
                     LocalReciterSyncImageLoad provides true,
+                    LocalAnalyticsEvents provides BayaanAnalyticsEvents { name, values -> sentEvents += name to values },
                 ) {
                     BayaanLocalizationProvider(controller = i18n, fontProvider = fonts) {
                         BayaanTheme(
@@ -987,6 +994,14 @@ class SearchScreenBehaviorTest {
     }
 
     // ── The keyboard ─────────────────────────────────────────────────────────
+
+    @Test
+    fun aSearchIsReportedOnceWithItsNumberOfResults() = withSearch("mulk") { gateway ->
+        composeRule.waitUntil(10_000L) { sentEvents.isNotEmpty() }
+        composeRule.waitForIdle()
+        val hits = runBlocking { gateway.searchUniversal("mulk") }.catalogHits.size
+        assertEquals(listOf("search_performed" to mapOf("query" to "mulk", "results_count" to hits)), sentEvents)
+    }
 
     @Test
     fun theEmptySearchFieldHasANameAndNothingInsideIt() = withSearch("") {
