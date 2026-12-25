@@ -198,7 +198,7 @@ class RustUploadsUserDbTest {
                 ),
             )
             assertEquals(track.id, bridge.uiState.value.currentTrack?.id)
-            repo.recordUploadPlayback(organized, track.title, track.artist)
+            session.nativeEngine.engine.recordPlayed(organized.id)
 
             // Cascade deletion removes upload, loved entry, listening history, AND copied disk file
             val diskFile = organized.resolveAudioFile(filesDir)
@@ -486,6 +486,48 @@ class RustUploadsUserDbTest {
         assertEquals("Talk", saved.title)
     }
 
+    // @ai-start
+    @Test
+    fun aVerseRangeWithOneSideFilledIsStoredAsTyped() = withRepository("one_sided") { _, repo, _ ->
+        repo.upsertUpload(untaggedUpload("range"))
+        val draft = UploadOrganizeDraft(uploadType = UploadType.SURAH, surahNumber = 2, endVerse = 20)
+        val onlyEnd = repo.organizeUpload("range", draft)!!
+        assertNull(onlyEnd.startVerse)
+        assertEquals(20, onlyEnd.endVerse)
+
+        val onlyStart = repo.organizeUpload("range", draft.copy(startVerse = 5, endVerse = null))!!
+        assertEquals(5, onlyStart.startVerse)
+        assertNull(onlyStart.endVerse)
+    }
+
+    @Test
+    fun editingAnOtherUploadKeepsItsStoredRewayahAndStyle() = withRepository("other_tags") { _, repo, _ ->
+        val upload = untaggedUpload("tagged").copy(
+            uploadType = UploadType.OTHER,
+            title = "Talk",
+            rewayah = "Warsh A'n Nafi'",
+            style = "mojawwad",
+        )
+        repo.upsertUpload(upload)
+        val saved = repo.organizeUpload("tagged", UploadOrganizeDraft.fromUpload(upload).copy(title = "Fixed"))!!
+        assertEquals("Fixed", saved.title)
+        assertEquals("Warsh A'n Nafi'", saved.rewayah)
+        assertEquals("mojawwad", saved.style)
+    }
+
+    @Test
+    fun aFileLargerThanTheFreeStorageIsRefusedBeforeCopying() = withRepository("no_space") { root, repo, importer ->
+        FakeAudioProvider.audioFile = File(root, "source.bin").apply { writeBytes(ByteArray(64) { 1 }) }
+        Robolectric.buildContentProvider(FakeAudioProvider::class.java).create(FakeAudioProvider.AUTHORITY)
+
+        val result = importer.importUri(Uri.parse("content://${FakeAudioProvider.AUTHORITY}/huge"))
+
+        assertEquals("native:upgrade.diskFull", (result as ImportResult.Failure).reasonKey)
+        assertTrue(repo.listUploads().isEmpty())
+        assertTrue(userRecitationsDir(repo.filesDir).list().orEmpty().isEmpty())
+    }
+    // @ai-end
+
     @Test
     fun playingAnImportedUploadKeepsOneHistoryCard() = withRepository("one_card") { _, repo, _ ->
         val upload = untaggedUpload("card").copy(surahNumber = 2, uploadType = UploadType.SURAH)
@@ -509,13 +551,59 @@ class RustUploadsUserDbTest {
             true,
         )
 
-        repo.recordUploadPlayback(upload, "Al-Baqarah", "Unknown", nowMs = 2L)
+        engine.recordPlayed(upload.id)
 
         val card = engine.listListeningHistory(10u).single()
         assertEquals("upload-card", card.id)
         assertTrue(card.isUserUpload)
         assertEquals("card", card.userRecitationId)
     }
+
+    // @ai-start
+    @Test
+    fun theOrphanCheckLeavesTheFileOfARunningImport() = withRepository("orphan_import") { root, repo, importer ->
+        repo.upsertUpload(untaggedUpload("tracked"))
+        val copied = File(userRecitationsDir(repo.filesDir).apply { mkdirs() }, "copied.mp3").apply { writeText("audio") }
+
+        UploadImports.begin()
+        try {
+            assertFalse(repo.runOrphanCheckIfDue(1_700_000_000_000L).ran)
+        } finally {
+            UploadImports.end()
+        }
+        assertTrue(copied.exists())
+        assertNull(
+            "an import that came and went meanwhile",
+            UploadImports.unlessImporting {
+                UploadImports.begin()
+                UploadImports.end()
+            },
+        )
+
+        // Nothing was marked as done, so the next look removes a real leftover.
+        assertTrue(repo.runOrphanCheckIfDue(1_700_000_000_000L).ran)
+        assertFalse(copied.exists())
+    }
+
+    /** The entry the player writes when it starts an upload. */
+    private fun BayaanEngine.recordPlayed(uploadId: String) = recordListeningHistory(
+        FfiListeningHistoryEntry(
+            id = UserUpload.trackIdFor(uploadId),
+            reciterId = "upload",
+            rewayatId = null,
+            surahNumber = null,
+            positionMs = 0uL,
+            durationMs = 0uL,
+            isUserUpload = true,
+            userRecitationId = uploadId,
+            titleOverride = "Upload",
+            artistOverride = null,
+            playCount = 1u,
+            updatedAtMs = 2L,
+        ),
+        true,
+    )
+    // @ai-end
 
     /** Another app's provider: serves one dot-named audio file, and errors for the `bad-*` paths. */
     class FakeAudioProvider : ContentProvider() {
@@ -530,7 +618,8 @@ class RustUploadsUserDbTest {
         ): Cursor {
             require(uri.lastPathSegment != "bad-query") { "provider cannot answer" }
             return MatrixCursor(arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE)).apply {
-                addRow(arrayOf<Any>("001. Al-Fatiha", audioFile.length()))
+                val size = if (uri.lastPathSegment == "huge") Long.MAX_VALUE else audioFile.length()
+                addRow(arrayOf<Any>("001. Al-Fatiha", size))
             }
         }
 

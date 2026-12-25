@@ -10,6 +10,8 @@ import android.webkit.MimeTypeMap
 import java.io.File
 import java.io.IOException
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.coroutines.cancellation.CancellationException
 
 sealed interface ImportResult {
@@ -50,6 +52,32 @@ internal fun uploadNameWithAudioExtension(name: String, mimeType: String?, mimeE
 }
 
 /**
+ * Imports that are running in this process. The file of an import exists before its database row, so
+ * the orphan check would take it for a leftover and delete the recording.
+ */
+internal object UploadImports {
+    private val started = AtomicLong(0L)
+    private val running = AtomicInteger(0)
+
+    /** Called before the import creates its file. */
+    fun begin() {
+        running.incrementAndGet()
+        started.incrementAndGet()
+    }
+
+    fun end() {
+        running.decrementAndGet()
+    }
+
+    /** The result of [detect], or `null` when an import ran at any moment meanwhile. */
+    fun <T> unlessImporting(detect: () -> T): T? {
+        val startedBefore = started.get()
+        if (running.get() > 0) return null
+        return detect().takeIf { started.get() == startedBefore }
+    }
+}
+
+/**
  * Copies user-selected audio files from SAF (`ActivityResultContracts.OpenDocument`) or Android
  * Share-In (`ACTION_SEND` / `ACTION_SEND_MULTIPLE`) into `<filesDir>/user-recitations/`, probes
  * duration, cleans up temporary cache copies safely, and persists strictly in Rust `UserDb`.
@@ -80,6 +108,7 @@ class UploadImporter(
         tempCacheCopy: File? = null,
     ): ImportResult {
         val cacheCandidateToClean: File? = tempCacheCopy ?: cacheFileForUriOrNull(uri)
+        UploadImports.begin()
         try {
             val resolver = appContext.contentResolver
             var displayName = ""
@@ -138,6 +167,13 @@ class UploadImporter(
             val ext = UploadValidator.extensionOf(displayName)
             val relativeFilename = "$id.$ext"
             val dir = uploadsDir
+            // Fail before filling the disk; a size the provider does not report is -1.
+            if (reportedSize > dir.usableSpace) {
+                return ImportResult.Failure(
+                    reason = "Not enough free storage",
+                    reasonKey = "native:upgrade.diskFull",
+                )
+            }
             val partFile = File(dir, "$relativeFilename.part")
             val finalFile = File(dir, relativeFilename)
 
@@ -212,6 +248,7 @@ class UploadImporter(
             val largeWarning = repository.requiresLargeFileWarning(copiedBytes)
             return ImportResult.Success(upload = upload, largeFileWarning = largeWarning)
         } finally {
+            UploadImports.end()
             cleanupTempCacheFileSafely(cacheCandidateToClean)
         }
     }
