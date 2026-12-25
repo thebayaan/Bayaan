@@ -688,6 +688,181 @@ jobs:
           path: ${{ runner.temp }}/lab
           retention-days: 7
 
+  # Temporary: the same update on an iPhone simulator. The builds are kept, as Macs are few.
+  upgrade-ios-rn:
+    name: iOS update lab (React Native build)
+    if: github.event_name == 'push' && contains(github.event.head_commit.message, '[upgrade-lab-ios]')
+    runs-on: macos-26
+    timeout-minutes: 90
+    env:
+      EXPO_PUBLIC_ANALYTICS_ENABLED: 'false'
+      SENTRY_DISABLE_AUTO_UPLOAD: 'true'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Version of the sources
+        id: version
+        run: |
+          echo "tree=$(git ls-tree HEAD | grep -vE '\s(native|\.github|docs|README\.md)$' | shasum -a 256 | cut -c1-16)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache the app
+        id: app
+        uses: actions/cache@v4
+        with:
+          path: rn-ios.zip
+          key: upgrade-lab-ios-rn-${{ steps.version.outputs.tree }}
+
+      - name: Setup Node.js
+        if: steps.app.outputs.cache-hit != 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      # Signed ad hoc: without a signature the app has no app group, where it keeps its settings.
+      - name: React Native app
+        if: steps.app.outputs.cache-hit != 'true'
+        run: |
+          set -o pipefail
+          npm ci --no-audit --no-fund
+          (cd ios && pod install)
+          xcodebuild \
+            -workspace ios/Bayaan.xcworkspace \
+            -scheme Bayaan \
+            -configuration Release \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build \
+            ARCHS=arm64 ONLY_ACTIVE_ARCH=YES \
+            CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= \
+            COMPILER_INDEX_STORE_ENABLE=NO \
+            build 2>&1 | tee build.log | grep -E '(error:|BUILD (SUCCEEDED|FAILED))' || true
+          ditto -c -k --keepParent build/Build/Products/Release-iphonesimulator/Bayaan.app rn-ios.zip
+
+      - name: Upload the build log
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: upgrade-lab-ios-rn-log
+          path: build.log
+          retention-days: 3
+
+      - name: Upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: upgrade-lab-ios-rn
+          path: rn-ios.zip
+          compression-level: 0
+          retention-days: 3
+
+  upgrade-ios-native:
+    name: iOS update lab (native build)
+    if: github.event_name == 'push' && contains(github.event.head_commit.message, '[upgrade-lab-ios]')
+    runs-on: macos-26
+    timeout-minutes: 90
+    defaults:
+      run:
+        working-directory: native
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Version of the sources
+        id: version
+        run: |
+          echo "tree=$(git rev-parse HEAD:native/crates HEAD:native/ios HEAD:data HEAD:i18n HEAD:assets | shasum -a 256 | cut -c1-16)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache the app
+        id: app
+        uses: actions/cache@v4
+        with:
+          path: native-ios.zip
+          key: upgrade-lab-ios-native-${{ steps.version.outputs.tree }}
+
+      - name: Cache cargo
+        if: steps.app.outputs.cache-hit != 'true'
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            native/target
+          key: native-ios-rust-${{ runner.os }}-${{ hashFiles('native/Cargo.lock') }}-${{ hashFiles('native/crates/**') }}
+          restore-keys: native-ios-rust-${{ runner.os }}-${{ hashFiles('native/Cargo.lock') }}-
+
+      - name: Assets
+        if: steps.app.outputs.cache-hit != 'true'
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustup target add aarch64-apple-ios-sim
+          ./scripts/sync-assets.sh
+          ./scripts/stage-ios-assets.sh --profile phone
+
+      - name: Rust XCFramework (simulator slice)
+        if: steps.app.outputs.cache-hit != 'true'
+        id: xcframework
+        run: CARGO_BUILD_JOBS=3 ./scripts/build-xcframework.sh --simulator-only
+
+      - name: ONNX Runtime
+        if: steps.app.outputs.cache-hit != 'true'
+        id: ort
+        env:
+          NUPKG_SHA256: e4ab3b236c1b803e1e7167fe9a75caa1b82a2fd4ae82abbd130937c07517bcdb
+        run: |
+          if ./scripts/stage-ios-ort.sh; then exit 0; fi
+          dir="$RUNNER_TEMP/ort" && mkdir -p "$dir" && cd "$dir"
+          curl -fsSL --retry 3 -o ort.nupkg https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime/1.24.3/microsoft.ml.onnxruntime.1.24.3.nupkg
+          echo "$NUPKG_SHA256  ort.nupkg" | shasum -a 256 -c -
+          unzip -q ort.nupkg runtimes/ios/native/onnxruntime.xcframework.zip
+          unzip -q runtimes/ios/native/onnxruntime.xcframework.zip
+          cd "$GITHUB_WORKSPACE/native"
+          BAYAAN_ORT_XCFRAMEWORK="$dir/onnxruntime.xcframework" BAYAAN_ORT_SKIP_VERIFY=1 ./scripts/stage-ios-ort.sh
+
+      - name: Generate the Xcode project
+        if: steps.app.outputs.cache-hit != 'true'
+        id: project
+        working-directory: native/ios
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      # Signed ad hoc, as the React Native app, so that both have the same app group.
+      - name: Native app
+        if: steps.app.outputs.cache-hit != 'true'
+        working-directory: native/ios
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project Bayaan.xcodeproj \
+            -scheme Bayaan \
+            -configuration Debug \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath DerivedData \
+            ARCHS=arm64 ONLY_ACTIVE_ARCH=YES \
+            CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO \
+            COMPILER_INDEX_STORE_ENABLE=NO \
+            build 2>&1 | tee build.log | grep -E '(error:|BUILD (SUCCEEDED|FAILED))' || true
+          ditto -c -k --keepParent DerivedData/Build/Products/Debug-iphonesimulator/Bayaan.app ../../native-ios.zip
+
+      - name: Upload the build log
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: upgrade-lab-ios-native-log
+          path: native/ios/build.log
+          retention-days: 3
+
+      - name: Upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: upgrade-lab-ios-native
+          path: native-ios.zip
+          compression-level: 0
+          retention-days: 3
+
   # Opens the app on the older iOS versions it promises to run on; below iOS 26 it draws its tab bar
   # itself. Runs for a push whose message contains [ios-18].
   ios-18:

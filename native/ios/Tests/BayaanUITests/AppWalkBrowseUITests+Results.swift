@@ -1,0 +1,261 @@
+// @ai-generated
+import UIKit
+import XCTest
+
+/// Flows that check what comes out: which verse, surah, reciter and rewayah, and what is left after a change.
+extension AppWalkBrowseUITests {
+    // MARK: - Bookmarks and notes
+
+    func testJ_SavedVersesEdited() {
+        flow = "saved"
+        openReader(page: 3)
+        let verses = [bookmarkVerse(atHeight: 0.35), bookmarkVerse(atHeight: 0.6)]
+        require(verses[0] != verses[1], "two verses, not \(verses)")
+        let notes = [unique("Keep"), unique("Drop")]
+        addNote(notes[0], atHeight: 0.35)
+        addNote(notes[1], atHeight: 0.6)
+
+        openCollection("bookmarks")
+        let first = savedCard(containing: verses[0], kind: "bookmark_options_")
+        let second = savedCard(containing: verses[1], kind: "bookmark_options_")
+        see(first, "the bookmark of \(verses[0])")
+        see(second, "the bookmark of \(verses[1])")
+        shot("bookmarks")
+        first.tap()
+        tap(button(containing: "Remove Bookmark"), "Remove Bookmark in the menu")
+        gone(first, "the bookmark of \(verses[0]) to leave")
+        require(second.exists, "the bookmark of \(verses[1]) to stay")
+
+        openCollection("notes")
+        let changed = "\(notes[0]) changed"
+        let card = anything(containing: notes[0])
+        scrollTo(card, "the note \(notes[0])")
+        tapCard(card)
+        let field = app.textViews["verse_note_editor_field"]
+        see(field, "the note's editor")
+        field.typeText(" changed")
+        require(waitUntil(10) { field.value as? String == changed }, "the text '\(changed)', not '\(field.value as? String ?? "")'")
+        shot("note-changed")
+        tap(element("verse_note_save_button"), "Update Note")
+        gone(field, "the note's editor to close")
+        let drop = anything(containing: notes[1])
+        scrollTo(drop, "the note \(notes[1])")
+        tap(nearestAbove(drop, startingWith: "note_options_"), "the options of the note \(notes[1])")
+        tap(button(containing: "Delete Note"), "Delete Note in the menu")
+        gone(drop, "the note \(notes[1]) to leave")
+
+        openCollection("notes")
+        see(anything(containing: changed), "the changed note after a restart", timeout: 30)
+        require(!anything(containing: notes[1]).exists, "the deleted note to stay away")
+        shot("notes-after-restart")
+        openCollection("bookmarks")
+        see(second, "the kept bookmark after a restart", timeout: 30)
+        require(!first.exists, "the removed bookmark to stay away")
+        shot("bookmarks-after-restart")
+    }
+
+    /// The options button of the saved verse, whose identifier ends with the verse's number.
+    private func savedCard(containing verse: String, kind: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(
+            NSPredicate(format: "identifier BEGINSWITH %@ AND identifier ENDSWITH %@", kind, verse)
+        ).firstMatch
+    }
+
+    private func tapCard(_ card: XCUIElement) {
+        card.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+    }
+
+    /// A card's options button stands in its header, above the text.
+    private func nearestAbove(_ text: XCUIElement, startingWith prefix: String) -> XCUIElement {
+        let y = text.frame.midY
+        let buttons = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier BEGINSWITH %@", prefix)).allElementsBoundByIndex
+        return buttons.filter { $0.frame.midY < y }.max { $0.frame.midY < $1.frame.midY } ?? button("More options")
+    }
+
+    // MARK: - Reciter page
+
+    func testK_ReciterPlayAll() {
+        flow = "playall"
+        openMishary()
+        tap(element("reciter_play_all_button"), "Play all")
+        seeMiniPlayer("Al-Fatihah")
+        let next = upNextOfPlayer()
+        require(Array(next.prefix(2)) == ["Al-Baqarah", "Ali 'Imran"], "Al-Baqarah and Ali 'Imran next, not \(next.prefix(3))")
+        require(element("player_reciter_switcher_button").label.contains("Hafs") || anything(containing: "Hafs").exists, "Hafs in the player")
+        shot("in-order")
+
+        openMishary()
+        tap(element("reciter_shuffle_button"), "Shuffle")
+        require(waitUntil(60) { miniPlayerButton.exists && miniPlayerButton.label == "Pause" }, "a surah to play")
+        let first = miniPlayer.label
+        let shuffled = upNextOfPlayer()
+        require(shuffled.count >= 4, "surahs after the first, not \(shuffled)")
+        require(shuffled != next, "another order than Play all; it starts with \(first)")
+        require(Set(shuffled).count == shuffled.count, "no surah twice in \(shuffled)")
+        shot("shuffled")
+    }
+
+    // MARK: - Links with a surah, a rewayah and a verse
+
+    func testL_LinksPlayWhatTheyName() {
+        flow = "links-play"
+        openMishary()
+        let tab = app.buttons.matching(
+            NSPredicate(format: "identifier BEGINSWITH 'reciter_tab_' AND label CONTAINS %@", "Kisa")
+        ).firstMatch
+        see(tab, "the second rewayah of Mishary Alafasi")
+        let rewayah = tab.identifier.replacingOccurrences(of: "reciter_tab_", with: "")
+
+        launch(["-BayaanOpenURL", "bayaan://reciter/mishary-alafasi/112"] + english)
+        seeMiniPlayer("Al-Ikhlas")
+        openPlayer()
+        require(anything(containing: "Hafs").exists, "Hafs for a link without a rewayah")
+        shot("hafs")
+
+        launch(["-BayaanStartTab", "surahs"] + english)
+        see(element("surahs_screen"), "the Surahs tab", timeout: 30)
+        open("bayaan://reciter/mishary-alafasi/18?rewayah=\(rewayah)")
+        see(element("reciter_detail_screen"), "the reciter's page after the link", timeout: 30)
+        seeMiniPlayer("Al-Kahf")
+        openPlayer()
+        let switcher = element("player_reciter_switcher_button")
+        require(waitUntil(15) { switcher.label.contains("Kisa") }, "the rewayah of the link, not '\(switcher.label)'")
+        shot("second-rewayah")
+
+        launch(["-BayaanOpenURL", "bayaan://quran/2/255"] + english)
+        seeReader(page: 42)
+        shot("verse")
+    }
+
+    // MARK: - Long press on a surah
+
+    func testM_LongPressFollowsTheChoice() {
+        flow = "choice"
+        // Always the default reciter.
+        setReciterChoice(asksEveryTime: false, method: "Use Default Reciter")
+        openSettings()
+        openSettingsPage("defaultReciter")
+        enter("Husary", into: element("default_reciter_search_input"), "the reciter search")
+        tap(element(identifierStartsWith: "default_reciter_item_"), "a reciter named Husary", timeout: 30)
+        longPressSurah(2)
+        seeMiniPlayer("Al-Baqarah")
+        require(miniPlayer.label.contains("Hu"), "the default reciter, not '\(miniPlayer.label)'")
+        shot("default")
+
+        setReciterChoice(asksEveryTime: false, method: "Random Reciter")
+        longPressSurah(3)
+        seeMiniPlayer("Ali 'Imran")
+        shot("random")
+
+        setReciterChoice(asksEveryTime: false, method: "Browse All Reciters")
+        longPressSurah(4)
+        see(element("browse_reciters_screen"), "all reciters to choose from")
+        shot("browse")
+
+        setReciterChoice(asksEveryTime: true, method: nil)
+        longPressSurah(1)
+        see(element("bayaan_sheet_select-reciter"), "the question for a reciter")
+        shot("ask")
+        setReciterChoice(asksEveryTime: false, method: "Browse All Reciters")
+    }
+
+    private func setReciterChoice(asksEveryTime: Bool, method: String?) {
+        openSettings()
+        openSettingsPage("reciterChoice")
+        let toggle = element("reciter_choice_ask_every_time_toggle")
+        see(toggle, "Ask Every Time")
+        func isOn() -> Bool { ["1", "ON"].contains(toggle.value as? String ?? "") }
+        if isOn() != asksEveryTime {
+            toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+        }
+        require(waitUntil(10) { isOn() == asksEveryTime }, "Ask Every Time to be \(asksEveryTime ? "on" : "off")")
+        guard let method else { return }
+        let option = button(containing: method)
+        scrollTo(option, method)
+        option.tap()
+        require(waitUntil(10) { option.isSelected }, "\(method) to be selected")
+    }
+
+    private func longPressSurah(_ number: Int) {
+        launch(["-BayaanStartTab", "surahs"] + english)
+        let card = element("surah_card_\(number)")
+        see(card, "surah \(number) in the Surahs tab", timeout: 30)
+        waitForStillScreen()
+        card.press(forDuration: 1.0)
+    }
+
+    // MARK: - Verses found
+
+    func testN_VersesFound() {
+        flow = "verses"
+        let hit = element("search_verse_hit_2:255")
+        for (query, name) in [("2:255", "number"), ("الله لا إله إلا هو الحي القيوم", "text")] {
+            openSearch()
+            enter(query, into: searchField, "the search field")
+            see(hit, "2:255 for '\(query)'", timeout: 30)
+            scrollTo(hit, "2:255 in the results", from: 0.45, to: 0.2)
+            shot("found-by-\(name)")
+            hit.tap()
+            seeReader(page: 42)
+            shot("opened-by-\(name)")
+        }
+
+        // Kept as a recent search, which opens the same page.
+        openSearch()
+        let recent = element("search_recent_verse_2:255")
+        see(recent, "the verse among the recent searches after a restart", timeout: 30)
+        recent.tap()
+        seeReader(page: 42)
+
+        openSearch()
+        enter("رحم", into: searchField, "the search field")
+        let root = element(identifierStartsWith: "search_root_suggestion_")
+        see(root, "the root as a suggestion", timeout: 30)
+        scrollTo(root, "the root", from: 0.45, to: 0.2)
+        root.tap()
+        see(element(identifierStartsWith: "search_root_header_"), "the verses of the root", timeout: 30)
+        shot("root")
+        let verse = element(identifierStartsWith: "search_verse_hit_")
+        scrollTo(verse, "a verse of the root", from: 0.45, to: 0.2)
+        verse.tap()
+        require(readerTitle.waitForExistence(timeout: 30), "the Mushaf to open from the root's verse")
+        shot("root-verse")
+    }
+
+    // MARK: - Loved
+
+    func testO_LovedPlayedAndEmptied() {
+        flow = "loved"
+        openMishary()
+        choose("Add to Loved", forSurah: 1)
+        choose("Add to Loved", forSurah: 2)
+        openCollection("loved")
+        let rows = app.descendants(matching: .any).matching(
+            NSPredicate(format: "identifier BEGINSWITH 'collection_loved_row_' AND NOT (identifier ENDSWITH '_options')")
+        )
+        require(waitUntil(30) { rows.count >= 2 }, "two loved surahs")
+        let names = ["Al-Fatihah", "Al-Baqarah"].sorted { anything(containing: $0).frame.minY < anything(containing: $1).frame.minY }
+        shot("list")
+        tap(element("collection_header_play_button"), "Play All of Loved")
+        seeMiniPlayer(names[0])
+        require(upNextOfPlayer().first == names[1], "\(names[1]) after \(names[0])")
+        shot("playing")
+
+        openCollection("loved")
+        askToUnloveAll()
+        tap(confirmation("Cancel"), "Cancel of the question")
+        require(!waitUntil(3) { rows.count == 0 }, "the loved surahs to stay after Cancel")
+        askToUnloveAll()
+        tap(confirmation("Remove"), "Remove of the question")
+        see(element("collection_loved_empty"), "no loved surahs")
+        openCollection("loved")
+        see(element("collection_loved_empty"), "no loved surahs after a restart", timeout: 30)
+        shot("empty")
+    }
+
+    private func askToUnloveAll() {
+        tap(element("collection_header_options_button"), "the options of Loved", timeout: 30)
+        tap(button(containing: "Unlove All Surahs"), "Unlove All Surahs in the menu")
+    }
+}
