@@ -796,7 +796,12 @@ public final class MushafReaderStore {
         searchHighlightedWordIds = nil
         searchHighlightNonce &+= 1
         searchFlashTask?.cancel()
+        // The 3 s start once the page has content, so that a slow first load does not use them up unseen.
+        let pageLoad = windowHydrationTask
+        let listLoad = readingListTask
         searchFlashTask = Task { @MainActor [weak self] in
+            await pageLoad?.value
+            await listLoad?.value
             try? await Task.sleep(nanoseconds: 3_000_000_000)
             guard !Task.isCancelled, let self else { return }
             self.searchHighlightedVerse = nil
