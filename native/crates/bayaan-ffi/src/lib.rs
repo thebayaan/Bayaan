@@ -44,11 +44,11 @@ pub use mushaf_native_ffi::{
     FfiMushafPlaybackSnapshot, FfiMushafPlayerEffect, FfiPageThemeZebraEntry, FfiQcfCacheStats,
     FfiQcfLegacyCleanupPlan, FfiQcfLegacyCleanupReport, FfiQcfLine, FfiQcfLineType, FfiQcfPage,
     FfiQcfPlacedLine, FfiQcfTypefaceInsertResult, FfiQcfWord, FfiQcfWordHit, FfiQuranLemma,
-    FfiQuranRoot, FfiQuranRootLemma, FfiReadingGroup, FfiReadingGroupKind, FfiRnBookmark,
-    FfiRnEditionMeta, FfiRnHighlightEntry, FfiRnNote, FfiRnTafseerText, FfiRnTranslationText,
-    FfiRootSearchHits, FfiSharedPhraseGroup, FfiWordReadingSlot, FfiWordStudyBooksTab,
-    FfiWordStudyWordsTab, analyze_text_tajweed_spans, find_text_allah_name_spans,
-    is_divine_name_word, layout_qcf_page, patch_qcf_font_variant, word_audio_url,
+    FfiQuranRoot, FfiQuranRootLemma, FfiReadingGroup, FfiReadingGroupKind, FfiRnEditionMeta,
+    FfiRnTafseerText, FfiRnTranslationText, FfiRootSearchHits, FfiSharedPhraseGroup,
+    FfiWordReadingSlot, FfiWordStudyBooksTab, FfiWordStudyWordsTab, analyze_text_tajweed_spans,
+    find_text_allah_name_spans, is_divine_name_word, layout_qcf_page, patch_qcf_font_variant,
+    word_audio_url,
 };
 pub use types::*;
 pub use user_v2_types::{

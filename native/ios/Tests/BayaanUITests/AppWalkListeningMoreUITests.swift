@@ -506,6 +506,94 @@ final class AppWalkListeningMoreUITests: AppWalkCase {
         report()
     }
 
+    /// The file that the widgets read, after the app was swiped away in the app switcher while it played.
+    func testS_WidgetsAfterSwipingTheAppAway() throws {
+        flow = "ms"
+        func nowPlaying() -> [String: Any]? {
+            let text = scriptAnswer("widget-snapshot") ?? ""
+            let root = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any]
+            return root?["nowPlaying"] as? [String: Any]
+        }
+        openMishary()
+        play(surah: 2)
+        guard waitUntil(20, { nowPlaying()?["isPlaying"] as? Bool == true }) else {
+            print("by hand: no file for the widgets in the simulator; swipe the app away while it plays, and "
+                + "the Continue Listening widget has to show Play")
+            throw XCTSkip("The app wrote nothing for its widgets")
+        }
+        waitUntil(15) { false }
+
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        func point(_ height: CGFloat) -> XCUICoordinate {
+            springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: height))
+        }
+        point(0.999).press(forDuration: 0.05, thenDragTo: point(0.6), withVelocity: .slow, thenHoldForDuration: 1.5)
+        waitUntil(2) { false }
+        shot("app-switcher")
+        point(0.5).press(forDuration: 0.05, thenDragTo: point(0.02), withVelocity: .fast, thenHoldForDuration: 0)
+        require(waitUntil(15) { app.state == .notRunning }, "the app to end after the swipe")
+
+        let last = nowPlaying()
+        note(last?["isPlaying"] as? Bool == false, "the widgets still show a surah that plays: \(String(describing: last))")
+        let position = (last?["positionSec"] as? NSNumber)?.intValue ?? 0
+        note(position >= 14, "the widgets show \(position) s, not where the surah was")
+        launch(["-BayaanStartTab", "home", "-BayaanLanguage", "en"])
+        require(waitUntil(30) { smallPlayerButton.exists }, "the mini player after the next start")
+        note(smallPlayerButton.label == "Play", "after the next start the mini player says \(smallPlayerButton.label)")
+        shot("next-start")
+        report()
+    }
+
+    /// On the Search tab the system's search button turns into the field. From right to left, iOS 26 then once
+    /// framed the accessory that holds the mini player wrongly, and its artwork and title were cut off.
+    func testT_MiniPlayerOnSearchFromRightToLeft() {
+        flow = "mt"
+        openMishary()
+        play(surah: 2)
+        for (language, home, search) in [("en", "Home", "Search"), ("ar", "الرئيسية", "بحث")] {
+            launch(["-BayaanStartTab", "home", "-BayaanLanguage", language])
+            see(element("home_scroll_view"), "Home in \(language)", timeout: 30)
+            let usual = checkMiniPlayer("\(language)-home", rightToLeft: language == "ar")
+
+            openTab(search)
+            see(element("search_screen"), "the Search tab in \(language)")
+            let onSearch = checkMiniPlayer("\(language)-search", rightToLeft: language == "ar")
+            note(
+                abs(onSearch.width - usual.width) < 60 || onSearch.width > 200,
+                "\(language): the mini player is \(Int(onSearch.width)) wide on Search, \(Int(usual.width)) on Home"
+            )
+
+            tap(searchField, "the search field in \(language)")
+            if app.keyboards.firstMatch.waitForExistence(timeout: 8) { searchField.typeText("1") }
+            waitForStillScreen()
+            shot("\(language)-typed")
+            openTab(home)
+            see(element("home_scroll_view"), "Home again in \(language)")
+            checkMiniPlayer("\(language)-home-again", rightToLeft: language == "ar")
+        }
+        report()
+    }
+
+    /// Returns the frame of the mini player, after a picture of the whole screen.
+    @discardableResult
+    private func checkMiniPlayer(_ when: String, rightToLeft: Bool) -> CGRect {
+        require(miniPlayer.waitForExistence(timeout: 30), "the mini player, \(when)")
+        waitForStillScreen()
+        shot(when)
+        let screen = app.windows.firstMatch.frame
+        let pill = element("bayaan_mini_player_container").frame
+        let title = miniPlayer.frame
+        let button = miniPlayerButton.frame
+        note(screen.contains(pill), "\(when): the mini player \(pill) leaves the screen")
+        // The title's button holds the artwork as well.
+        for (name, part) in [("artwork and title", title), ("play button", button)] {
+            note(pill.insetBy(dx: -1, dy: -1).contains(part), "\(when): the \(name) \(part) leaves the mini player \(pill)")
+        }
+        note(title.width > 100, "\(when): only \(Int(title.width)) points for the artwork and title")
+        note((title.midX > button.midX) == rightToLeft, "\(when): the artwork is on the wrong side of the play button")
+        return pill
+    }
+
     // MARK: - Reciter settings, options of the player
 
     func testM_DefaultReciterIsUsed() {

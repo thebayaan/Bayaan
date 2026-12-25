@@ -526,6 +526,26 @@ class CollectionDownloadsRobolectricTest : CollectionRobolectricTestBase() {
     }
 
     @Test
+    fun aDownloadOfAReciterWhoLeftTheCatalogueShowsAWordAndNotTheId() {
+        withHarness("ui_reciter_gone") { session, controller, i18n, fontProvider ->
+            File(session.documentsDir, "gone.mp3").writeBytes(ByteArray(16) { 1 })
+            session.nativeEngine.engine.upsertDownloadedSurah(
+                FfiDownloadedSurah("0f0f-gone", "0f0f-stream", 1u, "gone.mp3", 16uL, 1L),
+            )
+            runBlocking { controller.refreshAll() }
+            composeRule.setContent {
+                TestShell(session, i18n, fontProvider) {
+                    Screen(session, controller, CollectionDestination.Downloads)
+                }
+            }
+            composeRule.waitForIdle()
+
+            composeRule.onAllNodesWithText("Reciter", useUnmergedTree = true).onFirst().assertExists()
+            assertEquals(0, composeRule.onAllNodesWithText("0f0f", substring = true).fetchSemanticsNodes().size)
+        }
+    }
+
+    @Test
     fun emptyDownloadsShowNoLargeHeader() {
         withHarness("ui_downloads_no_hero") { session, controller, i18n, fontProvider ->
             composeRule.setContent {

@@ -680,7 +680,11 @@ def case(name, old, native, rn, start=start_new):
     start()
     step(f"{name} opens", lambda: find(re.compile("^(Settings|الإعدادات|Mushaf settings|إعدادات المصحف)$"), 90))
     # The queue comes back once the app has unpacked its databases, which takes long here.
-    time.sleep(45)
+    try:
+        find(re.compile("^(Play|تشغيل)$"), 180)
+    except Failed:
+        print("         the player did not come back within three minutes", flush=True)
+    time.sleep(8)
     save(name)
     stop()
     pull_data(name)

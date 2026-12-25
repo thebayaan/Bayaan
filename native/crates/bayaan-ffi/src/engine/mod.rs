@@ -109,8 +109,8 @@ use bayaan_content::{
     TranslationEngine,
 };
 use bayaan_db::{
-    IrabDb, LocalTimestampCacheDb, RnAnnotationsDb, SearchDb, TIMESTAMPS_CACHE_DB_FILENAME,
-    TimestampsDb, UserDb, WbwDb, WordStudyDb,
+    IrabDb, LocalTimestampCacheDb, SearchDb, TIMESTAMPS_CACHE_DB_FILENAME, TimestampsDb, UserDb,
+    WbwDb, WordStudyDb,
 };
 use bayaan_i18n::LocaleStore;
 use bayaan_models::BayaanError;
@@ -171,7 +171,6 @@ pub struct BayaanEngine {
     rewayah_units_cache: Mutex<BoundedRewayahUnitsCache>,
     observer: RwLock<Option<Arc<dyn BayaanEngineObserver>>>,
     rn_sqlite_dir: RwLock<Option<PathBuf>>,
-    rn_annotations: RwLock<Option<RnAnnotationsDb>>,
 }
 
 const _: fn() = || {

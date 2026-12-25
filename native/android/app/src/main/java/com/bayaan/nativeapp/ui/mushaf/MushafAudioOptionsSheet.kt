@@ -428,7 +428,7 @@ fun MushafAudioOptionsSheet(
             BackHandler(onBack = onDismiss)
             Column(
                 modifier = Modifier
-                    .clearOfStatusBar()
+                    .clearOfStatusBar(dimmed = 48.dp)
                     .fillMaxWidth()
                     .clip(sheetShape)
                     .mushafSheetTopBorder(
