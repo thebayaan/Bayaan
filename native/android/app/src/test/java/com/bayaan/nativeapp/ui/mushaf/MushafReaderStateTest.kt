@@ -770,6 +770,23 @@ class MushafReaderStateTest {
     }
 
     @Test
+    fun aWordOnTheNextPageOfTheListOpensItsOwnVerse() = withReader("next_page_word") { reader ->
+        reader.session.repository.updatePreferences { it.copy(rewayah = RewayahId.WARSH) }
+        val viewModel = reader.open(page = 41)
+        viewModel.setReadingMode(MushafReadingMode.VERSE_BY_VERSE)
+        viewModel.setScrollMode(MushafScrollMode.VERTICAL)
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertEquals(41, state.currentPage)
+        val second = state.verseEntriesByPage.getValue(42)
+            .filterIsInstance<VerseByVerseDisplayEntry.VerseRow>()
+            .last { "2:255" in it.readingVerse.hafsKeys }
+        viewModel.openWordStudy(VerseKey(2, 255), second.readingVerse.words.first().qulPosition.toInt())
+        assertEquals(listOf(second.readingVerse.unitKey), viewModel.uiState.value.selectedUnitKeys)
+    }
+
+    @Test
     fun theVersesOfWarshAreSelectedAndPlayedAsWarshDividesThem() = withReader("warsh") { reader ->
         reader.session.repository.updatePreferences { it.copy(rewayah = RewayahId.WARSH) }
         val viewModel = reader.open(page = 42)
