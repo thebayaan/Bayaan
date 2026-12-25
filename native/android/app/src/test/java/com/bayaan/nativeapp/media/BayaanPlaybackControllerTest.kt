@@ -390,6 +390,31 @@ class BayaanPlaybackControllerTest : BayaanPlaybackControllerTestBase() {
         }
     }
 
+    // @ai-start
+    /** The "Now Playing" row of the queue: after the last surah it plays that surah again. */
+    @Test
+    fun theLastSurahPlaysAgainWhenItsRowIsTappedAfterTheEnd() = runTest {
+        TestBayaanRepository().use { repo ->
+            val harness = createControllerHarness(repo = repo)
+            val tracks = listOf(19, 20).map { sampleSurahTrack(surah = it, source = AudioSourceKind.MAIN) }
+            harness.controller.dispatchSuspending(AudioCommand.LoadQueue(AudioSourceKind.MAIN, tracks, startIndex = 1))
+            runCurrent()
+            harness.engine.emitTrackEnded()
+            runCurrent()
+            assertEquals(PlaybackStatus.ENDED, harness.controller.uiState.value.status)
+
+            harness.controller.dispatchSuspending(AudioCommand.SelectQueueIndex(1))
+            runCurrent()
+
+            val state = harness.controller.uiState.value
+            assertEquals(20, state.currentTrack?.surah)
+            assertEquals(PlaybackStatus.PLAYING, state.status)
+            assertEquals(0L, harness.engine.currentPositionMs)
+            assertTrue(harness.engine.isPlaying)
+        }
+    }
+    // @ai-end
+
     @Test
     fun aRepeatOfTheSurahThatEndedTheQueueStaysOnThatSurah() = runTest {
         TestBayaanRepository().use { repo ->

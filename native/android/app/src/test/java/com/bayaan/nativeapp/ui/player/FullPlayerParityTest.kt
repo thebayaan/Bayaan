@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -27,8 +28,11 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasProgressBarRangeInfo
 import androidx.compose.ui.test.hasStateDescription
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -375,6 +379,30 @@ class FullPlayerParityTest {
         composeRule.onNodeWithTag("player_queue_row_1").assertHasClickAction().performClick()
         assertEquals(listOf(2, 1), selected)
     }
+
+    // @ai-start
+    /** The tags stood behind the name on one line, and a long name pushed them out. */
+    @Test
+    @Config(qualifiers = "w320dp-h640dp-xhdpi")
+    fun aLongReciterNameDoesNotCutOffThePlayingRowsTags() = withEngine { engine, i18n ->
+        val long = track(1).copy(
+            artist = "Mahmoud Khalil Al-Hussary and His Students",
+            subtitle = "Warsh",
+            rewayahId = "warsh",
+        )
+        composeRule.setContent {
+            Shell(engine, i18n) { PlayerQueueList(playing(long, track(2)), PlayerActions(), PaddingValues()) }
+        }
+        composeRule.waitForIdle()
+        val row = composeRule.onNodeWithTag("player_queue_row_0").getUnclippedBoundsInRoot()
+        val lines = composeRule.onAllNodes(hasAnyAncestor(hasTestTag("player_queue_row_0")), useUnmergedTree = true)
+        val texts = lines.fetchSemanticsNodes().mapNotNull { it.config.getOrNull(SemanticsProperties.Text)?.firstOrNull()?.text }
+        assertTrue("$texts", texts.any { it == long.artist })
+        val tags = texts.single { it.contains("Warsh") }
+        val tagBounds = composeRule.onNodeWithText(tags, useUnmergedTree = true).getUnclippedBoundsInRoot()
+        assertTrue("$tagBounds in $row", tagBounds.bottom <= row.bottom && tagBounds.right <= row.right)
+    }
+    // @ai-end
 
     @Test
     fun onlyUpNextRowsMoveAndTalkBackCanMoveThem() = withEngine { engine, i18n ->

@@ -49,6 +49,7 @@ import com.bayaan.nativeapp.widget.ui.ContentMessage
 import com.bayaan.nativeapp.widget.ui.PrimaryButton
 import com.bayaan.nativeapp.widget.ui.ReciterPhoto
 import com.bayaan.nativeapp.widget.ui.ReciterSurahRow
+import com.bayaan.nativeapp.widget.ui.WholeText
 import com.bayaan.nativeapp.widget.ui.WidgetColors
 import com.bayaan.nativeapp.widget.ui.WidgetPalette
 import com.bayaan.nativeapp.widget.ui.WidgetSizes
@@ -58,6 +59,7 @@ import com.bayaan.nativeapp.widget.ui.playOrPause
 import com.bayaan.nativeapp.widget.ui.playReciterCommand
 import com.bayaan.nativeapp.widget.ui.playTrackCommand
 import com.bayaan.nativeapp.widget.ui.playingTrack
+import com.bayaan.nativeapp.widget.ui.reciterNames
 import com.bayaan.nativeapp.widget.ui.recordMissingArtwork
 
 class ReciterSpotlightWidget : GlanceAppWidget() {
@@ -125,11 +127,14 @@ class ReciterSpotlightWidget : GlanceAppWidget() {
                         modifier = GlanceModifier.padding(horizontal = 2.dp),
                         style = TextStyle(color = ColorProvider(WidgetPalette.GOLD), fontSize = 10.sp, fontWeight = FontWeight.Bold),
                     )
-                    Text(
-                        text = r.name,
+                    WholeText(
+                        context = context,
+                        names = reciterNames(r.name),
+                        widthDp = size.width.value - 24f,
+                        maxSp = 14,
+                        color = WidgetColors.WHITE,
                         maxLines = 2,
                         modifier = GlanceModifier.padding(horizontal = 2.dp),
-                        style = TextStyle(color = WidgetColors.WHITE, fontSize = 14.sp, fontWeight = FontWeight.Bold),
                     )
                 }
             }
@@ -146,10 +151,12 @@ class ReciterSpotlightWidget : GlanceAppWidget() {
                             maxLines = 1,
                             style = TextStyle(color = ColorProvider(WidgetPalette.GOLD), fontSize = 10.sp, fontWeight = FontWeight.Bold),
                         )
-                        Text(
-                            text = WidgetText.fitName(r.name, maxOf(6, (LocalSize.current.width.value.toInt() - 176) / 8)),
-                            maxLines = 1,
-                            style = TextStyle(color = WidgetColors.WHITE, fontSize = 14.sp, fontWeight = FontWeight.Bold),
+                        WholeText(
+                            context = context,
+                            names = reciterNames(r.name),
+                            widthDp = LocalSize.current.width.value - 24f - 86f - 12f - 42f,
+                            maxSp = 14,
+                            color = WidgetColors.WHITE,
                         )
                     }
                     Spacer(GlanceModifier.width(8.dp))

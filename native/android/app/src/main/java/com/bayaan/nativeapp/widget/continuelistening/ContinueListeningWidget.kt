@@ -76,8 +76,11 @@ import com.bayaan.nativeapp.widget.ui.Logo
 import com.bayaan.nativeapp.widget.ui.PrimaryButton
 import com.bayaan.nativeapp.widget.ui.SurahGlyph
 import com.bayaan.nativeapp.widget.ui.SurahTint
+import com.bayaan.nativeapp.widget.ui.WholeText
 import com.bayaan.nativeapp.widget.ui.WidgetColors
 import com.bayaan.nativeapp.widget.ui.WidgetPalette
+import com.bayaan.nativeapp.widget.ui.reciterNames
+import com.bayaan.nativeapp.widget.ui.surahNames
 import org.json.JSONObject
 import java.io.File
 import kotlin.math.roundToInt
@@ -422,10 +425,12 @@ class ContinueListeningWidget : GlanceAppWidget() {
                 contentScale = ContentScale.FillBounds,
             )
             Column(GlanceModifier.fillMaxSize().padding(12.dp), verticalAlignment = Alignment.Bottom) {
-                Text(
-                    text = track.surahName,
-                    maxLines = 1,
-                    style = TextStyle(color = WidgetColors.WHITE, fontSize = 15.sp, fontWeight = FontWeight.Bold),
+                WholeText(
+                    context = context,
+                    names = surahNames(track.surahName),
+                    widthDp = widthDp - 24f,
+                    maxSp = 15,
+                    color = WidgetColors.WHITE,
                 )
                 Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(
@@ -450,20 +455,26 @@ class ContinueListeningWidget : GlanceAppWidget() {
         root: GlanceModifier,
     ) {
         val short = LocalSize.current.height < TALL_DP.dp
+        val textWidth = LocalSize.current.width.value - if (short) 20f + 80f + 12f else 24f + 96f + 14f
         Row(root, verticalAlignment = Alignment.CenterVertically) {
             Art(context, hero.track, if (short) 80 else 96)
             Spacer(GlanceModifier.width(if (short) 12.dp else 14.dp))
             Column(GlanceModifier.defaultWeight().fillMaxHeight()) {
                 if (!short) Eyebrow(eyebrow(hero))
-                Text(
-                    text = hero.track.surahName,
-                    maxLines = 1,
-                    style = TextStyle(color = WidgetColors.WHITE, fontSize = 18.sp, fontWeight = FontWeight.Bold),
+                WholeText(
+                    context = context,
+                    names = surahNames(hero.track.surahName),
+                    widthDp = textWidth,
+                    maxSp = 18,
+                    color = WidgetColors.WHITE,
                 )
-                Text(
-                    text = hero.track.reciterName,
-                    maxLines = 1,
-                    style = TextStyle(color = WidgetColors.SECONDARY, fontSize = 12.sp, fontWeight = FontWeight.Medium),
+                WholeText(
+                    context = context,
+                    names = reciterNames(hero.track.reciterName),
+                    widthDp = textWidth,
+                    maxSp = 12,
+                    color = WidgetColors.SECONDARY,
+                    fontWeight = FontWeight.Medium,
                 )
                 Spacer(GlanceModifier.defaultWeight())
                 Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

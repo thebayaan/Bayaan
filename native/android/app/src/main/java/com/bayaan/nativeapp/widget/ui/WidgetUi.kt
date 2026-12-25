@@ -399,7 +399,7 @@ fun ReciterPhoto(
     Box(modifier.background(ColorProvider(WidgetPalette.RECITER_TILE)), contentAlignment = Alignment.Center) {
         Text(
             text = WidgetText.initials(name),
-            style = TextStyle(color = WidgetColors.WHITE, fontSize = 20.sp, fontWeight = FontWeight.Bold),
+            style = TextStyle(color = WidgetColors.WHITE, fontSize = minOf(20, minOf(widthDp, heightDp) * 2 / 5).sp, fontWeight = FontWeight.Bold),
         )
     }
 }

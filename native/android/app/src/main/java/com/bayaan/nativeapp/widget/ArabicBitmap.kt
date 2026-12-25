@@ -88,6 +88,19 @@ object ArabicBitmap {
         null
     }
 
+    /** Whether all of [text] fits into the given room at [textPx]. */
+    fun fitsWhole(context: Context, text: String, fontAsset: String, widthPx: Int, heightPx: Int, textPx: Float): Boolean {
+        val face = loadTypeface(context, fontAsset) ?: return true
+        val paint = TextPaint(TextPaint.ANTI_ALIAS_FLAG).apply {
+            typeface = face
+            textSize = textPx
+        }
+        return StaticLayout.Builder.obtain(text, 0, text.length, paint, widthPx)
+            .setTextDirection(TextDirectionHeuristics.RTL)
+            .setIncludePad(true)
+            .build().height <= heightPx
+    }
+
     /**
      * Shrinks text size from [maxTextPx] toward [minTextPx] in 2px steps until [text] fits
      * within [widthPx] × [maxHeightPx] without ellipsis; ellipsizes cleanly at [minTextPx].

@@ -576,12 +576,15 @@ private fun QueueListRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                val metaLine = (listOf(text.artist) + text.tags)
-                    .filter { it.isNotBlank() }
-                    .joinToString(" \u00B7 ")
-                if (metaLine.isNotBlank()) {
+                // The playing row has room for its tags on their own line, so the reciter's name cannot cut them off.
+                val metaLines = if (isCurrent) {
+                    listOf(text.artist, text.tags.joinToString(" \u00B7 "))
+                } else {
+                    listOf((listOf(text.artist) + text.tags).filter { it.isNotBlank() }.joinToString(" \u00B7 "))
+                }
+                for (line in metaLines.filter { it.isNotBlank() }) {
                     Text(
-                        text = metaLine,
+                        text = line,
                         style = type.style(12f, FontWeight.Medium),
                         color = colors.textSecondary(0.75f),
                         maxLines = 1,
