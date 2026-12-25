@@ -498,7 +498,6 @@ class MainActivity : AppCompatActivity() {
                         if (isWhichAyahOpen) {
                             WhichAyahSheet(
                                 repository = scope.repository,
-                                playerBridge = scope.playerBridge,
                                 onOpenVerse = scope.actions.openVerse,
                                 onDismiss = { isWhichAyahOpen = false },
                             )
@@ -568,6 +567,7 @@ class MainActivity : AppCompatActivity() {
                                     initialPage = args.page,
                                     initialHighlightedVerse = args.highlightedVerse,
                                     initialRewayah = args.rewayah,
+                                    initialSurah = args.openedSurah ?: args.highlightedVerse?.surah,
                                     repository = scope.repository,
                                     playerBridge = scope.playerBridge,
                                     onNavigateBack = scope.actions.back,
@@ -869,7 +869,7 @@ class MainActivity : AppCompatActivity() {
         lifecycleScope.launch {
             val script = scope.repository.observePreferences().value.mushafScript
             val page = scope.repository.getPageForVerse(VerseKey(surahId, 1), script)
-            scope.actions.openMushafPage(page, null)
+            scope.actions.openMushafSurah(page, surahId)
         }
     }
 
