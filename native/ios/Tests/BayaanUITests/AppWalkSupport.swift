@@ -49,6 +49,19 @@ class AppWalkCase: XCTestCase {
             application.launch()
         }
         require(application.wait(for: .runningForeground, timeout: 60), "the app to run after its launch")
+        if ProcessInfo.processInfo.environment["BAYAAN_WALK_STORE_BUILD"] == "1" { passWelcomeOnce() }
+    }
+
+    private static var hasPassedWelcome = false
+
+    /// The arguments that keep the welcome away do nothing in the store build. Flow A looks at it itself.
+    private func passWelcomeOnce() {
+        guard !Self.hasPassedWelcome else { return }
+        Self.hasPassedWelcome = true
+        let skip = element("whats_new_onboarding_skip")
+        guard flow != "a", skip.waitForExistence(timeout: 30) else { return }
+        tap(skip, "Skip on the welcome")
+        gone(skip, "the welcome to close")
     }
 
     /// The store build knows none of the `-Bayaan…` arguments, so a link opens the same screen there.
