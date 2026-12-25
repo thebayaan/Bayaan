@@ -9,7 +9,6 @@ import android.os.LocaleList
 import android.os.Looper
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.core.os.LocaleListCompat
@@ -22,6 +21,7 @@ import com.bayaan.nativeapp.analytics.AnalyticsHttpTransport
 import com.bayaan.nativeapp.analytics.BayaanAnalyticsCoordinator
 import com.bayaan.nativeapp.core.BayaanApplication
 import com.bayaan.nativeapp.core.InMemoryPlayerBridge
+import com.bayaan.nativeapp.core.createMainThreadEmptyComposeRule
 import com.bayaan.nativeapp.core.model.LanguageCode
 import com.bayaan.nativeapp.core.model.MushafScript
 import com.bayaan.nativeapp.core.model.RewayahId
@@ -85,7 +85,7 @@ class AndroidColdBootUpgradeIntegrationTest {
 
     @Rule
     @JvmField
-    val composeRule = createEmptyComposeRule()
+    val composeRule = createMainThreadEmptyComposeRule()
 
     @Volatile
     private var lastPumpError: Throwable? = null

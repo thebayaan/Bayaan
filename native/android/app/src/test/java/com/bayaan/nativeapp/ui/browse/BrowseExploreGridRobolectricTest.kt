@@ -10,10 +10,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertHeightIsEqualTo
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
+import com.bayaan.nativeapp.core.createMainThreadComposeRule
 import com.bayaan.nativeapp.ui.reciters.ReciterUiTestShell
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -34,7 +34,7 @@ class BrowseExploreGridRobolectricTest {
 
     @Rule
     @JvmField
-    val composeRule = createComposeRule()
+    val composeRule = createMainThreadComposeRule()
 
     private fun playlists(shell: ReciterUiTestShell) = shell.engine.listSystemPlaylistsLocalized().map { pl ->
         ExploreBentoPlaylistInput(

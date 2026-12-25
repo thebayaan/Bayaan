@@ -11,7 +11,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -27,6 +26,7 @@ import com.bayaan.nativeapp.core.LocalShareCardPresenter
 import com.bayaan.nativeapp.core.ShareCardPresentationRequest
 import com.bayaan.nativeapp.core.ShareCardPresenter
 import com.bayaan.nativeapp.core.UniFfiBayaanNativeEngine
+import com.bayaan.nativeapp.core.createMainThreadAndroidComposeRule
 import com.bayaan.nativeapp.core.model.LanguageCode
 import com.bayaan.nativeapp.i18n.BayaanLocalizationController
 import com.bayaan.nativeapp.i18n.BayaanLocalizationProvider
@@ -90,7 +90,7 @@ class BayaanShareInAndAdaptiveShellRobolectricTest {
 
     @Rule
     @JvmField
-    val composeRule = createAndroidComposeRule<ComponentActivity>()
+    val composeRule = createMainThreadAndroidComposeRule<ComponentActivity>()
 
     private fun openFastEngine(name: String): UniFfiBayaanNativeEngine {
         val dir = tempFolder.newFolder(name)

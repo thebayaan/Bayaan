@@ -2,7 +2,6 @@ package com.bayaan.nativeapp.ui.collection
 
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -24,6 +23,7 @@ import com.bayaan.nativeapp.core.model.MushafScript
 import com.bayaan.nativeapp.core.model.RewayahId
 import com.bayaan.nativeapp.core.model.UserPreferences
 import com.bayaan.nativeapp.ui.components.LocalBayaanRepository
+import com.bayaan.nativeapp.ui.mushaf.QuranText
 import com.bayaan.nativeapp.ui.mushaf.rememberMushafFontFamily
 import com.bayaan.nativeapp.ui.theme.Bayaan
 import com.bayaan.nativeapp.ui.theme.BayaanSemantic
@@ -80,13 +80,13 @@ internal fun CollectionArabicPreview(
             tintAllahNames(text, spans, highlight)
         }
     }
-    Text(
+    QuranText(
         text = annotated,
+        color = colors.text,
+        fontSizeSp = 22f,
         fontFamily = font,
-        fontSize = 22.sp,
         lineHeight = 38.sp,
         letterSpacing = 0.sp,
-        color = colors.text,
         textAlign = TextAlign.Right,
         maxLines = maxLines,
         overflow = if (maxLines == Int.MAX_VALUE) TextOverflow.Clip else TextOverflow.Ellipsis,

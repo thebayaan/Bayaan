@@ -32,7 +32,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -47,6 +46,7 @@ import com.bayaan.core.ffi.FfiWidgetAdhkarPeriodKind
 import com.bayaan.core.ffi.studioQcfSurahNameChar
 import com.bayaan.nativeapp.core.StagedRustSession
 import com.bayaan.nativeapp.core.StagedRustTestHarness
+import com.bayaan.nativeapp.core.createMainThreadComposeRule
 import com.bayaan.nativeapp.core.model.LanguageCode
 import com.bayaan.nativeapp.widget.adhkar.AdhkarStyle
 import com.bayaan.nativeapp.widget.bedtime.BedtimeConfigContent
@@ -94,7 +94,7 @@ class WidgetVisualSnapshotTest {
 
     @Rule
     @JvmField
-    val composeRule = createComposeRule()
+    val composeRule = createMainThreadComposeRule()
 
     private val morningFridayMs = 1_796_977_800_000L
     private val utcTz: TimeZone = TimeZone.getTimeZone("UTC")

@@ -22,7 +22,6 @@ import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -36,6 +35,7 @@ import com.bayaan.core.ffi.FfiBrowseRecitersFilter
 import com.bayaan.core.ffi.FfiCatalogReciter
 import com.bayaan.core.ffi.FfiEngineEvent
 import com.bayaan.core.ffi.FfiReciterBrowseSortMode
+import com.bayaan.nativeapp.core.createMainThreadComposeRule
 import com.bayaan.nativeapp.ui.components.assertIsNamed
 import java.util.concurrent.CopyOnWriteArrayList
 import org.junit.Assert.assertEquals
@@ -57,7 +57,7 @@ class RecitersBrowseUiRobolectricTest {
 
     @Rule
     @JvmField
-    val composeRule = createComposeRule()
+    val composeRule = createMainThreadComposeRule()
 
     private val abdulbasitId = "2821b3d7-ef99-49b2-9f45-bac57f8c3235"
 

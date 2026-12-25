@@ -6,7 +6,6 @@ import android.net.Uri
 import android.os.Looper
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
-import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
@@ -64,7 +63,7 @@ class BayaanApplicationStartupRobolectricTest {
 
     @Rule
     @JvmField
-    val composeRule = createEmptyComposeRule()
+    val composeRule = createMainThreadEmptyComposeRule()
 
     @After
     fun tearDown() {

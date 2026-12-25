@@ -2,6 +2,8 @@
 package com.bayaan.nativeapp.ui.collection
 
 import android.app.Application
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.semantics.SemanticsActions
 import android.content.res.Configuration
@@ -31,8 +33,10 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
+import com.bayaan.core.models.AllahNameHighlightColor
 import com.bayaan.core.models.RewayahId as FfiRewayahId
 import com.bayaan.nativeapp.core.appSettingsPatch
+import com.bayaan.nativeapp.ui.mushaf.QuranInk
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -324,6 +328,28 @@ class CollectionNotesRobolectricTest : CollectionRobolectricTestBase() {
             composeRule.waitForIdle()
 
             composeRule.onNodeWithText(first).assertExists()
+        }
+    }
+
+    @Test
+    fun aColouredNameLeavesTheVerseShapedAsOneText() {
+        withHarness("ui_preview_ink") { session, controller, i18n, fontProvider ->
+            runBlocking {
+                session.repository.updateAppSettings(
+                    appSettingsPatch(setAllahNameHighlight = true, allahNameHighlightColor = AllahNameHighlightColor.GOLD),
+                )
+                controller.addFlatBookmark(1, 1, pageNumber = 1, rewayahId = FfiRewayahId.HAFS)
+            }
+            composeRule.setContent {
+                TestShell(session, i18n, fontProvider) { Screen(session, controller, CollectionDestination.Bookmarks) }
+            }
+            composeRule.waitForIdle()
+
+            val verse = composeRule.onNode(SemanticsMatcher.keyIsDefined(QuranInk), useUnmergedTree = true)
+                .fetchSemanticsNode().config
+            assertTrue("the name has its colour", verse[QuranInk].spanStyles.isNotEmpty())
+            // A colour inside a word would move the marks beside it.
+            assertTrue(verse[SemanticsProperties.Text].single().spanStyles.isEmpty())
         }
     }
 }

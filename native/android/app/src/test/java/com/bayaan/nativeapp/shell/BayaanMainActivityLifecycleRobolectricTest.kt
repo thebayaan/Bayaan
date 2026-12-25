@@ -8,13 +8,13 @@ import android.net.Uri
 import android.os.LocaleList
 import android.os.Looper
 import androidx.appcompat.app.AppCompatDelegate
-import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.core.os.LocaleListCompat
 import androidx.test.core.app.ApplicationProvider
 import com.bayaan.nativeapp.MainActivity
 import com.bayaan.nativeapp.core.BayaanApplication
 import com.bayaan.nativeapp.core.InMemoryPlayerBridge
+import com.bayaan.nativeapp.core.createMainThreadEmptyComposeRule
 import com.bayaan.nativeapp.core.model.LanguageCode
 import com.bayaan.nativeapp.i18n.AppLanguageChoice
 import com.bayaan.nativeapp.ui.navigation.BayaanRoutes
@@ -67,7 +67,7 @@ class BayaanMainActivityLifecycleRobolectricTest {
 
     @Rule
     @JvmField
-    val composeRule = createEmptyComposeRule()
+    val composeRule = createMainThreadEmptyComposeRule()
 
     @After
     fun tearDown() {

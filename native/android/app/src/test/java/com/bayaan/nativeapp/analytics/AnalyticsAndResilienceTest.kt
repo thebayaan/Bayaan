@@ -2,7 +2,6 @@ package com.bayaan.nativeapp.analytics
 
 import android.app.Application
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import com.bayaan.core.ffi.BayaanEngine
@@ -10,6 +9,7 @@ import com.bayaan.core.ffi.FfiAnalyticsLifecycleEvent
 import com.bayaan.core.ffi.FfiAppLifecycleState
 import com.bayaan.core.ffi.FfiMemoryTier
 import com.bayaan.core.models.LanguageCode as FfiLanguageCode
+import com.bayaan.nativeapp.core.createMainThreadComposeRule
 import com.bayaan.nativeapp.core.model.LanguageCode
 import com.bayaan.nativeapp.i18n.BayaanLocalizationController
 import com.bayaan.nativeapp.i18n.UniFfiRustI18nBridge
@@ -64,7 +64,7 @@ class AnalyticsAndResilienceTest {
 
     @Rule
     @JvmField
-    val composeRule = createComposeRule()
+    val composeRule = createMainThreadComposeRule()
 
     private data class RecordedHttpPost(
         val url: String,

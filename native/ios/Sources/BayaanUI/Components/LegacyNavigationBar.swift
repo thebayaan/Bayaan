@@ -113,7 +113,7 @@ final class LegacyNavigationBarController: UIViewController {
     }
 
     private func setIcon(on appearance: UINavigationBarAppearance) {
-        let image = icon == .arrow ? Self.arrow : nil
+        let image = icon == .arrow ? Self.arrow(in: tint) : nil
         appearance.setBackIndicatorImage(image, transitionMaskImage: image)
     }
 
@@ -126,9 +126,10 @@ final class LegacyNavigationBarController: UIViewController {
         return false
     }
 
-    /// Feather's `arrow-left`, 24pt.
-    private static let arrow: UIImage = {
-        let image = UIGraphicsImageRenderer(size: CGSize(width: 24, height: 24)).image { _ in
+    /// Feather's `arrow-left`, 24pt. The colour is part of the image: UIKit draws a template of our own in
+    /// the system's blue, whatever the bar's tint.
+    private static func arrow(in color: UIColor) -> UIImage {
+        UIGraphicsImageRenderer(size: CGSize(width: 24, height: 24)).image { _ in
             let path = UIBezierPath()
             path.move(to: CGPoint(x: 19, y: 12))
             path.addLine(to: CGPoint(x: 5, y: 12))
@@ -138,13 +139,12 @@ final class LegacyNavigationBarController: UIViewController {
             path.lineWidth = 2
             path.lineCapStyle = .round
             path.lineJoinStyle = .round
-            UIColor.black.setStroke()
+            color.setStroke()
             path.stroke()
         }
-        return image
-            .withRenderingMode(.alwaysTemplate)
-            .withAlignmentRectInsets(UIEdgeInsets(top: 0, left: -8, bottom: 0, right: 0))
-            .imageFlippedForRightToLeftLayoutDirection()
-    }()
+        .withRenderingMode(.alwaysOriginal)
+        .withAlignmentRectInsets(UIEdgeInsets(top: 0, left: -8, bottom: 0, right: 0))
+        .imageFlippedForRightToLeftLayoutDirection()
+    }
 }
 #endif

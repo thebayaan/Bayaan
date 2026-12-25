@@ -93,6 +93,7 @@ open_screen 13-mushaf-warsh -BayaanOpenURL 'bayaan://mushaf?surah=2&ayah=255&rew
 open_screen 14-home-arabic -BayaanStartTab home -BayaanLanguage ar
 open_screen 15-settings-arabic -BayaanStartTab settings
 open_screen 16-mushaf-arabic -BayaanStartMushafPage 3
+open_screen 16-reciter-arabic -BayaanOpenURL 'bayaan://reciter/mishary-alafasi'
 
 xcrun simctl ui "$UDID" appearance dark
 open_screen 17-home-dark -BayaanStartTab home -BayaanTheme system -BayaanLanguage en
@@ -101,6 +102,19 @@ open_screen 19-reciter-link -BayaanOpenURL 'bayaan://reciter/mishary-alafasi/18'
 open_screen 20-settings-dark -BayaanStartTab settings
 # The link above left a surah in the player.
 open_screen 21-player-dark -BayaanStartTab player
+
+# Text two steps larger than usual.
+xcrun simctl ui "$UDID" appearance light
+xcrun simctl ui "$UDID" content_size extra-extra-large || true
+open_screen 22-home-large-text -BayaanStartTab home -BayaanTheme system
+open_screen 22-surahs-large-text -BayaanStartTab surahs
+open_screen 22-collection-large-text -BayaanStartTab collection
+open_screen 22-settings-large-text -BayaanStartTab settings
+open_screen 22-adhkar-large-text -BayaanStartTab adhkar
+open_screen 22-reciter-large-text -BayaanOpenURL 'bayaan://reciter/mishary-alafasi'
+open_screen 22-player-large-text -BayaanStartTab player
+open_screen 22-mushaf-large-text -BayaanStartMushafPage 3
+xcrun simctl ui "$UDID" content_size large || true
 
 if [[ "$failed" -ne 0 ]]; then
   find "$REPORTS" -name 'Bayaan*' -newer "$started_at" -exec cp {} "$OUT/" \; 2>/dev/null || true
