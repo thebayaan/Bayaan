@@ -42,7 +42,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -78,6 +77,9 @@ import com.bayaan.nativeapp.ui.components.icons.BayaanIconImage
 import com.bayaan.nativeapp.ui.theme.Bayaan
 import java.io.File
 import kotlin.math.abs
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 
@@ -186,38 +188,36 @@ fun DhikrReaderScreen(
 
     // Follow Play-All auto-advances in the pager ONLY when the active Play-All dhikr actually changes
     val isDragged by pagerState.interactionSource.collectIsDraggedAsState()
-    var caughtScrolls by remember(listId) { mutableIntStateOf(0) }
-    LaunchedEffect(isDragged) {
-        // A finger that catches a Play All scroll cancels it: forget that scroll and follow again.
-        if (isDragged && pendingProgrammaticPage != null) {
-            pendingProgrammaticPage = null
-            lastFollowedDhikrId = null
-            caughtScrolls++
-        }
-    }
-    LaunchedEffect(activeSessionDhikrId, items, caughtScrolls) {
+    LaunchedEffect(activeSessionDhikrId, items) {
         if (activeSessionDhikrId == null) {
             lastFollowedDhikrId = null
             return@LaunchedEffect
         }
         if (activeSessionDhikrId == lastFollowedDhikrId) return@LaunchedEffect
-        // Never scroll under the user's swipe: once it rests, the page it rests on decides.
-        if (isDragged || (pagerState.isScrollInProgress && pendingProgrammaticPage == null)) {
-            val startPage = pagerState.settledPage
+        val startPage = pagerState.settledPage
+        /** Waits until nothing moves the pager; `false` when the user has chosen another page. */
+        suspend fun restsWhereItStarted(): Boolean {
             snapshotFlow {
                 !isDragged && !pagerState.isScrollInProgress && abs(pagerState.currentPageOffsetFraction) < 0.001f
             }.first { it }
-            // Another page is the user's choice, which the settle collector above reports.
-            if (pagerState.currentPage != startPage) {
-                lastFollowedDhikrId = activeSessionDhikrId
-                return@LaunchedEffect
-            }
+            return pagerState.currentPage == startPage
         }
+        // Never scroll under the user's swipe: once it rests, the page it rests on decides. Another
+        // page is the user's choice, which the settle collector above reports.
+        var follows = !(isDragged || (pagerState.isScrollInProgress && pendingProgrammaticPage == null)) ||
+            restsWhereItStarted()
         lastFollowedDhikrId = activeSessionDhikrId
         val targetIdx = items.indexOfFirst { it.id == activeSessionDhikrId }
-        if (targetIdx >= 0 && targetIdx != pagerState.currentPage) {
+        while (follows && targetIdx >= 0 && pagerState.currentPage != targetIdx) {
             pendingProgrammaticPage = targetIdx
-            pagerState.animateScrollToPage(targetIdx)
+            try {
+                pagerState.animateScrollToPage(targetIdx)
+                break
+            } catch (cancelled: CancellationException) {
+                // This effect is over, or a finger or the snap after a swipe took the pager over.
+                currentCoroutineContext().ensureActive()
+                follows = restsWhereItStarted()
+            }
         }
     }
 
