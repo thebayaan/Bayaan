@@ -2,6 +2,9 @@
 # @ai-generated
 """Counts what the app draws and how much of a processor it uses, screen by screen, silent and playing.
 
+An emulator draws without a graphics chip, so its frames take long: compare one run with another, not with
+a phone.
+
 Nobody touches the phone while a screen is measured, so a quiet screen draws next to nothing. The second
 part flings through the long lists and turns pages, with and without audio.
 
