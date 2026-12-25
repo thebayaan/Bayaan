@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -25,7 +24,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.AbsoluteRoundedCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -50,6 +48,7 @@ import com.bayaan.nativeapp.core.model.TOTAL_MUSHAF_PAGES
 import com.bayaan.nativeapp.core.model.VerseHighlight
 import com.bayaan.nativeapp.core.model.VerseKey
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
+import com.bayaan.nativeapp.ui.components.LoadingIndicator
 import com.bayaan.nativeapp.ui.study.rememberStudyArabicFontFamily
 import com.bayaan.nativeapp.ui.study.studyArabicScript
 import com.bayaan.nativeapp.ui.theme.ReadingThemeSpec
@@ -245,10 +244,10 @@ internal fun VerseByVerseScreen(
                 modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.Center,
             ) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(28.dp),
+                LoadingIndicator(
+                    color = themeSpec.text.copy(alpha = 0.55f),
+                    spinnerSize = 28.dp,
                     strokeWidth = 2.5.dp,
-                    color = themeSpec.text.copy(alpha = 0.45f),
                 )
             }
         } else {

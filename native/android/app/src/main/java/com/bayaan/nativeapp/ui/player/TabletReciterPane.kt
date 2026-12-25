@@ -17,7 +17,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -52,6 +51,7 @@ import com.bayaan.nativeapp.core.model.AudioTrack
 import com.bayaan.nativeapp.core.model.SurahMeta
 import com.bayaan.nativeapp.i18n.BayaanStrings
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
+import com.bayaan.nativeapp.ui.components.LoadingIndicator
 import com.bayaan.nativeapp.ui.components.icons.BayaanIcon
 import com.bayaan.nativeapp.ui.components.icons.BayaanIconImage
 import com.bayaan.nativeapp.ui.reciters.ReciterPortrait
@@ -118,7 +118,7 @@ internal fun TabletReciterPane(
     val loaded = data?.takeIf { it.requestedId == reciterId }
     if (loaded == null || engine == null) {
         Box(modifier.fillMaxSize().padding(contentPadding), contentAlignment = Alignment.Center) {
-            CircularProgressIndicator(color = colors.textSecondary)
+            LoadingIndicator(color = colors.textSecondary)
         }
         return
     }

@@ -31,7 +31,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -81,6 +80,7 @@ import com.bayaan.nativeapp.data.download.BayaanDownloadExecutor
 import com.bayaan.nativeapp.data.download.DownloadTaskProjection
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.i18n.bayaanString
+import com.bayaan.nativeapp.ui.components.LoadingIndicator
 import com.bayaan.nativeapp.ui.components.LocalFloatingChromeBottomPadding
 import com.bayaan.nativeapp.ui.player.collectStateWithoutPlace
 import com.bayaan.nativeapp.ui.resilience.NetworkStatusMonitor
@@ -912,7 +912,7 @@ fun ReciterDetailScreen(
                 .background(colors.background),
             contentAlignment = Alignment.Center,
         ) {
-            CircularProgressIndicator(color = colors.readablePrimary)
+            LoadingIndicator(color = colors.readablePrimary)
         }
         return
     }
@@ -1164,7 +1164,7 @@ fun ReciterDetailScreen(
                                 .padding(top = 48.dp),
                             contentAlignment = Alignment.TopCenter,
                         ) {
-                            CircularProgressIndicator(color = colors.readablePrimary)
+                            LoadingIndicator(color = colors.readablePrimary)
                         }
                     }
                 } else if (stream == null || visibleIds.isEmpty()) {
@@ -1307,7 +1307,7 @@ fun ReciterDetailScreen(
                                 .fillMaxHeight(),
                             contentAlignment = Alignment.Center,
                         ) {
-                            CircularProgressIndicator(color = colors.readablePrimary)
+                            LoadingIndicator(color = colors.readablePrimary)
                         }
                     } else {
                         // Padding, not content padding: rows must not show above the pinned section.
@@ -1366,7 +1366,7 @@ fun ReciterDetailScreen(
                             .fillMaxWidth(),
                         contentAlignment = Alignment.Center,
                     ) {
-                        CircularProgressIndicator(color = colors.readablePrimary)
+                        LoadingIndicator(color = colors.readablePrimary)
                     }
                 } else {
                     LazyColumn(
