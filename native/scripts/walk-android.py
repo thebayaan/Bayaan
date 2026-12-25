@@ -271,7 +271,7 @@ def read_and_listen():
     expect("Al-Fatihah" in state[2], f"it plays '{state[2]}'")
     tap("Pause")
     wait_for_media(PAUSED)
-    open_link("bayaan://quran/2/255?rewayah=warsh")
+    open_link("bayaan://mushaf?surah=2&ayah=255&rewayah=warsh")
     find(re.compile("Warsh"))
 
 
