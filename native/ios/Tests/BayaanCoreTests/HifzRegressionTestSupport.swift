@@ -120,9 +120,9 @@ final class ScriptedHifzEngine: HifzEngineBackend, @unchecked Sendable {
     func isFollowLocked() -> Bool { lock.withLock { state.isLocked } }
     func followSnapshot() -> [HifzWordState] { lock.withLock { state.snapshot } }
 
-    /// What Rust answers for the whole take. `nil` stands for the default, the words on the page.
+    /// What Rust answers for the whole take. `nil` stands for no answer.
     var takeOutcomes: [HifzWordState]?
-    func takeWordStates() -> [HifzWordState] { takeOutcomes ?? followSnapshot() }
+    func takeWordStates() -> [HifzWordState] { takeOutcomes ?? [] }
 
     private var checks: Bool?
     /// Whether the last free take was started with mistake checking.

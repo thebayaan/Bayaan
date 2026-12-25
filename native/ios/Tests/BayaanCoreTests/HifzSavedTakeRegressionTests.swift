@@ -190,6 +190,17 @@ final class HifzSavedTakeRegressionTests: HifzRegressionTestCase {
     }
 
     // @ai-start
+    func testAWordTheTakeDoesNotListWasNeverRead() {
+        var ledger = HifzTakeWordLedger()
+        ledger.note([Self.word(2, 1, 0, .revealed), Self.word(2, 1, 1, .revealed)], atMs: 10)
+        // Shown too early: the reader only said the word before it again.
+        ledger.note([Self.word(2, 1, 1, .pending)], atMs: 20)
+        ledger.settle([], atMs: 30)
+        XCTAssertEqual(ledger.entries.count, 2, "No answer changes nothing")
+        ledger.settle([Self.word(2, 1, 0, .revealed)], atMs: 30)
+        XCTAssertEqual(ledger.entries.keys.sorted(), [HifzTakeWordLedger.Key(surah: 2, ayah: 1, word: 1)])
+    }
+
     // MARK: Hide text, per word
 
     @MainActor
