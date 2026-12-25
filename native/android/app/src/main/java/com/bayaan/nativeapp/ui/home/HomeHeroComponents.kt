@@ -1,6 +1,7 @@
 package com.bayaan.nativeapp.ui.home
 
 import android.content.Context
+import androidx.compose.foundation.layout.heightIn
 import kotlinx.coroutines.delay
 import android.provider.Settings
 import android.view.HapticFeedbackConstants
@@ -536,7 +537,7 @@ internal fun RandomRecitationHeroCard(
     )
 
     val shape = RoundedCornerShape(radius)
-    val sizeModifier = if (fillHeight) modifier else modifier.height(compactHeight)
+    val sizeModifier = if (fillHeight) modifier else modifier.heightIn(min = compactHeight)
 
     Box(
         modifier = sizeModifier
@@ -564,7 +565,7 @@ internal fun RandomRecitationHeroCard(
     ) {
         FWRibbonBackgroundCanvas(
             isDark = isDark,
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.matchParentSize(),
         )
 
         Row(
