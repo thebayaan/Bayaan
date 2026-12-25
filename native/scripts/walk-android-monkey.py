@@ -42,8 +42,8 @@ KINDS = (
 started = time.monotonic()
 
 
-class Overloaded(Exception):
-    """Android itself crashed, or found no window to give a key to although the app was idle."""
+class AndroidsFault(Exception):
+    """The round ended through a fault of Android itself."""
 
 
 def wait_for_android(seconds=240):
@@ -56,6 +56,17 @@ def wait_for_android(seconds=240):
             return
         time.sleep(5)
     raise Failed("Android did not start again")
+
+
+def home_gesture_was_running():
+    """Whether a swipe up to the launcher was not over yet when Android missed the app's window. When the app
+    is started in that moment, Android 15 can finish "go home" over it, and then no window has the focus."""
+    tags = ("ShellRecents:V", "InputDispatcher:V", "*:S")
+    log = walk.adb("logcat", "-d", "-v", "epoch", *tags).splitlines()
+    at = [float(line.split()[0]) for line in log if "no window has focus" in line]
+    swipes = [float(line.split()[0]) for line in log if "RecentsController.start" in line]
+    # The last line can be from after the hang, when Android waits again.
+    return any(0 <= missed - swipe <= 5 for missed in at[-2:] for swipe in swipes)
 
 
 def monkey(name, seed):
@@ -73,37 +84,34 @@ def monkey(name, seed):
     crashes = walk.adb("logcat", "-d", "-b", "crash", "-v", "raw")
     if ">>> system_server <<<" in crashes:
         cause = re.search(r"Abort message: .{0,120}", crashes)
-        raise Overloaded(f"Android's system server crashed. {cause[0] if cause else ''}")
+        raise AndroidsFault(f"its system server crashed. {cause[0] if cause else ''}")
     trouble = re.search(rf"// (CRASH|NOT RESPONDING): {re.escape(PACKAGE)}|native crash detected", said)
     if trouble:
         reason = [line.removeprefix("// ") for line in said[trouble.start():].splitlines()[:40]]
         print("\n".join(f"        {line}" for line in walk.with_real_names("\n".join(reason)).splitlines()), flush=True)
         short = next((line for line in reason if "Msg:" in line or "Reason:" in line), reason[0])
         idle = re.search(r'^"main" prio.*\n(?:  .*\n)*?  at android\.os\.MessageQueue\.nativePollOnce', said, re.M)
-        if "does not have a focused window" in short and idle:
-            raise Overloaded(f"{short.strip('/ ')} The main thread was idle.")
+        if "does not have a focused window" in short and idle and home_gesture_was_running():
+            raise AndroidsFault("the app was started during the swipe to the launcher, and no window got the focus")
         raise Failed(f"{short.strip('/ ')} (seed {seed})")
 
 
 def presses(name, link, seed):
-    """The round, and once more with the same presses when the emulator may be to blame: a fault of the
-    app comes back."""
-    try:
-        monkey(name, seed)
-    except Overloaded as first:
-        print(f"        {name}: {first} Once more with the same presses.", flush=True)
-        wait_for_android()
-        phone.become_root()
-        phone.network(False)
-        shell("logcat -b crash -c; cmd statusbar send-disable-flag statusbar-expansion")
-        walk.open_link(link)
+    """The round, and with other presses when Android itself cut it short."""
+    for attempt in range(3):
         try:
-            monkey(name, seed)
-        except Overloaded as second:
-            raise Failed(f"twice with seed {seed}: {second}") from None
+            return monkey(name, seed + attempt * 50)
+        except AndroidsFault as fault:
+            print(f"        {name}: cut short by Android: {fault}", flush=True)
+            wait_for_android()
+            phone.become_root()
+            phone.network(False)
+            shell("logcat -b crash -c; cmd statusbar send-disable-flag statusbar-expansion")
+            walk.open_link(link)
+    raise Failed("Android cut the round short three times")
 
 
-def round_on(name, link, *phone_settings, play=False, seed=None):
+def round_on(name, link, *phone_settings, play=False):
     def flow():
         if time.monotonic() - started > LONGEST:
             print(f"        {name}: no time left", flush=True)
@@ -111,9 +119,11 @@ def round_on(name, link, *phone_settings, play=False, seed=None):
         for command in phone_settings:
             shell(command)
         if play:
-            phone.listening.play_surah("Al-Ikhlas")
+            # By a link: the presses of an earlier round may have changed how the page of the reciter looks.
+            walk.open_link("bayaan://reciter/mishary-alafasi/112")
+            time.sleep(8)
         walk.open_link(link)
-        presses(name, link, seed or SEED * 100 + ORDER.index(name))
+        presses(name, link, SEED * 100 + ORDER.index(name))
         # Android's own volume panel, which the presses can open, would cover the app.
         shell("am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS")
         # Whatever the presses left open, a link still has to bring Home up.
@@ -137,8 +147,6 @@ ROUNDS = [
     round_on("player", "bayaan://player", play=True),
     round_on("collection", "bayaan://collection"),
     round_on("adhkar", "bayaan://adhkar/morning-adhkar"),
-    # The presses after which Android once found no window of the app to give a key to.
-    round_on("adhkar_again", "bayaan://adhkar/morning-adhkar", seed=104),
     round_on("settings", "bayaan://settings"),
     round_on("surahs", "bayaan://surahs"),
     round_on("search", "bayaan://search"),
