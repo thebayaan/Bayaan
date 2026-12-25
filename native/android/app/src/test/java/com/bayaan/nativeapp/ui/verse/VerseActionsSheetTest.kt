@@ -163,6 +163,7 @@ class VerseActionsSheetTest {
         gateway = { it },
     ) {
         waitForText("Save Note")
+        composeRule.onNodeWithContentDescription("Write your note here...").assertExists()
         val window = requireNotNull((ShadowDialog.getLatestDialog() as? ComponentDialog)?.window)
         val keyboardPx = 400
         composeRule.runOnUiThread {
