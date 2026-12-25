@@ -86,6 +86,10 @@ public struct DataMigrationSettingsView: View {
             let downloadExecutor = downloadExecutor
             coordinator.importLater(engine: settingsStore.engine) {
                 settingsStore.refreshFromEngine()
+                AdhkarLayoutSettingsStore.shared.resetAndRehydrate(
+                    engine: settingsStore.engine,
+                    language: settingsStore.language
+                )
                 collectionStore.refreshFromEngine()
                 downloadExecutor.forgetDownloadRecords()
             }

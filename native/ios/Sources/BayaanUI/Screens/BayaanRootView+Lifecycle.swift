@@ -92,6 +92,12 @@ extension BayaanRootView {
                     rewayah = newRewayah
                 }
             }
+            .onChange(of: settingsStore.lastReadPage) { _, newPage in
+                // An import of the old app's data from Settings brings the page of the old app.
+                if !showMushafModal, currentPage != newPage {
+                    currentPage = newPage
+                }
+            }
     }
 
     private func withRootLifecycleAndSheets<Content: View>(_ base: Content) -> some View {
