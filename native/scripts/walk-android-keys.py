@@ -219,6 +219,7 @@ def reciters_changed():
     after = look_at_saved_things("after")
     expect(any("Alafasi" in t for t in after["Loved"]), "the loved surah of a reciter who stayed is gone")
     expect(len(after["Downloads"]) >= 1, "the downloads are gone")
+    expect(GONE in after["Reciters"], "a favorite reciter who left the catalogue has lost the name")
 
     # Every item of the playlist plays its own reciter, or nothing.
     collection("Playlists")
