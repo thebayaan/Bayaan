@@ -552,7 +552,7 @@ struct RawQfPagination {
 
 #[derive(Debug, Deserialize)]
 struct RawQfTafsirResponse {
-    #[serde(default)]
+    /// Required: an error body has none, and must not count as an empty surah.
     tafsirs: Vec<RawQfTafsirItem>,
     #[serde(default)]
     pagination: Option<RawQfPagination>,

@@ -235,6 +235,7 @@ class HifzRecitationControllerTest {
         val freeStarts = CopyOnWriteArrayList<Triple<List<HifzPassageWord>, HifzVerseRef?, Boolean>>()
         val calls = CopyOnWriteArrayList<String>()
         val mushafPages = CopyOnWriteArrayList<Int>()
+        val pageHints = CopyOnWriteArrayList<Pair<HifzVerseRef?, List<HifzVerseRef>>>()
         var locked: Boolean = true
         var revealed: HifzRevealedThrough? = HifzRevealedThrough(1, 1, 2)
         var nextPageTurn: HifzAutoPageTurn? = null
@@ -480,6 +481,10 @@ class HifzRecitationControllerTest {
         // @ai-start
         override fun setCurrentMushafPage(page: Int) {
             mushafPages.add(page)
+        }
+
+        override fun setPageHint(hint: HifzVerseRef?, pageAyat: List<HifzVerseRef>) {
+            pageHints.add(hint to pageAyat)
         }
 
         override fun checkAutoPageTurn(script: MushafScript): HifzAutoPageTurn? =

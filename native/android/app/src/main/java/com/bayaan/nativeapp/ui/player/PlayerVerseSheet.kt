@@ -5,6 +5,7 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.setValue
+import com.bayaan.core.ffi.FfiAudioUnitTarget
 import com.bayaan.nativeapp.core.AudioCommand
 import com.bayaan.nativeapp.core.BayaanRepository
 import com.bayaan.nativeapp.core.PlayerActions
@@ -13,6 +14,7 @@ import com.bayaan.nativeapp.core.model.SurahMeta
 import com.bayaan.nativeapp.core.model.UserPreferences
 import com.bayaan.nativeapp.core.model.VerseHighlight
 import com.bayaan.nativeapp.core.model.VerseKey
+import com.bayaan.nativeapp.ui.player.sheets.RepeatSeed
 import com.bayaan.nativeapp.ui.study.VerseSheetScreen
 import com.bayaan.nativeapp.ui.verse.VerseActionsSheet
 
@@ -21,7 +23,7 @@ import com.bayaan.nativeapp.ui.verse.VerseActionsSheet
 internal fun PlayerVerseSheet(
     verseSelectionState: MutableState<PlayerVerseSelection?>,
     overlayState: MutableState<PlayerOverlayState>,
-    repeatSeedAyahState: MutableState<Int?>,
+    repeatSeedState: MutableState<RepeatSeed?>,
     repository: BayaanRepository?,
     trackRewayah: RewayahId?,
     surahMeta: SurahMeta?,
@@ -36,7 +38,7 @@ internal fun PlayerVerseSheet(
 ) {
     var verseSelection by verseSelectionState
     var overlay by overlayState
-    var repeatSeedAyah by repeatSeedAyahState
+    var repeatSeed by repeatSeedState
     val selected = verseSelection
     if (selected != null && repository != null) {
         val sheetVerse = selected.wordVerseKey ?: selected.verseKey
@@ -50,6 +52,9 @@ internal fun PlayerVerseSheet(
             value = runCatching {
                 repository.getPageForVerse(sheetVerse, prefs.mushafScript)
             }.getOrDefault(surahMeta?.startPage ?: 1)
+        }
+        val selectedUnit by produceState<FfiAudioUnitTarget?>(null, selected, sheetRewayah, repository) {
+            value = repository.audioUnitOf(sheetRewayah, selected.unitKeys.singleOrNull())
         }
         VerseActionsSheet(
             verseKey = sheetVerse,
@@ -77,7 +82,8 @@ internal fun PlayerVerseSheet(
             onRepeatVerse = { repeatKey ->
                 verseSelection = null
                 if (followAlongSupported) {
-                    repeatSeedAyah = repeatKey.ayah
+                    val verses = selected.hafsKeys.takeIf { repeatKey in it } ?: listOf(repeatKey)
+                    repeatSeed = RepeatSeed(verses.first().ayah, verses.last().ayah, selectedUnit)
                     overlay = overlay.reduce(PlayerOverlayEvent.OpenSheet(PlayerSheet.REPEAT_STUDIO))
                 } else {
                     overlay = overlay.reduce(PlayerOverlayEvent.OpenSheet(PlayerSheet.FOLLOW_ALONG_INFO))

@@ -425,6 +425,41 @@ fn resuming_does_not_revive_a_finished_or_cancelled_download() {
     ));
 }
 
+#[test]
+fn a_batch_plays_in_the_order_it_was_asked_for() {
+    let app = App::install(&[reciter(
+        "qari",
+        &[rewayah("qari-hafs", "Hafs A'n Assem", &[1, 2, 3])],
+    )]);
+    let engine = app.launch();
+    let specs: Vec<DownloadSpec> = [3, 1, 2]
+        .into_iter()
+        .map(|surah| {
+            let plan = engine
+                .download_plan_surah("qari".into(), None, surah, app.path("user"))
+                .expect("plan");
+            engine.download_enqueue_plan(plan.clone()).expect("enqueue");
+            plan.specs[0].clone()
+        })
+        .collect();
+    // The iPhone runs several transfers at once, and the shortest surah ends first.
+    for spec in specs.iter().rev() {
+        engine
+            .download_mark_started(spec.task_id.clone())
+            .expect("start");
+        fs::write(&spec.part_path, "12345678").expect("staged file");
+        engine
+            .download_on_completed(spec.task_id.clone(), Some(8))
+            .expect("completed");
+    }
+
+    let queue = engine
+        .build_downloads_play_all_queue(app.path("user"))
+        .expect("queue");
+    let surahs: Vec<u16> = queue.iter().map(|item| item.surah_number).collect();
+    assert_eq!(surahs, [3, 1, 2]);
+}
+
 // ── Hydration ───────────────────────────────────────────────────────────────
 
 #[test]

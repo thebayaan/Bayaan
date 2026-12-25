@@ -297,11 +297,14 @@ impl BayaanEngine {
                 if status.kind == DownloadKind::SurahAudio
                     && let Ok(Some(spec)) = self.downloads.spec(&task_id)
                 {
+                    // The React Native app downloads a batch one after another. Several transfers
+                    // at once finish in any order, so the time of queueing keeps that order.
+                    let queued_at_ms = self.downloads.queued_at_ms(&task_id)?.unwrap_or(now_ms);
                     self.record_completed_surah_download(
                         &spec,
                         final_path,
                         *verified_bytes,
-                        now_ms,
+                        queued_at_ms,
                     )?;
                 }
                 self.emit_user_data_changed(vec![FfiUserDataDomain::Downloads]);
@@ -382,7 +385,7 @@ impl BayaanEngine {
         spec: &DownloadSpec,
         final_path: &str,
         verified_bytes: u64,
-        now_ms: i64,
+        downloaded_at_ms: i64,
     ) -> Result<(), BayaanError> {
         let (reciter_id, rewayat_id, surah_number) = parse_surah_download_identity(spec)
             .ok_or_else(|| BayaanError::InvalidArgument {
@@ -402,7 +405,7 @@ impl BayaanEngine {
             surah_number,
             local_path,
             file_size_bytes: verified_bytes,
-            downloaded_at_ms: now_ms,
+            downloaded_at_ms,
         })
     }
 }
