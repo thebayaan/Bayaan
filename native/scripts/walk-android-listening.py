@@ -192,10 +192,10 @@ def pick_file(name):
 def upcoming():
     """The titles under "Up Next", from top to bottom."""
     found = sorted((e for e in elements() if e.text), key=lambda e: e.box[1])
-    names = [e.text for e in found]
-    if "Up Next" not in names:
+    names = [e.text.upper() for e in found]
+    if "UP NEXT" not in names:
         return []
-    rows = found[names.index("Up Next"):]
+    rows = found[names.index("UP NEXT"):]
     return [e.text for e in rows if re.match(r"^\d+\. ", e.text)]
 
 

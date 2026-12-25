@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
@@ -376,7 +377,6 @@ fun PlayerTrackInfo(
                 modifier = Modifier
                     .size(50.dp)
                     .clip(CircleShape)
-                    .background(colors.text(0.06f), CircleShape)
                     .semantics {
                         contentDescription = loveDesc
                         selected = isLoved
@@ -453,7 +453,7 @@ fun PlayerScrubber(
     val seekDescription = strings.get("common:keyboard.menus.playback", fallback = "Playback")
     val enabled = durationMs > 0L
     val activeTrackColor = if (enabled) colors.text else colors.text(0.30f)
-    val inactiveTrackColor = if (enabled) colors.text(0.30f) else colors.text(0.12f)
+    val inactiveTrackColor = if (enabled && isTablet) colors.text(0.30f) else colors.text(0.12f)
 
     val elapsed = remember(durationMs, numbering) {
         derivedStateOf { PlayerFormat.clock(shownPosition(), numbering) }
@@ -465,8 +465,7 @@ fun PlayerScrubber(
         val timeStyle = type.style(if (isTablet) 13f else 12f, FontWeight.Medium)
         Row(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = if (isTablet) 0.dp else 6.dp),
+                .fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Text(
@@ -486,7 +485,7 @@ fun PlayerScrubber(
         Column(
             modifier = modifier
                 .fillMaxWidth()
-                .padding(horizontal = if (isTablet) 0.dp else 10.dp),
+                .padding(horizontal = if (isTablet) 0.dp else 24.dp),
         ) {
             if (!isTablet) times()
             Slider(
@@ -523,7 +522,7 @@ fun PlayerScrubber(
                     Canvas(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(4.dp),
+                            .height(if (isTablet) 4.dp else 1.8.dp),
                     ) {
                         val stroke = size.height
                         val centerY = size.height / 2f
@@ -550,6 +549,8 @@ fun PlayerScrubber(
                 },
                 modifier = Modifier
                     .fillMaxWidth()
+                    // The padding and the thin line of Android's own SeekBar, which React Native shows.
+                    .padding(horizontal = if (isTablet) 0.dp else 15.dp)
                     .height(40.dp)
                     .semantics { contentDescription = seekDescription },
             )
@@ -592,7 +593,7 @@ internal fun PlayerTransportControls(
 
     val digits15 = remember(numbering) { numbering.formatDigits(SEEK_INTERVAL_SECONDS) }
 
-    val skipSize = if (tablet != null) 22.dp else 18.dp
+    val skipSize = if (tablet != null) 22.dp else 16.dp
     val seekBack: @Composable () -> Unit = {
         Seek15TransportButton(
             forward = false,
@@ -704,10 +705,11 @@ internal fun PlayerTransportControls(
                 seekBack()
                 Row(
                     modifier = Modifier.weight(1f),
-                    horizontalArrangement = Arrangement.spacedBy(18.dp, Alignment.CenterHorizontally),
+                    horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     previous()
+                    Spacer(Modifier.width(10.dp))
                     playPause()
                     next()
                 }
