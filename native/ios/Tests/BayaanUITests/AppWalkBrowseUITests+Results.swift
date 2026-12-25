@@ -195,7 +195,7 @@ extension AppWalkBrowseUITests {
         require(waitUntil(10) { option.isSelected }, "\(method) to be selected")
     }
 
-    /// Twice the first tap on the mini player did nothing after a link had started the app and a surah.
+    /// In two rounds the first tap on the mini player did nothing after a link had started the app and a surah.
     func testQ_MiniPlayerAnswersAfterALink() {
         flow = "first-tap"
         for surah in [36, 18, 12, 67, 55] {
