@@ -33,4 +33,14 @@ class GridColumnsTest {
         assertEquals(24f, tabletPageMarginDp(899), 0f)
         assertEquals(32f, tabletPageMarginDp(900), 0f)
     }
+
+    @Test
+    fun aShelfShowsWholeCardsAndPartOfTheNext() {
+        for ((pane, columns) in listOf(712f to 3, 1000f to 5)) {
+            val card = shelfCardWidth(pane, 150f, scale)
+            assertEquals(pane, 16f * scale + columns * (card + 12f * scale) + 0.3f * card, 0.1f)
+        }
+        // At the plain numbers it is what Rust gives (`compute_ipad_shelf_layout`).
+        assertEquals((696f - 48f) / 4.3f, shelfCardWidth(712f, 150f, 1f), 0.01f)
+    }
 }

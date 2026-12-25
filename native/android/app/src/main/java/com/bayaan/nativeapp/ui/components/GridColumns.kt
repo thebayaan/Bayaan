@@ -33,3 +33,13 @@ internal fun foundReciterColumns(gridWidthDp: Float, scale: Float): Int =
 /** All reciters on a tablet (`BrowseGrid.tsx`): 160 wide at least and 16 apart, in plain numbers. */
 internal fun reciterCardColumns(paneWidthDp: Float, margin: Float): Int =
     gridColumns(paneWidthDp, minCardWidth = 160f, padding = margin, gap = 16f, minColumns = 2)
+
+/** `computeShelfLayout`: how wide a card is when whole ones and [SHELF_PEEK] of the next fill the pane. */
+internal fun shelfCardWidth(paneWidthDp: Float, minCardWidth: Float, scale: Float): Float {
+    val gap = 12f * scale
+    val visible = (paneWidthDp - 16f * scale).coerceAtLeast(0f)
+    val columns = floor((visible - SHELF_PEEK * minCardWidth) / (minCardWidth + gap)).coerceAtLeast(2f)
+    return ((visible - gap * columns) / (columns + SHELF_PEEK)).coerceAtLeast(0f)
+}
+
+private const val SHELF_PEEK = 0.3f
