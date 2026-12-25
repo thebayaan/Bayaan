@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -53,7 +54,7 @@ internal fun AdhkarTopBar(
             modifier = Modifier
                 .fillMaxWidth()
                 .statusBarsPadding()
-                .padding(horizontal = 8.dp, vertical = 8.dp),
+                .padding(horizontal = 8.dp, vertical = 2.dp),
             content = {
                 IconButton(
                     onClick = onBack,
@@ -157,7 +158,7 @@ internal fun AdhkarTopBar(
         modifier = Modifier
             .fillMaxWidth()
             .statusBarsPadding()
-            .padding(horizontal = 8.dp, vertical = 8.dp),
+            .padding(horizontal = 8.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconButton(
@@ -177,7 +178,8 @@ internal fun AdhkarTopBar(
         Column(
             modifier = Modifier
                 .weight(1f)
-                .padding(horizontal = 6.dp),
+                // RN's title stands right beside the arrow.
+                .offset(x = (-8).dp),
             horizontalAlignment = Alignment.Start,
         ) {
             Text(

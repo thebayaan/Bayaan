@@ -16,9 +16,10 @@ final class AppWalkListeningMoreUITests: AppWalkCase {
 
     private var isOffline = false
 
+    /// Takes the servers of the recitations away, not the whole network, which GitHub needs on the same Mac.
     private func goOffline() throws {
         isOffline = true
-        try XCTSkipUnless(askScript("network-off"), "The network of the Mac could not be taken away")
+        try XCTSkipUnless(askScript("network-off"), "The servers of the recitations could not be blocked")
     }
 
     private func pressLockButton() {

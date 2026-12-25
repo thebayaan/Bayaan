@@ -147,7 +147,7 @@ fun AdhkarBentoCard(
             style = Bayaan.type.style(
                 size = if (isTablet) 15f else 13f,
                 weight = FontWeight.SemiBold,
-                lineHeight = if (isTablet) 20f else 17f,
+                lineHeight = if (isTablet) 20f else 16f,
             ),
             color = colors.text,
             maxLines = 2,
@@ -155,8 +155,7 @@ fun AdhkarBentoCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .then(if (isTablet) Modifier.heightIn(min = 40.dp) else Modifier)
-                .padding(horizontal = 2.dp)
-                .padding(bottom = 2.dp),
+                .padding(horizontal = 2.dp),
         )
     }
 }
