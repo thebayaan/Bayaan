@@ -905,7 +905,12 @@ impl Aligner {
         let reveal = self.cfg.reveal_fraction;
         let mut last_settle = first_word; // words < last_settle are passed
         let mut trailing_wrong_word: Option<(usize, u32, u32, f32)> = None;
-        if settle_all {
+        // The reader stopped inside a word: it is not judged, and its sounds stay for the rest
+        // of it (the reference decides a wrong word only once the next one has begun).
+        let unfinished = settle_all && self.broken_off(last_word, base, &res);
+        if unfinished {
+            last_settle = last_word;
+        } else if settle_all {
             last_settle = last_word + 1;
             if self.cfg.check_mistakes {
                 let trailing_unaligned = self
@@ -1075,7 +1080,7 @@ impl Aligner {
                 self.last_exact_fraction = 1.0;
             }
         }
-        if settle_all {
+        if settle_all && !unfinished {
             self.hyp.clear();
             self.last_avg_cost = 0.0;
             self.last_exact_fraction = 1.0;
@@ -1618,6 +1623,28 @@ impl Aligner {
             }
         }
         best.map(|(_, len)| len)
+    }
+
+    /// True when word `w` is failing only because the sounds end partway through it: all of
+    /// those at its place are its opening, and at least two of its sounds are still to come.
+    fn broken_off(&self, w: usize, base: usize, res: &DpResult) -> bool {
+        if w < self.settled || self.word_fraction(w, base, res) >= self.cfg.reveal_fraction {
+            return false;
+        }
+        let start = self.word_off[w] as usize;
+        let at = self
+            .dp
+            .hyp_pos
+            .iter()
+            .rposition(|&p| p != u32::MAX && base + (p as usize) < start)
+            .map_or(0, |i| i + 1);
+        let said = &self.hyp_ids[at..];
+        self.reference
+            .forms(self.first_global + w as u32)
+            .any(|form| {
+                said.len() + 2 <= form.len()
+                    && similarity(said, &form[..said.len()]) >= self.cfg.reveal_fraction
+            })
     }
 
     /// The alignment may give a word that was read to the words left out after it: when the

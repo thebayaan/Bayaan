@@ -141,6 +141,32 @@ fn the_cursor_moves_past_a_word_held_for_the_judge() {
 }
 
 #[test]
+fn a_word_broken_off_at_the_stop_is_not_marked() {
+    let r = reference();
+    let (_, s) = passage(&r, (2, 1), (2, 5), AlignerConfig::default());
+    for word in 3..20 {
+        let form = r.primary_form(s + word);
+        for heard in 1..form.len().saturating_sub(1) {
+            let (mut a, _) = passage(&r, (2, 1), (2, 5), AlignerConfig::default());
+            let mut ids = speak(&r, s, 0..word);
+            ids.extend(&form[..heard]);
+            recite(&mut a, &ids);
+            assert!(
+                marked(&a).is_empty(),
+                "word {word}, {heard} sounds: {:?}",
+                marked(&a)
+            );
+        }
+    }
+    // Another word as the last one is still marked.
+    let (mut a, _) = passage(&r, (2, 1), (2, 5), AlignerConfig::default());
+    let mut ids = speak(&r, s, 0..5);
+    ids.extend(speak(&r, s, 10..11));
+    recite(&mut a, &ids);
+    assert_eq!(marked(&a), [5]);
+}
+
+#[test]
 fn every_word_of_skipped_whole_ayat_is_marked() {
     let r = reference();
     // 2:1 is one word; 2:2 to 2:4 hold 27.
