@@ -58,10 +58,12 @@ import com.bayaan.nativeapp.core.model.LanguageCode
 import com.bayaan.nativeapp.core.model.PlaybackStatus
 import com.bayaan.nativeapp.core.model.RepeatMode
 import com.bayaan.nativeapp.core.model.RewayahId
+import com.bayaan.nativeapp.core.model.VerseKey
 import com.bayaan.nativeapp.i18n.BayaanLocalizationController
 import com.bayaan.nativeapp.i18n.BayaanLocalizationProvider
 import com.bayaan.nativeapp.i18n.UniFfiRustI18nBridge
 import com.bayaan.nativeapp.ui.components.LocalBayaanRepository
+import com.bayaan.nativeapp.ui.components.assertIsNamed
 import com.bayaan.nativeapp.ui.player.sheets.PlaybackSpeed
 import com.bayaan.nativeapp.ui.player.sheets.RepeatSeed
 import com.bayaan.nativeapp.ui.player.sheets.RepeatStudioSheet
@@ -556,6 +558,37 @@ class FullPlayerParityTest {
     }
 
     @Test
+    fun openInMushafLightsNoVerseWhenNoneIsRecited() = withEngine { engine, i18n ->
+        val surahs = mutableListOf<Int>()
+        val verses = mutableListOf<Pair<Int, Int>>()
+        val state = mutableStateOf(playing(track(2)).copy(activeVerseKey = null))
+        composeRule.setContent {
+            Shell(engine, i18n, shell = PlayerShell(openSurahInMushaf = { surahs += it })) {
+                FullPlayerSheet(
+                    state.value,
+                    PlayerActions(onJumpToMushaf = { surah, ayah -> verses += surah to ayah }),
+                    onDismiss = {},
+                )
+            }
+        }
+        fun openInMushaf() {
+            composeRule.onNodeWithContentDescription("More options").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithText("Open in mushaf").performClick()
+            composeRule.waitForIdle()
+        }
+        openInMushaf()
+        assertEquals(listOf(2), surahs)
+        assertTrue(verses.isEmpty())
+
+        state.value = state.value.copy(activeVerseKey = VerseKey(2, 5))
+        composeRule.waitForIdle()
+        openInMushaf()
+        assertEquals(listOf(2), surahs)
+        assertEquals(listOf(2 to 5), verses)
+    }
+
+    @Test
     fun theTrackRowOpensTheReciterAndClosesThePlayer() = withEngine { engine, i18n ->
         val opened = mutableListOf<String>()
         var dismissals = 0
@@ -643,7 +676,7 @@ class FullPlayerParityTest {
         val column = composeRule.onNodeWithTag("player_now_playing_column").fetchSemanticsNode().boundsInRoot
         fun dp(value: Int) = with(composeRule.density) { value.dp.toPx() }
         assertEquals("40% of the window", dp(512), column.width, 1f)
-        val art = composeRule.onNodeWithTag("player_artwork").fetchSemanticsNode().boundsInRoot
+        val art = composeRule.onNodeWithTag("player_artwork").assertIsNamed().fetchSemanticsNode().boundsInRoot
         assertTrue("large artwork in the column", art.width > dp(300) && art.right <= column.right)
         for (label in listOf("Close player", "Previous", "Next", "Repeat", "Sleep Timer", "Ambient Sounds")) {
             val button = composeRule.onNodeWithContentDescription(label).assertIsDisplayed().fetchSemanticsNode().boundsInRoot

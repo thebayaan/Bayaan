@@ -40,6 +40,7 @@ import com.bayaan.nativeapp.core.model.LanguageCode
 import com.bayaan.nativeapp.data.download.BayaanDownloadExecutor
 import com.bayaan.nativeapp.data.download.DownloadEnqueuePolicy
 import com.bayaan.nativeapp.data.download.DownloadWorkScheduler
+import com.bayaan.nativeapp.ui.components.assertIsNamed
 import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
@@ -276,7 +277,7 @@ class ReciterDetailPageTest {
         composeRule.onNodeWithText(row).assertIsDisplayed()
 
         composeRule.onNodeWithTag("reciter_profile_search_button").performClick()
-        composeRule.onNodeWithTag("reciter_profile_search_input").assertIsDisplayed()
+        composeRule.onNodeWithTag("reciter_profile_search_input").assertIsDisplayed().assertIsNamed()
     }
 
     @Test

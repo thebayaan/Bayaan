@@ -37,8 +37,6 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -50,6 +48,8 @@ import com.bayaan.nativeapp.core.model.Reciter
 import com.bayaan.nativeapp.i18n.BayaanStrings
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.ui.components.BayaanMushafIcons
+import com.bayaan.nativeapp.ui.components.fieldPlaceholder
+import com.bayaan.nativeapp.ui.components.textFieldLabel
 import com.bayaan.nativeapp.ui.reciters.ReciterPortrait
 import com.bayaan.nativeapp.ui.theme.LocalBayaanColors
 import com.bayaan.nativeapp.ui.theme.ReadingThemeSpec
@@ -219,7 +219,12 @@ internal fun MushafReciterPicker(
             )
             Box(modifier = Modifier.weight(1f)) {
                 if (query.isEmpty()) {
-                    Text(text = placeholder, fontSize = 14.sp, color = themeSpec.textSecondary)
+                    Text(
+                        text = placeholder,
+                        fontSize = 14.sp,
+                        color = themeSpec.textSecondary,
+                        modifier = Modifier.fieldPlaceholder(),
+                    )
                 }
                 BasicTextField(
                     value = query,
@@ -229,7 +234,7 @@ internal fun MushafReciterPicker(
                     cursorBrush = SolidColor(themeSpec.text),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .semantics { contentDescription = placeholder }
+                        .textFieldLabel(placeholder, query)
                         .testTag("mushaf_reciter_search"),
                 )
             }

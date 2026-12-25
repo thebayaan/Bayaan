@@ -18,14 +18,19 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -133,6 +138,7 @@ internal fun PlayerUploadPlaylistSheet(
     val context = LocalContext.current
     val strings = LocalBayaanStrings.current
     val scope = rememberCoroutineScope()
+    var hasFailed by remember { mutableStateOf(false) }
     val uploads = remember(engine, context) { RustUploadsRepository(engine, context.filesDir) }
     val playlists by produceState<List<UploadPlaylistSummary>?>(null, uploads) {
         value = withContext(Dispatchers.IO) { runCatching { uploads.listPlaylists() }.getOrDefault(emptyList()) }
@@ -141,6 +147,16 @@ internal fun PlayerUploadPlaylistSheet(
         onDismiss = onDismiss,
         title = strings.get("sheets:selectPlaylist.yourPlaylists", fallback = "Your Playlists"),
     ) {
+        if (hasFailed) {
+            Text(
+                text = strings.get("sheets:selectPlaylist.addFailed"),
+                style = Bayaan.type.style(13f),
+                color = Bayaan.colors.error,
+                modifier = Modifier
+                    .padding(top = 8.dp)
+                    .semantics { liveRegion = LiveRegionMode.Polite },
+            )
+        }
         val shown = playlists.orEmpty()
         if (playlists != null && shown.isEmpty()) {
             Text(
@@ -169,6 +185,7 @@ internal fun PlayerUploadPlaylistSheet(
                                     uploads.addUploadToPlaylist(playlist.id, upload)
                                 }
                                 // Left open when it was not saved, so that it can be tried again.
+                                hasFailed = !isAdded
                                 if (isAdded) onDismiss()
                             }
                         },

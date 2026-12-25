@@ -58,6 +58,8 @@ import com.bayaan.nativeapp.core.model.SurahMeta
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.i18n.bayaanString
 import com.bayaan.nativeapp.ui.components.LocalFloatingChromeBottomPadding
+import com.bayaan.nativeapp.ui.components.fieldPlaceholder
+import com.bayaan.nativeapp.ui.components.textFieldLabel
 import com.bayaan.nativeapp.ui.reciters.rememberSurahPlaybackChooser
 import com.bayaan.nativeapp.ui.reciters.resolveDefaultReciterPlayback
 import com.bayaan.nativeapp.ui.search.surahShareUrl
@@ -383,6 +385,7 @@ fun BrowseAllSurahsScreen(
                                 color = colors.text(0.60f),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.fieldPlaceholder(),
                             )
                         }
                         BasicTextField(
@@ -393,6 +396,7 @@ fun BrowseAllSurahsScreen(
                             cursorBrush = SolidColor(colors.readablePrimary),
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .textFieldLabel(bayaanString("home:browse.searchSurahs"), searchQuery)
                                 .testTag("browse_surahs_search_input"),
                         )
                     }

@@ -21,6 +21,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
 import com.bayaan.nativeapp.core.AudioCommand
 import com.bayaan.nativeapp.core.BUILT_IN_DEFAULT_RECITER_ID
+import com.bayaan.nativeapp.ui.components.assertIsNamed
 import com.bayaan.nativeapp.ui.reciters.ReciterUiTestShell
 import com.bayaan.nativeapp.ui.reciters.RecordingPlayerBridge
 import com.bayaan.nativeapp.ui.reciters.SurahPlaybackTarget
@@ -250,7 +251,7 @@ class BrowseAllSurahsBehaviorTest {
     fun aRestoredSearchNeverReadsAsNoResults() = withRestorableScreen { shell, tester ->
         val noResults = shell.strings.get("common:status.noResults")
         val mulk = "67. ${shell.engine.surah(67u).name}"
-        composeRule.onNodeWithTag("browse_surahs_search_input").performTextInput("mulk")
+        composeRule.onNodeWithTag("browse_surahs_search_input").assertIsNamed().performTextInput("mulk")
         waitFor { hasNodeWithText(mulk) && !hasNodeWithText(ROW) }
 
         tester.emulateSavedInstanceStateRestore()

@@ -233,6 +233,8 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
     @ObservationIgnored
     var hasRestoredPersistedSession: Bool = false
     @ObservationIgnored var listenClock = ListenClock()
+    /// The seek that begins a track at the verse asked for is not one the listener made.
+    @ObservationIgnored var isSeekingToStartVerse = false
     @ObservationIgnored let listeningAnalytics = PlayerListeningAnalytics()
 
     struct PersistedSleepTimer: Codable, Sendable {

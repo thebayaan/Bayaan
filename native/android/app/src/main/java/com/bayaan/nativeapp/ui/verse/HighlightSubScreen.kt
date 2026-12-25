@@ -72,7 +72,7 @@ internal fun HighlightSubScreen(
                 swatches.forEach { swatch ->
                     val isSelected = activeHighlight?.colorHex.equals(swatch.hex, ignoreCase = true) ||
                         activeHighlight?.colorHex.equals(swatch.id, ignoreCase = true)
-                    val colorName = strings.get("sheets:highlight.colors.${swatch.id}", swatch.displayName)
+                    val colorName = strings.get("native:playlistColors.${swatch.id}", swatch.displayName)
                     Box(
                         modifier = Modifier
                             .size(44.dp)

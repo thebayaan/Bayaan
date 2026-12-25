@@ -42,6 +42,7 @@ import com.bayaan.nativeapp.i18n.BayaanLocalizationController
 import com.bayaan.nativeapp.i18n.BayaanLocalizationProvider
 import com.bayaan.nativeapp.i18n.LocaleFontProvider
 import com.bayaan.nativeapp.i18n.UniFfiRustI18nBridge
+import com.bayaan.nativeapp.ui.components.assertIsNamed
 import com.bayaan.nativeapp.ui.study.VerseSheetScreen
 import com.bayaan.nativeapp.ui.theme.BayaanTheme
 import com.bayaan.nativeapp.ui.verse.VerseActionsSheet
@@ -446,7 +447,7 @@ class MushafAndroidGestureRobolectricTest {
             // 2. MAJOR-7: MushafSearchView two-step Back (clears active search first, dismisses on 2nd Back)
             showSearchOverlay = true
             composeRule.waitForIdle()
-            composeRule.onNodeWithTag("mushaf_search_input").performClick()
+            composeRule.onNodeWithTag("mushaf_search_input").assertIsNamed().performClick()
             composeRule.onNodeWithTag("mushaf_search_input").performTextInput("2:255")
             composeRule.waitForIdle()
 

@@ -82,6 +82,8 @@ import com.bayaan.nativeapp.i18n.bayaanNumber
 import com.bayaan.nativeapp.i18n.bayaanPlural
 import com.bayaan.nativeapp.i18n.bayaanString
 import com.bayaan.nativeapp.ui.components.LocalFloatingChromeBottomPadding
+import com.bayaan.nativeapp.ui.components.fieldPlaceholder
+import com.bayaan.nativeapp.ui.components.textFieldLabel
 import com.bayaan.nativeapp.ui.search.withCancellableFfi
 import com.bayaan.nativeapp.ui.surahs.A5FeatherIcons
 import com.bayaan.nativeapp.ui.surahs.resolveBayaanEngine
@@ -591,6 +593,7 @@ fun RecitersScreen(
                                     color = colors.text(0.35f),
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.fieldPlaceholder(),
                                 )
                             }
                             BasicTextField(
@@ -606,6 +609,7 @@ fun RecitersScreen(
                                 keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .textFieldLabel(bayaanString("home:browse.searchReciters"), searchQuery)
                                     .testTag("reciters_search_input"),
                             )
                         }

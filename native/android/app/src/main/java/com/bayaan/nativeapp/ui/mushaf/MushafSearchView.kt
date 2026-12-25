@@ -77,6 +77,8 @@ import com.bayaan.nativeapp.core.model.SurahMeta
 import com.bayaan.nativeapp.core.model.VerseKey
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.ui.components.BayaanMushafIcons
+import com.bayaan.nativeapp.ui.components.fieldPlaceholder
+import com.bayaan.nativeapp.ui.components.textFieldLabel
 import com.bayaan.nativeapp.ui.search.QURAN_SEARCH_PAGE_SIZE
 import com.bayaan.nativeapp.ui.search.QuranRootHeaderRow
 import com.bayaan.nativeapp.ui.search.QuranRootLemmaChipsRow
@@ -548,16 +550,18 @@ private fun MushafSearchContent(
                     modifier = Modifier.weight(1f),
                     contentAlignment = Alignment.CenterStart,
                 ) {
+                    val placeholder = strings.get(
+                        "reader:search.placeholder",
+                        fallback = "Search surahs, ayahs, pages, or juz…",
+                    )
                     if (query.isEmpty()) {
                         Text(
-                            text = strings.get(
-                                "reader:search.placeholder",
-                                fallback = "Search surahs, ayahs, pages, or juz…",
-                            ),
+                            text = placeholder,
                             fontSize = 13.5.sp,
                             color = themeSpec.text.copy(alpha = if (isSearchEngaged) 0.45f else 0.35f),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.fieldPlaceholder(),
                         )
                     }
                     BasicTextField(
@@ -589,6 +593,7 @@ private fun MushafSearchContent(
                             .onFocusChanged { st ->
                                 if (st.isFocused) searchModeActive = true
                             }
+                            .textFieldLabel(placeholder, query)
                             .testTag("mushaf_search_input"),
                     )
                 }

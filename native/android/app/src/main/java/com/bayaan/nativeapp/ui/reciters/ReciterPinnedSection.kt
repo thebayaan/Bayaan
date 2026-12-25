@@ -31,6 +31,8 @@ import com.bayaan.core.ffi.BayaanEngine
 import com.bayaan.core.ffi.FfiCatalogRewayahStream
 import com.bayaan.core.ffi.FfiSurahSortMode
 import com.bayaan.nativeapp.i18n.bayaanString
+import com.bayaan.nativeapp.ui.components.fieldPlaceholder
+import com.bayaan.nativeapp.ui.components.textFieldLabel
 import com.bayaan.nativeapp.ui.surahs.A5FeatherIcons
 import com.bayaan.nativeapp.ui.surahs.SurahControlsBar
 import com.bayaan.nativeapp.ui.surahs.SurahTableHeader
@@ -160,6 +162,7 @@ private fun ReciterSurahSearchField(
                         text = bayaanString("player:reciterProfile.searchPlaceholder"),
                         style = type.style(15f, FontWeight.Medium),
                         color = colors.text(0.50f),
+                        modifier = Modifier.fieldPlaceholder(),
                     )
                 }
                 BasicTextField(
@@ -170,6 +173,7 @@ private fun ReciterSurahSearchField(
                     cursorBrush = SolidColor(colors.readablePrimary),
                     modifier = Modifier
                         .fillMaxWidth()
+                        .textFieldLabel(bayaanString("player:reciterProfile.searchPlaceholder"), query)
                         .testTag("reciter_profile_search_input"),
                 )
             }

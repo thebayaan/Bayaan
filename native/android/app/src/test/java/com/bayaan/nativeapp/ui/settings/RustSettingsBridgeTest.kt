@@ -8,6 +8,8 @@ import com.bayaan.core.models.AllahNameHighlightColor
 import com.bayaan.core.models.LanguageCode as FfiLanguageCode
 import com.bayaan.core.models.MushafScript as FfiMushafScript
 import com.bayaan.core.models.RewayahId as FfiRewayahId
+import com.bayaan.nativeapp.ui.mushaf.MushafViewModel
+import com.bayaan.nativeapp.ui.mushaf.readLastAllahNameColor
 import com.bayaan.nativeapp.core.BayaanRepository
 import com.bayaan.nativeapp.core.RustBayaanRepository
 import com.bayaan.nativeapp.core.UniFfiBayaanNativeEngine
@@ -759,6 +761,44 @@ class RustSettingsBridgeTest {
             bridge.refreshFromRust()
             assertEquals(AllahHighlight.OFF, bridge.state.value.allahHighlight)
             assertEquals(AllahHighlight.BLUE, bridge.state.value.lastAllahHighlight)
+        }
+    }
+
+    @Test
+    fun theReaderRestoresTheAllahColourChosenInSettings() {
+        val assetsDir = tempFolder.newFolder("allah_shared_assets")
+        withBridge(File(tempFolder.root, "allah_shared.db"), assetsDir) { bridge, _, repo ->
+            repo.setPreference(MushafViewModel.KEY_LAST_ALLAH_NAME_COLOR, "rose")
+            bridge.update {
+                it.copy(allahHighlight = AllahHighlight.BLUE, lastAllahHighlight = AllahHighlight.BLUE)
+            }
+            bridge.awaitPendingWrites()
+            bridge.update { it.copy(allahHighlight = AllahHighlight.OFF) }
+            bridge.awaitPendingWrites()
+
+            assertEquals("blue", readLastAllahNameColor(repo))
+        }
+    }
+
+    @Test
+    fun theAllahColourUnderTheFormerSettingsKeyIsMovedOnce() {
+        val assetsDir = tempFolder.newFolder("allah_former_assets")
+        val userDbFile = File(tempFolder.root, "allah_former.db")
+        openEngine(assetsDir, userDbFile).use { engine ->
+            val now = System.currentTimeMillis()
+            engine.engine.setPreference(RustSettingsBridge.KEY_FORMER_ALLAH_HIGHLIGHT_COLOR, "blue", now)
+            engine.engine.setPreference(MushafViewModel.KEY_LAST_ALLAH_NAME_COLOR, "rose", now)
+        }
+        withBridge(userDbFile, assetsDir) { bridge, engine, repo ->
+            bridge.awaitPendingWrites()
+            assertEquals(AllahHighlight.BLUE, bridge.state.value.lastAllahHighlight)
+            assertEquals("blue", readLastAllahNameColor(repo))
+            assertEquals(null, engine.engine.getPreference(RustSettingsBridge.KEY_FORMER_ALLAH_HIGHLIGHT_COLOR))
+            repo.setPreference(MushafViewModel.KEY_LAST_ALLAH_NAME_COLOR, "emerald")
+        }
+        withBridge(userDbFile, assetsDir) { bridge, _, _ ->
+            bridge.awaitPendingWrites()
+            assertEquals(AllahHighlight.EMERALD, bridge.state.value.lastAllahHighlight)
         }
     }
     // @ai-end

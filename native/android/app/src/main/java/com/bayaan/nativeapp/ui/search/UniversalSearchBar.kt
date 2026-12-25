@@ -20,7 +20,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -29,6 +28,8 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
+import com.bayaan.nativeapp.ui.components.fieldPlaceholder
+import com.bayaan.nativeapp.ui.components.textFieldLabel
 import com.bayaan.nativeapp.ui.surahs.A5FeatherIcons
 import com.bayaan.nativeapp.ui.theme.Bayaan
 
@@ -81,6 +82,16 @@ internal fun AndroidUniversalSearchBar(
                 modifier = Modifier.weight(1f),
                 contentAlignment = Alignment.CenterStart,
             ) {
+                if (query.isEmpty()) {
+                    Text(
+                        text = placeholder,
+                        style = Bayaan.type.style(15f, FontWeight.Normal),
+                        color = colors.text(0.35f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.fieldPlaceholder(),
+                    )
+                }
                 BasicTextField(
                     value = query,
                     onValueChange = onQueryChange,
@@ -95,20 +106,8 @@ internal fun AndroidUniversalSearchBar(
                         .onFocusChanged { state ->
                             if (state.isFocused) onFocus()
                         }
+                        .textFieldLabel(placeholder, query)
                         .testTag("search_input_field"),
-                    decorationBox = { innerTextField ->
-                        Box(contentAlignment = Alignment.CenterStart, propagateMinConstraints = true) {
-                            // Only transparent once typed over, so TalkBack can still name the field.
-                            Text(
-                                text = placeholder,
-                                style = Bayaan.type.style(15f, FontWeight.Normal),
-                                color = if (query.isEmpty()) colors.text(0.35f) else Color.Transparent,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            innerTextField()
-                        }
-                    },
                 )
             }
             if (query.isNotEmpty()) {

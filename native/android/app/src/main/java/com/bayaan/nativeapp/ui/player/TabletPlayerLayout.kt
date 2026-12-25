@@ -246,6 +246,7 @@ private fun NowPlayingColumn(
                     modifier = Modifier
                         .align(Alignment.CenterHorizontally)
                         .openReciterOnTap(controls.onOpenReciter)
+                        .semantics { contentDescription = controls.artist }
                         .testTag("player_artwork"),
                 )
                 Spacer(Modifier.height(24.dp))

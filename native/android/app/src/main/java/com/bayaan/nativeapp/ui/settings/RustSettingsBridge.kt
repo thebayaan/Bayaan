@@ -19,6 +19,7 @@ import com.bayaan.nativeapp.core.model.MushafScript
 import com.bayaan.nativeapp.core.model.RewayahId
 import com.bayaan.nativeapp.core.model.UserPreferences
 import com.bayaan.nativeapp.i18n.AppLanguageChoice
+import com.bayaan.nativeapp.ui.mushaf.MushafViewModel
 import com.bayaan.nativeapp.ui.theme.PrimaryAccent
 import com.bayaan.nativeapp.ui.theme.ReadingThemeCatalog
 import com.bayaan.nativeapp.ui.theme.ReadingThemeSpec
@@ -118,7 +119,12 @@ class RustSettingsBridge(
 
     init {
         val initialFromRust = if (eagerHydrate) {
-            runCatching { engineProvider()?.let { readSnapshot(it) } }
+            runCatching {
+                engineProvider()?.let {
+                    moveFormerAllahColour(it)
+                    readSnapshot(it)
+                }
+            }
                 .onFailure { err -> Log.w(TAG, "Eager Phase 1 settings hydration failed", err) }
                 .getOrNull()
         } else {
@@ -401,6 +407,7 @@ class RustSettingsBridge(
             return
         }
         val engine = runCatching { engineProvider() }.getOrNull() ?: return
+        moveFormerAllahColour(engine)
         val base = runCatching { readSnapshot(engine) }
             .onFailure { err -> Log.w(TAG, "Failed to read settings snapshot from Rust UserDb", err) }
             .getOrNull() ?: return
@@ -511,6 +518,20 @@ class RustSettingsBridge(
                 _state.value = fresh
             }
         }
+    }
+
+    /**
+     * Settings and the reader used to remember the colour under a key each. The one of Settings goes
+     * first: it was also written when the reader hid the highlight.
+     */
+    private fun moveFormerAllahColour(engine: BayaanEngine) {
+        runCatching {
+            val stored = engine.getPreference(KEY_FORMER_ALLAH_HIGHLIGHT_COLOR) ?: return
+            allahColorOrNull(stored)?.let {
+                engine.setPreference(KEY_ALLAH_HIGHLIGHT_COLOR, it.name.lowercase(), System.currentTimeMillis())
+            }
+            engine.deletePreference(KEY_FORMER_ALLAH_HIGHLIGHT_COLOR)
+        }.onFailure { err -> Log.w(TAG, "Failed to move the remembered Allah colour", err) }
     }
 
     /** Rust drops the Allah highlight colour once it is off, so keep the one the reader just hid. */
@@ -932,7 +953,9 @@ class RustSettingsBridge(
         internal const val KEY_AMBIENT_VOLUME = "android.audio.ambient_volume"
         internal const val KEY_STREAMING_QUALITY = "android.audio.streaming_quality"
         internal const val KEY_WIFI_ONLY_DOWNLOADS = "android.downloads.wifi_only"
-        internal const val KEY_ALLAH_HIGHLIGHT_COLOR = "android.mushaf.allah_highlight_color"
+        /** Shared with the reader: what switching the highlight back on restores. */
+        internal const val KEY_ALLAH_HIGHLIGHT_COLOR = MushafViewModel.KEY_LAST_ALLAH_NAME_COLOR
+        internal const val KEY_FORMER_ALLAH_HIGHLIGHT_COLOR = "android.mushaf.allah_highlight_color"
         internal const val KEY_LEGACY_ALLAH_HIGHLIGHT_COLOR = "mushaf.allahNameHighlightColor"
         internal const val KEY_TABLET_SIDEBAR_COLLAPSED = "tablet-sidebar.collapsed"
 
