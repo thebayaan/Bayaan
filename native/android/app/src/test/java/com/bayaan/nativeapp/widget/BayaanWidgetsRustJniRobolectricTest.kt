@@ -1430,7 +1430,7 @@ class BayaanWidgetsRustJniRobolectricTest {
                 )
                 assertEquals("My Al-Mulk Recording", lovedTracks.first().title)
                 // @ai-start
-                assertEquals(engine.translate("content:uploads.unknownReciter"), lovedTracks.first().artist)
+                assertEquals(engine.translate("home:home.myRecitations"), lovedTracks.first().artist)
 
                 engine.upsertCustomReciter(
                     FfiCustomReciter(id = "custom-1", name = "Grandfather", imageUri = null, createdAtMs = 1L),

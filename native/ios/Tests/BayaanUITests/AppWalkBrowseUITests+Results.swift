@@ -126,14 +126,14 @@ extension AppWalkBrowseUITests {
         launch(["-BayaanStartTab", "surahs"] + english)
         see(element("surahs_screen"), "the Surahs tab", timeout: 30)
         // This rewayah has six surahs. Al-Kahf is not one of them, and no other recitation takes its place.
-        open("bayaan://reciter/mishary-alafasi/18?rewayah=\(rewayah)")
+        openWhileRunning("bayaan://reciter/mishary-alafasi/18?rewayah=\(rewayah)")
         see(element("reciter_detail_screen"), "the reciter's page after the link", timeout: 30)
         require(!waitUntil(12) { miniPlayer.exists && miniPlayer.label.hasPrefix("Al-Kahf") }, "nothing to play for a surah that the rewayah lacks")
         shot("surah-not-in-rewayah")
 
         launch(["-BayaanStartTab", "surahs"] + english)
         see(element("surahs_screen"), "the Surahs tab", timeout: 30)
-        open("bayaan://reciter/mishary-alafasi/12?rewayah=\(rewayah)")
+        openWhileRunning("bayaan://reciter/mishary-alafasi/12?rewayah=\(rewayah)")
         see(element("reciter_detail_screen"), "the reciter's page after the link", timeout: 30)
         seeMiniPlayer("Yusuf")
         openPlayerAfterLink()
@@ -199,7 +199,7 @@ extension AppWalkBrowseUITests {
 
     /// In two rounds the first tap on the mini player did nothing after a link had started the app and a surah.
     /// Starts the app so again and again, as it is and with one thing changed, and says what still answered.
-    func testQ_MiniPlayerAnswersAfterALink() {
+    func testQ_FirstTapAfterALinkThatStartsOrReachesTheApp() {
         flow = "first-tap"
         executionTimeAllowance = 660
         // Only taps soon after the surah had appeared were lost, so the taps come at once.
@@ -207,13 +207,22 @@ extension AppWalkBrowseUITests {
             ("without the rescue", "-BayaanMiniPlayerWithoutRescue"), ("as it is", nil),
         ] as [(String, String?)] {
             var lost = 0
-            for surah in [36, 18, 12, 67, 55, 56, 19] {
-                launch(["-BayaanOpenURL", "bayaan://reciter/mishary-alafasi/\(surah)"] + english + [argument].compactMap { $0 })
+            for (index, surah) in [36, 18, 12, 67, 55, 56, 19].enumerated() {
+                // The first four links start the app; the others reach it on Settings.
+                let link = "bayaan://reciter/mishary-alafasi/\(surah)"
+                if index < 4 {
+                    launch(["-BayaanOpenURL", link] + english + [argument].compactMap { $0 })
+                } else {
+                    launch(["-BayaanStartTab", "settings"] + english + [argument].compactMap { $0 })
+                    see(element("settings_theme_picker_light"), "Settings", timeout: 30)
+                    openWhileRunning(link)
+                }
                 see(element("reciter_detail_screen"), "the reciter's page after the link", timeout: 45)
                 require(waitUntil(45) { miniPlayerButton.exists && miniPlayerButton.label == "Pause" }, "surah \(surah) to play")
                 tap(miniPlayer, "the mini player")
                 if playPause.waitForExistence(timeout: 6) { continue }
                 lost += 1
+                print("by hand: \(variant): the first tap was lost after a link that \(index < 4 ? "started the app" : "reached the running app")")
                 if argument == nil {
                     shot("lost")
                     note(false, "surah \(surah): the first tap did nothing; \(whatStillAnswers())")

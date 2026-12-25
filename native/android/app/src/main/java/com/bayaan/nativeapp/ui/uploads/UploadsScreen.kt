@@ -296,13 +296,13 @@ fun UploadsScreen(
         }
     }
 
-    val unknownReciterLabel = strings.get("content:uploads.unknownReciter", "Unknown")
+    val ownRecordings = strings.get("home:home.myRecitations", "My Recitations")
 
     fun buildTrack(row: ResolvedUploadRow): AudioTrack? {
         val repo = resolvedRepository ?: return null
         val upload = row.upload
         val title = upload.displayTitle(row.surahName)
-        val artist = row.reciterName ?: unknownReciterLabel
+        val artist = row.reciterName ?: ownRecordings
         val subtitle = upload.category?.let { strings.get(it.uploadsChipKey, it.name) }
             ?: row.localizedRewayah
             ?: strings.get("sheets:uploads.uploadedAudio", "Uploaded Audio")

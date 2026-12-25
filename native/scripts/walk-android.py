@@ -396,7 +396,11 @@ def run(flows, after_each=lambda: None, prefix="walk"):
             flow()
         except (Failed, subprocess.TimeoutExpired) as found:
             problem = str(found)
-        crash = adb("logcat", "-d", "-b", "crash", "-v", "raw")
+        try:
+            crash = adb("logcat", "-d", "-b", "crash", "-v", "raw")
+        except subprocess.TimeoutExpired:
+            print(f"::error::{flow.__name__}: the emulator no longer answers", flush=True)
+            return 1
         if f"Process: {PACKAGE}" in crash:
             print("\n".join(f"        {line}" for line in with_real_names(crash).splitlines()[:60]), flush=True)
             problem = f"the app crashed; {problem}" if problem else "the app crashed"

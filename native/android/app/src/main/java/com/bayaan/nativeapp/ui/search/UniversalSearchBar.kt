@@ -16,6 +16,10 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -23,8 +27,10 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
@@ -92,9 +98,15 @@ internal fun AndroidUniversalSearchBar(
                         modifier = Modifier.fieldPlaceholder(),
                     )
                 }
+                // A query that comes from outside, such as a root or a recent search, puts the cursor behind it.
+                var field by remember { mutableStateOf(TextFieldValue(query, TextRange(query.length))) }
+                val shown = if (field.text == query) field else TextFieldValue(query, TextRange(query.length))
                 BasicTextField(
-                    value = query,
-                    onValueChange = onQueryChange,
+                    value = shown,
+                    onValueChange = { changed ->
+                        field = changed
+                        if (changed.text != query) onQueryChange(changed.text)
+                    },
                     singleLine = true,
                     textStyle = Bayaan.type.style(15f, FontWeight.Normal).copy(color = colors.text),
                     cursorBrush = SolidColor(colors.text),
