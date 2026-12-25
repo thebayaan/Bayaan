@@ -6,7 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -82,7 +82,8 @@ fun SurahInfoSheet(surah: SurahMeta, onDismiss: () -> Unit) {
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f, fill = false)
-                .heightIn(max = windowDp(LocalConfiguration.current.screenHeightDp * 0.75f))
+                // The same height from the start: a sheet that grows while it opens stays half off the screen.
+                .height(windowDp(LocalConfiguration.current.screenHeightDp * 0.75f))
                 .testTag("surah_info_sheet"),
             contentPadding = PaddingValues(bottom = 24.dp),
         ) {
