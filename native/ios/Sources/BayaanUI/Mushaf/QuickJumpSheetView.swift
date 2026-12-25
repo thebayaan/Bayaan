@@ -57,13 +57,13 @@ public struct QuickJumpSheetView: View {
         let closeTitle = t("common:actions.close", fallbackEn: "Close", fallbackAr: "إغلاق")
 
         NavigationStack {
-            VStack(spacing: 12) {
+            VStack(spacing: BayaanScale.ms(12)) {
                 // Smart Arabic / English search field
-                HStack(spacing: 8) {
+                HStack(spacing: BayaanScale.ms(8)) {
                     Image(systemName: "magnifyingglass")
                         .foregroundStyle(theme.textSecondary.opacity(0.7))
                     TextField(searchPlaceholder, text: $query)
-                        .font(BayaanFont.ui(size: 14.5, weight: .regular, language: activeLanguage))
+                        .font(BayaanFont.ui(size: BayaanScale.ms(14.5), weight: .regular, language: activeLanguage))
                         .foregroundStyle(theme.text)
                         .autocorrectionDisabled()
                         .focused($searchFocused)
@@ -79,14 +79,14 @@ public struct QuickJumpSheetView: View {
                         .accessibilityIdentifier("quick_jump_clear_search")
                     }
                 }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 10)
-                .background(theme.sheetCardBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .padding(.horizontal, BayaanScale.ms(12))
+                .padding(.vertical, BayaanScale.ms(10))
+                .background(theme.sheetCardBackground, in: RoundedRectangle(cornerRadius: BayaanScale.ms(12), style: .continuous))
                 .overlay(
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    RoundedRectangle(cornerRadius: BayaanScale.ms(12), style: .continuous)
                         .stroke(theme.sheetCardBorder, lineWidth: 1)
                 )
-                .padding(.horizontal, 16)
+                .padding(.horizontal, BayaanScale.ms(16))
 
                 if trimmedQuery.isEmpty {
                     placesToReturnTo(theme: theme)
@@ -97,17 +97,17 @@ public struct QuickJumpSheetView: View {
                 } else {
                     // Horizontally scrollable pill tabs covering Surah, Page, Juz, Hizb / Rub', Ayah
                     ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 6) {
+                        HStack(spacing: BayaanScale.ms(6)) {
                             ForEach(QuickJumpTab.allCases) { tab in
                                 let active = selectedTab == tab
                                 Button {
                                     selectedTab = tab
                                 } label: {
                                     Text(localizedTabTitle(tab))
-                                        .font(BayaanFont.ui(size: 12.5, weight: .semibold, language: activeLanguage))
+                                        .font(BayaanFont.ui(size: BayaanScale.ms(12.5), weight: .semibold, language: activeLanguage))
                                         .foregroundStyle(theme.text)
-                                        .padding(.horizontal, 13)
-                                        .padding(.vertical, 7)
+                                        .padding(.horizontal, BayaanScale.ms(13))
+                                        .padding(.vertical, BayaanScale.ms(7))
                                         .background(
                                             active ? theme.text.opacity(0.10) : theme.sheetCardBackground,
                                             in: Capsule()
@@ -121,7 +121,7 @@ public struct QuickJumpSheetView: View {
                                 .accessibilityIdentifier(tab.accessibilityId)
                             }
                         }
-                        .padding(.horizontal, 16)
+                        .padding(.horizontal, BayaanScale.ms(16))
                     }
 
                     switch selectedTab {
@@ -138,7 +138,7 @@ public struct QuickJumpSheetView: View {
                     }
                 }
             }
-            .padding(.top, 12)
+            .padding(.top, BayaanScale.ms(12))
             .background(theme.background)
             .navigationTitle(sheetTitle)
             #if os(iOS)

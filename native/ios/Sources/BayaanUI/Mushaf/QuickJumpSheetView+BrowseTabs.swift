@@ -12,16 +12,16 @@ extension QuickJumpSheetView {
 
     private func surahSortBar(theme: MushafReadingThemeSpec) -> some View {
         let totalSurahsCount = store.surahs.isEmpty ? 114 : store.surahs.count
-        return HStack(spacing: 8) {
+        return HStack(spacing: BayaanScale.ms(8)) {
             ForEach(SurahBrowseSortOption.allCases) { option in
                 surahSortButton(option, theme: theme)
             }
             Spacer()
             Text(localizedSurahCount(totalSurahsCount))
-                .font(BayaanFont.ui(size: 11.5, weight: .medium, language: activeLanguage))
+                .font(BayaanFont.ui(size: BayaanScale.ms(11.5), weight: .medium, language: activeLanguage))
                 .foregroundStyle(theme.textSecondary.opacity(0.7))
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, BayaanScale.ms(16))
     }
 
     private func surahSortButton(_ option: SurahBrowseSortOption, theme: MushafReadingThemeSpec) -> some View {
@@ -31,13 +31,13 @@ extension QuickJumpSheetView {
             SurahBrowsePreferences.save(option, engine: store.engine)
         } label: {
             Label(localizedSortTitle(option), systemImage: option.systemImage)
-                .font(BayaanFont.ui(size: 11.5, weight: .semibold, language: activeLanguage))
+                .font(BayaanFont.ui(size: BayaanScale.ms(12), weight: .semibold, language: activeLanguage))
                 .foregroundStyle(theme.text)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 5)
+                .padding(.horizontal, BayaanScale.ms(8))
+                .padding(.vertical, BayaanScale.ms(6))
                 .background(
                     active ? theme.text.opacity(0.10) : theme.sheetCardBackground,
-                    in: RoundedRectangle(cornerRadius: 8)
+                    in: RoundedRectangle(cornerRadius: BayaanScale.ms(8))
                 )
         }
         .buttonStyle(.plain)
@@ -70,11 +70,11 @@ extension QuickJumpSheetView {
             ? t("reader:search.juzAmma", fallbackEn: "Juz 'Amma", fallbackAr: "جزء عمّ")
             : localizedJuzLabel(juz)
         return Text(title)
-            .font(BayaanFont.ui(size: 12, weight: .semibold, language: activeLanguage))
+            .font(BayaanFont.ui(size: BayaanScale.ms(12), weight: .semibold, language: activeLanguage))
             .textCase(.uppercase)
             .tracking(BayaanTypographyRegistry.safeTracking(0.8, for: activeLanguage))
             .foregroundStyle(theme.textSecondary)
-            .padding(EdgeInsets(top: 14, leading: 16, bottom: 6, trailing: 16))
+            .padding(EdgeInsets(top: BayaanScale.ms(14), leading: BayaanScale.ms(16), bottom: BayaanScale.ms(6), trailing: BayaanScale.ms(16)))
             .frame(maxWidth: .infinity, alignment: .leading)
             // Pinned over the rows, which must not show through (RN `juzHeader`).
             .background(theme.background)
@@ -97,29 +97,29 @@ extension QuickJumpSheetView {
         } label: {
             HStack {
                 Text(localizedDigits(Int(surah.id)))
-                    .font(BayaanFont.ui(size: 12, weight: .bold, language: activeLanguage))
+                    .font(BayaanFont.ui(size: BayaanScale.ms(12), weight: .bold, language: activeLanguage))
                     .foregroundStyle(theme.accent)
-                    .frame(width: 28, alignment: .leading)
-                VStack(alignment: .leading, spacing: 2) {
+                    .frame(width: BayaanScale.ms(28), alignment: .leading)
+                VStack(alignment: .leading, spacing: BayaanScale.ms(2)) {
                     Text(localizedSurahName(surah))
-                        .font(BayaanFont.ui(size: 14.5, weight: .semibold, language: activeLanguage))
+                        .font(BayaanFont.ui(size: BayaanScale.ms(14.5), weight: .semibold, language: activeLanguage))
                         .foregroundStyle(theme.text)
                     Text(
                         isRTL
                             ? "\(revText) · \(versesText) · \(pageText)"
                             : "\(surah.translatedNameEnglish) · \(versesText) · \(pageText)"
                     )
-                        .font(BayaanFont.ui(size: 11.5, weight: .regular, language: activeLanguage))
+                        .font(BayaanFont.ui(size: BayaanScale.ms(11.5), weight: .regular, language: activeLanguage))
                         .foregroundStyle(theme.textSecondary.opacity(0.75))
                 }
                 Spacer()
                 if !isRTL {
                     Text(surah.nameArabic)
-                        .font(MushafFontLoader.shared.arabicReadingFont(size: 18))
+                        .font(MushafFontLoader.shared.arabicReadingFont(size: BayaanScale.ms(18)))
                         .foregroundStyle(theme.text)
                 } else {
                     Text(pageText)
-                        .font(BayaanFont.ui(size: 12, weight: .semibold, language: activeLanguage))
+                        .font(BayaanFont.ui(size: BayaanScale.ms(12), weight: .semibold, language: activeLanguage))
                         .foregroundStyle(theme.accent)
                 }
             }
@@ -140,19 +140,19 @@ extension QuickJumpSheetView {
         let pagePlaceholder = isRTL ? "مثلاً \(currentPageHint)" : "e.g. \(currentPageHint)"
 
         ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: BayaanScale.ms(14)) {
+                VStack(alignment: .leading, spacing: BayaanScale.ms(10)) {
                     Text(isRTL ? "الانتقال إلى صفحة (\(rangeStr))" : "GO TO PAGE (1–\(store.totalPages))")
-                        .font(BayaanFont.ui(size: 10.5, weight: .semibold, language: activeLanguage))
+                        .font(BayaanFont.ui(size: BayaanScale.ms(10.5), weight: .semibold, language: activeLanguage))
                         .tracking(headerTracking)
                         .foregroundStyle(theme.sectionLabelColor)
-                    HStack(spacing: 10) {
-                        HStack(spacing: 6) {
+                    HStack(spacing: BayaanScale.ms(10)) {
+                        HStack(spacing: BayaanScale.ms(6)) {
                             TextField(pagePlaceholder, text: $pageInput)
                                 #if os(iOS)
                                 .keyboardType(.numberPad)
                                 #endif
-                                .font(BayaanFont.ui(size: 14.5, weight: .regular, language: activeLanguage))
+                                .font(BayaanFont.ui(size: BayaanScale.ms(14.5), weight: .regular, language: activeLanguage))
                                 .foregroundStyle(theme.text)
                                 .accessibilityIdentifier("quick_jump_page_input")
 
@@ -168,11 +168,11 @@ extension QuickJumpSheetView {
                                 .accessibilityIdentifier("quick_jump_page_clear")
                             }
                         }
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 8)
-                        .background(theme.background, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        .padding(.horizontal, BayaanScale.ms(10))
+                        .padding(.vertical, BayaanScale.ms(8))
+                        .background(theme.background, in: RoundedRectangle(cornerRadius: BayaanScale.ms(8), style: .continuous))
                         .overlay(
-                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            RoundedRectangle(cornerRadius: BayaanScale.ms(8), style: .continuous)
                                 .stroke(theme.sheetCardBorder, lineWidth: 1)
                         )
 
@@ -195,48 +195,48 @@ extension QuickJumpSheetView {
                             ? MushafMetadata.rubArabicLabel(p, script: store.script)
                             : MushafMetadata.rubMarkerLabel(p, script: store.script)
                         Text("\(localizedPageLabel(p)) · \(localizedSurahName(surah)) · \(localizedJuzLabel(juz)) · \(rub)")
-                            .font(BayaanFont.ui(size: 12, weight: .medium, language: activeLanguage))
+                            .font(BayaanFont.ui(size: BayaanScale.ms(12), weight: .medium, language: activeLanguage))
                             .foregroundStyle(theme.accent)
                     }
                 }
-                .padding(16)
-                .background(theme.sheetCardBackground, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(theme.sheetCardBorder, lineWidth: 1))
+                .padding(BayaanScale.ms(16))
+                .background(theme.sheetCardBackground, in: RoundedRectangle(cornerRadius: BayaanScale.ms(16), style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: BayaanScale.ms(16), style: .continuous).stroke(theme.sheetCardBorder, lineWidth: 1))
 
                 Text(isRTL ? "صفحات سريعة" : "QUICK PAGE JUMPS")
-                    .font(BayaanFont.ui(size: 10.5, weight: .semibold, language: activeLanguage))
+                    .font(BayaanFont.ui(size: BayaanScale.ms(10.5), weight: .semibold, language: activeLanguage))
                     .tracking(headerTracking)
                     .foregroundStyle(theme.sectionLabelColor)
-                    .padding(.horizontal, 4)
+                    .padding(.horizontal, BayaanScale.ms(4))
 
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 68), spacing: 8)], spacing: 8) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: BayaanScale.ms(68)), spacing: BayaanScale.ms(8))], spacing: BayaanScale.ms(8)) {
                     ForEach(milestones, id: \.self) { p in
                         Button {
                             store.jumpToPage(p)
                             dismiss()
                         } label: {
                             Text(localizedDigits(Int(p)))
-                                .font(BayaanFont.ui(size: 13.5, weight: .semibold, language: activeLanguage))
+                                .font(BayaanFont.ui(size: BayaanScale.ms(13.5), weight: .semibold, language: activeLanguage))
                                 .foregroundStyle(store.currentPage == p ? theme.background : theme.text)
                                 .frame(maxWidth: .infinity)
-                                .padding(.vertical, 10)
+                                .padding(.vertical, BayaanScale.ms(10))
                                 .background(
                                     store.currentPage == p ? theme.accent : theme.sheetCardBackground,
-                                    in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                    in: RoundedRectangle(cornerRadius: BayaanScale.ms(10), style: .continuous)
                                 )
                                 .overlay(
-                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                    RoundedRectangle(cornerRadius: BayaanScale.ms(10), style: .continuous)
                                         .stroke(theme.sheetCardBorder, lineWidth: 1)
                                 )
-                                .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                .contentShape(RoundedRectangle(cornerRadius: BayaanScale.ms(10), style: .continuous))
                         }
                         .buttonStyle(.plain)
                         .accessibilityIdentifier("quick_jump_milestone_page_\(p)")
                     }
                 }
             }
-            .padding(.horizontal, 16)
-            .padding(.bottom, 16)
+            .padding(.horizontal, BayaanScale.ms(16))
+            .padding(.bottom, BayaanScale.ms(16))
         }
         .accessibilityIdentifier("quick_jump_page_scroll")
     }
@@ -254,21 +254,21 @@ extension QuickJumpSheetView {
                 dismiss()
             } label: {
                 HStack {
-                    VStack(alignment: .leading, spacing: 2) {
+                    VStack(alignment: .leading, spacing: BayaanScale.ms(2)) {
                         Text(localizedJuzBrowseTitle(j))
-                            .font(BayaanFont.ui(size: 14.5, weight: .semibold, language: activeLanguage))
+                            .font(BayaanFont.ui(size: BayaanScale.ms(14.5), weight: .semibold, language: activeLanguage))
                             .foregroundStyle(theme.text)
                         Text(
                             isRTL
                                 ? (opening?.nameArabic ?? "")
                                 : "\(opening?.name ?? "") · \(opening?.nameArabic ?? "")"
                         )
-                            .font(BayaanFont.ui(size: 12, weight: .regular, language: activeLanguage))
+                            .font(BayaanFont.ui(size: BayaanScale.ms(12), weight: .regular, language: activeLanguage))
                             .foregroundStyle(theme.textSecondary.opacity(0.75))
                     }
                     Spacer()
                     Text(localizedPageLabel(startPage))
-                        .font(BayaanFont.ui(size: 12.5, weight: .semibold, language: activeLanguage))
+                        .font(BayaanFont.ui(size: BayaanScale.ms(12.5), weight: .semibold, language: activeLanguage))
                         .foregroundStyle(theme.accent)
                 }
             }
@@ -290,28 +290,28 @@ extension QuickJumpSheetView {
             let opening = MushafMetadata.surahOnPageFallback(startPage, surahs: store.surahs, script: store.script)
             let isExpanded = expandedHizb == hizb
 
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: BayaanScale.ms(8)) {
                 HStack {
                     Button {
                         store.jumpToHizb(hizb)
                         dismiss()
                     } label: {
                         HStack {
-                            VStack(alignment: .leading, spacing: 2) {
+                            VStack(alignment: .leading, spacing: BayaanScale.ms(2)) {
                                 Text(
                                     isRTL
                                         ? "الحزب \(localizedDigits(h))"
                                         : "Hizb \(h) · الحزب \(MushafMetadata.toEasternArabicDigits(h))"
                                 )
-                                    .font(BayaanFont.ui(size: 14, weight: .semibold, language: activeLanguage))
+                                    .font(BayaanFont.ui(size: BayaanScale.ms(14), weight: .semibold, language: activeLanguage))
                                     .foregroundStyle(theme.text)
                                 Text("\(localizedJuzLabel(juz)) · \(localizedSurahName(opening))")
-                                    .font(BayaanFont.ui(size: 12, weight: .regular, language: activeLanguage))
+                                    .font(BayaanFont.ui(size: BayaanScale.ms(12), weight: .regular, language: activeLanguage))
                                     .foregroundStyle(theme.textSecondary.opacity(0.75))
                             }
                             Spacer()
                             Text(localizedPageLabel(startPage))
-                                .font(BayaanFont.ui(size: 12.5, weight: .semibold, language: activeLanguage))
+                                .font(BayaanFont.ui(size: BayaanScale.ms(12.5), weight: .semibold, language: activeLanguage))
                                 .foregroundStyle(theme.accent)
                         }
                     }
@@ -323,9 +323,9 @@ extension QuickJumpSheetView {
                         }
                     } label: {
                         Image(systemName: isExpanded ? "chevron.up.circle" : "chevron.down.circle")
-                            .font(.system(size: 16))
+                            .font(.system(size: BayaanScale.ms(16)))
                             .foregroundStyle(theme.textSecondary.opacity(0.7))
-                            .padding(.leading, 6)
+                            .padding(.leading, BayaanScale.ms(6))
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(
@@ -336,7 +336,7 @@ extension QuickJumpSheetView {
                 }
 
                 if isExpanded {
-                    HStack(spacing: 6) {
+                    HStack(spacing: BayaanScale.ms(6)) {
                         ForEach(0..<4, id: \.self) { q in
                             let rubNumber = (h - 1) * 4 + q + 1
                             let rubPage = MushafMetadata.startPageForRub(rubNumber, script: store.script)
@@ -344,18 +344,18 @@ extension QuickJumpSheetView {
                                 store.jumpToPage(rubPage)
                                 dismiss()
                             } label: {
-                                VStack(spacing: 2) {
+                                VStack(spacing: BayaanScale.ms(2)) {
                                     Text(localizedQuarterLabel(q))
-                                        .font(BayaanFont.ui(size: 11.5, weight: .semibold, language: activeLanguage))
+                                        .font(BayaanFont.ui(size: BayaanScale.ms(11.5), weight: .semibold, language: activeLanguage))
                                         .foregroundStyle(theme.text)
                                     Text(isRTL ? "ص \(localizedDigits(Int(rubPage)))" : "p.\(rubPage)")
-                                        .font(BayaanFont.ui(size: 10.5, weight: .regular, language: activeLanguage))
+                                        .font(BayaanFont.ui(size: BayaanScale.ms(10.5), weight: .regular, language: activeLanguage))
                                         .foregroundStyle(theme.accent)
                                 }
                                 .frame(maxWidth: .infinity)
-                                .padding(.vertical, 6)
-                                .background(theme.sheetCardBackground, in: RoundedRectangle(cornerRadius: 8))
-                                .overlay(RoundedRectangle(cornerRadius: 8).stroke(theme.sheetCardBorder, lineWidth: 1))
+                                .padding(.vertical, BayaanScale.ms(6))
+                                .background(theme.sheetCardBackground, in: RoundedRectangle(cornerRadius: BayaanScale.ms(8)))
+                                .overlay(RoundedRectangle(cornerRadius: BayaanScale.ms(8)).stroke(theme.sheetCardBorder, lineWidth: 1))
                             }
                             .buttonStyle(.plain)
                         }
@@ -377,10 +377,10 @@ extension QuickJumpSheetView {
         let ayahRangeStr = maxAyahForSelectedSurah.map { "\(localizedDigits(1))–\(localizedDigits(Int($0)))" } ?? ""
 
         ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: BayaanScale.ms(14)) {
+                VStack(alignment: .leading, spacing: BayaanScale.ms(12)) {
                     Text(isRTL ? "الانتقال إلى سورة وآية" : "GO TO SURAH & AYAH")
-                        .font(BayaanFont.ui(size: 10.5, weight: .semibold, language: activeLanguage))
+                        .font(BayaanFont.ui(size: BayaanScale.ms(10.5), weight: .semibold, language: activeLanguage))
                         .tracking(headerTracking)
                         .foregroundStyle(theme.sectionLabelColor)
 
@@ -400,16 +400,16 @@ extension QuickJumpSheetView {
                     .pickerStyle(.menu)
                     .tint(theme.accent)
 
-                    HStack(spacing: 10) {
+                    HStack(spacing: BayaanScale.ms(10)) {
                         Text(ayahFieldLabel(range: ayahRangeStr))
-                            .font(BayaanFont.ui(size: 13.5, weight: .medium, language: activeLanguage))
+                            .font(BayaanFont.ui(size: BayaanScale.ms(13.5), weight: .medium, language: activeLanguage))
                             .foregroundStyle(theme.textSecondary)
-                        HStack(spacing: 6) {
+                        HStack(spacing: BayaanScale.ms(6)) {
                             TextField(ayahRangeStr, text: $ayahNumberInput)
                                 #if os(iOS)
                                 .keyboardType(.numberPad)
                                 #endif
-                                .font(BayaanFont.ui(size: 14.5, weight: .regular, language: activeLanguage))
+                                .font(BayaanFont.ui(size: BayaanScale.ms(14.5), weight: .regular, language: activeLanguage))
                                 .foregroundStyle(theme.text)
                                 .accessibilityIdentifier("quick_jump_ayah_input")
 
@@ -425,11 +425,11 @@ extension QuickJumpSheetView {
                                 .accessibilityIdentifier("quick_jump_ayah_clear")
                             }
                         }
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 8)
-                        .background(theme.background, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        .padding(.horizontal, BayaanScale.ms(10))
+                        .padding(.vertical, BayaanScale.ms(8))
+                        .background(theme.background, in: RoundedRectangle(cornerRadius: BayaanScale.ms(8), style: .continuous))
                         .overlay(
-                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            RoundedRectangle(cornerRadius: BayaanScale.ms(8), style: .continuous)
                                 .stroke(theme.sheetCardBorder, lineWidth: 1)
                         )
                         Button(isRTL ? "فتح" : "Open") {
@@ -444,11 +444,11 @@ extension QuickJumpSheetView {
                         .accessibilityIdentifier("quick_jump_ayah_open")
                     }
                 }
-                .padding(16)
-                .background(theme.sheetCardBackground, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(theme.sheetCardBorder, lineWidth: 1))
+                .padding(BayaanScale.ms(16))
+                .background(theme.sheetCardBackground, in: RoundedRectangle(cornerRadius: BayaanScale.ms(16), style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: BayaanScale.ms(16), style: .continuous).stroke(theme.sheetCardBorder, lineWidth: 1))
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, BayaanScale.ms(16))
         }
         .onChange(of: maxAyahForSelectedSurah) { _, lastAyah in
             if let lastAyah,

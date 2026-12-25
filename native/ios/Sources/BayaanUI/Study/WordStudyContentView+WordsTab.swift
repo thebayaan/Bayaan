@@ -17,15 +17,15 @@ extension WordStudyContentView {
                             store.selectStudyVerse(vk)
                         } label: {
                             Text(chipLabel)
-                                .font(BayaanFont.ui(size: 12.5, weight: .semibold, language: language))
+                                .font(BayaanFont.ui(size: BayaanScale.ms(13), weight: .semibold, language: language))
                                 .foregroundStyle(selected ? themeSpec.text : themeSpec.textSecondary)
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 6)
+                                .padding(.horizontal, BayaanScale.ms(12))
+                                .padding(.vertical, BayaanScale.ms(6))
                                 .background(
                                     selected ? themeSpec.text.opacity(0.15) : themeSpec.text.opacity(0.06),
                                     in: Capsule()
                                 )
-                                .bayaanPointerHover(cornerRadius: 16)
+                                .bayaanPointerHover(cornerRadius: BayaanScale.ms(16))
                         }
                         .buttonStyle(.plain)
                         .accessibilityAddTraits(selected ? .isSelected : [])
@@ -35,10 +35,10 @@ extension WordStudyContentView {
             .environment(\.layoutDirection, .rightToLeft)
         } else if store.rewayah != .hafs {
             Text(verseCaption)
-                .font(BayaanFont.ui(size: 12, weight: .semibold, language: language))
+                .font(BayaanFont.ui(size: BayaanScale.ms(13), weight: .semibold, language: language))
                 .foregroundStyle(themeSpec.text)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 4)
+                .padding(.horizontal, BayaanScale.ms(10))
+                .padding(.vertical, BayaanScale.ms(4))
                 .background(themeSpec.text.opacity(0.08), in: Capsule())
         }
 
@@ -78,10 +78,11 @@ extension WordStudyContentView {
                     store.selectWord(position: tapped.position)
                 }
             )
-            .padding(12)
-            .background(themeSpec.text.opacity(0.04), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .padding(.horizontal, BayaanScale.ms(10))
+            .padding(.vertical, BayaanScale.ms(8))
+            .background(themeSpec.text.opacity(0.04), in: RoundedRectangle(cornerRadius: BayaanScale.ms(14), style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                RoundedRectangle(cornerRadius: BayaanScale.ms(14), style: .continuous)
                     .stroke(themeSpec.text.opacity(0.06), lineWidth: 1)
             )
 
@@ -92,7 +93,7 @@ extension WordStudyContentView {
                         ? "\(tr("sheets:irab.showAll", en: "Whole verse", ar: "الآية كاملة")) · \(verseCaption)"
                         : tr("sheets:wordView.tapWord", en: "Tap a word to study it", ar: "اضغط على كلمة لدراستها")
                 )
-                .font(BayaanFont.ui(size: 12, weight: .regular, language: language))
+                .font(BayaanFont.ui(size: BayaanScale.ms(13), weight: .regular, language: language))
                 .foregroundStyle(themeSpec.textSecondary.opacity(0.75))
                 Spacer()
                 Button {
@@ -103,12 +104,12 @@ extension WordStudyContentView {
                             ? tr("sheets:irab.showWord", en: "One word", ar: "كلمة واحدة")
                             : tr("sheets:irab.showAll", en: "Whole verse", ar: "الآية كاملة")
                     )
-                    .font(BayaanFont.ui(size: 11.5, weight: .semibold, language: language))
+                    .font(BayaanFont.ui(size: StudyTypeScale.callout, weight: .semibold, language: language))
                     .foregroundStyle(themeSpec.text)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
+                    .padding(.horizontal, BayaanScale.ms(12))
+                    .padding(.vertical, BayaanScale.ms(5))
                     .background(themeSpec.text.opacity(0.06), in: Capsule())
-                    .bayaanPointerHover(cornerRadius: 14)
+                    .bayaanPointerHover(cornerRadius: BayaanScale.ms(14))
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("word_study_whole_verse_toggle")
@@ -132,9 +133,9 @@ extension WordStudyContentView {
                     ar: "إعراب الكلمات مولَّد من «شجرة الإعراب القرآنية» المبنية على المدونة القرآنية العربية بجامعة ليدز، ومُقابَل كلمةً كلمةً بمدونة «مسق» بالجامعة الأردنية. وحيث اختلف التحليلان في كلمة عُرض القول الآخر بعنوان «وجه آخر». والصرف (الجذر والوزن والبناء والعدد والجنس) من المدونة نفسها، وأعداد الورود محسوبة على القرآن كله. الإعراب على رواية حفص."
                 )
             )
-            .font(BayaanFont.ui(size: 11, weight: .regular, language: language))
+            .font(BayaanFont.ui(size: BayaanScale.ms(11), weight: .regular, language: language))
             .foregroundStyle(themeSpec.text.opacity(0.80))
-            .padding(.top, 4)
+            .padding(.top, BayaanScale.ms(4))
         }
     }
 
@@ -179,13 +180,13 @@ extension WordStudyContentView {
             ar: "دراسة {{word}}"
         )
         return compactCardContent(pos, irab: irab, showTranslation: showTranslation, word: word, wordFont: wordFont)
-            .padding(12)
-            .background(themeSpec.text.opacity(0.04), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .padding(BayaanScale.ms(12))
+            .background(themeSpec.text.opacity(0.04), in: RoundedRectangle(cornerRadius: BayaanScale.ms(14), style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                RoundedRectangle(cornerRadius: BayaanScale.ms(14), style: .continuous)
                     .stroke(themeSpec.text.opacity(0.06), lineWidth: 1)
             )
-            .bayaanPointerHover(cornerRadius: 12)
+            .bayaanPointerHover(cornerRadius: BayaanScale.ms(14))
             // Not a Button: the links in the i'rab lines would take no taps inside its label.
             .contentShape(Rectangle())
             .onTapGesture { store.selectWord(position: pos) }
@@ -206,10 +207,10 @@ extension WordStudyContentView {
         let numberLabel = WordStudyTextFormatter.wordNumberLabel(position: pos, engine: store.engine, language: language)
         let meaning = showTranslation ? (wbw?.translation.trimmingCharacters(in: .whitespaces) ?? "") : ""
 
-        return VStack(alignment: .leading, spacing: 6) {
+        return VStack(alignment: .leading, spacing: BayaanScale.ms(6)) {
             HStack {
                 Text(numberLabel)
-                    .font(BayaanFont.ui(size: 11.5, weight: .semibold, language: language))
+                    .font(BayaanFont.ui(size: BayaanScale.ms(11.5), weight: .semibold, language: language))
                     .foregroundStyle(themeSpec.textSecondary.opacity(0.70))
                 Spacer()
                 Text(word)
@@ -219,12 +220,12 @@ extension WordStudyContentView {
             }
             if !meaning.isEmpty {
                 Text(meaning)
-                    .font(BayaanFont.ui(size: 12.5, weight: .regular, language: language))
+                    .font(BayaanFont.ui(size: BayaanScale.ms(13), weight: .regular, language: language))
                     .foregroundStyle(themeSpec.textSecondary.opacity(0.85))
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             if let irab {
-                VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: BayaanScale.ms(6)) {
                     ForEach(Array(irab.entries.enumerated()), id: \.offset) { _, entry in
                         irabEntryRow(entry)
                     }

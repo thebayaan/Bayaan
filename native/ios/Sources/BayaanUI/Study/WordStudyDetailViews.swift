@@ -82,9 +82,9 @@ public struct SimilarVersesStudyView: View {
         } else {
             let visible = showAll ? all : Array(all.prefix(20))
             let sectionLabel = tr("sheets:similar.similarWording", en: "SIMILAR WORDING", ar: "صياغة متشابهة")
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: BayaanScale.ms(10)) {
                 Text(sectionLabel)
-                    .font(BayaanFont.ui(size: 10.5, weight: .semibold, language: language))
+                    .font(BayaanFont.ui(size: BayaanScale.ms(10), weight: .semibold, language: language))
                     .tracking(BayaanTypographyRegistry.safeTracking(1.2, for: language))
                     .foregroundStyle(themeSpec.textSecondary.opacity(0.70))
 
@@ -108,34 +108,34 @@ public struct SimilarVersesStudyView: View {
                     Button {
                         onJumpToVerse(match.matchedVerseKey)
                     } label: {
-                        VStack(alignment: .leading, spacing: 6) {
+                        VStack(alignment: .leading, spacing: BayaanScale.ms(6)) {
                             HStack {
                                 Text("\(refLabel) · \(surahName)")
-                                    .font(BayaanFont.ui(size: 13.5, weight: .semibold, language: language))
+                                    .font(BayaanFont.ui(size: BayaanScale.ms(13), weight: .semibold, language: language))
                                     .foregroundStyle(themeSpec.text)
                                 Spacer()
                                 Image(systemName: "arrow.forward")
-                                    .font(.system(size: 11.5, weight: .semibold))
+                                    .font(.system(size: BayaanScale.ms(11.5), weight: .semibold))
                                     .foregroundStyle(themeSpec.textSecondary.opacity(0.75))
                             }
 
                             if !preview.isEmpty {
                                 Text(preview)
-                                    .font(MushafFontLoader.shared.digitalKhattReadingFont(for: renderer, rewayah: rewayah, size: 17.5))
-                                    .lineSpacing(8)
+                                    .font(MushafFontLoader.shared.digitalKhattReadingFont(for: renderer, rewayah: rewayah, size: BayaanScale.ms(17.5)))
+                                    .lineSpacing(BayaanScale.ms(8))
                                     .foregroundStyle(themeSpec.textSecondary)
                                     .multilineTextAlignment(.leading)
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                     .environment(\.layoutDirection, .rightToLeft)
                             }
                         }
-                        .padding(14)
-                        .background(themeSpec.text.opacity(0.04), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .padding(BayaanScale.ms(14))
+                        .background(themeSpec.text.opacity(0.04), in: RoundedRectangle(cornerRadius: BayaanScale.ms(12), style: .continuous))
                         .overlay(
-                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            RoundedRectangle(cornerRadius: BayaanScale.ms(12), style: .continuous)
                                 .stroke(themeSpec.text.opacity(0.06), lineWidth: 1)
                         )
-                        .bayaanPointerHover(cornerRadius: 12)
+                        .bayaanPointerHover(cornerRadius: BayaanScale.ms(12))
                     }
                     .buttonStyle(.plain)
                 }
@@ -151,11 +151,11 @@ public struct SimilarVersesStudyView: View {
                         }
                     } label: {
                         Text(toggleLabel)
-                            .font(BayaanFont.ui(size: 12.5, weight: .semibold, language: language))
+                            .font(BayaanFont.ui(size: BayaanScale.ms(12), weight: .semibold, language: language))
                             .foregroundStyle(themeSpec.text)
                             .frame(maxWidth: .infinity)
-                            .padding(.vertical, 8)
-                            .bayaanPointerHover(cornerRadius: 10)
+                            .padding(.vertical, BayaanScale.ms(8))
+                            .bayaanPointerHover(cornerRadius: BayaanScale.ms(10))
                     }
                     .buttonStyle(.plain)
                 }
@@ -248,9 +248,9 @@ public struct SharedPhrasesStudyView: View {
             let sectionLabel = tr("sheets:similar.sharedPhrases", en: "SHARED PHRASES", ar: "عبارات مشتركة")
             let goToVerseLabel = tr("sheets:similar.goToVerse", en: "Go to verse", ar: "الانتقال إلى الآية")
 
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: BayaanScale.ms(12)) {
                 Text(sectionLabel)
-                    .font(BayaanFont.ui(size: 10.5, weight: .semibold, language: language))
+                    .font(BayaanFont.ui(size: BayaanScale.ms(10), weight: .semibold, language: language))
                     .tracking(BayaanTypographyRegistry.safeTracking(1.2, for: language))
                     .foregroundStyle(themeSpec.textSecondary.opacity(0.70))
 
@@ -273,11 +273,11 @@ public struct SharedPhrasesStudyView: View {
                         arMany: "وردت في {{count}} آية",
                         arOther: "وردت في {{count}} آية"
                     )
-                    VStack(alignment: .leading, spacing: 8) {
+                    VStack(alignment: .leading, spacing: BayaanScale.ms(8)) {
                         if !snippet.isEmpty {
                             Text(snippet)
-                                .font(MushafFontLoader.shared.digitalKhattReadingFont(for: renderer, rewayah: rewayah, size: 20))
-                                .lineSpacing(8)
+                                .font(MushafFontLoader.shared.digitalKhattReadingFont(for: renderer, rewayah: rewayah, size: BayaanScale.ms(20)))
+                                .lineSpacing(BayaanScale.ms(8))
                                 .foregroundStyle(themeSpec.text)
                                 .multilineTextAlignment(.leading)
                                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -286,7 +286,7 @@ public struct SharedPhrasesStudyView: View {
 
                         HStack {
                             Text(foundInText)
-                                .font(BayaanFont.ui(size: 11.5, weight: .medium, language: language))
+                                .font(BayaanFont.ui(size: BayaanScale.ms(11), weight: .medium, language: language))
                                 .foregroundStyle(themeSpec.textSecondary.opacity(0.75))
                             Spacer()
                         }
@@ -313,7 +313,7 @@ public struct SharedPhrasesStudyView: View {
                                         ar: "حفص {{verse}}"
                                     )
 
-                                VStack(alignment: .leading, spacing: 8) {
+                                VStack(alignment: .leading, spacing: BayaanScale.ms(8)) {
                                     Button {
                                         withAnimation(.easeInOut(duration: 0.2)) {
                                             if isExpanded {
@@ -323,21 +323,21 @@ public struct SharedPhrasesStudyView: View {
                                             }
                                         }
                                     } label: {
-                                        HStack(spacing: 8) {
+                                        HStack(spacing: BayaanScale.ms(8)) {
                                             Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
-                                                .font(.system(size: 11.5, weight: .semibold))
+                                                .font(.system(size: BayaanScale.ms(11.5), weight: .semibold))
                                                 .foregroundStyle(themeSpec.textSecondary)
-                                                .frame(width: 16)
+                                                .frame(width: BayaanScale.ms(16))
                                             Text(refLabel)
-                                                .font(BayaanFont.ui(size: 13.5, weight: .semibold, language: language))
+                                                .font(BayaanFont.ui(size: BayaanScale.ms(13), weight: .semibold, language: language))
                                                 .foregroundStyle(themeSpec.text)
                                             Text(surahName)
-                                                .font(BayaanFont.ui(size: 12.5, weight: .regular, language: language))
+                                                .font(BayaanFont.ui(size: BayaanScale.ms(12), weight: .regular, language: language))
                                                 .foregroundStyle(themeSpec.textSecondary.opacity(0.75))
                                             Spacer()
                                         }
-                                        .padding(.vertical, 8)
-                                        .bayaanPointerHover(cornerRadius: 8)
+                                        .padding(.vertical, BayaanScale.ms(8))
+                                        .bayaanPointerHover(cornerRadius: BayaanScale.ms(8))
                                     }
                                     .buttonStyle(.plain)
 
@@ -346,8 +346,8 @@ public struct SharedPhrasesStudyView: View {
                                             ?? onResolvePreview(match.matchedVerseKey)
                                         if !preview.isEmpty {
                                             Text(expandedVerse(preview, of: match.matchedVerseKey))
-                                                .font(MushafFontLoader.shared.digitalKhattReadingFont(for: renderer, rewayah: rewayah, size: 18.5))
-                                                .lineSpacing(8)
+                                                .font(MushafFontLoader.shared.digitalKhattReadingFont(for: renderer, rewayah: rewayah, size: BayaanScale.ms(18.5)))
+                                                .lineSpacing(BayaanScale.ms(8))
                                                 .multilineTextAlignment(.leading)
                                                 .frame(maxWidth: .infinity, alignment: .leading)
                                                 .environment(\.layoutDirection, .rightToLeft)
@@ -358,21 +358,21 @@ public struct SharedPhrasesStudyView: View {
                                             Button {
                                                 onJumpToVerse(match.matchedVerseKey)
                                             } label: {
-                                                HStack(spacing: 4) {
+                                                HStack(spacing: BayaanScale.ms(4)) {
                                                     Text(goToVerseLabel)
-                                                        .font(BayaanFont.ui(size: 12, weight: .semibold, language: language))
+                                                        .font(BayaanFont.ui(size: BayaanScale.ms(12), weight: .semibold, language: language))
                                                     Image(systemName: "arrow.forward")
-                                                        .font(.system(size: 11, weight: .semibold))
+                                                        .font(.system(size: BayaanScale.ms(11), weight: .semibold))
                                                 }
                                                 .foregroundStyle(themeSpec.text)
-                                                .padding(.horizontal, 10)
-                                                .padding(.vertical, 5)
-                                                .background(themeSpec.text.opacity(0.10), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                                                .bayaanPointerHover(cornerRadius: 8)
+                                                .padding(.horizontal, BayaanScale.ms(10))
+                                                .padding(.vertical, BayaanScale.ms(5))
+                                                .background(themeSpec.text.opacity(0.10), in: RoundedRectangle(cornerRadius: BayaanScale.ms(8), style: .continuous))
+                                                .bayaanPointerHover(cornerRadius: BayaanScale.ms(8))
                                             }
                                             .buttonStyle(.plain)
                                         }
-                                        .padding(.bottom, 6)
+                                        .padding(.bottom, BayaanScale.ms(6))
                                     }
                                 }
                             }
@@ -393,20 +393,20 @@ public struct SharedPhrasesStudyView: View {
                                 }
                             } label: {
                                 Text(toggleLabel)
-                                    .font(BayaanFont.ui(size: 12, weight: .semibold, language: language))
+                                    .font(BayaanFont.ui(size: BayaanScale.ms(12), weight: .semibold, language: language))
                                     .foregroundStyle(themeSpec.text)
                                     .frame(maxWidth: .infinity)
-                                    .padding(.top, 4)
-                                    .padding(.vertical, 4)
-                                    .bayaanPointerHover(cornerRadius: 8)
+                                    .padding(.top, BayaanScale.ms(4))
+                                    .padding(.vertical, BayaanScale.ms(4))
+                                    .bayaanPointerHover(cornerRadius: BayaanScale.ms(8))
                             }
                             .buttonStyle(.plain)
                         }
                     }
-                    .padding(14)
-                    .background(themeSpec.text.opacity(0.04), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .padding(BayaanScale.ms(14))
+                    .background(themeSpec.text.opacity(0.04), in: RoundedRectangle(cornerRadius: BayaanScale.ms(12), style: .continuous))
                     .overlay(
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        RoundedRectangle(cornerRadius: BayaanScale.ms(12), style: .continuous)
                             .stroke(themeSpec.text.opacity(0.06), lineWidth: 1)
                     )
                 }
@@ -522,20 +522,20 @@ public struct EmptyStudyStateCard: View {
     }
 
     public var body: some View {
-        VStack(spacing: 6) {
+        VStack(spacing: BayaanScale.ms(6)) {
             Text(title)
-                .font(BayaanFont.ui(size: 15, weight: .semibold, language: language))
+                .font(BayaanFont.ui(size: BayaanScale.ms(15), weight: .semibold, language: language))
                 .foregroundStyle(themeSpec.text)
             Text(message)
-                .font(BayaanFont.ui(size: 13, weight: .regular, language: language))
+                .font(BayaanFont.ui(size: BayaanScale.ms(13), weight: .regular, language: language))
                 .foregroundStyle(themeSpec.textSecondary.opacity(0.75))
                 .multilineTextAlignment(.center)
         }
         .frame(maxWidth: .infinity)
-        .padding(20)
-        .background(themeSpec.text.opacity(0.04), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .padding(BayaanScale.ms(20))
+        .background(themeSpec.text.opacity(0.04), in: RoundedRectangle(cornerRadius: BayaanScale.ms(12), style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
+            RoundedRectangle(cornerRadius: BayaanScale.ms(12), style: .continuous)
                 .stroke(themeSpec.text.opacity(0.06), lineWidth: 1)
         )
     }

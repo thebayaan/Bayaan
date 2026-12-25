@@ -33,7 +33,7 @@ struct QuickJumpRecentReadChips: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: BayaanScale.ms(6)) {
             heading
             chips
         }
@@ -42,13 +42,13 @@ struct QuickJumpRecentReadChips: View {
     private var heading: some View {
         HStack {
             Text(text("reader:search.recentReads", fallbackEn: "Recent reads", fallbackAr: "قراءات حديثة"))
-                .font(BayaanFont.ui(size: 10.5, weight: .semibold, language: store.language))
+                .font(BayaanFont.ui(size: BayaanScale.ms(10.5), weight: .semibold, language: store.language))
                 .textCase(store.engine.isLanguageRTL(store.language) ? nil : .uppercase)
                 .foregroundStyle(store.themeSpec.sectionLabelColor)
             Spacer()
             clearButton
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, BayaanScale.ms(16))
     }
 
     private var clearButton: some View {
@@ -56,7 +56,7 @@ struct QuickJumpRecentReadChips: View {
             store.clearRecentReads()
         } label: {
             Text(text("common:actions.clear", fallbackEn: "Clear", fallbackAr: "مسح"))
-                .font(BayaanFont.ui(size: 12.5, weight: .medium, language: store.language))
+                .font(BayaanFont.ui(size: BayaanScale.ms(12), weight: .semibold, language: store.language))
                 .foregroundStyle(store.themeSpec.textSecondary)
                 .contentShape(Rectangle())
         }
@@ -66,12 +66,12 @@ struct QuickJumpRecentReadChips: View {
 
     private var chips: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
+            HStack(spacing: BayaanScale.ms(8)) {
                 ForEach(Self.chips(of: store.recentReads, surahs: store.surahs)) { item in
                     chip(item)
                 }
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, BayaanScale.ms(16))
         }
     }
 
@@ -81,16 +81,16 @@ struct QuickJumpRecentReadChips: View {
             store.resumeRecentRead(at: item.index)
             onOpen()
         } label: {
-            HStack(spacing: 5) {
+            HStack(spacing: BayaanScale.ms(5)) {
                 Text(surahName(item.surah))
-                    .font(BayaanFont.ui(size: 12, weight: .semibold, language: store.language))
+                    .font(BayaanFont.ui(size: BayaanScale.ms(13), weight: .semibold, language: store.language))
                     .foregroundStyle(theme.text)
                 Text(pageLabel(item.page))
-                    .font(BayaanFont.ui(size: 11.5, weight: .regular, language: store.language))
+                    .font(BayaanFont.ui(size: BayaanScale.ms(11), weight: .regular, language: store.language))
                     .foregroundStyle(theme.textSecondary)
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
+            .padding(.horizontal, BayaanScale.ms(10))
+            .padding(.vertical, BayaanScale.ms(6))
             .background(theme.sheetCardBackground, in: Capsule())
             .overlay(Capsule().stroke(theme.sheetCardBorder, lineWidth: 1))
         }
