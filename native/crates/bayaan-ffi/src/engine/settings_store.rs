@@ -17,6 +17,8 @@ use crate::types::{
 };
 
 pub(crate) const APP_SETTINGS_PREF_KEY: &str = "app:settings:v1";
+/// Set once the settings of the RN app were carried over.
+const APP_SETTINGS_IMPORTED_PREF_KEY: &str = "app:settings:rn_imported";
 
 pub(crate) const MUSHAF_SESSION_PREF_KEY: &str = "mushaf:session:v1";
 
@@ -426,6 +428,35 @@ fn parse_allah_highlight_color(raw: &str) -> Option<AllahNameHighlightColor> {
     }
 }
 
+/// `existing` with each field still at its default (`untouched`) taken from `imported`.
+fn with_untouched_fields_from(
+    existing: &FfiAppSettingsSnapshot,
+    imported: &FfiAppSettingsSnapshot,
+    untouched: &FfiAppSettingsSnapshot,
+) -> Result<FfiAppSettingsSnapshot, BayaanError> {
+    let to_map = |settings: &FfiAppSettingsSnapshot| {
+        serde_json::to_value(settings).map_err(|e| BayaanError::SerializationError {
+            message: format!("failed to serialize app settings: {e}"),
+        })
+    };
+    let mut merged = to_map(existing)?;
+    let (imported, untouched) = (to_map(imported)?, to_map(untouched)?);
+    if let (Some(fields), Some(imported)) = (merged.as_object_mut(), imported.as_object()) {
+        for (name, value) in fields.iter_mut() {
+            // Where the old app was left says nothing about this one.
+            if name == "last_screen_was_mushaf" || untouched.get(name) != Some(value) {
+                continue;
+            }
+            if let Some(old) = imported.get(name) {
+                *value = old.clone();
+            }
+        }
+    }
+    serde_json::from_value(merged).map_err(|e| BayaanError::SerializationError {
+        message: format!("failed to read merged app settings: {e}"),
+    })
+}
+
 /// Non-destructively projects migrated RN v2 `user_preferences` into Bayaan 4.0's canonical
 /// `app:settings:v1`, `app:reading_aids:v1`, `mushaf:session:v1`, and live native UI preference
 /// slots (`adhkar-settings-v1`, `settings.*`, `browseViewMode`, `browseSortOption`,
@@ -480,13 +511,23 @@ pub(crate) fn hydrate_canonical_settings_from_migrated_prefs(
     let mut resolved_rewayah = RewayahId::Hafs;
     let mut resolved_view_mode = "mushaf".to_owned();
 
-    if let Some(existing_raw) = user_db.get_preference(APP_SETTINGS_PREF_KEY)? {
-        if let Ok(existing) = serde_json::from_str::<FfiAppSettingsSnapshot>(&existing_raw) {
+    // An app opened without the old data saves its settings before a later import comes: that import
+    // fills in what the user has not chosen here. An import that runs again leaves them alone.
+    let existing_raw = user_db.get_preference(APP_SETTINGS_PREF_KEY)?;
+    let already_imported = user_db
+        .get_preference(APP_SETTINGS_IMPORTED_PREF_KEY)?
+        .is_some();
+    let existing = existing_raw
+        .as_deref()
+        .and_then(|raw| serde_json::from_str::<FfiAppSettingsSnapshot>(raw).ok());
+    if existing_raw.is_some() && (already_imported || existing.is_none()) {
+        if let Some(existing) = existing {
             resolved_script = existing.mushaf_script;
             resolved_rewayah = existing.rewayah;
             resolved_view_mode = existing.view_mode;
         }
     } else {
+        let untouched = FfiAppSettingsSnapshot::default();
         // Match `origin/develop` default renderer `'dk_v1'` (`MushafScript::Madani1405`) whenever
         // `mushafRenderer` was not explicitly overridden by the user.
         let mut settings = FfiAppSettingsSnapshot {
@@ -501,7 +542,12 @@ pub(crate) fn hydrate_canonical_settings_from_migrated_prefs(
             let pref = LanguagePreference::parse(&raw_lang);
             let resolved = resolve_language_preference(pref, &tags, &supported);
             settings.language = resolved;
-            hydrated_lang = Some(resolved);
+            if existing
+                .as_ref()
+                .is_none_or(|e| e.language == untouched.language)
+            {
+                hydrated_lang = Some(resolved);
+            }
             any_migrated = true;
         }
 
@@ -633,7 +679,12 @@ pub(crate) fn hydrate_canonical_settings_from_migrated_prefs(
                 Ok(Value::Null) => {
                     settings.active_tafseer_id = None;
                     any_migrated = true;
-                    set_pref_if_absent(user_db, "settings.activeTafseerCleared", "1", now_ms)?;
+                    if existing
+                        .as_ref()
+                        .is_none_or(|e| e.active_tafseer_id == untouched.active_tafseer_id)
+                    {
+                        set_pref_if_absent(user_db, "settings.activeTafseerCleared", "1", now_ms)?;
+                    }
                 }
                 Ok(Value::String(taf_id)) if !taf_id.trim().is_empty() => {
                     settings.active_tafseer_id = Some(taf_id);
@@ -700,12 +751,16 @@ pub(crate) fn hydrate_canonical_settings_from_migrated_prefs(
             any_migrated = true;
         }
 
+        if let Some(existing) = &existing {
+            settings = with_untouched_fields_from(existing, &settings, &untouched)?;
+        }
         resolved_script = settings.mushaf_script;
         resolved_rewayah = settings.rewayah;
         resolved_view_mode = settings.view_mode.clone();
 
         if any_migrated {
             settings.updated_at_ms = now_ms;
+            user_db.set_preference(APP_SETTINGS_IMPORTED_PREF_KEY, "1", now_ms)?;
             if let Ok(encoded) = serde_json::to_string(&settings) {
                 user_db.set_preference(APP_SETTINGS_PREF_KEY, &encoded, now_ms)?;
             }
