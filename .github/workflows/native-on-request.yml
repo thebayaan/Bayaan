@@ -786,7 +786,7 @@ jobs:
     name: iOS update lab (simulator)
     needs: [asked, upgrade-ios-native]
     if: >-
-      !cancelled() && needs.upgrade-ios-native.result != 'failure' &&
+      !cancelled() && contains(fromJSON('["success", "skipped"]'), needs.upgrade-ios-native.result) &&
       (contains(needs.asked.outputs.checks, '[upgrade-lab-ios-run]') ||
       contains(needs.asked.outputs.checks, '[compare-ios]'))
     concurrency:
