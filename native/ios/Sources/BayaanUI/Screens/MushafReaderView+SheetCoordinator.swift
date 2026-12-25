@@ -31,6 +31,18 @@ extension MushafReaderView {
         }
     }
 
+    /// Play from Here of Which Ayah, to the end of the surah. Without a reciter chosen for the reader the
+    /// playback options ask for one first (`openAt`, `WhichAyahSheet.tsx`).
+    func playFoundAyah(_ verseKey: VerseKey) {
+        guard store.rewayah == .hafs else { return }
+        guard MushafReaderPlaybackRules.hasChosenReciter(in: engine) else {
+            store.pendingPlaybackStart = PendingPlaybackStart(verseKey: verseKey, unit: nil)
+            presentMushafAudioOptionsSheet()
+            return
+        }
+        store.playMushafSelection(startVerse: verseKey)
+    }
+
     func presentAmbientSheet() {
         if let coordinator = sheetCoordinator {
             coordinator.present(
@@ -235,13 +247,7 @@ extension MushafReaderView {
                 onOpenInMushaf: { vk, playFromHere in
                     coordinator.dismissActive()
                     store.highlightSearchResult(verseKey: vk)
-                    if playFromHere && store.rewayah == .hafs {
-                        let lastAyah = QuranCatalog.verseCount(forSurah: vk.surah)
-                        store.playMushafSelection(
-                            startVerse: vk,
-                            endVerse: VerseKey(surah: vk.surah, ayah: lastAyah)
-                        )
-                    }
+                    if playFromHere { playFoundAyah(vk) }
                 }
             ),
             replaceActive: coordinator.activeSheet != nil,

@@ -183,13 +183,7 @@ extension MushafReaderView {
                         isHafsMushaf: store.rewayah == .hafs,
                         onOpenInMushaf: { vk, playFromHere in
                             store.highlightSearchResult(verseKey: vk)
-                            if playFromHere && store.rewayah == .hafs {
-                                let lastAyah = QuranCatalog.verseCount(forSurah: vk.surah)
-                                store.playMushafSelection(
-                                    startVerse: vk,
-                                    endVerse: VerseKey(surah: vk.surah, ayah: lastAyah)
-                                )
-                            }
+                            if playFromHere { playFoundAyah(vk) }
                         }
                     )
                     .presentationDetents([.medium, .large])
