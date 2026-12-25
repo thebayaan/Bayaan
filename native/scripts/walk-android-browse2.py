@@ -183,8 +183,12 @@ def reciter_play_all():
     reciter_page(order="Asc")
     tap(re.compile("^Al-Duri"))
     tap("Play all")
-    wait_for_track("Al-Fatihah", "Al-Duri")
+    # He recorded six surahs in it.
+    wait_for_track("Yusuf", "Al-Duri")
     save("play-all-rewayah")
+    following = numbers()
+    expect(following[:3] == [14, 25, 87], f"after Yusuf come {following}")
+    close_player()
 
     reciter_page(order="Asc")
     tap(re.compile("^Hafs"))

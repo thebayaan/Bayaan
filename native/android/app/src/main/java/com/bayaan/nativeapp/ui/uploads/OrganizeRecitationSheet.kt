@@ -38,7 +38,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -60,8 +64,10 @@ import com.bayaan.nativeapp.ui.components.BayaanModalSheet
 import com.bayaan.nativeapp.ui.components.BayaanMushafIcons
 import com.bayaan.nativeapp.ui.components.icons.BayaanIcon
 import com.bayaan.nativeapp.ui.components.icons.BayaanIconImage
+import com.bayaan.nativeapp.ui.components.skipLayoutWithoutRoom
 import com.bayaan.nativeapp.ui.mushaf.rememberSurahNamesGlyphFontFamily
 import com.bayaan.nativeapp.ui.theme.Bayaan
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -98,7 +104,8 @@ fun OrganizeRecitationSheet(
                 modifier = modifier
                     .widthIn(max = 560.dp)
                     .fillMaxWidth(0.92f)
-                    .padding(vertical = 24.dp),
+                    .padding(vertical = 24.dp)
+                    .skipLayoutWithoutRoom(),
                 shape = RoundedCornerShape(20.dp),
                 color = colors.background,
                 border = BorderStroke(1.dp, colors.text(0.10f)),
@@ -134,6 +141,21 @@ fun OrganizeRecitationSheet(
                 modifier = Modifier.fillMaxWidth(),
             )
         }
+    }
+}
+
+private enum class Search { SURAH, RECITER }
+
+/** Where the searches of the sheet stand. */
+private class SearchPlaces {
+    var viewport: LayoutCoordinates? = null
+    val sections = mutableMapOf<Search, LayoutCoordinates>()
+
+    /** How far [search] is below the top edge of what shows. */
+    fun topOf(search: Search): Int? {
+        val section = sections[search]?.takeIf { it.isAttached } ?: return null
+        val shown = viewport?.takeIf { it.isAttached } ?: return null
+        return shown.localPositionOf(section, Offset.Zero).y.roundToInt()
     }
 }
 
@@ -307,8 +329,20 @@ fun OrganizeRecitationContent(
         }
     }
 
+    // The keyboard leaves little room: a search moves to the top, so that its results show (`scrollToSection`).
+    val scroll = rememberScrollState()
+    val places = remember { SearchPlaces() }
+    var search by remember { mutableStateOf<Search?>(null) }
+    val openSearch = search?.takeIf { if (it == Search.SURAH) selectedSurahNumber == null else !hasSelectedReciter }
+    LaunchedEffect(openSearch, scroll.maxValue) {
+        openSearch?.let(places::topOf)?.let { scroll.animateScrollTo(scroll.value + it) }
+    }
+    fun Modifier.searchField(field: Search) = onFocusChanged {
+        if (it.hasFocus) search = field else if (search == field) search = null
+    }
+
     Column(
-        modifier = modifier.verticalScroll(rememberScrollState()),
+        modifier = modifier.onPlaced { places.viewport = it }.verticalScroll(scroll),
     ) {
         // Header: Cancel | Edit Details | Save + 1dp hairline divider (`OrganizeRecitationSheet.tsx`)
         Box(
@@ -435,7 +469,10 @@ fun OrganizeRecitationContent(
 
             if (uploadType == UploadType.SURAH) {
                 // Surah Section
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    modifier = Modifier.onPlaced { places.sections[Search.SURAH] = it },
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     OrganizeSectionLabel(
                         text = strings.get("sheets:organize.surah", "Surah"),
                         allowsLetterSpacing = strings.allowsLetterSpacing,
@@ -500,7 +537,7 @@ fun OrganizeRecitationContent(
                             value = surahSearchQuery,
                             onValueChange = { surahSearchQuery = it },
                             placeholder = strings.get("sheets:organize.searchSurahs", "Search surahs..."),
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.fillMaxWidth().searchField(Search.SURAH),
                         )
                         if (surahResults.isNotEmpty()) {
                             Column(
@@ -629,7 +666,10 @@ fun OrganizeRecitationContent(
 
             // Reciter Section
             if (uploadType != null) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    modifier = Modifier.onPlaced { places.sections[Search.RECITER] = it },
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     OrganizeSectionLabel(
                         text = strings.get("common:terms.reciter", "Reciter"),
                         allowsLetterSpacing = strings.allowsLetterSpacing,
@@ -698,7 +738,7 @@ fun OrganizeRecitationContent(
                             value = reciterSearchQuery,
                             onValueChange = { reciterSearchQuery = it },
                             placeholder = strings.get("sheets:organize.searchReciters", "Search reciters..."),
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.fillMaxWidth().searchField(Search.RECITER),
                         )
 
                         val trimmedReciterQuery = reciterSearchQuery.trim()

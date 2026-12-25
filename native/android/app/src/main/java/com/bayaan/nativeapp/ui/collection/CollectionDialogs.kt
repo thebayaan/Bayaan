@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.ui.components.icons.BayaanIcon
+import com.bayaan.nativeapp.ui.components.skipLayoutWithoutRoom
 import com.bayaan.nativeapp.ui.theme.Bayaan
 
 /** Native Android Material 3 destructive confirmation dialog (`confirmDestructive.ts:51`). */
@@ -129,6 +130,7 @@ fun TextInputDialog(
     var value by remember { mutableStateOf(initial) }
     AlertDialog(
         onDismissRequest = onDismiss,
+        modifier = Modifier.skipLayoutWithoutRoom(),
         containerColor = colors.background,
         title = { Text(title, style = Bayaan.type.style(17f, FontWeight.Bold), color = colors.text) },
         text = {

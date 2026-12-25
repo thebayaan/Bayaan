@@ -59,6 +59,7 @@ import com.bayaan.nativeapp.ui.components.AdaptiveActionSheet
 import com.bayaan.nativeapp.ui.components.AdaptiveSheetMetrics
 import com.bayaan.nativeapp.ui.components.TabletSheetPresentation
 import com.bayaan.nativeapp.ui.components.clearOfStatusBar
+import com.bayaan.nativeapp.ui.components.skipLayoutWithoutRoom
 import com.bayaan.nativeapp.ui.mushaf.EngineUnitMarksSource
 import com.bayaan.nativeapp.ui.mushaf.MushafTextWeight
 import com.bayaan.nativeapp.ui.mushaf.mushafSheetTopBorder
@@ -564,7 +565,7 @@ fun VerseActionsSheet(
         ModalBottomSheet(
             onDismissRequest = onDismiss,
             sheetState = sheetState,
-            modifier = Modifier,
+            modifier = Modifier.skipLayoutWithoutRoom(),
             shape = sheetShape,
             containerColor = palette.background,
             contentColor = palette.text,

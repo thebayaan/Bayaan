@@ -229,7 +229,7 @@ def own_recordings():
         tap(re.compile("^112. Al-Ikhlas"))
         tap("Search reciters...")
         type_text(reciter.split()[-1] if reciter == walk.RECITER else reciter)
-        tap(re.compile(rf'^(Create ")?{reciter}"?$'))
+        tap(reciter if reciter == walk.RECITER else f'Create "{reciter}"')
         save(f"{name}-details")
         tap("Save")
         listening.wait_for(lambda: not shows("Edit Details"), 15, f"the details of {name} are not saved")
@@ -308,7 +308,8 @@ def text_of_the_rewayah():
             shell("input swipe 540 1400 540 900 600")
         time.sleep(2)
         save(f"text-{rewayah.lower()}")
-        lines = [line for line in arabic_text() if "\u064a\u064e\u0648\u0652\u0645" in line and "\u062f\u0651" in line]
+        # Only the letters: the two rewayat are written with different marks.
+        lines = [line for line in arabic_text() if re.match("ما?لك يوم الدين", re.sub("[^\u0621-\u064A ]", "", line.replace("\u0671", "\u0627")))]
         print(f"        {rewayah}: {lines[:1]}", flush=True)
         expect(lines, f"verse 'Master of the Day of Judgement' is not on the screen for {rewayah}")
         # Hafs reads maaliki with a long a, Warsh maliki.
@@ -317,10 +318,13 @@ def text_of_the_rewayah():
         tap("Close player")
     expect(shown == {"Warsh": False, "Hafs": True}, f"long a: {shown}")
 
+    # The surah is short, so it waits while the player opens.
     play_surah("An-Nas")
+    headset("pause")
     open_player()
     find("114:1")
-    listening.seek_to(0.95)
+    listening.seek_to(0.9)
+    headset("play")
     wait_for_title("Al-Falaq", seconds=40)
     time.sleep(4)
     save("text-of-the-next-surah")
