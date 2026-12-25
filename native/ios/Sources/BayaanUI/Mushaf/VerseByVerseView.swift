@@ -163,10 +163,15 @@ public struct VerseByVerseView: View {
     /// Resolves the Reading List row identifier holding the Hafs verse `verseKey` (including merged Rewayah
     /// units whose `hafsKeys` contain it, while excluding the unnumbered Fatiha Basmala `1:0`). A row's id is
     /// in the shown rewayah's numbering and must not be compared with it: Warsh row `2:2` is Hafs 2:3.
+    /// `unitKey` names the verse in that numbering, where the rewayah divides the Hafs verse.
     nonisolated public static func targetRowId(
         for verseKey: VerseKey,
+        unitKey: String? = nil,
         in rows: [VerseByVerseRowItem]
     ) -> String? {
+        if let unitKey, let named = rows.first(where: { !$0.isUnnumberedBasmala && $0.unitKey == unitKey }) {
+            return named.id
+        }
         if let exact = rows.first(where: {
             !$0.isUnnumberedBasmala && $0.verseKey == verseKey
         }) {

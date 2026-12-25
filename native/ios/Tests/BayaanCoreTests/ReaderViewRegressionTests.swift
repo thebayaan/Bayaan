@@ -952,11 +952,14 @@ extension ReaderViewLiveDataTests {
         XCTAssertNotNil(later.searchHighlightedWordIds)
         XCTAssertEqual(anchored.searchHighlightedWordIds, later.searchHighlightedWordIds)
         XCTAssertNotEqual(first.searchHighlightedWordIds, later.searchHighlightedWordIds)
+        XCTAssertEqual(later.searchHighlightedUnitKey, "1:7")
+        XCTAssertEqual(first.searchHighlightedUnitKey, "1:6")
 
         // A plain Hafs verse opened on a Warsh mushaf names no part of it: both Warsh verses stay lit.
         first.openLink(MushafDeepLinkTarget(page: 1, verseKey: fatiha7))
         XCTAssertEqual(first.searchHighlightedVerse, fatiha7)
         XCTAssertNil(first.searchHighlightedWordIds)
+        XCTAssertNil(first.searchHighlightedUnitKey)
     }
 
     @MainActor

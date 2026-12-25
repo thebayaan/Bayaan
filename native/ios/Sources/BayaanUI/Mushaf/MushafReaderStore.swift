@@ -242,6 +242,8 @@ public final class MushafReaderStore {
     /// The words (`MushafWord.id`) of the flashed verse of a non-Hafs rewayah, which `searchHighlightedVerse`
     /// (its Hafs verse) cannot tell apart from its neighbours.
     public private(set) var searchHighlightedWordIds: ClosedRange<UInt32>?
+    /// The flashed verse in the numbering of a non-Hafs rewayah, for the rows of the reading list.
+    public private(set) var searchHighlightedUnitKey: String?
     public private(set) var searchHighlightNonce: UInt64 = 0
     /// Grows with every jump, so that the vertical scroll also goes back to the top of the current page.
     public private(set) var jumpNonce: UInt64 = 0
@@ -825,6 +827,7 @@ public final class MushafReaderStore {
         searchHighlightedWordPosition = wordPosition
         searchHighlightedWords = Set(flashWords).union(wordPosition.map { [$0] } ?? [])
         searchHighlightedWordIds = nil
+        searchHighlightedUnitKey = nil
         searchHighlightNonce &+= 1
         searchFlashTask?.cancel()
         // The 3 s start once the page has content, so that a slow first load does not use them up unseen.
@@ -839,6 +842,7 @@ public final class MushafReaderStore {
             self.searchHighlightedWordPosition = nil
             self.searchHighlightedWords = []
             self.searchHighlightedWordIds = nil
+            self.searchHighlightedUnitKey = nil
         }
     }
 
@@ -846,6 +850,7 @@ public final class MushafReaderStore {
     func openSearchTarget(_ target: MushafVerseTarget, flashWords: [UInt16] = []) {
         highlightSearchResult(verseKey: target.pageVerseKey, flashWords: flashWords)
         searchHighlightedWordIds = target.wordIds
+        searchHighlightedUnitKey = target.rewayah == .hafs ? nil : target.displayKey
     }
 
     // MARK: - Toasts
