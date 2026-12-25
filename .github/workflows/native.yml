@@ -433,23 +433,7 @@ jobs:
           xcodegen generate
 
       - name: Build
-        id: build
-        working-directory: native/ios
-        run: |
-          set -o pipefail
-          xcodebuild -version
-          xcodebuild \
-            -project Bayaan.xcodeproj \
-            -scheme Bayaan \
-            -configuration Debug \
-            -sdk iphonesimulator \
-            -destination 'generic/platform=iOS Simulator' \
-            -derivedDataPath DerivedData \
-            ARCHS=arm64 ONLY_ACTIVE_ARCH=YES \
-            CODE_SIGNING_ALLOWED=NO \
-            COMPILER_INDEX_STORE_ENABLE=NO \
-            build 2>&1 | tee build.log | grep -E '(error:|BUILD (SUCCEEDED|FAILED))' || true
-          grep -q 'BUILD SUCCEEDED' build.log || { grep -E 'error:' build.log | sort -u | head -40; exit 1; }
+        run: xcodebuild -version && scripts/ipad-lab/build.sh
 
       - name: Ask the app
         run: >-
