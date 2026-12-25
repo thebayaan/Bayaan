@@ -1153,10 +1153,6 @@ class RustBayaanRepository(
         nativeEngine.getReciter(reciterId)
     }
 
-    override suspend fun getDownloadedTracks(): List<AudioTrack> = withContext(ioDispatcher) {
-        nativeEngine.getDownloadedTracks()
-    }
-
     override suspend fun buildSurahTrack(
         surahId: Int,
         reciterId: String,

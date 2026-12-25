@@ -314,8 +314,6 @@ interface BayaanNativeEngine : NativeUserDataStore {
         documentsDir: File,
     ): String?
 
-    fun getDownloadedTracks(): List<AudioTrack>
-
     fun verseAtPositionMs(surahId: Int, reciterId: String, positionMs: Long): VerseTimestampHit?
     fun applyAudioCommand(command: AudioCommand): AudioTransition?
     fun audioState(): PlaybackState

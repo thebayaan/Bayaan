@@ -139,7 +139,6 @@ class SimilarAndThemesTabsTest {
                         ayahFrom = 1,
                         ayahTo = 5,
                         keywords = listOf("keyword"),
-                        totalAyahs = 5,
                         rewayahVerseKeys = listOf("2:1", "2:2", "2:3", "2:4"),
                     ),
                 ),
@@ -150,6 +149,14 @@ class SimilarAndThemesTabsTest {
         composeRule.onNodeWithText("2:1 – 2:4").assertExists()
         composeRule.onNodeWithText("4").assertExists()
         composeRule.onAllNodesWithText("keyword").assertCountEquals(0)
+    }
+
+    @Test
+    fun themePassageCountsItsOwnVerses() {
+        val passage = AyahThemePassage("Title", surahId = 2, ayahFrom = 38, ayahTo = 39, keywords = emptyList())
+        assertEquals(2, passage.verseCount)
+        assertEquals(1, passage.copy(ayahTo = 38).verseCount)
+        assertEquals(4, passage.copy(rewayahVerseKeys = listOf("2:1", "2:2", "2:3", "2:4")).verseCount)
     }
 
     // @ai-start

@@ -613,7 +613,6 @@ interface BayaanRepository {
 
     suspend fun getReciters(): List<Reciter>
     suspend fun getReciter(reciterId: String): Reciter?
-    suspend fun getDownloadedTracks(): List<AudioTrack>
 
     /**
      * Builds the track that plays [surahId] by [reciterId], in the recitation [streamForSurah] picks.
