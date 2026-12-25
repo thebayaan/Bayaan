@@ -10,29 +10,34 @@ import com.bayaan.nativeapp.media.BayaanPlaybackController.Companion.POSITION_PE
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 
+/** The reciter id of an upload without a reciter, as the RN app stores it. */
+private const val UPLOAD_RECITER_ID = "upload"
+
 internal fun BayaanPlaybackController.recordListeningHistoryForTrack(
     track: AudioTrack,
     startPositionMs: Long,
     incrementPlays: Boolean,
 ) {
-    // An upload's entry is written by the screen that plays it.
-    if (track.source != AudioSourceKind.MAIN || track.uploadId != null) return
-    val surah = track.surah ?: return
-    val reciterId = track.reciterId?.takeIf { it.isNotBlank() } ?: return
+    if (track.source != AudioSourceKind.MAIN) return
+    val uploadId = track.uploadId
+    val surah = track.surah
+    if (uploadId == null && surah == null) return
+    val reciterId = track.reciterId?.takeIf { it.isNotBlank() }
+        ?: if (uploadId != null) UPLOAD_RECITER_ID else return
 
     val now = clockMs()
     val entry = FfiListeningHistoryEntry(
         // The id Rust's `update_listening_position` builds.
-        id = "$reciterId:${track.rewayahId.orEmpty()}:$surah",
+        id = uploadId?.let { "upload-$it" } ?: "$reciterId:${track.rewayahId.orEmpty()}:$surah",
         reciterId = reciterId,
         rewayatId = track.rewayahId,
-        surahNumber = surah.toUShort(),
+        surahNumber = surah?.takeIf { it in 1..114 }?.toUShort(),
         positionMs = startPositionMs.coerceAtLeast(0L).toULong(),
         durationMs = (track.durationMs ?: 0L).coerceAtLeast(0L).toULong(),
-        isUserUpload = false,
-        userRecitationId = null,
+        isUserUpload = uploadId != null,
+        userRecitationId = uploadId,
         titleOverride = track.title,
-        artistOverride = track.artist,
+        artistOverride = track.artist.ifBlank { null },
         playCount = if (incrementPlays) 1U else 0U,
         updatedAtMs = now,
     )

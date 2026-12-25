@@ -18,9 +18,12 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -88,6 +91,9 @@ class BayaanDownloadsBridge(
         _installed.value = nativeEngine.listInstalledEditionIds()
     }
 
+    private val _enqueueFailures = MutableSharedFlow<String>(extraBufferCapacity = 8)
+    override val enqueueFailures: Flow<String> = _enqueueFailures.asSharedFlow()
+
     override fun enqueueEdition(identifier: String) {
         val clean = identifier.trim()
         if (clean.isEmpty()) return
@@ -110,7 +116,10 @@ class BayaanDownloadsBridge(
                         wifiOnlyOverride = wifiOnly,
                     )
                 }
-            }.onFailure { err -> Log.w(TAG, "Could not start the download of edition '$clean'", err) }
+            }.onFailure { err ->
+                Log.w(TAG, "Could not start the download of edition '$clean'", err)
+                _enqueueFailures.tryEmit(clean)
+            }
         }
     }
 

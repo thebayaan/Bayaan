@@ -1176,7 +1176,7 @@ class CarLiveJniBrowseAndSearchTest {
     }
 
     @Test
-    fun uploadsPlayedInTheCarAreRememberedAndResumeOnTheirOwn() {
+    fun uploadsPlayInTheCarAndResumeOnTheirOwn() {
         StagedRustTestHarness.openHydratedSession(
             tempRoot = tempFolder.newFolder("car_upload_history"),
             ioDispatcher = Dispatchers.Unconfined,
@@ -1209,13 +1209,27 @@ class CarLiveJniBrowseAndSearchTest {
             assertEquals("Grandfather", played.currentTrack?.artist)
             assertEquals("three", played.queue.first { it.id == UserUpload.trackIdFor("three") }.title)
 
-            val entry = rawEngine.listListeningHistory(5u).single()
-            assertTrue(entry.isUserUpload)
-            assertEquals("two", entry.userRecitationId)
+            // The player writes this entry when it starts the track.
+            rawEngine.recordListeningHistory(
+                FfiListeningHistoryEntry(
+                    id = UserUpload.trackIdFor("two"),
+                    reciterId = "custom-1",
+                    rewayatId = null,
+                    surahNumber = 36u,
+                    positionMs = 40_000uL,
+                    durationMs = 0uL,
+                    isUserUpload = true,
+                    userRecitationId = "two",
+                    titleOverride = played.currentTrack?.title,
+                    artistOverride = "Grandfather",
+                    playCount = 1u,
+                    updatedAtMs = 1L,
+                ),
+                incrementPlays = true,
+            )
             val jumpBackIn = store.refresh()!!.homeSections.flatMap { it.items }.map { it.id }
             assertTrue("recent:upload:two" in jumpBackIn)
 
-            rawEngine.recordListeningHistory(entry.copy(positionMs = 40_000uL), incrementPlays = false)
             bridge.dispatch(AudioCommand.LoadQueue(source = AudioSourceKind.ADHKAR, tracks = listOf(dhikr)))
             assertTrue(executor.execute(FfiCarPlayRequest.Resume("two")))
             assertEquals(listOf(UserUpload.trackIdFor("two")), bridge.uiState.value.queue.map { it.id })

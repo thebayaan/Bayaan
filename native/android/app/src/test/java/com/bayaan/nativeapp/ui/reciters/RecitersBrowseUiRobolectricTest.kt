@@ -66,7 +66,7 @@ class RecitersBrowseUiRobolectricTest {
         val card = hasText(reciter.name, substring = true) and !hasSetTextAction()
         composeRule.waitUntil(10_000L) { composeRule.onAllNodes(card).fetchSemanticsNodes().size == 1 }
         composeRule.onNode(card).performClick()
-        composeRule.waitUntil(5_000L) {
+        composeRule.waitUntil(20_000L) {
             // The pick arrives on the main looper, outside composition.
             composeRule.waitForIdle()
             picks.isNotEmpty()

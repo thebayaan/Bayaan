@@ -3048,13 +3048,13 @@ final class MushafStudyTests: XCTestCase {
         XCTAssertFalse(lightSpans.isEmpty, "Toggling Tajweed ON in Reading List MUST immediately populate tajweedSpans")
         let lightPalette = Set(lightSpans.map(\.colorArgb))
 
-        // Switching Light -> Dark in Reading List MUST immediately refresh tajweedSpans with dark palette ARGB colors!
+        // Switching Light -> Dark in Reading List keeps the Tajweed spans and their colors.
         store.setReadingTheme(.darkNavy)
         await store.awaitPendingLoads()
         let darkSpans = store.verseByVerseItems.flatMap(\.tajweedSpans)
         XCTAssertFalse(darkSpans.isEmpty, "Dark theme switch in Reading List MUST retain non-empty tajweedSpans")
         let darkPalette = Set(darkSpans.map(\.colorArgb))
-        XCTAssertNotEqual(lightPalette, darkPalette, "Light vs Dark theme switch in Reading List MUST update Tajweed ARGB palette colors")
+        XCTAssertEqual(lightPalette, darkPalette, "Tajweed marks have the same colors in every reading theme, as tajweedColors.ts")
 
         // MINOR-1: wordStudyOnly (Warsh Fatiha 1:0) MUST NOT highlight a verse on canvas or Reading List
         store.openWordStudyFromReadingList(
