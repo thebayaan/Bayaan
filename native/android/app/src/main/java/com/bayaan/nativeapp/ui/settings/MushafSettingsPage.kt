@@ -160,7 +160,7 @@ fun MushafSettingsPage(
                 eng.readingThemePreviewContent(activeRewayah.toFfiRewayah()).basmala
                     .takeIf { it.isNotBlank() }
                     // The sample is the first verse; the mushaf's fonts draw its number as the verse's end sign.
-                    ?.let { if (activeRewayah.countsFatihahBasmala) "$it ١" else it }
+                    ?.let { if (activeRewayah.countsFatihahBasmala) "$it \u06DD\u0661" else it }
             }.getOrNull()
             val translit = runCatching {
                 eng.getVerseTransliteration(FfiVerseKey(surah = 1u, ayah = 1u))
