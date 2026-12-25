@@ -33,9 +33,10 @@
 //! 9. Lazy `ensure_*` helpers ALWAYS check `is_some()` under read lock, **DROP the read lock**,
 //!    perform filesystem/SQLite opens with ZERO engine locks held, then briefly take the write
 //!    lock to install the opened handle (deduplicating concurrent races cleanly). Writable study
-//!    DBs (`translations`, `tafseer`) serialize cold-launch open + bundled import through
-//!    dedicated single-flight init mutexes (`translations_init -> translations`,
-//!    `tafseer_init -> tafseer`).
+//!    DBs (`translations`, `tafseer`) serialize their first open through dedicated single-flight
+//!    init mutexes (`translations_init -> translations`, `tafseer_init -> tafseer`).
+//! 10. `editions_write` is taken BEFORE any of the locks in 9 by whatever writes an edition. The
+//!     bundled editions are imported over connections of their own, so readers never wait for it.
 
 #![allow(deprecated)]
 
@@ -158,6 +159,7 @@ pub struct BayaanEngine {
     translations_init: Mutex<()>,
     tafseer: RwLock<Option<TafseerEngine>>,
     tafseer_init: Mutex<()>,
+    editions_write: Mutex<()>,
     pub(crate) user_db: UserDb,
     app_settings_lock: Mutex<()>,
     monotonic_clock_ms: AtomicI64,

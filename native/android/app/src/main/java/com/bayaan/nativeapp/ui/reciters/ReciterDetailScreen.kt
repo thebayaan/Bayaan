@@ -460,6 +460,13 @@ fun ReciterDetailScreen(
     fun isSurahDownloaded(surahId: Int, rewayatId: String): Boolean =
         "$surahId:$rewayatId" in downloadedSurahKeys
 
+    /** The rewayah id of the download that playback would use, empty for one of an old app version; null without one. */
+    fun downloadForPlayback(surahId: Int, rewayatId: String): String? = when {
+        isSurahDownloaded(surahId, rewayatId) -> rewayatId
+        currentReciter?.rewayat?.firstOrNull()?.id == rewayatId && isSurahDownloaded(surahId, "") -> ""
+        else -> null
+    }
+
     fun surahDownloadProgress(surahId: Int, rewayatId: String): Float? {
         val recId = currentReciter?.id ?: return null
         return activeDownloadTasks.values
@@ -511,7 +518,7 @@ fun ReciterDetailScreen(
 
     // A download waits in the queue for a connection; say why nothing moves.
     fun warnIfOffline() {
-        if (!networkMonitor.status.value.isConnected) {
+        if (!networkMonitor.status.value.hasNetwork) {
             Toast.makeText(context, strings.get("common:status.offline"), Toast.LENGTH_SHORT).show()
         }
     }
@@ -540,13 +547,14 @@ fun ReciterDetailScreen(
     fun removeDownload(surah: SurahMeta, stream: FfiCatalogRewayahStream) {
         val targetReciter = currentReciter ?: return
         val eng = resolvedEngine ?: return
+        val storedRewayatId = downloadForPlayback(surah.id, stream.id) ?: return
         scope.launch {
             // Confirmed by the user: leaving the page must not drop it.
             val updated = withContext(NonCancellable + Dispatchers.IO) {
                 runCatching {
                     eng.deleteDownloadedSurahAndFiles(
                         reciterId = targetReciter.id,
-                        rewayatId = stream.id,
+                        rewayatId = storedRewayatId,
                         surahNumber = surah.id.toUShort(),
                         documentsDir = context.filesDir.absolutePath,
                     )
@@ -562,7 +570,7 @@ fun ReciterDetailScreen(
     }
 
     fun downloadOrRemove(surah: SurahMeta, stream: FfiCatalogRewayahStream) {
-        if (isSurahDownloaded(surah.id, stream.id)) {
+        if (downloadForPlayback(surah.id, stream.id) != null) {
             removeDownloadTarget = surah to stream
         } else {
             startDownload(surah, stream)
@@ -1445,7 +1453,7 @@ fun ReciterDetailScreen(
         playFromSurah = ::playFromSurah,
         buildTracksForRewayah = ::buildTracksForRewayah,
         isSurahLoved = ::isSurahLoved,
-        isSurahDownloaded = ::isSurahDownloaded,
+        downloadForPlayback = ::downloadForPlayback,
         surahDownloadProgress = ::surahDownloadProgress,
         toggleLoveSurah = ::toggleLoveSurah,
         downloadOrRemove = ::downloadOrRemove,

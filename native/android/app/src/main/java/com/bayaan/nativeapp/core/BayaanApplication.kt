@@ -714,6 +714,10 @@ open class BayaanApplication : Application(), Configuration.Provider {
                 runCatching { !engine.assetStatus().mushafLoaded }.getOrDefault(true)
             assetBootstrapFailed.set(true)
         }
+        // Last: the first time it takes longest, and only the translations and the tafseer wait for it.
+        runCatching { engine.engine.importBundledEditions(cancelToken) }
+            .onFailure { err -> Log.w(TAG, "Copying the bundled translations and tafseer failed", err) }
+        logStep("bundled editions copied")
     }
 
     /**

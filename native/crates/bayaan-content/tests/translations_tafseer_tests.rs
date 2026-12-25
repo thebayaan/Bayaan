@@ -407,6 +407,37 @@ fn real_bayaan_bundled_translations_and_ibn_kathir_import_and_query() {
             "expected >= 6200 expanded verses, got {ik_count}"
         );
 
+        // @ai-start
+        // The text of a group is stored once. Every verse of it still shows it, in its range.
+        let source: Vec<serde_json::Value> =
+            serde_json::from_str(&std::fs::read_to_string(&ik_path).expect("read ibn kathir"))
+                .expect("parse ibn kathir");
+        let mut checked = 0;
+        for group in &source {
+            let number =
+                |key: &str| u16::try_from(group[key].as_u64().expect("number")).expect("u16");
+            let (surah, from, to) = (number("s"), number("f"), number("t"));
+            for ayah in from..=to {
+                let shown = tf_engine
+                    .get_verse_tafseer(VerseKey::new(surah, ayah).expect("verse"), "169")
+                    .expect("read")
+                    .expect("stored");
+                assert_eq!(
+                    group["text"].as_str(),
+                    Some(shown.raw_html.as_str()),
+                    "{surah}:{ayah}"
+                );
+                assert_eq!(
+                    (shown.from_ayah, shown.to_ayah),
+                    (from, to),
+                    "{surah}:{ayah}"
+                );
+                checked += 1;
+            }
+        }
+        assert_eq!(checked, ik_count);
+        // @ai-end
+
         let fatihah = tf_engine
             .get_verse_tafseer(VerseKey::new(1, 1).expect("1:1"), "169")
             .expect("get 1:1")

@@ -11,6 +11,41 @@ final class AppWalkReadingMoreUITests: AppWalkReadingCase {
         _ = app.wait(for: .runningForeground, timeout: 30)
     }
 
+    // MARK: - First start
+
+    /// First by name: `walk-ios.sh` removes the app, so this is the first start after an installation, while
+    /// the bundled translations and tafseer are still being installed.
+    func testA0_FirstStart() throws {
+        flow = "m0"
+        launch(["-BayaanStartMushafPage", "50", "-BayaanLanguage", "en", "-BayaanSkipWhatsNew"])
+        see(readerTitle, "the reader on the first start", timeout: 90)
+        let verse = longPressVerse(atHeight: 0.5)
+        shot("menu")
+        tap(element("verse_action_translation"), "Translation on the first start")
+        let words = try XCTUnwrap(try QuranFiles.translations(of: verse).first)
+        shot("translation-at-once")
+        note(waitUntil(90) { sheetShows(words) }, "the translation of \(verse) does not appear by itself")
+        shot("translation")
+        tap(element("verse_actions_back"), "Back to the verse sheet")
+        tap(element("verse_action_tafseer"), "Tafseer on the first start")
+        note(hasText("(?s).{150,}"), "the tafseer of \(verse) stays empty")
+        shot("tafseer")
+        tap(element("verse_actions_back"), "Back to the verse sheet")
+        dismissVerseSheet()
+        choosing("settings_view_list")
+        note(waitUntil(60) { sheetShows(words) }, "the list has no translation of \(verse)")
+        shot("list")
+        resetReader()
+        report()
+    }
+
+    /// The start of the text: a footnote number can lie further in.
+    private func sheetShows(_ words: String) -> Bool {
+        let wanted = String(QuranFiles.latin(words).prefix(20))
+        return app.descendants(matching: .any).matching(NSPredicate(format: "label MATCHES %@", "(?s).{20,}"))
+            .allElementsBoundByIndex.contains { QuranFiles.latin($0.label).contains(wanted) }
+    }
+
     // MARK: - a) A link while a sheet covers the reader
 
     func testA_LinksOverSheets() {

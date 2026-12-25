@@ -11,12 +11,9 @@ use bayaan_db::{
 use bayaan_models::BayaanError;
 use bayaan_mushaf::QcfPagesIndex;
 
-use crate::assets::{
-    import_bundled_tafaseer, import_bundled_translations, load_adhkar_from_paths,
-    load_reciters_from_paths, open_mushaf_from_paths,
-};
+use crate::assets::{load_adhkar_from_paths, load_reciters_from_paths, open_mushaf_from_paths};
 
-use super::{BayaanEngine, current_unix_ms, lock_state, read_lock, write_lock};
+use super::{BayaanEngine, lock_state, read_lock, write_lock};
 
 impl BayaanEngine {
     pub(crate) fn ensure_mushaf(&self) -> Result<(), BayaanError> {
@@ -246,13 +243,6 @@ impl BayaanEngine {
             Some(dir) => TranslationEngine::open(dir.join("translations.db"))?,
             None => TranslationEngine::open_in_memory()?,
         };
-        if let Some(paths) = self.snapshot_asset_paths()? {
-            let imported = import_bundled_translations(&opened, &paths, current_unix_ms());
-            if imported > 0 {
-                self.bundled_translations_imported
-                    .fetch_add(imported, Ordering::AcqRel);
-            }
-        }
         let mut guard = write_lock(&self.translations, "translations")?;
         if guard.is_none() {
             *guard = Some(opened);
@@ -272,13 +262,6 @@ impl BayaanEngine {
             Some(dir) => TafseerEngine::open(dir.join("tafaseer.db"))?,
             None => TafseerEngine::open_in_memory()?,
         };
-        if let Some(paths) = self.snapshot_asset_paths()? {
-            let imported = import_bundled_tafaseer(&opened, &paths, current_unix_ms());
-            if imported > 0 {
-                self.bundled_tafaseer_imported
-                    .fetch_add(imported, Ordering::AcqRel);
-            }
-        }
         let mut guard = write_lock(&self.tafseer, "tafseer")?;
         if guard.is_none() {
             *guard = Some(opened);

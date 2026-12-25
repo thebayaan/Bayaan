@@ -473,6 +473,13 @@ public final class MushafReaderStore {
         )
     }
 
+    /// Reads the edition lists again, which are short until the bundled editions are installed.
+    func reloadEditions() {
+        guard hasHydratedCatalogAndSettings else { return }
+        availableTranslations = dataSource?.getAvailableTranslations() ?? []
+        availableTafaseer = dataSource?.getAvailableTafaseer() ?? []
+    }
+
     /// Runs one-time settings, metadata, taxonomy, and zoom-bridge hydration for stores created
     /// with `deferCatalogAndSettingsHydration: true` (preventing throwaway SwiftUI `init` FFI storms).
     public func hydrateCatalogAndSettingsIfNeeded(

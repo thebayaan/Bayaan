@@ -17,6 +17,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
@@ -123,6 +125,8 @@ fun AdhkarArabicText(
     lineHeightMultiplier: Float = 1.8f,
     maxLines: Int = Int.MAX_VALUE,
     overflow: TextOverflow = TextOverflow.Clip,
+    /** For text that stands alone. A card says its own label, and would say the passage twice. */
+    labelsPassages: Boolean = false,
 ) {
     val context = LocalContext.current
     val colors = Bayaan.colors
@@ -137,20 +141,17 @@ fun AdhkarArabicText(
     val initialPassages = remember(dhikrId, passagesCache, hasCachedPassages) {
         if (hasCachedPassages) passagesCache?.get(dhikrId) else null
     }
-    val passages by produceState(
-        initialValue = initialPassages,
-        key1 = dhikrId,
-        key2 = backend,
-        key3 = hasCachedPassages,
-    ) {
+    // After an installation the mushaf's words can come later than the adhkar.
+    val isHydrated = LocalBayaanRepository.current?.isHydrated?.collectAsStateWithLifecycle()?.value
+    val passages by produceState(initialPassages, dhikrId, backend, hasCachedPassages, isHydrated) {
         if (hasCachedPassages) {
             value = initialPassages
         } else {
             val fetched = withContext(Dispatchers.IO) {
-                runCatching { backend.resolvedQuranPassages(dhikrId) }.getOrNull()
+                runCatching { backend.resolvedQuranPassages(dhikrId) }
             }
-            passagesCache?.put(dhikrId, fetched)
-            value = fetched
+            fetched.onSuccess { passagesCache?.put(dhikrId, it) }
+            value = fetched.getOrNull()
         }
     }
 
@@ -261,6 +262,7 @@ fun AdhkarArabicText(
                             }
                             AdhkarQuranBlockText(
                                 text = block.quranText,
+                                spokenText = block.segment.text.takeIf { labelsPassages },
                                 fontSizeSp = quranSize,
                                 style = TextStyle(
                                     fontSize = quranSize.sp,
@@ -282,11 +284,13 @@ fun AdhkarArabicText(
 
 /**
  * A quoted passage in the look of the reader's Mushaf (`AdhkarQuranPassage.tsx`): its font, text weight
- * and Allah-name highlight. The words are always the Hafs ones.
+ * and Allah-name highlight. The words are always the Hafs ones. A screen reader gets [spokenText], the
+ * dhikr's own spelling of them.
  */
 @Composable
 private fun AdhkarQuranBlockText(
     text: String,
+    spokenText: String?,
     fontSizeSp: Float,
     style: TextStyle,
     maxLines: Int,
@@ -318,7 +322,7 @@ private fun AdhkarQuranBlockText(
         style = style.copy(fontFamily = font),
         maxLines = maxLines,
         overflow = overflow,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().semantics { spokenText?.let { contentDescription = it } },
     )
 }
 

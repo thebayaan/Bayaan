@@ -1688,14 +1688,25 @@ public protocol BayaanEngineProtocol: AnyObject, Sendable {
     func hydrateBackground(cancel: FfiCancellationToken?) throws  -> FfiAssetLoadReport
     
     /**
+     * Copies the bundled translations and the bundled tafseer into the user's databases, unless
+     * these exact files are there already, and returns how many editions it copied. Emits
+     * [`FfiEngineEvent::AssetsHydrated`] once more after copying any.
+     *
+     * The first time this takes longer than everything else together, so call it last. Until then
+     * these editions are not installed; reading does not wait for them. Each edition is copied as a
+     * whole or not at all, and one that is missing after an interruption is copied by the next call.
+     */
+    func importBundledEditions(cancel: FfiCancellationToken?) throws  -> UInt32
+    
+    /**
      * Returns `true` once Phase 2 hydration (or eager initialization) has completed.
      */
     func isHydrated()  -> Bool
     
     /**
      * Dynamically reloads all databases, Mushaf fonts, QPC Tajweed JSON, locales,
-     * Adhkar, Reciters, and bundled Translations/Tafaseer from `assets_dir` without
-     * restarting the app. Supports both `bayaan_data/` and `assets-linked/` layouts.
+     * Adhkar and Reciters from `assets_dir` without restarting the app. Follow it with
+     * [`Self::import_bundled_editions`]. Supports both `bayaan_data/` and `assets-linked/` layouts.
      */
     func reloadAssetsDir(assetsDir: String, cancel: FfiCancellationToken?) throws  -> FfiAssetLoadReport
     
@@ -6836,6 +6847,25 @@ open func hydrateBackground(cancel: FfiCancellationToken? = nil)throws  -> FfiAs
 }
     
     /**
+     * Copies the bundled translations and the bundled tafseer into the user's databases, unless
+     * these exact files are there already, and returns how many editions it copied. Emits
+     * [`FfiEngineEvent::AssetsHydrated`] once more after copying any.
+     *
+     * The first time this takes longer than everything else together, so call it last. Until then
+     * these editions are not installed; reading does not wait for them. Each edition is copied as a
+     * whole or not at all, and one that is missing after an interruption is copied by the next call.
+     */
+open func importBundledEditions(cancel: FfiCancellationToken? = nil)throws  -> UInt32  {
+    return try  FfiConverterUInt32.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_import_bundled_editions(
+            self.uniffiCloneHandle(),
+        FfiConverterOptionTypeFfiCancellationToken.lower(cancel),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * Returns `true` once Phase 2 hydration (or eager initialization) has completed.
      */
 open func isHydrated() -> Bool  {
@@ -6849,8 +6879,8 @@ open func isHydrated() -> Bool  {
     
     /**
      * Dynamically reloads all databases, Mushaf fonts, QPC Tajweed JSON, locales,
-     * Adhkar, Reciters, and bundled Translations/Tafaseer from `assets_dir` without
-     * restarting the app. Supports both `bayaan_data/` and `assets-linked/` layouts.
+     * Adhkar and Reciters from `assets_dir` without restarting the app. Follow it with
+     * [`Self::import_bundled_editions`]. Supports both `bayaan_data/` and `assets-linked/` layouts.
      */
 open func reloadAssetsDir(assetsDir: String, cancel: FfiCancellationToken? = nil)throws  -> FfiAssetLoadReport  {
     return try  FfiConverterTypeFfiAssetLoadReport_lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
@@ -64828,10 +64858,13 @@ private let initializationResult: InitializationResult = {
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_hydrate_background() != 35137) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_import_bundled_editions() != 28194) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_is_hydrated() != 57246) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_reload_assets_dir() != 44387) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_reload_assets_dir() != 22987) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_set_observer() != 27010) {
