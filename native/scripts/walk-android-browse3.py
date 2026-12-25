@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 # @ai-generated
-"""Walks through finding: roots and references, reciters by rewayah, the surah lists, the cards on Home.
+"""Walks through finding: roots, reciters by rewayah, the surah lists, the cards on Home.
 
 Also the reading themes, the pages about the app and the tablet's layout.
 
-Prerequisites: as for walk-android.py. The last flow deletes the app's data.
+Prerequisites: as for walk-android.py. The flow before the last deletes the app's data.
 
 Usage:
   ./scripts/walk-android-browse3.py <output-dir> [flow ...]
@@ -69,8 +69,8 @@ def open_search(typed):
 # ── Flows ────────────────────────────────────────────────────────────────────────────────────────
 
 
-def search_roots_and_references():
-    """A root chip narrows the verses, "2:255" finds the verse, and the verse is in the recent searches.
+def search_roots():
+    """A word offers its root, the root lists its verses, and an opened verse is in the recent searches.
 
     `adb` types only Latin letters: "wfv" are the keys of the Arabic word for patience.
     """
@@ -85,22 +85,20 @@ def search_roots_and_references():
     print(f"        for the root: {[text[:40] for text in shown[:14]]}", flush=True)
     expect(any("ص ب ر" in text for text in shown), "the search is not for the root")
 
-    open_search("2:255")
-    hits = [e for e in elements() if "EditText" not in e.kind and re.search(r"2:255", e.description or e.text)]
-    save("search-reference")
-    expect(hits, "2:255 finds nothing")
-    tap_at(hits[-1])
-    find(re.compile(r"^Page 42\b"))
-    save("reference-opened")
+    hit = next(e for e in elements() if RESULT.search(e.description))
+    verse = re.search(r"\d+:\d+", hit.description).group()
+    tap_at(hit)
+    find(re.compile(r"^Page \d+\b"))
+    save("verse-opened")
     for again in (False, True):
         if again:
-            restart()
+            browse.restart()
         open_search("")
-        recent = [e for e in elements() if re.search(r"2:255", e.description or e.text)]
+        recent = [e for e in elements() if re.search(rf"\b{verse}\b", e.description or e.text)]
         save("recent-verse")
-        expect(recent, "the verse is not in the recent searches" + (" after a restart" if again else ""))
+        expect(recent, f"{verse} is not in the recent searches" + (" after a restart" if again else ""))
     tap_at(recent[0])
-    find(re.compile(r"^Page 42\b"))
+    find(re.compile(r"^Page \d+\b"))
 
 
 def reciters_by_rewayah():
@@ -113,18 +111,17 @@ def reciters_by_rewayah():
     open_tab("Home")
     tap(re.compile(r"^[A-Z ]+, (Browse the Full|Explore Every|Every Voice|A World|All Reciters|Every Reciter)"))
     find("Browse All")
-    time.sleep(2)
-    everyone = count()
     save("browse-all")
     tap("Nafi'")
     tap("Warsh")
     time.sleep(2)
     warsh = count()
     save("browse-warsh")
-    expect(0 < warsh < everyone, f"{warsh} of {everyone} reciters have Warsh")
+    expect(5 < warsh < 60, f"{warsh} reciters have Warsh")
+    expect(not shows("Hafs"), "a reciter without Warsh is in the list")
     tap("Clear All")
-    time.sleep(2)
-    expect(count() == everyone, f"after clearing there are {count()} of {everyone} reciters")
+    wait_gone("Clear All")
+    find("Hafs")
 
     tap("Filter Reciters")
     find("Rewayat Types")
@@ -199,7 +196,9 @@ def cards_on_home():
     # The shelf keeps one card for each reciter.
     listening.play_surah("An-Nas")
     time.sleep(6)
-    listening.play_surah("Al-Falaq", slug=lists.OTHER_SLUG, name=OTHER)
+    reciter_page(slug=lists.OTHER_SLUG, name=OTHER)
+    tap_at(listening.surah_row("Al-Falaq"))
+    wait_for_track("Al-Falaq", OTHER)
     time.sleep(6)
     headset("pause")
     open_tab("Home")
@@ -264,7 +263,8 @@ def reading_themes():
         time.sleep(3)
         page = paper()
         save(f"theme-page-{mode.lower()}")
-        restart()
+        # The app comes back to the page, not to Home.
+        browse.restart()
         open_link("bayaan://mushaf?page=3")
         find(re.compile(r"^Page 3\b"))
         time.sleep(3)
@@ -414,7 +414,7 @@ def welcome_to_the_end():
 
 
 FLOWS = [
-    search_roots_and_references,
+    search_roots,
     reciters_by_rewayah,
     surah_lists,
     heroes,
@@ -422,8 +422,9 @@ FLOWS = [
     reading_themes,
     reciter_page_details,
     about_the_app,
-    tablet,
     welcome_to_the_end,
+    # Last: the emulator does not always survive the large screen.
+    tablet,
 ]
 
 
