@@ -390,7 +390,10 @@ final class BayaanAppCoordinator {
 
         // Process-level Rust-governed PostHog + Sentry coordinator (`M8-B2`). It sends `app_opened`
         // at the first `handleLifecycleState(.active)`, so a CarPlay launch does not count.
-        let analyticsCoordinator = BayaanAnalyticsPolicyCoordinator(settingsStore: store)
+        let analyticsCoordinator = BayaanAnalyticsPolicyCoordinator(
+            settingsStore: store,
+            queueDirectory: BayaanAnalyticsPolicyCoordinator.defaultQueueDirectory
+        )
         BayaanAnalytics.coordinator = analyticsCoordinator
         analyticsCoordinator.listenedMsSinceLaunch = { [weak player] in player?.listenedMsSinceLaunch ?? 0 }
         self.startupErrorBoundary = AppErrorBoundaryState(engine: resolvedRustEngine)
