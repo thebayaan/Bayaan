@@ -535,6 +535,15 @@ jobs:
           exit "$result"
 
       # Taps through the app as a person does, and on an iPad turns it with the Mushaf and the player up.
+      # Can be read while the job goes on.
+      - name: Upload the start screenshots
+        if: always() && steps.smoke.outcome != 'skipped'
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-ios-start-screens
+          path: ${{ runner.temp }}/screens
+          retention-days: 7
+
       - name: Walk through the app
         if: always() && steps.build.outcome == 'success'
         timeout-minutes: 30
