@@ -98,6 +98,12 @@ extension VerseStudyStore {
 
     /// Opens Word Study on a word of the Word by Word screen, which may belong to another Hafs verse of
     /// the selected verse.
+    /// The words of `key` that Word Study shows: another rewayah's verse can be a part of a Hafs verse, whose
+    /// words Word by Word lists all.
+    func studyPositions(of key: VerseKey) -> Set<UInt16> {
+        Set(steppedWords.filter { $0.verseKey == key }.map(\.position))
+    }
+
     func openWordStudy(fromWordByWord position: UInt16, of key: VerseKey) {
         selectStudyVerse(key)
         openScreen(.wordStudy, wordPosition: position, fromWbw: true)

@@ -43,6 +43,9 @@ public struct ReciterDetailView: View {
     public let initialRewayatId: String?
     public let initialSurahId: UInt16?
     public let initialTimestampSec: Int?
+    /// Asked before the surah of a link plays: false when the link was played already, by a page that has
+    /// been built anew since.
+    let claimsLinkedPlayback: @MainActor () -> Bool
     public let isNotFoundSlug: Bool
 
     @State var resolvedReciter: CatalogReciter
@@ -98,7 +101,8 @@ public struct ReciterDetailView: View {
         initialRewayatId: String? = nil,
         initialSurahId: UInt16? = nil,
         initialTimestampSec: Int? = nil,
-        isNotFoundSlug: Bool = false
+        isNotFoundSlug: Bool = false,
+        claimsLinkedPlayback: @escaping @MainActor () -> Bool = { true }
     ) {
         self.reciter = reciter
         self.engine = engine
@@ -110,6 +114,7 @@ public struct ReciterDetailView: View {
         self.initialSurahId = initialSurahId
         self.initialTimestampSec = initialTimestampSec
         self.isNotFoundSlug = isNotFoundSlug
+        self.claimsLinkedPlayback = claimsLinkedPlayback
         self._resolvedReciter = State(initialValue: reciter)
     }
 

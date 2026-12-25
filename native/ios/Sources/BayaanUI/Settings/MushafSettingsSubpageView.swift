@@ -68,23 +68,9 @@ public struct MushafSettingsSubpageView: View {
             loadReciterCatalog: false,
             deferCatalogAndSettingsHydration: true
         )
-        readerStore.applyInitialSettingsSnapshot { store in
-            store.showRewayahDiffs = settingsStore.rewayahDiffsEnabled
-            store.pageDesign = settingsStore.pageDesign
-            store.fontScale = settingsStore.arabicFontScale
-            store.arabicTextWeight = settingsStore.arabicTextWeight
-            store.showThemes = settingsStore.showThemes
-            store.wbwInlineEnabled = settingsStore.wbwEnabled
-            store.showTranslationsInVerseMode = settingsStore.readingAids.showTranslation
-            store.showTransliterationInVerseMode = settingsStore.readingAids.showTransliteration
-            store.wbwShowTranslation = settingsStore.readingAids.wbwShowTranslation
-            store.wbwShowTransliteration = settingsStore.readingAids.wbwShowTransliteration
-            store.allahNameHighlightEnabled = (settingsStore.allahHighlight != .none)
-            if let palette = settingsStore.lastAllahNamePalette {
-                store.allahNamePalette = palette
-            }
-            // Last: in list mode a changed reading aid above would load verses for a page nobody sees.
-            store.readingMode = settingsStore.readingMode
+        SavedReadingAppearance(settingsStore).apply(to: readerStore)
+        if let palette = settingsStore.lastAllahNamePalette {
+            readerStore.applyInitialSettingsSnapshot { $0.allahNamePalette = palette }
         }
         self._store = State(initialValue: readerStore)
     }
@@ -118,6 +104,11 @@ public struct MushafSettingsSubpageView: View {
                 // SwiftUI builds and drops this view often, so the catalogs load only once it shows.
                 store.hydrateCatalogAndSettingsIfNeeded()
                 Self.applySavedMushafText(from: settingsStore, to: store)
+                SavedReadingAppearance(settingsStore).apply(to: store)
+            }
+            // The reader changes them too, while this page stays open in its tab.
+            .onChange(of: SavedReadingAppearance(settingsStore)) { _, saved in
+                saved.apply(to: store)
             }
     }
 

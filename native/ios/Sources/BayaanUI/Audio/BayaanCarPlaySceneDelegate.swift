@@ -37,6 +37,8 @@ public final class BayaanCarPlaySceneDelegate: UIResponder, CPTemplateApplicatio
     private var ownedController: BayaanCarSnapshotController?
     var isDarkStyle: Bool = true
     private var rootTabBar: CPTabBarTemplate?
+    /// The language of the tab titles.
+    private var tabLanguage: LanguageCode?
     private var homeTemplate: CPListTemplate?
     private var libraryTemplate: CPListTemplate?
     private var recitersTemplate: CPListTemplate?
@@ -254,6 +256,11 @@ public final class BayaanCarPlaySceneDelegate: UIResponder, CPTemplateApplicatio
     // MARK: - Exact 4 Titled Tabs + Detached Search Tab (`carResolveTabBar`)
 
     private func buildRootTabBar() -> CPTabBarTemplate {
+        CPTabBarTemplate(templates: buildTabTemplates())
+    }
+
+    private func buildTabTemplates() -> [CPTemplate] {
+        tabLanguage = carLanguage
         let controller = activeController
 
         let siriEnabled = BayaanCarSiriHandler.isSiriEnabled
@@ -293,10 +300,16 @@ public final class BayaanCarPlaySceneDelegate: UIResponder, CPTemplateApplicatio
         }
 
         refreshVisibleTemplates()
-        return CPTabBarTemplate(templates: templates)
+        return templates
     }
 
     private func refreshVisibleTemplates() {
+        // A list keeps the title it was made with, so another app language needs new ones.
+        if let rootTabBar, tabLanguage != carLanguage {
+            tabSignatures.removeAll()
+            rootTabBar.updateTemplates(buildTabTemplates())
+            return
+        }
         let controller = activeController
         let snapshot = controller?.latestSnapshot ?? controller?.refreshSnapshot(forceNotify: false)
         updateTab(homeTemplate, signature: BayaanCarTabSignature.home(snapshot)) {

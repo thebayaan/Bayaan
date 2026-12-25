@@ -43,12 +43,7 @@ extension BayaanAudioPlayer {
                     en: "Couldn't load the verse timings. Check your internet connection and try again.",
                     ar: "تعذّر تحميل توقيت الآيات. يُرجى التحقق من اتصالك بالإنترنت والمحاولة مرة أخرى."
                 )
-                self.reportMushafTimingsFailure(rewayatId: rewayatId, surah: surah)
-                if let failed = try? engineRef.mushafPlayerOnLoadFailed(
-                    errorMessage: localizedTimingError
-                ) {
-                    self.applyOwnedUnifiedTransition(failed)
-                }
+                self.mushafTimingsDidFail(rewayatId: rewayatId, surah: surah, message: localizedTimingError)
             }
             return
         }
@@ -67,16 +62,28 @@ extension BayaanAudioPlayer {
                 }
             } catch {
                 guard !Task.isCancelled, let self else { return }
-                self.reportMushafTimingsFailure(rewayatId: rewayatId, surah: surah, error: error)
-                if let failed = try? engineRef.mushafPlayerOnLoadFailed(errorMessage: error.localizedDescription) {
-                    self.applyOwnedUnifiedTransition(failed)
-                }
+                self.mushafTimingsDidFail(
+                    rewayatId: rewayatId,
+                    surah: surah,
+                    message: error.localizedDescription,
+                    error: error
+                )
             }
         }
     }
 
-    /// The reason the reader's bar gives (`timingsErrorFor` in `mushafPlayerStore.ts`).
-    private func reportMushafTimingsFailure(rewayatId: String, surah: UInt16, error: (any Error)? = nil) {
+    /// Stored timings that are out of date still play without a network, and then there is nothing to say.
+    /// The reason is the one the reader's bar gives (`timingsErrorFor` in `mushafPlayerStore.ts`).
+    private func mushafTimingsDidFail(
+        rewayatId: String,
+        surah: UInt16,
+        message: String,
+        error: (any Error)? = nil
+    ) {
+        if let transition = try? engine.mushafPlayerOnLoadFailed(errorMessage: message) {
+            applyOwnedUnifiedTransition(transition)
+        }
+        guard !mushafState.active else { return }
         // `BayaanDownloadExecutor.ExecutorError.httpStatus`: the server has no such file.
         let isMissing = error.map { String(describing: $0) == "httpStatus(404)" } ?? false
         let isListed = catalogueHasTimings(reciterId: activeMushafReciterId, rewayatId: rewayatId, surah: surah)
@@ -825,6 +832,9 @@ extension BayaanAudioPlayer {
             }
             // `MINOR-2`: a pause can also come from a position, such as `RepeatStudioAction::CompleteAndPause`.
             followPrimaryWithAmbient(unified, sawExplicitAmbientEffect: sawExplicitAmbientEffect)
+            if executed.contains(.pause(source: source)) {
+                audioSessionCoordinator.releaseWhenIdle()
+            }
         } else {
             let effects = engine.audioSyncPositionMs(source: source, positionMs: ms)
             if self.lastEffects != effects {

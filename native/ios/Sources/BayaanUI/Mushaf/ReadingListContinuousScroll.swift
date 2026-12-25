@@ -5,7 +5,8 @@ struct ReadingListFlowRow: Identifiable {
     let page: UInt16
     let row: VerseByVerseRowItem
 
-    var id: String { ReadingListPaging.rowID(page: page, rowKey: row.rowKey) }
+    /// Without the page, which changes for a verse over a page break once the page before is loaded.
+    var id: String { row.rowKey }
 }
 
 /// One list of the whole mushaf without page breaks (RN `ContinuousListView.tsx`). The pages around the
@@ -133,6 +134,10 @@ struct ReadingListContinuousScroll<RowContent: View>: View {
             .onChange(of: store.searchHighlightNonce) { _, _ in
                 jump(to: store.currentPage)
             }
+            .onChange(of: store.jumpNonce) { _, _ in
+                // Also a jump to the page the list is on.
+                jump(to: store.currentPage)
+            }
             .onChange(of: surahJump) { _, next in
                 guard let next else { return }
                 jump(to: next.page)
@@ -141,6 +146,10 @@ struct ReadingListContinuousScroll<RowContent: View>: View {
                 // A take that ends leaves the list where it is, unless the player is reciting.
                 guard next.isReader || !old.isReader || store.isAudioPlaying else { return }
                 follow(next)
+            }
+            .onChange(of: store.isAudioPlaying) { _, isPlaying in
+                // Resumed after the reader scrolled away.
+                if isPlaying { follow(recitation) }
             }
             .onChange(of: loader.revision) { _, _ in
                 handleLoadedPages()
@@ -161,9 +170,7 @@ struct ReadingListContinuousScroll<RowContent: View>: View {
 
     private var flowRows: [ReadingListFlowRow] {
         guard let listedPages else { return [] }
-        return listedPages.flatMap { page in
-            loader.rows(on: page).map { ReadingListFlowRow(page: page, row: $0) }
-        }
+        return ReadingListPaging.flowRows(on: listedPages) { loader.rows(on: $0) }
     }
 
     // MARK: - Moving to a page or verse
@@ -191,16 +198,15 @@ struct ReadingListContinuousScroll<RowContent: View>: View {
             followedVerse: recitation.verse
         )
         if let rowKey = startRow {
-            moveToRow(rowKey, on: page, animated: false)
+            moveToRow(rowKey, animated: false)
         }
         if let kept = ReadingListPaging.contiguousPages(around: page, loaded: loader.loadedPages) {
             loader.prune { kept.contains($0) }
         }
     }
 
-    private func moveToRow(_ rowKey: String, on page: UInt16, animated: Bool) {
+    private func moveToRow(_ rowID: ReadingListFlowRow.ID, animated: Bool) {
         positioningUntil = Date().addingTimeInterval(0.6)
-        let rowID = ReadingListPaging.rowID(page: page, rowKey: rowKey)
         if animated {
             withAnimation(.easeInOut(duration: 0.25)) { topRowID = rowID }
         } else {
@@ -217,7 +223,7 @@ struct ReadingListContinuousScroll<RowContent: View>: View {
         guard let index = ReadingListTargets.followedRowIndex(in: rows, band: band, verse: recitation.verse)
         else { return }
         let item = listed[index]
-        moveToRow(item.row.rowKey, on: item.page, animated: true)
+        moveToRow(item.id, animated: true)
         if item.page != store.currentPage { settle(on: item.page) }
     }
 
@@ -227,10 +233,7 @@ struct ReadingListContinuousScroll<RowContent: View>: View {
             return
         }
         // After a change of riwayah the row being read may no longer exist.
-        guard let topRowID, let page = ReadingListPaging.page(ofRowID: topRowID) else { return }
-        guard !loader.rows(on: page).contains(where: {
-            ReadingListPaging.rowID(page: page, rowKey: $0.rowKey) == topRowID
-        }) else { return }
+        guard let topRowID, !flowRows.contains(where: { $0.id == topRowID }) else { return }
         jump(to: store.currentPage)
     }
 
@@ -239,7 +242,7 @@ struct ReadingListContinuousScroll<RowContent: View>: View {
     private func reportPage(ofTopRow rowID: String?) {
         guard pendingPage == nil else { return }
         let page = ReadingListPaging.pageToReport(
-            topRowID: rowID,
+            topRowPage: rowID.flatMap { id in flowRows.first { $0.id == id }?.page },
             currentPage: store.currentPage,
             isPositioning: Date() < positioningUntil
         )

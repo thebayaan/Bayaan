@@ -302,7 +302,7 @@ extension BayaanRootView {
                 .networkStatusMonitorOverlay(networkMonitor, language: language)
                 .bayaanTheme(readingTheme: themeID, accent: primaryAccent, language: language, appearanceMode: appearance)
         } else {
-            defaultShareCardView(for: verseKey)
+            defaultShareCardView(for: verseKey, shown: effectiveMushafRewayah)
                 .networkStatusMonitorOverlay(networkMonitor, language: language)
                 .bayaanTheme(readingTheme: themeID, accent: primaryAccent, language: language, appearanceMode: appearance)
         }

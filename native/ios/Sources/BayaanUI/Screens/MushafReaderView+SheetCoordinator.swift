@@ -43,6 +43,17 @@ extension MushafReaderView {
         store.playMushafSelection(startVerse: verseKey)
     }
 
+    /// Listen to This Ayah of a recitation mistake. Without a reciter chosen for the reader the playback
+    /// options ask for one once the sheet has closed (`playAyah`, `RecitationMistakeSheet.tsx`).
+    func listenToAyah(_ verseKey: VerseKey) {
+        guard MushafReaderPlaybackRules.hasChosenReciter(in: engine) else {
+            store.pendingPlaybackStart = PendingPlaybackStart(verseKey: verseKey, unit: nil)
+            opensPlaybackOptionsNext = true
+            return
+        }
+        store.playMushafSelection(startVerse: verseKey, endVerse: verseKey)
+    }
+
     func presentAmbientSheet() {
         if let coordinator = sheetCoordinator {
             coordinator.present(
@@ -51,7 +62,7 @@ extension MushafReaderView {
                     isMainActivelyPlaying: { store.isAudioPlaying }
                 ),
                 onDismiss: {
-                    ambientMixer.stopSamplingIfMainIdle(isMainActivelyPlaying: store.isAudioPlaying)
+                    ambientMixer.stopSamplingIfMainIdle(isMainActivelyPlaying: store.isAnyRecitationPlaying)
                 }
             )
         } else {
@@ -176,9 +187,7 @@ extension MushafReaderView {
                 mark: mistake,
                 controller: hifzController,
                 studyService: store.dataSource,
-                onListenToAyah: { vk in
-                    store.playMushafSelection(startVerse: vk, endVerse: vk)
-                },
+                onListenToAyah: { listenToAyah($0) },
                 onDismissMark: { mark in
                     hifzController?.dismissRecitationMark(mark)
                 }
@@ -186,6 +195,7 @@ extension MushafReaderView {
             replaceActive: coordinator.activeSheet != nil,
             onDismiss: {
                 store.activeRecitationMistake = nil
+                showVerseAskedFromSheet()
             }
         )
     }

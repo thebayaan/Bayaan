@@ -2,13 +2,14 @@ import BayaanCoreModels
 import SwiftUI
 
 extension BayaanRootView {
-    func defaultShareCardView(for verseKey: VerseKey) -> some View {
+    /// `shown` is the rewayah of a reader that a link opened in another one than the saved.
+    func defaultShareCardView(for verseKey: VerseKey, shown: RewayahId? = nil) -> some View {
         ShareCardSheetView(
             engine: engine,
             input: Self.verseShareCardInput(
                 engine: engine,
                 verseKey: verseKey,
-                rewayah: rewayah,
+                rewayah: shown ?? rewayah,
                 script: script,
                 language: language,
                 translationIds: settingsStore.activeTranslationIds

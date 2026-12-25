@@ -67,8 +67,9 @@ extension HomeView {
         }
     }
 
+    /// Whether the Quran player holds the card's recitation. Adhkar and Mushaf audio only pause it.
     func isHistoryEntryCurrent(_ entry: ListeningHistoryRecord) -> Bool {
-        guard let track = player.currentTrackSummary else { return false }
+        guard let track = player.mainPlayerTrack else { return false }
         if entry.isUserUpload, let uploadId = entry.userRecitationId {
             return track.id == "upload-\(uploadId)"
         }
@@ -322,7 +323,9 @@ extension HomeView {
                 // Per `RecentReciterCard.tsx:194-200, 260`: "Continue playing" never pauses or
                 // reloads/rewinds an already-active track; if paused, resume in place.
                 if isHistoryEntryCurrent(recent) {
-                    if !isAudible {
+                    if !player.isMainPlayerActive {
+                        player.playMainPlayer()
+                    } else if !isAudible {
                         player.dispatch(.play)
                     }
                 } else {

@@ -254,7 +254,8 @@ extension HomeView {
                     effectiveDurationSeconds: durSec
                 )
                 let progress = durSec > 0 ? min(1.0, max(0.0, posSec / durSec)) : 0.0
-                let isCurrent = isHistoryEntryCurrent(entry)
+                let isLoaded = isHistoryEntryCurrent(entry)
+                let isCurrent = isLoaded && player.isMainPlayerActive
                 let isPlaying = isCurrent && player.isActivelyPlaying
                 let recentZoomID: String? = !entry.isUserUpload ? "home-recent-\(entry.id)" : nil
 
@@ -274,6 +275,9 @@ extension HomeView {
                     onPress: {
                         if isCurrent {
                             player.dispatch(.togglePlayPause)
+                        } else if isLoaded {
+                            // Adhkar or Mushaf audio had paused it: its queue goes on, as from the mini player.
+                            player.playMainPlayer()
                         } else {
                             resumeRecentEntry(entry, reciter: reciter)
                         }
