@@ -131,9 +131,14 @@ final class AppWalkAdhkarUITests: AppWalkCase {
         see(element("dhikr_list_item_81"), "81 still saved")
         require(!element("dhikr_list_item_78").exists, "78 to stay removed")
         shot("one")
-        openMorning("81")
+        // The last one, removed in the reader of the saved adhkar itself.
+        openAdhkar("/saved/81")
+        see(page("81"), "81 in the reader of the saved adhkar", timeout: 45)
+        waitForStillScreen()
         tap(save, "the bookmark that is on")
-        require(waitUntil(10) { save.label != "Remove bookmark" }, "81 to be removed")
+        gone(page("81"), "81 to leave the reader")
+        see(anything(containing: "No saved adhkar"), "the reader without saved adhkar")
+        shot("none")
     }
 
     // MARK: - Counter
