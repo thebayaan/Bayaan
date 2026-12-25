@@ -94,7 +94,7 @@ runs:
       env:
         BAYAAN_API_URL: ${{ contains(fromJSON('["conditions", "keys"]'), matrix.part) && 'http://127.0.0.1:8099' || '' }}
         BAYAAN_API_KEY: ${{ contains(fromJSON('["conditions", "keys"]'), matrix.part) && 'walk' || '' }}
-        BAYAAN_KILLSWITCH_URL: ${{ contains(fromJSON('["conditions", "keys"]'), matrix.part) && 'http://127.0.0.1:8099/killswitch' || '' }}
+        BAYAAN_KILLSWITCH_URL: ${{ contains(fromJSON('["conditions", "keys"]'), matrix.part) && 'http://127.0.0.1:8099/killswitch.json' || '' }}
         BAYAAN_SENTRY_DSN: ${{ contains(fromJSON('["conditions", "keys"]'), matrix.part) && 'http://walk@127.0.0.1:8099/1' || '' }}
         BAYAAN_PROGUARD_UUID: ${{ contains(fromJSON('["conditions", "keys"]'), matrix.part) && '0f0f0f0f-0000-4000-8000-000000000099' || '' }}
         BAYAAN_POSTHOG_API_KEY: ${{ contains(fromJSON('["conditions", "keys"]'), matrix.part) && 'walk' || '' }}

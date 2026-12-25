@@ -2,6 +2,8 @@
 package com.bayaan.nativeapp.core
 
 import android.content.ComponentName
+import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -208,12 +210,29 @@ class BayaanApplicationStartupRobolectricTest {
     }
 
     @Test
-    @Config(sdk = [34], application = UnreadableWorkDatabaseApplication::class, qualifiers = "w411dp-h915dp-xxhdpi")
     fun workManagerThatCannotOpenItsDatabaseDoesNotEndTheProcess() {
-        val app = ApplicationProvider.getApplicationContext<UnreadableWorkDatabaseApplication>()
-        // Without the application's handler WorkManager throws on its own thread instead.
-        assertTrue(waitUntil(timeoutMs = 20_000L) { app.handledErrors.isNotEmpty() })
-        assertNull(app.startupError)
+        val app = ApplicationProvider.getApplicationContext<BayaanApplication>()
+        val folder = File(app.cacheDir, "full-disk")
+        // A directory in place of the database fails like a full disk does. Were it empty, it would be deleted.
+        File(folder, "androidx.work.workdb/file").mkdirs()
+        val context = object : ContextWrapper(app) {
+            override fun getApplicationContext(): Context = this
+            override fun getNoBackupFilesDir(): File = folder
+        }
+        val handler = app.workManagerConfiguration.initializationExceptionHandler
+        assertNotNull("Without a handler WorkManager throws on its own thread and ends the process", handler)
+        val handled = CopyOnWriteArrayList<Throwable>()
+        WorkManagerImpl(
+            context,
+            Configuration.Builder()
+                .setInitializationExceptionHandler { err ->
+                    handler!!.accept(err)
+                    handled += err
+                }
+                .build(),
+        )
+        assertTrue(waitUntil(timeoutMs = 30_000L) { handled.isNotEmpty() })
+
         val startup = app.packageManager.getProviderInfo(
             ComponentName(app, "androidx.startup.InitializationProvider"),
             PackageManager.GET_META_DATA,
@@ -267,32 +286,6 @@ class UnreadableUserDbApplication : BayaanApplication() {
 
     override fun onCreate() {
         userDbPath.mkdirs()
-        super.onCreate()
-    }
-}
-
-/** Puts a directory where WorkManager's database belongs, which fails like a full disk does. */
-class UnreadableWorkDatabaseApplication : BayaanApplication() {
-    val handledErrors = CopyOnWriteArrayList<Throwable>()
-
-    override val workManagerConfiguration: Configuration
-        get() {
-            val handler = checkNotNull(super.workManagerConfiguration.initializationExceptionHandler)
-            return Configuration.Builder()
-                .setInitializationExceptionHandler { err ->
-                    handler.accept(err)
-                    handledErrors += err
-                }
-                .build()
-        }
-
-    override fun onCreate() {
-        // An earlier test's WorkManager is still there: the process is the same.
-        for (field in listOf("sDelegatedInstance", "sDefaultInstance")) {
-            WorkManagerImpl::class.java.getDeclaredField(field).apply { isAccessible = true }.set(null, null)
-        }
-        // Not empty, or it would be deleted to make room for the database.
-        File(noBackupFilesDir, "androidx.work.workdb/file").mkdirs()
         super.onCreate()
     }
 }

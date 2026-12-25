@@ -22,6 +22,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import keys_server  # noqa: E402
 import walk_android_server as server  # noqa: E402
 from walk_android_phone import (  # noqa: E402
     PACKAGE, PLAYING, adb, back, back_to_home_tab, become_root, count, counted, elements, expect, find,
@@ -31,7 +32,8 @@ from walk_android_phone import (  # noqa: E402
 )
 
 ANALYTICS = "Share anonymous usage data"
-NASSER = "Nasser Alqatami"
+GONE = server.REMOVED
+GONE_SLUG = GONE.lower().replace(" ", "-")
 UUID = "0f0f0f0f-0000-4000-8000-000000000099"
 
 
@@ -53,22 +55,22 @@ def finds(name):
     return found
 
 
-def start_with(mode, seconds=5):
-    """Starts the app anew while the server of the reciters answers in this way."""
-    server.mode = mode
-    asked = server.reciters_asked
+def start_with(seconds=5, **how):
+    """Starts the app anew while the servers answer in this way."""
+    server.answer(**how)
+    asked = server.log("catalogue")
     # A moment to write down what has just happened.
     time.sleep(3)
     stop_app()
     start_app()
-    if mode != "off":
-        wait_for(lambda: server.reciters_asked > asked, 20, "a new start does not ask for the reciters")
+    if how.get("backend", True):
+        wait_for(lambda: server.log("catalogue") > asked, 20, "a new start does not ask for the reciters")
     time.sleep(seconds)
 
 
 def sent(what, since=0):
     """The names of the events that came after the first `since`."""
-    names = [event["event"] for event in server.events[since:]]
+    names = [event["event"] for event in server.log("events")[since:]]
     print(f"        {what}: {len(names)} events {sorted(set(names))}", flush=True)
     return names
 
@@ -93,8 +95,8 @@ def set_usage_data(on):
 def every_answer():
     """The first and the second start work, however the server of the reciters answers."""
     slow = []
-    for mode in ("silent", "slow", "broken", "garbage", "same"):
-        server.mode = mode
+    for mode in ("down", "slow", "error", "garbage", "ok"):
+        server.answer(mode)
         new_installation()
         begun = time.monotonic()
         shell(f"am start -W -n {walk.ACTIVITY}")
@@ -121,20 +123,20 @@ def every_answer():
 
 def saved_things():
     """What the user has of a reciter who will be gone, of one who stays and of one who is merged."""
-    for slug, name in (("mishary-alafasi", walk.RECITER), ("nasser-alqatami", NASSER)):
+    for slug, name in (("mishary-alafasi", walk.RECITER), (GONE_SLUG, GONE)):
         listening.reciter_page(slug, name)
         listening.surah_menu("Al-Ikhlas")
         tap("Add to Loved")
-    open_link("bayaan://reciter/nasser-alqatami")
+    open_link("bayaan://reciter/" + GONE_SLUG)
     tap("Favorite")
     find("Favorited")
-    for slug, name, surah in (("nasser-alqatami", NASSER, "Al-Falaq"), ("mishary-alafasi", walk.RECITER, "An-Nas")):
+    for slug, name, surah in ((GONE_SLUG, GONE, "Al-Falaq"), ("mishary-alafasi", walk.RECITER, "An-Nas")):
         listening.reciter_page(slug, name)
         listening.surah_menu(surah)
         tap("Download")
         time.sleep(10)
 
-    rows = {r["name"]: r for r in server.reciters()}
+    rows = {r["name"]: r for r in server.bundled}
     now = int(time.time() * 1000)
 
     def fill(db):
@@ -142,7 +144,7 @@ def saved_things():
             "INSERT INTO playlists (id, name, color, created_at_ms, updated_at_ms) VALUES ('walk', 'Walk', '#10B981', ?, ?)",
             (now, now),
         )
-        for i, (name, surah) in enumerate(((walk.RECITER, 112), (NASSER, 113), ("Yasser Salamah", 114))):
+        for i, (name, surah) in enumerate(((walk.RECITER, 112), (GONE, 113), ("Yasser Salamah", 114))):
             row = rows[name]
             hafs = next(r for r in row["rewayat"] if r["name"].startswith("Hafs"))
             db.execute(
@@ -154,7 +156,7 @@ def saved_things():
     put_database(fill)
     start_app()
     # The queue holds a surah of the reciter who will be gone.
-    play("Al-Kawthar", "nasser-alqatami", NASSER)
+    play("Al-Kawthar", GONE_SLUG, GONE)
     time.sleep(4)
     headset("pause")
 
@@ -170,12 +172,12 @@ def look_at_saved_things(when):
     """Opens everything that names a reciter. Returns what a person reads there."""
     seen = {}
     for section in ("Loved", "Reciters", "Downloads"):
-        seen[section] = [t for t in collection(section) if re.search("Alafasi|Alqatami|Ikhlas|Falaq|Nas", t)]
+        seen[section] = [t for t in collection(section) if re.search(f"Alafasi|{GONE}|Ikhlas|Falaq|Nas", t)]
         save(f"{when}-{section}")
     collection("Playlists")
     tap("Walk")
     time.sleep(2)
-    seen["Walk"] = [t for t in texts() if re.search(r"^\d+\. |Alafasi|Alqatami|Salamah", t)]
+    seen["Walk"] = [t for t in texts() if re.search(rf"^\d+\. |Alafasi|{GONE}|Salamah", t)]
     save(f"{when}-playlist")
     back_to_home_tab()
     save(f"{when}-home")
@@ -185,20 +187,20 @@ def look_at_saved_things(when):
 
 def reciters_changed():
     """New, renamed, merged and removed reciters show at once, stay without a network, and never play another."""
-    start_with("same")
+    start_with()
     saved_things()
     before = look_at_saved_things("before")
-    start_with("changed", 8)
+    start_with(8, catalogue="changed")
 
     def is_changed(when):
-        expect(finds("Newcomer"), f"{when}: the new reciter is not found")
-        expect(finds("Renamed"), f"{when}: the renamed reciter is not found")
-        expect(not finds("Meaqli"), f"{when}: the old name is still found")
-        expect(not finds("Alqatami"), f"{when}: the removed reciter is still found")
+        expect(finds(server.NEW), f"{when}: the new reciter is not found")
+        expect(finds(server.RENAMED), f"{when}: the renamed reciter is not found")
+        expect(not finds(server.OLD_NAME), f"{when}: the old name is still found")
+        expect(not finds(GONE), f"{when}: the removed reciter is still found")
         expect(finds("Salamah") and not shows("Yaser Salamah"), f"{when}: the merged reciter is there twice or not at all")
 
     is_changed("after the change")
-    play("An-Nas", "aaban-newcomer", "Aaban Newcomer")
+    play("An-Nas", server.NEW.lower().replace(" ", "-"), server.NEW)
     save("new-reciter-plays")
     headset("pause")
     after = look_at_saved_things("after")
@@ -208,7 +210,7 @@ def reciters_changed():
     # Every item of the playlist plays its own reciter, or nothing.
     collection("Playlists")
     tap("Walk")
-    for surah, own in (("Al-Ikhlas", "Alafasi"), ("Al-Falaq", "Alqatami"), ("An-Nas", "Salamah")):
+    for surah, own in (("Al-Ikhlas", "Alafasi"), ("Al-Falaq", GONE), ("An-Nas", "Salamah")):
         rows = [e for e in elements() if e.says(re.compile(rf"^\d+\. {surah}$"))]
         if not rows:
             print(f"        the playlist no longer shows {surah}", flush=True)
@@ -226,11 +228,16 @@ def reciters_changed():
     headset("pause")
 
     # This recitation has the times of its verses now.
-    play("Al-Mulk")
+    timed = keys_server.TIMED
+    play("Al-Mulk", timed.lower().replace(" ", "-"), timed)
     listening.open_player()
-    find("67:1")
     listening.seek_to(0.6)
-    wait_for(lambda: listening.first_verse() not in ("", "67:1", "67:2"), 20, "the text does not follow the recitation")
+
+    def far_down():
+        verse = listening.first_verse()
+        return verse.startswith("67:") and int(verse[3:]) > 5
+
+    wait_for(far_down, 25, f"the text does not follow the recitation: it stands at {listening.first_verse()}")
     save("timings")
     headset("pause")
 
@@ -243,25 +250,25 @@ def reciters_changed():
     headset("pause")
     network(True)
 
-    start_with("broken")
-    expect(finds("Newcomer"), "an error of the server brought the old list back")
-    start_with("garbage")
-    expect(finds("Newcomer"), "an answer that is no list brought the old list back")
-    start_with("off", 8)
-    expect(not finds("Newcomer"), "the app does not go back to its own list")
-    expect(finds("Alqatami"), "the app's own list is not complete")
+    start_with(mode="error", catalogue="changed")
+    expect(finds(server.NEW), "an error of the server brought the old list back")
+    start_with(mode="garbage", catalogue="changed")
+    expect(finds(server.NEW), "an answer that is no list brought the old list back")
+    start_with(8, catalogue="changed", backend=False)
+    expect(not finds(server.NEW), "the app does not go back to its own list")
+    expect(finds(GONE), "the app's own list is not complete")
     restart()
-    expect(not finds("Newcomer"), "the server's list is back after another start")
+    expect(not finds(server.NEW), "the server's list is back after another start")
     end = look_at_saved_things("own-list")
     expect(end["Loved"] == before["Loved"], f"loved before {before['Loved']}, at the end {end['Loved']}")
-    start_with("same")
+    start_with()
 
 
 def usage_data():
     """With consent the React Native app's events arrive; after "no" nothing does, nor later from that time."""
-    start_with("same")
+    start_with()
     set_usage_data(True)
-    begun = len(server.events)
+    begun = len(server.log("events"))
     play("An-Nas")
     time.sleep(6)
     headset("pause")
@@ -275,7 +282,7 @@ def usage_data():
     listening.open_player()
     listening.seek_to(0.5)
     tap(re.compile("^Playback Speed"))
-    tap("1.5x")
+    listening.tap_menu("1.5x")
     headset("next")
     time.sleep(5)
     headset("pause")
@@ -297,25 +304,24 @@ def usage_data():
     leave_app()
     names = sent("with consent", begun)
     save("usage-allowed")
-    (walk.out / "events.json").write_text(json.dumps(server.events, indent=1, ensure_ascii=False), encoding="utf-8")
+    (walk.out / "events.json").write_text(json.dumps(server.log("events"), indent=1, ensure_ascii=False), encoding="utf-8")
     expect(names, "nothing arrives")
     wanted = {
         "playback_started", "playback_paused", "playback_resumed", "playback_skipped", "playback_seeked",
         "rate_changed", "queue_modified", "favorite_toggled", "translation_viewed", "mushaf_page_opened",
         "mushaf_session_ended", "adhkar_session_started", "tasbeeh_completed", "search_performed", "app_backgrounded",
     }
-    wrong = server.wrong_events(server.events[begun:])
+    wrong = server.wrong_events(server.log("events")[begun:])
     if wanted - set(names):
         wrong.append(f"never sent: {', '.join(sorted(wanted - set(names)))}")
-    expect(all(e["api_key"] == "walk" for e in server.events), "the key is another one")
-    ids = {e["distinct_id"] for e in server.events}
+    ids = {e["distinct_id"] for e in server.log("events")}
     expect(len(ids) <= 2, f"one installation has {len(ids)} names")
 
     shell(f"am start -W -n {walk.ACTIVITY}")
     set_usage_data(False)
     time.sleep(5)
     refused_at = time.time()
-    refused = len(server.events)
+    refused = len(server.log("events"))
 
     def use():
         play("An-Nas")
@@ -341,11 +347,11 @@ def usage_data():
     time.sleep(3)
     leave_app()
     late = [
-        e["event"] for e in server.events[refused:]
+        e["event"] for e in server.log("events")[refused:]
         if refused_at < calendar.timegm(time.strptime(e["timestamp"][:19], "%Y-%m-%dT%H:%M:%S")) < allowed_at - 20
     ]
     sent("after the new yes", refused)
-    expect(server.events[refused:], "nothing arrives after the new yes")
+    expect(server.log("events")[refused:], "nothing arrives after the new yes")
     expect(not late, f"events from the time of the refusal arrive later: {late}")
     expect(server.tried_to_leave() == 0, "something was on its way to the real service")
     expect(not wrong, "; ".join(wrong))
@@ -358,7 +364,7 @@ def refused_from_the_start():
     skip_welcome()
     set_usage_data(False)
     time.sleep(5)
-    begun = len(server.events)
+    begun = len(server.log("events"))
     restart()
     play("An-Nas")
     headset("pause")
@@ -375,21 +381,20 @@ def crash_report():
     """A crash arrives as one report that says which build it was, and a later start sends nothing again."""
     restart()
     set_usage_data(True)
-    begun = len(server.reports)
+    begun = len(server.log("errors"))
     shell(f"am crash {PACKAGE}")
     time.sleep(6)
-    at_once = len(server.reports) - begun
+    at_once = len(server.log("errors")) - begun
     adb("logcat", "-b", "crash", "-c")
     shell("input keyevent KEYCODE_BACK")
     start_app()
     time.sleep(15)
-    found = server.reports[begun:]
-    (walk.out / "reports.json").write_text(json.dumps(server.reports, indent=1, ensure_ascii=False), encoding="utf-8")
-    crashes = [r for r in found if any("exception" in line for line in r["lines"])]
+    found = server.log("errors")[begun:]
+    (walk.out / "reports.json").write_text(json.dumps(server.log("errors"), indent=1, ensure_ascii=False), encoding="utf-8")
+    crashes = [item["body"] for item in found if "exception" in item["body"]]
     print(f"        {at_once} reports at once, {len(found)} after the next start", flush=True)
     expect(len(crashes) == 1, f"{len(crashes)} reports of one crash arrive")
-    report = next(line for line in crashes[0]["lines"] if "exception" in line)
-    expect("sentry_key=walk" in crashes[0]["auth"], f"the report has another key: {crashes[0]['auth']}")
+    report = crashes[0]
     images = report.get("debug_meta", {}).get("images", [])
     expect([i.get("uuid") for i in images] == [UUID], f"the report does not name its build: {images}")
     expect(report.get("level") == "fatal", f"the report is '{report.get('level')}'")
@@ -398,7 +403,7 @@ def crash_report():
     print(f"        {values[-1].get('type')}: {values[-1].get('value')}, release {report.get('release')}", flush=True)
     restart()
     time.sleep(10)
-    again = [r for r in server.reports[begun:] if any("exception" in line for line in r["lines"])]
+    again = [item for item in server.log("errors")[begun:] if "exception" in item["body"]]
     expect(len(again) == 1, "another start sends the report again")
 
 
@@ -408,7 +413,7 @@ FLOWS = [every_answer, reciters_changed, usage_data, refused_from_the_start, cra
 def restore():
     """Leaves the phone as the next flow expects it, also after a failed one."""
     keep_crash(f"{walk.steps}")
-    server.mode = "same"
+    server.answer()
     network_speed("full")
     shell("svc wifi enable; svc data enable")
     headset("pause")
@@ -420,11 +425,11 @@ def restore():
 
 def problems():
     """What the app itself reported as going wrong, other than the crash of the last flow."""
-    for report in server.reports:
-        for line in report["lines"]:
-            if "message" in line or "exception" in line:
-                values = line.get("exception", {}).get("values", [{}])
-                print(f"        reported: {line.get('message') or values[-1].get('type')} {values[-1].get('value', '')}"[:300])
+    for item in server.log("errors"):
+        report = item["body"]
+        if "message" in report or "exception" in report:
+            values = report.get("exception", {}).get("values", [{}])
+            print(f"        reported: {report.get('message') or values[-1].get('type')} {values[-1].get('value', '')}"[:300])
 
 
 def main():

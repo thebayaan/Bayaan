@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 # @ai-generated
-"""The three servers a store build talks to, on this computer: the list of reciters, the crash reports (Sentry)
-and the usage data (PostHog). native/ci/android-app builds an app that asks for them.
+"""Leads an Android app that has keys to keys_server.py on this computer. native/ci/android-app builds one.
 
 The address of the usage data is fixed in the app. The phone is told that this computer has it, and trusts a
 certificate made here; the firewall refuses whatever would still leave for the real one. Needs `adb root`,
@@ -17,99 +16,45 @@ import ssl
 import subprocess
 import tempfile
 import threading
-import time
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+import keys_server
 from walk_android_phone import ROOT, adb, expect, shell
 
 PORT = 8099
 USAGE_HOST = "us.i.posthog.com"
 USAGE_PORT = 8443
-MISHARY = "b3bca7d8-b004-4511-b46e-f3527f6b1f67"
-YASSER = "b5312425-cc6b-4e53-b862-5b389c5dea94"
 YASER_BEFORE_THE_MERGE = "37761060-bd83-4b46-8fec-e71627eb0531"
 
-# How the server of the reciters answers: same, changed, broken, garbage, slow, silent or off.
-mode = "same"
-reciters_asked = 0
-events = []
-reports = []
+folder = Path(tempfile.mkdtemp(prefix="walk-server-"))
+authority = ""
+bundled = json.loads((ROOT / "data/reciters-fallback.json").read_text(encoding="utf-8"))
+for reciter in bundled:
+    for recitation in reciter["rewayat"]:
+        # native/ci/android-app marks one of them in the list the app brings along.
+        recitation.pop("has_timestamps", None)
+plain = keys_server.Server(PORT, bundled, None)
+NEW, RENAMED, OLD_NAME, REMOVED = (
+    keys_server.NEW_NAME, keys_server.RENAMED_TO, keys_server.RENAMED, keys_server.REMOVED,
+)
+
+# As before the merge: two reciters who are one.
+twin = copy.deepcopy(keys_server.named(bundled, "Yasser Salamah"))
+twin.update(id=YASER_BEFORE_THE_MERGE, name="Yaser Salamah")
+for recitation in twin["rewayat"]:
+    recitation["reciter_id"] = twin["id"]
+plain.catalogues["changed"].append(twin)
 
 
-def reciters():
-    rows = json.loads((ROOT / "data/reciters-fallback.json").read_text(encoding="utf-8"))
-    for row in rows:
-        for rewayah in row["rewayat"]:
-            # native/ci/android-app marks one of them in the list the app brings along.
-            rewayah.pop("has_timestamps", None)
-    if mode != "changed":
-        return rows
-
-    def named(name):
-        return next(r for r in rows if r["name"] == name)
-
-    new = copy.deepcopy(named("Mishary Alafasi"))
-    new.update(id="0f0f0f0f-0000-4000-8000-000000000001", name="Aaban Newcomer")
-    for number, rewayah in enumerate(new["rewayat"]):
-        rewayah.update(id=f"0f0f0f0f-0000-4000-8000-1{number:011d}", reciter_id=new["id"])
-    named("Maher Al Meaqli")["name"] = "Maher Renamed"
-    next(r for r in named("Mishary Alafasi")["rewayat"] if r["name"].startswith("Hafs"))["has_timestamps"] = True
-    # As before the merge: two reciters who are one.
-    twin = copy.deepcopy(named("Yasser Salamah"))
-    twin.update(id=YASER_BEFORE_THE_MERGE, name="Yaser Salamah")
-    for rewayah in twin["rewayat"]:
-        rewayah["reciter_id"] = twin["id"]
-    return [r for r in rows if r["name"] != "Nasser Alqatami"] + [new, twin]
+def answer(mode="ok", catalogue="bundled", backend=True):
+    """How the servers answer from now on. The words are those of keys_server.py."""
+    plain.state.update(mode=mode, catalogue=catalogue, backend=backend)
 
 
-class Handler(BaseHTTPRequestHandler):
-    def do_GET(self):
-        global reciters_asked
-        if self.path.startswith("/killswitch"):
-            return self.answer(200, json.dumps({"useBackendApi": mode != "off"}))
-        if not self.path.startswith("/v1/reciters"):
-            return self.answer(404, "{}")
-        reciters_asked += 1
-        if self.headers.get("Authorization") != "Bearer walk":
-            return self.answer(401, "{}")
-        if mode == "silent":
-            time.sleep(150)
-            return None
-        if mode == "slow":
-            time.sleep(12)
-        if mode == "broken":
-            return self.answer(500, '{"error": "broken"}')
-        if mode == "garbage":
-            return self.answer(200, '<html>{"data": [{"id": 7, "rewayat": "none"')
-        rows = reciters()
-        page = int(re.search(r"page=(\d+)", self.path)[1])
-        # Two pages, as the real server sends them.
-        half = rows[:120] if page == 1 else rows[120:]
-        return self.answer(200, json.dumps({"data": half, "meta": {"total_pages": 2, "page": page}}))
-
-    def do_POST(self):
-        body = self.rfile.read(int(self.headers.get("Content-Length") or 0)).decode("utf-8", "replace")
-        if "/envelope" in self.path:
-            reports.append({"auth": self.headers.get("X-Sentry-Auth", ""), "lines": [json.loads(l) for l in body.splitlines() if l]})
-        elif self.path.startswith("/batch"):
-            sent = json.loads(body)
-            events.extend({**event, "api_key": sent.get("api_key")} for event in sent["batch"])
-        self.answer(200, '{"status": 1}')
-
-    def answer(self, status, body):
-        body = body.encode()
-        try:
-            self.send_response(status)
-            self.send_header("Content-Type", "application/json")
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            self.wfile.write(body)
-        except OSError:
-            pass
-
-    def log_message(self, *_):
-        pass
+def log(kind):
+    """What arrived so far: a number for "catalogue", a list for "events" and "errors"."""
+    with plain.lock:
+        return copy.copy(plain.log[kind])
 
 
 def run(*command):
@@ -130,18 +75,15 @@ def make_certificate(folder):
     return run("openssl", "x509", "-subject_hash_old", "-noout", "-in", f"{folder}/ca.pem").strip()
 
 
-folder = Path(tempfile.mkdtemp(prefix="walk-server-"))
-authority = ""
-
-
 def start():
     """Starts the servers and leads the phone to them. Before the app is opened for the first time."""
     global authority
     run("sudo", "-n", "iptables", "-I", "OUTPUT", "-p", "tcp", "--dport", "443", "-m", "string", "--algo", "bm",
         "--string", USAGE_HOST, "-j", "REJECT", "--reject-with", "tcp-reset")
     authority = make_certificate(folder)
-    plain = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
-    secret = ThreadingHTTPServer(("127.0.0.1", USAGE_PORT), Handler)
+    secret = keys_server.Server(USAGE_PORT, bundled, None)
+    # Both write to one log and answer in the same way.
+    secret.state, secret.log, secret.lock = plain.state, plain.log, plain.lock
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     context.load_cert_chain(folder / "host.pem", folder / "host.key")
     secret.socket = context.wrap_socket(secret.socket, server_side=True)
