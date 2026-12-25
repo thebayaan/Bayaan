@@ -1,13 +1,9 @@
-import json, os, re, subprocess, sys, threading
+import json, os, re, shutil, subprocess, sys, threading, time
 APP, OUT = sys.argv[1], sys.argv[2]
 os.makedirs(OUT, exist_ok=True)
 FULL = "zstack+id+opacity+hits+a11y"
 RUNS = {
-    "iPad Pro 13": [
-        "real", "real+cold", "plain", "zstack", FULL, FULL + "+ready", FULL + "+geo+geocontent+bar",
-        FULL + "+nested", FULL + "+geo+geocontent+nested+bar+ready", "plain+geo+geocontent+nested+bar+ready",
-        FULL + "+geo+geocontent+nested+bar+path+cold",
-    ],
+    "iPad Pro 13": ["real", "real+cold"],
     "iPhone": ["real"],
 }
 devices = json.loads(subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "-j"]))["devices"]
@@ -29,13 +25,30 @@ for device, names in RUNS.items():
             ["xcrun", "simctl", "launch", "--console-pty", "--terminate-running-process", udid, "com.bayaan.lab", "-lab", name],
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
         timer = threading.Timer(45, process.kill); timer.start()
-        seen = 0
+        lines = []
+        def picture(suffix):
+            subprocess.run(["xcrun", "simctl", "io", udid, "screenshot", f"{OUT}/{device.split()[0]}-{name}{suffix}.png"], capture_output=True)
+        late = threading.Timer(20, picture, ["-20s"]); late.start()
         for line in process.stdout:
             if "LAB PICTURE" in line:
-                subprocess.run(["xcrun", "simctl", "io", udid, "screenshot", f"{OUT}/{device.split()[0]}-{name}.png"], capture_output=True)
-            elif "LAB" in line or "Fatal" in line or "rror" in line and seen < 5:
-                seen += 1
-                print(line.rstrip()[:300], flush=True)
-        timer.cancel()
-        if not seen: print("LAB", device, name, "said nothing", flush=True)
+                picture("")
+            elif len(lines) < 80:
+                lines.append(line.rstrip()[:400])
+                print(lines[-1], flush=True)
+        timer.cancel(); late.cancel()
+        if not any("LAB" in line for line in lines):
+            print("LAB", device, name, "said nothing", flush=True)
+            log = subprocess.run(["xcrun", "simctl", "spawn", udid, "log", "show", "--last", "2m", "--style", "compact",
+                "--predicate", 'process == "Lab" AND (messageType == error OR messageType == fault)'], capture_output=True, text=True, errors="replace")
+            print("\n".join(log.stdout.splitlines()[-40:])[:6000], flush=True)
+            folder = os.path.expanduser("~/Library/Logs/DiagnosticReports")
+            time.sleep(8)
+            for report in sorted(f for f in (os.listdir(folder) if os.path.isdir(folder) else []) if f.startswith("Lab")):
+                shutil.copy(os.path.join(folder, report), OUT)
+                text = open(os.path.join(folder, report), errors="replace").read()
+                body = json.loads(text.split("\n", 1)[1])
+                thread = body["threads"][body.get("faultingThread", 0)]
+                print("CRASH", report, body.get("exception"), body.get("termination"), body.get("asi"), flush=True)
+                for frame in thread["frames"][:25]: print("   ", frame.get("symbol"), frame.get("sourceFile"), frame.get("sourceLine"), flush=True)
+                os.remove(os.path.join(folder, report))
     subprocess.run(["xcrun", "simctl", "shutdown", udid])
