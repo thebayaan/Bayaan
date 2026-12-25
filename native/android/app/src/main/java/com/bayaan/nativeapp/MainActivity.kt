@@ -567,6 +567,7 @@ class MainActivity : AppCompatActivity() {
                                 MushafScreen(
                                     initialPage = args.page,
                                     initialHighlightedVerse = args.highlightedVerse,
+                                    initialRewayah = args.rewayah,
                                     repository = scope.repository,
                                     playerBridge = scope.playerBridge,
                                     onNavigateBack = scope.actions.back,
