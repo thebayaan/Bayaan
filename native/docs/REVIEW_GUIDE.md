@@ -33,6 +33,7 @@ A fast, scannable walkthrough of the **Bayaan native architecture** (`native/` o
 4. **Audio lock-screen ownership (RN #503 & #468)**: [`crates/bayaan-audio/src/coordinator/`](../crates/bayaan-audio/src/coordinator) — deterministic transition matrix (`Main` ↔ `Mushaf` ↔ `Adhkar`), ambient isolation, and structured Adhkar playback tracking.
 5. **SQLite adapters & RN v2 migrator**: [`crates/bayaan-db/src/`](../crates/bayaan-db/src/) — raw-deflate `irab-v2.db`, `timestamps.db`, base-36 delta postings in `quran-search-v1.db`, WAL `UserDb`, and crash-safe MMKV v4 / `RKStorage` / SQLite RN upgrade migrator.
 6. **Offline Hifz & Tilawa engine**: [`crates/bayaan-hifz/src/`](../crates/bayaan-hifz/src/) — streaming aligner, two-pass second-look goldens, free-recitation acquire-then-lock, Identify, and Practice engines.
+7. **Tafsir lookup**: [`crates/bayaan-content/src/tafseer/query.rs`](../crates/bayaan-content/src/tafseer/query.rs) — Quran.com files most editions under the first verse of a passage, but `170`, `381`, `817` and `818` under the last one. The React Native app reads all of them as filed under the first, so for these four the text here differs from it on purpose.
 
 ### B. UniFFI Boundary & Build Scripts
 - [`scripts/build-uniffi.sh`](../scripts/build-uniffi.sh): Builds `bayaan-ffi`, runs `uniffi-bindgen` for Kotlin & Swift, supports `--sync` (updates `android/` & `ios/` bindings) and `--check` (fails on any binding drift).
