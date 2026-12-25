@@ -198,6 +198,10 @@ extension FullPlayerView {
         .onChange(of: cannotLeaveImmersive) { _, cannotLeave in
             if cannotLeave { isImmersive = false }
         }
+        // A closed player is kept, and opens with its controls again (`PlayerSurface/index.tsx`).
+        .onChange(of: isParked) { _, parked in
+            if parked { isImmersive = false }
+        }
         #if os(iOS)
         .statusBarHidden(isImmersive && !isParked)
         #endif
