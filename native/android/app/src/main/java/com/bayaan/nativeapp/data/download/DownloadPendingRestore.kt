@@ -65,6 +65,8 @@ internal fun BayaanDownloadExecutor.restorePendingDownloads() {
     refreshFromRust()
     for (pending in live) {
         // WorkManager normally still has this work; KEEP then changes nothing.
+        // It may be in a long pause after finding no network: a network then starts it.
+        onWaitingForNetwork(pending.taskId)
         specsByTaskId[pending.taskId]?.let { spec ->
             runCatching { schedule(spec, DownloadEnqueuePolicy.KEEP) }
                 .onFailure { err ->

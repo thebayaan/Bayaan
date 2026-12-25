@@ -6,8 +6,10 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.NetworkInfo
+import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.NetworkType
+import java.time.Duration
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -54,7 +56,7 @@ class DownloadNetworkTest {
     fun downloadsAskForInternetButNotForAndroidsProofOfIt() {
         for (requireUnmetered in listOf(false, true)) {
             val request = requireNotNull(
-                DownloadNetwork.constraints(requireUnmetered).requiredNetworkRequest,
+                DownloadNetwork.constraints(context, requireUnmetered).requiredNetworkRequest,
             )
             assertTrue(request.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET))
             assertFalse(request.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED))
@@ -65,19 +67,49 @@ class DownloadNetworkTest {
 
     @Test
     @Config(sdk = [27])
-    fun beforeAndroid9TheWorkerLooksForANetworkItself() {
-        for (requireUnmetered in listOf(false, true)) {
-            val constraints = DownloadNetwork.constraints(requireUnmetered)
-            assertNull(constraints.requiredNetworkRequest)
-            assertEquals(NetworkType.NOT_REQUIRED, constraints.requiredNetworkType)
-        }
-        disconnect()
-        assertFalse(DownloadNetwork.mayStart(context, requireUnmetered = false))
+    fun beforeAndroid9OnlyANetworkThatFailsTheCheckLeavesTheTypeOut() {
+        fun type(requireUnmetered: Boolean) = DownloadNetwork.constraints(context, requireUnmetered).also {
+            assertNull(it.requiredNetworkRequest)
+        }.requiredNetworkType
+
+        connect(ConnectivityManager.TYPE_WIFI, isProven = true)
+        assertEquals(NetworkType.CONNECTED, type(requireUnmetered = false))
+        assertEquals(NetworkType.UNMETERED, type(requireUnmetered = true))
         connect(ConnectivityManager.TYPE_WIFI, isProven = false)
-        assertTrue(DownloadNetwork.mayStart(context, requireUnmetered = false))
-        assertTrue(DownloadNetwork.mayStart(context, requireUnmetered = true))
-        connect(ConnectivityManager.TYPE_MOBILE, isProven = true)
-        assertFalse(DownloadNetwork.mayStart(context, requireUnmetered = true))
+        assertEquals(NetworkType.NOT_REQUIRED, type(requireUnmetered = false))
+        assertEquals(NetworkType.NOT_REQUIRED, type(requireUnmetered = true))
+        connect(ConnectivityManager.TYPE_MOBILE, isProven = false)
+        assertEquals("Its worker would end at once", NetworkType.UNMETERED, type(requireUnmetered = true))
+        disconnect()
+        assertEquals(NetworkType.CONNECTED, type(requireUnmetered = false))
+        assertFalse(DownloadNetwork.mayStart(context, requireUnmetered = false))
+    }
+
+    private fun reportsOf(isProven: Boolean): List<Boolean> {
+        connect(ConnectivityManager.TYPE_WIFI, isProven)
+        val reports = mutableListOf<Boolean>()
+        val before = shadowOf(connectivity).networkCallbacks.toSet()
+        DownloadNetwork.watch(context) { reports += it }.use {
+            val callback = (shadowOf(connectivity).networkCallbacks - before).single()
+            val network = connectivity.activeNetwork!!
+            // The second time only the signal has changed.
+            repeat(2) { callback.onCapabilitiesChanged(network, connectivity.getNetworkCapabilities(network)!!) }
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(4))
+            callback.onCapabilitiesChanged(network, connectivity.getNetworkCapabilities(network)!!)
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(4))
+        }
+        assertEquals(before, shadowOf(connectivity).networkCallbacks.toSet())
+        return reports
+    }
+
+    @Test
+    fun aNewNetworkIsReportedOnce() = assertEquals(listOf(false), reportsOf(isProven = false))
+
+    @Test
+    @Config(sdk = [27])
+    fun beforeAndroid9ANetworkThatFailsTheCheckIsReportedAsSuch() {
+        assertEquals(listOf(true), reportsOf(isProven = false))
+        assertEquals(listOf(false), reportsOf(isProven = true))
     }
 
     @Test

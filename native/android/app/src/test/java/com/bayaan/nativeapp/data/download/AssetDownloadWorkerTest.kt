@@ -519,6 +519,94 @@ class AssetDownloadWorkerTest {
         }
     }
 
+    // @ai-start
+    private fun useNetwork(type: Int?) {
+        val connectivity = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        shadowOf(connectivity).setDefaultNetworkActive(type != null)
+        shadowOf(connectivity).setActiveNetworkInfo(
+            type?.let {
+                ShadowNetworkInfo.newInstance(
+                    NetworkInfo.DetailedState.CONNECTED,
+                    it,
+                    0,
+                    true,
+                    NetworkInfo.State.CONNECTED,
+                )
+            },
+        )
+    }
+
+    /** Runs the worker of a queued download where it may not use the network, then changes the network. */
+    private fun withoutAUsableNetwork(
+        requireUnmetered: Boolean,
+        check: (ListenableWorker.Result, RecordingScheduler, BayaanDownloadExecutor) -> Unit,
+    ) = runBlocking {
+        val docsDir = tempFolder.newFolder()
+        val scheduler = RecordingScheduler()
+        UniFfiBayaanNativeEngine.inMemory().use { engine ->
+            val executor = BayaanDownloadExecutor(
+                engineProvider = { engine.engine },
+                documentsDir = docsDir,
+                cachesDir = tempFolder.newFolder(),
+                scheduler = scheduler,
+                okHttpClient = OkHttpClient(),
+                engineEvents = engine.engineEvents,
+                ioDispatcher = Dispatchers.Unconfined,
+            )
+            DownloadWorkerBridge.bridge = executor
+            val plan = engine.engine.downloadPlanQcfFont(12u, docsDir.absolutePath)
+            executor.enqueuePlan(plan, wifiOnlyOverride = requireUnmetered)
+            scheduler.scheduled.clear()
+            val result = TestListenableWorkerBuilder<AssetDownloadWorker>(context)
+                .setInputData(
+                    AssetDownloadWorker.buildInputData(
+                        spec = plan.specs.first(),
+                        title = "Mushaf Page 12",
+                        subtitle = "QCF V4 Font",
+                        requireUnmetered = requireUnmetered,
+                    ),
+                )
+                .build()
+                .doWork()
+            assertEquals("Nothing was fetched", 0, server.requestCount)
+            assertEquals(DownloadState.PENDING, executor.tasks.value.values.single().state)
+            check(result, scheduler, executor)
+            executor.close()
+        }
+    }
+
+    @Test
+    fun aWifiOnlyDownloadOnMobileDataWaitsAndStartsWithTheNextNetwork() {
+        useNetwork(ConnectivityManager.TYPE_MOBILE)
+        withoutAUsableNetwork(requireUnmetered = true) { result, scheduler, executor ->
+            assertTrue("$result", result is ListenableWorker.Result.Retry)
+            assertTrue(scheduler.scheduled.isEmpty())
+
+            executor.onNetworkChanged(waitsInVain = false)
+            assertEquals(listOf(DownloadEnqueuePolicy.REPLACE), scheduler.scheduled.map { it.policy })
+            executor.onNetworkChanged(waitsInVain = false)
+            assertEquals("It waits no longer", 1, scheduler.scheduled.size)
+        }
+    }
+
+    @Test
+    @Config(sdk = [27])
+    fun beforeAndroid9AWorkerWithoutANetworkLeavesTheWaitingToAndroid() {
+        useNetwork(null)
+        withoutAUsableNetwork(requireUnmetered = false) { result, scheduler, executor ->
+            assertTrue("$result", result is ListenableWorker.Result.Success)
+            val again = scheduler.scheduled.single()
+            assertEquals(DownloadEnqueuePolicy.APPEND_OR_REPLACE, again.policy)
+            assertEquals(0L, again.delayMs)
+
+            // The network that comes back fails Android's check: each network starts it again.
+            executor.onNetworkChanged(waitsInVain = true)
+            executor.onNetworkChanged(waitsInVain = true)
+            assertEquals(3, scheduler.scheduled.size)
+        }
+    }
+    // @ai-end
+
     @Test
     fun workerExplicitUserCancelCancelsRustTaskAndDeletesPartFile() = runBlocking {
         val docsDir = tempFolder.newFolder("worker_user_cancel_docs")
