@@ -1211,6 +1211,12 @@ class CarLiveJniBrowseAndSearchTest {
             assertEquals(port.surah(36u)?.name, played.currentTrack?.title)
             assertEquals("Grandfather", played.currentTrack?.artist)
             assertEquals("three", played.queue.first { it.id == UserUpload.trackIdFor("three") }.title)
+            // @ai-start
+            assertEquals(
+                port.translate("content:uploads.unknownReciter"),
+                played.queue.first { it.id == UserUpload.trackIdFor("three") }.artist,
+            )
+            // @ai-end
 
             // The player writes this entry when it starts the track.
             rawEngine.recordListeningHistory(

@@ -163,7 +163,7 @@ class UploadValidatorTest {
             createdAtMs = 1L,
             updatedAtMs = 1L,
         )
-        val track = upload.toAudioTrack(tempFolder.newFolder("files"), "Al-Baqarah", "", "")
+        val track = upload.toAudioTrack(tempFolder.newFolder("files"), "Al-Baqarah", "", "", rewayahId = null)
         assertEquals(2, track.surah)
         assertNull(track.ayah)
     }

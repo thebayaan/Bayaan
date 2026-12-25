@@ -726,12 +726,10 @@ fun ReciterDetailScreen(
                 resolvedTitle = uploadDisplayTitle(upload),
                 resolvedSubtitle = rewayahSubtitle,
                 resolvedArtist = reciterLocalizedName(targetReciter, strings.isRtl),
+                rewayahId = resolveUploadRewayahId(upload, targetReciter.rewayat),
                 artworkUrl = targetReciter.imageUrl,
             )
-            .copy(
-                reciterId = targetReciter.id,
-                rewayahId = resolveUploadRewayahId(upload, targetReciter.rewayat),
-            )
+            .copy(reciterId = targetReciter.id)
     }
 
     fun playUpload(upload: FfiUserUpload, allUploads: List<FfiUserUpload>) {

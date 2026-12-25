@@ -104,6 +104,12 @@ cargo ndk --platform 24 -t arm64-v8a -t x86_64 -o android/app/src/main/jniLibs \
 (cd android && ./gradlew testDebugUnitTest lintDebug assembleRelease bundleRelease)
 ```
 
+A release build that reports crashes (`BAYAAN_SENTRY_DSN`) also needs `BAYAAN_PROGUARD_UUID`, a new UUID for each build. Upload the mapping under the same UUID, otherwise the stack traces stay obfuscated:
+
+```bash
+sentry-cli upload-proguard --uuid "$BAYAAN_PROGUARD_UUID" android/app/build/outputs/mapping/release/mapping.txt
+```
+
 ### 5. Source-Tree Zero-RN Audits (iOS & Android)
 
 ```bash
