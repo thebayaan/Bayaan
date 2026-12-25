@@ -4,22 +4,21 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
@@ -42,6 +41,7 @@ import com.bayaan.nativeapp.ui.collection.collectionPreviewScript
 import com.bayaan.nativeapp.ui.collection.tintAllahNames
 import com.bayaan.nativeapp.ui.components.LocalBayaanRepository
 import com.bayaan.nativeapp.ui.mushaf.MushafTextWeight
+import com.bayaan.nativeapp.ui.mushaf.QuranText
 import com.bayaan.nativeapp.ui.mushaf.arabicTextWeight
 import com.bayaan.nativeapp.ui.mushaf.rememberMushafFontFamily
 import com.bayaan.nativeapp.ui.theme.Bayaan
@@ -310,16 +310,15 @@ private fun AdhkarQuranBlockText(
             tintAllahNames(text, spans, highlight)
         }
     }
-    var layout by remember(annotated) { mutableStateOf<TextLayoutResult?>(null) }
-    Text(
+    QuranText(
         text = annotated,
+        color = style.color.takeOrElse { LocalContentColor.current },
+        fontSizeSp = fontSizeSp,
+        textWeight = MushafTextWeight.fromId(appSettings?.arabicTextWeight),
         style = style.copy(fontFamily = font),
         maxLines = maxLines,
         overflow = overflow,
-        onTextLayout = { layout = it },
-        modifier = Modifier
-            .fillMaxWidth()
-            .arabicTextWeight(MushafTextWeight.fromId(appSettings?.arabicTextWeight), fontSizeSp) { layout },
+        modifier = Modifier.fillMaxWidth(),
     )
 }
 

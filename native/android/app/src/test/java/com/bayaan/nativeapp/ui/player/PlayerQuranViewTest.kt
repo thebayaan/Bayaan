@@ -11,6 +11,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
@@ -55,6 +56,7 @@ import com.bayaan.nativeapp.i18n.UniFfiRustI18nBridge
 import com.bayaan.nativeapp.ui.components.LocalBayaanRepository
 import com.bayaan.nativeapp.ui.mushaf.EngineUnitMarksSource
 import com.bayaan.nativeapp.ui.mushaf.MushafUnitMarksSource
+import com.bayaan.nativeapp.ui.mushaf.QuranInk
 import com.bayaan.nativeapp.ui.theme.BayaanTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
@@ -254,7 +256,7 @@ class PlayerQuranViewTest {
             composeRule.waitForIdle()
             return composeRule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.Text), useUnmergedTree = true)
                 .fetchSemanticsNodes()
-                .flatMap { it.config[SemanticsProperties.Text] }
+                .mapNotNull { it.config.getOrNull(QuranInk) }
                 .any { text -> text.spanStyles.any { it.item.color == silah } }
         }
         assertTrue(hasSilahInk(RewayahId.BAZZI, enabled = true))

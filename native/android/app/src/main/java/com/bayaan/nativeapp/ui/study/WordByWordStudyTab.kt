@@ -42,6 +42,7 @@ import com.bayaan.nativeapp.core.model.WordStudyBundle
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.ui.components.icons.BayaanIcon
 import com.bayaan.nativeapp.ui.components.icons.BayaanIconImage
+import com.bayaan.nativeapp.ui.mushaf.QuranText
 
 /**
  * Interactive Word-by-Word sub-screen matching `origin/develop`
@@ -259,10 +260,10 @@ fun WordByWordStudyTab(
                         }
 
                         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                            Text(
+                            QuranText(
                                 text = formattedSelected,
                                 fontFamily = arabicFontFamily,
-                                fontSize = (28f * arabicScale).sp,
+                                fontSizeSp = 28f * arabicScale,
                                 fontWeight = FontWeight.SemiBold,
                                 letterSpacing = 0.sp,
                                 color = palette.text,

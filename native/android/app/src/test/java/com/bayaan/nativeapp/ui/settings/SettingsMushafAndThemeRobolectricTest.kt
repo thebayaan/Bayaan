@@ -8,11 +8,11 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.test.assertContentDescriptionEquals
-import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertContentDescriptionEquals
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -25,13 +25,13 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
-import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.unit.Density
 import com.bayaan.core.ffi.FfiAppSettingsPatch
 import com.bayaan.core.ffi.FfiAppSettingsSnapshot
@@ -45,6 +45,7 @@ import com.bayaan.nativeapp.i18n.BayaanLocalizationController
 import com.bayaan.nativeapp.i18n.BayaanLocalizationProvider
 import com.bayaan.nativeapp.i18n.UniFfiRustI18nBridge
 import com.bayaan.nativeapp.ui.components.LocalBayaanRepository
+import com.bayaan.nativeapp.ui.mushaf.QuranInk
 import com.bayaan.nativeapp.ui.theme.BayaanTheme
 import com.bayaan.nativeapp.ui.theme.ReadingThemeCatalog
 import kotlinx.coroutines.Dispatchers
@@ -446,7 +447,7 @@ class SettingsMushafAndThemeRobolectricTest : SettingsRobolectricTestBase() {
     fun theArabicSampleShowsTajweedAndTheDivineNameColour() = withSettingsHarness("arabic_sample") {
         show { Mushaf() }
         fun colours() = composeRule.onNodeWithTag("arabic_font_preview").fetchSemanticsNode()
-            .config[SemanticsProperties.Text].single().spanStyles.map { it.item.color }.toSet()
+            .config[QuranInk].spanStyles.map { it.item.color }.toSet()
         assertEquals(emptySet<androidx.compose.ui.graphics.Color>(), colours())
 
         val gold = allahHighlightColor(AllahHighlight.GOLD, engine.allahNameHighlightOptions(), isDark = false)!!

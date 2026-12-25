@@ -39,7 +39,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -62,9 +61,9 @@ import com.bayaan.nativeapp.core.model.RewayahId
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.ui.components.BayaanMushafIcons
 import com.bayaan.nativeapp.ui.hifz.RecitationAvailability
-import com.bayaan.nativeapp.ui.mushaf.rememberMushafFontFamily
 import com.bayaan.nativeapp.ui.mushaf.MushafTextWeight
-import com.bayaan.nativeapp.ui.mushaf.arabicTextWeight
+import com.bayaan.nativeapp.ui.mushaf.QuranText
+import com.bayaan.nativeapp.ui.mushaf.rememberMushafFontFamily
 import com.bayaan.nativeapp.ui.study.RustTajweedFormatter
 import com.bayaan.nativeapp.ui.study.withAllahNames
 import com.bayaan.nativeapp.ui.theme.Bayaan
@@ -389,7 +388,6 @@ fun MushafSettingsPage(
                         .map { it.startChar.toInt() until it.endChar.toInt() }
                 }
             }
-            var previewLayout by remember(preview) { mutableStateOf<TextLayoutResult?>(null) }
             SettingsGroupedCard(modifier = Modifier.padding(bottom = 16.dp)) {
                 MushafFontStepperRow(
                     label = strings.get("settings:mushafSettings.arabicFontSize"),
@@ -398,9 +396,11 @@ fun MushafSettingsPage(
                     testTagPrefix = "arabic_font",
                 )
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                    Text(
+                    QuranText(
                         text = preview,
-                        onTextLayout = { previewLayout = it },
+                        color = colors.text,
+                        fontSizeSp = arabicPreviewSp.toFloat(),
+                        textWeight = MushafTextWeight.fromId(settings.mushafTextWeight),
                         style = TextStyle(
                             fontFamily = previewArabicFont,
                             fontSize = arabicPreviewSp.sp,
@@ -413,11 +413,7 @@ fun MushafSettingsPage(
                             .fillMaxWidth()
                             .alpha(0.80f)
                             .padding(start = 22.dp, end = 22.dp, top = 15.dp, bottom = 10.dp)
-                            .testTag("arabic_font_preview")
-                            .arabicTextWeight(
-                                MushafTextWeight.fromId(settings.mushafTextWeight),
-                                arabicPreviewSp.toFloat(),
-                            ) { previewLayout },
+                            .testTag("arabic_font_preview"),
                     )
                 }
             }

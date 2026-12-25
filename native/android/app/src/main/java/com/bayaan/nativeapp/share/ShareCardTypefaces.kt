@@ -1,11 +1,11 @@
 package com.bayaan.nativeapp.share
 
 import android.content.Context
-import android.content.res.AssetManager
 import android.graphics.Typeface
 import com.bayaan.core.ffi.BayaanEngine
 import com.bayaan.nativeapp.core.model.MushafScript
 import com.bayaan.nativeapp.core.model.RewayahId
+import com.bayaan.nativeapp.ui.mushaf.FontCopies
 import com.bayaan.nativeapp.ui.study.indoPakTypeface
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
@@ -91,8 +91,8 @@ object ShareCardTypefaces {
                 extracted.isFile && extracted.length() > 0L ->
                     // With the marks this font lacks, as on the page.
                     (if (name == INDO_PAK_FONT) indoPakTypeface(fontsDir) else null)
-                        ?: runCatching { Typeface.createFromFile(extracted) }.getOrNull()
-                else -> loadFromAssets(context.assets, name)
+                        ?: FontCopies.fromFile(context, extracted)
+                else -> loadFromAssets(context, name)
             }
             if (loaded != null) {
                 cache[cacheKey] = loaded
@@ -102,16 +102,12 @@ object ShareCardTypefaces {
         return null
     }
 
-    private fun loadFromAssets(assets: AssetManager, filename: String): Typeface? {
+    private fun loadFromAssets(context: Context, filename: String): Typeface? {
         val assetPaths = listOf(
             "fonts/$filename",
             "mushaf/$filename",
             "mushaf/digitalkhatt/$filename",
         )
-        for (path in assetPaths) {
-            val tf = runCatching { Typeface.createFromAsset(assets, path) }.getOrNull()
-            if (tf != null) return tf
-        }
-        return null
+        return assetPaths.firstNotNullOfOrNull { FontCopies.fromAsset(context, it) }
     }
 }

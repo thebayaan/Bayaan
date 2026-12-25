@@ -45,7 +45,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -64,7 +63,7 @@ import com.bayaan.nativeapp.core.model.WordStudySource
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.ui.components.icons.BayaanIcon
 import com.bayaan.nativeapp.ui.components.icons.BayaanIconImage
-import com.bayaan.nativeapp.ui.mushaf.arabicTextWeight
+import com.bayaan.nativeapp.ui.mushaf.QuranText
 
 /** Scrolls back up to the word card when the word changes while its top is above the visible part. */
 private class WordCardReveal {
@@ -467,24 +466,24 @@ fun WordStudyTab(
                             withAllahNameColor(formatted, allahNameColor)
                         }
                         val headerArabicSp = 32f * arabicScale
-                        var headerLayout by remember { mutableStateOf<TextLayoutResult?>(null) }
                         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                            Text(
+                            QuranText(
                                 text = annotatedHeader,
+                                color = palette.text,
+                                fontSizeSp = headerArabicSp,
+                                textWeight = textSettings.weight,
                                 style = digitalKhattTightTextStyle(
                                     fontFamily = arabicFontFamily,
                                     fontSizeSp = headerArabicSp,
                                     color = palette.text,
                                     fontWeight = FontWeight.SemiBold,
                                 ),
-                                onTextLayout = { headerLayout = it },
                                 modifier = Modifier
                                     .trimDigitalKhattVerticalPadding(
                                         fontSizeSp = headerArabicSp,
                                         ascentEm = 0.82f,
                                         descentEm = 0.34f,
-                                    )
-                                    .arabicTextWeight(textSettings.weight, headerArabicSp) { headerLayout },
+                                    ),
                             )
                         }
 
