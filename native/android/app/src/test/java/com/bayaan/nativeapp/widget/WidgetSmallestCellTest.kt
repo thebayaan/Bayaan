@@ -104,6 +104,10 @@ class WidgetSmallestCellTest {
     private fun save(view: View, name: String) {
         val picture = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
         view.draw(Canvas(picture))
+        save(picture, name)
+    }
+
+    private fun save(picture: Bitmap, name: String) {
         val file = File("build/outputs/roborazzi/$name.png").apply { parentFile?.mkdirs() }
         file.outputStream().use { picture.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
@@ -224,8 +228,7 @@ class WidgetSmallestCellTest {
                     px(leastSp.getValue(name)).toFloat(), 0xFF06151C.toInt(), center = true, maxLines = 12, wholeLines = true,
                 ),
             )
-            File("build/outputs/roborazzi/widget_cell_longest_${name.replace(' ', '_')}.png").outputStream()
-                .use { picture.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            save(picture, "widget_cell_longest_${name.replace(' ', '_')}")
         }
     }
 }
