@@ -186,7 +186,9 @@ final class ReaderStoreRegressionTests: XCTestCase {
         XCTAssertFalse(reader.player.mushafState.active)
         XCTAssertFalse(reader.store.isAudioActive)
         XCTAssertEqual(reader.backend.loads, [])
-        XCTAssertEqual(reader.player.activeNotice?.kind, .playbackFailure)
+        // The reader says why itself, so the player adds no general notice.
+        XCTAssertNotNil(reader.store.audioTimestampError)
+        XCTAssertNil(reader.player.activeNotice)
     }
 
     // @ai-start
