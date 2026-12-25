@@ -496,6 +496,7 @@ final class AppWalkBrowseUITests: AppWalkCase {
         openPlayer()
         tap(element("player_queue_button"), "Queue in the full player")
         waitUntil(15) { !upNext().isEmpty }
+        shot("queue")
         // "2. Al-Baqarah" is the title of a row.
         return upNext().map { $0.replacingOccurrences(of: "^[0-9]+\\. ", with: "", options: .regularExpression) }
     }
