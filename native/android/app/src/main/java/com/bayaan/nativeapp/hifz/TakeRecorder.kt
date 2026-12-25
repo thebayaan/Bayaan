@@ -91,6 +91,22 @@ internal class TakeRecorder(private val nowMs: () -> Long) {
         }
     }
 
+    /**
+     * Takes the engine's outcome of the whole take, at its end. It knows words that no update brought, and
+     * leaves out those it had taken for heard and took back. A word known here keeps its time and whether the
+     * text was hidden, which the engine does not say.
+     */
+    fun settle(outcome: List<HifzWordState>, hidden: Boolean) = synchronized(lock) {
+        val settled = outcome.filter { it.status != HifzWordStatus.PENDING && it.status != HifzWordStatus.CURRENT }
+        judged.keys.retainAll(settled.mapTo(HashSet()) { Place(it.surah, it.ayah, it.wordInAyah) })
+        for (w in settled) {
+            val place = Place(w.surah, w.ayah, w.wordInAyah)
+            judged[place] = judged[place]?.copy(status = w.status)
+                ?: JudgedWord(w.surah, w.ayah, w.wordInAyah, w.status, hidden, nowMs())
+        }
+        reopened.clear()
+    }
+
     fun onPeek(at: HifzRevealedThrough, kind: String) = synchronized(lock) {
         peekList.add(
             RecitationTakePeek(

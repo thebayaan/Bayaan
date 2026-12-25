@@ -39,6 +39,31 @@ class TakeRecorderTest {
     }
 
     @Test
+    fun theEnginesOutcomeCompletesTheTake() {
+        now = 1_000
+        say(1, 0, 1, 2)
+        now = 9_000
+        // 1 was judged wrong, 2 was taken back, 3 settled without an update.
+        recorder.settle(
+            listOf(
+                HifzWordState(0, 2, 1, 0, "", HifzWordStatus.REVEALED),
+                HifzWordState(1, 2, 1, 1, "", HifzWordStatus.MISTAKE),
+                HifzWordState(3, 2, 1, 3, "", HifzWordStatus.REVEALED),
+                HifzWordState(4, 2, 2, 0, "", HifzWordStatus.CURRENT),
+            ),
+            hidden = true,
+        )
+        assertEquals(
+            listOf(
+                JudgedWord(2, 1, 0, HifzWordStatus.REVEALED, hidden = false, atMs = 1_000),
+                JudgedWord(2, 1, 1, HifzWordStatus.MISTAKE, hidden = false, atMs = 1_000),
+                JudgedWord(2, 1, 3, HifzWordStatus.REVEALED, hidden = true, atMs = 9_000),
+            ),
+            recorder.words,
+        )
+    }
+
+    @Test
     fun onlyAPauseOfThreeToTwentySecondsInsideAnAyahIsAStall() {
         say(2, 0)
         now += 2_999

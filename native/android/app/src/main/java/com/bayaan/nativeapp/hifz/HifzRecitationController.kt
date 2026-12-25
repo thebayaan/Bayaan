@@ -1561,6 +1561,7 @@ class HifzRecitationController(
         var finalMarks: List<HifzWordMark> = emptyList()
         var finalDismissed: List<HifzMistakeEntry> = emptyList()
         var finalStats = HifzJudgeStats()
+        var finalTakeWords = emptyList<HifzWordState>()
 
         if (wasListening && engine.isLoaded) {
             // A stop without a summary settles nothing (`beforeStop`): a flush would judge the half
@@ -1620,6 +1621,7 @@ class HifzRecitationController(
             finalMarks = runCatchingNonCancellation { engine.activeMarks() }.orEmpty()
             finalDismissed = runCatchingNonCancellation { engine.dismissedMistakes() }.orEmpty()
             finalStats = runCatchingNonCancellation { engine.judgeStats() } ?: HifzJudgeStats()
+            if (checkMistakesForTake) finalTakeWords = runCatchingNonCancellation { engine.takeWordStates() }.orEmpty()
         } else {
             secondLookQueue.deactivate()
             judgeJob?.cancel()
@@ -1633,6 +1635,7 @@ class HifzRecitationController(
         if (pendingDiff != null) {
             applyStepDiff(pendingDiff)
         }
+        if (finalTakeWords.isNotEmpty()) recorder.settle(finalTakeWords, hidden = _uiState.value.hideText)
         val authoritativeSummary = pendingDiff?.summary?.takeIf { it.totalWords > 0 }
             ?: finalDiff?.summary
             ?: _uiState.value.summary
