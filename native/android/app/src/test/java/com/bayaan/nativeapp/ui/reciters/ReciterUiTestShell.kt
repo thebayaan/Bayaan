@@ -39,6 +39,10 @@ internal class ReciterUiTestShell(
         CompositionLocalProvider(
             LocalBayaanRepository provides session.repository,
             LocalReciterSyncImageLoad provides true,
+            // @ai-start
+            // Compose tests resume background work on its own thread.
+            LocalPlaylistPickerDispatcher provides Dispatchers.Unconfined,
+            // @ai-end
         ) {
             BayaanLocalizationProvider(controller = i18n, fontProvider = fontProvider) {
                 // @ai-start
