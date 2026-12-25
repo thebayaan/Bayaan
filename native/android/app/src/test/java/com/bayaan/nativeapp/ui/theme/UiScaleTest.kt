@@ -115,6 +115,13 @@ class UiScaleTest {
         assertEquals(411f / factor, scaled, 1f)
     }
 
+    /** The pinned hero of a reciter on a tablet: 448 of the window, which the list beside it counts on. */
+    @Test
+    fun aWidthOfTheWindowIsNotScaled() {
+        show { Box(Modifier.size(windowDp(140f)).testTag("column")) }
+        assertEquals(140 * 2.625f, widthOf("column").toFloat(), 1f)
+    }
+
     @Test
     fun aPartInRealDensityKeepsTheNumbersAndADialogOpenedFromItIsScaled() {
         var textScaleInside = 0f

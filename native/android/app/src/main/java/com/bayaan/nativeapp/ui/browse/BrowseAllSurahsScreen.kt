@@ -76,8 +76,10 @@ import com.bayaan.nativeapp.ui.surahs.buildDefaultReciterTrack
 import com.bayaan.nativeapp.ui.surahs.launchSystemShareText
 import com.bayaan.nativeapp.ui.surahs.resolveBayaanEngine
 import com.bayaan.nativeapp.ui.surahs.surahDisplayName
+import com.bayaan.nativeapp.ui.surahs.surahGridColumns
 import com.bayaan.nativeapp.ui.surahs.toAppSurahMeta
 import com.bayaan.nativeapp.ui.theme.Bayaan
+import com.bayaan.nativeapp.ui.theme.currentUiScale
 import com.bayaan.nativeapp.ui.theme.inWindowDp
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
@@ -255,15 +257,7 @@ fun BrowseAllSurahsScreen(
         val paneWidth = maxWidth
         val paneWidthDp = paneWidth.inWindowDp.value
         val isTablet = paneWidthDp >= BROWSE_SURAHS_TABLET_MIN_DP
-        val numColumns = remember(isTablet, isListView, paneWidthDp) {
-            if (!isTablet) {
-                if (isListView) 1 else 2
-            } else if (isListView) {
-                ((paneWidthDp - 16f) / 300f).toInt().coerceAtLeast(2)
-            } else {
-                ((paneWidthDp - 32f) / 162f).toInt().coerceAtLeast(3)
-            }
-        }
+        val numColumns = surahGridColumns(isTablet, isListView, paneWidthDp, currentUiScale)
 
         var builtList by remember { mutableStateOf<FfiBuiltSurahList?>(null) }
         var listBuilt by remember { mutableStateOf(false) }
