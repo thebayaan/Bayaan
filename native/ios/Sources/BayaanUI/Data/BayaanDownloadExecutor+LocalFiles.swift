@@ -85,7 +85,7 @@ extension BayaanDownloadExecutor {
         return nil
     }
 
-    /// The records were changed by something else than a finished download: an import can rename reciters.
+    /// For records that another part of the app added, such as an import of the old app's data.
     func forgetDownloadRecords() {
         downloadRecordsBySurah = nil
     }

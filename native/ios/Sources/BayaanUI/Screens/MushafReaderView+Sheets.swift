@@ -68,7 +68,7 @@ extension MushafReaderView {
                     .presentationDetents([.medium, .large])
             }
             .sheet(isPresented: sheetCoordinator == nil ? $showAmbientSheet : Binding<Bool>.constant(false), onDismiss: {
-                ambientMixer.stopSamplingIfMainIdle(isMainActivelyPlaying: store.isAudioPlaying)
+                ambientMixer.stopSamplingIfMainIdle(isMainActivelyPlaying: store.isAnyRecitationPlaying)
             }) {
                 NavigationStack {
                     AmbientSoundsPopoverContentView(
