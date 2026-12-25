@@ -10,11 +10,11 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.width
@@ -33,6 +33,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -289,7 +290,8 @@ fun AdaptiveActionSheet(
                         menu = MenuSizeDp(widthDp = menuW, heightDp = menuH),
                         area = MenuSizeDp(widthDp = maxWidth.value, heightDp = maxHeight.value),
                     )
-                    Modifier.offset(x = placed.xDp.dp, y = placed.yDp.dp)
+                    // The tap and the placement count from the left edge in every language.
+                    Modifier.absoluteOffset(x = placed.xDp.dp, y = placed.yDp.dp)
                 } else {
                     Modifier.padding(AdaptiveSheetMetrics.EdgeMargin)
                 }
@@ -305,7 +307,7 @@ fun AdaptiveActionSheet(
                     modifier = Modifier
                         .fillMaxSize()
                         .then(insets),
-                    contentAlignment = if (resolvedMenuAnchor != null) Alignment.TopStart else Alignment.Center,
+                    contentAlignment = if (resolvedMenuAnchor != null) AbsoluteAlignment.TopLeft else Alignment.Center,
                 ) {
                     Surface(
                         modifier = placementModifier
