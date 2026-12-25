@@ -69,7 +69,7 @@ class AppWalkMonkeyCase: AppWalkCase {
         app.activate()
         for _ in 0..<3 {
             // Not `app.open`, which would start the app anew and hide one that hangs.
-            openInRunningApp("bayaan://home")
+            openWhileRunning("bayaan://home")
             if element("home_scroll_view").waitForExistence(timeout: 15) { return }
             leaveSystemSheet()
         }
