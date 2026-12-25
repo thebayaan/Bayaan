@@ -55,6 +55,8 @@ data class NetworkToastEvent(
 
 data class NetworkStatusSnapshot(
     val isConnected: Boolean = true,
+    /** Also true when only Android's internet check failed: audio can still be loaded and downloaded then. */
+    val hasNetwork: Boolean = true,
     val isBackendDisrupted: Boolean = false,
 )
 
@@ -125,6 +127,11 @@ class NetworkStatusTracker(
     }
 
     @Synchronized
+    fun onNetworkChanged(hasNetwork: Boolean) {
+        _status.value = _status.value.copy(hasNetwork = hasNetwork)
+    }
+
+    @Synchronized
     fun onBackendDisruptedChanged(isDisrupted: Boolean) {
         val prev = previousDisrupted
         previousDisrupted = isDisrupted
@@ -177,6 +184,7 @@ class NetworkStatusMonitor(
      */
     private fun report(caps: NetworkCapabilities?) {
         handler.removeCallbacks(reportUnproven)
+        tracker.onNetworkChanged(caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true)
         when {
             caps == null -> tracker.onConnectivityChanged(false)
             hasUsableInternet(caps) -> tracker.onConnectivityChanged(true)
