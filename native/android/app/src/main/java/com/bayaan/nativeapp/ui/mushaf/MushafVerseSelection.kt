@@ -183,8 +183,11 @@ fun MushafViewModel.openWordStudy(verseKey: VerseKey, wordPosition: Int, wordStu
 private fun MushafUiState.unitKeys(unitKey: String?): List<String> =
     if (rewayah == RewayahId.HAFS) emptyList() else listOfNotNull(unitKey)
 
+/** The rows of every loaded page, as the list shows several; a verse that crosses a page is on both. */
 private fun MushafUiState.verseRows(): List<VerseByVerseDisplayEntry.VerseRow> =
-    verseByVerseEntries.filterIsInstance<VerseByVerseDisplayEntry.VerseRow>()
+    verseEntriesByPage.values.flatten()
+        .filterIsInstance<VerseByVerseDisplayEntry.VerseRow>()
+        .distinctBy { it.readingVerse.rowKey }
 
 /** The row holding exactly [verses], when no other row shares them. */
 private fun MushafUiState.onlyRowWith(verses: Set<VerseKey>): VerseByVerseDisplayEntry.VerseRow? =
