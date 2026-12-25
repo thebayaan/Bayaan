@@ -1,8 +1,6 @@
 package com.bayaan.nativeapp.ui.mushaf
 
 import android.graphics.Paint
-import android.graphics.fonts.Font as PlatformFont
-import android.os.Build
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.toArgb
 import com.bayaan.core.ffi.FfiLineAllahNameSpans
@@ -55,7 +53,7 @@ internal fun fallbackTextRuns(text: String, colorAt: (Int) -> Int): List<Fallbac
  * Lays out a word's runs. Rust widens words with kashida, which this path cannot shape, so the
  * letters are stretched to the word's width instead of leaving a gap.
  */
-private fun prepareFallbackWord(
+internal fun prepareFallbackWord(
     text: String,
     runs: List<FallbackTextRun>,
     leftPx: Float,
@@ -71,6 +69,7 @@ private fun prepareFallbackWord(
     return PreparedFallbackWord(
         runs = runs,
         runLeftsPx = FloatArray(runs.size) { right - advanceTo(runs[it].clusterEnd) * scale },
+        runRightsPx = FloatArray(runs.size) { right - advanceTo(runs[it].start) * scale },
         textScaleX = scale,
     )
 }
@@ -83,7 +82,10 @@ internal class PreparedGlyphBatch(
     val glyphIds: IntArray,
     val positions: FloatArray,
     val glyphCount: Int,
-)
+) {
+    /** The glyphs as the characters of a [GlyphFont]. */
+    val characters: CharArray by lazy(LazyThreadSafetyMode.NONE) { CharArray(glyphCount) { GlyphFont.codeOf(glyphIds[it]) } }
+}
 
 /** Characters of a word drawn in one colour; [clusterEnd] is where its last letter's marks end. */
 @Immutable
@@ -99,6 +101,7 @@ internal data class FallbackTextRun(
 internal class PreparedFallbackWord(
     val runs: List<FallbackTextRun>,
     val runLeftsPx: FloatArray,
+    val runRightsPx: FloatArray,
     val textScaleX: Float,
 )
 
@@ -198,7 +201,7 @@ internal fun prepareDkPage(
         typeface = fontHandle.typeface
     }
 
-    val drawsWithText = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || fontHandle.platformFont !is PlatformFont
+    val drawsWithText = !fontHandle.drawsGlyphs
 
     val preparedLines = ArrayList<PreparedDkLine>(lines.size)
     for (idx in lines.indices) {
