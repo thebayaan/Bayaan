@@ -543,13 +543,14 @@ def files_are_there(root):
 
 
 def compare(old, new, ignored=()):
-    before, after = old_facts(unpack(old)), new_facts(unpack(new))
+    updated = unpack(new)
+    before, after = old_facts(unpack(old)), new_facts(updated)
     lines, lost = [f"== {old} -> {new}"], 0
     for name, wanted in before.items():
         same = wanted == after[name] or name in ignored
         lost += not same
         lines.append(f"{'ok  ' if same else 'LOST'} {name}: {wanted}" + ("" if same else f"  ->  {after[name]}"))
-    missing = files_are_there(walk.out / "files" / new / PACKAGE)
+    missing = files_are_there(updated)
     lost += len(missing)
     lines += [f"LOST the file {path}" for path in missing]
     with open(walk.out / "comparison.txt", "a", encoding="utf-8") as report:
