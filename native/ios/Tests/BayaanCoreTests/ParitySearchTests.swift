@@ -528,4 +528,16 @@ final class ParitySearchTests: XCTestCase {
         XCTAssertEqual(items.first as? URL, URL(string: link))
         XCTAssertEqual(items.dropFirst().compactMap { $0 as? String }.count, 3)
     }
+
+    @MainActor
+    func testExploreTilesAreTintedOnlyInTheTabletGrid() {
+        XCTAssertNil(ExploreBentoView.tintOpacity(isTablet: false, onGlass: true))
+        XCTAssertNil(ExploreBentoView.tintOpacity(isTablet: false, onGlass: false))
+        XCTAssertEqual(ExploreBentoView.tintOpacity(isTablet: true, onGlass: true), 0.32)
+        XCTAssertEqual(ExploreBentoView.tintOpacity(isTablet: true, onGlass: false), 0.14)
+
+        XCTAssertFalse(ExploreBentoView.usesLargeText(heightMultiplier: 1, isTablet: false))
+        XCTAssertTrue(ExploreBentoView.usesLargeText(heightMultiplier: 2, isTablet: false))
+        XCTAssertTrue(ExploreBentoView.usesLargeText(heightMultiplier: 1, isTablet: true))
+    }
 }
