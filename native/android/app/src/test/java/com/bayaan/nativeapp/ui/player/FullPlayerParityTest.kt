@@ -522,10 +522,11 @@ class FullPlayerParityTest {
                 updatedAtMs = 1L,
             ).toFfi(),
         )
+        val shown = mutableStateOf(playing(track(null, id = "upload-u1", reciterId = null)))
         composeRule.setContent {
             Shell(engine, i18n) {
                 FullPlayerSheet(
-                    playing(track(null, id = "upload-u1", reciterId = null)),
+                    shown.value,
                     PlayerActions(),
                     onDismiss = {},
                 )
@@ -536,6 +537,14 @@ class FullPlayerParityTest {
             runCatching { composeRule.onNodeWithText("Edit Details").assertExists() }.isSuccess
         }
         composeRule.onNodeWithContentDescription("Love").assertDoesNotExist()
+
+        // The form outlives the recording: the queue may move on while it is filled in.
+        composeRule.onNodeWithText("Edit Details").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Save").assertExists()
+        shown.value = playing(track(2))
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Save").assertExists()
     }
 
     @Test

@@ -15,7 +15,6 @@ import com.bayaan.core.ffi.FfiDeepLinkRoute
 import com.bayaan.core.models.DownloadState
 import com.bayaan.nativeapp.core.AudioCommand
 import com.bayaan.nativeapp.core.BayaanRepository
-import com.bayaan.nativeapp.core.PlayerBridge
 import com.bayaan.nativeapp.core.model.AudioTrack
 import com.bayaan.nativeapp.core.model.SurahMeta
 import com.bayaan.nativeapp.data.download.BayaanDownloadExecutor
@@ -69,8 +68,13 @@ private data class SurahOptionsData(
     val shareUrl: String?,
 )
 
-private fun loadSurahOptions(engine: BayaanEngine?, pickedReciterId: String, surahId: Int): SurahOptionsData {
-    val target = engine?.let {
+private fun loadSurahOptions(
+    engine: BayaanEngine?,
+    pickedReciterId: String,
+    surahId: Int,
+    recording: SurahPlaybackTarget.Play?,
+): SurahOptionsData {
+    val target = recording ?: engine?.let {
         runCatching { resolveDefaultReciterPlayback(it, pickedReciterId, surahId) }.getOrNull()
     } ?: SurahPlaybackTarget.None
     val play = target as? SurahPlaybackTarget.Play
@@ -92,7 +96,7 @@ private fun loadSurahOptions(engine: BayaanEngine?, pickedReciterId: String, sur
 }
 
 /**
- * The options of a surah found by Search (tablet "More"), acting on the default reciter. It stays
+ * The options of a surah in a list on a tablet, acting on the default reciter or on [recording]. It stays
  * composed while [surah] is null, so the collection picker and the remove confirmation outlive the
  * sheet.
  */
@@ -101,12 +105,14 @@ internal fun SearchSurahOptionsHost(
     surah: SurahMeta?,
     engine: BayaanEngine?,
     repository: BayaanRepository,
-    playerBridge: PlayerBridge?,
+    dispatch: ((AudioCommand) -> Unit)?,
     onDismiss: () -> Unit,
     onPlay: (SurahMeta) -> Unit,
     onOpenInMushaf: (SurahMeta) -> Unit,
     onBrowseRecitersForSurah: (SurahMeta) -> Unit,
     downloadExecutor: BayaanDownloadExecutor? = null,
+    /** The recording to act on instead of the default reciter's. */
+    recording: SurahPlaybackTarget.Play? = null,
 ) {
     val context = LocalContext.current
     val strings = LocalBayaanStrings.current
@@ -121,15 +127,15 @@ internal fun SearchSurahOptionsHost(
     var pickerTarget by remember { mutableStateOf<Triple<Int, String, String>?>(null) }
     var removeTarget by remember { mutableStateOf<Triple<Int, String, String>?>(null) }
 
-    LaunchedEffect(surah?.id, engine, prefs.reciterId, completedDownloads) {
+    LaunchedEffect(surah?.id, engine, prefs.reciterId, completedDownloads, recording) {
         loaded = surah?.let {
-            withContext(Dispatchers.IO) { loadSurahOptions(engine, prefs.reciterId, it.id) }
+            withContext(Dispatchers.IO) { loadSurahOptions(engine, prefs.reciterId, it.id, recording) }
         }
     }
 
     fun queue(surah: SurahMeta, target: SurahPlaybackTarget, command: (AudioTrack) -> AudioCommand) {
         val eng = engine ?: return
-        val bridge = playerBridge ?: return
+        val send = dispatch ?: return
         when (target) {
             is SurahPlaybackTarget.Play -> scope.launch {
                 val track = buildSurahPlaybackTrack(
@@ -140,7 +146,7 @@ internal fun SearchSurahOptionsHost(
                     repository = repository,
                     strings = strings,
                 ) ?: return@launch
-                bridge.dispatch(command(track))
+                send(command(track))
             }
             is SurahPlaybackTarget.Unavailable -> {
                 val message = strings.format(
@@ -174,10 +180,10 @@ internal fun SearchSurahOptionsHost(
             onDismiss = onDismiss,
             onPlayNow = { onPlay(surah) },
             onOpenInMushaf = { onOpenInMushaf(surah) },
-            onPlayNext = playerBridge?.let {
+            onPlayNext = dispatch?.let {
                 { queue(surah, data.target) { track -> AudioCommand.PlayNext(track = track) } }
             },
-            onAddToQueue = playerBridge?.let {
+            onAddToQueue = dispatch?.let {
                 { queue(surah, data.target) { track -> AudioCommand.AddToQueue(tracks = listOf(track)) } }
             },
             isLoved = data.isLoved,

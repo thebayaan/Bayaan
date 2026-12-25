@@ -30,6 +30,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
@@ -54,9 +55,11 @@ import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.ui.components.icons.BayaanIcon
 import com.bayaan.nativeapp.ui.components.icons.BayaanIconImage
 import com.bayaan.nativeapp.ui.reciters.ReciterPortrait
+import com.bayaan.nativeapp.ui.reciters.SurahPlaybackTarget
 import com.bayaan.nativeapp.ui.reciters.localizedRewayahShortName
 import com.bayaan.nativeapp.ui.reciters.localizedRewayahTabLabel
 import com.bayaan.nativeapp.ui.reciters.reciterLocalizedName
+import com.bayaan.nativeapp.ui.search.SearchSurahOptionsHost
 import com.bayaan.nativeapp.ui.surahs.SurahListRow
 import com.bayaan.nativeapp.ui.surahs.surahDisplayName
 import com.bayaan.nativeapp.ui.theme.Bayaan
@@ -102,6 +105,7 @@ internal fun TabletReciterPane(
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
     onOpenProfile: (() -> Unit)? = null,
+    onOpenInMushaf: (Int) -> Unit = {},
 ) {
     val colors = Bayaan.colors
     val type = Bayaan.type
@@ -158,6 +162,22 @@ internal fun TabletReciterPane(
         }
     }
 
+    var optionsSurah by remember { mutableStateOf<SurahMeta?>(null) }
+    if (repository != null && recording != null) {
+        SearchSurahOptionsHost(
+            surah = optionsSurah,
+            engine = engine,
+            repository = repository,
+            dispatch = actions.onDispatch,
+            onDismiss = { optionsSurah = null },
+            onPlay = ::play,
+            onOpenInMushaf = { onOpenInMushaf(it.id) },
+            // Only for a reciter without the surah, which this list does not show.
+            onBrowseRecitersForSurah = {},
+            recording = remember(loaded.reciter, recording) { SurahPlaybackTarget.Play(loaded.reciter, recording) },
+        )
+    }
+
     LazyColumn(modifier = modifier.fillMaxSize().testTag("player_reciter_pane"), contentPadding = contentPadding) {
         item(key = "reciter") {
             Row(
@@ -206,7 +226,7 @@ internal fun TabletReciterPane(
                                 fallback = "Open full profile",
                             ),
                             tint = colors.textSecondary,
-                            modifier = Modifier.size(18.dp),
+                            modifier = Modifier.size(18.dp).scale(scaleX = if (strings.isRtl) -1f else 1f, scaleY = 1f),
                         )
                     }
                 }
@@ -251,6 +271,7 @@ internal fun TabletReciterPane(
                 isCurrentlyPlaying = isCurrent && state.isActivelyPlaying,
                 isLoved = surah.id in lovedSurahs,
                 isDownloaded = surah.id in downloadedSurahs,
+                onOptionsClick = { optionsSurah = surah },
             )
         }
     }
