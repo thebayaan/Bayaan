@@ -130,7 +130,7 @@ public struct BayaanRootView: View {
     /// Raised to return a tab to its first screen when it is pressed while on show.
     @State var popToRootTokens: [BayaanTab: Int] = [:]
     @State var adhkarHubSignal = RootAdhkarHubSignal()
-    /// The tabs opened so far in the tablet shell, which stay mounted.
+    /// The tabs opened so far in the shells without a system tab bar, which stay mounted.
     @State var visitedTabs: Set<BayaanTab> = [.home]
     @State private var shellSizeWithoutKeyboard: CGSize = .zero
     @State var askedSurah: AskedSurah?

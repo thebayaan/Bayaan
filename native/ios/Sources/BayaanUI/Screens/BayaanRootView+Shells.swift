@@ -178,17 +178,12 @@ extension BayaanRootView {
 
     private func floatingCapsulePhoneShell(width: CGFloat, theme: BayaanTheme) -> some View {
         ZStack(alignment: .bottom) {
-            ZStack {
-                ForEach(activeTabs, id: \.self) { tab in
-                    phoneStack(for: tab, width: width)
-                        .id(stackID(for: tab))
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .opacity(selectedTab == tab ? 1 : 0)
-                        .allowsHitTesting(selectedTab == tab)
-                        .accessibilityHidden(selectedTab != tab)
+            hostedTabs { tab in
+                NavigationStack {
+                    tabContent(for: tab, windowWidth: width)
                 }
+                .id(stackID(for: tab))
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
 
             VStack(spacing: BayaanLayoutMetrics.miniPlayerGapAboveTabBar) {
                 if !showFullPlayer && player.mainPlayerTrack != nil && selectedTab != .mushaf {
@@ -219,15 +214,30 @@ extension BayaanRootView {
         }
     }
 
-    @ViewBuilder
-    private func phoneStack(for tab: BayaanTab, width: CGFloat) -> some View {
-        if tab == .home {
-            homeStack(windowWidth: width)
-        } else {
-            NavigationStack {
-                tabContent(for: tab, windowWidth: width)
+    /// The tabs of the shells that draw their own tab bar or sidebar.
+    ///
+    /// `TabView` gives each tab a hosting controller of its own. In a `ZStack` all stacks shared the
+    /// window's, and there the app never pushed a page above Home, although it had been asked to.
+    /// A tab is built when it is first shown and then stays, as in RN's `TabletTabs`.
+    private func hostedTabs<Stack: View>(@ViewBuilder _ stack: @escaping (BayaanTab) -> Stack) -> some View {
+        // `.mushaf`, `.hifz` and `.adhkar` are values of `selectedTab` without a tab of their own.
+        let shown = activeTabs.contains(selectedTab) ? selectedTab : .home
+        return TabView(selection: Binding(get: { shown }, set: { selectedTab = $0 })) {
+            ForEach(activeTabs, id: \.self) { tab in
+                Group {
+                    if tab == shown || visitedTabs.contains(tab) {
+                        stack(tab)
+                    } else {
+                        Color.clear
+                    }
+                }
+                #if os(iOS)
+                .toolbar(.hidden, for: .tabBar)
+                #endif
+                .tag(tab)
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private func floatingBottomTabBar(theme: BayaanTheme) -> some View {
@@ -281,18 +291,10 @@ extension BayaanRootView {
             tabletSidebar(width: width)
                 .ignoresSafeArea(.keyboard, edges: .bottom)
 
-            // Visited tabs stay mounted, as in RN's `TabletTabs` (`app/(tabs)/_layout.tsx`).
-            ZStack {
-                ForEach(mountedTabletTabs, id: \.self) { tab in
-                    tabletStack(for: tab, width: width)
-                        .id(tabletStackID(for: tab))
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .opacity(selectedTab == tab ? 1 : 0)
-                        .allowsHitTesting(selectedTab == tab)
-                        .accessibilityHidden(selectedTab != tab)
-                }
+            hostedTabs { tab in
+                tabletStack(for: tab, width: width)
+                    .id(tabletStackID(for: tab))
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 
@@ -332,17 +334,10 @@ extension BayaanRootView {
         )
     }
 
-    private var mountedTabletTabs: [BayaanTab] {
-        activeTabs.filter { $0 == selectedTab || visitedTabs.contains($0) }
-    }
-
     @ViewBuilder
     private func tabletStack(for tab: BayaanTab, width: CGFloat) -> some View {
         if tab == .settings {
             tabContent(for: tab, windowWidth: width, isTabletShell: true)
-        } else if tab == .home {
-            homeStack(windowWidth: width, isTabletShell: true)
-                .environment(\.collectionWindowWidth, width)
         } else {
             NavigationStack {
                 tabContent(for: tab, windowWidth: width, isTabletShell: true)

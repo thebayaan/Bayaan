@@ -122,20 +122,6 @@ extension BayaanRootView {
         }
     }
 
-    /// Home with its own stack, for the shells without a `TabView`.
-    func homeStack(windowWidth: CGFloat, isTabletShell: Bool = false) -> some View {
-        RootHomeStack(route: $homeRoute, reciter: $reciterAboveHomeRoute) {
-            tabScreen(for: .home, windowWidth: windowWidth, isTabletShell: isTabletShell)
-        } page: { page in
-            switch page {
-            case let .route(route):
-                homeDestinationView(for: route, windowWidth: windowWidth, isTabletShell: isTabletShell)
-            case let .reciter(push):
-                reciterPage(push)
-            }
-        }
-    }
-
     @ViewBuilder
     private func tabScreen(for tab: BayaanTab, windowWidth: CGFloat, isTabletShell: Bool) -> some View {
         switch tab {
