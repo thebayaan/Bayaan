@@ -23,6 +23,8 @@ public struct WordByWordStudyView: View {
     public let fontScale: Float
     public let themeSpec: MushafReadingThemeSpec
     public let initialSelectedPosition: UInt16?
+    /// The words that open Word Study; the others are only highlighted and played (RN `WBWContent.tsx`).
+    public let studyPositions: Set<UInt16>
     public let engine: (any BayaanEngineProtocol)?
     /// The mushaf's own words, their tajweed and the names of Allah. Without it the words are the
     /// word-by-word ones and no name is coloured.
@@ -43,6 +45,7 @@ public struct WordByWordStudyView: View {
         fontScale: Float,
         themeSpec: MushafReadingThemeSpec,
         initialSelectedPosition: UInt16? = nil,
+        studyPositions: Set<UInt16>,
         engine: (any BayaanEngineProtocol)? = nil,
         dataSource: (any MushafStudyDataSource)? = nil,
         onPlayWordAudio: @escaping (WbwWord) -> Void,
@@ -58,11 +61,15 @@ public struct WordByWordStudyView: View {
         self.fontScale = fontScale
         self.themeSpec = themeSpec
         self.initialSelectedPosition = initialSelectedPosition
+        self.studyPositions = studyPositions
         self.engine = engine
         self.dataSource = dataSource
         self.onPlayWordAudio = onPlayWordAudio
         self.onOpenWordDetail = onOpenWordDetail
-        self._selectedPosition = State(initialValue: initialSelectedPosition ?? words.first?.position)
+        self._selectedPosition = State(
+            initialValue: initialSelectedPosition
+                ?? (words.first { studyPositions.contains($0.position) } ?? words.first)?.position
+        )
     }
 
     private func tr(_ key: String, en: String, ar: String) -> String {
@@ -131,7 +138,11 @@ public struct WordByWordStudyView: View {
                     divineNamePositions: divineNames,
                     mushafTexts: mushafTexts,
                     onWordLongPress: { held in
-                        onOpenWordDetail(held.position)
+                        if studyPositions.contains(held.position) {
+                            onOpenWordDetail(held.position)
+                        } else {
+                            selectedPosition = held.position
+                        }
                     },
                     onWordPress: { tapped in
                         selectedPosition = tapped.position
@@ -216,22 +227,24 @@ public struct WordByWordStudyView: View {
                         HStack(spacing: 8) {
                             playButton(for: selectedWord)
 
-                            Button {
-                                onOpenWordDetail(selectedWord.position)
-                            } label: {
-                                HStack(spacing: 5) {
-                                    Text(tr("sheets:verseActions.wordStudy", en: "Word Study", ar: "دراسة الكلمات"))
-                                    Image(systemName: "arrow.forward")
-                                        .font(.system(size: 11.5, weight: .semibold))
+                            if studyPositions.contains(selectedWord.position) {
+                                Button {
+                                    onOpenWordDetail(selectedWord.position)
+                                } label: {
+                                    HStack(spacing: 5) {
+                                        Text(tr("sheets:verseActions.wordStudy", en: "Word Study", ar: "دراسة الكلمات"))
+                                        Image(systemName: "arrow.forward")
+                                            .font(.system(size: 11.5, weight: .semibold))
+                                    }
+                                    .font(BayaanFont.ui(size: 13, weight: .semibold, language: language))
+                                    .foregroundStyle(themeSpec.text)
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 9)
+                                    .background(themeSpec.text.opacity(0.06), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                    .bayaanPointerHover(cornerRadius: 10)
                                 }
-                                .font(BayaanFont.ui(size: 13, weight: .semibold, language: language))
-                                .foregroundStyle(themeSpec.text)
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 9)
-                                .background(themeSpec.text.opacity(0.06), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                                .bayaanPointerHover(cornerRadius: 10)
+                                .buttonStyle(.plain)
                             }
-                            .buttonStyle(.plain)
                         }
                     }
                     .padding(14)
