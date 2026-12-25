@@ -17,10 +17,16 @@ const TEXT_OF_GROUP: &str = "CASE WHEN t.text <> '' THEN t.text ELSE COALESCE(
     (SELECT g.text FROM tafaseer g
       WHERE g.identifier = t.identifier AND g.verse_key = t.group_verse_key), '') END";
 
-/// Editions that Quran.com files under the last verse of each passage: Fathul Majid in Bengali, Tazkirul
-/// Quran in English and Urdu. The React Native app takes that verse for the first one, as it is in all
-/// other editions, and shows every commentary one passage too late.
-const FILED_UNDER_LAST_VERSE: [&str; 3] = ["381", "817", "818"];
+/// Editions that Quran.com files under the last verse of each passage: as-Sa'di in Russian, Fathul Majid in
+/// Bengali, Tazkirul Quran in English and Urdu. The React Native app takes that verse for the first one, as it
+/// is in the other editions, and shows every commentary one passage too late. So does Quran.com for as-Sa'di,
+/// but 77:6, for example, explains the oaths of 77:1-6.
+const FILED_UNDER_LAST_VERSE: [&str; 4] = ["170", "381", "817", "818"];
+
+/// Row `t` is the verse a commentary is filed under. Two of these editions have a row for every other verse
+/// too, which was put to the commentary before it when it was saved.
+const HAS_OWN_TEXT: &str =
+    "t.text <> '' AND COALESCE(t.group_verse_key, t.verse_key) = t.verse_key";
 
 type GroupRow = (String, i64, Option<String>, Option<i64>, Option<i64>);
 
@@ -78,13 +84,14 @@ impl TafseerEngine {
         // After the last entry of a surah these editions have no text, and the previous one is wrong there.
         let mut last_verse_stmt = conn
             .prepare(&format!(
-                "SELECT {TEXT_OF_GROUP}, surah_number, group_verse_key,
-                        1 + COALESCE((SELECT MAX(p.ayah_number) FROM tafaseer p
-                                       WHERE p.identifier = ?1 AND p.surah_number = ?2
-                                         AND p.ayah_number < ?3), 0),
+                "SELECT text, surah_number, group_verse_key,
+                        1 + COALESCE((SELECT MAX(ayah_number) FROM tafaseer t
+                                       WHERE identifier = ?1 AND surah_number = ?2
+                                         AND ayah_number < ?3 AND {HAS_OWN_TEXT}), 0),
                         ayah_number
                        FROM tafaseer t
                       WHERE identifier = ?1 AND surah_number = ?2 AND ayah_number >= ?3
+                        AND {HAS_OWN_TEXT}
                       ORDER BY ayah_number
                       LIMIT 1"
             ))
