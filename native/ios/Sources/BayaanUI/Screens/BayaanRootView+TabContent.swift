@@ -399,6 +399,7 @@ extension BayaanRootView {
         isTabletShell: Bool
     ) -> some View {
         homeDestinationContent(for: route, windowWidth: windowWidth, isTabletShell: isTabletShell)
+            .legacyNavigationBar(back: route.legacyBackIcon)
             .bayaanZoomDestination(sourceID: route.zoomSourceID, in: homeZoomNamespace)
             .onAppear { pageVisibility.homeRoutePages += 1 }
             .onDisappear { pageVisibility.homeRoutePages -= 1 }

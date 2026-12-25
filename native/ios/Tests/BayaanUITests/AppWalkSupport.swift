@@ -244,6 +244,12 @@ extension AppWalkCase {
         return button.matching(NSPredicate(format: "label == %@", name)).firstMatch
     }
 
+    /// The field of the Search tab. Below iOS 26 it is the app's own.
+    var searchField: XCUIElement {
+        if #available(iOS 26.0, *) { return app.searchFields.firstMatch }
+        return element("search_field")
+    }
+
     /// The system's tab bar folds while a list scrolls and gives way to the search field on Search.
     func openTab(_ name: String) {
         let tab = tabButton(name)
