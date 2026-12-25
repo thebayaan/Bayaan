@@ -373,7 +373,10 @@ final class HifzRecitationControllerTests: XCTestCase {
 
         let rustDb = try UniFfiBayaanEngine.inMemory()
         let logAdapter = TestRecitationLogAdapter(engine: rustDb)
-        let backend = try TestLiveRustHifzBackend(refBytes: Data(sampleCrossSurahRefJson.utf8))
+        let backend = try TestLiveRustHifzBackend(
+            refBytes: Data(sampleCrossSurahRefJson.utf8),
+            marksWithoutSecondLook: true
+        )
         let capture = MockAudioCaptureSource()
         let inference = DualMutexMockInferenceBackend(judgeDelayMs: 0, initiallyLoaded: true)
 
@@ -409,21 +412,20 @@ final class HifzRecitationControllerTests: XCTestCase {
             "MAJOR-4: Unrecited .current word MUST NEVER be logged as .correct."
         )
 
-        // B. Live dismissal: make a wrong word mistake on word 1 with checking ON (and judge
-        //    unavailable so `enableSecondLook == false` finalizes mistakes immediately without
-        //    misusing `checkMistakesEnabled = false`), dismiss live ->
+        // B. Live dismissal: make a wrong word mistake on word 1 with checking ON, which
+        //    needs the judge, dismiss live ->
         //    MUST NOT resurrect as `.corrected` in RecitationSummarySheet AND MUST persist as `.dismissed`!
-        let failOpenInference = DualMutexMockInferenceBackend(
+        let judgeInference = DualMutexMockInferenceBackend(
             judgeDelayMs: 0,
             initiallyLoaded: false,
             tilawaLoadSucceeds: true,
-            judgeLoadSucceeds: false
+            judgeLoadSucceeds: true
         )
         let dismissalController = IosRecitationController(
             modelManager: manager,
             audioCapture: capture,
             engine: backend,
-            inference: failOpenInference,
+            inference: judgeInference,
             recitationLog: logAdapter
         )
         dismissalController.preparePassage(title: "Al-Fatihah 1:1", passageWords: passage, hideText: false)
@@ -433,7 +435,7 @@ final class HifzRecitationControllerTests: XCTestCase {
             try await Task.sleep(nanoseconds: 20_000_000)
         }
         XCTAssertEqual(backend.lastCheckMistakes, true)
-        XCTAssertEqual(backend.lastEnableSecondLook, false)
+        XCTAssertEqual(backend.lastEnableSecondLook, true)
         dismissalController.feedRecognizedText("بِسْمِ الحمد ٱلرَّحْمَـٰنِ ٱلرَّحِيمِ")
 
         let wrongMark = RecitationMistakeSelection(
