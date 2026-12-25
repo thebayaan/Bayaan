@@ -22,6 +22,7 @@ public struct VerseByVerseView: View {
     /// Latest jump to a surah, `nil` once the reader has gone elsewhere.
     public let surahJump: ReadingListSurahJump?
     @State private var loader = ReadingListRowLoader()
+    @Environment(\.bayaanCatalogRevision) private var catalogRevision
 
     public init(
         store: MushafReaderStore,
@@ -103,7 +104,8 @@ public struct VerseByVerseView: View {
             language: store.language,
             showTransliteration: isHafs && (store.wbwShowTransliteration || store.showTransliterationInVerseMode),
             showInlineWords: store.wbwInlineEnabled,
-            showRewayahDiffs: store.effectiveRewayahDiffsEnabled
+            showRewayahDiffs: store.effectiveRewayahDiffsEnabled,
+            dataRevision: catalogRevision
         )
     }
 
