@@ -36,7 +36,7 @@
 //!    DBs (`translations`, `tafseer`) serialize their first open through dedicated single-flight
 //!    init mutexes (`translations_init -> translations`, `tafseer_init -> tafseer`).
 //! 10. `editions_write` is taken BEFORE any of the locks in 9 by whatever writes an edition. The
-//!    bundled editions are imported over connections of their own, so readers never wait for it.
+//!     bundled editions are imported over connections of their own, so readers never wait for it.
 
 #![allow(deprecated)]
 
