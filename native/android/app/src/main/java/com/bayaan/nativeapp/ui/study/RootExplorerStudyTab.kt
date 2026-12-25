@@ -51,6 +51,7 @@ import com.bayaan.nativeapp.core.model.VerseKey
 import com.bayaan.nativeapp.i18n.BayaanStrings
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.ui.components.LocalBayaanRepository
+import com.bayaan.nativeapp.ui.mushaf.QuranText
 import kotlinx.coroutines.CancellationException
 
 private const val ROOT_SEARCH_PAGE_SIZE = 30
@@ -489,10 +490,11 @@ private fun RootOccurrenceCard(
 
             if (highlightedText.isNotEmpty()) {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                    Text(
+                    QuranText(
                         text = highlightedText,
+                        color = palette.text,
                         fontFamily = arabicFontFamily,
-                        fontSize = 18.sp,
+                        fontSizeSp = 18f,
                         lineHeight = 32.sp,
                         letterSpacing = 0.sp,
                         modifier = Modifier.fillMaxWidth(),

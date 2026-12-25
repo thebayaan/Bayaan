@@ -2,7 +2,6 @@ package com.bayaan.nativeapp.ui.adhkar
 
 import android.content.Context
 import android.graphics.BitmapFactory
-import android.graphics.Typeface as AndroidTypeface
 import android.util.LruCache
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -17,6 +16,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.Typeface
 import com.bayaan.nativeapp.core.BayaanApplication
+import com.bayaan.nativeapp.ui.mushaf.FontCopies
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.Dispatchers
@@ -161,7 +161,7 @@ object AdhkarAssets {
             for (dir in fontDirs) {
                 val file = File(dir, name)
                 if (file.isFile && file.length() > 0L) {
-                    val tf = runCatching { AndroidTypeface.createFromFile(file) }.getOrNull()
+                    val tf = FontCopies.fromFile(context, file)
                     if (tf != null) {
                         val ff = FontFamily(Typeface(tf))
                         fontCache[cacheKey] = ff
@@ -169,7 +169,7 @@ object AdhkarAssets {
                     }
                 }
             }
-            val assetTf = runCatching { AndroidTypeface.createFromAsset(context.assets, "fonts/$name") }.getOrNull()
+            val assetTf = FontCopies.fromAsset(context, "fonts/$name")
             if (assetTf != null) {
                 val ff = FontFamily(Typeface(assetTf))
                 fontCache[cacheKey] = ff

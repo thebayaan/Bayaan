@@ -7,7 +7,7 @@
 # Usage:
 #   ./scripts/smoke-android.sh <path/to/app.apk> <output-dir>
 #
-# Output: a PNG and the element tree (XML) of each screen, plus logcat.txt.
+# Output: a PNG and the element tree (XML) of each screen, plus logcat.txt, and crashes.txt after a crash.
 
 set -euo pipefail
 
@@ -43,11 +43,15 @@ check_screen() {
     adb exec-out cat /data/local/tmp/ui.xml >"$OUT/$name.xml" || true
   running="$(adb shell pidof "$PACKAGE" | tr -d '\r' || true)"
   crashes="$(adb logcat -d -b crash || true)"
-  if [[ -n "$running" && "$crashes" != *"Process: $PACKAGE"* ]]; then
+  # Android's own message about a crash keeps the process alive until someone closes it.
+  if [[ -n "$running" && "$crashes" != *"Process: $PACKAGE"* ]] && ! grep -q 'android:id/aerr_' "$OUT/$name.xml" 2>/dev/null; then
     echo "ok      $name"
   else
     echo "::error::The app stopped running on '$name'"
     failed=1
+    printf '== %s\n%s\n' "$name" "$crashes" >>"$OUT/crashes.txt"
+    # The error and the first lines of the app's own code.
+    grep -E 'FATAL|Exception|Error|Caused by|com\.bayaan|signal [0-9]' <<<"$crashes" | head -25 || true
     adb logcat -b crash -c || true
   fi
 }
@@ -58,11 +62,11 @@ open_link() {
   check_screen "$1"
 }
 
-# tap_text <text>: taps the first element that shows this text. Does nothing when there is none.
+# tap_text <text>: taps the first element with this text or this name. Does nothing when there is none.
 tap_text() {
   local bounds
   adb shell uiautomator dump /data/local/tmp/ui.xml >/dev/null 2>&1 || true
-  bounds="$(adb shell cat /data/local/tmp/ui.xml 2>/dev/null | tr '>' '\n' | grep -m1 -F "text=\"$1\"" |
+  bounds="$(adb shell cat /data/local/tmp/ui.xml 2>/dev/null | tr '>' '\n' | grep -m1 -F -e "text=\"$1\"" -e "content-desc=\"$1\"" |
     sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p' || true)"
   if [[ -z "$bounds" ]]; then
     echo "::warning::Nothing on the screen says '$1'"
@@ -110,7 +114,7 @@ adb shell input keyevent KEYCODE_BACK
 # The play button of the reader asks for a reciter first. Then a recitation in the main player.
 # Both stream.
 open_link 15-mushaf-before-play 'bayaan://mushaf?page=1'
-adb shell input tap 540 2270
+tap_text 'Play'
 SETTLE_SECONDS=4 check_screen 15-playback-settings
 tap_text 'Select Reciter'
 SETTLE_SECONDS=4 check_screen 15-select-reciter
@@ -142,6 +146,25 @@ open_link 24-surahs-tablet 'bayaan://surahs'
 open_link 24-reciter-tablet 'bayaan://reciter/mishary-alafasi'
 open_link 25-mushaf-tablet 'bayaan://mushaf?page=42'
 open_link 26-player-tablet 'bayaan://player'
+# A small phone with larger text and the three buttons at the bottom. 2 stands for gestures.
+navigation="$(adb shell settings get secure navigation_mode | tr -d '\r' || true)"
+adb shell wm size 720x1280
+adb shell wm density 320
+adb shell settings put system font_scale 1.3
+[[ "$navigation" == 2 ]] && system overlay enable com.android.internal.systemui.navbar.threebutton
+open_link 27-home-small 'bayaan://home'
+open_link 27-surahs-small 'bayaan://surahs'
+open_link 27-collection-small 'bayaan://collection'
+open_link 27-settings-small 'bayaan://settings'
+open_link 27-adhkar-small 'bayaan://adhkar'
+open_link 27-reciter-small 'bayaan://reciter/mishary-alafasi'
+open_link 27-player-small 'bayaan://player'
+open_link 27-mushaf-small 'bayaan://mushaf?page=3'
+adb shell input swipe 360 600 360 600 900
+SETTLE_SECONDS=4 check_screen 27-verse-sheet-small
+adb shell input keyevent KEYCODE_BACK
+[[ "$navigation" == 2 ]] && system overlay enable com.android.internal.systemui.navbar.gestural
+adb shell settings put system font_scale 1.0
 adb shell wm size reset
 adb shell wm density reset
 

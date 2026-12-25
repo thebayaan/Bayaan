@@ -231,9 +231,28 @@ class AppWalkCase: XCTestCase {
 // MARK: - Controls that several iPhone flows use
 
 extension AppWalkCase {
-    /// The tab bar folds while a list scrolls and gives way to the search field on Search.
+    /// The tab with this title. Below iOS 26 the app draws the bar itself, from plain buttons.
+    func tabButton(_ name: String) -> XCUIElement {
+        if #available(iOS 26.0, *) {
+            return app.tabBars.buttons[name].firstMatch
+        }
+        let identifiers = [
+            "Home": "home", "Surahs": "surahs", "Search": "search", "Collection": "collection", "Settings": "settings",
+            "الرئيسية": "home", "السور": "surahs", "بحث": "search", "مكتبتي": "collection", "الإعدادات": "settings",
+        ]
+        let button = app.buttons.matching(identifier: "bayaan_tab_\(identifiers[name] ?? name)")
+        return button.matching(NSPredicate(format: "label == %@", name)).firstMatch
+    }
+
+    /// The field of the Search tab. Below iOS 26 it is the app's own.
+    var searchField: XCUIElement {
+        if #available(iOS 26.0, *) { return app.searchFields.firstMatch }
+        return element("search_field")
+    }
+
+    /// The system's tab bar folds while a list scrolls and gives way to the search field on Search.
     func openTab(_ name: String) {
-        let tab = app.tabBars.buttons[name].firstMatch
+        let tab = tabButton(name)
         for _ in 0..<6 {
             if tab.waitForExistence(timeout: 4), tab.isHittable {
                 tab.tap()
@@ -254,6 +273,7 @@ extension AppWalkCase {
 
     /// The button that unfolds a folded tab bar, or that leads from the search field back to a tab.
     private func foldedTabButton() -> XCUIElement? {
+        guard #available(iOS 26.0, *) else { return nil }
         let names = ["Home", "Surahs", "Collection", "Settings", "الرئيسية", "السور", "مكتبتي", "الإعدادات"]
         let inBar = app.tabBars.buttons.allElementsBoundByIndex
         let elsewhere = app.buttons.matching(NSPredicate(format: "label IN %@", names)).allElementsBoundByIndex

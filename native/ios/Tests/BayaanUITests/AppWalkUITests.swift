@@ -199,7 +199,7 @@ final class AppWalkUITests: AppWalkCase {
 
     private func searchAndOpenAyah(_ query: String, name: String) {
         launch(["-BayaanStartTab", "search", "-BayaanLanguage", "en"])
-        let field = app.searchFields.firstMatch
+        let field = searchField
         see(field, "the search field", timeout: 30)
         enter(query, into: field, "the search field")
         let hit = element(identifierStartsWith: "search_verse_hit_")
@@ -243,7 +243,7 @@ final class AppWalkUITests: AppWalkCase {
 
         // As iOS reopens the app once Arabic is picked in Settings.
         launch(["-AppleLanguages", "(ar)", "-BayaanStartTab", "settings", "-BayaanLanguage", "system"])
-        see(app.tabBars.buttons["الإعدادات"], "the Settings tab in Arabic", timeout: 30)
+        see(tabButton("الإعدادات"), "the Settings tab in Arabic", timeout: 30)
         see(app.staticTexts["المظهر"].firstMatch, "the Appearance header in Arabic")
         require(dark.waitForExistence(timeout: 15) && dark.label.contains("داكن") && dark.isSelected, "Dark, in Arabic, still selected")
         shot("arabic-settings")
@@ -252,7 +252,7 @@ final class AppWalkUITests: AppWalkCase {
         shot("arabic-home")
 
         launch(["-BayaanStartTab", "settings", "-BayaanLanguage", "en"])
-        see(app.tabBars.buttons["Settings"], "the Settings tab in English again", timeout: 30)
+        see(tabButton("Settings"), "the Settings tab in English again", timeout: 30)
         require(dark.waitForExistence(timeout: 15) && dark.isSelected, "Dark to be kept")
         // Back to the theme of a new install, so that the later flows look as usual.
         let auto = element("settings_theme_picker_system")

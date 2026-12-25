@@ -102,7 +102,7 @@ public struct BayaanRootView: View {
     @State var showFullPlayer: Bool = false
     @State var playerMorphState = PlayerMorphState()
     @State var miniPlayerAnchorBox = MiniPlayerAnchorBox()
-    @State var rootSafeAreaTop: CGFloat = BayaanRootView.initialWindowSafeTop()
+    @State var rootSafeAreaTop: CGFloat = 0
     @State var playerDismissCleanupTask: Task<Void, Never>?
     @State var showMushafModal: Bool = false
     @State var mushafDeepLinkTarget: MushafDeepLinkTarget?
@@ -522,6 +522,7 @@ public struct BayaanRootView: View {
                 }
             }
             .networkStatusMonitorOverlay(networkMonitor, language: language)
+            .reportsWindowInsets()
         }
     }
 
@@ -557,16 +558,5 @@ public struct BayaanRootView: View {
                 shellSizeWithoutKeyboard = size
             }
             .ignoresSafeArea(.keyboard, edges: .bottom)
-    }
-
-    @MainActor
-    private static func initialWindowSafeTop() -> CGFloat {
-        #if os(iOS)
-        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-        let window = scenes.flatMap(\.windows).first(where: \.isKeyWindow) ?? scenes.flatMap(\.windows).first
-        return window?.safeAreaInsets.top ?? 0
-        #else
-        return 0
-        #endif
     }
 }

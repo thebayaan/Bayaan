@@ -42,6 +42,8 @@ public struct SearchView: View {
     @State private var searchBarMountTask: Task<Void, Never>?
     @State private var searchState = SearchViewState()
     @State private var showWhichAyahSheet: Bool = false
+    /// Raised to put the cursor in RN's own search field, see `LegacySearchBar`.
+    @State private var searchFieldFocusRequest: Int = 0
 
     public init(
         engine: any BayaanEngineProtocol,
@@ -96,34 +98,20 @@ public struct SearchView: View {
     public var body: some View {
         let effectiveSearchBarMounted = !isBottomGlassSearch || searchBarMounted
 
-        SearchViewInnerContent(
-            queryText: $queryText,
-            isSearchPresented: $isSearchPresented,
-            state: searchState,
-            isTabActive: isTabActive,
-            isSearchBarMounted: effectiveSearchBarMounted,
-            isBottomGlassSearch: isBottomGlassSearch,
-            windowWidth: windowWidth,
-            onOpenWhichAyah: {
-                openWhichAyahSheet()
-            },
-            engine: engine,
-            player: player,
-            hasRecitationController: resolvedRecitationController != nil,
-            script: script,
-            rewayah: rewayah,
-            collectionStore: collectionStore,
-            downloadExecutor: downloadExecutor,
-            onOpenPage: onOpenPage,
-            onOpenVerse: onOpenVerse,
-            onOpenQuranHit: onOpenQuranHit,
-            onOpenSurah: onOpenSurah
-        )
-        .modifier(ConditionalTopSafeAreaIgnoreModifier(ignoreTop: isBottomGlassSearch))
+        Group {
+            if LegacySearchBar.isUsed {
+                VStack(spacing: 0) {
+                    legacySearchBar
+                    searchContent(isSearchBarMounted: true)
+                }
+            } else {
+                searchContent(isSearchBarMounted: effectiveSearchBarMounted)
+            }
+        }
         .background(theme.background.ignoresSafeArea())
         .modifier(
             ConditionalSearchableModifier(
-                isMounted: effectiveSearchBarMounted,
+                isMounted: effectiveSearchBarMounted && !LegacySearchBar.isUsed,
                 text: $queryText,
                 isPresented: $isSearchPresented,
                 prompt: searchPlaceholder
@@ -139,6 +127,7 @@ public struct SearchView: View {
         .navigationTitle("")
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar(LegacySearchBar.isUsed ? .hidden : .automatic, for: .navigationBar)
         .toolbarBackground(isBottomGlassSearch ? .hidden : .automatic, for: .navigationBar)
         #endif
         .onAppear {
@@ -187,6 +176,48 @@ public struct SearchView: View {
         }
     }
 
+    private var legacySearchBar: some View {
+        LegacySearchBar(
+            text: $queryText,
+            isActive: $isSearchPresented,
+            focusRequest: searchFieldFocusRequest,
+            placeholder: searchPlaceholder,
+            cancelTitle: BayaanLocalizedText.t(
+                engine, "common:actions.cancel", language: language, en: "Cancel", ar: "إلغاء"
+            ),
+            clearTitle: BayaanLocalizedText.t(
+                engine, "common:actions.clear", language: language, en: "Clear", ar: "مسح"
+            )
+        )
+    }
+
+    private func searchContent(isSearchBarMounted: Bool) -> some View {
+        SearchViewInnerContent(
+            queryText: $queryText,
+            isSearchPresented: $isSearchPresented,
+            state: searchState,
+            isTabActive: isTabActive,
+            isSearchBarMounted: isSearchBarMounted,
+            isBottomGlassSearch: isBottomGlassSearch,
+            windowWidth: windowWidth,
+            onOpenWhichAyah: {
+                openWhichAyahSheet()
+            },
+            engine: engine,
+            player: player,
+            hasRecitationController: resolvedRecitationController != nil,
+            script: script,
+            rewayah: rewayah,
+            collectionStore: collectionStore,
+            downloadExecutor: downloadExecutor,
+            onOpenPage: onOpenPage,
+            onOpenVerse: onOpenVerse,
+            onOpenQuranHit: onOpenQuranHit,
+            onOpenSurah: onOpenSurah
+        )
+        .modifier(ConditionalTopSafeAreaIgnoreModifier(ignoreTop: isBottomGlassSearch))
+    }
+
     /// Mirrors `develop-ref/app/(tabs)/(b.search)/index.tsx:39-63`:
     /// iOS 27 keeps the Search tab as the detached trailing glass orb only while
     /// `.tabViewSearchActivation(.searchTabSelection)` (`automaticallyActivatesSearch = true`)
@@ -208,7 +239,9 @@ public struct SearchView: View {
 
         if !isBottomGlassSearch {
             if !active {
-                if queryText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                if LegacySearchBar.isUsed {
+                    // RN leaves its own field as it is.
+                } else if queryText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     isSearchPresented = false
                     searchState.isInSearchMode = false
                 } else {
@@ -276,6 +309,14 @@ public struct SearchView: View {
         #endif
         searchBarMounted = true
         isSearchPresented = true
+        if LegacySearchBar.isUsed {
+            // The tab may only now come on screen, and a field outside the window takes no cursor.
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(80))
+                searchFieldFocusRequest &+= 1
+            }
+            return
+        }
         #if os(iOS)
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(80))

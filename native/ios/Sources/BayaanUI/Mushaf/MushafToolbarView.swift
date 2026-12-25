@@ -487,15 +487,7 @@ public struct MushafToolbarView: View {
     }
 
     private var windowSafeBottom: CGFloat {
-        #if os(iOS)
-        let scene = UIApplication.shared.connectedScenes
-            .compactMap { $0 as? UIWindowScene }
-            .first(where: { $0.activationState == .foregroundActive })
-            ?? UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first
-        return (scene?.windows.first(where: \.isKeyWindow) ?? scene?.windows.first)?.safeAreaInsets.bottom ?? 0
-        #else
-        return 0
-        #endif
+        BayaanWindowInsets.shared.bottom
     }
 
     private var resolvedBottomPadding: CGFloat {

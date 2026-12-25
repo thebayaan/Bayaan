@@ -5,7 +5,6 @@ import android.graphics.PorterDuff
 import android.graphics.PorterDuffColorFilter
 import android.graphics.Rect
 import android.graphics.RectF
-import android.graphics.fonts.Font as PlatformFont
 import android.os.Build
 import android.view.HapticFeedbackConstants
 import androidx.compose.foundation.Canvas
@@ -94,8 +93,8 @@ data class DkLongPressHit(
  *   Rewayah diffs, Allah/Rabb spans, and Surah banner descriptors are precomputed off-main.
  * - **API 31+ (`Build.VERSION_CODES.S`):** batched `Canvas.drawGlyphs(...)` using pre-packed
  *   `IntArray` + `FloatArray` per color run for zero per-frame allocations at 120 Hz.
- * - **API 24–30 fallback:** native `Canvas.drawTextRun(..., isRtl = true, paint)` positioned at
- *   Rust `FfiShapedWordRun.x` using the loaded Digital Khatt `Typeface`.
+ * - **API 24–30:** the same glyphs, each as a character of a [GlyphFont]; where a font has none, the words'
+ *   text at Rust `FfiShapedWordRun.x`.
  * - **Exact Android `origin/develop` gestures:** single tap -> `onToggleImmersive()`; 400 ms
  *   long-press (`maxDistance = 20dp`) -> `onLongPressHit(hit)` (or `onLongPressNotReady()` while
  *   page shaping is still in progress).
@@ -145,11 +144,11 @@ fun MushafCanvas(
     val pageRecitation = rememberPageRecitation(recitation, rewayah, themeSpec)
 
     // Draws the marks the IndoPak font has no glyph for.
-    val markFont = remember(renderer, rewayah) {
-        if (renderer.effectiveFor(rewayah) != MushafRenderer.DK_INDOPAK || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
-            null
+    val markHandle = remember(renderer, rewayah) {
+        if (renderer.effectiveFor(rewayah) == MushafRenderer.DK_INDOPAK) {
+            MushafFontLoader.loadDkNativeFont(context, MushafRenderer.DK_V2, RewayahId.HAFS).takeIf { it.drawsGlyphs }
         } else {
-            MushafFontLoader.loadDkNativeFont(context, MushafRenderer.DK_V2, RewayahId.HAFS).platformFont as? PlatformFont
+            null
         }
     }
     val fontHandle = remember(renderer, rewayah, shapedPage?.lines?.firstOrNull()?.fontFamily) {
@@ -303,7 +302,7 @@ fun MushafCanvas(
                     padBottomPx = padBottomDp * density,
                     density = density,
                     fontHandle = fontHandle,
-                    hasMarkFont = markFont != null,
+                    hasMarkFont = markHandle != null,
                     defaultTextArgb = defaultTextArgb,
                     tajweedAllowed = tajweedAllowed,
                     showRewayahDiffs = showRewayahDiffs && rewayah != RewayahId.HAFS,
@@ -325,11 +324,6 @@ fun MushafCanvas(
             themeZebraVerses.isNotEmpty()
         val highlightRadiusPx = 4f * density
         val highlightPadXPx = 2f * density
-        val platformFont = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            fontHandle.platformFont as? PlatformFont
-        } else {
-            null
-        }
 
         val a11yDescription = remember(pageNumber, decorations, strings) {
             pageContentDescription(pageNumber, decorations, strings)
@@ -595,26 +589,23 @@ fun MushafCanvas(
                         -> {
                             val strokeWidthPx =
                                 mushafStrokeWidthPx(arabicTextWeight, slot.fontSizePx, density)
-                            val drawsGlyphs = platformFont != null && slot.glyphBatches.isNotEmpty()
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-                                platformFont != null &&
-                                slot.glyphBatches.isNotEmpty()
-                            ) {
-                                drawGlyphBatchesApi31(
+                            val drawsGlyphs = fontHandle.drawsGlyphs && slot.glyphBatches.isNotEmpty()
+                            if (drawsGlyphs) {
+                                drawGlyphBatches(
                                     canvas = canvas,
                                     batches = slot.glyphBatches,
                                     fontSizePx = slot.fontSizePx,
                                     strokeWidthPx = strokeWidthPx,
-                                    platformFont = platformFont,
+                                    font = fontHandle,
                                     paint = glyphPaint,
                                 )
-                                if (markFont != null && slot.markBatches.isNotEmpty()) {
-                                    drawGlyphBatchesApi31(
+                                if (markHandle != null && slot.markBatches.isNotEmpty()) {
+                                    drawGlyphBatches(
                                         canvas = canvas,
                                         batches = slot.markBatches,
                                         fontSizePx = slot.fontSizePx,
                                         strokeWidthPx = strokeWidthPx,
-                                        platformFont = markFont,
+                                        font = markHandle,
                                         paint = glyphPaint,
                                     )
                                 }
@@ -626,11 +617,7 @@ fun MushafCanvas(
                                     page = page,
                                     defaultTextArgb = defaultTextArgb,
                                     strokeWidthPx = strokeWidthPx,
-                                    dkTypeface = if (slot.lineType == FfiMushafLineType.BASMALLAH) {
-                                        basmalaTypeface ?: fontHandle.typeface
-                                    } else {
-                                        fontHandle.typeface
-                                    },
+                                    dkTypeface = fontHandle.typeface,
                                     paint = fallbackTextPaint,
                                 )
                             }

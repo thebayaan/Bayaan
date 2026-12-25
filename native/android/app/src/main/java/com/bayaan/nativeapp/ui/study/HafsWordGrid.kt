@@ -2,26 +2,20 @@ package com.bayaan.nativeapp.ui.study
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -31,7 +25,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -43,7 +36,7 @@ import com.bayaan.nativeapp.core.model.MushafScript
 import com.bayaan.nativeapp.core.model.RewayahId
 import com.bayaan.nativeapp.core.model.WbwWord
 import com.bayaan.nativeapp.ui.mushaf.MushafTextWeight
-import com.bayaan.nativeapp.ui.mushaf.arabicTextWeight
+import com.bayaan.nativeapp.ui.mushaf.QuranText
 
 /**
  * Shared Hafs word-by-word RTL interactive grid matching `origin/develop`
@@ -219,18 +212,18 @@ private fun GridArabicText(
     fontWeight: FontWeight,
     textWeight: MushafTextWeight,
 ) {
-    var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
-    Text(
+    QuranText(
         text = text,
+        color = color,
+        fontSizeSp = fontSizeSp,
+        textWeight = textWeight,
         style = digitalKhattTightTextStyle(
             fontFamily = fontFamily,
             fontSizeSp = fontSizeSp,
             color = color,
             fontWeight = fontWeight,
         ),
-        onTextLayout = { layout = it },
         modifier = Modifier
-            .trimDigitalKhattVerticalPadding(fontSizeSp = fontSizeSp, ascentEm = 0.86f, descentEm = 0.34f)
-            .arabicTextWeight(textWeight, fontSizeSp) { layout },
+            .trimDigitalKhattVerticalPadding(fontSizeSp = fontSizeSp, ascentEm = 0.86f, descentEm = 0.34f),
     )
 }

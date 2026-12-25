@@ -38,6 +38,7 @@ import com.bayaan.nativeapp.core.model.RewayahId
 import com.bayaan.nativeapp.core.model.VerseKey
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.ui.components.BayaanMushafIcons
+import com.bayaan.nativeapp.ui.mushaf.QuranText
 
 private const val INITIAL_PHRASE_MATCHES_VISIBLE = 10
 
@@ -138,10 +139,10 @@ fun SharedPhrasesStudyTab(
                 ) {
                     if (phraseText.isNotBlank()) {
                         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                            Text(
+                            QuranText(
                                 text = shownPhrase,
                                 fontFamily = arabicFontFamily,
-                                fontSize = 19.sp,
+                                fontSizeSp = 19f,
                                 lineHeight = 32.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 letterSpacing = 0.sp,
@@ -255,10 +256,10 @@ fun SharedPhrasesStudyTab(
                                         )
                                     }
                                     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                                        Text(
+                                        QuranText(
                                             text = formatted,
                                             fontFamily = arabicFontFamily,
-                                            fontSize = 18.sp,
+                                            fontSizeSp = 18f,
                                             lineHeight = 31.sp,
                                             letterSpacing = 0.sp,
                                             color = palette.text,

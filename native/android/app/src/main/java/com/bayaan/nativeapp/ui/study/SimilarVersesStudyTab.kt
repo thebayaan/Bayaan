@@ -35,6 +35,7 @@ import com.bayaan.nativeapp.core.model.SimilarVerseMatch
 import com.bayaan.nativeapp.core.model.VerseKey
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.ui.components.BayaanMushafIcons
+import com.bayaan.nativeapp.ui.mushaf.QuranText
 
 private const val INITIAL_SIMILAR_VERSES_VISIBLE = 20
 
@@ -136,10 +137,10 @@ fun SimilarVersesStudyTab(
                     )
                     if (targetArabic.isNotBlank()) {
                         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                            Text(
+                            QuranText(
                                 text = shownArabic,
                                 fontFamily = arabicFontFamily,
-                                fontSize = 17.sp,
+                                fontSizeSp = 17f,
                                 lineHeight = 30.sp,
                                 letterSpacing = 0.sp,
                                 color = palette.textSecondary,

@@ -53,6 +53,7 @@ import com.bayaan.nativeapp.core.model.VerseKey
 import com.bayaan.nativeapp.i18n.BayaanStrings
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.ui.components.LocalBayaanRepository
+import com.bayaan.nativeapp.ui.mushaf.QuranText
 import kotlinx.coroutines.CancellationException
 
 // ── Readings of one word (services/mushaf/wordReadingsFormat.ts) ─────────────
@@ -707,8 +708,10 @@ private fun ReadingText(
 ) {
     val shown = remember(text, silahIndices, palette.silahTint) { withSilah(text, silahIndices, palette.silahTint) }
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-        Text(
+        QuranText(
             text = shown,
+            color = palette.text,
+            fontSizeSp = fontSizeSp,
             style = digitalKhattTightTextStyle(
                 fontFamily = fontFamily,
                 fontSizeSp = fontSizeSp,

@@ -328,6 +328,7 @@ public struct ReciterDetailView: View {
                 background: theme.background
             )
         )
+        .legacyNavigationBar()
         .toolbar {
             #if os(iOS)
             ToolbarItemGroup(placement: .topBarTrailing) {

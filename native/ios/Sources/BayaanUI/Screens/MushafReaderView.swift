@@ -418,15 +418,7 @@ public struct MushafReaderView: View {
     }
 
     private func resolvedWindowSafeTop() -> CGFloat {
-        #if os(iOS)
-        let scene = UIApplication.shared.connectedScenes
-            .compactMap { $0 as? UIWindowScene }
-            .first(where: { $0.activationState == .foregroundActive })
-            ?? UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first
-        return (scene?.windows.first(where: \.isKeyWindow) ?? scene?.windows.first)?.safeAreaInsets.top ?? 0
-        #else
-        return 0
-        #endif
+        BayaanWindowInsets.shared.top
     }
 
     /// An iPad book page fades into the backdrop at its bottom edge too; other pages only soften.

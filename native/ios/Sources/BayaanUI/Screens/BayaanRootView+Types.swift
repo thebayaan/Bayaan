@@ -29,6 +29,11 @@ enum BayaanHomeNavigationRoute: Hashable {
     case systemPlaylist(SystemPlaylistLocalizedMetaModel, zoomSourceID: String? = nil)
     case browseAllSurahs(zoomSourceID: String? = nil)
 
+    var legacyBackIcon: LegacyBackIcon {
+        if case .adhkar = self { return .chevron }
+        return .arrow
+    }
+
     var zoomSourceID: String? {
         switch self {
         case let .browseAllReciters(_, id): return id

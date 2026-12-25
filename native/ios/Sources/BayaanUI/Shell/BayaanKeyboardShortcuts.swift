@@ -676,7 +676,10 @@ public final class BayaanKeyCommandCenter {
             propertyList: command.key.rawValue
         )
         key.wantsPriorityOverSystemBehavior = command.key.typesText
-        key.repeatBehavior = command.repeatable ? .repeatable : .nonRepeatable
+        // The SDK offers this for every iOS, but iOS 18 has no such method and stops the app.
+        if key.responds(to: NSSelectorFromString("setRepeatBehavior:")) {
+            key.repeatBehavior = command.repeatable ? .repeatable : .nonRepeatable
+        }
         if #available(iOS 17.0, *) {
             key.allowsAutomaticLocalization = false
         }
