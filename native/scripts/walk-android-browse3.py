@@ -396,6 +396,86 @@ def tablet():
         shell("wm size reset; wm density reset")
 
 
+def filter_sheet():
+    """The filters of the reciter list count after "Apply", and "Reset" takes them back."""
+    open_tab("Search")
+    tap_at(min((e for e in elements() if e.says("Reciters")), key=lambda e: e.center[1]))
+    find("Browse All")
+    tap("Filter Reciters")
+    find("Rewayat Types")
+    tap_at(scroll_to(re.compile("^Warsh")))
+    save("filter-chosen")
+    tap("Apply")
+    find(re.compile(r"^\d+ reciters? found"))
+    time.sleep(1)
+    save("filter-applied")
+    expect(not shows("Hafs"), "a reciter without Warsh is in the list")
+    tap("Filter Reciters")
+    tap("Reset")
+    if shows("Apply"):
+        tap("Apply")
+    find("Hafs")
+    expect(not shows("Clear All"), "a filter is left after the reset")
+
+
+def shared_recitation():
+    """A shared surah carries the link to this recitation, and the link plays it."""
+    reciter_page()
+    surah_menu("Al-Kawthar")
+    tap("Share")
+    time.sleep(4)
+    save("share-surah")
+    link = next((m.group(0) for text in labels() if (m := re.search(r"https://\S+", text))), "")
+    print(f"        shared: {link}", flush=True)
+    expect("/reciter/mishary-alafasi/108" in link, f"the shared link is '{link}'")
+    back()
+    lists.follow(link)
+    wait_for_track("Al-Kawthar", RECITER)
+    headset("pause")
+
+
+def own_shelves():
+    """Favourites and playlists have shelves on Home, and a playlist keeps its colour."""
+    open_link("bayaan://reciter/" + lists.OTHER_SLUG)
+    tap("Favorite")
+    find("Favorited")
+    open_tab("Collection")
+    tap("Add to Collection")
+    tap("Create New Playlist")
+    tap("Playlist Name")
+    type_text("Green walk")
+    tap("Green")
+    tap("Create")
+    restart()
+    open_section("Playlists")
+    tap("Green walk")
+    tap("More options for Green walk")
+    tap("Edit Playlist")
+    save("playlist-colour")
+    expect(is_on("Green"), "the playlist lost its colour")
+    tap("Cancel")
+
+    open_tab("Home")
+    scroll_to("Your Favorites")
+    save("shelf-favourites")
+    tap_at(scroll_to(re.compile(f"^{OTHER}")))
+    find("Favorited")
+    tap("Favorited")
+    open_tab("Home")
+    scroll_to("Your Playlists")
+    save("shelf-playlists")
+    tap_at(scroll_to(re.compile("^Green walk")))
+    find("More options for Green walk")
+    tap("More options for Green walk")
+    tap("Delete Playlist")
+    tap("Delete")
+    open_tab("Home")
+    time.sleep(2)
+    for _ in range(3):
+        expect(not shows("Your Playlists"), "the shelf stays without a playlist")
+        browse.scroll()
+
+
 def welcome_to_the_end():
     """All welcome cards up to "Get Started", which ends them for good."""
     shell(f"pm clear {PACKAGE}")
@@ -423,6 +503,9 @@ FLOWS = [
     reading_themes,
     reciter_page_details,
     about_the_app,
+    filter_sheet,
+    shared_recitation,
+    own_shelves,
     welcome_to_the_end,
     # Last: the emulator does not always survive the large screen.
     tablet,
