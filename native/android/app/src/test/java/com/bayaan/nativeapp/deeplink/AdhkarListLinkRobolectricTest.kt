@@ -58,11 +58,12 @@ class AdhkarListLinkRobolectricTest {
         composeRule.mainClock.autoAdvance = false
         val app = ApplicationProvider.getApplicationContext<BayaanApplication>()
         app.attachPlayerBridge(InMemoryPlayerBridge())
-        assertTrue(waitUntil(60_000L) { app.assetBootstrapManager.state.value.isReady && app.nativeEngine.isHydrated.value })
-        // The test application has no bundled data; the lists need this one file.
+        // The lists need this one file. Where the whole bundle is staged, unpacking it takes minutes
+        // here, so the test does not wait for that.
         val staged = StagedRustTestHarness.resolveStagedAssetsDir()
         File(staged, "data/adhkar.json").copyTo(File(app.filesDir, "bayaan_data/data/adhkar.json"), overwrite = true)
         app.nativeEngine.reloadAssetsDir(null)
+        assertTrue("The engine must be hydrated", waitUntil(60_000L) { app.nativeEngine.isHydrated.value })
         val controller = Robolectric.buildActivity(
             MainActivity::class.java,
             Intent(Intent.ACTION_VIEW, Uri.parse(uri)),
