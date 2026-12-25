@@ -25,16 +25,17 @@ walk = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(walk)
 
 from_walk = (
-    "Failed", "back", "elements", "expect", "find", "media", "open_link", "open_tab", "save", "shell", "shows",
-    "tap", "type_text", "wait_for_media",
+    "Failed", "back", "elements", "expect", "find", "media", "open_link", "open_tab", "save",
+    "shell", "shows", "tap", "type_text", "wait_for_media",
 )
-(Failed, back, elements, expect, find, media, open_link, open_tab, save, shell, shows,
- tap, type_text, wait_for_media) = (getattr(walk, name) for name in from_walk)
+(Failed, back, elements, expect, find, media, open_link, open_tab, save,
+ shell, shows, tap, type_text, wait_for_media) = (getattr(walk, name) for name in from_walk)
 PACKAGE, ACTIVITY, PLAYING, PAUSED = walk.PACKAGE, walk.ACTIVITY, walk.PLAYING, walk.PAUSED
 
 RECITER = "Mishary Alafasi"
 RECITER_LINK = "bayaan://reciter/mishary-alafasi"
-SEARCH_FIELD = re.compile("Search surahs, reciters or ayahs$")
+# A field has no other name while the cursor is in it.
+ANY_FIELD = re.compile("")
 
 
 # ── What walk-android.py does not have ───────────────────────────────────────────────────────────
@@ -61,8 +62,11 @@ def is_reachable(element):
 def scroll_to(wanted, tries=8):
     """Scrolls down until something that says `wanted` can be tapped."""
     for _ in range(tries):
-        for element in elements():
-            if element.says(wanted) and is_reachable(element):
+        seen = elements()
+        # A sheet lies over the tab bar.
+        is_sheet = any(element.says("Close sheet") for element in seen)
+        for element in seen:
+            if element.says(wanted) and (is_sheet or is_reachable(element)):
                 return element
         scroll()
     label = wanted.pattern if isinstance(wanted, re.Pattern) else wanted
@@ -125,6 +129,19 @@ def clear_field(length=40):
     shell("input keyevent KEYCODE_MOVE_END")
     shell("input keyevent " + " ".join(["KEYCODE_DEL"] * length))
     time.sleep(1)
+
+
+def open_verse_sheet():
+    """Holds a finger on page 3. After a cold start the page takes a moment before it answers."""
+    open_link("bayaan://mushaf?page=3")
+    find(re.compile(r"^Page 3\b"), seconds=40)
+    for _ in range(3):
+        time.sleep(2)
+        shell("input swipe 540 1000 540 1000 900")
+        time.sleep(2)
+        if shows("Play from Here"):
+            return
+    raise Failed("holding a finger on a verse opens nothing")
 
 
 def surah_options(name):
@@ -191,10 +208,10 @@ def search_and_recents():
     open_tab("Search")
     for typed, wanted in (
         ("kahf", re.compile("^Surah Al-Kahf,")),
-        ("husary", re.compile("(?i)hus+a?ry")),
+        ("husary", re.compile("Hussary")),
         ("hgvplk", re.compile("^Surah Ar-Rahman,")),
     ):
-        tap(SEARCH_FIELD, kind="EditText")
+        tap(ANY_FIELD, kind="EditText")
         clear_field(10)
         type_text(typed)
         # The field itself says what was typed.
@@ -210,7 +227,7 @@ def search_and_recents():
         open_tab("Search")
         if shows("Cancel"):
             tap("Cancel")
-        tap(SEARCH_FIELD, kind="EditText")
+        tap(ANY_FIELD, kind="EditText")
 
     open_recents()
     find(re.compile("^Surah Ar-Rahman,"))
@@ -249,6 +266,8 @@ def playlist():
 
     open_playlist("First name")
     save("playlist-three")
+    # What was added last stands first.
+    names.reverse()
     expect(order_of(names) == names, f"the order is {order_of(names)}")
 
     tap("More options for First name")
@@ -270,9 +289,9 @@ def playlist():
     save("playlist-moved")
     expect(order_of(names) == moved, f"after the move the order is {order_of(names)}")
 
-    tap("More options for Al-Fatihah")
+    tap(f"More options for {names[0]}")
     tap_at(scroll_to("Remove from Playlist"))
-    wait_gone("More options for Al-Fatihah")
+    wait_gone(f"More options for {names[0]}")
     restart()
     open_playlist("Second name")
     save("playlist-after-restart")
@@ -403,7 +422,7 @@ def settings_kept():
     open_setting("Default Reciter")
     tap(re.compile("^Search reciters"), kind="EditText")
     type_text("husary")
-    found = [e for e in elements() if e.says(re.compile("(?i)hus+a?ry")) and "EditText" not in e.kind]
+    found = [e for e in elements() if e.says(re.compile("Hussary"))]
     expect(found, "the default reciter's search does not find 'husary'")
     reciter = found[0]
     name = reciter.text or reciter.description
@@ -497,13 +516,11 @@ def back_button():
     """From every depth, Back ends on Home and then leaves the app."""
 
     def to_verse_sheet():
-        open_link("bayaan://mushaf?page=3")
-        find(re.compile(r"^Page 3\b"))
-        shell("input swipe 540 1000 540 1000 900")
-        find("Play from Here")
+        open_verse_sheet()
 
     def to_reciter_options():
         open_link(RECITER_LINK)
+        tap("Asc")
         surah_options("Al-Fatihah")
 
     def to_storage():
@@ -550,9 +567,7 @@ def back_button():
 def changes_under_a_sheet():
     """Turning the phone or dark mode keeps an open sheet and what was typed into it."""
     try:
-        open_link("bayaan://mushaf?page=3")
-        find(re.compile(r"^Page 3\b"))
-        shell("input swipe 540 1000 540 1000 900")
+        open_verse_sheet()
         tap("Add Note")
         if shows("Write your note here..."):
             tap("Write your note here...")

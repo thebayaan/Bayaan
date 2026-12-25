@@ -357,6 +357,8 @@ class BayaanForwardingPlayer(
         activeChannel = FfiAudioChannel.IDLE
         adhkarTrackControls = null
         authoritativeMetadata = MediaMetadata.EMPTY
+        // A track that failed is still in the player for the lock screen; without it nothing is left to show.
+        if (playbackState == Player.STATE_IDLE) super.clearMediaItems()
         notifyListeners(metadataChanged = true)
         notifyQueueIfChanged()
     }

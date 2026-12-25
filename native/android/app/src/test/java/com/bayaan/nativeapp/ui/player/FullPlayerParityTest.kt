@@ -262,6 +262,36 @@ class FullPlayerParityTest {
         composeRule.onNodeWithText("2:50-51", substring = true).assertExists()
     }
 
+    @Test
+    fun repeatSettingsStayWithTheSurahTheyWereOpenedFor() = withEngine { engine, i18n ->
+        val calls = mutableListOf<String>()
+        var state by mutableStateOf(playing(track(111), track(110), index = 0))
+        composeRule.setContent {
+            Shell(engine, i18n) {
+                FullPlayerSheet(
+                    state = state,
+                    actions = PlayerActions(
+                        onSelectQueueItem = { calls += "select $it" },
+                        onStartRepeatStudio = { request, _ -> calls += "repeat ${request.surah}" },
+                    ),
+                    onDismiss = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithContentDescription("Repeat").performTouchInput { longClick() }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("111:1", substring = true).assertExists()
+
+        // The next surah begins while the sheet is open.
+        state = playing(track(111), track(110), index = 1)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("111:1", substring = true).assertExists()
+        composeRule.onNodeWithText("Start").performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf("select 0", "repeat 111"), calls)
+    }
+
     // ── Mini player and dock ─────────────────────────────────────────────────
 
     @Test

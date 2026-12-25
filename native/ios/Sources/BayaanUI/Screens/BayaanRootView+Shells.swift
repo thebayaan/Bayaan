@@ -270,11 +270,16 @@ extension BayaanRootView {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(BayaanPressScaleStyle(scaleTo: 0.95))
+                .accessibilityShowsLargeContentViewer {
+                    Text(tabTitle(for: tab))
+                }
                 .accessibilityLabel(tabTitle(for: tab))
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
                 .accessibilityIdentifier(tabSidebarAccessibilityId(for: tab))
             }
         }
+        // Larger names do not fit five to a row; a long press shows them large instead.
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         .padding(.horizontal, 8)
         .frame(height: BayaanLayoutMetrics.tabBarHeight)
         .frostedCapsule(theme: theme)

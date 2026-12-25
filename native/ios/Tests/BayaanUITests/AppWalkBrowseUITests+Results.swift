@@ -85,6 +85,16 @@ extension AppWalkBrowseUITests {
         require(element("player_reciter_switcher_button").label.contains("Hafs") || anything(containing: "Hafs").exists, "Hafs in the player")
         shot("in-order")
 
+        // Play all follows the order of the list on show.
+        openMishary()
+        showShortSurahs()
+        tap(element("reciter_play_all_button"), "Play all in descending order")
+        // The order is kept, and the flows after this one look for the first surahs.
+        tap(element("reciter_sort_asc"), "Asc on the reciter's page")
+        seeMiniPlayer("An-Nas")
+        require(upNextOfPlayer().first == "Al-Falaq", "Al-Falaq after An-Nas")
+        shot("descending")
+
         openMishary()
         tap(element("reciter_shuffle_button"), "Shuffle")
         require(waitUntil(60) { miniPlayerButton.exists && miniPlayerButton.label == "Pause" }, "a surah to play")
@@ -252,6 +262,30 @@ extension AppWalkBrowseUITests {
         openCollection("loved")
         see(element("collection_loved_empty"), "no loved surahs after a restart", timeout: 30)
         shot("empty")
+    }
+
+    // MARK: - Bars below iOS 26
+
+    /// A touch beside the buttons of the floating bars must not reach the list behind them.
+    func testP_BarsKeepTheirTouches() throws {
+        if #available(iOS 26.0, *) { throw XCTSkip("The system draws the bars on iOS 26") }
+        flow = "bars"
+        openMishary()
+        play(surah: 2)
+        let name = miniPlayer.label
+        for (bar, points) in [
+            ("bayaan_mini_player_container", [CGVector(dx: 0.012, dy: 0.5), CGVector(dx: 0.988, dy: 0.5)]),
+            ("bayaan_phone_tab_bar", [CGVector(dx: 0.012, dy: 0.5), CGVector(dx: 0.988, dy: 0.5)]),
+        ] {
+            for point in points {
+                element(bar).coordinate(withNormalizedOffset: point).tap()
+                waitUntil(2) { false }
+                require(element("reciter_detail_screen").exists, "the reciter's page still open after a touch on \(bar)")
+                require(!playPause.exists || !playPause.isHittable, "no other page after a touch on \(bar)")
+                require(miniPlayer.label == name, "\(name) still in the player, not \(miniPlayer.label)")
+            }
+        }
+        shot("untouched")
     }
 
     private func askToUnloveAll() {

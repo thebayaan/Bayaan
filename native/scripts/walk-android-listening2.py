@@ -68,8 +68,8 @@ def arabic_text():
     return [e.text for e in sorted(lines, key=lambda e: e.box[1])]
 
 
-def reader_settings(page, rewayah="hafs"):
-    """The reader's playback settings, with the reciter who has verse timings chosen."""
+def reader_settings(page, rewayah="hafs", reciter=walk.RECITER):
+    """The reader's playback settings with one of the two reciters chosen whose verse timings this build knows."""
     open_link(f"bayaan://mushaf?page={page}&rewayah={rewayah}")
     find(re.compile(rf"^Page {page}\b"))
     tap("Play")
@@ -77,9 +77,10 @@ def reader_settings(page, rewayah="hafs"):
         wait_for_media(PLAYING)
         tap("Playback options")
     find("Playback Settings")
-    if shows("Select Reciter"):
-        tap("Select Reciter")
-        tap(re.compile(rf"^{walk.RECITER}"))
+    if not shows(re.compile(rf"^{reciter}")):
+        # The reciter is the last row: it names the one of last time.
+        tap_at(below("RECITER", re.compile("[a-z]{3}")))
+        tap(re.compile(rf"^{reciter}"))
 
 
 # ── Flows ────────────────────────────────────────────────────────────────────────────────────────
@@ -113,6 +114,8 @@ def reader_range():
 def reader_steps_and_verse_repeat():
     """Next and previous go one verse, and Repeat on a verse stays on that verse."""
     reader_settings(1)
+    for chip in [e for e in elements() if e.says("1 time")]:
+        tap_at(chip)
     tap(re.compile("^Play$"))
     wait_for(lambda: "1:2" in playback()[3], 40, "it never came to verse 2")
     tap("Pause")
@@ -139,18 +142,23 @@ def reader_steps_and_verse_repeat():
 
 def reader_in_another_rewayah():
     """In the Mushaf of Warsh the verses have the numbers of Warsh, whoever recites."""
-    reader_settings(1, rewayah="warsh")
-    save("warsh-settings")
-    tap(re.compile("^Play$"))
-    wait_for_media(PLAYING)
-    heard = recited(75)
-    save("warsh-recited")
-    print(f"        recited: {heard}", flush=True)
-    # The basmala is no verse there, and the last verse of Hafs is two.
-    numbers = [v for v in heard if v]
-    expect(numbers[:1] == ["1:1"], f"the first verse is {numbers[:1]}")
-    last = [int(n) for n in re.findall(r"\d+", numbers[-1].split(":")[1])] if numbers else [0]
-    expect(max(last) == 7, f"the last verse is {numbers[-1:]}")
+    wrong = []
+    for reciter in ("Mahmoud Khalil Al-Hussary", walk.RECITER):
+        reader_settings(1, rewayah="warsh", reciter=reciter)
+        for chip in [e for e in elements() if e.says("1 time")]:
+            tap_at(chip)
+        save("warsh-settings")
+        tap(re.compile("^Play$"))
+        wait_for_media(PLAYING)
+        heard = recited(90)
+        save("warsh-recited")
+        print(f"        {reciter}: {heard}", flush=True)
+        # The basmala is no verse there, and the last verse of Hafs is two.
+        numbers = [verse for verse in heard if verse]
+        counted = [int(n) for verse in numbers for n in re.findall(r"\d+", verse.split(":")[1])]
+        if numbers[:1] != ["1:1"] or counted != list(range(1, 8)):
+            wrong.append(f"{reciter}: {numbers}")
+    expect(not wrong, "; ".join(wrong))
 
 
 def player_range():
@@ -175,9 +183,11 @@ def player_range():
     places, end = [], time.monotonic() + 100
     while time.monotonic() < end:
         state, at, _, _ = playback()
-        if state != PLAYING and places:
+        if state == PLAYING:
+            places.append(at)
+        # A jump loads for a moment.
+        elif places and state != 6:
             break
-        places.append(at)
     returns = sum(1 for before, after in zip(places, places[1:]) if after < before - 400)
     print(f"        went back {returns} times, between {min(places)} and {max(places)} ms", flush=True)
     save("player-range-over")
@@ -266,9 +276,11 @@ def shared_recording():
         expect(row, f"the phone does not list {name}")
         if closed:
             shell(f"am force-stop {PACKAGE}")
+        # `am` grants access only to the address that is the data too.
+        uri = f"content://media/external/audio/media/{row.group(1)}"
         shell(
-            "am start -a android.intent.action.SEND -t audio/mpeg --grant-read-uri-permission "
-            f"--eu android.intent.extra.STREAM content://media/external/audio/media/{row.group(1)} -n {walk.ACTIVITY}"
+            f"am start -a android.intent.action.SEND -d {uri} -t audio/mpeg --grant-read-uri-permission "
+            f"--eu android.intent.extra.STREAM {uri} -n {walk.ACTIVITY}"
         )
         time.sleep(8)
         save(name)
@@ -286,7 +298,7 @@ def text_of_the_rewayah():
     """The player shows the words of the rewayah that is recited, and the next surah's when that begins."""
     shown = {}
     for rewayah in ("Warsh", "Hafs"):
-        play_rewayah("Al-Fatihah", rewayah)
+        play_rewayah("Al-Fatihah", rewayah, order="Asc")
         headset("pause")
         open_player()
         time.sleep(4)

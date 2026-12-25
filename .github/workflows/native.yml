@@ -462,6 +462,56 @@ jobs:
           path: ${{ runner.temp }}/screens
           retention-days: 7
 
+  # Temporary: shows whether the app would run on 32-bit phones, which it does not ship for.
+  # Runs for a push whose message contains [android-32].
+  android-32:
+    name: 32-bit Android
+    if: github.event_name == 'push' && contains(github.event.head_commit.message, '[android-32]')
+    concurrency:
+      group: native-android-32-${{ github.ref }}
+      cancel-in-progress: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 80
+    defaults:
+      run:
+        working-directory: native
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build the app
+        uses: ./native/ci/android-app
+        with:
+          abi: x86
+
+      - name: Start the emulator
+        uses: ./native/ci/android-emulator
+        with:
+          api: '30'
+          abi: x86
+
+      - name: Open the app in the emulator
+        id: smoke
+        timeout-minutes: 25
+        run: >-
+          ./scripts/smoke-android.sh
+          android/app/build/outputs/apk/benchmark/app-benchmark.apk
+          "$RUNNER_TEMP/screens"
+
+      - name: Use the app
+        if: always() && steps.smoke.outcome != 'skipped'
+        continue-on-error: true
+        timeout-minutes: 20
+        run: ./scripts/walk-android.py "$RUNNER_TEMP/screens"
+
+      - name: Upload screenshots
+        if: always() && steps.smoke.outcome != 'skipped'
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-32
+          path: ${{ runner.temp }}/screens
+          retention-days: 7
+
   # Longer walks through one part of the app each, only when a push asks for them (see above).
   android-walks:
     name: Android walks (${{ matrix.part }})
@@ -887,6 +937,64 @@ jobs:
           compression-level: 0
           retention-days: 3
 
+  # Takes the newest builds of the two jobs above, from any run, so that it needs one Mac only.
+  upgrade-ios-lab:
+    name: iOS update lab (simulator)
+    if: github.event_name == 'push' && contains(github.event.head_commit.message, '[upgrade-lab-ios-run]')
+    concurrency:
+      group: native-upgrade-ios-lab-${{ github.ref }}
+      cancel-in-progress: true
+    runs-on: macos-26
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Both apps
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/apps" && cd "$RUNNER_TEMP/apps"
+          for app in rn native; do
+            id=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=upgrade-lab-ios-$app&per_page=1" --jq '.artifacts[0].id')
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$app.zip"
+            mkdir "$app" && unzip -q "$app.zip" -d "$app"
+            ditto -x -k "$app"/*.zip "$app"
+          done
+          ls -d ./*/Bayaan.app
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install Maestro
+        run: |
+          curl -fsSL https://get.maestro.mobile.dev | bash
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+
+      - name: Use the old app and update it
+        id: lab
+        timeout-minutes: 75
+        env:
+          MAESTRO_DRIVER_STARTUP_TIMEOUT: '300000'
+          MAESTRO_CLI_NO_ANALYTICS: '1'
+        run: >-
+          python3 -u native/scripts/upgrade-lab-ios.py "$RUNNER_TEMP/apps/rn/Bayaan.app"
+          "$RUNNER_TEMP/apps/native/Bayaan.app" "$RUNNER_TEMP/lab"
+
+      - name: Upload what the update left
+        if: always() && steps.lab.outcome != 'skipped'
+        uses: actions/upload-artifact@v4
+        with:
+          name: upgrade-lab-ios-result
+          path: ${{ runner.temp }}/lab
+          retention-days: 7
+
   # Opens the app on the older iOS versions it promises to run on; below iOS 26 it draws its tab bar
   # itself. Runs for a push whose message contains [ios-18].
   ios-18:
@@ -1221,6 +1329,17 @@ jobs:
             build > release-build.log 2>&1 || true
           grep -E 'error:|BUILD (SUCCEEDED|FAILED)' release-build.log | sort -u | head -100
           grep -q 'BUILD SUCCEEDED' release-build.log
+
+      # The optimised build is the one people get, and it leaves out all test options.
+      - name: Walk through the store build
+        if: always() && steps.release.outcome == 'success'
+        timeout-minutes: 15
+        env:
+          STORE_BUILD: '1'
+        run: |
+          flows=AppWalkUITests/testA_FirstStartAndPlay,AppWalkUITests/testB_Bookmark
+          flows=$flows,AppWalkUITests/testD_Search,AppWalkUITests/testH_Persistence
+          ./scripts/walk-ios.sh ios "$RUNNER_TEMP/screens/store" iPhone "$flows"
 
       - name: Upload screenshots
         if: always() && steps.smoke.outcome != 'skipped'

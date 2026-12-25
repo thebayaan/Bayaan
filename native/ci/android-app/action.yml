@@ -1,8 +1,13 @@
 # @ai-generated
 name: Android app for the emulator
 description: >-
-  Builds the shrunk app for x86_64, with one bundled recitation that has verse timings. The APK is
+  Builds the shrunk app for one processor type, with one bundled recitation that has verse timings. The APK is
   native/android/app/build/outputs/apk/benchmark/app-benchmark.apk.
+
+inputs:
+  abi:
+    description: The processor type, "x86_64" or the 32-bit "x86".
+    default: x86_64
 
 runs:
   using: composite
@@ -27,8 +32,8 @@ runs:
           ~/.cargo/registry
           ~/.cargo/git
           native/target
-        key: native-android-start-${{ runner.os }}-${{ hashFiles('native/Cargo.lock') }}-${{ hashFiles('native/crates/**') }}
-        restore-keys: native-android-start-${{ runner.os }}-${{ hashFiles('native/Cargo.lock') }}-
+        key: ${{ inputs.abi == 'x86_64' && 'native-android-start' || 'native-android-32' }}-${{ runner.os }}-${{ hashFiles('native/Cargo.lock') }}-${{ hashFiles('native/crates/**') }}
+        restore-keys: ${{ inputs.abi == 'x86_64' && 'native-android-start' || 'native-android-32' }}-${{ runner.os }}-${{ hashFiles('native/Cargo.lock') }}-
 
     # Debug assertions and overflow checks stay on, unlike in a release build.
     - name: Rust library for the emulator
@@ -38,18 +43,19 @@ runs:
         CARGO_PROFILE_DEV_OPT_LEVEL: '2'
         CARGO_PROFILE_DEV_DEBUG: '0'
         CARGO_TARGET_X86_64_LINUX_ANDROID_RUSTFLAGS: '-C link-arg=-Wl,-z,max-page-size=16384'
+        ABI: ${{ inputs.abi }}
       run: |
         rustup toolchain install stable --profile minimal
         rustup default stable
-        rustup target add x86_64-linux-android
+        rustup target add "$([ "$ABI" = x86 ] && echo i686 || echo x86_64)-linux-android"
         command -v cargo-ndk >/dev/null || cargo install cargo-ndk --version 4.1.2 --locked
         ./scripts/sync-assets.sh
-        ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME" cargo ndk --platform 24 -t x86_64 \
+        ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME" cargo ndk --platform 24 -t "$ABI" \
           -o android/app/src/main/jniLibs \
           build --manifest-path crates/bayaan-ffi/Cargo.toml --no-default-features --lib
 
     # The live catalogue says which recitations have verse timings. This build has no
-    # key for it, so one of the bundled recitations is marked here.
+    # key for it, so two of the bundled recitations are marked here.
     - name: Bundled assets
       shell: bash
       working-directory: native
@@ -60,14 +66,24 @@ runs:
         path = "../data/reciters-fallback.json"
         with open(path, encoding="utf-8") as file:
             reciters = json.load(file)
+        timed = {"Mishary Alafasi": "Hafs", "Mahmoud Khalil Al-Hussary": "Warsh"}
         for reciter in reciters:
-            if reciter["name"] == "Mishary Alafasi":
-                hafs = next(r for r in reciter["rewayat"] if r["name"].startswith("Hafs"))
-                hafs["has_timestamps"] = True
+            for recitation in reciter["rewayat"]:
+                if recitation["name"].startswith(timed.get(reciter["name"], "none")):
+                    recitation["has_timestamps"] = True
         with open(path, "w", encoding="utf-8") as file:
             json.dump(reciters, file, ensure_ascii=False)
         EOF
         ./scripts/stage-android-assets.sh --profile phone
+
+    # The app itself ships for 64-bit processors only.
+    - name: 32-bit package
+      if: inputs.abi == 'x86'
+      shell: bash
+      working-directory: native/android
+      run: |
+        sed -i 's/abiFilters += listOf("arm64-v8a", "x86_64")/abiFilters += listOf("x86")/' app/build.gradle.kts
+        grep -n 'abiFilters += listOf("x86")' app/build.gradle.kts
 
     # "benchmark" is the release build with a debug signature, so it can be installed.
     - name: Shrunk app

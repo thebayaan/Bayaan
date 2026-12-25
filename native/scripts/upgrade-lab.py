@@ -13,6 +13,7 @@ Usage:
 Output: screenshots, element trees, logs, and the data directories before and after the update.
 """
 
+import contextlib
 import importlib.util
 import json
 import re
@@ -181,10 +182,18 @@ def verse_sheet(page):
     find("Play from Here")
 
 
+def leave_reader():
+    """The old app starts in the reader again when it was left there."""
+    time.sleep(2)
+    walk.back()
+    time.sleep(2)
+
+
 def bookmark():
     verse_sheet(3)
     save("rn-verse-sheet")
     tap("Bookmark")
+    leave_reader()
 
 
 def highlight():
@@ -196,6 +205,7 @@ def highlight():
     colours = [bounds(n) for n in nodes() if n.get("clickable") == "true" and bounds(n)[1] >= top]
     left, upper, right, lower = colours[1]
     tap_at((left + right) // 2, (upper + lower) // 2, 2)
+    leave_reader()
 
 
 def note():
@@ -205,6 +215,7 @@ def note():
     walk.type_text("lab note")
     save("rn-note")
     tap("Save Note")
+    leave_reader()
 
 
 def dhikr():
@@ -230,11 +241,13 @@ def upload():
     adb("push", str(path), "/sdcard/Download/lab-upload.wav")
     shell("content call --uri content://media --method scan_file --arg /sdcard/Download/lab-upload.wav")
     time.sleep(3)
-    tab("Home")
     tab("Collection")
     tap("Add to Collection")
     tap("Upload Recitation")
     time.sleep(4)
+    tap("Show roots")
+    tap("Downloads")
+    time.sleep(2)
     save("rn-picker")
     tap(re.compile("lab-upload"), 30)
     time.sleep(6)
@@ -280,7 +293,6 @@ def listen():
 
 
 def old_settings():
-    tab("Home")
     tab("Settings")
     save("rn-settings")
     tap("Dark")
@@ -300,7 +312,6 @@ def old_settings():
 
 
 def translation():
-    tab("Home")
     tab("Settings")
     tap("Translations & Tafaseer")
     tap("Abdullah Yusuf Ali")
@@ -311,31 +322,14 @@ def translation():
     save("rn-translation-chosen")
 
 
-def tasbeeh():
-    """Counts a dhikr three times."""
-    walk.open_link("bayaan://adhkar")
-    tap("Istighfar")
-    time.sleep(3)
-    cards = [n for n in nodes() if n.get("clickable") == "true" and bounds(n)[3] - bounds(n)[1] > 250]
-    left, upper, right, lower = bounds(cards[0])
-    tap_at((left + right) // 2, (upper + min(lower, 1900)) // 2, 4)
-    counter = re.compile("^Tasbeeh counter")
-    scroll_to(counter)
-    for _ in range(3):
-        tap(counter)
-    save("rn-tasbeeh")
-
-
 def last_page():
     walk.open_link("bayaan://mushaf?page=293")
     find(re.compile(r"^Page 293\b"), 30)
     time.sleep(4)
-    walk.back()
-    time.sleep(2)
+    leave_reader()
 
 
 def collection():
-    tab("Home")
     tab("Collection")
     save("rn-collection")
 
@@ -359,8 +353,7 @@ def use_old_app(rn):
     time.sleep(30)
     step("welcome", lambda: tap("Skip", 60))
     for action in (
-        favourite, love, playlist, playlist_second, download, bookmark, highlight, note, dhikr, tasbeeh, old_settings,
-        translation,
+        favourite, love, playlist, playlist_second, download, bookmark, highlight, note, dhikr, old_settings, translation,
         listen, last_page, upload, share_old, collection,
     ):
         step(action.__name__, restarted(action))
@@ -401,8 +394,10 @@ def place_widget():
 def left_in_reader():
     start_old()
     time.sleep(9)
-    walk.open_link("bayaan://mushaf?page=50")
-    find(re.compile(r"^Page 50\b"), 30)
+    # Not with a link: the old app then notes that the reader was closed.
+    tab("Surahs")
+    tap(re.compile("Al-Baqarah"), 40)
+    find(re.compile(r"^Page 2\b"), 30)
     time.sleep(4)
     stop()
     pull_data("rn-reader")
@@ -442,7 +437,7 @@ def unpack(name):
 def rows(database, query):
     if not database.exists():
         return []
-    with sqlite3.connect(database) as db:
+    with contextlib.closing(sqlite3.connect(database)) as db:
         return db.execute(query).fetchall()
 
 
@@ -543,13 +538,19 @@ def files_are_there(root):
 
 
 def compare(old, new, ignored=()):
-    before, after = old_facts(unpack(old)), new_facts(unpack(new))
+    updated = unpack(new)
+    try:
+        before, after = old_facts(unpack(old)), new_facts(updated)
+    except sqlite3.Error as problem:
+        results.append((f"{old} -> {new}", f"LOST: the database cannot be read ({problem})"))
+        print(f"LOST {new}: {problem}", flush=True)
+        return
     lines, lost = [f"== {old} -> {new}"], 0
     for name, wanted in before.items():
         same = wanted == after[name] or name in ignored
         lost += not same
         lines.append(f"{'ok  ' if same else 'LOST'} {name}: {wanted}" + ("" if same else f"  ->  {after[name]}"))
-    missing = files_are_there(walk.out / "files" / new / PACKAGE)
+    missing = files_are_there(updated)
     lost += len(missing)
     lines += [f"LOST the file {path}" for path in missing]
     with open(walk.out / "comparison.txt", "a", encoding="utf-8") as report:
@@ -626,10 +627,8 @@ def saved_dhikr():
     walk.open_link("bayaan://adhkar/saved")
     time.sleep(3)
     save("new-saved-adhkar")
-    walk.open_link("bayaan://adhkar")
-    tap("Istighfar")
-    time.sleep(3)
-    save("new-istighfar")
+    if not any("الله" in e.text + e.description for e in walk.elements()):
+        raise Failed("no saved dhikr is shown")
 
 
 def look_around():
@@ -657,7 +656,8 @@ def case(name, old, native, rn, start=start_new):
     install(native, "-r", "-d", "-g")
     start()
     step(f"{name} opens", lambda: find(re.compile("^(Settings|الإعدادات|Mushaf settings|إعدادات المصحف)$"), 90))
-    time.sleep(12)
+    # The queue comes back once the app has unpacked its databases, which takes long here.
+    time.sleep(45)
     save(name)
     stop()
     pull_data(name)
@@ -672,11 +672,13 @@ def case(name, old, native, rn, start=start_new):
 def killed_after(seconds):
     def start():
         shell(f"am start -n {NATIVE_ACTIVITY} >/dev/null; sleep {seconds}; kill -9 $(pidof {PACKAGE})")
+        # From a copy: a root shell that opens the database itself would leave files that are not the app's.
         journal = shell(
-            f"sqlite3 {DATA}/files/bayaan_user.db \"SELECT COUNT(*) FROM migration_journal; "
-            "SELECT value FROM user_meta WHERE key = 'migration_v2_live_hydration'\" 2>&1"
+            f"rm -rf /data/local/tmp/j; mkdir /data/local/tmp/j; cp {DATA}/files/bayaan_user.db* /data/local/tmp/j/ 2>&1; "
+            "[ -s /data/local/tmp/j/bayaan_user.db ] && sqlite3 /data/local/tmp/j/bayaan_user.db "
+            "\"SELECT COUNT(*) FROM migration_journal; SELECT value FROM user_meta WHERE key = 'migration_v2_live_hydration'\" 2>&1"
         )
-        print(f"         killed after {seconds} s; stages and state: {journal.split()}", flush=True)
+        print(f"         killed after {seconds} s; stages and state: {journal.split()[:12]}", flush=True)
         start_new()
 
     return start

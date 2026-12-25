@@ -6,6 +6,9 @@ inputs:
   api:
     description: The Android version as an API level.
     default: '35'
+  abi:
+    description: The processor type, "x86_64" or the 32-bit "x86".
+    default: x86_64
 
 runs:
   using: composite
@@ -21,7 +24,7 @@ runs:
         export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
         mkdir -p "$ANDROID_AVD_HOME"
         tools="$ANDROID_HOME/cmdline-tools/latest/bin"
-        image='system-images;android-${{ inputs.api }};google_apis;x86_64'
+        image='system-images;android-${{ inputs.api }};google_apis;${{ inputs.abi }}'
         # `yes` ends with an error once nobody reads it any more, which counts here.
         { yes || true; } | "$tools/sdkmanager" --install emulator platform-tools "$image" >/dev/null
         echo no | "$tools/avdmanager" create avd --name smoke --package "$image" --device pixel_7
