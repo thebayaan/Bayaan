@@ -47,9 +47,9 @@ final class AppWalkListeningPadUITests: AppWalkCase {
             note(waitUntil(5) { button.isSelected }, "the pane \(pane) is not selected in portrait")
             shot("\(pane)-portrait")
         }
-        let before = elapsed() ?? 0
+        let before = elapsedSeconds() ?? 0
         turn(.landscapeLeft)
-        note((elapsed() ?? 0) >= before, "the time went back from \(before) to \(elapsed() ?? -1) in the turn")
+        note((elapsedSeconds() ?? 0) >= before, "the time went back from \(before) to \(elapsedSeconds() ?? -1) in the turn")
         requirePlaying("in landscape")
         note(element("tablet_pane_text").isSelected, "the turn changed the pane")
         for pane in ["queue", "reciters", "text"] {

@@ -352,8 +352,10 @@ public struct TabletPlayerLayout: View {
                     Text(pane.localizedTitle(engine: engine, language: language))
                         .font(BayaanFont.ui(size: 14.5, weight: .semibold, language: language))
                         .foregroundStyle(isSelected ? theme.text : theme.textSecondary)
+                        .lineLimit(1)
+                        .fixedSize()
                         .padding(.horizontal, 16)
-                        .frame(height: 30)
+                        .frame(minHeight: 30)
                         .background(
                             isSelected ? theme.background : Color.clear,
                             in: Capsule()
@@ -366,8 +368,10 @@ public struct TabletPlayerLayout: View {
             }
         }
         .padding(3)
-        .frame(height: 36)
+        .frame(minHeight: 36)
         .background(theme.text.opacity(0.06), in: Capsule())
+        // Beyond this the three names no longer fit beside the buttons of the bar.
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
     }
 
     private var readingTools: some View {
