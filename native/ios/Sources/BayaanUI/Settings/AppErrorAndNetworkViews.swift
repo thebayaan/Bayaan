@@ -21,6 +21,8 @@ public struct AppErrorScreen: View {
     public let continueHint: String
     /// Opens the app anyway, for a failed React Native import that keeps failing.
     public let onContinue: (() -> Void)?
+    /// Whether Settings then still offers the import, which the hint promises.
+    private let canImportLater: Bool
 
     public init(
         message: String,
@@ -28,8 +30,10 @@ public struct AppErrorScreen: View {
         retryLabel: String? = nil,
         engine: (any BayaanEngineProtocol)? = nil,
         onRetry: (() -> Void)? = nil,
-        onContinue: (() -> Void)? = nil
+        onContinue: (() -> Void)? = nil,
+        canImportLater: Bool = true
     ) {
+        self.canImportLater = canImportLater
         let isArabic = Self.detectArabic(engine: engine)
         self.message = message
         self.title = title ?? Self.safeText({
@@ -135,10 +139,12 @@ public struct AppErrorScreen: View {
                 .padding(.top, 8)
                 .accessibilityIdentifier("app-error-screen-continue")
 
-                Text(continueHint)
-                    .font(.footnote)
-                    .foregroundStyle(secondaryColor)
-                    .multilineTextAlignment(.center)
+                if canImportLater {
+                    Text(continueHint)
+                        .font(.footnote)
+                        .foregroundStyle(secondaryColor)
+                        .multilineTextAlignment(.center)
+                }
             }
         }
         .padding(.horizontal, 32)

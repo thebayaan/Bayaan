@@ -85,6 +85,11 @@ extension BayaanDownloadExecutor {
         return nil
     }
 
+    /// The records were changed by something else than a finished download: an import can rename reciters.
+    func forgetDownloadRecords() {
+        downloadRecordsBySurah = nil
+    }
+
     /// Lists call the lookup for each row, so the records are read once and again after each finished
     /// download. A record deleted meanwhile does no harm, because its file is gone too.
     private func downloadRecords(forSurah surah: UInt16) -> [DownloadedSurahModel] {

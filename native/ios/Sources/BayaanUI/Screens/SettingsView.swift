@@ -642,6 +642,7 @@ public struct SettingsView: View {
             DataMigrationSettingsView(
                 settingsStore: settingsStore,
                 collectionStore: collectionStore,
+                downloadExecutor: downloadExecutor,
                 hideBackButtonInSplit: hideBack
             )
         }

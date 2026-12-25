@@ -180,6 +180,10 @@ final class BayaanAppCoordinator {
         return true
     }
 
+    var leavesImportForLater: Bool {
+        pendingMigrationEngine.map { RnUpgradeCoordinator.leavesImportForLater(engine: $0) } ?? true
+    }
+
     func continueWithoutImport() {
         guard canContinueWithoutImport,
               let engine = pendingMigrationEngine,
@@ -950,7 +954,8 @@ private struct BayaanWindowView: View {
                     } : nil,
                     onContinue: coordinator.canContinueWithoutImport ? {
                         coordinator.continueWithoutImport()
-                    } : nil
+                    } : nil,
+                    canImportLater: coordinator.leavesImportForLater
                 )
                 .environment(\.layoutDirection, coordinator.isErrorScreenArabic ? .rightToLeft : .leftToRight)
             } else if let runtime = coordinator.runtime {
@@ -1012,7 +1017,8 @@ private struct BayaanWindowView: View {
                     } : nil,
                     onContinue: coordinator.canContinueWithoutImport ? {
                         coordinator.continueWithoutImport()
-                    } : nil
+                    } : nil,
+                    canImportLater: coordinator.leavesImportForLater
                 )
                 .environment(\.layoutDirection, coordinator.isErrorScreenArabic ? .rightToLeft : .leftToRight)
             }
