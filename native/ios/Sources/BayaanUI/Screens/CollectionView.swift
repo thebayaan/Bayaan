@@ -425,7 +425,6 @@ public struct CollectionView: View {
                                 )
                             }
                             .padding(.vertical, BayaanScale.ms(8))
-                            .padding(.horizontal, BayaanScale.ms(4))
                             .bayaanPointerHover(cornerRadius: BayaanScale.ms(12))
                             .contentShape(Rectangle())
                         }

@@ -102,7 +102,8 @@ public struct CollectionBookmarksView: View {
                                     fallback: collectionStore.flatBookmarks.count == 1 ? "{{count}} bookmark" : "{{count}} bookmarks",
                                     arFallback: collectionStore.flatBookmarks.count == 1 ? "علامة مرجعية واحدة" : (collectionStore.flatBookmarks.count == 2 ? "علامتان مرجعيتان" : "{{count}} علامات مرجعية"),
                                     language: language
-                                )
+                                ),
+                                style: .savedVerses
                             ) {
                                 BayaanExtendedIconView(
                                     .featherBookmark,
@@ -314,7 +315,8 @@ public struct CollectionNotesView: View {
                                     fallback: collectionStore.notes.count == 1 ? "{{count}} note" : "{{count}} notes",
                                     arFallback: collectionStore.notes.count == 1 ? "ملاحظة واحدة" : (collectionStore.notes.count == 2 ? "ملاحظتان" : "{{count}} ملاحظات"),
                                     language: language
-                                )
+                                ),
+                                style: .savedVerses
                             ) {
                                 BayaanExtendedIconView(
                                     .featherFileText,

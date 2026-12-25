@@ -204,7 +204,8 @@ public struct CollectionFavoriteRecitersView: View {
                             fallback: saved.count == 1 ? "{{count}} reciter" : "{{count}} reciters",
                             arFallback: saved.count == 1 ? "قارئ واحد" : (saved.count == 2 ? "قارئان" : "{{count}} قرّاء"),
                             language: language
-                        )
+                        ),
+                        style: .aboveActionBar
                     ) {
                         CollectionProfileIconView(size: BayaanScale.ms(30), color: theme.text, filled: true)
                     }

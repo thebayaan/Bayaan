@@ -211,14 +211,15 @@ public struct HomeCircularReciterCardView: View {
         if let tabletLayout, tabletLayout.avatarWidth > 0 {
             return CGFloat(tabletLayout.avatarWidth)
         }
-        return BayaanScale.ms(74)
+        return avatarDiameter + BayaanScale.ms(6)
     }
 
     private var avatarDiameter: CGFloat {
         if let tabletLayout, tabletLayout.avatarWidth > 0 {
             return max(BayaanScale.ms(64), CGFloat(tabletLayout.avatarWidth) - BayaanScale.ms(6))
         }
-        return BayaanScale.ms(64)
+        // RN does not scale this one.
+        return 64
     }
 
     private var displayName: String {
@@ -240,7 +241,7 @@ public struct HomeCircularReciterCardView: View {
         let spokenDetail: String = reciter.hasFollowAlongTimestamps
             ? HomeFollowAlongBadgeView.label(engine: engine, language: language)
             : reciterRoleLabel
-        VStack(spacing: BayaanScale.ms(6)) {
+        VStack(spacing: BayaanScale.vs(5)) {
             HomeReciterPortraitView(
                 reciterId: reciter.id,
                 slug: reciter.slug,
@@ -255,12 +256,11 @@ public struct HomeCircularReciterCardView: View {
                     .strokeBorder(theme.text.opacity(0.06), lineWidth: 1.5)
             )
 
-            VStack(spacing: BayaanScale.ms(2)) {
+            VStack(spacing: BayaanScale.ms(reciter.hasFollowAlongTimestamps ? 2 : 1)) {
                 Text(displayName)
                     .font(BayaanFont.ui(size: BayaanScale.ms(10.5), weight: .medium, language: language))
                     .foregroundStyle(theme.text)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.75)
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: columnWidth)
 
@@ -271,7 +271,7 @@ public struct HomeCircularReciterCardView: View {
                 } else {
                     Text(reciterRoleLabel)
                         .font(BayaanFont.ui(size: BayaanScale.ms(8.5), weight: .regular, language: language))
-                        .foregroundStyle(theme.textSecondary)
+                        .foregroundStyle(theme.textTertiary)
                         .lineLimit(1)
                         .minimumScaleFactor(0.75)
                         .frame(maxWidth: columnWidth)
@@ -358,22 +358,15 @@ public struct HomePlaylistCardView: View {
             ZStack(alignment: .bottomLeading) {
                 accent.opacity(0.06)
 
-                LinearGradient(
-                    colors: [.clear, accent.opacity(0.10)],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
+                ZStack {
+                    Circle()
+                        .fill(accent.opacity(0.1))
+                        .frame(width: BayaanScale.ms(36), height: BayaanScale.ms(36))
+                    BayaanIconView(.playlist, size: sideLength * 0.28, color: accent)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-                VStack(alignment: .leading, spacing: 0) {
-                    ZStack {
-                        Circle()
-                            .fill(accent.opacity(0.14))
-                            .frame(width: BayaanScale.ms(36), height: BayaanScale.ms(36))
-                        BayaanIconView(.playlist, size: BayaanScale.ms(17), color: accent)
-                    }
-
-                    Spacer(minLength: BayaanScale.ms(8))
-
+                VStack(alignment: .leading, spacing: BayaanScale.ms(1)) {
                     Text(playlist.name)
                         .font(BayaanFont.ui(size: BayaanScale.ms(10), weight: .semibold, language: language))
                         .foregroundStyle(theme.text)
@@ -381,12 +374,15 @@ public struct HomePlaylistCardView: View {
 
                     Text(countLabel)
                         .font(BayaanFont.ui(size: BayaanScale.ms(8.5), weight: .regular, language: language))
-                        .foregroundStyle(theme.textSecondary)
+                        .foregroundStyle(theme.textTertiary)
                         .lineLimit(1)
-                        .padding(.top, BayaanScale.ms(1))
                 }
-                .padding(BayaanScale.ms(10))
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding([.horizontal, .bottom], BayaanScale.ms(8))
+                .padding(.top, BayaanScale.ms(20))
+                .background(
+                    LinearGradient(colors: [accent.opacity(0), accent.opacity(0.08)], startPoint: .top, endPoint: .bottom)
+                )
             }
             .frame(width: sideLength, height: sideLength)
             .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))

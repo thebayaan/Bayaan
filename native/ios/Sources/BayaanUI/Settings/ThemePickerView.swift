@@ -49,8 +49,8 @@ public struct ThemePickerView: View {
             option.i18nKey,
             fallback: settingsStore.language == .ar ? option.arFallback : option.fallback
         )
-        let iconColor = isActive ? theme.text : theme.text.opacity(0.65)
-        let labelColor = isActive ? theme.text.opacity(0.95) : theme.text.opacity(0.65)
+        let iconColor = isActive ? theme.text : theme.text.opacity(0.35)
+        let labelColor = isActive ? theme.text.opacity(0.85) : theme.text.opacity(0.35)
         let bgColor = isActive ? theme.text.opacity(0.10) : theme.text.opacity(0.04)
         let borderColor = isActive ? theme.text.opacity(0.15) : theme.text.opacity(0.06)
         let radius = BayaanScale.ms(12)

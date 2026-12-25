@@ -99,7 +99,8 @@ public struct CollectionPlaylistsView: View {
                                     fallback: collectionStore.playlists.count == 1 ? "{{count}} playlist" : "{{count}} playlists",
                                     arFallback: collectionStore.playlists.count == 1 ? "قائمة تشغيل واحدة" : (collectionStore.playlists.count == 2 ? "قائمتا تشغيل" : "{{count}} قوائم تشغيل"),
                                     language: language
-                                )
+                                ),
+                                style: .aboveActionBar
                             ) {
                                 BayaanIconView(.playlist, size: BayaanScale.ms(30), color: theme.text)
                             }

@@ -35,10 +35,10 @@ internal struct CollectionVerseTextPreview: View {
                 .font(MushafFontLoader.shared.digitalKhattReadingFont(for: renderer, rewayah: rewayahId, size: 22))
                 .dynamicTypeSize(.large) // fixed 22 pt, as the Skia preview
                 .foregroundStyle(theme.text)
-                .multilineTextAlignment(.center)
+                .multilineTextAlignment(.leading)
                 .lineSpacing(8)
                 .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .center)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .environment(\.layoutDirection, .rightToLeft)
         }
     }

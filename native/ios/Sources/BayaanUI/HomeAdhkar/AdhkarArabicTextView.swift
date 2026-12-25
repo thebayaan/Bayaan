@@ -501,29 +501,35 @@ public struct DhikrListItemCardView: View {
         }()
 
         Button(action: onPress) {
-            VStack(spacing: BayaanScale.ms(12)) {
-                // Ornate manuscript header bar: hairline — number / playing bars — hairline
-                HStack(spacing: BayaanScale.ms(10)) {
+            let accent = theme.textSecondary
+            VStack(spacing: 0) {
+                // The band at the top: line, number and playing bars, line.
+                HStack(spacing: 0) {
                     Rectangle()
-                        .fill(theme.text.opacity(0.12))
-                        .frame(height: 0.5)
+                        .fill(accent.opacity(0.2))
+                        .frame(height: 1)
+                        .padding(.leading, BayaanScale.ms(16))
 
-                    HStack(spacing: BayaanScale.ms(6)) {
+                    HStack(spacing: BayaanScale.ms(8)) {
                         Text(engine.formatNumber(Int64(indexNumber)))
-                            .font(BayaanFont.ui(size: BayaanScale.ms(11), weight: .semibold, language: language))
-                            .foregroundStyle(isCurrent ? theme.primary : theme.textSecondary)
+                            .font(BayaanFont.ui(size: BayaanScale.ms(14), weight: .semibold, language: language))
+                            .foregroundStyle(accent)
                         if isCurrent {
-                            AdhkarPlayingBarsView(
-                                size: BayaanScale.ms(11),
-                                color: theme.primary,
-                                active: isPlaying
-                            )
+                            AdhkarPlayingBarsView(size: BayaanScale.ms(12), color: accent, active: isPlaying)
                         }
                     }
+                    .fixedSize()
+                    .padding(.horizontal, BayaanScale.ms(20))
 
                     Rectangle()
-                        .fill(theme.text.opacity(0.12))
-                        .frame(height: 0.5)
+                        .fill(accent.opacity(0.2))
+                        .frame(height: 1)
+                        .padding(.trailing, BayaanScale.ms(16))
+                }
+                .padding(.vertical, BayaanScale.ms(8))
+                .background(accent.opacity(0.05))
+                .overlay(alignment: .bottom) {
+                    Rectangle().fill(accent.opacity(0.1)).frame(height: 1)
                 }
 
                 AdhkarArabicTextView(
@@ -534,60 +540,60 @@ public struct DhikrListItemCardView: View {
                     alignment: .center,
                     quranStyle: quranStyle
                 )
+                .padding([.horizontal, .top], BayaanScale.ms(20))
+                .padding(.bottom, BayaanScale.ms(16))
 
                 if showTranslation, !dhikr.translation.isEmpty {
-                    // Manrope's own line height is 1.366em; RN sets 20 for 13.
-                    AdhkarLatinTextView(
-                        text: dhikr.translation,
-                        variant: .translation,
-                        fontSize: 13,
-                        isItalicBase: true,
-                        baseColor: theme.textSecondary,
-                        engine: engine,
-                        alignment: .center,
-                        weight: .regular,
-                        lineSpacingRatio: 0.17
-                    )
+                    VStack(spacing: BayaanScale.ms(12)) {
+                        Rectangle()
+                            .fill(accent.opacity(0.1))
+                            .frame(height: 1)
+                        // Manrope's own line height is 1.366em; RN sets 20 for 13.
+                        AdhkarLatinTextView(
+                            text: dhikr.translation,
+                            variant: .translation,
+                            fontSize: 13,
+                            isItalicBase: true,
+                            baseColor: accent,
+                            engine: engine,
+                            alignment: .center,
+                            weight: .regular,
+                            lineSpacingRatio: 0.17
+                        )
+                    }
+                    .padding(.horizontal, BayaanScale.ms(20))
+                    .padding(.bottom, BayaanScale.ms(16))
                 }
 
                 if fillHeight {
                     Spacer(minLength: 0)
                 }
 
-                // Ornate footer bar: repeat badge or 6pt centered ornamental dot
-                HStack(spacing: BayaanScale.ms(10)) {
-                    Rectangle()
-                        .fill(theme.text.opacity(0.10))
-                        .frame(height: 0.5)
-
+                // The band at the bottom: how often to repeat, or a dot.
+                Group {
                     if let repeatText {
                         Text(repeatText)
                             .font(BayaanFont.ui(size: BayaanScale.ms(11), weight: .medium, language: language))
-                            .foregroundStyle(theme.textSecondary)
-                            .fixedSize(horizontal: true, vertical: false)
+                            .foregroundStyle(accent)
                     } else {
                         Circle()
-                            .fill(theme.text.opacity(0.22))
+                            .fill(accent)
                             .frame(width: BayaanScale.ms(6), height: BayaanScale.ms(6))
                     }
-
-                    Rectangle()
-                        .fill(theme.text.opacity(0.10))
-                        .frame(height: 0.5)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, BayaanScale.ms(10))
+                .background(accent.opacity(0.05))
+                .overlay(alignment: .top) {
+                    Rectangle().fill(accent.opacity(0.15)).frame(height: 1)
                 }
             }
-            .padding(BayaanScale.ms(16))
             .frame(maxWidth: .infinity, maxHeight: fillHeight ? .infinity : nil, alignment: .top)
-            .background(
-                cardBg,
-                in: RoundedRectangle(cornerRadius: BayaanScale.ms(20), style: .continuous)
-            )
+            .background(cardBg)
+            .clipShape(RoundedRectangle(cornerRadius: BayaanScale.ms(20), style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: BayaanScale.ms(20), style: .continuous)
-                    .strokeBorder(
-                        isCurrent ? theme.primary.opacity(0.32) : theme.text.opacity(0.06),
-                        lineWidth: isCurrent ? 1 : 0.5
-                    )
+                    .strokeBorder(accent.opacity(0.15), lineWidth: 1)
             )
         }
         .buttonStyle(BayaanPressScaleStyle(scaleTo: 0.985))
