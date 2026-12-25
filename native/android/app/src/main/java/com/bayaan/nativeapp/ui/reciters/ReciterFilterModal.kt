@@ -43,6 +43,7 @@ import com.bayaan.core.ffi.FfiReciterBrowseSortMode
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.i18n.bayaanString
 import com.bayaan.nativeapp.ui.components.BayaanModalSheet
+import com.bayaan.nativeapp.ui.components.skipLayoutWithoutRoom
 import com.bayaan.nativeapp.ui.surahs.A5FeatherIcons
 import com.bayaan.nativeapp.ui.theme.Bayaan
 
@@ -122,7 +123,8 @@ fun ReciterFilterModal(
                 modifier = Modifier
                     .widthIn(min = 420.dp, max = 560.dp)
                     .heightIn(max = 640.dp)
-                    .padding(24.dp),
+                    .padding(24.dp)
+                    .skipLayoutWithoutRoom(),
             ) {
                 panelContent()
             }

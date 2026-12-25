@@ -326,8 +326,9 @@ def rewayah_sheet():
     """A verse of Warsh with a number of its own keeps text, number, translation and marks together."""
     list_view()
     verse_link(2, 254, "warsh")
-    own = next(n for n, text in verses("warsh", 2).items() if similar(text, verses("hafs", 2)[254]))
-    expect(own == 252, f"Hafs 2:254 is Warsh 2:{own}")
+    # Warsh is two numbers behind here.
+    own = 252
+    expect(similar(verses("warsh", 2)[own], verses("hafs", 2)[254]), "Hafs 2:254 is not Warsh 2:252")
     expect_verses("warsh", 2)
     save("warsh-list")
     verse_sheet(f"2:{own}")
@@ -465,7 +466,7 @@ def saved_items():
     type_text(" changed")
     tap("Update Note")
     find(re.compile("note on 254 changed"))
-    note = find(re.compile(r"note on 253$"))
+    note = scroll_to(re.compile(r"note on 253$"))
     dots = [e for e in elements() if e.description.startswith("More options")]
     tap_at(min((e for e in dots if e.center[1] < note.center[1]), key=lambda e: note.center[1] - e.center[1]))
     tap("Delete Note")
@@ -695,7 +696,12 @@ def study_pages():
     expect(max((len(letters(t)) for t in texts()), default=0) > 100, "the i'rab books have no text")
     page("Similar Verses", "27:26", "2:255", verse=(3, 2))
     expect(any(letters(t) == verses("hafs", 27)[26] for t in texts()), "27:26 is not shown as bundled")
-    page("Shared Phrases", "Go to verse")
+    page("Shared Phrases", "Found in")
+    tap(re.compile(r"^\d+:\d+$"))
+    find("Go to verse")
+    save("study-shared-phrase-open")
+    known = {verses("hafs", s)[a] for s, a in (map(int, t.split(":")) for t in texts() if re.fullmatch(r"\d+:\d+", t))}
+    expect(any(letters(t) in known for t in texts() if len(letters(t)) > 20), "the opened verse is not the bundled one")
     expect(not problems, "; ".join(problems))
 
 

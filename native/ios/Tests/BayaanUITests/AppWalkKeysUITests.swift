@@ -12,8 +12,8 @@ final class AppWalkKeysUITests: AppWalkCase {
     private var server = ""
     private let home = ["-BayaanStartTab", "home", "-BayaanLanguage", "en"]
 
-    override func setUpWithError() throws {
-        try super.setUpWithError()
+    override func setUp() async throws {
+        try await super.setUp()
         server = try XCTUnwrap(
             ProcessInfo.processInfo.environment["BAYAAN_WALK_SERVER"], "scripts/walk-ios.sh starts the server"
         )
@@ -100,7 +100,7 @@ final class AppWalkKeysUITests: AppWalkCase {
             note(!anything(containing: oldName).exists, "\(oldName) keeps the old name in the \(what)")
             shot(what)
         }
-        note(miniPlayer.exists && miniPlayer.label.hasPrefix("Al-Baqarah"), "the player lost its surah")
+        seeMiniPlayer("Al-Baqarah, \(name("removed"))")
 
         openPlaylist(playlist)
         note(anything(containing: name("removed")).exists, "\(name("removed")) is missing in the playlist")
@@ -111,6 +111,15 @@ final class AppWalkKeysUITests: AppWalkCase {
         note(waitUntil(40) { self.miniPlayer.exists && self.miniPlayer.label.hasPrefix(surah) && self.miniPlayerButton.label == "Pause" },
              "the download of \(name("removed")) does not play")
         shot("playlist-plays")
+
+        // Someone who is only in the new catalogue can be opened and played.
+        openSearch()
+        enter(name("new"), into: searchField, "the search field")
+        tap(searchRow(name("new")), "\(name("new")) in the results")
+        see(element("reciter_detail_screen"), "the page of \(name("new"))", timeout: 30)
+        play(surah: 2)
+        note(smallPlayer.label.contains(name("new")), "the player shows '\(smallPlayer.label)', not \(name("new"))")
+        shot("newcomer-plays")
 
         // The kill switch brings the bundled catalogue back.
         control(["mode": "ok", "telemetry": "ok", "backend": false])
@@ -131,13 +140,17 @@ final class AppWalkKeysUITests: AppWalkCase {
             let name = reciters[which]?["name"] ?? "?"
             openSearch()
             enter(name, into: searchField, "the search field")
-            let row = app.descendants(matching: .any).matching(
-                NSPredicate(format: "identifier BEGINSWITH 'search_reciter_row_' AND label CONTAINS %@", name)
-            ).firstMatch
+            let row = searchRow(name)
             let found = isThere ? row.waitForExistence(timeout: 15) : row.waitForExistence(timeout: 5)
             note(found == isThere, "\(name) is \(found ? "" : "not ")found \(when)")
             shot("\(which)-\(when.replacingOccurrences(of: " ", with: "-"))")
         }
+    }
+
+    private func searchRow(_ name: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(
+            NSPredicate(format: "identifier BEGINSWITH 'search_reciter_row_' AND label CONTAINS %@", name)
+        ).firstMatch
     }
 
     private func slug(_ name: String) -> String {

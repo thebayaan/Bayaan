@@ -434,6 +434,28 @@ final class ListeningAudioQueueTests: XCTestCase {
         XCTAssertEqual(try fresh.getAppSettings().playbackSpeed, 1.0)
     }
 
+    /// The mini player's Play after a start that restored the last recitation.
+    @MainActor
+    func testTheMiniPlayerPlaysARestoredRecitation() throws {
+        let engine = try UniFfiBayaanEngine.inMemory()
+        let defaults = try makeDefaults()
+        let (player, _) = try makePlayer(engine: engine, defaults: defaults)
+        player.loadQueue(source: .main, tracks: [track("t1"), track("t2")])
+        player.dispatch(.seekTo(positionMs: 18_500))
+        player.flushListeningProgress(synchronous: true)
+
+        let (relaunched, backend) = try makePlayer(engine: UniFfiBayaanEngine.inMemory(), defaults: defaults)
+        XCTAssertTrue(relaunched.restorePersistedSessionIfNeeded())
+        XCTAssertEqual(relaunched.currentPlaybackStatus, .paused)
+        backend.recordedEffects.removeAll()
+
+        relaunched.playMainPlayer()
+
+        XCTAssertTrue(relaunched.isMainPlayerActive)
+        XCTAssertNotEqual(relaunched.currentPlaybackStatus, .paused)
+        XCTAssertFalse(backend.recordedEffects.isEmpty, "Play reaches the audio backend")
+    }
+
     // MARK: - Clear Cache
 
     @MainActor

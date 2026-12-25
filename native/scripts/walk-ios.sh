@@ -16,6 +16,7 @@
 # AppWalkUITests/testB_Bookmark; several are separated by commas.
 # IOS_VERSION (environment): only simulators whose iOS version starts so, such as 18 or 18.5.
 # STORE_BUILD (environment): "1" walks through the Release build of the same DerivedData.
+# WALK_SEED (environment): repeats the random presses of AppWalkMonkeyUITests.
 #
 # Output: the screenshots and the log of xcodebuild in <output-dir>, a line for each flow, and a GitHub
 # error annotation for each flow that failed. Exits with 1 when a flow failed or none ran.
@@ -157,6 +158,7 @@ help_flows() {
 # xcodebuild hands a TEST_RUNNER_ variable to the tests without that prefix.
 export TEST_RUNNER_BAYAAN_WALK_CLEAN_INSTALL=1
 export TEST_RUNNER_BAYAAN_WALK_SCREENS="$OUT/live"
+export TEST_RUNNER_BAYAAN_WALK_SEED="${WALK_SEED:-${GITHUB_RUN_NUMBER:-1}}"
 
 # The services that a build with keys talks to.
 if [[ "$CLASS" == *Keys* ]]; then
@@ -180,7 +182,9 @@ watch_for_hangs() {
     if [[ -f "$OUT/xcodebuild.log" ]]; then quiet=$(($(date +%s) - $(stat -f %m "$OUT/xcodebuild.log"))); fi
     if [[ "$busy" -ge 3 || "$quiet" -ge 25 ]]; then
       taken=$((taken + 1))
-      sample "$pid" 3 -mayDie -file "$OUT/busy-$taken.txt" >/dev/null 2>&1 || true
+      # Without root, sample writes a call graph without a single call.
+      sudo -n sample "$pid" 3 -mayDie -file "$work/busy.txt" >/dev/null 2>&1 || true
+      sudo -n cat "$work/busy.txt" >"$OUT/busy-$taken.txt" 2>/dev/null || true
       echo "sampled the app: ${cpu}% busy, ${quiet} s without a line in the log ($(date +%H:%M:%S), busy-$taken.txt)"
       busy=0
       sleep 20

@@ -17,7 +17,14 @@ extension AppWalkCase {
         let tab = app.buttons.matching(
             NSPredicate(format: "identifier BEGINSWITH 'reciter_tab_' AND label CONTAINS %@", rewayah)
         ).firstMatch
-        tap(tab, "the tab \(rewayah) of the reciter")
+        see(tab, "the tab \(rewayah) of the reciter")
+        let bar = element("reciter_rewayat_tab_bar")
+        for _ in 0..<5 where !tab.isHittable {
+            bar.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5))
+                .press(forDuration: 0.05, thenDragTo: bar.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.5)))
+            waitUntil(1) { tab.isHittable }
+        }
+        tab.tap()
     }
 
     func surahRow(_ number: Int) -> XCUIElement { element("reciter_surah_row_\(number)") }
@@ -87,6 +94,18 @@ extension AppWalkCase {
             shot("surah-\(surah)")
         }
         report()
+    }
+
+    /// Opens Downloads and, when they are of several reciters, the first of them.
+    func openDownloads() {
+        openCollection("downloads")
+        see(element("collection_downloads_screen"), "Downloads")
+        openFirstDownloadedReciter()
+    }
+
+    func openFirstDownloadedReciter() {
+        let group = element(identifierStartsWith: "collection_downloads_reciter_row_")
+        if group.waitForExistence(timeout: 5) { group.tap() }
     }
 
     // MARK: - Player
