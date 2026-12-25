@@ -328,7 +328,7 @@ final class AppWalkListeningMoreUITests: AppWalkCase {
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         let pause = springboard.buttons.matching(NSPredicate(format: "label IN %@", ["Pause", "Play"])).firstMatch
         guard pause.waitForExistence(timeout: 5) else {
-            print("needs a real phone: no playback card on the simulator's lock screen")
+            print("by hand: no playback card on the simulator's lock screen, so check it on a real phone")
             return
         }
         let reciter = springboard.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Mishary'")).firstMatch
