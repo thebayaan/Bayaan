@@ -121,7 +121,7 @@ def search_recents():
     find(page_title(100))
     # The bookmarks stand over the list of surahs, which the title opens.
     tap(page_title(100))
-    find("Bookmarks")
+    find(re.compile("(?i)^bookmarks$"))
     save("search-start")
     tap(re.compile(r"\b36:1\b"))
     find(page_title(440))
@@ -145,15 +145,19 @@ def search_recents():
 
 
 def transliteration():
-    """Turns the transliteration of the verses on or off; another switch of that name is for single words."""
+    """Turns the transliteration of the verses on or off; another switch of that name, above it, is for single words."""
     tap("Mushaf settings")
-    size = scroll_to("Translations")
-    for _ in range(4):
-        rows = [e for e in elements() if e.text == "Transliteration"]
-        size = next((e for e in elements() if e.text == "Arabic Font Size"), size)
-        under = [e for e in rows if e.center[1] > size.center[1]]
-        if under and size.text == "Arabic Font Size":
-            tap_at(under[0])
+    find("Mushaf Settings")
+    is_past_words = False
+    for _ in range(8):
+        shown = elements()
+        size = next((e for e in shown if e.text == "Arabic Font Size"), None)
+        rows = [e for e in shown if e.text == "Transliteration"]
+        if size:
+            rows = [e for e in rows if e.center[1] > size.center[1]]
+            is_past_words = True
+        if rows and is_past_words:
+            tap_at(rows[0])
             back()
             find("Mushaf settings")
             return
@@ -314,7 +318,9 @@ def colours_on_the_page():
     expect(len(page_colors()) != len(before), "the passages are not marked")
     choose("Thematic Highlighting")
     tap("Mushaf settings")
-    tap_at(scroll_to("Reading Theme"))
+    heading = scroll_to(re.compile("(?i)^reading theme$"))
+    rows = [e for e in elements() if e.text and e.box[1] > heading.box[3]]
+    tap_at(min(rows, key=lambda e: e.box[1]))
     save("themes")
     tap("Dark")
     back()
