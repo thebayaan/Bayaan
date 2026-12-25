@@ -99,6 +99,7 @@ pub(super) struct TrackedDownload {
     pub(super) status: DownloadStatus,
     /// The commit that set `Verifying` ended in an I/O error, so nothing is verifying any more.
     commit_errored: bool,
+    queued_at_ms: i64,
     last_emitted_ms: i64,
     last_emitted_bps: u64,
 }
@@ -109,6 +110,7 @@ pub(super) struct CoordinatorInner {
     pub(super) tasks: HashMap<String, TrackedDownload>,
     /// Active destination path -> `task_id` index to deduplicate concurrent transfers to the same file.
     active_by_final_path: HashMap<String, String>,
+    last_queued_ms: i64,
 }
 
 /// Thread-safe, pure-Rust download state machine & orphan sweep planner (ADR-009).
@@ -171,6 +173,8 @@ impl DownloadCoordinator {
         };
         guard.next_generation = guard.next_generation.wrapping_add(1);
         let generation = guard.next_generation;
+        let queued_at_ms = now_ms.max(guard.last_queued_ms.saturating_add(1));
+        guard.last_queued_ms = queued_at_ms;
         guard
             .active_by_final_path
             .insert(spec.final_path.clone(), spec.task_id.clone());
@@ -181,6 +185,7 @@ impl DownloadCoordinator {
                 spec,
                 status: status.clone(),
                 commit_errored: false,
+                queued_at_ms,
                 last_emitted_ms: i64::MIN / 2,
                 last_emitted_bps: 0,
             },
@@ -620,6 +625,13 @@ impl DownloadCoordinator {
     pub fn spec(&self, task_id: &str) -> BayaanResult<Option<DownloadSpec>> {
         let guard = self.lock()?;
         Ok(guard.tasks.get(task_id).map(|t| t.spec.clone()))
+    }
+
+    /// When `task_id` was queued. A later download always has a later time, even within the same
+    /// millisecond, so these times also give the order.
+    pub fn queued_at_ms(&self, task_id: &str) -> BayaanResult<Option<i64>> {
+        let guard = self.lock()?;
+        Ok(guard.tasks.get(task_id).map(|t| t.queued_at_ms))
     }
 
     /// Returns all tracked task statuses sorted by `task_id`.

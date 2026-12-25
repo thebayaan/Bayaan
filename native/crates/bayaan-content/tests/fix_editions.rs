@@ -330,6 +330,28 @@ fn assert_state(engine: &TafseerEngine, id: &str, state: EditionInstallState) {
 }
 
 #[test]
+fn an_error_body_is_not_an_empty_surah() {
+    let engine = TafseerEngine::open_in_memory().expect("engine");
+    for body in [
+        "{}",
+        r#"{"error":"try again later"}"#,
+        r#"{"tafsirs":null}"#,
+    ] {
+        assert!(TafseerEngine::extract_quran_com_next_page(body).is_err());
+        assert!(
+            engine
+                .import_quran_com_chapter_json(&tafseer_meta("16"), 1, body, 1)
+                .is_err(),
+            "{body}"
+        );
+    }
+    // A surah without any commentary is a valid answer.
+    engine
+        .import_quran_com_chapter_json(&tafseer_meta("16"), 114, r#"{"tafsirs":[]}"#, 1)
+        .expect("empty surah");
+}
+
+#[test]
 fn tafseer_is_installed_only_after_all_114_surahs() {
     let engine = TafseerEngine::open_in_memory().expect("engine");
     // One edition of the static catalogue and one outside it.
