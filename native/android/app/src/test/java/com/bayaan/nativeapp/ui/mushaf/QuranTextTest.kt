@@ -21,6 +21,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
@@ -34,6 +35,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -174,25 +176,32 @@ class QuranTextTest {
         val text = "بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ"
         compose.setContent {
             Column {
-                listOf(400.dp, 120.dp).forEach { width ->
-                    MushafBasmalaText(
-                        text = text,
-                        fontFamily = family,
-                        fontSizeSp = 26f,
-                        textColor = Color.Black,
-                        textWeight = MushafTextWeight.NORMAL,
-                        modifier = Modifier.width(width).testTag("basmala_${width.value.toInt()}"),
-                    )
+                listOf(400.dp to 1f, 120.dp to 1f, 121.dp to 2f).forEach { (width, fontScale) ->
+                    CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
+                        MushafBasmalaText(
+                            text = text,
+                            fontFamily = family,
+                            fontSizeSp = 26f,
+                            textColor = Color.Black,
+                            textWeight = MushafTextWeight.NORMAL,
+                            modifier = Modifier.width(width).testTag("basmala_${width.value.toInt()}"),
+                        )
+                    }
                 }
             }
         }
         val wide = compose.onNodeWithTag("basmala_400").getUnclippedBoundsInRoot()
         val narrow = compose.onNodeWithTag("basmala_120").getUnclippedBoundsInRoot()
         assertTrue("$narrow $wide", narrow.bottom - narrow.top < (wide.bottom - wide.top) * 0.8f)
-        val layouts = mutableListOf<TextLayoutResult>()
-        compose.onAllNodesWithText(text)[1].performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
-        assertEquals(1, layouts.single().lineCount)
-        assertFalse("a word is cut", layouts.single().didOverflowWidth)
+        for (which in 1..2) {
+            val layouts = mutableListOf<TextLayoutResult>()
+            compose.onAllNodesWithText(text)[which]
+                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+            val layout = layouts.single()
+            assertEquals(1, layout.lineCount)
+            val needed = layout.multiParagraph.maxIntrinsicWidth
+            assertTrue("a word is cut: $needed of ${layout.size.width}", needed <= layout.size.width)
+        }
     }
     // @ai-end
 

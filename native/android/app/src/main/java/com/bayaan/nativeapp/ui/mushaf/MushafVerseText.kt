@@ -331,10 +331,16 @@ internal fun MushafBasmalaText(
                 .copy(textAlign = TextAlign.Center, fontFeatureSettings = "'basm' 1")
             val measurer = rememberTextMeasurer()
             val room = constraints.maxWidth
-            val sizeSp = remember(text, fontFamily, fontSizeSp, room, LocalDensity.current) {
+            val density = LocalDensity.current
+            val sizeSp = remember(text, fontFamily, fontSizeSp, room, density) {
                 val needed = measurer.measure(text, style(fontSizeSp), softWrap = false).size.width
-                // A little less than the room, as widths are rounded.
-                if (needed > room) fontSizeSp * room / needed * 0.98f else fontSizeSp
+                // In pixels, because sp do not grow evenly with a large system font. A little less than the
+                // room, as widths are rounded.
+                if (needed > room) {
+                    with(density) { (fontSizeSp.sp.toPx() * room / needed * 0.98f).toSp().value }
+                } else {
+                    fontSizeSp
+                }
             }
             Text(
                 text = text,
