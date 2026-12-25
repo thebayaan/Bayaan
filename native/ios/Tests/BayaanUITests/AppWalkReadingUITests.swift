@@ -271,7 +271,7 @@ final class AppWalkReadingUITests: AppWalkReadingCase {
         dismissVerseSheet()
         waitForStillScreen()
         note(!app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Pickthall")).firstMatch.exists, "the list still shows the deleted Pickthall")
-        note(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Allah")).firstMatch.exists, "the other translation left the list too")
+        note(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] %@", "He is All")).firstMatch.exists, "the other translation left the list too")
         shot("list-after-delete")
         choosing("settings_view_classic")
         report()
