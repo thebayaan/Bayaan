@@ -94,13 +94,25 @@ def save(name):
     path.with_suffix(".xml").write_text(read_tree(), encoding="utf-8")
 
 
+def answer_other_warnings(on_screen):
+    """Closes Android's message that another app hangs or crashed, which covers the screen until then."""
+    said = next((e.text for e in on_screen if re.search(r"(isn't responding|keeps stopping|has stopped)$", e.text)), "")
+    if said and not said.startswith("Bayaan"):
+        for answer in (e for e in on_screen if e.text in ("Close app", "OK")):
+            print(f"        closed the message '{said}'", flush=True)
+            shell("input tap {} {}".format(*answer.center))
+            return
+
+
 def find(wanted, seconds=20, kind=None):
     """Waits for the first element that says `wanted`, a whole label or a pattern."""
     end = time.monotonic() + seconds
     while True:
-        for element in elements():
+        on_screen = elements()
+        for element in on_screen:
             if element.says(wanted) and (kind is None or kind in element.kind):
                 return element
+        answer_other_warnings(on_screen)
         if time.monotonic() > end:
             label = wanted.pattern if isinstance(wanted, re.Pattern) else wanted
             raise Failed(f"nothing on the screen says '{label}'")

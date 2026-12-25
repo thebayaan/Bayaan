@@ -716,14 +716,20 @@ def playing_widgets():
 def other_widgets():
     """Each other widget shows something of its own and plays what it shows with the app closed."""
     wrong = []
+    play("Al-Mulk")
+    headset("pause")
+    listening.reciter_page()
+    listening.surah_menu("An-Nas")
+    tap("Download")
+    time.sleep(10)
     for title, receiver, action, played in (
         ("Quick Surah", "QuickSurah", re.compile("^Play .+"), None),
         ("Pinned Reciter", "PinnedReciter", re.compile("^Play"), None),
         ("Reciter of the Day", "ReciterSpotlight", re.compile("^(Play|Listen)"), None),
         ("Bedtime", "Bedtime", "Start bedtime", None),
         ("Recently Played", "RecentlyPlayed", None, "Al-Mulk"),
-        ("Library", "LibraryShelf", None, None),
-        ("Bayaan Now", "BayaanNow", None, None),
+        ("Library", "LibraryShelf", None, "An-Nas"),
+        ("Bayaan Now", "BayaanNow", re.compile("^(Play|Listen)$"), None),
     ):
         try:
             remove_widgets()
@@ -746,6 +752,12 @@ def other_widgets():
                 played = named.description.removeprefix("Play ")
             expect(not played or played in playback()[3], f"it plays '{playback()[3]}', not {played}")
             save(f"widget-{receiver}-playing")
+            if receiver in ("PinnedReciter", "ReciterSpotlight"):
+                start_app()
+                open_link("bayaan://home")
+                name = named.description.removeprefix("Play ")
+                bar = [e.text for e in elements() if e.box[1] > 1950]
+                expect(name in bar, f"it plays another reciter than {name}: {bar[:3]}")
         except Failed as problem:
             wrong.append(f"{title}: {problem}")
             save(f"FAILED-widget-{receiver}")
@@ -762,23 +774,10 @@ def remove_widgets():
     time.sleep(3)
 
 
-FLOWS = [
-    counter,
-    saved,
-    links_and_hub,
-    jump_to_playing,
-    sizes,
-    copies,
-    shares,
-    session,
-    tasbeeh_widget,
-    adhkar_widget,
-    ayah_widget,
-    playing_widgets,
-    other_widgets,
-    reader_text,
-    every_list,
-]
+FLOWS = [counter, saved, links_and_hub, jump_to_playing, sizes, copies, shares, session, reader_text, every_list]
+
+# walk-android-widgets.py runs these.
+WIDGET_FLOWS = [tasbeeh_widget, adhkar_widget, ayah_widget, playing_widgets, other_widgets]
 
 
 def restore():
@@ -793,7 +792,7 @@ def restore():
     time.sleep(3)
 
 
-def main():
+def main(flows=tuple(FLOWS)):
     if len(sys.argv) < 2:
         print(__doc__, file=sys.stderr)
         return 1
@@ -801,7 +800,7 @@ def main():
     become_root()
     restore()
     skip_welcome()
-    return walk.run(FLOWS, after_each=restore, prefix="devotion")
+    return walk.run(flows, after_each=restore, prefix="devotion")
 
 
 if __name__ == "__main__":

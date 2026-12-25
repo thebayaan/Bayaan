@@ -197,17 +197,11 @@ public struct SavedAdhkarListView: View {
             settings.hydrate(engine: engine, language: language)
             coordinator.hydrateIfNeeded(engine: engine)
             reloadSavedItems()
-            if !hasAutoOpenedInitial,
-               let targetId = initialDhikrId,
-               let idx = savedItems.firstIndex(where: { $0.id == targetId })
-            {
-                hasAutoOpenedInitial = true
-                if openReader {
-                    selectedReaderIndex = idx
-                } else if idx > 0 {
-                    focusedDhikrId = targetId
-                }
-            }
+        }
+        // After the update that shows the list: pushed together with it, the reader would be made from the
+        // empty list of before and stay on its first page.
+        .onChange(of: savedItems.isEmpty, initial: true) { _, _ in
+            openInitialDhikr()
         }
         .onChange(of: language) { _, next in
             settings.applyLanguage(next)
@@ -223,6 +217,19 @@ public struct SavedAdhkarListView: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("saved_adhkar_list")
+    }
+
+    private func openInitialDhikr() {
+        guard !hasAutoOpenedInitial,
+              let targetId = initialDhikrId,
+              let idx = savedItems.firstIndex(where: { $0.id == targetId })
+        else { return }
+        hasAutoOpenedInitial = true
+        if openReader {
+            selectedReaderIndex = idx
+        } else if idx > 0 {
+            focusedDhikrId = targetId
+        }
     }
 
     private var playAllButton: some View {

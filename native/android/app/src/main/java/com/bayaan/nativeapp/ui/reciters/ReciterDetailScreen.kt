@@ -69,6 +69,7 @@ import com.bayaan.core.ffi.FfiUserDataDomain
 import com.bayaan.core.ffi.FfiUserUpload
 import com.bayaan.core.models.DownloadState
 import com.bayaan.nativeapp.analytics.ReportPageOpened
+import com.bayaan.nativeapp.analytics.currentAnalyticsEvents
 import com.bayaan.nativeapp.core.AudioCommand
 import com.bayaan.nativeapp.core.BayaanRepository
 import com.bayaan.nativeapp.core.PlayerBridge
@@ -143,6 +144,7 @@ fun ReciterDetailScreen(
     downloadExecutor: BayaanDownloadExecutor? = null,
 ) {
     val context = LocalContext.current
+    val analyticsEvents = currentAnalyticsEvents()
     val resolvedEngine = remember(context, engine) { resolveBayaanEngine(context, engine) }
     val resolvedDownloads = remember(context, downloadExecutor) {
         resolveDownloadExecutor(context, downloadExecutor)
@@ -499,7 +501,7 @@ fun ReciterDetailScreen(
                         rewayatId = stream.id,
                         userRecitationId = null,
                         nowMs = System.currentTimeMillis(),
-                    )
+                    ).also { analyticsEvents?.favoriteToggled(surahId, targetReciter.id, isAdded = it) }
                 }
             }
             readLovedSurahKeys(eng, targetReciter.id)?.let { lovedSurahKeys = it }
@@ -800,6 +802,13 @@ fun ReciterDetailScreen(
                 runCatching {
                     RustUploadsRepository(engine = eng, filesDir = context.filesDir)
                         .toggleLovedUpload(UserUpload.fromFfi(upload))
+                        .also {
+                            analyticsEvents?.favoriteToggled(
+                                surahId = upload.surahNumber?.toInt() ?: 0,
+                                reciterId = upload.reciterId.orEmpty(),
+                                isAdded = it,
+                            )
+                        }
                 }.isSuccess
             }
             if (!isToggled) showErrorToast()

@@ -62,6 +62,8 @@ final class AppWalkAdhkarUITests: AppWalkCase {
 
     func testA_EveryMorningText() {
         flow = "adhkar-text"
+        // Twenty-three pages, read one by one, take longer than the usual limit.
+        executionTimeAllowance = 660
         let adhkar = morningAdhkar()
         require(adhkar.count >= 20, "the morning adhkar in the data, not \(adhkar.count)")
         openMorning(adhkar[0].id)
@@ -90,8 +92,12 @@ final class AppWalkAdhkarUITests: AppWalkCase {
     /// In English the pages run from left to right.
     private func nextDhikr(after id: String) {
         let old = page(id)
-        for _ in 0..<2 {
-            app.swipeLeft()
+        // High on the page, because further down the finger could land on the bar that seeks in the audio.
+        let window = app.windows.firstMatch
+        let right = window.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.2))
+        let left = window.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.2))
+        for _ in 0..<3 {
+            right.press(forDuration: 0.05, thenDragTo: left)
             if waitUntil(4, { !old.exists || !old.isHittable }) { return }
         }
     }

@@ -93,19 +93,23 @@ struct ReadingListContinuousScroll<RowContent: View>: View {
 
     private var list: some View {
         ScrollView(.vertical, showsIndicators: false) {
+            // The margin is inside each row: a jump to a row that starts beside the edge also moves the
+            // list sideways by that much.
             LazyVStack(spacing: 0) {
                 if let page = failedPageBefore {
                     ReadingListPendingView(store: store, loader: loader, page: page)
+                        .padding(.horizontal, horizontalPad)
                 }
                 ForEach(flowRows) { item in
                     rowContent(item.page, item.row)
+                        .padding(.horizontal, horizontalPad)
                 }
                 if let page = failedPageAfter {
                     ReadingListPendingView(store: store, loader: loader, page: page)
+                        .padding(.horizontal, horizontalPad)
                 }
             }
             .scrollTargetLayout()
-            .padding(.horizontal, horizontalPad)
         }
         .scrollPosition(id: $topRowID, anchor: .top)
         .contentMargins(.top, topPad, for: .scrollContent)
