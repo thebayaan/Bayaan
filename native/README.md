@@ -117,6 +117,32 @@ sentry-cli upload-proguard --uuid "$BAYAAN_PROGUARD_UUID" android/app/build/outp
 ./scripts/audit-android-zero-rn.sh --source-only
 ```
 
+### 6. Use the Running Apps (Emulator & Simulator)
+
+`.github/workflows/native.yml` opens both apps after every push and uses them the way a person does. The
+same scripts run on your own machine; each explains its options and prerequisites at the top.
+
+| Script | What it does |
+| --- | --- |
+| `smoke-android.sh`, `smoke-ios.sh` | Opens every main screen, also in Arabic, in the dark, with large text and on a tablet, and saves a picture of each. |
+| `walk-android.py`, `walk-ios.sh` | Plays, reads, bookmarks, takes notes, highlights, searches, makes a playlist, restarts, and checks what the screen shows. On iOS the flows are the UI tests `AppWalk*UITests`. |
+| `interrupt-android.py` | Phone calls, an alarm, unplugged headphones, headset buttons, a lost network and a killed app during playback. |
+| `walk-android-<part>.py`, `AppWalk<Part>UITests` | Longer walks through one part of the app each: browsing, listening, reading, adhkar and widgets, hard conditions such as a full disk. |
+| `walk-android-monkey.py` | Random taps, swipes and keys that look for crashes. |
+| `upgrade-lab.py`, `upgrade-lab-ios.py` | Fills the React Native app with data, installs the native app over it and compares every saved item. |
+
+The longer ones do not run after every push. A push starts them when its message asks for them:
+
+| In the message | What starts |
+| --- | --- |
+| `[android-walks]`, `[ios-walks]` | All longer walks; `[android-walks-browse]` or `[ios-walks-browse]` starts only that part. |
+| `[old-android]`, `[ios-18]` | The screens and the first walk on Android 8 to 11, and on iOS 17 and 18. |
+| `[android-store]` | The bundle for Google Play: built, audited, and run with its code for phones. |
+| `[upgrade-lab]`, `[upgrade-lab-ios]` | The update from the React Native app. |
+
+Every run keeps its pictures as an artifact. A walk can pass while the text in a picture is broken, so
+look at them before a release.
+
 ## Documentation
 
 - [Architecture Overview](docs/ARCHITECTURE.md)

@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -18,22 +19,23 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -227,6 +229,32 @@ internal fun PhoneFlatReciterHeader(
     }
 }
 
+/**
+ * A long label gets smaller before it is cut (`StableLabel` in `ActionButtons`), here by a bit more than
+ * there, so that "Download" stays whole on a 360 dp phone with large text.
+ */
+@Composable
+private fun FittingLabel(text: String, modifier: Modifier = Modifier) {
+    val style = Bayaan.type.style(13f, FontWeight.Bold)
+    val measurer = rememberTextMeasurer()
+    BoxWithConstraints(modifier) {
+        val size = remember(text, style, constraints.maxWidth, LocalDensity.current) {
+            LABEL_SIZES.firstOrNull { size ->
+                measurer.measure(text, style.copy(fontSize = size.sp), softWrap = false).size.width <= constraints.maxWidth
+            } ?: LABEL_SIZES.last()
+        }
+        Text(
+            text = text,
+            style = style.copy(fontSize = size.sp),
+            color = Bayaan.colors.text,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+private val LABEL_SIZES = listOf(13f, 12f, 11f, 10f, 9f)
+
 @Composable
 internal fun OutlinedActionButton(
     label: String,
@@ -252,15 +280,7 @@ internal fun OutlinedActionButton(
         ) {
             leading()
             Spacer(modifier = Modifier.width(5.dp))
-            // A long label gets smaller before it is cut (`StableLabel` in `ActionButtons`), here by a bit
-            // more, so that "Download" stays whole on a 360 dp phone with large text.
-            BasicText(
-                text = label,
-                style = type.style(13f, FontWeight.Bold).copy(color = colors.text),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = 13.sp),
-            )
+            FittingLabel(text = label, modifier = Modifier.weight(1f, fill = false))
         }
     }
 }

@@ -33,6 +33,8 @@ public final class VerseStudyStore {
 
     public var arabicText: String = ""
     public var verseArabicByKey: [VerseKey: String] = [:]
+    /// The selected verses with their verse-end numbers, in order.
+    var markedVerses: [(key: VerseKey, text: String)] = []
     /// The selected verses of a rewayah other than Hafs, each with its own text. Empty for Hafs.
     private(set) var selectedRewayahVerses: [SelectedRewayahVerse] = []
     /// How many verses of a rewayah other than Hafs the selection holds; 0 for Hafs or before loading.
@@ -172,8 +174,9 @@ public final class VerseStudyStore {
         pagerPage?.label ?? rangeLabel
     }
 
+    /// The words of the screen's preview, each verse with its number as RN `SkiaVersePreview` draws it.
     var shownArabicText: String {
-        pagerPage == nil ? arabicText : pagerArabicText
+        pagerPage == nil ? markedVerses.map(\.text).joined(separator: " ") : pagerArabicText
     }
 
     var shownTranslations: [VerseTranslationModel] {
@@ -314,8 +317,10 @@ public final class VerseStudyStore {
             // The rewayah's own verses: only their words, under their own numbers.
             rangeLabel = unitLabel
             arabicText = selectedRewayahVerses.map(\.text).joined(separator: " ")
+            markedVerses = [(key: key, text: arabicText)]
         } else {
             arabicText = keysToRead.compactMap { arabicMap[$0] }.filter { !$0.isEmpty }.joined(separator: " ")
+            markedVerses = keysToRead.map { (key: $0, text: previewText($0, script: script)) }.filter { !$0.text.isEmpty }
         }
         cachedTajweedSpansByKey.removeAll()
 
@@ -579,7 +584,7 @@ public final class VerseStudyStore {
         }
     }
 
-    /// A verse as the similar and shared phrase screens draw it: the mushaf's own words with the
+    /// A verse as the previews draw it: the mushaf's own words with the
     /// rewayah's verse marker (`getVerseText`).
     private func previewText(_ key: VerseKey, script: MushafScript) -> String {
         if let text = try? engine.verseShareText(rewayah: rewayah, verseKey: key), !text.isEmpty {
@@ -738,7 +743,7 @@ public final class VerseStudyStore {
             pagerArabicText = verse.text
         } else {
             pagerArabicText = page.hafsKeys
-                .map { hafsVerseArabicText($0, script: script) }
+                .map { previewText($0, script: script) }
                 .filter { !$0.isEmpty }
                 .joined(separator: " ")
         }

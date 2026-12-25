@@ -7,6 +7,7 @@ import android.content.SharedPreferences
 import android.os.Bundle
 import android.os.SystemClock
 import android.util.Log
+import androidx.work.Configuration
 import androidx.work.WorkManager
 import com.bayaan.core.ffi.FfiAppLifecycleState
 import com.bayaan.core.ffi.FfiCancellationToken
@@ -86,13 +87,22 @@ import okhttp3.OkHttpClient
  * 3. **Memory Pressure:** Forwards `onTrimMemory` / `onLowMemory` directly into Rust's bounded
  *    Mushaf LRU cache (`onMemoryPressure`).
  */
-open class BayaanApplication : Application() {
+open class BayaanApplication : Application(), Configuration.Provider {
 
     private val applicationScope = CoroutineScope(
         SupervisorJob() + Dispatchers.IO + CoroutineExceptionHandler { _, throwable ->
             Log.w(TAG, "Unhandled background error in BayaanApplication", throwable)
         },
     )
+
+    /**
+     * On a full disk WorkManager cannot open its own database. Without a handler it ends the process
+     * seconds after every start, before the user can read why the app does not work or free storage.
+     */
+    override val workManagerConfiguration: Configuration
+        get() = Configuration.Builder()
+            .setInitializationExceptionHandler { err -> Log.w(TAG, "WorkManager could not start", err) }
+            .build()
 
     val okHttpClient: OkHttpClient by lazy {
         BayaanOkHttpFactory.createClient(cacheDir = cacheDir)

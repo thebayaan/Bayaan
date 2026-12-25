@@ -308,7 +308,8 @@ def text_of_the_rewayah():
             shell("input swipe 540 1400 540 900 600")
         time.sleep(2)
         save(f"text-{rewayah.lower()}")
-        lines = [line for line in arabic_text() if "\u064a\u064e\u0648\u0652\u0645" in line and "\u062f\u0651" in line]
+        # Only the letters: the two rewayat are written with different marks.
+        lines = [line for line in arabic_text() if re.match("ما?لك يوم الدين", re.sub("[^\u0621-\u064A ]", "", line.replace("\u0671", "\u0627")))]
         print(f"        {rewayah}: {lines[:1]}", flush=True)
         expect(lines, f"verse 'Master of the Day of Judgement' is not on the screen for {rewayah}")
         # Hafs reads maaliki with a long a, Warsh maliki.
@@ -331,7 +332,7 @@ def text_of_the_rewayah():
 def adhkar_play_all():
     """Play All goes from dhikr to dhikr by itself, and the page follows."""
     open_link("bayaan://adhkar/morning-adhkar")
-    tap(re.compile("(?i)^play all"))
+    tap(re.compile("(?i)^(play|resume) all$"))
     wait_for_media(PLAYING)
     heard, end = [], time.monotonic() + 150
     while time.monotonic() < end and len(heard) < 3:

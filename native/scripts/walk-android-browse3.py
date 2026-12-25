@@ -171,7 +171,7 @@ def surah_lists():
 def heroes():
     """The big cards on Home and Surahs do what they say."""
     open_tab("Home")
-    tap(re.compile("^[A-Z ]+, (Shuffle & Listen|Let the Quran|Hear something|Discover a new|Surprise me|Explore the|"
+    tap(re.compile("^[A-Z &]+, (Shuffle & Listen|Let the Quran|Hear something|Discover a new|Surprise me|Explore the|"
                    "A recitation|Random)"))
     wait_for_media(PLAYING)
     save("random-recitation")
@@ -217,8 +217,9 @@ def cards_on_home():
         return [e for e in elements() if e.says(re.compile(name)) and e.center[1] < 1900]
 
     expect(not cards("An-Nas"), "the removed card is still there")
-    expect(cards("Al-Falaq"), "the other card went as well")
-    hold(cards("Al-Falaq")[0])
+    # By now the next surah of this reciter may play.
+    expect(cards(f"^{OTHER}$"), "the other card went as well")
+    hold(cards(f"^{OTHER}$")[0])
     tap("Go to reciter")
     find("Play all")
     open_tab("Home")
@@ -388,7 +389,7 @@ def tablet():
         open_link("bayaan://search")
         tap(re.compile(""), kind="EditText")
         type_text("kahf")
-        tap(re.compile("^Surah Al-Kahf,"), seconds=60)
+        tap(re.compile("^18 . Al-Kahf$"))
         find(re.compile(r"^Page 293\b"))
         save("tablet-opened")
     finally:

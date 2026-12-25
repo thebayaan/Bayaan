@@ -842,6 +842,7 @@ class VerseStudyStateController(
     /**
      * Flat 1-tap bookmark toggle persisted directly through Rust `UserDb` (`BayaanRepository`).
      * Zero bookmark folders (`origin/develop@e7495f2e` parity).
+     * Returns whether the selection is bookmarked now: as before when the change could not be stored.
      */
     suspend fun toggleBookmark(pageNumber: Int): Boolean {
         val snapshot = _state.value
@@ -855,11 +856,11 @@ class VerseStudyStateController(
             bookmarks.filter { it.verseKey == verseKey }
         }
 
-        val isBookmarked = !snapshot.isBookmarked
+        val wanted = !snapshot.isBookmarked
         val targets = snapshot.annotationTargets
-        if (isBookmarked) {
-            targets.forEachIndexed { index, (verseKey, anchor) ->
-                if (rowsMarking(index, verseKey).isEmpty()) {
+        val results = if (wanted) {
+            targets.filterIndexed { index, (verseKey, _) -> rowsMarking(index, verseKey).isEmpty() }
+                .map { (verseKey, anchor) ->
                     repository.toggleBookmark(
                         verseKey = verseKey,
                         pageNumber = pageNumber,
@@ -867,12 +868,12 @@ class VerseStudyStateController(
                         anchor = anchor,
                     )
                 }
-            }
         } else {
             targets.flatMapIndexed { index, (verseKey, _) -> rowsMarking(index, verseKey) }
                 .distinctBy { it.anchor }
-                .forEach { repository.toggleBookmark(it.verseKey, pageNumber, anchor = it.anchor) }
+                .map { repository.toggleBookmark(it.verseKey, pageNumber, anchor = it.anchor) }
         }
+        val isBookmarked = if (results.all { it == wanted }) wanted else snapshot.isBookmarked
         _state.update { it.copy(isBookmarked = isBookmarked, annotationsHydrated = true) }
         return isBookmarked
     }
