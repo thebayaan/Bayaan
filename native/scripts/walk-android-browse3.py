@@ -420,4 +420,4 @@ FLOWS = [
 
 
 if __name__ == "__main__":
-    sys.exit(listening.start(FLOWS, "browse3", __doc__))
+    sys.exit(listening.start([lists.guarded(flow) for flow in FLOWS], "browse3", __doc__))
