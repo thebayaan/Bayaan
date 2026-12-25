@@ -175,6 +175,19 @@ class MushafReaderStateTest {
         assertTrue(viewModel.uiState.value.highlightsByVerse.isEmpty())
     }
 
+    @Test
+    fun aVerseThatJoinsTwoHighlightedHafsVersesHasTheColourOfTheFirst() = withReader("joined_marks") { reader ->
+        val repository = reader.session.repository
+        val joined = repository.rewayahVerseUnitsForSurah(RewayahId.WARSH, 2).first { it.hafsKeys.size > 1 }
+        val (first, second) = joined.hafsKeys.map { VerseKey.parse(it)!! }
+        repository.setHighlight(first, "#B0D4FF")
+        repository.setHighlight(second, "#FFF3B0")
+        repository.updateAppSettings(appSettingsPatch(rewayah = com.bayaan.core.models.RewayahId.WARSH))
+        val viewModel = reader.open(page = repository.getPageForVerse(first, MushafScript.MADANI_1421))
+        advanceUntilIdle()
+        assertEquals("#B0D4FF", viewModel.uiState.value.unitMarks!!.highlightByUnitKey[joined.key]?.colorHex)
+    }
+
     // ── Place ────────────────────────────────────────────────────────────────
 
     @Test

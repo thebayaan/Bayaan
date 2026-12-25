@@ -7,6 +7,7 @@ import com.bayaan.core.ffi.FfiVerseUnit
 import com.bayaan.nativeapp.core.model.RewayahId
 import com.bayaan.nativeapp.core.model.VerseHighlight
 import com.bayaan.nativeapp.core.toFfi
+import com.bayaan.nativeapp.core.toFfiHighlightColorOrNull
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -34,14 +35,15 @@ data class MushafUnitMarks(
     )
 }
 
-/** The highlight that colours a verse: one saved in [rewayah], else the first stored. */
+/** The highlight that colours a verse: of the colour the engine ranks first, and rather one saved in [rewayah]. */
 internal fun highlightOf(
     mark: FfiUnitAnnotationMarks,
     highlights: List<VerseHighlight>,
     rewayah: RewayahId,
 ): VerseHighlight? {
     val rows = highlights.filter { it.anchor in mark.highlightRowKeys && it.colorHex.isNotBlank() }
-    return rows.firstOrNull { it.rewayah == rewayah } ?: rows.firstOrNull()
+    val ranked = rows.filter { it.colorHex.toFfiHighlightColorOrNull() == mark.highlightColor }.ifEmpty { rows }
+    return ranked.firstOrNull { it.rewayah == rewayah } ?: ranked.firstOrNull()
 }
 
 /** The engine's [marks] of one surah on its verses and words. */
