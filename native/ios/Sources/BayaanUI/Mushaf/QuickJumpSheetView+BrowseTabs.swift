@@ -314,6 +314,7 @@ extension QuickJumpSheetView {
                                 .font(BayaanFont.ui(size: BayaanScale.ms(12.5), weight: .semibold, language: activeLanguage))
                                 .foregroundStyle(theme.accent)
                         }
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
 
