@@ -57,6 +57,7 @@ import com.bayaan.nativeapp.ui.components.icons.BayaanIcon
 import com.bayaan.nativeapp.ui.components.icons.BayaanIconImage
 import com.bayaan.nativeapp.ui.components.skipLayoutWithoutRoom
 import com.bayaan.nativeapp.ui.theme.Bayaan
+import com.bayaan.nativeapp.ui.theme.windowDp
 
 /** Single menu / sheet action entry matching `CollectionOptionsPayload` in `develop-ref`. */
 @Immutable
@@ -101,8 +102,8 @@ fun CollectionAdaptiveSheet(
                 Surface(
                     modifier = Modifier
                         .padding(24.dp)
-                        .widthIn(max = 560.dp)
-                        .heightIn(max = 760.dp)
+                        .widthIn(max = windowDp(560f))
+                        .heightIn(max = windowDp(760f))
                         .fillMaxWidth()
                         .pointerInput(Unit) { detectTapGestures {} },
                     shape = RoundedCornerShape(20.dp),
