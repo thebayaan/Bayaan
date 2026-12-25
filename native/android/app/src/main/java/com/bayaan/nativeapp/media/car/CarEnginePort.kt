@@ -26,6 +26,7 @@ import com.bayaan.nativeapp.core.PlayerBridge
 import com.bayaan.nativeapp.core.model.AudioSourceKind
 import com.bayaan.nativeapp.core.model.AudioTrack
 import com.bayaan.nativeapp.media.RemoteCapabilitiesMapper
+import com.bayaan.nativeapp.ui.reciters.resolveUploadRewayahId
 import com.bayaan.nativeapp.ui.uploads.UserUpload
 import com.bayaan.nativeapp.ui.uploads.resolveUploadAudioFile
 import java.io.File
@@ -558,33 +559,7 @@ class CarPlaybackExecutor(
         val (_, rows) = shownList("uploads") ?: return false
         val uploadsByRowId = playableUploads().associateBy { "upload:${it.id}" }
         val tracks = rows.map { row -> uploadsByRowId[row.id]?.let(::buildUploadTrack) }
-        val started = loadRows(tracks, startIndex, player) ?: return false
-        uploadsByRowId["upload:${extractUploadId(started.id)}"]?.let { recordUploadPlayback(it, started) }
-        return true
-    }
-
-    /** The player records catalog recitations itself; an upload's own entry is written by its caller. */
-    private fun recordUploadPlayback(upload: FfiUserUpload, track: AudioTrack, positionMs: Long = 0L) {
-        // The upgrade from the RN app stores the same upload under this id.
-        val importedId = "upload:${upload.id}"
-        if (track.id != importedId) engine.removeListeningHistoryEntry(importedId)
-        engine.recordListeningHistory(
-            entry = FfiListeningHistoryEntry(
-                id = track.id,
-                reciterId = upload.reciterId ?: upload.customReciterId ?: UPLOAD_RECITER_ID,
-                rewayatId = upload.rewayah,
-                surahNumber = upload.surahNumber?.takeIf { it.toInt() in 1..SURAH_COUNT },
-                positionMs = positionMs.coerceAtLeast(0L).toULong(),
-                durationMs = upload.durationMs ?: 0uL,
-                isUserUpload = true,
-                userRecitationId = upload.id,
-                titleOverride = track.title,
-                artistOverride = track.artist.ifBlank { null },
-                playCount = 1u,
-                updatedAtMs = clockMs(),
-            ),
-            incrementPlays = true,
-        )
+        return loadRows(tracks, startIndex, player) != null
     }
 
     private fun playableUploads(): List<FfiUserUpload> =
@@ -672,7 +647,8 @@ class CarPlaybackExecutor(
 
     private fun buildUploadTrack(upload: FfiUserUpload): AudioTrack {
         val surahMeta = upload.surahNumber?.let(engine::surah)
-        val reciterName = upload.reciterId?.let(engine::getReciter)?.name
+        val reciter = upload.reciterId?.let(engine::getReciter)
+        val reciterName = reciter?.name
             ?: upload.customReciterId?.let { id -> engine.listCustomReciters().firstOrNull { it.id == id }?.name }
         val resolvedFile = uploadsFilesDir?.let { resolveUploadAudioFile(it, upload.localPath) }
         val resolvedUrl = resolvedFile?.let { Uri.fromFile(it).toString() } ?: upload.localPath
@@ -691,7 +667,7 @@ class CarPlaybackExecutor(
             durationMs = upload.durationMs?.toLong(),
             surah = upload.surahNumber?.toInt(),
             reciterId = upload.reciterId,
-            rewayahId = upload.rewayah,
+            rewayahId = resolveUploadRewayahId(upload, reciter?.rewayat.orEmpty()),
         )
     }
 
@@ -767,9 +743,8 @@ class CarPlaybackExecutor(
 
     /** An upload resumes on its own, not with the rest of the Uploads list behind it. */
     private fun resumeUpload(upload: FfiUserUpload, positionMs: Long, player: PlayerBridge): Boolean {
-        val track = loadRows(listOf(buildUploadTrack(upload)), startIndex = 0, player = player) ?: return false
+        loadRows(listOf(buildUploadTrack(upload)), startIndex = 0, player = player) ?: return false
         if (positionMs > 0L) player.dispatch(AudioCommand.SeekTo(positionMs))
-        recordUploadPlayback(upload, track, positionMs)
         return true
     }
 
@@ -831,7 +806,6 @@ class CarPlaybackExecutor(
         private const val HISTORY_LIMIT: UInt = 500u
 
         /** Reciter id of history entries for uploads without a reciter, as on the Uploads screen. */
-        private const val UPLOAD_RECITER_ID: String = "upload"
         private const val UPLOAD_ID_PREFIX: String = "upload-"
         private const val LEGACY_UPLOAD_ID_PREFIX: String = "upload:"
     }
