@@ -267,6 +267,17 @@ def playlist():
     save("playlist")
 
 
+def surah():
+    """A surah opens under its own name, also when another one begins above it on the page."""
+    open_tab("Surahs")
+    save("surah-cards")
+    tap("Desc")
+    tap(re.compile("Al-Ikhlas"))
+    find(re.compile(r"^Page 604\b"))
+    save("surah-opened")
+    find("Al-Ikhlas", seconds=5)
+
+
 def read_and_listen():
     """The reader plays the page with a chosen reciter, and shows another rewayah on request."""
     open_link("bayaan://mushaf?page=1")
@@ -320,7 +331,18 @@ def restart():
     expect(not missing, f"gone after a restart: {', '.join(missing)}")
 
 
-FLOWS = [listen, bookmark, note, highlight, search, playlist, read_and_listen, appearance, restart]
+FLOWS = [
+    listen,
+    bookmark,
+    note,
+    highlight,
+    search,
+    playlist,
+    surah,
+    read_and_listen,
+    appearance,
+    restart,
+]
 
 
 def main():
