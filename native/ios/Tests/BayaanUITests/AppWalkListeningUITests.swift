@@ -27,9 +27,11 @@ final class AppWalkListeningUITests: AppWalkCase {
 
         openTab("Collection")
         tap(element("collection_category_downloads"), "Downloads in Collection")
-        let group = element(identifierStartsWith: "collection_downloads_reciter_row_")
-        tap(group, "the reciter in Downloads")
-        tap(element("reciter_downloads_play_all"), "Play All of the downloads")
+        openFirstDownloadedReciter()
+        let playAll = app.buttons.matching(
+            NSPredicate(format: "identifier IN %@", ["reciter_downloads_play_all", "collection_header_play_button"])
+        ).firstMatch
+        tap(playAll, "Play All of the downloads")
         require(waitUntil(30) { smallPlayer.exists && smallPlayer.label.hasPrefix(name) }, "\(name) from Downloads")
         openPlayer()
         requirePlaying("from the downloaded file")
@@ -99,15 +101,15 @@ final class AppWalkListeningUITests: AppWalkCase {
         require(waitUntil(15) { upNext() == names }, "\(names) up next, not \(upNext())")
         shot("three-added")
 
-        chooseInQueue("Play Next", row: 2)
-        let moved = [names[2], names[0], names[1]]
+        // The controls cover the third row.
+        chooseInQueue("Play Next", row: 1)
+        let moved = [names[1], names[0], names[2]]
         require(waitUntil(15) { upNext() == moved }, "\(moved) after Play Next, not \(upNext())")
 
-        // By the finger: the last row up to the first.
+        // By the finger: the second row up to the first.
         let rows = app.buttons.matching(NSPredicate(format: "identifier MATCHES 'queue_row_[0-9]+'"))
-        rows.element(boundBy: 2).press(forDuration: 1, thenDragTo: rows.element(boundBy: 0))
-        let dragged = [names[1], names[2], names[0]]
-        note(waitUntil(10) { upNext() == dragged }, "dragging the last row to the top gave \(upNext()), not \(dragged)")
+        rows.element(boundBy: 1).press(forDuration: 1, thenDragTo: rows.element(boundBy: 0))
+        note(waitUntil(10) { upNext() == names }, "dragging the second row to the top gave \(upNext()), not \(names)")
         shot("moved")
 
         let before = upNext()
