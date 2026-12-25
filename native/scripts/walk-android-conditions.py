@@ -1,13 +1,11 @@
 #!/usr/bin/env python3
 # @ai-generated
 """Uses the app under hard conditions: no network or no room on the disk at the first start, killed in the middle
-of its work, another day or time zone, a very full collection, a window that changes its size, refused usage
-data, a changed list of reciters and a restarted phone.
+of its work, another day or time zone, a very full collection, a window that changes its size and a restarted
+phone.
 
-Prerequisites: as for walk-android.py, with an emulator whose image allows `adb root` (google_apis). The app's
-data is deleted. Two flows need an app built for them (native/ci/android-app does it for this walk): with
-BAYAAN_API_URL=http://127.0.0.1:8099 for `reciters_changed`, and any PostHog key for `usage_data_refused`,
-which also needs `sudo iptables` on the computer.
+Prerequisites: an emulator whose image allows `adb root` (google_apis), and the app that native/ci/android-app
+builds for this walk, which asks walk_android_server.py. The app's data is deleted.
 
 Usage:
   ./scripts/walk-android-conditions.py <output-dir> [flow ...]
@@ -15,85 +13,26 @@ Usage:
 Output: a line per flow, and screenshots with their element trees. Exits with 1 when a flow failed.
 """
 
-import copy
 import json
 import re
-import subprocess
 import sys
-import threading
 import time
 import urllib.request
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import walk_android_server as server  # noqa: E402
 from walk_android_phone import (  # noqa: E402
     FILES, PACKAGE, PAUSED, PLAYING, ROOT, Failed, adb, back, become_root, clock, count, counted, elements,
-    expect, fill_disk, find, free_disk, go_home, headset, hold, ink, is_checked, listening, network,
+    expect, fill_disk, find, free_disk, go_home, headset, hold, ink, keep_crash, listening, network,
     network_speed, open_counter, open_link, open_tab, open_verse_sheet, paper, place_widget, play, playback, put_database,
-    save, scroll_to, set_clock, shell, shows, skip_welcome, sql, start_app, stop_app, tap, tap_at, texts,
+    restart, save, scroll_to, set_clock, shell, shows, skip_welcome, sql, start_app, stop_app, tap, tap_at, texts,
     type_text, wait_for, walk, zone,
 )
 
 RECITER_LINK = "bayaan://reciter/mishary-alafasi"
 MISHARY = "b3bca7d8-b004-4511-b46e-f3527f6b1f67"
 MISHARY_HAFS = "5af2e1f8-8da2-47b1-adb4-ac0f2e33c246"
-NASSER = "Nasser Alqatami"
-ANALYTICS = "Share anonymous usage data"
-
-
-# ── The server of the reciters ───────────────────────────────────────────────────────────────────
-
-
-class Server(BaseHTTPRequestHandler):
-    """Answers as the app's own server does. `mode` is one of same, changed, broken and off."""
-
-    mode = "same"
-    asked = 0
-    port = 8099
-
-    def do_GET(self):
-        Server.asked += 1
-        if self.path.startswith("/killswitch"):
-            return self.answer(200, {"useBackendApi": Server.mode != "off"})
-        if Server.mode == "broken":
-            return self.answer(500, {"error": "broken"})
-        if not self.path.startswith("/v1/reciters"):
-            return self.answer(404, {})
-        rows = json.loads((ROOT / "data/reciters-fallback.json").read_text(encoding="utf-8"))
-        if Server.mode == "changed":
-            rows = changed_reciters(rows)
-        self.answer(200, {"data": rows, "meta": {"total_pages": 1}})
-
-    def answer(self, status, body):
-        body = json.dumps(body).encode()
-        self.send_response(status)
-        self.send_header("Content-Type", "application/json")
-        self.send_header("Content-Length", str(len(body)))
-        self.end_headers()
-        self.wfile.write(body)
-
-    def log_message(self, *_):
-        pass
-
-
-def changed_reciters(rows):
-    """One reciter is new, with the recordings of another, and one is gone."""
-    new = copy.deepcopy(next(r for r in rows if r["id"] == MISHARY))
-    new.update(id="0f0f0f0f-0000-4000-8000-000000000001", name="Aaban Newcomer")
-    for number, rewayah in enumerate(new["rewayat"]):
-        rewayah.update(id=f"0f0f0f0f-0000-4000-8000-1{number:011d}", reciter_id=new["id"])
-    return [r for r in rows if r["name"] != NASSER] + [new]
-
-
-def serve():
-    server = ThreadingHTTPServer(("127.0.0.1", Server.port), Server)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
-    connect_server()
-
-
-def connect_server():
-    adb("reverse", f"tcp:{Server.port}", f"tcp:{Server.port}")
 
 
 # ── What a working app shows ─────────────────────────────────────────────────────────────────────
@@ -199,12 +138,23 @@ def first_start_with_full_disk():
     time.sleep(25)
     save("first-start-full-disk")
     print(f"        without room it shows {texts()[:12]}", flush=True)
-    for page in (1, 604):
-        open_link(f"bayaan://mushaf?page={page}")
+    expect(shell(f"pidof {PACKAGE}").strip(), "the app is gone")
+    said = re.compile("(?i)storage|space|couldn.t (open|load)")
+    explained = shows(said)
+    if not explained:
+        # The app opened, and only what did not fit is missing.
+        open_link("bayaan://mushaf?page=1")
         time.sleep(4)
-        save(f"full-disk-page-{page}")
-        print(f"        page {page}: {texts()[:8]}", flush=True)
+        save("full-disk-page-1")
+        explained = shows(said) or ink((60, 400, 1020, 2050)) > 0.03
+    expect(explained, f"it does not say what is wrong: {texts()[:12]}")
     free_disk()
+    again = [e for e in elements() if e.says(re.compile("^(Try again|Retry)$"))]
+    if again:
+        tap_at(again[0])
+        time.sleep(20)
+        save("full-disk-tried-again")
+        expect(not shows(said), f"after making room 'Try again' does not help: {texts()[:12]}")
     stop_app()
     shell(f"am start -W -n {walk.ACTIVITY}")
     skip_welcome()
@@ -261,9 +211,11 @@ def saves_with_full_disk():
     listening.reciter_page()
     listening.surah_menu("Al-Mulk")
     tap("Download")
-    time.sleep(15)
+    said = re.compile("^Couldn.t download")
+    end = time.monotonic() + 40
+    while not shows(said):
+        expect(time.monotonic() < end, "it does not say that the download failed")
     save("full-disk-download")
-    print(f"        after the download it says {texts()[:14]}", flush=True)
     claimed["download"] = surah_is_downloaded("Al-Mulk")
     print(f"        shown as saved: {claimed}", flush=True)
 
@@ -295,27 +247,27 @@ def download_killed():
     """A download goes on after the app was killed, and only a complete file counts as downloaded."""
     network_speed("umts")
     listening.reciter_page()
-    listening.surah_menu("Ya-Sin")
+    listening.surah_menu("Al-Qalam")
     tap("Download")
     time.sleep(8)
     shell(f"kill -9 $(pidof {PACKAGE})")
-    sizes_on_phone(36)
+    sizes_on_phone(68)
     start_app()
-    expect(not surah_is_downloaded("Ya-Sin"), "a part of the surah counts as downloaded")
+    expect(not surah_is_downloaded("Al-Qalam"), "a part of the surah counts as downloaded")
     open_tab("Collection")
     tap("Downloads")
     time.sleep(2)
     save("download-after-kill")
     network_speed("full")
-    if not shows(re.compile(r"Ya-?Sin")):
+    if not shows(re.compile("Al-Qalam")):
         listening.reciter_page()
-        listening.surah_menu("Ya-Sin")
+        listening.surah_menu("Al-Qalam")
         tap("Download")
         print("        the download had to be asked for again", flush=True)
-    wait_for(lambda: surah_is_downloaded("Ya-Sin"), 120, "the download did not finish")
-    expect(sizes_on_phone(36) == [size_on_server(36)], "the downloaded surah is not complete")
+    wait_for(lambda: surah_is_downloaded("Al-Qalam"), 120, "the download did not finish")
+    expect(sizes_on_phone(68) == [size_on_server(68)], "the downloaded surah is not complete")
     network(False)
-    play("Ya-Sin")
+    play("Al-Qalam")
     listening.open_player()
     listening.seek_to(0.95)
     at = playback()[1]
@@ -371,16 +323,15 @@ def editions_interrupted():
         network(True)
         open_editions(kind)
         row = scroll_to(name)
-        tap_at(row)
-        time.sleep(3)
-        save(f"edition-{kind}-underway")
+        shell(f"input tap {row.center[0]} {row.center[1]}")
+        time.sleep(1)
         shell(f"kill -9 $(pidof {PACKAGE})")
         start_app()
         open_editions(kind)
+        # A small one may have been complete: the pages below show whether it is.
         state = edition_state(name)
         save(f"edition-{kind}-after-kill")
         print(f"        after the kill it is {state}", flush=True)
-        expect(state != "installed", f"half of '{name}' counts as downloaded")
         network_speed("full")
         if state == "offered":
             tap_at(scroll_to(name))
@@ -575,7 +526,7 @@ def very_full_collection():
     time.sleep(4)
     print(f"        before the last one: {playback()[3]}", flush=True)
 
-    listening.restart()
+    restart()
     opened("Bookmarks", "999 bookmarks")
     expect(sql("SELECT COUNT(*) FROM bookmarks") == "999", "the database has another number of bookmarks")
 
@@ -649,164 +600,6 @@ def dark_and_light():
     expect(not wrong, "; ".join(wrong))
 
 
-class UsageData:
-    """Stops what the computer sends to the statistics service, and counts the attempts."""
-
-    rule = (
-        "OUTPUT -p tcp --dport 443 -m string --algo bm --string us.i.posthog.com "
-        "-j REJECT --reject-with tcp-reset"
-    ).split()
-
-    @classmethod
-    def block(cls):
-        done = subprocess.run(["sudo", "-n", "iptables", "-I", *cls.rule], capture_output=True, check=False)
-        cls.is_blocked = done.returncode == 0
-        print(f"        usage data is {'blocked' if cls.is_blocked else 'not blocked'}", flush=True)
-
-    @classmethod
-    def attempts(cls):
-        listed = subprocess.run(
-            ["sudo", "-n", "iptables", "-L", "OUTPUT", "-v", "-x", "-n"], capture_output=True, check=False,
-        ).stdout.decode()
-        return sum(int(line.split()[0]) for line in listed.splitlines() if "posthog" in line)
-
-
-def set_usage_data(on):
-    open_tab("Settings")
-    scroll_to(ANALYTICS)
-    if is_checked(ANALYTICS) != on:
-        tap(ANALYTICS)
-    expect(is_checked(ANALYTICS) == on, "the switch does not move")
-
-
-def use_the_app():
-    for link in ("mushaf?page=8", "adhkar/morning-adhkar", "collection", "reciter/mishary-alafasi", "surahs"):
-        open_link(f"bayaan://{link}")
-    play("An-Nas")
-    time.sleep(8)
-    headset("pause")
-    go_home()
-    shell(f"am start -W -n {walk.ACTIVITY}")
-
-
-def usage_data_refused():
-    """After "no" nothing is sent, not even after a restart, and nothing of that time is sent after a later "yes"."""
-    expect(UsageData.is_blocked, "the computer does not let this walk count what is sent")
-    set_usage_data(True)
-    use_the_app()
-    before = UsageData.attempts()
-    time.sleep(35)
-    allowed = UsageData.attempts()
-    print(f"        allowed: {before}, then {allowed} attempts", flush=True)
-    expect(allowed > 0, "even with consent nothing is sent: this build has no key, so the walk proves nothing")
-
-    set_usage_data(False)
-    time.sleep(3)
-    refused_at = time.time()
-    before = UsageData.attempts()
-    use_the_app()
-    stop_app()
-    start_app()
-    use_the_app()
-    time.sleep(40)
-    after = UsageData.attempts()
-    save("usage-refused")
-    print(f"        refused: {before}, then {after} attempts", flush=True)
-    expect(after == before, f"{after - before} attempts to send after the refusal")
-    kept = shell(f"find {FILES} -name 'posthog*' -exec cat {{}} +")
-    expect('"event"' not in kept, "events are kept after the refusal")
-
-    set_usage_data(True)
-    allowed_at = time.time()
-    open_link("bayaan://surahs")
-    time.sleep(4)
-    kept = shell(f"find {FILES} -name 'posthog*' -exec cat {{}} +")
-    stamps = re.findall(r'"timestamp":"(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)', kept)
-    import calendar
-
-    old = [s for s in stamps if refused_at < calendar.timegm(time.strptime(s, "%Y-%m-%dT%H:%M:%S")) < allowed_at - 15]
-    print(f"        kept after the new yes: {len(stamps)} events", flush=True)
-    expect(not old, f"events of the time of the refusal are kept: {old}")
-
-
-def reciters_changed():
-    """The server adds a reciter and removes one; then it fails; then the app is told to use its own list."""
-    expect(Server.asked > 0, "the app never asked for the reciters: this build has no server")
-
-    def search_for(name):
-        open_tab("Search")
-        if shows("Cancel"):
-            tap("Cancel")
-        tap(re.compile("^Search surahs, reciters or ayahs"), kind="EditText")
-        type_text(name)
-        time.sleep(4)
-        found = any(e.says(re.compile(name)) and "EditText" not in e.kind for e in elements())
-        back()
-        return found
-
-    def again(mode):
-        Server.mode = mode
-        asked = Server.asked
-        stop_app()
-        start_app()
-        wait_for(lambda: Server.asked > asked, 20, "a new start does not ask the server")
-        time.sleep(5)
-
-    again("same")
-    # Saved with a reciter that stays and one that will go.
-    for slug, name in (("mishary-alafasi", walk.RECITER), ("nasser-alqatami", NASSER)):
-        listening.reciter_page(slug, name)
-        listening.surah_menu("Al-Ikhlas")
-        tap("Add to Loved")
-    listening.reciter_page()
-    listening.surah_menu("Al-Falaq")
-    if shows("Download"):
-        tap("Download")
-        time.sleep(8)
-    else:
-        back()
-
-    def loved():
-        open_tab("Collection")
-        tap("Loved")
-        time.sleep(3)
-        return [t for t in texts() if "Alafasi" in t or "Alqatami" in t]
-
-    print(f"        loved before: {loved()}", flush=True)
-    again("changed")
-    expect(search_for("Newcomer"), "the new reciter is not found")
-    save("new-reciter")
-    listening.play_surah("An-Nas", slug="aaban-newcomer", name="Aaban Newcomer")
-    expect(not search_for("Alqatami"), "the removed reciter is still found")
-    kept = loved()
-    save("loved-after-change")
-    print(f"        loved after: {kept}", flush=True)
-    expect(any("Alafasi" in t for t in kept), "the loved surah of a reciter who stayed is gone")
-    rows = [e for e in elements() if e.says(re.compile("Al-Ikhlas"))]
-    for row in rows[:2]:
-        tap_at(row)
-        time.sleep(6)
-        print(f"        a tap at {row.center[1]} plays '{playback()[3]}' in state {playback()[0]}", flush=True)
-        save("loved-tapped")
-        if shows("Close player"):
-            tap("Close player")
-    network(False)
-    play("Al-Falaq")
-    expect("Alafasi" in playback()[3], f"the download plays '{playback()[3]}'")
-    network(True)
-
-    again("broken")
-    expect(search_for("Newcomer"), "an error of the server brought the old list back")
-    expect(shell(f"pidof {PACKAGE}").strip(), "the app is gone")
-    again("off")
-    stop_app()
-    start_app()
-    expect(not search_for("Newcomer"), "the app does not go back to its own list")
-    expect(search_for("Alqatami"), "the app's own list is not complete")
-    print(f"        loved at the end: {loved()}", flush=True)
-    save("loved-own-list")
-
-
 def phone_restarted():
     """After the phone was restarted the widget still shows the surah and plays on, and a download finishes."""
     play("Al-Mulk")
@@ -830,7 +623,7 @@ def phone_restarted():
     wait_for(lambda: "1" in shell("getprop sys.boot_completed"), 300, "the phone does not start again")
     time.sleep(20)
     become_root()
-    connect_server()
+    server.connect()
     network_speed("full")
     shell("input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard")
     go_home()
@@ -859,8 +652,6 @@ FLOWS = [
     editions_interrupted,
     printed_pages_interrupted,
     another_day,
-    reciters_changed,
-    usage_data_refused,
     dark_and_light,
     window_changes,
     very_full_collection,
@@ -870,6 +661,7 @@ FLOWS = [
 
 def restore():
     """Leaves the phone as the next flow expects it, also after a failed one."""
+    keep_crash(f"{walk.steps}")
     free_disk()
     network_speed("full")
     shell("svc wifi enable; svc data enable; wm size reset; wm density reset; cmd uimode night no")
@@ -886,8 +678,7 @@ def main():
         return 1
     become_root()
     shell("logcat -G 16M")
-    serve()
-    UsageData.block()
+    server.start()
     restore()
     skip_welcome()
     return walk.run(FLOWS, after_each=restore, prefix="conditions")

@@ -73,11 +73,13 @@ runs:
     - name: Shrunk app
       shell: bash
       working-directory: native/android
-      # The walk through hard conditions answers for the server of the reciters, and stops and
-      # counts what would go to the statistics service.
+      # A store build talks to three servers. For these two walks they are all on the runner
+      # (scripts/walk_android_server.py), so nothing reaches the real ones.
       env:
-        BAYAAN_API_URL: ${{ matrix.part == 'conditions' && 'http://127.0.0.1:8099' || '' }}
-        BAYAAN_API_KEY: ${{ matrix.part == 'conditions' && 'walk' || '' }}
-        BAYAAN_KILLSWITCH_URL: ${{ matrix.part == 'conditions' && 'http://127.0.0.1:8099/killswitch' || '' }}
-        BAYAAN_POSTHOG_API_KEY: ${{ matrix.part == 'conditions' && 'walk' || '' }}
+        BAYAAN_API_URL: ${{ contains(fromJSON('["conditions", "keys"]'), matrix.part) && 'http://127.0.0.1:8099' || '' }}
+        BAYAAN_API_KEY: ${{ contains(fromJSON('["conditions", "keys"]'), matrix.part) && 'walk' || '' }}
+        BAYAAN_KILLSWITCH_URL: ${{ contains(fromJSON('["conditions", "keys"]'), matrix.part) && 'http://127.0.0.1:8099/killswitch' || '' }}
+        BAYAAN_SENTRY_DSN: ${{ contains(fromJSON('["conditions", "keys"]'), matrix.part) && 'http://walk@127.0.0.1:8099/1' || '' }}
+        BAYAAN_PROGUARD_UUID: ${{ contains(fromJSON('["conditions", "keys"]'), matrix.part) && '0f0f0f0f-0000-4000-8000-000000000099' || '' }}
+        BAYAAN_POSTHOG_API_KEY: ${{ contains(fromJSON('["conditions", "keys"]'), matrix.part) && 'walk' || '' }}
       run: ./gradlew assembleBenchmark --no-daemon -I gradle/ci.init.gradle.kts -Pkotlin.daemon.jvmargs=-Xmx4g

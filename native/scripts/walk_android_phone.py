@@ -120,11 +120,27 @@ def stop_app():
     time.sleep(1)
 
 
-def start_app(wanted="Home", seconds=60):
+def start_app(seconds=60):
+    """Opens the app, which begins in the Mushaf when it was left there."""
     shell(f"am start -W -n {walk.ACTIVITY}")
-    if wanted:
-        find(wanted, seconds)
-        time.sleep(2)
+    find(re.compile(r"^(Home|Page \d+\b.*)$"), seconds)
+    time.sleep(2)
+
+
+def restart():
+    # A moment to write down what has just happened.
+    time.sleep(4)
+    stop_app()
+    start_app()
+
+
+def keep_crash(name):
+    """Prints and keeps the app's last crash. The next flow empties this log."""
+    crash = adb("logcat", "-d", "-b", "crash")
+    if f"Process: {PACKAGE}" in crash:
+        name = re.sub(r"\W+", "-", name)
+        (walk.out / f"crash-{name}.txt").write_text(crash, encoding="utf-8")
+        print("        " + "\n        ".join(crash.splitlines()[:25]), flush=True)
 
 
 def skip_welcome(seconds=120):
@@ -303,6 +319,9 @@ def open_counter(dhikr="80", category="morning-adhkar"):
 
 
 def counted():
+    if not shows(re.compile("^Tasbeeh counter")):
+        # The counter opens under the number of times.
+        tap(re.compile(r"^Recite \d+ times?$"))
     counter = find(re.compile(r"^Tasbeeh counter, \d+ of \d+"))
     return int(re.search(r"(\d+) of", counter.description)[1])
 
@@ -311,8 +330,10 @@ def count():
     tap(re.compile(r"^Tasbeeh counter, \d+ of \d+"))
 
 
-def play(name, **page):
-    listening.play_surah(name, **page)
+def play(surah, slug="mishary-alafasi", reciter=walk.RECITER, order="Desc"):
+    listening.reciter_page(slug, reciter, order)
+    tap_at(listening.surah_row(surah))
+    listening.wait_for_title(surah)
 
 
 def back_to_home_tab():

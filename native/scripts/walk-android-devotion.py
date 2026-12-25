@@ -23,8 +23,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from walk_android_phone import (  # noqa: E402
     PAUSED, PLAYING, ROOT, Failed, back, become_root, cards, clock, count, counted, elements,
-    expect, find, go_home, headset, hold, listening, network_speed, open_counter, open_dhikr,
-    open_link, open_verse_sheet, place_widget, play, playback, save, scroll_to, set_clock, shell,
+    expect, find, go_home, headset, hold, keep_crash, listening, network_speed, open_counter, open_dhikr,
+    open_link, open_verse_sheet, place_widget, play, playback, restart, save, scroll_to, set_clock, shell,
     shows, skip_welcome, start_app, stop_app, tap, tap_at, tap_first_card, texts, wait_for, walk,
 )
 
@@ -237,7 +237,7 @@ def sizes():
     save("reader-largest-end")
     expect(not shows(translation) and not shows(spoken), "a hidden text is still there")
 
-    listening.restart()
+    restart()
     open_dhikr("80")
     expect(abs(height() - largest) < 40, "the size is another one after a restart")
     for _ in range(4):
@@ -334,7 +334,7 @@ def saved():
         open_dhikr(dhikr)
         tap("Add bookmark")
         find("Remove bookmark")
-    listening.restart()
+    restart()
     expect(listed() == [first, second], f"after a restart the list has {listed()}")
     save("saved-two")
     find("2 adhkar")
@@ -355,13 +355,13 @@ def saved():
     seen = {letters(t) for t in texts()}
     removed = second if not missing(second, seen) else first
     tap("Remove bookmark")
-    listening.restart()
+    restart()
     left = listed()
     save("saved-one")
     expect(left == [d for d in (first, second) if d != removed], f"after removing {removed} the list has {left}")
     tap_first_card()
     tap("Remove bookmark")
-    listening.restart()
+    restart()
     open_link("bayaan://adhkar/saved")
     find("No saved adhkar yet")
     save("saved-none")
@@ -783,6 +783,7 @@ FLOWS = [
 
 def restore():
     """Leaves the phone as the next flow expects it, also after a failed one."""
+    keep_crash(f"{walk.steps}")
     network_speed("full")
     set_clock(None)
     headset("pause")
