@@ -149,10 +149,10 @@ def adhkar_swiped():
 
     expect(swipe() == PLAYING, "the swipe stopped the adhkar")
     save("adhkar-swiped")
-    tap("Pause audio")
+    third.tap_at(scroll_to("Pause audio", swipes=5))
     wait_for_media(PAUSED)
     expect(swipe() != PLAYING, "the swipe started the paused adhkar")
-    tap("Play audio")
+    third.tap_at(scroll_to("Play audio", swipes=5))
     wait_for_media(PLAYING)
     headset("pause")
 
@@ -170,7 +170,7 @@ def adhkar_repeated():
         shell("input swipe 900 700 150 700 200")
         time.sleep(2)
     tap("Enable repeat")
-    tap("Play audio")
+    third.tap_at(scroll_to("Play audio", swipes=5))
     wait_for_media(PLAYING)
     title, last, again = playback()[3], 0, 0
     end = time.monotonic() + 240
@@ -183,7 +183,7 @@ def adhkar_repeated():
     save("adhkar-repeated")
     expect(again == 2, f"'{title}' began again {again} times in 240 s, last at {last} ms")
     # Its bar is above the buttons.
-    tap("Pause audio")
+    third.tap_at(scroll_to("Pause audio", swipes=5))
     wait_for_media(PAUSED)
     button = find("Play audio")
     places = []

@@ -668,4 +668,22 @@ class BayaanPlaybackControllerChannelsTest : BayaanPlaybackControllerTestBase() 
             assertEquals("Source error", harness.controller.uiState.value.errorMessage)
         }
     }
+
+    @Test
+    fun aPauseBeforeTheSurahIsReadyStaysAPause() = runTest {
+        TestBayaanRepository().use { repo ->
+            val harness = createControllerHarness(repo = repo, autoReadyOnLoad = false)
+            val surah = sampleSurahTrack(surah = 67, source = AudioSourceKind.MAIN)
+            harness.controller.dispatchSuspending(AudioCommand.LoadQueue(AudioSourceKind.MAIN, listOf(surah)))
+            runCurrent()
+            assertTrue(harness.engine.wantsToPlay)
+            harness.controller.dispatchSuspending(AudioCommand.Pause)
+            harness.engine.emitTrackReady(45_000L)
+            harness.engine.emitBufferingEnded()
+            runCurrent()
+            assertEquals(PlaybackStatus.PAUSED, harness.controller.uiState.value.status)
+            assertFalse(harness.engine.wantsToPlay)
+            assertFalse(harness.engine.isPlaying)
+        }
+    }
 }
