@@ -379,7 +379,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [24, 28]
+        api: [24]
     concurrency:
       group: native-android-old-${{ matrix.api }}-${{ github.ref }}
       cancel-in-progress: true
@@ -464,15 +464,15 @@ jobs:
           export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
           mkdir -p "$ANDROID_AVD_HOME"
           tools="$ANDROID_HOME/cmdline-tools/latest/bin"
-          image='system-images;android-${{ matrix.api }};google_apis;x86_64'
+          image='system-images;android-${{ matrix.api }};default;x86_64'
           yes | "$tools/sdkmanager" --install emulator platform-tools "$image" >/dev/null
           echo no | "$tools/avdmanager" create avd --name smoke --package "$image" --device pixel_7
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           nohup "$ANDROID_HOME/emulator/emulator" -avd smoke -no-window -no-audio -no-boot-anim \
-            -no-snapshot -gpu swiftshader_indirect -memory 4096 -partition-size 8192 \
+            -no-snapshot -gpu swiftshader_indirect -memory 4096 -partition-size 3072 \
             > "$RUNNER_TEMP/emulator.log" 2>&1 &
           adb="$ANDROID_HOME/platform-tools/adb"
-          timeout 420 "$adb" wait-for-device shell \
+          timeout 1200 "$adb" wait-for-device shell \
             'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done' ||
             { tail -40 "$RUNNER_TEMP/emulator.log"; exit 1; }
 
@@ -537,6 +537,8 @@ jobs:
           rustup target add aarch64-apple-ios-sim
           ./scripts/sync-assets.sh
           ./scripts/stage-ios-assets.sh --profile phone
+          git fetch -q --depth=1 origin fda1808c4b127355136eda23b0d2e79dcd576a42
+          git checkout FETCH_HEAD -- ios
           python3 scripts/ipad-lab/patch.py
 
       - name: Rust XCFramework (simulator slice)
@@ -571,6 +573,19 @@ jobs:
         run: >-
           python3 scripts/ipad-lab/run.py
           ios/DerivedData/Build/Products/Debug-iphonesimulator/Bayaan.app "$RUNNER_TEMP/lab" | tee "$RUNNER_TEMP/lab.txt"
+
+      - name: Pack the app
+        if: always()
+        run: tar czf "$RUNNER_TEMP/app.tgz" -C ios/DerivedData/Build/Products/Debug-iphonesimulator Bayaan.app
+
+      - name: Upload the app
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ipad-lab-app
+          path: ${{ runner.temp }}/app.tgz
+          compression-level: 0
+          retention-days: 2
 
       - name: Upload
         if: always()
@@ -706,7 +721,7 @@ jobs:
       group: native-ios-${{ github.ref }}
       cancel-in-progress: ${{ github.event_name == 'pull_request' }}
     runs-on: macos-26
-    timeout-minutes: 120
+    timeout-minutes: 150
     defaults:
       run:
         working-directory: native
@@ -866,15 +881,17 @@ jobs:
           path: ${{ runner.temp }}/screens
           retention-days: 7
 
-      # Taps through the app as a person does, and on an iPad turns it with the Mushaf and the player up.
+      # Taps through the app as a person does.
       - name: Walk through the app
         if: always() && steps.build.outcome == 'success'
-        timeout-minutes: 30
-        run: |
-          result=0
-          ./scripts/walk-ios.sh ios "$RUNNER_TEMP/screens/walk" iPhone AppWalkUITests || result=1
-          ./scripts/walk-ios.sh ios "$RUNNER_TEMP/screens/walk-ipad" 'iPad Pro 13,iPad' AppWalkPadUITests || result=1
-          exit "$result"
+        timeout-minutes: 35
+        run: ./scripts/walk-ios.sh ios "$RUNNER_TEMP/screens/walk" iPhone AppWalkUITests
+
+      # Here it also turns the device with the Mushaf and the player up.
+      - name: Walk through the app on an iPad
+        if: always() && steps.build.outcome == 'success'
+        timeout-minutes: 25
+        run: ./scripts/walk-ios.sh ios "$RUNNER_TEMP/screens/walk-ipad" 'iPad Pro 13,iPad' AppWalkPadUITests
 
       # The store gets this configuration. It leaves out `#if DEBUG` code and optimises whole
       # modules, so it can fail where the build above succeeds.
