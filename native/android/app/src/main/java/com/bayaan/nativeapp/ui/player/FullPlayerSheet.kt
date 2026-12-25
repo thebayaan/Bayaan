@@ -99,6 +99,8 @@ fun FullPlayerSheet(
     modifier: Modifier = Modifier,
     startWithQueue: Boolean = false,
     onQueueShownChange: (Boolean) -> Unit = {},
+    /** The position, for a [state] that comes without it: only the scrubber follows it. */
+    positionMs: () -> Long = { state.positionMs },
 ) {
     val track = state.currentTrack
     if (track == null) {
@@ -396,7 +398,7 @@ fun FullPlayerSheet(
                     playlistPick = PlaylistPick(surahId, reciterId, track.rewayahId, uploadId != null, details?.upload)
                 }
             PlayerOption.LOVE -> handleToggleLove()
-            PlayerOption.SHARE -> shareRecording(context, strings, track, details, state.positionMs)
+            PlayerOption.SHARE -> shareRecording(context, strings, track, details, positionMs())
             PlayerOption.GO_TO_RECITER -> openReciter?.invoke()
             PlayerOption.ABOUT_SURAH ->
                 overlay = overlay.reduce(PlayerOverlayEvent.OpenSheet(PlayerSheet.ABOUT_SURAH))
@@ -458,6 +460,7 @@ fun FullPlayerSheet(
     val controlsCardContent: @Composable () -> Unit = {
         PlayerControlsCard(
             state = state,
+            positionMs = positionMs,
             actions = actions,
             isLoved = isLoved,
             handleToggleLove = handleToggleLove,
@@ -658,6 +661,7 @@ fun FullPlayerSheet(
             TabletPlayerLayout(
                 controls = TabletPlayerControls(
                     state = state,
+                    positionMs = positionMs,
                     actions = actions,
                     track = track,
                     title = trackText.title,

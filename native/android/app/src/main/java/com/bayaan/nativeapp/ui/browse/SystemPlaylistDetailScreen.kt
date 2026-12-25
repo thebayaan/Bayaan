@@ -65,6 +65,7 @@ import com.bayaan.nativeapp.i18n.bayaanString
 import com.bayaan.nativeapp.ui.collection.CollectionDestructiveDialog
 import com.bayaan.nativeapp.ui.collection.CollectionTopBar
 import com.bayaan.nativeapp.ui.components.LocalFloatingChromeBottomPadding
+import com.bayaan.nativeapp.ui.player.collectStateWithoutPlace
 import com.bayaan.nativeapp.ui.reciters.PlaylistPickerDialog
 import com.bayaan.nativeapp.ui.reciters.localizedRewayahShortName
 import com.bayaan.nativeapp.ui.reciters.matchesSurahDownloadTask
@@ -133,7 +134,7 @@ fun SystemPlaylistDetailScreen(
     val bottomChromePadding = LocalFloatingChromeBottomPadding.current
     val scope = rememberCoroutineScope()
 
-    val playerState by playerBridge.uiState.collectAsStateWithLifecycle()
+    val playerState by playerBridge.collectStateWithoutPlace()
     val isHydrated by repository.isHydrated.collectAsStateWithLifecycle()
     val emptyTasksFlow = remember { MutableStateFlow<Map<String, DownloadTaskProjection>>(emptyMap()) }
     val activeDownloadTasks by (resolvedDownloads?.tasks ?: emptyTasksFlow).collectAsStateWithLifecycle()

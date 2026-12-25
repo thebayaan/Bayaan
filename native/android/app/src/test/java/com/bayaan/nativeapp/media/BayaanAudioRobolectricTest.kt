@@ -1103,7 +1103,7 @@ class BayaanAudioRobolectricTest {
                             capturedRootDir = LocalLayoutDirection.current
                             androidx.compose.foundation.layout.Column {
                                 PlayerScrubber(
-                                    positionMs = 45_000L,
+                                    positionMs = { 45_000L },
                                     durationMs = 180_000L,
                                     onSeekTo = {},
                                     numbering = NumberingSystem.ARAB,
