@@ -483,6 +483,7 @@ public struct BayaanMushafReciterPickerSheetView: View {
                                     .contentShape(RoundedRectangle(cornerRadius: BayaanScale.ms(12), style: .continuous))
                                 }
                                 .buttonStyle(.plain)
+                                .accessibilityIdentifier("mushaf_reciter_picker_row")
                             }
                         }
                         .padding(.horizontal, BayaanScale.ms(10))
