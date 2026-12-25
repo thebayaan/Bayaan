@@ -283,6 +283,10 @@ internal fun BayaanNavGraph(
                     nullable = true
                     defaultValue = null
                 },
+                navArgument(BayaanRoutes.ARG_OPENED_SURAH) {
+                    type = NavType.IntType
+                    defaultValue = 0
+                },
             ),
             // Exact origin/develop RTL parity (`ANDROID_SPEC.md` §3.2):
             // Slide from left in Arabic RTL vs slide from right in LTR.
@@ -299,6 +303,7 @@ internal fun BayaanNavGraph(
                 ayah = entry.arguments?.getInt(BayaanRoutes.ARG_AYAH),
                 word = entry.arguments?.getInt(BayaanRoutes.ARG_WORD)?.takeIf { it > 0 },
                 rewayah = entry.arguments?.getString(BayaanRoutes.ARG_REWAYAH),
+                openedSurah = entry.arguments?.getInt(BayaanRoutes.ARG_OPENED_SURAH),
             )
             screens.mushaf(scope, args)
         }

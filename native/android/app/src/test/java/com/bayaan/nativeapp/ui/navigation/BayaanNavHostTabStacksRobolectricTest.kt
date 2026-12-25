@@ -463,6 +463,32 @@ class BayaanNavHostTabStacksRobolectricTest {
     }
     // @ai-end
 
+    // @ai-start
+    @Test
+    fun adhkarAndReciterLinksOpenInTheHomeTab() = withHost {
+        press("Settings")
+        open(DeepLinkTarget.Adhkar(categoryId = "morning-adhkar"))
+        assertRoute(BayaanRoutes.ADHKAR_PATTERN)
+        back()
+        assertRoute(BayaanRoutes.HOME)
+
+        press("Settings")
+        open(DeepLinkTarget.Reciter("x"))
+        assertReciter("x")
+        press("Settings")
+        assertRoute(BayaanRoutes.SETTINGS)
+    }
+
+    @Test
+    fun aLinkToATabShowsItsFirstScreen() = withHost {
+        press("Search")
+        openReciter("x")
+        press("Home")
+        open(DeepLinkTarget.Tab(BayaanRoutes.SEARCH))
+        assertRoute(BayaanRoutes.SEARCH)
+    }
+    // @ai-end
+
     // ── Player ──────────────────────────────────────────────────────────────────────────────
 
     @Test

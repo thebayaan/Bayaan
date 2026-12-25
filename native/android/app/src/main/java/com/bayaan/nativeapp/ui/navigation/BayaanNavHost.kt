@@ -155,19 +155,29 @@ fun BayaanNavHost(
         if (!hasCurrentTrack) showFullPlayer = false
     }
 
-    val navigateToMushafPageWithWord: (Int, VerseKey?, Int?, RewayahId?) -> Unit = remember(navController) {
-        { page, verse, wordPosition, rewayah ->
+    // Adhkar and reciter links live in the Home tab (`app/(tabs)/(a.home)`), whichever tab is open.
+    val openHomeTabForLink: () -> Unit = remember(tabStacks) {
+        { if (tabStacks.ownerTab() != BayaanRoutes.HOME) tabStacks.showHomeRootKeepingTabs() }
+    }
+
+    val navigateToMushafRoute: (String) -> Unit = remember(navController) {
+        { route ->
             showFullPlayer = false
-            val safePage = page.coerceIn(1, BayaanRoutes.MUSHAF_TOTAL_PAGES)
             val hasMushafOnBackStack =
                 BayaanRoutes.routeBase(navController.currentDestination?.route) == "mushaf" ||
                     runCatching { navController.getBackStackEntry(BayaanRoutes.MUSHAF_PATTERN) }.isSuccess
-            navController.navigate(BayaanRoutes.mushaf(safePage, verse, wordPosition, rewayah)) {
+            navController.navigate(route) {
                 if (hasMushafOnBackStack) {
                     popUpTo(BayaanRoutes.MUSHAF_PATTERN) { inclusive = true }
                 }
                 launchSingleTop = true
             }
+        }
+    }
+
+    val navigateToMushafPageWithWord: (Int, VerseKey?, Int?, RewayahId?) -> Unit = remember(navigateToMushafRoute) {
+        { page, verse, wordPosition, rewayah ->
+            navigateToMushafRoute(BayaanRoutes.mushaf(page, verse, wordPosition, rewayah))
         }
     }
 
@@ -350,6 +360,9 @@ fun BayaanNavHost(
             back = { navController.popBackStack() },
             selectTab = selectTab,
             openMushafPage = navigateToMushafPage,
+            openMushafSurah = { page, surah ->
+                navigateToMushafRoute(BayaanRoutes.mushaf(page, openedSurah = surah))
+            },
             openVerse = navigateToVerse,
             openQuranHit = openQuranHit,
             openReciters = {
@@ -461,6 +474,7 @@ fun BayaanNavHost(
                     onDeepLinkConsumed()
                 }
                 is DeepLinkTarget.Reciter -> {
+                    openHomeTabForLink()
                     navActions.openReciterDetail(
                         target.reciterId,
                         target.rewayah,
@@ -470,6 +484,7 @@ fun BayaanNavHost(
                     onDeepLinkConsumed()
                 }
                 is DeepLinkTarget.Adhkar -> {
+                    openHomeTabForLink()
                     navigateToAdhkar(
                         target.categoryId,
                         target.dhikrId,
@@ -479,6 +494,7 @@ fun BayaanNavHost(
                     onDeepLinkConsumed()
                 }
                 DeepLinkTarget.AdhkarPlaying -> {
+                    openHomeTabForLink()
                     // The session outlives its audio: a stopped or finished one is not playing.
                     val activeSession = playerUiState.adhkarSession.takeIf {
                         playerUiState.activeSource == AudioSourceKind.ADHKAR &&
@@ -537,12 +553,14 @@ fun BayaanNavHost(
                 }
                 is DeepLinkTarget.Tab -> {
                     showFullPlayer = false
-                    selectTab(target.route)
-                    // A link to Home means Home itself, not a page that was left open over it.
-                    if (target.route == BayaanRoutes.HOME &&
-                        navController.currentDestination?.route != BayaanRoutes.HOME
-                    ) {
-                        selectTab(BayaanRoutes.HOME)
+                    // A link to a tab means the tab itself, not a page that was left open in it.
+                    when (target.route) {
+                        BayaanRoutes.HOME -> tabStacks.showHomeRootKeepingTabs()
+                        BayaanRoutes.COLLECTION -> openCollectionDestination(CollectionDestination.Hub)
+                        else -> {
+                            if (target.route == BayaanRoutes.SETTINGS) settingsNavNonce += 1L
+                            tabStacks.openTabAtRoot(target.route)
+                        }
                     }
                     onDeepLinkConsumed()
                 }

@@ -19,6 +19,7 @@ import com.bayaan.core.ffi.FfiCatalogReciter
 import com.bayaan.core.ffi.FfiCatalogRewayahStream
 import com.bayaan.nativeapp.core.AudioCommand
 import com.bayaan.nativeapp.core.BayaanApplication
+import com.bayaan.core.ffi.FfiAudioUnitTarget
 import com.bayaan.nativeapp.core.BayaanRepository
 import com.bayaan.nativeapp.core.PlayerBridge
 import com.bayaan.nativeapp.core.RustQuranMetadata
@@ -39,6 +40,7 @@ import com.bayaan.nativeapp.ui.collection.CollectionScreen
 import com.bayaan.nativeapp.ui.hifz.WhichAyahSheet
 import com.bayaan.nativeapp.ui.home.HomeScreen
 import com.bayaan.nativeapp.ui.mushaf.MushafScreen
+import com.bayaan.nativeapp.ui.mushaf.toAudioUnit
 import com.bayaan.nativeapp.ui.reciters.ReciterDetailScreen
 import com.bayaan.nativeapp.ui.reciters.buildSurahPlaybackTrack
 import com.bayaan.nativeapp.ui.reciters.localizedRewayahShortName
@@ -50,6 +52,7 @@ import com.bayaan.nativeapp.ui.surahs.SurahsScreen
 import com.bayaan.nativeapp.ui.surahs.resolveBayaanEngine
 import com.bayaan.nativeapp.ui.uploads.UploadsScreen
 import com.bayaan.nativeapp.ui.verse.VerseActionsSheet
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 /** Navigation callbacks handed to every destination so screens never touch `NavController` directly. */
@@ -60,6 +63,8 @@ class BayaanNavActions(
     val selectTab: (String) -> Unit = {},
     val openMushafPage: (page: Int, verse: VerseKey?) -> Unit = { _, _ -> },
     /** Resolves the verse's page for the active script, then opens the Mushaf highlighted on it. */
+    /** Opens the reader at a page for a surah, which it then names as the one being read. */
+    val openMushafSurah: (page: Int, surah: Int) -> Unit = { page, _ -> openMushafPage(page, null) },
     val openVerse: (VerseKey) -> Unit = {},
     /** Opens the Mushaf on a Quran search hit with its matched words. */
     val openQuranHit: (VerseKey, List<Int>) -> Unit = { verse, _ -> openVerse(verse) },
@@ -239,6 +244,8 @@ class BayaanScreenSlots(
             MushafScreen(
                 initialPage = args.page,
                 initialHighlightedVerse = args.highlightedVerse,
+                initialRewayah = args.rewayah,
+                initialSurah = args.openedSurah ?: args.highlightedVerse?.surah,
                 repository = scope.repository,
                 playerBridge = scope.playerBridge,
                 onNavigateBack = scope.actions.back,
@@ -330,7 +337,7 @@ internal suspend fun openSurahInReader(
     surahId: Int,
 ) {
     val script = repository.observePreferences().value.mushafScript
-    actions.openMushafPage(repository.getPageForVerse(VerseKey(surahId, 1), script), null)
+    actions.openMushafSurah(repository.getPageForVerse(VerseKey(surahId, 1), script), surahId)
 }
 
 @Composable
@@ -428,7 +435,10 @@ internal fun DeepLinkWordStudyOverlay(
     }
 
     fun startMushafPlaybackFromVerse(targetVerse: VerseKey, repeatVerse: Boolean) {
-        scope.playerBridge.dispatch(mushafPlaybackFromVerseCommand(targetVerse, repeatVerse))
+        coroutineScope.launch {
+            val units = scope.repository.unitsOfHafsVerse(activeRewayah, targetVerse)
+            scope.playerBridge.dispatch(mushafPlaybackFromVerseCommand(targetVerse, repeatVerse, units))
+        }
     }
 
     VerseActionsSheet(
@@ -502,22 +512,44 @@ internal fun DeepLinkWordStudyOverlay(
     )
 }
 
+/** The verses of [rewayah] that hold the Hafs verse [verse]; none in Hafs or when they cannot be read. */
+private suspend fun BayaanRepository.unitsOfHafsVerse(
+    rewayah: RewayahId,
+    verse: VerseKey,
+): List<FfiAudioUnitTarget> {
+    if (rewayah == RewayahId.HAFS) return emptyList()
+    return try {
+        rewayahVerseUnitsForSurah(rewayah, verse.surah)
+            .filter { verse.asKeyString() in it.hafsKeys }
+            .mapNotNull { it.toAudioUnit(rewayah) }
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        emptyList()
+    }
+}
+
 /**
  * Play starts at [verse] and reads on. Repeat keeps to that one verse and loops it until stopped,
  * like the Mushaf verse sheet in the React Native app (range = the verse, both counts `0`).
+ * [units] are the verses of another rewayah that hold it: playback starts where the first begins.
  */
 internal fun mushafPlaybackFromVerseCommand(
     verse: VerseKey,
     repeatVerse: Boolean,
-): AudioCommand.PlayMushafFromVerse =
-    if (repeatVerse) {
-        AudioCommand.PlayMushafFromVerse(
-            start = verse,
-            rangeStart = verse,
-            rangeEnd = verse,
-            verseRepeat = 0,
-            rangeRepeat = 0,
-        )
-    } else {
-        AudioCommand.PlayMushafFromVerse(start = verse)
-    }
+    units: List<FfiAudioUnitTarget> = emptyList(),
+): AudioCommand.PlayMushafFromVerse {
+    val first = units.firstOrNull()
+    val start = first?.let { VerseKey(verse.surah, it.hafsFirstAyah.toInt()) } ?: verse
+    if (!repeatVerse) return AudioCommand.PlayMushafFromVerse(start = start, startUnit = first)
+    return AudioCommand.PlayMushafFromVerse(
+        start = start,
+        rangeStart = start,
+        rangeEnd = verse,
+        verseRepeat = 0,
+        rangeRepeat = 0,
+        startUnit = first,
+        rangeStartUnit = first,
+        rangeEndUnit = units.lastOrNull(),
+    )
+}

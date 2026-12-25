@@ -1,6 +1,8 @@
 package com.bayaan.nativeapp.ui.navigation
 
 import com.bayaan.nativeapp.core.model.RewayahId
+import com.bayaan.core.ffi.FfiAudioUnitTarget
+import com.bayaan.core.models.RewayahId as FfiRewayahId
 import com.bayaan.nativeapp.core.model.VerseKey
 import com.bayaan.nativeapp.ui.collection.CollectionDestination
 import org.junit.Assert.assertEquals
@@ -204,6 +206,41 @@ class BayaanRoutesTest {
         val opened = mutableListOf<CollectionDestination>()
         BayaanNavActions(openCollectionDestination = { opened += it }).openPlaylist("p1")
         assertEquals(listOf<CollectionDestination>(CollectionDestination.PlaylistDetail("p1")), opened)
+    }
+    // @ai-end
+
+    // @ai-start
+    @Test
+    fun aSurahOpensTheReaderWithoutLightingAVerse() {
+        val route = BayaanRoutes.mushaf(604, openedSurah = 112)
+        val args = requireNotNull(BayaanRoutes.parseMushafRoute(route))
+        assertEquals(112, args.openedSurah)
+        assertNull(args.highlightedVerse)
+        assertNull(BayaanRoutes.parseMushafRoute(BayaanRoutes.mushaf(604))?.openedSurah)
+        assertNull(BayaanRoutes.parseMushafArgs(604, 0, 0, openedSurah = 0).openedSurah)
+    }
+
+    @Test
+    fun aVerseOfAnotherRewayahPlaysAndRepeatsAsThatRewayahDividesIt() {
+        fun unit(ayah: Int, hafsFirst: Int, hafsLast: Int) = FfiAudioUnitTarget(
+            rewayah = FfiRewayahId.WARSH,
+            surah = 2u,
+            ayah = ayah.toUShort(),
+            hafsFirstAyah = hafsFirst.toUShort(),
+            hafsLastAyah = hafsLast.toUShort(),
+        )
+        val merged = unit(ayah = 1, hafsFirst = 1, hafsLast = 2)
+        val play = mushafPlaybackFromVerseCommand(VerseKey(2, 2), repeatVerse = false, units = listOf(merged))
+        assertEquals("the verse begins with Hafs 2:1", VerseKey(2, 1), play.start)
+        assertEquals(merged, play.startUnit)
+        assertNull(play.rangeStartUnit)
+
+        val halves = listOf(unit(253, 255, 255), unit(254, 255, 255))
+        val repeat = mushafPlaybackFromVerseCommand(VerseKey(2, 255), repeatVerse = true, units = halves)
+        assertEquals(halves.first(), repeat.rangeStartUnit)
+        assertEquals(halves.last(), repeat.rangeEndUnit)
+        assertEquals(0, repeat.verseRepeat)
+        assertEquals(0, repeat.rangeRepeat)
     }
     // @ai-end
 }
