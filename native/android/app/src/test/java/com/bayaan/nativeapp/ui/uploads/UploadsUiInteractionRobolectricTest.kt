@@ -19,7 +19,6 @@ import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasSetTextAction
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -40,6 +39,7 @@ import com.bayaan.nativeapp.core.InMemoryPlayerBridge
 import com.bayaan.nativeapp.core.PlayerBridge
 import com.bayaan.nativeapp.core.StagedRustSession
 import com.bayaan.nativeapp.core.StagedRustTestHarness
+import com.bayaan.nativeapp.core.createMainThreadComposeRule
 import com.bayaan.nativeapp.core.model.AudioSourceKind
 import com.bayaan.nativeapp.core.model.AudioTrack
 import com.bayaan.nativeapp.core.model.LanguageCode
@@ -90,7 +90,7 @@ class UploadsUiInteractionRobolectricTest {
 
     @Rule
     @JvmField
-    val composeRule = createComposeRule()
+    val composeRule = createMainThreadComposeRule()
 
     private fun withHarness(
         testName: String,

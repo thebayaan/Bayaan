@@ -17,9 +17,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.dp
+import com.bayaan.nativeapp.core.createMainThreadComposeRule
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Rule
@@ -36,7 +36,7 @@ class PlayerStackedLayoutTest {
 
     @Rule
     @JvmField
-    val composeRule = createComposeRule()
+    val composeRule = createMainThreadComposeRule()
 
     @Test
     fun aVerseUnderTheControlsIsNotATalkBackStop() {

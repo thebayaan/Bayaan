@@ -27,7 +27,6 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.StateRestorationTester
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -44,6 +43,7 @@ import com.bayaan.core.ffi.FfiPlaylistTrack
 import com.bayaan.core.ffi.FfiUserPlaylist
 import com.bayaan.core.ffi.FfiWidgetKind
 import com.bayaan.nativeapp.core.StagedRustTestHarness
+import com.bayaan.nativeapp.core.createMainThreadAndroidComposeRule
 import com.bayaan.nativeapp.core.model.LanguageCode
 import com.bayaan.nativeapp.widget.bedtime.BedtimeConfigContent
 import com.bayaan.nativeapp.widget.quicksurah.QuickSurahConfigContent
@@ -88,7 +88,7 @@ class WidgetConfigAndGlanceBehaviorTest {
 
     @Rule
     @JvmField
-    val composeRule = createAndroidComposeRule<ComponentActivity>()
+    val composeRule = createMainThreadAndroidComposeRule<ComponentActivity>()
 
     private val morningFridayMs = 1_796_977_800_000L
     private val utcTz: TimeZone = TimeZone.getTimeZone("UTC")

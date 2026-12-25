@@ -14,9 +14,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.dp
+import com.bayaan.nativeapp.core.createMainThreadComposeRule
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -30,7 +30,7 @@ import org.robolectric.annotation.Config
 class HomeShelfRowScrollTest {
     @Rule
     @JvmField
-    val composeRule = createComposeRule()
+    val composeRule = createMainThreadComposeRule()
 
     private val state = LazyListState()
     private var keys by mutableStateOf(listOf("a", "b", "c", "d", "e", "f"))

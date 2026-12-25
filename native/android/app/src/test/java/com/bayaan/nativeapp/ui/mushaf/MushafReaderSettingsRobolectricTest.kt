@@ -21,7 +21,6 @@ import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -38,6 +37,7 @@ import com.bayaan.core.ffi.BayaanEngine
 import com.bayaan.core.ffi.FfiMemoryTier
 import com.bayaan.core.models.LanguageCode as FfiLanguageCode
 import com.bayaan.nativeapp.core.UniFfiBayaanNativeEngine
+import com.bayaan.nativeapp.core.createMainThreadAndroidComposeRule
 import com.bayaan.nativeapp.core.model.LanguageCode
 import com.bayaan.nativeapp.core.model.RecitationStyle
 import com.bayaan.nativeapp.core.model.RewayahId
@@ -77,7 +77,7 @@ class MushafReaderSettingsRobolectricTest {
 
     @Rule
     @JvmField
-    val composeRule = createAndroidComposeRule<ComponentActivity>()
+    val composeRule = createMainThreadAndroidComposeRule<ComponentActivity>()
 
     private fun withEngine(
         language: LanguageCode = LanguageCode.EN,

@@ -6,7 +6,6 @@ import android.content.pm.PackageManager
 import android.media.AudioAttributes
 import android.media.AudioManager
 import android.os.Build
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -26,6 +25,7 @@ import com.bayaan.nativeapp.BuildConfig
 import com.bayaan.nativeapp.core.AndroidAudioFocusCoordinator
 import com.bayaan.nativeapp.core.AudioFocusEvent
 import com.bayaan.nativeapp.core.AudioSessionMode
+import com.bayaan.nativeapp.core.createMainThreadComposeRule
 import com.bayaan.nativeapp.core.model.MushafRenderer
 import com.bayaan.nativeapp.core.model.RewayahId
 import com.bayaan.nativeapp.ui.hifz.MushafRecitationOverlayHost
@@ -74,7 +74,7 @@ import java.io.File
 class RecitationUiEntryPointsRobolectricTest {
 
     @get:Rule
-    val composeRule = createComposeRule()
+    val composeRule = createMainThreadComposeRule()
 
     @get:Rule
     val tempFolder = TemporaryFolder()

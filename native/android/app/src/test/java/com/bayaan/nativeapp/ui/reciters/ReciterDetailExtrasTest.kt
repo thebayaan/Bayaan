@@ -35,6 +35,7 @@ import com.bayaan.core.ffi.FfiCatalogReciter
 import com.bayaan.core.ffi.FfiUserUpload
 import com.bayaan.core.ffi.FfiUserUploadCategory
 import com.bayaan.core.ffi.FfiUserUploadType
+import com.bayaan.nativeapp.core.createMainThreadComposeRule
 import com.bayaan.nativeapp.core.model.LanguageCode
 import com.bayaan.nativeapp.ui.uploads.userRecitationsDir
 import java.io.File
@@ -61,7 +62,7 @@ class ReciterDetailExtrasTest {
 
     @Rule
     @JvmField
-    val composeRule = createPageComposeRule()
+    val composeRule = createMainThreadComposeRule()
 
     private val context: Context get() = ApplicationProvider.getApplicationContext()
 
