@@ -158,8 +158,11 @@ jobs:
           distribution: temurin
           java-version: '21'
 
+      # Without this only the default branch saves what it downloaded.
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: ${{ github.event_name == 'pull_request' }}
 
       - name: Cache cargo
         uses: actions/cache@v4
@@ -190,9 +193,8 @@ jobs:
         id: tests
         working-directory: native/android
         run: |
-          echo 'allprojects { tasks.withType<Test>().configureEach { maxParallelForks = 2 } }' > "$RUNNER_TEMP/forks.init.gradle.kts"
           ./gradlew testDebugUnitTest --no-daemon --continue \
-            -I "$RUNNER_TEMP/forks.init.gradle.kts" \
+            -I gradle/ci.init.gradle.kts \
             -Pkotlin.daemon.jvmargs=-Xmx4g \
             -Djna.library.path="$GITHUB_WORKSPACE/native/target/debug"
 
@@ -217,12 +219,12 @@ jobs:
       - name: Compile with recitation enabled
         if: success() || failure()
         working-directory: native/android
-        run: ./gradlew compileDebugKotlin --no-daemon -PbayaanEnableAndroidRecitation=true
+        run: ./gradlew compileDebugKotlin --no-daemon -I gradle/ci.init.gradle.kts -PbayaanEnableAndroidRecitation=true
 
       - name: Lint
         if: success() || failure()
         working-directory: native/android
-        run: ./gradlew lintDebug --no-daemon
+        run: ./gradlew lintDebug --no-daemon -I gradle/ci.init.gradle.kts
 
       - name: Upload reports
         if: failure()
@@ -257,8 +259,11 @@ jobs:
           distribution: temurin
           java-version: '21'
 
+      # Without this only the default branch saves what it downloaded.
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: ${{ github.event_name == 'pull_request' }}
 
       - name: Cache cargo
         uses: actions/cache@v4
@@ -309,7 +314,7 @@ jobs:
       # "benchmark" is the release build with a debug signature, so it can be installed.
       - name: Shrunk app
         working-directory: native/android
-        run: ./gradlew assembleBenchmark --no-daemon -Pkotlin.daemon.jvmargs=-Xmx4g
+        run: ./gradlew assembleBenchmark --no-daemon -I gradle/ci.init.gradle.kts -Pkotlin.daemon.jvmargs=-Xmx4g
 
       - name: Start the emulator
         run: |
@@ -416,7 +421,7 @@ jobs:
           grep -E "error:|failed \(|Fatal error|XCTAssert" swift-test.log | sort -u | head -400 > errors.txt || true
           cat errors.txt
           # Shown on the run page while the job is still going.
-          grep "error:" errors.txt | head -10 | sed "s|^$PWD/|::error::|; t; s|^|::error::|" || true
+          grep "error:" errors.txt | head -10 | sed -e "s|^$PWD/||" -e "s|^|::error::|" || true
 
       # As in the Android start job, one bundled recitation gets verse timings, so the reader
       # can play in the simulator. Only after the tests, which read the real file.
