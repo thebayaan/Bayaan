@@ -203,6 +203,21 @@ if pictures:
     shutil.rmtree(out / "live", ignore_errors=True)
 PY
 
+# What the accessibility audit listed, also as notes on the run page. It never fails the walk.
+for list in "$OUT"/*-accessibility.txt; do
+  [[ -s "$list" ]] || continue
+  echo "Accessibility audit, $(basename "$list"):"
+  cat "$list"
+  echo
+  python3 -I - "$list" <<'PY'
+import sys
+from pathlib import Path
+
+text = Path(sys.argv[1]).read_text(encoding="utf-8")[:60000]
+print("::notice title=Accessibility audit::" + text.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A"))
+PY
+done
+
 # A run that stopped outside a flow, such as a runner that did not start.
 if [[ "$status" -ne 0 && "$failed" -eq 0 ]]; then
   echo "::error::xcodebuild ended with $status"

@@ -406,4 +406,79 @@ final class AppWalkUITests: AppWalkCase {
         scrollTo(button(containing: playlist), "the playlist \(playlist) after a restart")
         shot("playlist-kept")
     }
+
+    // MARK: - j) Accessibility
+
+    /// Lists what the system's accessibility audit finds on the main screens. The list is to be read by
+    /// a person: nothing in it, and no screen that could not be reached, fails the walk.
+    func testJ1_AccessibilityOfTabs() {
+        flow = "j1"
+        let end = Date().addingTimeInterval(170)
+        var lines: [String] = []
+        for tab in ["home", "surahs", "search", "collection", "settings", "adhkar", "reciters"] {
+            // A flow that runs out of time fails and loses its list.
+            guard Date() < end else {
+                lines.append("\(tab): no time left")
+                continue
+            }
+            launch(["-BayaanStartTab", tab, "-BayaanLanguage", "en"])
+            waitForStillScreen()
+            lines += audit(tab)
+        }
+        keep(lines)
+    }
+
+    func testJ2_AccessibilityOfPages() {
+        flow = "j2"
+        var lines: [String] = []
+        launch(["-BayaanStartTab", "player", "-BayaanLanguage", "en"])
+        lines += audit("player", once: element("player_play_pause_button"))
+
+        for section in ["bookmarks", "playlists"] {
+            launch(["-BayaanStartTab", "collection", "-BayaanLanguage", "en"])
+            let row = element("collection_category_\(section)")
+            if row.waitForExistence(timeout: 30), row.isHittable { row.tap() }
+            lines += audit(section, once: element("collection_\(section)_screen"))
+        }
+
+        launch(["-BayaanStartMushafPage", "3", "-BayaanLanguage", "en"])
+        lines += audit("reader", once: element("mushaf_toolbar_play"))
+        app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45)).press(forDuration: 1.2)
+        lines += audit("verse sheet", once: element("verse_action_bookmark"))
+        keep(lines)
+    }
+
+    private func keep(_ lines: [String]) {
+        let list = XCTAttachment(string: lines.joined(separator: "\n"))
+        list.name = "\(flow)-accessibility"
+        list.lifetime = .keepAlways
+        add(list)
+    }
+
+    private func audit(_ screen: String, once landmark: XCUIElement) -> [String] {
+        guard landmark.waitForExistence(timeout: 30) else { return ["\(screen): not reached"] }
+        waitForStillScreen()
+        return audit(screen)
+    }
+
+    private func audit(_ screen: String) -> [String] {
+        shot(screen.replacingOccurrences(of: " ", with: "-"))
+        var lines: [String] = []
+        do {
+            try app.performAccessibilityAudit(for: [.sufficientElementDescription, .hitRegion, .elementDetection]) { issue in
+                var place = "no element"
+                // Reading an element that is gone would fail the test.
+                if let element = issue.element, element.exists {
+                    let frame = element.frame.integral
+                    place = "type \(element.elementType.rawValue) id '\(element.identifier)' label '\(element.label)' "
+                        + "at \(Int(frame.minX)),\(Int(frame.minY)) size \(Int(frame.width))x\(Int(frame.height))"
+                }
+                lines.append("\(screen): \(issue.compactDescription) | \(place)")
+                return true
+            }
+        } catch {
+            lines.append("\(screen): the audit stopped: \(error.localizedDescription)")
+        }
+        return lines.isEmpty ? ["\(screen): nothing found"] : lines
+    }
 }
