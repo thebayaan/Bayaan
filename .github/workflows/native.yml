@@ -462,6 +462,56 @@ jobs:
           path: ${{ runner.temp }}/screens
           retention-days: 7
 
+  # Temporary: shows whether the app would run on 32-bit phones, which it does not ship for.
+  # Runs for a push whose message contains [android-32].
+  android-32:
+    name: 32-bit Android
+    if: github.event_name == 'push' && contains(github.event.head_commit.message, '[android-32]')
+    concurrency:
+      group: native-android-32-${{ github.ref }}
+      cancel-in-progress: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 80
+    defaults:
+      run:
+        working-directory: native
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build the app
+        uses: ./native/ci/android-app
+        with:
+          abi: x86
+
+      - name: Start the emulator
+        uses: ./native/ci/android-emulator
+        with:
+          api: '30'
+          abi: x86
+
+      - name: Open the app in the emulator
+        id: smoke
+        timeout-minutes: 25
+        run: >-
+          ./scripts/smoke-android.sh
+          android/app/build/outputs/apk/benchmark/app-benchmark.apk
+          "$RUNNER_TEMP/screens"
+
+      - name: Use the app
+        if: always() && steps.smoke.outcome != 'skipped'
+        continue-on-error: true
+        timeout-minutes: 20
+        run: ./scripts/walk-android.py "$RUNNER_TEMP/screens"
+
+      - name: Upload screenshots
+        if: always() && steps.smoke.outcome != 'skipped'
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-32
+          path: ${{ runner.temp }}/screens
+          retention-days: 7
+
   # Longer walks through one part of the app each, only when a push asks for them (see above).
   android-walks:
     name: Android walks (${{ matrix.part }})

@@ -13,6 +13,11 @@ extension View {
             FrostedBlur(isDark: theme.isDarkMode)
                 .clipShape(Capsule(style: .continuous))
                 .allowsHitTesting(false)
+                .background {
+                    // Takes the touches between and beside the buttons, as `FrostedView` does. Without it
+                    // they reach the row behind the bar.
+                    Capsule(style: .continuous).fill(Color.black.opacity(0.001))
+                }
             #else
             Capsule(style: .continuous).fill(theme.floatingPillColor)
             #endif
