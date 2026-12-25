@@ -91,6 +91,17 @@ class AppWalkCase: XCTestCase {
         }
     }
 
+    /// Asks `walk-ios.sh` for something that only the Mac can do.
+    func askScript(_ name: String) -> Bool {
+        guard let folder = ProcessInfo.processInfo.environment["BAYAAN_WALK_SCREENS"] else { return false }
+        let ask = URL(fileURLWithPath: folder, isDirectory: true).appendingPathComponent("ask", isDirectory: true)
+        let done = ask.appendingPathComponent("\(name)-done")
+        try? FileManager.default.createDirectory(at: ask, withIntermediateDirectories: true)
+        try? FileManager.default.removeItem(at: done)
+        try? Data().write(to: ask.appendingPathComponent(name))
+        return waitUntil(30) { FileManager.default.fileExists(atPath: done.path) }
+    }
+
     /// Keeps a finding for the end, so that the flow can go on.
     func note(_ condition: Bool, _ finding: @autoclosure () -> String) {
         if !condition { findings.append(finding()) }
