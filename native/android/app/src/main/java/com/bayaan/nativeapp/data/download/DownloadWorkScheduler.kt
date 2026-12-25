@@ -1,9 +1,8 @@
 package com.bayaan.nativeapp.data.download
 
 import android.content.Context
-import androidx.work.Constraints
+import androidx.work.BackoffPolicy
 import androidx.work.ExistingWorkPolicy
-import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import com.bayaan.core.models.DownloadSpec
@@ -34,7 +33,12 @@ interface DownloadWorkScheduler {
     )
 
     fun cancel(taskId: String)
+
+    /** [listener] hears of work that could not be stored, and so will never run. */
+    fun onEnqueueFailed(listener: (taskId: String, error: Throwable) -> Unit) = Unit
 }
+
+private const val NETWORK_RETRY_SECONDS = 30L
 
 /** Production [DownloadWorkScheduler] dispatching [AssetDownloadWorker] via [WorkManager]. */
 class WorkManagerDownloadScheduler(
@@ -42,6 +46,9 @@ class WorkManagerDownloadScheduler(
 ) : DownloadWorkScheduler {
     private val appContext: Context = context.applicationContext
     private val workManager: WorkManager by lazy { WorkManager.getInstance(appContext) }
+
+    @Volatile
+    private var enqueueFailed: (taskId: String, error: Throwable) -> Unit = { _, _ -> }
 
     override fun enqueue(
         spec: DownloadSpec,
@@ -51,14 +58,10 @@ class WorkManagerDownloadScheduler(
         policy: DownloadEnqueuePolicy,
         subtitle: String,
     ) {
-        val constraints = Constraints.Builder()
-            .setRequiredNetworkType(
-                if (requireUnmetered) NetworkType.UNMETERED else NetworkType.CONNECTED,
-            )
-            .build()
-
         val requestBuilder = OneTimeWorkRequestBuilder<AssetDownloadWorker>()
-            .setConstraints(constraints)
+            .setConstraints(DownloadNetwork.constraints(requireUnmetered))
+            // For a worker that finds no network to use. Doubling waits would soon last hours.
+            .setBackoffCriteria(BackoffPolicy.LINEAR, NETWORK_RETRY_SECONDS, TimeUnit.SECONDS)
             .addTag(AssetDownloadWorker.WORK_TAG_ALL)
             .addTag(spec.kind.name)
             .setInputData(
@@ -80,11 +83,20 @@ class WorkManagerDownloadScheduler(
             DownloadEnqueuePolicy.APPEND_OR_REPLACE -> ExistingWorkPolicy.APPEND_OR_REPLACE
         }
 
-        workManager.enqueueUniqueWork(
+        val stored = workManager.enqueueUniqueWork(
             AssetDownloadWorker.uniqueWorkName(spec.taskId),
             existingPolicy,
             requestBuilder.build(),
+        ).result
+        // On a full disk WorkManager cannot write the work down, and says so only here.
+        stored.addListener(
+            { runCatching { stored.get() }.onFailure { err -> enqueueFailed(spec.taskId, err) } },
+            Runnable::run,
         )
+    }
+
+    override fun onEnqueueFailed(listener: (taskId: String, error: Throwable) -> Unit) {
+        enqueueFailed = listener
     }
 
     override fun cancel(taskId: String) {

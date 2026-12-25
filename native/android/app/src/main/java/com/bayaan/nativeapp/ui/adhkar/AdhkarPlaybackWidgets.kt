@@ -1,10 +1,5 @@
 package com.bayaan.nativeapp.ui.adhkar
 
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -14,7 +9,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -30,13 +24,13 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -55,6 +49,8 @@ import com.bayaan.core.ffi.FfiPlayAllButtonState
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.i18n.bayaanNumber
 import com.bayaan.nativeapp.i18n.bayaanString
+import com.bayaan.nativeapp.ui.components.PlayingBar
+import com.bayaan.nativeapp.ui.components.PlayingBars
 import com.bayaan.nativeapp.ui.components.icons.BayaanIcon
 import com.bayaan.nativeapp.ui.components.icons.BayaanIconImage
 import com.bayaan.nativeapp.ui.theme.Bayaan
@@ -270,47 +266,23 @@ fun AdhkarPlayingBars(
     size: Dp = 12.dp,
     modifier: Modifier = Modifier,
 ) {
-    val fractions = if (animating) {
-        val transition = rememberInfiniteTransition(label = "adhkar_playing_bars")
-        val f1 by transition.animateFloat(
-            initialValue = 0.35f,
-            targetValue = 0.95f,
-            animationSpec = infiniteRepeatable(tween(420), RepeatMode.Reverse),
-            label = "bar1",
-        )
-        val f2 by transition.animateFloat(
-            initialValue = 0.90f,
-            targetValue = 0.30f,
-            animationSpec = infiniteRepeatable(tween(340), RepeatMode.Reverse),
-            label = "bar2",
-        )
-        val f3 by transition.animateFloat(
-            initialValue = 0.45f,
-            targetValue = 0.85f,
-            animationSpec = infiniteRepeatable(tween(500), RepeatMode.Reverse),
-            label = "bar3",
-        )
-        listOf(f1, f2, f3)
-    } else {
-        listOf(0.45f, 0.85f, 0.60f)
-    }
-
-    Row(
-        modifier = modifier.size(size),
-        horizontalArrangement = Arrangement.spacedBy(1.5.dp, Alignment.CenterHorizontally),
-        verticalAlignment = Alignment.Bottom,
-    ) {
-        fractions.forEach { frac ->
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight(frac.coerceIn(0.2f, 1f))
-                    .clip(RoundedCornerShape(1.dp))
-                    .background(color),
-            )
-        }
-    }
+    PlayingBars(
+        bars = AdhkarBarsShape,
+        isMoving = animating,
+        brush = SolidColor(color),
+        barWidth = (size - 3.dp) / 3,
+        height = size,
+        gap = 1.5.dp,
+        modifier = modifier,
+        lowest = 0.2f,
+    )
 }
+
+private val AdhkarBarsShape = listOf(
+    PlayingBar(from = 0.35f, to = 0.95f, millis = 420, rest = 0.45f),
+    PlayingBar(from = 0.90f, to = 0.30f, millis = 340, rest = 0.85f),
+    PlayingBar(from = 0.45f, to = 0.85f, millis = 500, rest = 0.60f),
+)
 
 // ── 6. Floating "Now Playing" Jump Pill (`AdhkarJumpPill.tsx`) ────────────────
 

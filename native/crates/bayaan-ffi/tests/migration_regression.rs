@@ -688,6 +688,9 @@ fn an_unfinished_download_does_not_keep_the_bundled_tafseer_out() {
     )
     .expect("write bundled tafseer");
     let engine = device.launch();
+    engine
+        .import_bundled_editions(None)
+        .expect("import the bundled tafseer");
     assert_eq!(
         install_state(&engine, BUNDLED_IBN_KATHIR),
         FfiEditionInstallState::Bundled
@@ -705,6 +708,9 @@ fn an_unfinished_download_does_not_keep_the_bundled_tafseer_out() {
     drop(engine);
 
     let engine = device.launch();
+    engine
+        .import_bundled_editions(None)
+        .expect("import the bundled tafseer");
     assert_eq!(
         install_state(&engine, BUNDLED_IBN_KATHIR),
         FfiEditionInstallState::Bundled

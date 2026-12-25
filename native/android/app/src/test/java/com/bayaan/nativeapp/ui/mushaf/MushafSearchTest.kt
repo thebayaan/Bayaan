@@ -22,6 +22,7 @@ import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.test.core.app.ApplicationProvider
@@ -361,6 +362,51 @@ class MushafSearchTest {
             composeRule.waitForIdle()
             waitForRowText()
         }
+    }
+
+    @Test
+    fun aFormOfTheLastRootDoesNotEmptyTheNextOne() = withSession("stale_lemma") { session ->
+        val release = CompletableDeferred<Unit>()
+        val rust = gateway(session)
+        val held = object : UniversalSearchGateway by rust {
+            override suspend fun searchUniversal(
+                query: String,
+                cancelToken: FfiCancellationToken?,
+            ): UniversalSearchPayload {
+                if (query == "ك ت ب") release.await()
+                return rust.searchUniversal(query, cancelToken)
+            }
+        }
+        fun root(query: String) =
+            (runBlocking { rust.searchUniversal(query) }.quranOutcome as SearchQuranOutcome.Root).result!!
+        val oldForm = "search_lemma_chip_${root("ر ح م").lemmas.first().id}"
+        val nextForm = "search_lemma_chip_${root("ك ت ب").lemmas.first().id}"
+        showSearch(session, searchGateway = held)
+        type("ر ح م")
+        waitForTag(oldForm)
+        composeRule.onNodeWithTag("mushaf_search_input").performTextReplacement("ك ت ب")
+        composeRule.onNodeWithTag(oldForm).performClick()
+        release.complete(Unit)
+        waitForTag(nextForm)
+        composeRule.waitForIdle()
+
+        val first = root("ك ت ب").hits.first().verseKey.asKeyString()
+        composeRule.onNodeWithTag("mushaf_search_hit_$first").assertExists()
+    }
+
+    @Test
+    fun theUnnumberedBasmalaIsNotKeptInTheHistory() = withSession("basmala_history") { session ->
+        showSearch(session, rewayah = RewayahId.WARSH)
+        type("بسم الله الرحمن الرحيم")
+        waitForTag("mushaf_search_hit_1:1")
+        composeRule.onNodeWithTag("mushaf_search_hit_1:1").performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(VerseKey(1, 1), openedVerse?.verseKey)
+        assertEquals(
+            emptyList<MushafSearchHistoryEntry>(),
+            decodeSearchHistory(session.repository.getPreferenceSync(MUSHAF_SEARCH_HISTORY_KEY)),
+        )
     }
 
     @Test

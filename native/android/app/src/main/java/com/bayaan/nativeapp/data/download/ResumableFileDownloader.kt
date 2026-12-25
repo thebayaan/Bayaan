@@ -1,5 +1,7 @@
 package com.bayaan.nativeapp.data.download
 
+import android.system.ErrnoException
+import android.system.OsConstants
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -265,7 +267,7 @@ class ResumableFileDownloader(
                 // a closed socket) instead of misclassifying as a transient transfer failure.
                 coroutineContext.ensureActive()
                 return@withContext TransferResult.Failed(
-                    errorCode = "network_io",
+                    errorCode = if (isDiskFull(err)) DISK_FULL else "network_io",
                     message = err.message ?: "Network error during download",
                 )
             } finally {
@@ -328,3 +330,13 @@ class ResumableFileDownloader(
         }
     }
 }
+
+/** The failure Rust does not retry: trying again makes no room. */
+internal const val DISK_FULL = "disk_full"
+
+internal fun isDiskFull(error: Throwable): Boolean =
+    generateSequence(error) { it.cause }.take(8).any { cause ->
+        (cause as? ErrnoException)?.errno == OsConstants.ENOSPC ||
+            cause.message.orEmpty().contains("ENOSPC") ||
+            cause.message.orEmpty().contains("No space left")
+    }

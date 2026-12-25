@@ -215,6 +215,25 @@ final class ListeningPanesTests: XCTestCase {
         XCTAssertFalse(loop.isPlaying)
     }
 
+    /// Twenty looks a second are needed only while two copies of the sound overlap.
+    @MainActor
+    func testAnAmbientLoopWaitsForItsOverlap() {
+        XCTAssertEqual(SeamlessAmbientLoopPlayer.tickDelay(remaining: 45), 1)
+        XCTAssertEqual(SeamlessAmbientLoopPlayer.tickDelay(remaining: 3.4), 0.4, accuracy: 0.0001)
+        XCTAssertEqual(SeamlessAmbientLoopPlayer.tickDelay(remaining: 3), 0.05)
+        XCTAssertEqual(SeamlessAmbientLoopPlayer.tickDelay(remaining: 0), 0.05)
+
+        // Every look until the overlap of a 45 s sound, which used to be 840 of them.
+        var remaining = 45.0
+        var looks = 0
+        while remaining > SeamlessAmbientLoopPlayer.crossfadeWindowSeconds {
+            remaining -= SeamlessAmbientLoopPlayer.tickDelay(remaining: remaining)
+            looks += 1
+        }
+        XCTAssertEqual(looks, 42)
+        XCTAssertGreaterThanOrEqual(remaining, SeamlessAmbientLoopPlayer.crossfadeWindowSeconds - 0.05)
+    }
+
     /// 8 kHz, 16-bit mono PCM; longer than 8 s so the loop player uses its crossfade path.
     private func silentWav(seconds: Int) -> Data {
         let sampleRate: UInt32 = 8_000

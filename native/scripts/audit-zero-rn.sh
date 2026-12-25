@@ -130,7 +130,7 @@ fi
 
 JS_FILES="$(
   find "${REPO_ROOT}/ios" "${REPO_ROOT}/crates" "${REPO_ROOT}/scripts" \
-    \( -path "*/.build/*" -o -path "*/target/*" -o -path "*/bayaan_data/*" -o -path "*/Bayaan.xcodeproj/xcuserdata/*" -o -path "*/Bayaan.xcodeproj/project.xcworkspace/*" \) -prune -o \
+    \( -path "*/.build/*" -o -path "*/DerivedData/*" -o -path "*/target/*" -o -path "*/bayaan_data/*" -o -path "*/Bayaan.xcodeproj/xcuserdata/*" -o -path "*/Bayaan.xcodeproj/project.xcworkspace/*" \) -prune -o \
     -name "*.js" -print | sort
 )"
 

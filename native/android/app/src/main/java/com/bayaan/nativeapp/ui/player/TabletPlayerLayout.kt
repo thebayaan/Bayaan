@@ -94,6 +94,7 @@ internal fun nowPlayingArtSize(columnWidth: Dp, margin: Dp, windowHeight: Dp): D
 /** What the tablet player shows of the track, and its buttons. */
 internal class TabletPlayerControls(
     val state: PlayerUiState,
+    val positionMs: () -> Long,
     val actions: PlayerActions,
     val track: AudioTrack,
     val title: String,
@@ -452,7 +453,7 @@ private fun LoveButton(isLoved: Boolean, onToggle: () -> Unit) {
 
 @Composable
 private fun Progress(controls: TabletPlayerControls) = PlayerScrubber(
-    positionMs = controls.state.positionMs,
+    positionMs = controls.positionMs,
     durationMs = controls.state.durationMs,
     onSeekTo = controls.actions.onSeekTo,
     numbering = controls.numbering,

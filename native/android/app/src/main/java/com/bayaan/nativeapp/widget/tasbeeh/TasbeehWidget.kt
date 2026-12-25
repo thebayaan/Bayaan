@@ -198,10 +198,10 @@ class TasbeehWidget : GlanceAppWidget() {
                         text = arabic,
                         font = ArabicBitmap.DHIKR_FONT,
                         widthDp = sizeDp * 0.62f,
-                        maxHeightDp = 22f,
+                        maxHeightDp = 24f,
                         maxSp = 15f,
-                        minSp = 10f,
-                        maxLines = 1,
+                        minSp = 6f,
+                        maxLines = 2,
                         center = true,
                     )
                 }

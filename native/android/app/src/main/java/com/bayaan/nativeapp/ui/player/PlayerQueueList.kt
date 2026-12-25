@@ -1,11 +1,5 @@
 package com.bayaan.nativeapp.ui.player
 
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode as AnimRepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -28,7 +22,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
@@ -56,6 +49,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
@@ -82,6 +76,8 @@ import com.bayaan.nativeapp.core.model.PlaybackStatus
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.ui.components.BayaanDropdownMenu
 import com.bayaan.nativeapp.ui.components.BayaanMenuItem
+import com.bayaan.nativeapp.ui.components.PlayingBar
+import com.bayaan.nativeapp.ui.components.PlayingBars
 import com.bayaan.nativeapp.ui.components.icons.BayaanIcon
 import com.bayaan.nativeapp.ui.components.icons.BayaanIconImage
 import com.bayaan.nativeapp.ui.player.sheets.PlayerModalSheet
@@ -580,12 +576,15 @@ private fun QueueListRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                val metaLine = (listOf(text.artist) + text.tags)
-                    .filter { it.isNotBlank() }
-                    .joinToString(" \u00B7 ")
-                if (metaLine.isNotBlank()) {
+                // The playing row has room for its tags on their own line, so the reciter's name cannot cut them off.
+                val metaLines = if (isCurrent) {
+                    listOf(text.artist, text.tags.joinToString(" \u00B7 "))
+                } else {
+                    listOf((listOf(text.artist) + text.tags).filter { it.isNotBlank() }.joinToString(" \u00B7 "))
+                }
+                for (line in metaLines.filter { it.isNotBlank() }) {
                     Text(
-                        text = metaLine,
+                        text = line,
                         style = type.style(12f, FontWeight.Medium),
                         color = colors.textSecondary(0.75f),
                         maxLines = 1,
@@ -719,56 +718,23 @@ private fun NowPlayingBars(
     color: Color,
     modifier: Modifier = Modifier,
 ) {
-    val barHeights = if (animated) {
-        val transition = rememberInfiniteTransition(label = "queueNowPlaying")
-        val h1 by transition.animateFloat(
-            initialValue = 0.35f,
-            targetValue = 1.0f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 480, easing = FastOutSlowInEasing),
-                repeatMode = AnimRepeatMode.Reverse,
-            ),
-            label = "bar1",
-        )
-        val h2 by transition.animateFloat(
-            initialValue = 0.95f,
-            targetValue = 0.30f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 390, easing = FastOutSlowInEasing),
-                repeatMode = AnimRepeatMode.Reverse,
-            ),
-            label = "bar2",
-        )
-        val h3 by transition.animateFloat(
-            initialValue = 0.45f,
-            targetValue = 0.90f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 540, easing = FastOutSlowInEasing),
-                repeatMode = AnimRepeatMode.Reverse,
-            ),
-            label = "bar3",
-        )
-        listOf(h1, h2, h3)
-    } else {
-        listOf(0.40f, 0.65f, 0.40f)
-    }
-
-    Row(
-        modifier = modifier.height(14.dp),
-        horizontalArrangement = Arrangement.spacedBy(2.5.dp),
-        verticalAlignment = Alignment.Bottom,
-    ) {
-        barHeights.forEach { fraction ->
-            Box(
-                modifier = Modifier
-                    .width(3.dp)
-                    .height((14f * fraction).dp)
-                    .clip(RoundedCornerShape(1.5.dp))
-                    .background(color),
-            )
-        }
-    }
+    PlayingBars(
+        bars = QueueBarsShape,
+        isMoving = animated,
+        brush = SolidColor(color),
+        barWidth = 3.dp,
+        height = 14.dp,
+        gap = 2.5.dp,
+        modifier = modifier,
+        corner = 1.5.dp,
+    )
 }
+
+private val QueueBarsShape = listOf(
+    PlayingBar(from = 0.35f, to = 1.0f, millis = 480, rest = 0.40f),
+    PlayingBar(from = 0.95f, to = 0.30f, millis = 390, rest = 0.65f),
+    PlayingBar(from = 0.45f, to = 0.90f, millis = 540, rest = 0.40f),
+)
 
 /**
  * Clears all upcoming queue tracks: delegates to Rust `AudioCommand.ClearUpNext` when wired,

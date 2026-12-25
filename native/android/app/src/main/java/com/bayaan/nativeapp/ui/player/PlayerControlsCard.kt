@@ -30,6 +30,7 @@ import com.bayaan.nativeapp.ui.theme.BayaanDimens
 @Composable
 internal fun PlayerControlsCard(
     state: PlayerUiState,
+    positionMs: () -> Long,
     actions: PlayerActions,
     isLoved: Boolean,
     handleToggleLove: () -> Unit,
@@ -78,7 +79,7 @@ internal fun PlayerControlsCard(
             }
 
             PlayerScrubber(
-                positionMs = state.positionMs,
+                positionMs = positionMs,
                 durationMs = state.durationMs,
                 onSeekTo = actions.onSeekTo,
                 numbering = numbering,

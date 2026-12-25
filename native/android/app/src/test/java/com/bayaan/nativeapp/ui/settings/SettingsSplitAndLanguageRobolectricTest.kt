@@ -518,6 +518,27 @@ class SettingsSplitAndLanguageRobolectricTest : SettingsRobolectricTestBase() {
     }
 
     @Test
+    fun defaultReciterSearchRanksOnlyRecitersWithTheWholeQuran() {
+        StagedRustTestHarness.openHydratedSession(
+            tempRoot = tempFolder.newFolder("default_reciter_search"),
+            ioDispatcher = Dispatchers.Unconfined,
+        ).use { session ->
+            val engine = session.nativeEngine.engine
+            val bridge = RustSettingsBridge(session.repository, { engine }, Dispatchers.Unconfined)
+            val reciters = runBlocking { session.repository.getReciters() }
+            // The best match, Sami Al-Dosari, has recorded 53 surahs and cannot be the default.
+            assertEquals("Sami Al-Dosari", reciters.first { it.id == engine.rankReciters("sami dosari", 1u, null).single().reciterId }.name)
+            showDefaultReciterPage(session.repository, bridge, engine)
+            composeRule.onNodeWithTag("default_reciter_search_input").performTextInput("sami dosari")
+            composeRule.waitForIdle()
+
+            val yasser = reciters.first { it.name == "Yasser Al-Dosari" }
+            composeRule.onNodeWithTag("default_reciter_row_${yasser.id}").assertIsDisplayed()
+            bridge.close()
+        }
+    }
+
+    @Test
     fun defaultReciterPageWaitsForTheFirstLaunchUnpackingInsteadOfSayingNoReciters() {
         StagedRustTestHarness.openHydratedSession(
             tempRoot = tempFolder.newFolder("default_reciter_unpacking"),

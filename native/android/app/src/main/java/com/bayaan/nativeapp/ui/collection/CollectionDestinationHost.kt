@@ -86,7 +86,7 @@ internal fun CollectionDestinationHost(
         networkMonitor.start()
         onDispose { networkMonitor.close() }
     }
-    val isOffline = !networkMonitor.status.collectAsStateWithLifecycle().value.isConnected
+    val isOffline = !networkMonitor.status.collectAsStateWithLifecycle().value.hasNetwork
 
     val batches = controller?.downloadBatches
     val runningDownloads = batches?.running?.collectAsStateWithLifecycle()?.value.orEmpty()
@@ -625,7 +625,7 @@ internal fun CollectionDestinationHost(
             val reciterName = reciterGroup?.reciterDisplayName
                 ?: fallbackDownload?.reciterDisplayName
                 ?: catalogReciter?.name
-                ?: destination.reciterId
+                ?: strings.get("common:terms.reciter", "Reciter")
             val reciterImageUrl = reciterGroup?.reciterImageUrl
                 ?: fallbackDownload?.reciterImageUrl
                 ?: catalogReciter?.imageUrl
@@ -764,5 +764,5 @@ private fun playedNow(bridge: PlayerBridge?): Pair<AudioTrack?, Boolean> =
 private fun isDeviceOffline(context: Context): Boolean =
     NetworkStatusMonitor(context).use { monitor ->
         monitor.start()
-        !monitor.status.value.isConnected
+        !monitor.status.value.hasNetwork
     }

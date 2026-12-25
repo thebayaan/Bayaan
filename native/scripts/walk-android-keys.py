@@ -50,8 +50,8 @@ def finds(name):
     tap(re.compile("^Search surahs, reciters or ayahs"), kind="EditText")
     type_text(name)
     time.sleep(4)
-    # Above the results the field repeats what was typed.
-    found = any(re.search(name, e.text) and e.box[1] > 300 for e in elements())
+    # Above the results the field repeats what was typed, and below them stands the small player.
+    found = any(re.search(name, e.text) and 300 < e.box[1] < 2000 for e in elements())
     back()
     return found
 
@@ -164,6 +164,13 @@ def saved_things():
     headset("pause")
 
 
+def small_player():
+    """The surah and the reciter in the bar above the tabs."""
+    bar = [e.text for e in elements() if e.text and 2000 < e.box[1] < 2200 and e.box[0] < 400]
+    expect(len(bar) >= 2, f"there is no small player: {bar}")
+    return bar[:2]
+
+
 def collection(section):
     if section in ("Playlists", "Downloads"):
         open_link(f"bayaan://collection/{section.lower()}")
@@ -212,6 +219,7 @@ def reciters_changed():
     after = look_at_saved_things("after")
     expect(any("Alafasi" in t for t in after["Loved"]), "the loved surah of a reciter who stayed is gone")
     expect(len(after["Downloads"]) >= 1, "the downloads are gone")
+    expect(GONE in after["Reciters"], "a favorite reciter who left the catalogue has lost the name")
 
     # Every item of the playlist plays its own reciter, or nothing.
     collection("Playlists")
@@ -224,11 +232,14 @@ def reciters_changed():
         headset("pause")
         tap_at(rows[0])
         time.sleep(8)
-        state, _, _, title = playback()
-        print(f"        {surah} of {own}: state {state}, '{title}'", flush=True)
+        state = playback()[0]
+        bar = small_player()
+        print(f"        {surah} of {own}: state {state}, {bar}", flush=True)
         save(f"playlist-{surah}")
         if state == PLAYING:
-            expect(surah in title and own in title, f"{surah} of {own} plays '{title}'")
+            expect(bar[0] == surah, f"{surah} of {own} plays {bar}")
+            # The reciter who is gone has no name any more.
+            expect(own in bar[1] or (own == GONE and "Reciter" in bar[1]), f"{surah} of {own} plays {bar}")
         if shows("Close player"):
             tap("Close player")
     headset("pause")
@@ -252,7 +263,7 @@ def reciters_changed():
     is_changed("without a network")
     after = look_at_saved_things("offline")
     play("An-Nas")
-    expect("Alafasi" in playback()[3], f"the download plays '{playback()[3]}'")
+    expect("Alafasi" in small_player()[1], f"the download plays {small_player()}")
     headset("pause")
     network(True)
 
@@ -320,8 +331,8 @@ def usage_data():
     wrong = server.wrong_events(server.log("events")[begun:])
     if wanted - set(names):
         wrong.append(f"never sent: {', '.join(sorted(wanted - set(names)))}")
-    ids = {e["distinct_id"] for e in server.log("events")}
-    expect(len(ids) <= 2, f"one installation has {len(ids)} names")
+    ids = {e["distinct_id"] for e in server.log("events")[begun:]}
+    expect(len(ids) == 1, f"one installation has {len(ids)} names")
 
     shell(f"am start -W -n {walk.ACTIVITY}")
     set_usage_data(False)

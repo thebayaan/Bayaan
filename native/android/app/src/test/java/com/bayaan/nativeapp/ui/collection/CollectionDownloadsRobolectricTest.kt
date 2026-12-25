@@ -546,6 +546,21 @@ class CollectionDownloadsRobolectricTest : CollectionRobolectricTestBase() {
     }
 
     @Test
+    fun theEmptyPageOfAReciterWhoLeftTheCatalogueIsNotTitledWithTheId() {
+        withHarness("ui_reciter_gone_empty") { session, controller, i18n, fontProvider ->
+            composeRule.setContent {
+                TestShell(session, i18n, fontProvider) {
+                    Screen(session, controller, CollectionDestination.ReciterDownloads("0f0f-gone"))
+                }
+            }
+            composeRule.waitForIdle()
+
+            assertEquals(1, countOf("Reciter"))
+            assertEquals(0, composeRule.onAllNodesWithText("0f0f", substring = true).fetchSemanticsNodes().size)
+        }
+    }
+
+    @Test
     fun emptyDownloadsShowNoLargeHeader() {
         withHarness("ui_downloads_no_hero") { session, controller, i18n, fontProvider ->
             composeRule.setContent {

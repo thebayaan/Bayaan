@@ -16,7 +16,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -64,7 +63,10 @@ import com.bayaan.nativeapp.i18n.bayaanPlural
 import com.bayaan.nativeapp.i18n.bayaanString
 import com.bayaan.nativeapp.ui.collection.CollectionDestructiveDialog
 import com.bayaan.nativeapp.ui.collection.CollectionTopBar
+import com.bayaan.nativeapp.ui.collection.downloadForPlayback
+import com.bayaan.nativeapp.ui.components.LoadingIndicator
 import com.bayaan.nativeapp.ui.components.LocalFloatingChromeBottomPadding
+import com.bayaan.nativeapp.ui.player.collectStateWithoutPlace
 import com.bayaan.nativeapp.ui.reciters.PlaylistPickerDialog
 import com.bayaan.nativeapp.ui.reciters.localizedRewayahShortName
 import com.bayaan.nativeapp.ui.reciters.matchesSurahDownloadTask
@@ -83,6 +85,17 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+private fun readPlaylistDownloads(
+    engine: BayaanEngine,
+    reciter: FfiCatalogReciter,
+    rewayah: FfiCatalogRewayahStream,
+): Map<Int, String> {
+    val records = engine.downloadsForReciterSorted(reciter.id)
+    return records.map { it.surahNumber.toInt() }.distinct().mapNotNull { surah ->
+        downloadForPlayback(records, reciter, surah, rewayah.id)?.let { surah to it.rewayatId }
+    }.toMap()
+}
 
 /** A downloaded surah waiting for the user to confirm its removal. */
 private data class PlaylistDownloadRemoval(
@@ -133,7 +146,7 @@ fun SystemPlaylistDetailScreen(
     val bottomChromePadding = LocalFloatingChromeBottomPadding.current
     val scope = rememberCoroutineScope()
 
-    val playerState by playerBridge.uiState.collectAsStateWithLifecycle()
+    val playerState by playerBridge.collectStateWithoutPlace()
     val isHydrated by repository.isHydrated.collectAsStateWithLifecycle()
     val emptyTasksFlow = remember { MutableStateFlow<Map<String, DownloadTaskProjection>>(emptyMap()) }
     val activeDownloadTasks by (resolvedDownloads?.tasks ?: emptyTasksFlow).collectAsStateWithLifecycle()
@@ -147,7 +160,8 @@ fun SystemPlaylistDetailScreen(
     var surahs by remember(playlistId) { mutableStateOf<List<SurahMeta>>(emptyList()) }
     var palettesBySurah by remember(playlistId) { mutableStateOf<Map<Int, List<String>>>(emptyMap()) }
     var lovedSurahIds by remember(playlistId) { mutableStateOf<Set<Int>>(emptySet()) }
-    var downloadedSurahIds by remember(playlistId) { mutableStateOf<Set<Int>>(emptySet()) }
+    /** The rewayah id of each surah's download that playback would use, empty for one of an old app version. */
+    var downloadedSurahIds by remember(playlistId) { mutableStateOf<Map<Int, String>>(emptyMap()) }
     var loaded by remember(playlistId) { mutableStateOf(false) }
     // Another featured reciter each time a playlist is opened (`getFeaturedReciters` in the RN app),
     // but the same one for as long as this screen lives.
@@ -258,14 +272,9 @@ fun SystemPlaylistDetailScreen(
                 emptySet()
             }
             val downloaded = if (chosenReciter != null && chosenRewayah != null) {
-                runCatching {
-                    eng.downloadsForReciterSorted(chosenReciter.id)
-                        .filter { it.rewayatId == chosenRewayah.id }
-                        .map { it.surahNumber.toInt() }
-                        .toSet()
-                }.getOrDefault(emptySet())
+                runCatching { readPlaylistDownloads(eng, chosenReciter, chosenRewayah) }.getOrDefault(emptyMap())
             } else {
-                emptySet()
+                emptyMap()
             }
 
             withContext(Dispatchers.Main.immediate) {
@@ -309,12 +318,7 @@ fun SystemPlaylistDetailScreen(
                     .map { it.surahNumber.toInt() }
                     .toSet()
             }.getOrDefault(emptySet())
-            val downloaded = runCatching {
-                eng.downloadsForReciterSorted(rec.id)
-                    .filter { it.rewayatId == stream.id }
-                    .map { it.surahNumber.toInt() }
-                    .toSet()
-            }.getOrDefault(emptySet())
+            val downloaded = runCatching { readPlaylistDownloads(eng, rec, stream) }.getOrDefault(emptyMap())
             withContext(Dispatchers.Main.immediate) {
                 lovedSurahIds = loved
                 downloadedSurahIds = downloaded
@@ -409,17 +413,7 @@ fun SystemPlaylistDetailScreen(
                     documentsDir = context.filesDir.absolutePath,
                 )
             }
-            val updated = runCatching {
-                eng.downloadsForReciterSorted(target.reciterId)
-                    .filter { it.rewayatId == target.rewayahId }
-                    .map { it.surahNumber.toInt() }
-                    .toSet()
-            }.getOrNull() ?: return@launch
-            withContext(Dispatchers.Main.immediate) {
-                if (activeReciter?.id == target.reciterId && activeRewayah?.id == target.rewayahId) {
-                    downloadedSurahIds = updated
-                }
-            }
+            withContext(Dispatchers.Main.immediate) { downloadsRevision += 1 }
         }
     }
 
@@ -430,7 +424,7 @@ fun SystemPlaylistDetailScreen(
                 .background(colors.background),
             contentAlignment = Alignment.Center,
         ) {
-            CircularProgressIndicator(color = colors.readablePrimary)
+            LoadingIndicator(color = colors.readablePrimary)
         }
         return
     }
@@ -699,8 +693,9 @@ fun SystemPlaylistDetailScreen(
             downloadProgress = optDownloadTask?.progress,
             onDownloadOrRemove = if (rec != null && stream != null) {
                 {
-                    if (optSurah.id in downloadedSurahIds) {
-                        removeDownloadTarget = PlaylistDownloadRemoval(optSurah.id, rec.id, stream.id)
+                    val storedRewayahId = downloadedSurahIds[optSurah.id]
+                    if (storedRewayahId != null) {
+                        removeDownloadTarget = PlaylistDownloadRemoval(optSurah.id, rec.id, storedRewayahId)
                     } else {
                         enqueueDownload(optSurah, rec, stream)
                     }

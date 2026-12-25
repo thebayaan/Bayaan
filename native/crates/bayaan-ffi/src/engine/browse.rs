@@ -4,7 +4,7 @@ use std::collections::HashSet;
 use std::sync::Arc;
 
 use bayaan_content::{
-    CANONICAL_REWAYAT_REGISTRY, SYSTEM_PLAYLISTS,
+    CANONICAL_REWAYAT_REGISTRY, ReciterCatalog, SYSTEM_PLAYLISTS,
     qiraat_person_label as content_qiraat_person_label, qiraat_teachers as content_qiraat_teachers,
     reciter_display_name, remap_merged_reciter_json,
     resolve_rewayat_input as content_resolve_rewayat_input,
@@ -13,6 +13,7 @@ use bayaan_content::{
 };
 use bayaan_models::BayaanError;
 
+use crate::assets::load_bundled_fallback_reciters_from_paths;
 use crate::content_types::{FfiCatalogReciter, FfiCatalogRewayahStream};
 use crate::engine::{BayaanEngine, check_cancelled, read_lock};
 use crate::types::{
@@ -21,9 +22,26 @@ use crate::types::{
     FfiResolvedRewayatTeacherStudent, FfiSystemPlaylistLocalizedMeta,
 };
 
+impl BayaanEngine {
+    fn bundled_reciters(&self) -> Result<Option<&ReciterCatalog>, BayaanError> {
+        if self.bundled_reciters.get().is_none() {
+            let paths = read_lock(&self.asset_paths, "asset_paths")?.clone();
+            let bundled = paths
+                .as_ref()
+                .and_then(load_bundled_fallback_reciters_from_paths);
+            if let Some(bundled) = bundled {
+                let _ = self.bundled_reciters.set(bundled);
+            }
+        }
+        Ok(self.bundled_reciters.get())
+    }
+}
+
 #[uniffi::export]
 impl BayaanEngine {
-    /// Resolves localized reciter display name (`arabic = true` uses `reciterNamesAr.json`).
+    /// Resolves localized reciter display name (`arabic = true` uses `reciterNamesAr.json`). A
+    /// favorite, playlist or download may name a reciter whom the catalogue no longer lists; the
+    /// list the app was shipped with still knows most of them.
     pub fn reciter_display_name(
         &self,
         reciter_id: String,
@@ -34,8 +52,13 @@ impl BayaanEngine {
         let catalog = guard.as_ref().ok_or_else(|| BayaanError::DatabaseNotOpen {
             name: "reciters-fallback.json".to_owned(),
         })?;
-        Ok(catalog
-            .get(&reciter_id)
+        if let Some(reciter) = catalog.get(&reciter_id) {
+            return Ok(Some(reciter_display_name(reciter, arabic).to_owned()));
+        }
+        drop(guard);
+        Ok(self
+            .bundled_reciters()?
+            .and_then(|bundled| bundled.get(&reciter_id))
             .map(|r| reciter_display_name(r, arabic).to_owned()))
     }
 

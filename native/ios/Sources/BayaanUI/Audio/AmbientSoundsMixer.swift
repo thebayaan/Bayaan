@@ -69,6 +69,7 @@ public final class AmbientSoundsMixer {
     private var fadeMultiplier: Float = 1.0
     private var fadeTask: Task<Void, Never>?
     private var crossfadeTask: Task<Void, Never>?
+    private var crossfadingTracks: Set<AmbientSoundTrack> = []
     private var isApplyingRustTransition = false
     private var isHydratingPreferences = false
     private var isInterrupted = false
@@ -769,10 +770,15 @@ public final class AmbientSoundsMixer {
     }
 
     private func startCrossfadeLoopIfNeeded() {
-        guard crossfadeTask == nil else { return }
+        // A sound that starts or resumes may be nearer to its end than the pause the loop is in.
+        let playing = Set(loopPlayers.filter { $0.value.isPlaying }.keys)
+        guard crossfadeTask == nil || playing != crossfadingTracks else { return }
+        crossfadeTask?.cancel()
+        crossfadingTracks = playing
         crossfadeTask = Task { @MainActor [weak self] in
             while let self, !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: 50_000_000) // 50 ms matching STATUS_UPDATE_INTERVAL_MS
+                let delay = self.loopPlayers.values.compactMap { $0.nextTickDelay }.min()
+                try? await Task.sleep(for: .seconds(delay ?? SeamlessAmbientLoopPlayer.longestTickDelay))
                 guard !Task.isCancelled else { break }
                 for player in self.loopPlayers.values {
                     player.tickCrossfade()

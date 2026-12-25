@@ -1,5 +1,32 @@
 import Foundation
 
+/// Keeps the row that the continuous list has jumped to at its place. The pages above it are listed after
+/// it, with estimated heights: verses that turn out taller would push it down, sometimes by whole pages.
+struct ReadingListPin: Equatable {
+    static let tolerance: CGFloat = 2
+    static let mostCorrections = 12
+
+    let rowID: String
+    let until: Date
+    private(set) var corrections = 0
+
+    init(rowID: String, until: Date) {
+        self.rowID = rowID
+        self.until = until
+    }
+
+    func isActive(at now: Date) -> Bool {
+        now < until && corrections < Self.mostCorrections
+    }
+
+    /// Whether the list has to scroll to the row again, `offset` points from where it belongs. Counts.
+    mutating func shouldCorrect(offset: CGFloat, at now: Date) -> Bool {
+        guard isActive(at: now), abs(offset) > Self.tolerance else { return false }
+        corrections += 1
+        return true
+    }
+}
+
 /// Page arithmetic of the reading list: the sideways pager and the continuous vertical list.
 enum ReadingListPaging {
     /// Pages to load around `page`: that page first, then outwards, the following page before the previous.

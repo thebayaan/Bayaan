@@ -180,6 +180,15 @@ class AppWalkReadingCase: AppWalkCase {
         row.tap()
     }
 
+    /// The scrolling list opens on the first verse of its page: Al Imran starts on page 50.
+    func noteTopOfPage50(_ when: String) {
+        let first = element("reading_list_badge_3:1")
+        let height = app.windows.firstMatch.frame.height
+        guard first.waitForExistence(timeout: 10) else { return note(false, "\(when) 3:1 is not in the list") }
+        let top = first.frame.minY
+        note(top > 0 && top < height * 0.45, "\(when) 3:1 lies at \(Int(top)) of \(Int(height)), not at the top")
+    }
+
     // MARK: - Verse sheet
 
     var arabicText: NSPredicate { NSPredicate(format: "label MATCHES %@", "(?s).*[\\u0621-\\u064A]{2}.*") }

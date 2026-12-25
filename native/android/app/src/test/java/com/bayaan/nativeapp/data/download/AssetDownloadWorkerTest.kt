@@ -1,6 +1,8 @@
 package com.bayaan.nativeapp.data.download
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkInfo
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.ListenableWorker
 import androidx.work.WorkInfo
@@ -42,7 +44,9 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowNetworkInfo
 
 /**
  * Robolectric + AndroidX WorkManager tests exercising real [AssetDownloadWorker.doWork]
@@ -365,6 +369,19 @@ class AssetDownloadWorkerTest {
 
     @Test
     fun workerOsConstraintPreemptionPreservesPartFileKeepsTaskNonTerminalAndResumesViaRange() = runBlocking {
+        // @ai-start
+        val connectivity = ApplicationProvider.getApplicationContext<Context>()
+            .getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        shadowOf(connectivity).setActiveNetworkInfo(
+            ShadowNetworkInfo.newInstance(
+                NetworkInfo.DetailedState.CONNECTED,
+                ConnectivityManager.TYPE_WIFI,
+                0,
+                true,
+                NetworkInfo.State.CONNECTED,
+            ),
+        )
+        // @ai-end
         val docsDir = tempFolder.newFolder("worker_preempt_docs")
         val cacheDir = tempFolder.newFolder("worker_preempt_cache")
         val scheduler = RecordingScheduler()

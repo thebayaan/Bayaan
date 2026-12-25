@@ -10,11 +10,9 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.bayaan.core.ffi.FfiAdhkarSuperCategory
 import com.bayaan.core.ffi.FfiCatalogReciter
 import com.bayaan.core.ffi.FfiHomeRichShelf
@@ -25,7 +23,7 @@ import com.bayaan.core.ffi.FfiSurahMeshPalette
 import com.bayaan.core.ffi.FfiUserPlaylist
 import com.bayaan.nativeapp.core.PlayerBridge
 import com.bayaan.nativeapp.i18n.BayaanStrings
-import kotlinx.coroutines.flow.distinctUntilChanged
+import com.bayaan.nativeapp.ui.player.collectSteppedTiming
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
@@ -260,15 +258,7 @@ private fun HomeRecentReciterShelfItem(
     onLongPress: () -> Unit,
 ) {
     val liveTiming = if (isCurrent && playerBridge != null) {
-        val timingFlow = remember(playerBridge) {
-            playerBridge.uiState
-                .map { it.positionMs to it.durationMs }
-                .distinctUntilChanged()
-        }
-        val initial = remember(playerBridge) {
-            playerBridge.currentPlaybackTiming()
-        }
-        timingFlow.collectAsStateWithLifecycle(initialValue = initial).value
+        playerBridge.collectSteppedTiming().value
     } else {
         null
     }
@@ -306,9 +296,4 @@ private fun HomeRecentReciterShelfItem(
         onArtworkPress = onArtworkPress,
         onLongPress = onLongPress,
     )
-}
-
-private fun PlayerBridge.currentPlaybackTiming(): Pair<Long, Long> {
-    val s = uiState.value
-    return s.positionMs to s.durationMs
 }

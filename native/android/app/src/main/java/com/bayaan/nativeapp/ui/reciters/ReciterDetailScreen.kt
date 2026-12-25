@@ -31,7 +31,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -81,7 +80,9 @@ import com.bayaan.nativeapp.data.download.BayaanDownloadExecutor
 import com.bayaan.nativeapp.data.download.DownloadTaskProjection
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.i18n.bayaanString
+import com.bayaan.nativeapp.ui.components.LoadingIndicator
 import com.bayaan.nativeapp.ui.components.LocalFloatingChromeBottomPadding
+import com.bayaan.nativeapp.ui.player.collectStateWithoutPlace
 import com.bayaan.nativeapp.ui.resilience.NetworkStatusMonitor
 import com.bayaan.nativeapp.ui.surahs.JuzStickyHeader
 import com.bayaan.nativeapp.ui.surahs.launchSystemShareText
@@ -155,7 +156,7 @@ fun ReciterDetailScreen(
     val bottomChromePadding = LocalFloatingChromeBottomPadding.current
     val scope = rememberCoroutineScope()
 
-    val playerState by playerBridge.uiState.collectAsStateWithLifecycle()
+    val playerState by playerBridge.collectStateWithoutPlace()
     val isHydrated by repository.isHydrated.collectAsStateWithLifecycle()
     val emptyTasksFlow = remember { MutableStateFlow<Map<String, DownloadTaskProjection>>(emptyMap()) }
     val activeDownloadTasks by (resolvedDownloads?.tasks ?: emptyTasksFlow).collectAsStateWithLifecycle()
@@ -459,6 +460,13 @@ fun ReciterDetailScreen(
     fun isSurahDownloaded(surahId: Int, rewayatId: String): Boolean =
         "$surahId:$rewayatId" in downloadedSurahKeys
 
+    /** The rewayah id of the download that playback would use, empty for one of an old app version; null without one. */
+    fun downloadForPlayback(surahId: Int, rewayatId: String): String? = when {
+        isSurahDownloaded(surahId, rewayatId) -> rewayatId
+        currentReciter?.rewayat?.firstOrNull()?.id == rewayatId && isSurahDownloaded(surahId, "") -> ""
+        else -> null
+    }
+
     fun surahDownloadProgress(surahId: Int, rewayatId: String): Float? {
         val recId = currentReciter?.id ?: return null
         return activeDownloadTasks.values
@@ -510,7 +518,7 @@ fun ReciterDetailScreen(
 
     // A download waits in the queue for a connection; say why nothing moves.
     fun warnIfOffline() {
-        if (!networkMonitor.status.value.isConnected) {
+        if (!networkMonitor.status.value.hasNetwork) {
             Toast.makeText(context, strings.get("common:status.offline"), Toast.LENGTH_SHORT).show()
         }
     }
@@ -539,13 +547,14 @@ fun ReciterDetailScreen(
     fun removeDownload(surah: SurahMeta, stream: FfiCatalogRewayahStream) {
         val targetReciter = currentReciter ?: return
         val eng = resolvedEngine ?: return
+        val storedRewayatId = downloadForPlayback(surah.id, stream.id) ?: return
         scope.launch {
             // Confirmed by the user: leaving the page must not drop it.
             val updated = withContext(NonCancellable + Dispatchers.IO) {
                 runCatching {
                     eng.deleteDownloadedSurahAndFiles(
                         reciterId = targetReciter.id,
-                        rewayatId = stream.id,
+                        rewayatId = storedRewayatId,
                         surahNumber = surah.id.toUShort(),
                         documentsDir = context.filesDir.absolutePath,
                     )
@@ -561,7 +570,7 @@ fun ReciterDetailScreen(
     }
 
     fun downloadOrRemove(surah: SurahMeta, stream: FfiCatalogRewayahStream) {
-        if (isSurahDownloaded(surah.id, stream.id)) {
+        if (downloadForPlayback(surah.id, stream.id) != null) {
             removeDownloadTarget = surah to stream
         } else {
             startDownload(surah, stream)
@@ -911,7 +920,7 @@ fun ReciterDetailScreen(
                 .background(colors.background),
             contentAlignment = Alignment.Center,
         ) {
-            CircularProgressIndicator(color = colors.readablePrimary)
+            LoadingIndicator(color = colors.readablePrimary)
         }
         return
     }
@@ -1163,7 +1172,7 @@ fun ReciterDetailScreen(
                                 .padding(top = 48.dp),
                             contentAlignment = Alignment.TopCenter,
                         ) {
-                            CircularProgressIndicator(color = colors.readablePrimary)
+                            LoadingIndicator(color = colors.readablePrimary)
                         }
                     }
                 } else if (stream == null || visibleIds.isEmpty()) {
@@ -1235,6 +1244,7 @@ fun ReciterDetailScreen(
                                                 buildTracksForRewayah = ::buildTracksForRewayah,
                                                 isSurahLoved = ::isSurahLoved,
                                                 isSurahDownloaded = ::isSurahDownloaded,
+                                                downloadForPlayback = ::downloadForPlayback,
                                                 surahDownloadProgress = ::surahDownloadProgress,
                                                 toggleLoveSurah = ::toggleLoveSurah,
                                                 downloadOrRemove = ::downloadOrRemove,
@@ -1306,7 +1316,7 @@ fun ReciterDetailScreen(
                                 .fillMaxHeight(),
                             contentAlignment = Alignment.Center,
                         ) {
-                            CircularProgressIndicator(color = colors.readablePrimary)
+                            LoadingIndicator(color = colors.readablePrimary)
                         }
                     } else {
                         // Padding, not content padding: rows must not show above the pinned section.
@@ -1365,7 +1375,7 @@ fun ReciterDetailScreen(
                             .fillMaxWidth(),
                         contentAlignment = Alignment.Center,
                     ) {
-                        CircularProgressIndicator(color = colors.readablePrimary)
+                        LoadingIndicator(color = colors.readablePrimary)
                     }
                 } else {
                     LazyColumn(
@@ -1444,7 +1454,7 @@ fun ReciterDetailScreen(
         playFromSurah = ::playFromSurah,
         buildTracksForRewayah = ::buildTracksForRewayah,
         isSurahLoved = ::isSurahLoved,
-        isSurahDownloaded = ::isSurahDownloaded,
+        downloadForPlayback = ::downloadForPlayback,
         surahDownloadProgress = ::surahDownloadProgress,
         toggleLoveSurah = ::toggleLoveSurah,
         downloadOrRemove = ::downloadOrRemove,
