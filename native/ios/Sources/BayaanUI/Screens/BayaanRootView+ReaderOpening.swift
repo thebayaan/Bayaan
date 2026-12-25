@@ -28,6 +28,17 @@ extension BayaanRootView {
         settingsStore.setLastRead(page: page, surahId: surahId)
     }
 
+    /// A reading theme picked in a sheet. It is set before the mode, which else picks a theme of its own.
+    func syncReadingTheme(_ nextTheme: BayaanReadingTheme) {
+        transientDeepLinkTheme = nil
+        if settingsStore.readingTheme != nextTheme {
+            settingsStore.readingTheme = nextTheme
+        }
+        if themeMode != nextTheme.themeMode {
+            themeMode = nextTheme.themeMode
+        }
+    }
+
     func jumpToVerse(_ verseKey: VerseKey) {
         openVerse(verseKey, savedRewayah: nil)
     }
