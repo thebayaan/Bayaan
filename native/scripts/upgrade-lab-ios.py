@@ -10,9 +10,10 @@ Prerequisites (macOS with Xcode): Maestro, and both apps built for the simulator
 signature, because without one they have no app group.
 
 Usage:
-  ./scripts/upgrade-lab-ios.py <rn.app> <native.app> <output-dir> [<output-dir of an earlier run>]
+  ./scripts/upgrade-lab-ios.py <rn.app> <native.app> <output-dir> [<output-dir of an earlier run> [pictures]]
 
 With an earlier run, the data that the old app saved there is used again: using it takes an hour.
+"pictures" then only takes the pictures of both apps.
 """
 
 import hashlib
@@ -20,6 +21,7 @@ import importlib.util
 import json
 import re
 import shutil
+import signal
 import sqlite3
 import subprocess
 import sys
@@ -370,6 +372,9 @@ def tour(app):
     def shot(name):
         return f"{still}- takeScreenshot: {app}-{name}\n"
 
+    def wait(seconds, words="nothing says this"):
+        return f"- extendedWaitUntil:\n    visible: '{words}'\n    timeout: {seconds * 1000}\n    optional: true\n"
+
     def open_(address, name):
         # iOS asks before it hands a link to the app.
         return f"- openLink: 'bayaan://{address}'\n- tapOn:\n    text: 'Open'\n    optional: true\n{still}" + shot(name)
@@ -380,14 +385,22 @@ def tour(app):
     def on(words):
         return f"- tapOn:\n    text: '(.*, )?{words}'\n    optional: true\n{still}"
 
-    home, surahs, collection, settings, search = (lambda x=x: at(x, times=2) for x in (15, 31, 49, 67, 87))
+    home, surahs, collection, settings = (lambda x=x: at(x, times=2) for x in (15, 31, 49, 67))
+    # The old app opens the reader a while after its start, on top of a link that came earlier.
+    fresh = (
+        "- launchApp\n" + wait(8, "Skip") + "- tapOn:\n    text: 'Skip'\n    optional: true\n"
+        + wait(15, "(.*, )?Share page")
+        + "- runFlow:\n    when:\n      visible: '(.*, )?Share page'\n    commands:\n    - tapOn:\n        point: '9%,10%'\n" + still
+    )
     with sqlite3.connect(out / "data/rn/data/Documents/SQLite/adhkar.db") as db:
         dhikr = db.execute("SELECT id FROM adhkar WHERE category_id = '27' LIMIT 1").fetchone()[0]
+    video = subprocess.Popen(
+        ["xcrun", "simctl", "io", device, "recordVideo", "--codec=h264", "--force", str(out / f"{app}-tour.mp4")],
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    )
     maestro(
         f"{app}-tour",
-        "- launchApp\n- tapOn:\n    text: 'Skip'\n    optional: true\n"
-        # A link to a tab's page also leaves the reader, where the app may have started.
-        + open_("collection/playlists", "playlists")
+        fresh + open_("collection/playlists", "playlists")
         + collection() + shot("collection")
         + on("Bookmarks.*") + shot("bookmarks") + collection()
         + on("Notes.*") + shot("notes") + collection()
@@ -397,17 +410,25 @@ def tour(app):
         + open_("adhkar", "adhkar") + open_("adhkar/morning-adhkar", "adhkar-list")
         + open_(f"adhkar/morning-adhkar/{dhikr}", "dhikr")
         + settings() + shot("settings") + on("Mushaf Settings.*") + shot("mushaf-settings")
-        + open_("mushaf/293", "page-293") + open_("mushaf/1", "page-1")
-        + open_("player", "player") + on("Queue") + shot("player-queue") + on("Queue") + on("Text") + shot("player-text")
+        + fresh + open_("mushaf/293", "page-293") + open_("mushaf/1", "page-1")
+        # The queue comes back half a minute after the start.
+        + fresh + wait(30) + open_("player", "player") + on("Queue") + shot("player-queue")
+        # A second tap on Search would hit the keyboard.
+        + fresh + home() + at(87) + shot("search-empty")
+        + "- tapOn:\n    text: '(.*, )?Search surahs, reciters or ayahs'\n    optional: true\n- inputText: 'Nasser'\n" + shot("search")
         # From here on it changes what is saved; every case puts the data back first.
-        + open_("collection/playlists", "playlists-again")
-        + settings() + on("Mushaf Settings.*") + on("List.*") + open_("mushaf/293", "verse-list")
-        + open_("collection/playlists", "playlists-again")
-        + settings() + on("Light") + shot("light-settings") + home() + shot("light-home") + open_("mushaf/293", "light-page")
-        + open_("collection/playlists", "playlists-again")
-        + search() + on("Search surahs, reciters or ayahs") + "- inputText: 'Nasser'\n" + shot("search"),
-        timeout=1200,
+        + fresh + home() + settings() + on("Light") + shot("light-settings") + home() + shot("light-home")
+        + collection() + shot("light-collection") + open_("mushaf/293", "light-page")
+        + fresh + home() + settings() + on("Mushaf Settings.*") + on("List.*") + shot("light-mushaf-settings")
+        + open_("mushaf/293", "light-verse-list"),
+        timeout=1800,
     )
+    video.send_signal(signal.SIGINT)
+    video.wait(timeout=60)
+    # Newer versions of Maestro keep the pictures of a flow in their own folder.
+    for found in (Path.home() / ".maestro/tests").rglob(f"{app}-*.png"):
+        shutil.copy(found, out / found.name)
+    print(f"{len(list(out.glob(f'{app}-*.png')))} pictures of the {app} app", flush=True)
 
 
 def look_around():
@@ -419,10 +440,10 @@ def look_around():
         ("saved-adhkar", "bayaan://adhkar/saved", "Saved.*"),
         ("page-50", "bayaan://mushaf?page=50", ".*[Pp]age.*"),
     ):
-        maestro(f"new-{name}", "- launchApp:\n    stopApp: false\n" + link(address, expected))
+        maestro(f"look-{name}", "- launchApp:\n    stopApp: false\n" + link(address, expected))
     for section, words in (("Downloads", ".*Al-Fatihah.*"), ("Uploads", ".*lab-upload.*")):
         maestro(
-            f"new-plays-{section.lower()}",
+            f"look-plays-{section.lower()}",
             "- launchApp\n" + link("bayaan://collection", "Playlists.*") + tap(f"{section}.*") + f"- tapOn: '{words}'\n"
             "- extendedWaitUntil:\n    visible: '(.*, )?Pause'\n    timeout: 40000\n",
         )
@@ -430,7 +451,7 @@ def look_around():
 
 def main():
     global out, device
-    if len(sys.argv) not in (4, 5):
+    if len(sys.argv) not in (4, 5, 6):
         print(__doc__, file=sys.stderr)
         return 1
     rn, native = sys.argv[1:3]
@@ -447,7 +468,7 @@ def main():
     simctl("boot", device)
     simctl("bootstatus", device, "-b", timeout=600)
     try:
-        if len(sys.argv) == 5:
+        if len(sys.argv) > 4:
             for name in ("rn", "rn-reader"):
                 shutil.copytree(Path(sys.argv[4]) / "data" / name, out / "data" / name, symlinks=True)
         else:
@@ -457,6 +478,14 @@ def main():
             accepted_by_the_old_app(name, rn)
             if name == "rn":
                 tour("old")
+                if sys.argv[5:] == ["pictures"]:
+                    break
+        if sys.argv[5:] == ["pictures"]:
+            case("last", "rn", rn, native)
+            tour("new")
+            case("last", "rn", rn, native)
+            look_around()
+            return 0
         case("new", "rn", rn, native)
         simctl("launch", device, BUNDLE)
         time.sleep(15)
