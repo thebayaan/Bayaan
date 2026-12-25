@@ -32,8 +32,6 @@ NATIVE_ACTIVITY = walk.ACTIVITY
 Failed, shell, adb, find, tap, save = walk.Failed, walk.shell, walk.adb, walk.find, walk.tap, walk.save
 
 NASSER = "bcaade68-f0c8-4d6b-b3b6-725515bbd952"
-MISHARY = "b3bca7d8-b004-4511-b46e-f3527f6b1f67"
-MISHARY_HAFS = "5af2e1f8-8da2-47b1-adb4-ac0f2e33c246"
 # The animated Home screen of the old app has no readable tree: its tabs are tapped by place.
 TABS = {"Home": 150, "Surahs": 345, "Search": 540, "Collection": 735, "Settings": 930}
 
@@ -48,7 +46,7 @@ def step(name, action):
     except (Failed, subprocess.TimeoutExpired, IndexError) as problem:
         results.append((name, f"FAILED: {problem}"))
         print(f"::warning::{name}: {problem}", flush=True)
-        save(f"FAILED-{name}")
+        save("FAILED-" + re.sub(r"\W+", "-", name))
 
 
 # ── The device ───────────────────────────────────────────────────────────────────────────────────
@@ -241,12 +239,15 @@ def upload():
 
 
 def listen():
-    walk.open_link(f"bayaan://reciter/mishary-alafasi/18?rewayah={MISHARY_HAFS}")
-    walk.wait_for_media(walk.PLAYING, 60)
+    """Plays on from the second surah, so that a queue, a place in it and a position are saved."""
+    open_nasser()
+    tap(re.compile("^Surah Al-Baqarah,"))
     time.sleep(30)
     save("rn-playing")
+    (walk.out / "rn-media-session.txt").write_text(shell("dumpsys media_session"), encoding="utf-8")
     shell("cmd media_session dispatch pause")
-    walk.wait_for_media(walk.PAUSED)
+    time.sleep(4)
+    save("rn-paused")
     print("        ", walk.media(), flush=True)
 
 
@@ -344,7 +345,7 @@ def look_around():
         walk.open_link(f"bayaan://{name}")
         time.sleep(4)
         save(f"new-{name}")
-    for section in ("Playlists", "Favorite Reciters", "Loved", "Downloads", "Bookmarks", "Notes", "Uploads"):
+    for section in ("Playlists", "Reciters", "Loved", "Downloads", "Bookmarks", "Notes", "Uploads"):
 
         def look(section=section):
             walk.open_tab("Collection")
