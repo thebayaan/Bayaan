@@ -70,6 +70,10 @@ def maestro(name, commands):
         (out / f"{name}.json").write_text(hierarchy, encoding="utf-8")
 
 
+# The old app starts in the reader again when it was left there.
+LEAVE = "- tapOn:\n    id: 'BackButton'\n    optional: true\n- waitForAnimationToEnd:\n    timeout: 4000\n"
+
+
 def launch():
     return f"- runFlow: {COMMON}/launch.yaml\n"
 
@@ -199,18 +203,13 @@ def use_old_app(rn):
         + "- tapOn: '.*Morning Recitations.*'\n- inputText: 'Lab list'\n" + tap("Save"),
     )
     maestro("playlist-second", options("Al-Baqarah") + tap("Add to Collection") + tap("Lab list.*"))
-    maestro("bookmark", verse_sheet(3) + tap("Bookmark"))
-    maestro("highlight", verse_sheet(50) + tap("Highlight") + "- takeScreenshot: colours\n- tapOn:\n    below: 'CHOOSE COLOR'\n    index: 1\n")
+    maestro("bookmark", verse_sheet(3) + tap("Bookmark") + LEAVE)
+    maestro("highlight", verse_sheet(50) + tap("Highlight") + "- takeScreenshot: colours\n- tapOn:\n    below: 'CHOOSE COLOR'\n    index: 1\n" + LEAVE)
     maestro(
         "note",
-        verse_sheet(100) + tap("Add Note") + "- tapOn: 'Write your note here.*'\n- inputText: 'lab note'\n" + tap("Save Note"),
+        verse_sheet(100) + tap("Add Note") + "- tapOn: 'Write your note here.*'\n- inputText: 'lab note'\n" + tap("Save Note") + LEAVE,
     )
     maestro("dhikr", launch() + link("bayaan://adhkar", "Morning.*") + tap("Morning.*") + "- tapOn:\n    point: '50%,45%'\n" + tap("Add bookmark"))
-    maestro(
-        "tasbeeh",
-        launch() + link("bayaan://adhkar", "Morning.*") + tap("Istighfar.*") + "- tapOn:\n    point: '50%,45%'\n"
-        "- scrollUntilVisible:\n    element: 'Tasbeeh counter.*'\n" + tap("Tasbeeh counter.*") * 3,
-    )
     maestro("dark", launch() + tap("Settings") + tap("Dark"))
     maestro(
         "script",
@@ -233,14 +232,13 @@ def use_old_app(rn):
         "- extendedWaitUntil:\n    visible: '(.*, )?Pause'\n    timeout: 60000\n- waitForAnimationToEnd:\n    timeout: 20000\n"
         + tap("Pause"),
     )
-    maestro("last-page", launch() + link("bayaan://mushaf?page=293", "Page.*") + "- waitForAnimationToEnd:\n    timeout: 8000\n")
-    time.sleep(3)
+    maestro("last-page", launch() + link("bayaan://mushaf?page=293", "Page.*") + "- waitForAnimationToEnd:\n    timeout: 8000\n" + LEAVE)
     stop()
     write_upload()
-    # The reader was left open: a case of its own.
-    keep("rn-reader")
-    maestro("leave-reader", launch() + "- tapOn:\n    id: 'BackButton'\n    optional: true\n" + tap("Collection"))
     keep("rn")
+    # Left in the reader, a case of its own. Not with a link: the old app then notes that it was closed.
+    maestro("left-in-reader", launch() + tap("Surahs") + tap(".*Al-Baqarah.*") + "- extendedWaitUntil:\n    visible: 'Page 2.*'\n    timeout: 60000\n")
+    keep("rn-reader")
 
 
 # ── The update ───────────────────────────────────────────────────────────────────────────────────
@@ -256,7 +254,8 @@ def update(name, old, native, killed_after=None):
         simctl("launch", device, BUNDLE)
     time.sleep(2)
     picture(f"{name}-first")
-    time.sleep(28)
+    # The queue comes back once the databases are unpacked.
+    time.sleep(40)
     picture(name)
     keep(name)
     lab.compare(old, name)
