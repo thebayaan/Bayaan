@@ -115,6 +115,11 @@ class RustBayaanRepositoryTest {
     }
 
     @Test
+    fun aReciterWhoLeftTheCatalogueIsNotNamedByTheirId() = withSession { session ->
+        assertEquals("Reciter", session.repository.buildSurahTrack(1, "0f0f-gone").artist)
+    }
+
+    @Test
     fun surahTrackClaimsNoVerse() = withSession { session ->
         assertNull(session.repository.buildSurahTrack(36, BUILT_IN_DEFAULT_RECITER_ID).ayah)
     }

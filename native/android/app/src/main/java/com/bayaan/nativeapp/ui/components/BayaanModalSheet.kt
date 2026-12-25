@@ -19,6 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.bayaan.nativeapp.ui.theme.Bayaan
 import com.bayaan.nativeapp.ui.theme.BayaanDimens
@@ -38,13 +39,17 @@ fun SheetDragHandle(modifier: Modifier = Modifier) {
 /**
  * Keeps the top of a tall sheet below the status bar, whose clock would cover the sheet's buttons and take
  * their taps. A sheet gets that tall when the keyboard is open. For the content, not the sheet itself:
- * Material places a sheet by the height that it may have.
+ * Material places a sheet by the height that it may have. [dimmed] more stays free above the sheet, where a
+ * tap closes it.
  */
 @Composable
-internal fun Modifier.clearOfStatusBar(statusBar: WindowInsets = WindowInsets.statusBars): Modifier =
+internal fun Modifier.clearOfStatusBar(
+    statusBar: WindowInsets = WindowInsets.statusBars,
+    dimmed: Dp = 0.dp,
+): Modifier =
     layout { content, constraints ->
         val limit = if (constraints.hasBoundedHeight) {
-            (constraints.maxHeight - statusBar.getTop(this)).coerceAtLeast(constraints.minHeight)
+            (constraints.maxHeight - statusBar.getTop(this) - dimmed.roundToPx()).coerceAtLeast(constraints.minHeight)
         } else {
             constraints.maxHeight
         }

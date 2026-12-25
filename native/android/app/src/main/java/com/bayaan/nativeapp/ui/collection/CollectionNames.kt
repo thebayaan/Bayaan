@@ -131,6 +131,7 @@ internal class CollectionNames {
         else -> null
     }
 
+    /** A reciter who left the catalogue keeps the downloads, so they can still be played and removed. Never the id. */
     fun resolveReciterName(
         engine: BayaanEngine,
         reciterId: String,
@@ -145,7 +146,8 @@ internal class CollectionNames {
         if (reciter != null) {
             return if (isArabic) reciter.nameArabic?.takeIf { it.isNotBlank() } ?: reciter.name else reciter.name
         }
-        return customReciters[reciterId]?.name ?: reciterId
+        return customReciters[reciterId]?.name
+            ?: if (reciterId.isBlank()) "" else translated(engine, "common:terms.reciter", "Reciter")
     }
 
     /** The reciter a saved row names. Uploads saved without one hold nothing, or the text "upload". */

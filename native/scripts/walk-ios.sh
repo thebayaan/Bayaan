@@ -183,6 +183,13 @@ help_flows() {
       rm -f "$work/measuring"
       mv "$request-part" "$request-done"
     done
+    if [[ -e "$ask/widget-snapshot" ]]; then
+      rm -f "$ask/widget-snapshot"
+      # What the app last wrote for its widgets.
+      find "$HOME/Library/Developer/CoreSimulator/Devices/$UDID/data/Containers/Shared/AppGroup" \
+        -name snapshot.json -exec cat {} + >"$ask/widget-snapshot-part" 2>/dev/null || true
+      mv "$ask/widget-snapshot-part" "$ask/widget-snapshot-done"
+    fi
     if [[ -e "$ask/network-off" ]]; then
       rm -f "$ask/network-off"
       if network off && ! curl -s -m 5 -o /dev/null https://example.com; then touch "$ask/network-off-done"; else network on; fi

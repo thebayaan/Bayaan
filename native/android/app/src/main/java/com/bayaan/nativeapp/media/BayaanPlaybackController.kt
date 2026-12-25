@@ -205,7 +205,7 @@ class BayaanPlaybackController(
     internal var dismissedErrorMessage: String? = null
 
     /** Counts what the shared player was given, so a callback of an earlier track is not applied to it. */
-    private var primaryLoadCount: Long = 0L
+    internal var primaryLoadCount: Long = 0L
 
     /** The shared player got a track that it has not reported ready yet. */
     internal var isPrimaryTrackLoading: Boolean = false
@@ -240,6 +240,9 @@ class BayaanPlaybackController(
 
     internal var loadedPrimaryTrackId: String? = null
     internal var loadedPrimarySource: AudioSourceKind? = null
+
+    /** The [primaryLoadCount] of a load the user did not ask for. */
+    internal var silentPrimaryLoad: Long = -1L
     internal var pendingPreBindPrimaryState: PendingPreBindPrimaryState? = null
     internal var serviceBindContext: Context? = null
 

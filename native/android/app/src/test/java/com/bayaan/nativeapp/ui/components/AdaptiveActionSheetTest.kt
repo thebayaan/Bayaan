@@ -130,8 +130,15 @@ class AdaptiveActionSheetTest {
             Column(Modifier.height(300.dp)) {
                 Box(Modifier.testTag("short").clearOfStatusBar(WindowInsets(top = 24.dp)).height(100.dp).fillMaxWidth())
             }
+            Column(Modifier.height(300.dp)) {
+                Box(
+                    Modifier.testTag("dimmed above").clearOfStatusBar(WindowInsets(top = 24.dp), dimmed = 48.dp)
+                        .height(1000.dp).fillMaxWidth(),
+                )
+            }
         }
         composeRule.onNodeWithTag("tall").assertHeightIsEqualTo(276.dp)
         composeRule.onNodeWithTag("short").assertHeightIsEqualTo(100.dp)
+        composeRule.onNodeWithTag("dimmed above").assertHeightIsEqualTo(228.dp)
     }
 }
