@@ -3,15 +3,9 @@ APP, OUT = sys.argv[1], sys.argv[2]
 os.makedirs(OUT, exist_ok=True)
 FULL = "zstack+id+opacity+hits+a11y"
 RUNS = {
-<<<<<<< Updated upstream
-    "iPad Pro 13": ["real", "real+cold", FULL + "+nested+deep", FULL + "+nested+deep+path"],
-    "iPhone": ["real"],
-=======
     "iPad Pro 13": [
-        "real", "real+cold", "real+old", "real+old+cold",
-        "plain+nested+push", FULL + "+path+nested+push", FULL + "+anypath+nested+push",
+        "real", "real+cold", "real+old", "real+old+cold", FULL + "+nested+deep", FULL + "+nested+deep+path",
     ],
->>>>>>> Stashed changes
 }
 devices = json.loads(subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "-j"]))["devices"]
 key = lambda r: [int(p) for p in re.findall(r"\d+", r.split("SimRuntime.")[-1])]
@@ -31,7 +25,7 @@ for device, names in RUNS.items():
         process = subprocess.Popen(
             ["xcrun", "simctl", "launch", "--console-pty", "--terminate-running-process", udid, "com.bayaan.lab", "-lab", name] + (["oldstack"] if "old" in name else []),
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
-        timer = threading.Timer(45, process.kill); timer.start()
+        timer = threading.Timer(60, process.kill); timer.start()
         lines = []
         def picture(suffix):
             subprocess.run(["xcrun", "simctl", "io", udid, "screenshot", f"{OUT}/{device.split()[0]}-{name}{suffix}.png"], capture_output=True)

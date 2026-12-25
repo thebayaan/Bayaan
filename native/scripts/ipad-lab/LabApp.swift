@@ -49,7 +49,6 @@ struct LabApp: App {
     }
 }
 
-<<<<<<< Updated upstream
 /// The root view makes its own stores when it gets none, anew each time it is built. In the lab that never
 /// came to rest, so they are made once here, as the app does.
 @MainActor
@@ -77,11 +76,15 @@ final class RealStores {
     }
 }
 
+@MainActor
+enum Count { static var builds = 0 }
+
 struct RealRoot: View {
     private let stores = RealStores.shared
     @State private var link: BayaanDeepLinkDestination? = Probe.flags.contains("cold") ? .adhkar() : nil
 
     var body: some View {
+        let _ = (Count.builds += 1)
         BayaanRootView(
             engine: stores.engine,
             player: stores.player,
@@ -92,84 +95,21 @@ struct RealRoot: View {
             widgetSyncBridge: stores.widgets,
             carController: stores.car,
             analyticsCoordinator: stores.analytics,
-=======
-/// The objects the app creates once and hands to its root view.
-@MainActor
-final class Runtime {
-    let engine = PreviewBayaanEngine()
-    let settingsStore: AppSettingsStore
-    let collectionStore: UserCollectionStore
-    let downloadExecutor: BayaanDownloadExecutor
-    let player: BayaanAudioPlayer
-    let networkMonitor: NetworkStatusMonitor
-    let widgetSyncBridge: BayaanWidgetSyncBridge
-    let carController: BayaanCarSnapshotController
-    let analytics: BayaanAnalyticsPolicyCoordinator
-
-    init() {
-        settingsStore = AppSettingsStore(engine: engine)
-        collectionStore = UserCollectionStore(engine: engine)
-        downloadExecutor = BayaanDownloadExecutor(engine: engine)
-        player = BayaanAudioPlayer(engine: engine, backend: nil, downloadExecutor: downloadExecutor)
-        networkMonitor = NetworkStatusMonitor(engine: engine, autoStart: false)
-        widgetSyncBridge = BayaanWidgetSyncBridge(engine: engine, player: player, collectionStore: collectionStore)
-        carController = BayaanCarSnapshotController(engine: engine, player: player)
-        analytics = BayaanAnalyticsPolicyCoordinator(settingsStore: settingsStore)
-    }
-}
-
-@MainActor
-enum Count { static var bodies = 0 }
-
-struct RealRoot: View {
-    @State private var runtime = Runtime()
-    @State private var link: BayaanDeepLinkDestination? = Probe.flags.contains("cold") ? .adhkar() : nil
-
-    var body: some View {
-        let _ = (Count.bodies += 1)
-        BayaanRootView(
-            engine: runtime.engine,
-            player: runtime.player,
-            networkMonitor: runtime.networkMonitor,
-            settingsStore: runtime.settingsStore,
-            collectionStore: runtime.collectionStore,
-            downloadExecutor: runtime.downloadExecutor,
-            widgetSyncBridge: runtime.widgetSyncBridge,
-            carController: runtime.carController,
-            analyticsCoordinator: runtime.analytics,
->>>>>>> Stashed changes
             pendingDeepLink: $link
         )
         .task {
             await Probe.pause(5)
-<<<<<<< Updated upstream
-            Probe.log("5 s after the start")
+            Probe.log("5 s after the start, built \(Count.builds) times")
             await open(.adhkar(), "the Adhkar hub, 2 pages")
             await open(.collection, "Collection")
             await open(.adhkar(category: "morning-adhkar"), "a category above the hub, 3 pages")
             await open(.reciter(slug: "browse"), "all reciters, 2 pages")
             await open(.reciter(slug: "mishary-alafasi"), "a reciter, 2 pages")
-=======
-            Probe.log("5 s after the start, \(Count.bodies) builds")
-            link = .home
-            await Probe.pause(1.5)
-            link = .adhkar()
-            for wait in [0.1, 0.4, 2.5] {
-                await Probe.pause(wait)
-                Probe.log("\(wait) s later, link to Adhkar")
-            }
-            link = .collection
-            await Probe.pause(2)
-            Probe.log("Collection")
-            link = .reciter(slug: "mishary-alafasi")
-            await Probe.pause(3)
-            Probe.log("3 s after a link to a reciter, \(Count.bodies) builds")
->>>>>>> Stashed changes
             print("LAB PICTURE"); fflush(stdout)
             await Probe.pause(4)
+            Probe.log("end, built \(Count.builds) times")
             exit(0)
         }
-<<<<<<< Updated upstream
     }
 
     private func open(_ destination: BayaanDeepLinkDestination, _ name: String) async {
@@ -180,8 +120,6 @@ struct RealRoot: View {
         Probe.log("0.5 s after: \(name)")
         await Probe.pause(2.5)
         Probe.log("3 s after: \(name)")
-=======
->>>>>>> Stashed changes
     }
 }
 
@@ -196,15 +134,9 @@ struct Detail: View {
                 view.navigationDestination(item: $next) { Text("page above \($0.number)") }
             }
             .task {
-<<<<<<< Updated upstream
                 guard Probe.flags.contains("deep") else { return }
                 await Probe.pause(0.7)
                 next = Page(number: page.number + 100)
-=======
-                guard Probe.flags.contains("push") else { return }
-                await Probe.pause(0.6)
-                next = Page(number: 99)
->>>>>>> Stashed changes
             }
     }
 }
@@ -243,7 +175,6 @@ struct ReplicaRoot: View {
     @State private var visited: Set<String> = ["home"]
     @State private var route: Page?
     @State private var path: [Page] = []
-    @State private var anyPath = NavigationPath()
 
     var body: some View {
         Group {
@@ -277,19 +208,11 @@ struct ReplicaRoot: View {
     }
 
     private func open(_ number: Int) {
-        if flags.contains("anypath") {
-            anyPath = NavigationPath([Page(number: number)])
-        } else if flags.contains("path") {
-            path = [Page(number: number)]
-        } else {
-            route = Page(number: number)
-        }
+        if flags.contains("path") { path = [Page(number: number)] } else { route = Page(number: number) }
     }
 
     private func close() {
-        path = []
-        anyPath = NavigationPath()
-        route = nil
+        if flags.contains("path") { path = [] } else { route = nil }
     }
 
     private func shell(width: CGFloat) -> some View {
@@ -316,11 +239,7 @@ struct ReplicaRoot: View {
 
     @ViewBuilder
     private func stack(for shown: String) -> some View {
-        if flags.contains("anypath"), shown == "home" {
-            NavigationStack(path: $anyPath) {
-                first(shown).navigationDestination(for: Page.self) { Detail(page: $0) }
-            }
-        } else if flags.contains("path"), shown == "home" {
+        if flags.contains("path"), shown == "home" {
             NavigationStack(path: $path) {
                 first(shown).navigationDestination(for: Page.self) { Detail(page: $0) }
             }
@@ -339,7 +258,7 @@ struct ReplicaRoot: View {
             }
         }
         .when(flags.contains("bar")) { $0.toolbar(.hidden, for: .navigationBar) }
-        if shown != "home" || flags.contains("path") || flags.contains("anypath") {
+        if shown != "home" || flags.contains("path") {
             screen
         } else if flags.contains("ready") {
             screen.modifier(Ready(item: $route, destination: { Detail(page: $0) }))
