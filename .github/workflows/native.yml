@@ -698,9 +698,11 @@ jobs:
       - name: Use the old app and update it
         id: lab
         timeout-minutes: 70
-        run: >-
-          python3 -u scripts/upgrade-lab.py "$RUNNER_TEMP/apps/rn.apk" "$RUNNER_TEMP/apps/native.apk"
-          "$RUNNER_TEMP/lab"
+        run: |
+          tools="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
+          # Android accepts an update only with the signature of the installed app.
+          "$tools/apksigner" sign --ks ../android/app/debug.keystore --ks-pass pass:android "$RUNNER_TEMP/apps/native.apk"
+          python3 -u scripts/upgrade-lab.py "$RUNNER_TEMP/apps/rn.apk" "$RUNNER_TEMP/apps/native.apk" "$RUNNER_TEMP/lab"
 
       - name: Upload what the update left
         if: always() && steps.lab.outcome != 'skipped'
