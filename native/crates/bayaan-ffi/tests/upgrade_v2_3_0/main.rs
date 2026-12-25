@@ -4,6 +4,7 @@
 
 mod first_start;
 mod killed;
+mod later;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -62,17 +63,21 @@ impl Install {
         write_ios_async_storage(&install.0.join("AsyncStorage"), &stores()).expect("stores");
     }
 
-    fn upgrade(&self) -> Arc<BayaanEngine> {
-        let path = |name: &str| self.0.join(name).to_string_lossy().into_owned();
+    fn open(&self) -> Arc<BayaanEngine> {
         let engine = BayaanEngine::new(BayaanEngineConfig {
-            user_db_path: Some(path("user.db")),
+            user_db_path: Some(self.0.join("user.db").to_string_lossy().into_owned()),
             ..BayaanEngineConfig::default()
         })
         .expect("engine");
         engine
             .load_reciters_json(json!([reciter("reciter-1"), reciter("reciter-2")]).to_string())
             .expect("catalogue");
-        let paths = FfiIosMigrationPaths {
+        engine
+    }
+
+    fn paths(&self) -> FfiIosMigrationPaths {
+        let path = |name: &str| self.0.join(name).to_string_lossy().into_owned();
+        FfiIosMigrationPaths {
             documents_dir: path("Documents"),
             sqlite_dir: path("Documents/SQLite"),
             async_storage_dir: path("AsyncStorage"),
@@ -80,12 +85,22 @@ impl Install {
             legacy_documents_mmkv_dir: None,
             app_group_defaults_json: None,
             current_apple_languages: vec!["en-US".to_owned()],
-        };
+        }
+    }
+
+    fn import(&self, engine: &BayaanEngine) {
         engine
-            .migrate_ios_rn_v2(paths.clone(), None)
+            .migrate_ios_rn_v2(self.paths(), None)
             .expect("import");
-        let check = engine.verify_ios_rn_v2_migration(paths).expect("verify");
+        let check = engine
+            .verify_ios_rn_v2_migration(self.paths())
+            .expect("verify");
         assert!(check.passed, "{:?}", check.mismatches);
+    }
+
+    fn upgrade(&self) -> Arc<BayaanEngine> {
+        let engine = self.open();
+        self.import(&engine);
         engine
     }
 }
