@@ -9,13 +9,13 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.bayaan.core.models.RecitationShownFlag
+import com.bayaan.nativeapp.core.createMainThreadComposeRule
 import com.bayaan.nativeapp.core.model.LanguageCode
 import com.bayaan.nativeapp.i18n.BayaanStrings
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
@@ -45,7 +45,7 @@ import org.robolectric.annotation.Config
 class RecitationSheetsRobolectricTest {
 
     @get:Rule
-    val composeRule = createComposeRule()
+    val composeRule = createMainThreadComposeRule()
 
     /** Shows each string as its key's last part and its values, so that no locale is needed. */
     private val strings = BayaanStrings(

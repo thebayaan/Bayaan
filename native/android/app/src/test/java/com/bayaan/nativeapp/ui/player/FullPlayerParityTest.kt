@@ -28,7 +28,6 @@ import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasProgressBarRangeInfo
 import androidx.compose.ui.test.hasStateDescription
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -52,6 +51,7 @@ import com.bayaan.nativeapp.core.RepeatStudioUiState
 import com.bayaan.nativeapp.core.RustBayaanRepository
 import com.bayaan.nativeapp.core.SleepTimerState
 import com.bayaan.nativeapp.core.UniFfiBayaanNativeEngine
+import com.bayaan.nativeapp.core.createMainThreadComposeRule
 import com.bayaan.nativeapp.core.model.AudioSourceKind
 import com.bayaan.nativeapp.core.model.AudioTrack
 import com.bayaan.nativeapp.core.model.LanguageCode
@@ -95,7 +95,7 @@ class FullPlayerParityTest {
 
     @Rule
     @JvmField
-    val composeRule = createComposeRule()
+    val composeRule = createMainThreadComposeRule()
 
     private fun withEngine(
         language: LanguageCode = LanguageCode.EN,

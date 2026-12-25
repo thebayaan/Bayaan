@@ -7,7 +7,6 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.StateRestorationTester
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
@@ -21,6 +20,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
 import com.bayaan.nativeapp.core.AudioCommand
 import com.bayaan.nativeapp.core.BUILT_IN_DEFAULT_RECITER_ID
+import com.bayaan.nativeapp.core.createMainThreadComposeRule
 import com.bayaan.nativeapp.ui.components.assertIsNamed
 import com.bayaan.nativeapp.ui.reciters.ReciterUiTestShell
 import com.bayaan.nativeapp.ui.reciters.RecordingPlayerBridge
@@ -53,7 +53,7 @@ class BrowseAllSurahsBehaviorTest {
 
     @Rule
     @JvmField
-    val composeRule = createComposeRule()
+    val composeRule = createMainThreadComposeRule()
 
     private class Fixture(
         val shell: ReciterUiTestShell,
