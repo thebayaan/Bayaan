@@ -398,6 +398,7 @@ final class BayaanAppCoordinator {
             settingsStore: store,
             queueDirectory: BayaanAnalyticsPolicyCoordinator.defaultQueueDirectory
         )
+        analyticsCoordinator.startCrashReports()
         BayaanAnalytics.coordinator = analyticsCoordinator
         analyticsCoordinator.listenedMsSinceLaunch = { [weak player] in player?.listenedMsSinceLaunch ?? 0 }
         self.startupErrorBoundary = AppErrorBoundaryState(engine: resolvedRustEngine)

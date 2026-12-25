@@ -30,7 +30,9 @@ adb() {
 
 mkdir -p "$OUT"
 adb logcat -c || true
-adb install -r -g "$APK"
+# INSTALL_FLAGS (environment): options for `adb install`, such as `--abi arm64-v8a`.
+# shellcheck disable=SC2086
+adb install -r -g ${INSTALL_FLAGS:-} "$APK"
 
 failed=0
 

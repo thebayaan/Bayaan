@@ -58,6 +58,7 @@ import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.ui.components.AdaptiveActionSheet
 import com.bayaan.nativeapp.ui.components.AdaptiveSheetMetrics
 import com.bayaan.nativeapp.ui.components.TabletSheetPresentation
+import com.bayaan.nativeapp.ui.components.clearOfStatusBar
 import com.bayaan.nativeapp.ui.mushaf.EngineUnitMarksSource
 import com.bayaan.nativeapp.ui.mushaf.MushafTextWeight
 import com.bayaan.nativeapp.ui.mushaf.mushafSheetTopBorder
@@ -587,6 +588,7 @@ fun VerseActionsSheet(
 
             Column(
                 modifier = Modifier
+                    .clearOfStatusBar()
                     .fillMaxWidth()
                     .clip(sheetShape)
                     .mushafSheetTopBorder(

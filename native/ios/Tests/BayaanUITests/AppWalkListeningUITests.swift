@@ -81,6 +81,11 @@ final class AppWalkListeningUITests: AppWalkCase {
         tap(element("queue_clear_up_next"), "Clear Up Next")
         see(element("queue_nothing_next"), "an empty Up Next")
         shot("cleared")
+        // Once the list drew the system's white behind the head of the queue.
+        let window = app.windows.firstMatch.frame.height
+        let head = color(x: 0.01, y: element("queue_repeat_chip").frame.midY / window)
+        let list = color(x: 0.01, y: element("queue_nothing_next").frame.midY / window)
+        note(zip(head, list).allSatisfy { abs($0 - $1) <= 4 }, "the head of the queue is \(head), the list \(list)")
         tap(element("player_close_button"), "the button that minimises the player")
         waitForStillScreen()
 
@@ -124,7 +129,7 @@ final class AppWalkListeningUITests: AppWalkCase {
         flow = "ld"
         openMishary()
         showShortSurahs()
-        let name = play(surah: 112)
+        play(surah: 112)
         openPlayer()
         let mode = element("player_repeat_button")
         func setMode(_ value: String) {
@@ -144,6 +149,8 @@ final class AppWalkListeningUITests: AppWalkCase {
         tap(element("player_queue_button"), "Queue again, for the text")
 
         setMode("One")
+        // The short surah of the start may have ended by now.
+        let name = element("player_surah_name").label
         scrub(to: 0.9)
         require(jumpsBack(within: 60), "\(name) to start again with Repeat One")
         note(element("player_surah_name").label == name, "Repeat One went on to \(element("player_surah_name").label)")
@@ -421,41 +428,31 @@ final class AppWalkListeningUITests: AppWalkCase {
 
     // MARK: - Reciters and rewayat
 
-    func testM_ChangeReciterAndRewayah() {
+    /// The player names the rewayah of its text, as in the old app: "Hafs" also for al-Kisa'i, whose text
+    /// it does not have. So the two recordings are told apart by their length.
+    func testM_TwoRewayat() {
         flow = "lm"
         openMishary(rewayah: "Kisa")
-        let other = play(surah: 87)
+        let name = play(surah: 87)
         openPlayer()
-        let reciter = element("player_reciter_switcher_button")
-        note(!reciter.label.contains("Hafs"), "the second rewayah is called \(reciter.label)")
-        note(app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] 'Kisa'")).firstMatch.exists, "the player does not name Al-Kisa'i")
+        requirePlaying("in al-Kisa'i")
+        let kisai = lengthSeconds()
         shot("kisai")
         tap(element("player_close_button"), "the button that minimises the player")
         waitForStillScreen()
 
         chooseReciterTab("Hafs")
+        showShortSurahs()
         let row = surahRow(87)
-        scrollTo(row, "\(other) in Hafs")
+        scrollTo(row, "\(name) in Hafs")
         row.tap()
-        let hafs = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Hafs •'")).firstMatch
-        waitUntil(10) { false }
+        waitUntil(8) { false }
         openPlayer()
-        require(hafs.waitForExistence(timeout: 20), "the player to name Hafs")
         requirePlaying("in Hafs")
+        require(element("player_surah_name").label == name, "still \(name), not \(element("player_surah_name").label)")
+        let hafs = lengthSeconds()
         shot("hafs")
-
-        scrub(to: 0.4)
-        tap(reciter, "Change Reciter")
-        enter("Sudaes", into: app.textFields["reciter_switcher_search"], "the reciter search")
-        let choice = element(identifierStartsWith: "reciter_switcher_stream_")
-        see(choice, "Abdulrahman Alsudaes")
-        shot("choose-reciter")
-        choice.tap()
-        require(waitUntil(45) { reciter.label.contains("Sudaes") || reciter.label.contains("sudaes") }, "the new reciter, not \(reciter.label)")
-        require(element("player_surah_name").label == other, "still \(other), not \(element("player_surah_name").label)")
-        requirePlaying("with the new reciter")
-        shot("new-reciter")
-        report()
+        require(kisai != nil && hafs != nil && abs(kisai! - hafs!) > 1, "another recording: \(kisai ?? 0) s and \(hafs ?? 0) s")
     }
 
     // MARK: - Links

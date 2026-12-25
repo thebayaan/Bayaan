@@ -9,6 +9,8 @@ extension AppWalkCase {
         launch(["-BayaanOpenURL", "bayaan://reciter/mishary-alafasi", "-BayaanLanguage", "en"])
         see(element("reciter_detail_screen"), "the page of Mishary Alafasi", timeout: 45)
         chooseReciterTab(rewayah)
+        // The page keeps the order that an earlier flow chose.
+        tap(element("reciter_sort_asc"), "Asc on the reciter's page")
     }
 
     func chooseReciterTab(_ rewayah: String) {
@@ -58,7 +60,13 @@ extension AppWalkCase {
     }
 
     func closeMenu() {
-        app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.04)).tap()
+        // Not in the status bar, whose taps never reach the menu.
+        let behind = app.otherElements["PopoverDismissRegion"].firstMatch
+        for _ in 0..<3 {
+            app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.13)).tap()
+            if waitUntil(3, { !behind.exists }) { return }
+        }
+        require(false, "the menu to close")
     }
 
     /// Starts the app three times from a link that plays a surah at once, and times how long it takes to
@@ -118,6 +126,14 @@ extension AppWalkCase {
         return parts.compactMap { $0 }.reduce(0) { $0 * 60 + $1 }
     }
 
+    /// The length of the recording on show, from the time played and the time left ("- 1:33" or "-1:33").
+    func lengthSeconds() -> Int? {
+        let left = app.staticTexts.matching(NSPredicate(format: "label MATCHES '- ?[0-9:]+'")).firstMatch
+        guard left.exists, let played = elapsedSeconds() else { return nil }
+        let parts = left.label.filter { $0.isNumber || $0 == ":" }.split(separator: ":").compactMap { Int($0) }
+        return played + parts.reduce(0) { $0 * 60 + $1 }
+    }
+
     func scrub(to part: CGFloat) {
         element("player_scrubber").coordinate(withNormalizedOffset: CGVector(dx: part, dy: 0.5)).tap()
     }
@@ -132,6 +148,27 @@ extension AppWalkCase {
         }
     }
 
+    /// The colour of one point of the screen, given in parts of its width and height, each part 0 to 255.
+    func color(x: CGFloat, y: CGFloat) -> [Int] {
+        guard let image = XCUIScreen.main.screenshot().image.cgImage else { return [] }
+        var pixel = [UInt8](repeating: 0, count: 4)
+        pixel.withUnsafeMutableBytes { bytes in
+            let context = CGContext(
+                data: bytes.baseAddress,
+                width: 1,
+                height: 1,
+                bitsPerComponent: 8,
+                bytesPerRow: 4,
+                space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            )
+            let width = CGFloat(image.width), height = CGFloat(image.height)
+            // The context's origin is at the bottom.
+            context?.draw(image, in: CGRect(x: -width * x, y: -height * (1 - y), width: width, height: height))
+        }
+        return pixel.prefix(3).map(Int.init)
+    }
+
     // MARK: - Queue
 
     /// The titles of Up Next, from the top.
@@ -139,7 +176,11 @@ extension AppWalkCase {
         let rows = app.buttons.matching(
             NSPredicate(format: "identifier MATCHES 'queue_row_[0-9]+'")
         ).allElementsBoundByIndex
-        return rows.filter(\.exists).map { $0.label.components(separatedBy: ", ").first ?? $0.label }
+        return rows.filter(\.exists).map { row in
+            // "112. Al-Ikhlas, Mishary Alafasi · Hafs"
+            let title = row.label.components(separatedBy: ", ").first ?? row.label
+            return title.replacingOccurrences(of: "^[0-9]+\\. ", with: "", options: .regularExpression)
+        }
     }
 
     func chooseInQueue(_ option: String, row: Int) {

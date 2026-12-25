@@ -15,6 +15,8 @@ class AppWalkCase: XCTestCase {
     /// What a flow found wrong without stopping, for `report()`.
     var findings: [String] = []
     var app: XCUIApplication!
+    /// What the app finds in its environment, such as keys.
+    var environment: [String: String] = [:]
 
     override func setUpWithError() throws {
         continueAfterFailure = false
@@ -39,6 +41,7 @@ class AppWalkCase: XCTestCase {
         app?.terminate()
         let application = XCUIApplication()
         application.launchArguments = arguments
+        application.launchEnvironment = environment
         app = application
         if ProcessInfo.processInfo.environment["BAYAAN_WALK_STORE_BUILD"] == "1" {
             launchStoreBuild(application, like: arguments)
