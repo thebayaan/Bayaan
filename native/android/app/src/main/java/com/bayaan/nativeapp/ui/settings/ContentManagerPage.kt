@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.ConnectivityManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,12 +20,16 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -36,6 +41,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -65,15 +71,15 @@ import com.bayaan.nativeapp.ui.components.BayaanMushafIcons
 import com.bayaan.nativeapp.ui.components.LocalFloatingChromeBottomPadding
 import com.bayaan.nativeapp.ui.theme.Bayaan
 import com.bayaan.nativeapp.ui.uploads.FeatherMinusCircleIcon
+import java.text.Collator
+import java.util.Locale
+import java.util.WeakHashMap
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.text.Collator
-import java.util.Locale
-import java.util.WeakHashMap
-import kotlin.math.roundToInt
 
 private enum class ContentTab {
     TRANSLATIONS,
@@ -266,6 +272,8 @@ fun ContentManagerPage(
 
     val isArabic = strings.language == LanguageCode.AR
     val uiLanguageCode = if (isArabic) "ar" else "en"
+    var translationFilter by rememberSaveable { mutableStateOf<String?>(null) }
+    var tafseerFilter by rememberSaveable { mutableStateOf<String?>(null) }
     val collator = remember(uiLanguageCode) { Collator.getInstance(Locale.forLanguageTag(uiLanguageCode)) }
 
     fun tafseerName(entry: FfiTafseerCatalogEntry): String = strings.get(
@@ -390,7 +398,21 @@ fun ContentManagerPage(
                     }
                 }
 
-                translationLanguages.forEach { code ->
+                val remoteCodes = translationLanguages.filter { it in remoteByLanguage }
+                val shownLanguage = translationFilter?.takeIf { it in remoteCodes }
+                if (remoteCodes.size > 1) {
+                    item(key = "tr_lang_chips") {
+                        LanguageFilterStrip(
+                            codes = remoteCodes,
+                            allLabel = strings.get("home:search.all"),
+                            selectedCode = shownLanguage,
+                            displayName = ::languageDisplayName,
+                            onSelect = { translationFilter = it },
+                        )
+                    }
+                }
+
+                remoteCodes.filter { shownLanguage == null || it == shownLanguage }.forEach { code ->
                     val group = remoteByLanguage[code] ?: return@forEach
                     item(key = "remote_tr_$code") {
                         LanguageHeader(languageDisplayName(code), strings.formatNumber(group.size))
@@ -487,7 +509,21 @@ fun ContentManagerPage(
                     }
                 }
 
-                if (preferred.isNotEmpty()) {
+                val chipCodes = (if (preferred.isEmpty()) emptyList() else listOf(uiLanguageCode)) + remoteLanguages
+                val shownLanguage = tafseerFilter?.takeIf { it in chipCodes }
+                if (chipCodes.size > 1) {
+                    item(key = "tf_lang_chips") {
+                        LanguageFilterStrip(
+                            codes = chipCodes,
+                            allLabel = strings.get("home:search.all"),
+                            selectedCode = shownLanguage,
+                            displayName = ::languageDisplayName,
+                            onSelect = { tafseerFilter = it },
+                        )
+                    }
+                }
+
+                if (preferred.isNotEmpty() && (shownLanguage == null || shownLanguage == uiLanguageCode)) {
                     item(key = "preferred_tf") {
                         LanguageHeader(languageDisplayName(uiLanguageCode), strings.formatNumber(preferred.size))
                         EditionCard(preferred, { it.identifier }) { TafseerRow(it) }
@@ -501,7 +537,7 @@ fun ContentManagerPage(
                     }
                 }
 
-                remoteLanguages.forEach { code ->
+                remoteLanguages.filter { shownLanguage == null || it == shownLanguage }.forEach { code ->
                     val group = remoteByLanguage.getValue(code)
                     item(key = "remote_tf_$code") {
                         LanguageHeader(languageDisplayName(code), strings.formatNumber(group.size))
@@ -638,6 +674,47 @@ private fun ContentManagerHeader(
                 .padding(horizontal = 16.dp)
                 .height(36.dp * fontScale),
         )
+    }
+}
+
+/** Shows the editions of one language, or of all of them (null). */
+@Composable
+private fun LanguageFilterStrip(
+    codes: List<String>,
+    allLabel: String,
+    selectedCode: String?,
+    displayName: (String) -> String,
+    onSelect: (String?) -> Unit,
+) {
+    val colors = Bayaan.colors
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 4.dp)
+            .selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        (listOf(null) + codes).forEach { code ->
+            val selected = code == selectedCode
+            Surface(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .testTag("language_chip_${code ?: "all"}")
+                    .selectable(selected = selected, role = Role.Tab) { onSelect(code) },
+                shape = RoundedCornerShape(999.dp),
+                color = if (selected) colors.text else colors.text(0.06f),
+                border = if (selected) null else SettingsTokens.cardBorder(),
+                tonalElevation = 0.dp,
+            ) {
+                Text(
+                    text = code?.let(displayName) ?: allLabel,
+                    style = Bayaan.type.style(12.5f, if (selected) FontWeight.SemiBold else FontWeight.Medium),
+                    color = if (selected) colors.background else colors.text(0.75f),
+                    modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp),
+                )
+            }
+        }
     }
 }
 

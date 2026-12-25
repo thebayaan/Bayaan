@@ -58,7 +58,7 @@ import com.bayaan.nativeapp.ui.theme.Bayaan
  *   matched word highlight tint (`text@0.22f` dark / `text@0.25f` light, NO font weight change!).
  */
 /** The Quran font's own line, about 2.4 times its size, which RN leaves as it is. */
-private val SNIPPET_LINE_HEIGHT = 52.8.sp
+internal val SNIPPET_LINE_HEIGHT = 52.8.sp
 
 @Composable
 internal fun VerseHitRow(

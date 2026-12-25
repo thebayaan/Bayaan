@@ -14,6 +14,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -197,6 +198,14 @@ class SettingsDownloadsAndStorageRobolectricTest : SettingsRobolectricTestBase()
             // Language headings and rows name languages in Arabic, never by their raw English names.
             composeRule.onAllNodesWithText("العربية").onFirst().assertIsDisplayed()
             composeRule.onAllNodesWithText("الإنجليزية").onFirst().assertIsDisplayed()
+            // @ai-start
+            composeRule.onNodeWithTag("language_chip_all").assertIsSelected()
+            val headings = composeRule.onAllNodesWithText("الإنجليزية").fetchSemanticsNodes().size
+            composeRule.onNodeWithTag("language_chip_ar").performClick().assertIsSelected()
+            composeRule.waitForIdle()
+            assertTrue(composeRule.onAllNodesWithText("الإنجليزية").fetchSemanticsNodes().size < headings)
+            composeRule.onNodeWithTag("language_chip_all").performClick().assertIsSelected()
+            // @ai-end
             assertTrue(composeRule.onAllNodesWithText("Arabic").fetchSemanticsNodes().isEmpty())
             assertTrue(composeRule.onAllNodesWithText("English").fetchSemanticsNodes().isEmpty())
             bridge.close()

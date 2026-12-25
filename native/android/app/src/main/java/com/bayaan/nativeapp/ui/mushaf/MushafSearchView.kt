@@ -57,9 +57,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -583,11 +585,14 @@ private fun MushafSearchContent(
                             modifier = Modifier.fieldPlaceholder(),
                         )
                     }
+                    // A query that comes from outside, such as a root or a recent search, puts the cursor behind it.
+                    var field by remember { mutableStateOf(TextFieldValue(query, TextRange(query.length))) }
                     BasicTextField(
-                        value = query,
+                        value = if (field.text == query) field else TextFieldValue(query, TextRange(query.length)),
                         onValueChange = {
-                            query = it
-                            if (it.isNotEmpty()) searchModeActive = true
+                            field = it
+                            query = it.text
+                            if (it.text.isNotEmpty()) searchModeActive = true
                         },
                         singleLine = true,
                         textStyle = TextStyle(

@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -138,8 +139,11 @@ object QueueLogic {
 enum class QueueSection { NOW_PLAYING, UP_NEXT, PLAYED }
 
 private val QueueRowHeight = 64.dp
-private val QueueTextEdge = 28.dp
 private val CurrentQueueRowHeight = 80.dp
+private val QueueTextEdge = 28.dp
+
+/** All rows are equally high, for the drag; with large text they grow so that no line is cut off. */
+internal fun rowStretch(fontScale: Float): Float = (fontScale / 1.3f).coerceAtLeast(1f)
 
 /** How long the handle is held before a row lifts, so that a quick swipe on it still scrolls (`DRAG_HOLD_MS`). */
 private const val DRAG_HOLD_MS = 150L
@@ -203,7 +207,7 @@ fun PlayerQueueList(
     LaunchedEffect(state.queueIndex) { listState.animateScrollToItem(0) }
 
     val density = LocalDensity.current
-    val rowHeightPx = with(density) { QueueRowHeight.toPx() }
+    val rowHeightPx = with(density) { (QueueRowHeight * rowStretch(density.fontScale)).toPx() }
     val edgePx = with(density) { AutoScrollEdge.toPx() }
     val scrollPerFramePx = with(density) { AutoScrollPerFrame.toPx() }
     LaunchedEffect(drag.index) {
@@ -538,7 +542,7 @@ private fun QueueListRow(
             .zIndex(if (isDragging) 1f else 0f)
             .graphicsLayer { translationY = if (isDragging) drag.offset else 0f }
             .fillMaxWidth()
-            .height(if (isCurrent) CurrentQueueRowHeight else QueueRowHeight)
+            .height((if (isCurrent) CurrentQueueRowHeight else QueueRowHeight) * rowStretch(LocalDensity.current.fontScale))
             .padding(horizontal = 16.dp)
             .alpha(if (section == QueueSection.PLAYED) 0.55f else 1f)
             .then(if (isDragging) Modifier.shadow(8.dp, shape) else Modifier)
@@ -586,7 +590,7 @@ private fun QueueListRow(
                 artist = track.artist,
             )
 
-            Column(modifier = Modifier.weight(1f)) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     text = text.numberedTitle,
                     style = titleStyle,
@@ -594,20 +598,25 @@ private fun QueueListRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                // The playing row has room for its tags on their own line, so the reciter's name cannot cut them off.
-                val metaLines = if (isCurrent) {
-                    listOf(text.artist, text.tags.joinToString(" \u00B7 "))
-                } else {
-                    listOf((listOf(text.artist) + text.tags).filter { it.isNotBlank() }.joinToString(" \u00B7 "))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    if (text.artist.isNotBlank()) {
+                        Text(
+                            text = text.artist,
+                            style = type.style(13f, FontWeight.Normal),
+                            color = colors.textSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                    }
+                    if (!isCurrent) QueueTags(text.tags)
                 }
-                for (line in metaLines.filter { it.isNotBlank() }) {
-                    Text(
-                        text = line,
-                        style = type.style(13f, FontWeight.Normal),
-                        color = colors.textSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                // The playing row has room for its tags on their own line, so the reciter's name cannot cut them off.
+                if (isCurrent && text.tags.isNotEmpty()) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { QueueTags(text.tags) }
                 }
             }
         }
@@ -666,6 +675,23 @@ private fun QueueListRow(
 }
 
 @Composable
+private fun QueueTags(tags: List<String>) {
+    for (tag in tags.filter { it.isNotBlank() }) {
+        Text(
+            text = tag,
+            style = Bayaan.type.style(10f, FontWeight.SemiBold),
+            color = Bayaan.colors.textSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .widthIn(max = 120.dp)
+                .background(Bayaan.colors.text(0.06f), RoundedCornerShape(6.dp))
+                .padding(horizontal = 6.dp, vertical = 1.dp),
+        )
+    }
+}
+
+@Composable
 private fun QueueIconButton(icon: BayaanIcon, contentDescription: String, onClick: () -> Unit) {
     val ripple = remember { ripple(bounded = false, radius = 18.dp) }
     Box(
@@ -683,8 +709,11 @@ private fun QueueIconButton(icon: BayaanIcon, contentDescription: String, onClic
         BayaanIconImage(
             icon = icon,
             contentDescription = contentDescription,
-            tint = Bayaan.colors.text(0.45f),
-            modifier = Modifier.size(16.dp),
+            tint = Bayaan.colors.textSecondary,
+            modifier = Modifier
+                .background(Bayaan.colors.text(0.06f), CircleShape)
+                .padding(7.dp)
+                .size(14.dp),
         )
     }
 }
