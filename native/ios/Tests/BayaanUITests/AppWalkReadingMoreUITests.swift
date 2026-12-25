@@ -58,6 +58,9 @@ final class AppWalkReadingMoreUITests: AppWalkReadingCase {
         followLink(to: 255, over: element("verse_action_bookmark"), "the verse sheet")
         tap(element("mushaf_toolbar_search"), "Search in the reader")
         see(element("quick_jump_tab_surah"), "Quick Jump")
+        // The heading of the juz stays above the rows that pass under it.
+        scrollTo(element("quick_jump_surah_8"), "surah 8 in the list", bottomMargin: 30, from: 0.6, to: 0.5, swipes: 20)
+        shot("pinned-heading")
         followLink(to: 604, over: element("quick_jump_tab_surah"), "Quick Jump")
         report()
     }
@@ -253,6 +256,68 @@ final class AppWalkReadingMoreUITests: AppWalkReadingCase {
         note(turned, "the reader stays on '\(readerTitleText)' while \(recitedVerse()) is recited")
         pageShot("turned")
         stopReciting()
+        report()
+    }
+
+    // MARK: - i) Under a verse of the list
+
+    func testI_ListExtras() throws {
+        flow = "mi"
+        openList(page: 42)
+        openSettings()
+        set("settings_show_transliteration_toggle", on: true)
+        set("settings_show_translation_toggle", on: true)
+        closeSettings()
+        scrollTo(element("reading_list_options_2:255"), "2:255", from: 0.6, to: 0.4)
+        note(shows(latin: try QuranFiles.transliteration(of: "2:255")), "2:255 does not have its transliteration")
+        let editions = try QuranFiles.translations(of: "2:255")
+        note(editions.contains { shows(latin: $0) }, "2:255 does not have its translation")
+        shot("kursi")
+        restart()
+        note(waitUntil(20) { screen().contains { QuranFiles.latin($0.label).count > 60 } }, "the texts are gone after a restart")
+
+        // The first translation of the Quran has two notes in Saheeh International.
+        start(page: 1)
+        note(shows(latin: try QuranFiles.transliteration(of: "1:1")), "1:1 does not have its transliteration")
+        let first = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH[c] %@ AND label CONTAINS %@", "In the name of All", "[1]")).firstMatch
+        if first.waitForExistence(timeout: 10) {
+            let open = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Footnote ")).firstMatch
+            for step in 4..<19 where !open.exists {
+                first.coordinate(withNormalizedOffset: CGVector(dx: Double(step) * 0.05, dy: 0.25)).tap()
+                _ = open.waitForExistence(timeout: 1)
+            }
+            note(open.exists, "no footnote opens")
+            let notes = try QuranFiles.footnotes(of: "1:1")
+            note(notes.contains { shows(latin: $0) }, "the footnote has another text")
+            shot("footnote")
+        } else {
+            note(false, "1:1 has no footnote numbers when the app opens on the list")
+            shot("no-footnote")
+        }
+
+        openSettings()
+        set("settings_show_transliteration_toggle", on: false)
+        choose("settings_view_classic")
+        closeSettings()
+        report()
+    }
+
+    // MARK: - j) Recitation, as far as it goes without a microphone
+
+    func testJ_RecitationSheets() {
+        flow = "mj"
+        for sheet in ["summary", "history", "practice"] {
+            launch(["-BayaanStartMushafPage", "1", "-BayaanLanguage", "en", "-BayaanOpenRecitationSheet", sheet])
+            waitForStillScreen()
+            shot(sheet)
+        }
+        tap(button("Show the ayah"), "Show the ayah in Practice")
+        shot("practice-ayah")
+        let verse = (try? QuranFiles.verses(ofSurah: 1, in: "hafs")[1]?.text) ?? ""
+        let shown = element("recitation_practice_ayah_text")
+        see(shown, "the words in Practice")
+        note(!verse.isEmpty, "the file has no 1:1")
+        note(QuranFiles.letters(shown.label) == QuranFiles.letters(verse), "Practice shows '\(shown.label)', the file has '\(verse)'")
         report()
     }
 }

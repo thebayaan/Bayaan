@@ -76,6 +76,8 @@ interface DownloadCoordinatorBridge {
         subtitle: String = "",
         requireUnmetered: Boolean = !spec.allowCellular,
     )
+    /** The worker found no network it may use and ends; [taskId] starts once there is one. */
+    fun onWaitingForNetwork(taskId: String) = Unit
     fun onWorkerStarted(taskId: String)
     fun onWorkerProgress(taskId: String, bytesDone: Long, bytesTotal: Long?)
     fun onWorkerStaged(taskId: String, headerExpectedBytes: Long?): DownloadCommitAction
@@ -176,7 +178,6 @@ class AssetDownloadWorker(
                     KEY_ERROR to "DownloadCoordinator bridge unavailable",
                 ),
             )
-        if (!DownloadNetwork.mayStart(applicationContext, requireUnmetered)) return Result.retry()
         val partFile = File(spec.partPath)
         val runToken = coordinator.runToken(taskId)
         fun isReplaced(): Boolean = coordinator.runToken(taskId) != runToken
@@ -188,6 +189,14 @@ class AssetDownloadWorker(
             subtitle = subtitle,
             requireUnmetered = requireUnmetered,
         )
+
+        if (!DownloadNetwork.mayStart(applicationContext, requireUnmetered)) {
+            coordinator.onWaitingForNetwork(taskId)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) return Result.retry()
+            // Queued anew it gets the network type that Android waits for.
+            if (!coordinator.isPaused(taskId)) coordinator.scheduleRetry(taskId, 0L)
+            return Result.success(workDataOf(KEY_TASK_ID to taskId, KEY_RETRY_SCHEDULED to true))
+        }
 
         val downloader = ResumableFileDownloader(
             okHttpClient = DownloadWorkerBridge.okHttpClient(applicationContext),

@@ -22,10 +22,12 @@ import com.bayaan.nativeapp.core.model.SearchHit
 import com.bayaan.nativeapp.core.model.SearchJumpTarget
 import com.bayaan.nativeapp.core.model.VerseKey
 import java.io.File
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
@@ -52,6 +54,44 @@ class RustBayaanRepositoryTest {
     }
 
     // @ai-start
+    // ── Order of saved choices ────────────────────────────────────────────────
+
+    @Test
+    fun theLastOfManyQuickChangesOfASettingIsTheOneThatIsKept() = withSession { session ->
+        RustBayaanRepository(session.nativeEngine).use { repository ->
+            repeat(20) { round ->
+                coroutineScope {
+                    repeat(40) { step ->
+                        launch(start = CoroutineStart.UNDISPATCHED) { repository.setPreference("order", "$round.$step") }
+                        launch(start = CoroutineStart.UNDISPATCHED) {
+                            repository.updatePreferences { it.copy(arabicFontScale = 1f + step / 100f) }
+                        }
+                    }
+                }
+                assertEquals("$round.39", repository.getPreference("order"))
+                assertEquals(1.39f, repository.observePreferences().value.arabicFontScale, 0.001f)
+            }
+        }
+    }
+
+    @Test
+    fun choicesOfAScreenAreWrittenInOrderAndAFailedOneStopsNothing() {
+        val written = CopyOnWriteArrayList<Int>()
+        val done = CountDownLatch(500)
+        repeat(500) { step ->
+            ChoiceWrites.launch {
+                done.countDown()
+                check(step != 7)
+                written += step
+            }
+        }
+        assertTrue(done.await(30, TimeUnit.SECONDS))
+        val last = CountDownLatch(1)
+        ChoiceWrites.launch { last.countDown() }
+        assertTrue(last.await(30, TimeUnit.SECONDS))
+        assertEquals((0 until 500) - 7, written.toList())
+    }
+
     // ── Damaged bundle ────────────────────────────────────────────────────────
 
     @Test

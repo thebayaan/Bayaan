@@ -215,11 +215,14 @@ def saves_with_full_disk():
     listening.reciter_page()
     listening.surah_menu("Al-Mulk")
     tap("Download")
-    said = re.compile("^Couldn.t download")
-    end = time.monotonic() + 40
-    while not shows(said):
-        expect(time.monotonic() < end, "it does not say that the download failed")
-    save("full-disk-download")
+    # The message is a toast, which only the pictures show.
+    for _ in range(3):
+        save("full-disk-download")
+    time.sleep(15)
+    listening.surah_menu("Al-Mulk")
+    save("full-disk-download-menu")
+    expect(shows("Download"), "the download neither failed nor can be started again")
+    back()
     claimed["download"] = surah_is_downloaded("Al-Mulk")
     print(f"        shown as saved: {claimed}", flush=True)
 
@@ -312,9 +315,18 @@ def edition_state(name):
     return "offered" if any(e.says("Download") for e in near) else "underway"
 
 
+def keep_downloads_state(name):
+    """What Android and WorkManager know of the app's downloads, for a failure nobody watched."""
+    shell(f"am broadcast -a androidx.work.diagnostics.REQUEST_DIAGNOSTICS -p {PACKAGE}")
+    time.sleep(3)
+    said = shell(f"dumpsys jobscheduler {PACKAGE}; ls -lR /data/data/{PACKAGE}/files/downloads")
+    log = [line for line in shell("logcat -d").splitlines() if re.search("WM-|Download|bayaan|ActivityManager", line)]
+    (walk.out / f"downloads-{name.replace(' ', '-')}.txt").write_text(said + "\n" + "\n".join(log), encoding="utf-8")
+
+
 def editions_interrupted():
     """A translation and a tafseer that lost the network or their app are never half there."""
-    for kind in ("Translations", "Tafaseer"):
+    for kind in ("Translations", "Tafaseer") * 2:
         open_editions(kind)
         save(f"editions-{kind}")
         name, button = first_offered()
@@ -340,7 +352,11 @@ def editions_interrupted():
         network_speed("full")
         if state == "offered":
             tap_at(scroll_to(name))
-        wait_for(lambda name=name: edition_state(name) == "installed", 180, f"'{name}' did not finish")
+        try:
+            wait_for(lambda name=name: edition_state(name) == "installed", 180, f"'{name}' did not finish")
+        except Failed:
+            keep_downloads_state(name)
+            raise
         tap_at(scroll_to(name))
         save(f"edition-{kind}-installed")
 
@@ -476,7 +492,7 @@ def very_full_collection():
             db.execute(
                 "INSERT INTO playlist_items (id, playlist_id, surah_number, reciter_id, rewayat_id, order_index, added_at_ms)"
                 " VALUES (?, 'walk_long', ?, ?, ?, ?, ?)",
-                (f"walk_item_{i}", 114 - i % 37, MISHARY, MISHARY_HAFS, i, now),
+                (f"walk_item_{i}", 114 - i % 37 if i else 1, MISHARY, MISHARY_HAFS, i, now),
             )
 
     put_database(fill)
@@ -526,9 +542,10 @@ def very_full_collection():
     save("playlist-500")
     menu = find(re.compile("^More options for Every surah"))
     expect(menu.box[2] <= 1080 and menu.box[2] - menu.box[0] > 40, "the long name hides the menu")
-    to_the_end(re.compile(r"^500\. "))
+    # The newest comes first, so the end is what was added first.
+    to_the_end(re.compile(r"^1\. Al-Fatihah"))
     save("playlist-500-end")
-    tap(re.compile(r"^500\. "))
+    tap(re.compile(r"^1\. Al-Fatihah"))
     listening.wait_for_media(PLAYING)
     headset("previous")
     time.sleep(4)

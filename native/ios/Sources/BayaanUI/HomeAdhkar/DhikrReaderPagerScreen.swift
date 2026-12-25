@@ -7,6 +7,12 @@ import UIKit
 
 // MARK: - Dhikr Reader Pager Screen (`components/adhkar/DhikrReader.tsx` 1:1)
 
+/// Where a list opens the reader, with the list itself.
+struct DhikrReaderStart: Hashable {
+    let index: Int
+    let items: [DhikrItem]
+}
+
 public struct DhikrReaderPagerScreen: View {
     @Environment(\.bayaanTheme) private var theme
     @Environment(\.bayaanLanguage) private var language
@@ -62,6 +68,10 @@ public struct DhikrReaderPagerScreen: View {
     /// Without items yet, the index is kept for when they arrive.
     static func startIndex(_ index: Int, itemCount: Int) -> Int {
         itemCount == 0 ? max(0, index) : max(0, min(index, itemCount - 1))
+    }
+
+    private var shownDhikr: AdhkarPlaybackCoordinator.ShownDhikr? {
+        activeDhikr.map { .init(listId: listId, dhikrId: $0.id) }
     }
 
     private var activeDhikr: DhikrItem? {
@@ -277,6 +287,7 @@ public struct DhikrReaderPagerScreen: View {
             }
         }
         .onAppear {
+            coordinator.shownDhikr = shownDhikr
             // Once per reader: onAppear also runs when a pushed screen is popped.
             if !hasOpened {
                 hasOpened = true
@@ -286,12 +297,14 @@ public struct DhikrReaderPagerScreen: View {
             coordinator.hydrateIfNeeded(engine: engine)
         }
         .onDisappear {
+            if coordinator.shownDhikr == shownDhikr { coordinator.shownDhikr = nil }
             copiedToastTask?.cancel()
             copiedToastTask = nil
             copiedToastVisible = false
         }
         // The id and not the index: when the shown dhikr is unsaved, the next one takes its index.
         .onChange(of: activeDhikr?.id) { previousId, shownId in
+            coordinator.shownDhikr = shownDhikr
             guard previousId != nil, let shownId else { return }
             coordinator.onReaderSwiped(
                 listId: listId,

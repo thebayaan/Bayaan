@@ -89,6 +89,49 @@ def playlist_as_a_whole():
         walk.back()
 
 
+def downloads_of_a_reciter():
+    """Play on the downloads of one reciter plays all of them, without a network."""
+    names = ["Al-Falaq", "Al-Ikhlas"]
+    reciter_page()
+    for name in names:
+        surah_menu(name)
+        tap("Download")
+    for name in names:
+        fourth.third.downloaded(name)
+    network(False)
+    open_tab("Collection")
+    tap("Downloads")
+    save("downloads")
+    tap(re.compile(f"^{walk.RECITER}$"))
+    time.sleep(2)
+    save("downloads-of-a-reciter")
+    tap("Play")
+    heard = []
+    for _ in names:
+        wait_for(lambda: playback()[3].split(",")[0] not in ["", *heard], 30, f"after {heard} nothing new plays")
+        wait_for_media(PLAYING)
+        heard.append(playback()[3].split(",")[0])
+        headset("next")
+        time.sleep(2)
+    print(f"        Play: {heard}", flush=True)
+    expect(sorted(heard) == names, f"it played {heard}")
+
+
+def shuffle_of_a_reciter():
+    """Shuffle on the page of a reciter plays that reciter in another order than the list."""
+    reciter_page()
+    walk.shell("input swipe 540 700 540 1900 300")
+    time.sleep(1)
+    tap("Shuffle")
+    wait_for_media(PLAYING)
+    listening.open_queue()
+    save("reciter-shuffled")
+    order = [int(title.split(".")[0]) for title in listening.upcoming()]
+    print(f"        up next: {order}", flush=True)
+    steps = {after - before for before, after in zip(order, order[1:])}
+    expect(len(order) > 2 and steps not in ({1}, {-1}), f"up next are {order}")
+
+
 def several_recordings():
     """Two files chosen at once are both imported, and one of them waits in the queue as itself."""
     for name in ("walk-many-1", "walk-many-2"):
@@ -214,6 +257,8 @@ def first_start_killed():
 FLOWS = [
     seek_from_the_shade,
     playlist_as_a_whole,
+    downloads_of_a_reciter,
+    shuffle_of_a_reciter,
     several_recordings,
     rest_of_the_menu,
     first_start_killed,
