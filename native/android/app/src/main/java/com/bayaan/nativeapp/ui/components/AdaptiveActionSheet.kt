@@ -58,6 +58,8 @@ import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.ui.theme.Bayaan
 import com.bayaan.nativeapp.ui.theme.DialogSystemBars
 import com.bayaan.nativeapp.ui.theme.BayaanDimens
+import com.bayaan.nativeapp.ui.theme.DialogSystemBarsAsBelow
+import com.bayaan.nativeapp.ui.theme.windowDp
 
 /**
  * Tablet sheet presentation mode matching `develop-ref/components/sheets/AdaptiveActionSheet.tsx`:
@@ -103,7 +105,8 @@ data class MenuSizeDp(
 
 /**
  * Pure geometry constants and positioning helpers matching
- * `develop-ref/components/sheets/AdaptiveActionSheet.tsx` & `ANDROID_SPEC.md` §§3.1–3.2.
+ * `develop-ref/components/sheets/AdaptiveActionSheet.tsx` & `ANDROID_SPEC.md` §§3.1–3.2. The sizes are dp of the
+ * window, as RN does not scale them.
  */
 object AdaptiveSheetMetrics {
     /** Widest a centered sheet card gets on tablets & unfolded foldables (`SHEET_MAX_WIDTH`). */
@@ -229,6 +232,7 @@ fun AdaptiveActionSheet(
                 dismissOnClickOutside = dismissible,
             ),
         ) {
+            DialogSystemBarsAsBelow()
             val dialogView = LocalView.current
             SideEffect {
                 (dialogView.parent as? DialogWindowProvider)?.window?.setDimAmount(0f)
@@ -238,10 +242,10 @@ fun AdaptiveActionSheet(
             }
             val cardWidthModifier = when (tabletPresentation) {
                 TabletSheetPresentation.CARD -> Modifier
-                    .widthIn(max = AdaptiveSheetMetrics.SheetMaxWidth)
+                    .widthIn(max = windowDp(AdaptiveSheetMetrics.SheetMaxWidth.value))
                     .fillMaxWidth()
                 TabletSheetPresentation.MENU -> Modifier
-                    .width(AdaptiveSheetMetrics.MenuWidth)
+                    .width(windowDp(AdaptiveSheetMetrics.MenuWidth.value))
             }
             val cardBottomPadding = when (tabletPresentation) {
                 TabletSheetPresentation.CARD -> 16.dp
@@ -278,7 +282,7 @@ fun AdaptiveActionSheet(
                     val menuW = if (measuredMenuPx.width > 0) {
                         with(density) { measuredMenuPx.width.toDp().value }
                     } else {
-                        AdaptiveSheetMetrics.MenuWidth.value
+                        windowDp(AdaptiveSheetMetrics.MenuWidth.value).value
                     }
                     val menuH = if (measuredMenuPx.height > 0) {
                         with(density) { measuredMenuPx.height.toDp().value }
@@ -313,7 +317,7 @@ fun AdaptiveActionSheet(
                         modifier = placementModifier
                             .then(modifier)
                             .then(cardWidthModifier)
-                            .heightIn(max = AdaptiveSheetMetrics.SheetMaxHeight)
+                            .heightIn(max = windowDp(AdaptiveSheetMetrics.SheetMaxHeight.value))
                             .onSizeChanged { measuredMenuPx = it }
                             .testTag(
                                 if (tabletPresentation == TabletSheetPresentation.MENU) {

@@ -24,6 +24,7 @@ import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.ui.reciters.PlaylistPickerDialog
 import com.bayaan.nativeapp.ui.resilience.NetworkStatusMonitor
 import com.bayaan.nativeapp.ui.surahs.SurahInfoSheet
+import com.bayaan.nativeapp.ui.surahs.activeSurahBarColors
 import com.bayaan.nativeapp.ui.surahs.launchSystemShareText
 import com.bayaan.nativeapp.ui.surahs.toAppSurahMeta
 import kotlin.coroutines.cancellation.CancellationException
@@ -141,13 +142,7 @@ internal fun CollectionDestinationHost(
             ?: flowOf<Pair<AudioTrack?, Boolean>>(null to false)
     }.collectAsStateWithLifecycle(initialValue = playedNow(playerBridge))
     val playedSurah = played.first?.surah
-    val palette = remember(engine, playedSurah) {
-        if (engine == null || playedSurah == null) {
-            emptyList()
-        } else {
-            runCatching { engine.meshPaletteForSurah(playedSurah.toUShort()).colors }.getOrDefault(emptyList())
-        }
-    }
+    val palette = remember(playedSurah) { activeSurahBarColors(playedSurah ?: 0) }
     val nowPlaying = CollectionNowPlaying(played.first, played.second, palette)
 
     var pickerTarget by remember { mutableStateOf<CollectionTrackRef?>(null) }

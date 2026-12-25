@@ -27,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -55,6 +56,7 @@ import com.bayaan.nativeapp.ui.surahs.SurahGlyphMap
 import com.bayaan.nativeapp.ui.surahs.surahMeaningOrNull
 import com.bayaan.nativeapp.ui.surahs.surahRowA11yLabel
 import com.bayaan.nativeapp.ui.theme.Bayaan
+import com.bayaan.nativeapp.ui.theme.withRnHeight
 
 internal fun isolateBidi(value: String): String = "\u2068$value\u2069"
 
@@ -162,7 +164,8 @@ internal fun SurahSearchRow(
                 Text(
                     text = glyph,
                     fontFamily = surahGlyphFont,
-                    fontSize = 20.sp,
+                    // An image of the name beside it: it keeps to its box when the text grows.
+                    fontSize = with(LocalDensity.current) { 20.dp.toSp() },
                     color = colors.text,
                     textAlign = TextAlign.Center,
                     maxLines = 1,
@@ -181,29 +184,28 @@ internal fun SurahSearchRow(
             modifier = Modifier
                 .weight(1f)
                 .semantics { hideFromAccessibility() },
-            verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             Text(
                 text = displayTitle,
-                style = Bayaan.type.style(13f, FontWeight.Bold),
+                style = Bayaan.type.style(13f, FontWeight.Bold).withRnHeight(),
                 color = colors.text,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
                 text = secondaryText,
-                style = Bayaan.type.style(11f, FontWeight.Medium),
+                style = Bayaan.type.style(11f, FontWeight.Medium).withRnHeight(),
                 color = colors.textSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Row(
                 modifier = Modifier
-                    .padding(top = 1.dp)
+                    .padding(top = 3.dp)
                     .clip(RoundedCornerShape(3.dp))
                     .background(colors.card.copy(alpha = 0.80f))
                     .border(1.dp, colors.border.copy(alpha = 0.12f), RoundedCornerShape(3.dp))
-                    .padding(horizontal = 5.dp, vertical = 1.dp),
+                    .padding(horizontal = 6.dp, vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(3.dp),
             ) {
@@ -223,7 +225,7 @@ internal fun SurahSearchRow(
                 }
                 Text(
                     text = placeLabel,
-                    style = Bayaan.type.style(9f, FontWeight.Medium),
+                    style = Bayaan.type.style(9f, FontWeight.Medium).withRnHeight(),
                     color = colors.textSecondary,
                     maxLines = 1,
                 )

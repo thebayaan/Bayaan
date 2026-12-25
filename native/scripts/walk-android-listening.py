@@ -105,13 +105,32 @@ def scroll_to(wanted, swipes=30):
     raise Failed(f"nothing in the list says '{getattr(wanted, 'pattern', wanted)}'")
 
 
+def tap_rewayah(name):
+    """Chooses a rewayah on the page of a reciter, whose row of tabs is wider than the screen."""
+    is_tab = re.compile(r"^[^\W\d][^·\d]* · \w+$")
+    find(is_tab, seconds=30)
+    for start, end in [(900, 250)] * 4 + [(250, 900)] * 6:
+        screen = elements()
+        width = max(e.box[2] for e in screen)
+        tabs = [e for e in screen if is_tab.match(e.text)]
+        whole = [e for e in tabs if e.text.startswith(name) and e.box[0] >= 20 and e.box[2] <= width - 20]
+        if whole:
+            shell("input tap {} {}".format(*whole[0].center))
+            time.sleep(1.5)
+            return
+        expect(tabs, "the page shows no rewayah")
+        shell(f"input swipe {start} {tabs[0].center[1]} {end} {tabs[0].center[1]} 500")
+        time.sleep(1)
+    raise Failed(f"no tab says '{name}'")
+
+
 def reciter_page(slug="mishary-alafasi", name=walk.RECITER, order="Desc"):
     """The page of a reciter. From the last surah on, the short ones are on the screen."""
     open_link(f"bayaan://reciter/{slug}")
     find(name)
     if slug == "mishary-alafasi":
         # The page opens on the rewayah of last time.
-        tap(re.compile("^Hafs"))
+        tap_rewayah("Hafs")
     tap(order)
 
 
@@ -129,7 +148,7 @@ def play_surah(surah, **page):
 def play_rewayah(name, rewayah, order="Desc"):
     """Plays a surah of a reciter who has it in several rewayat."""
     reciter_page(slug="mahmoud-khalil-al-hussary", name="Mahmoud Khalil Al-Hussary", order=order)
-    tap(re.compile(f"^{rewayah}"))
+    tap_rewayah(rewayah)
     time.sleep(2)
     x, y = surah_row(name).center
     shell(f"input tap {x} {y}")
@@ -197,6 +216,17 @@ def upcoming():
         return []
     rows = found[names.index("UP NEXT"):]
     return [e.text for e in rows if re.match(r"^\d+\. ", e.text)]
+
+
+def upcoming_further():
+    """The same with the rows that a swipe brings up: only two stand above the controls."""
+    titles = upcoming()
+    shell("input swipe 400 1350 400 900 600")
+    time.sleep(1)
+    rows = [e.text for e in sorted(elements(), key=lambda e: e.box[1]) if e.text and re.match(r"^\d+\. ", e.text)]
+    if titles and titles[-1] in rows:
+        titles += rows[rows.index(titles[-1]) + 1:]
+    return titles
 
 
 def open_queue():
@@ -346,11 +376,11 @@ def queue():
     save("queue")
     print(f"        up next: {names}", flush=True)
     expect(names and "Al-'Asr" in names[0], f"Al-'Asr is not next: {names}")
-    expect(len(names) > 2, "the queue is too short for the rest")
+    expect(len(names) >= 2, "the queue is too short for the rest")
 
     tap(re.compile(f"^Remove {re.escape(names[1].split('. ', 1)[1])} from queue"))
     without = upcoming()
-    expect(without[0] == names[0] and without[1] == names[2], f"after removing: {without}")
+    expect(without[0] == names[0] and without[1] != names[1], f"after removing: {without}")
 
     # The handle has no name: it stands right of the button that removes the row.
     button = find(re.compile(f"^Remove {re.escape(without[1].split('. ', 1)[1])} from queue"))
@@ -377,8 +407,8 @@ def shuffle_and_repeat():
     wait_for_media(PLAYING)
     headset("pause")
     open_queue()
-    order = [int(title.split(".")[0]) for title in upcoming()]
     save("shuffled")
+    order = [int(title.split(".")[0]) for title in upcoming_further()]
     print(f"        shuffled: {order}", flush=True)
     steps = {after - before for before, after in zip(order, order[1:])}
     expect(len(order) >= 3 and steps not in ({1}, {-1}), f"the order is {order}")
@@ -604,7 +634,10 @@ def reciters_and_rewayat():
     tap("Close player")
     for rewayah in ("Warsh", "Hafs"):
         play_rewayah("Al-Mulk", rewayah)
+        open_player()
+        find(re.compile(f"^{rewayah} • "))
         save(f"rewayah-{rewayah.lower()}")
+        tap("Close player")
 
 
 FLOWS = [

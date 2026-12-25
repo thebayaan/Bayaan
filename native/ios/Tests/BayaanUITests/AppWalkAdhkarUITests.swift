@@ -324,6 +324,8 @@ final class AppWalkAdhkarUITests: AppWalkCase {
         see(play, "Play of the dhikr")
         if play.label != "Pause audio" { play.tap() }
         require(waitUntil(30) { play.label == "Pause audio" }, "the dhikr to play, not '\(play.label)'")
+        // It takes seconds only, and its end ends the session.
+        tap(element("dhikr_reader_repeat_toggle"), "Repeat")
         for place in ["the reader", "Settings"] {
             if place == "Settings" {
                 openTab("Settings")
@@ -339,6 +341,11 @@ final class AppWalkAdhkarUITests: AppWalkCase {
             goBack()
             see(element("adhkar_hub_scroll"), "Adhkar after another Back")
         }
+        tap(element("adhkar_session_player_close"), "the button that ends the session")
+        openTab("Settings")
+        openWhileRunning("bayaan://adhkar-playing")
+        see(element("adhkar_hub_scroll"), "Adhkar after the link when nothing plays", timeout: 30)
+        require(!page("78").exists, "no dhikr after the link when nothing plays")
         openTab("Home")
         see(element("home_hero_section"), "Home itself")
 

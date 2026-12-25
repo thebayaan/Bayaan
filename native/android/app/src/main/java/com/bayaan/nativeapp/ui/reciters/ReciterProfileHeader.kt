@@ -49,6 +49,7 @@ import com.bayaan.nativeapp.ui.components.icons.BayaanIcon
 import com.bayaan.nativeapp.ui.components.icons.BayaanIconImage
 import com.bayaan.nativeapp.ui.surahs.A5FeatherIcons
 import com.bayaan.nativeapp.ui.theme.Bayaan
+import com.bayaan.nativeapp.ui.theme.withRnHeight
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -112,7 +113,7 @@ internal fun PhoneFlatReciterHeader(
         // 32sp ExtraBold reciter title (38sp lineHeight, -0.5sp LTR letterSpacing via BayaanType)
         Text(
             text = displayName,
-            style = type.style(32f, FontWeight.ExtraBold, lineHeight = 38f, letterSpacing = (-0.5).sp),
+            style = type.style(32f, FontWeight.ExtraBold, lineHeight = 38f, letterSpacing = (-0.5).sp).withRnHeight(),
             color = colors.text,
             maxLines = 3,
             overflow = TextOverflow.Ellipsis,
@@ -253,7 +254,7 @@ private fun FittingLabel(text: String, modifier: Modifier = Modifier) {
     }
 }
 
-private val LABEL_SIZES = listOf(13f, 12f, 11f, 10f, 9f)
+private val LABEL_SIZES = listOf(13f, 12f, 11f, 10f, 9f, 8f, 7f)
 
 @Composable
 internal fun OutlinedActionButton(
@@ -300,6 +301,8 @@ internal fun TabletReciterHero(
     surahCount: Int,
     rewayatCount: Int,
     avatarSizeDp: Int,
+    /** In the pinned column the name stands below the photo, above a list beside it. */
+    isColumn: Boolean,
     horizontalMargin: Dp,
     isFavorite: Boolean,
     allDownloaded: Boolean,
@@ -319,13 +322,7 @@ internal fun TabletReciterHero(
         if (strings.isRtl) raw else raw.uppercase(Locale.getDefault())
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(colors.background)
-            .padding(start = horizontalMargin, end = horizontalMargin, bottom = 20.dp),
-        horizontalAlignment = Alignment.Start,
-    ) {
+    val photo = @Composable {
         ReciterPortrait(
             imageUrl = reciter.imageUrl,
             reciterName = reciter.name,
@@ -334,7 +331,8 @@ internal fun TabletReciterHero(
             iconSize = (avatarSizeDp * 0.30f).dp,
             modifier = Modifier.size(avatarSizeDp.dp),
         )
-        Spacer(modifier = Modifier.height(20.dp))
+    }
+    val details = @Composable {
         Text(
             text = reciterOverline,
             style = type.style(12f, FontWeight.Bold, letterSpacing = 0.8.sp),
@@ -493,6 +491,26 @@ internal fun TabletReciterHero(
                     }
                 }
             }
+        }
+    }
+    val frame = Modifier
+        .fillMaxWidth()
+        .background(colors.background)
+        .padding(start = horizontalMargin, end = horizontalMargin, bottom = 20.dp)
+    if (isColumn) {
+        Column(modifier = frame) {
+            photo()
+            Spacer(modifier = Modifier.height(20.dp))
+            details()
+        }
+    } else {
+        Row(
+            modifier = frame,
+            horizontalArrangement = Arrangement.spacedBy(28.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            photo()
+            Column(modifier = Modifier.weight(1f)) { details() }
         }
     }
 }

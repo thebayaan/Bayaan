@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import com.bayaan.nativeapp.i18n.bayaanString
 import com.bayaan.nativeapp.ui.surahs.A5FeatherIcons
 import com.bayaan.nativeapp.ui.theme.Bayaan
+import com.bayaan.nativeapp.ui.theme.windowDp
 
 /**
  * Top navigation row matching `develop-ref/components/reciter-profile/components/NavigationButtons/index.tsx`
@@ -55,18 +56,13 @@ internal fun ReciterProfileTopBar(
         modifier = modifier
             .fillMaxWidth()
             .background(colors.background)
-            .then(
-                if (isPhone) {
-                    Modifier.heightIn(min = PHONE_BAR_HEIGHT).padding(horizontal = 7.dp)
-                } else {
-                    Modifier.padding(horizontal = 7.dp, vertical = 6.dp)
-                },
-            ),
+            .heightIn(min = if (isPhone) PHONE_BAR_HEIGHT else windowDp(TABLET_BAR_HEIGHT_DP))
+            .padding(horizontal = 7.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = if (isPhone) Alignment.Top else Alignment.CenterVertically,
+        verticalAlignment = Alignment.Top,
     ) {
-        // On a phone the icons are centred on the title's usual line, which begins at the very top.
-        IconButton(onClick = onBack, modifier = Modifier.offset(y = if (isPhone) (-7).dp else 0.dp).size(40.dp)) {
+        // The icons are centred on the title's usual line, which begins at the very top.
+        IconButton(onClick = onBack, modifier = Modifier.offset(y = (-7).dp).size(40.dp)) {
             Icon(
                 imageVector = A5FeatherIcons.ArrowLeft,
                 contentDescription = bayaanString("common:actions.back"),
@@ -99,7 +95,7 @@ internal fun ReciterProfileTopBar(
         Row(
             horizontalArrangement = Arrangement.spacedBy(2.dp),
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.offset(y = if (isPhone) (-4).dp else 0.dp).padding(end = 1.dp),
+            modifier = Modifier.offset(y = (-4).dp).padding(end = 1.dp),
         ) {
             Box(
                 modifier = Modifier
@@ -144,3 +140,6 @@ internal fun ReciterProfileTopBar(
 
 /** One line of the title and the 15 below it (`StickyHeader`). */
 private val PHONE_BAR_HEIGHT = 40.dp
+
+/** Where the reciter's photo begins on a tablet. */
+private const val TABLET_BAR_HEIGHT_DP = 56f

@@ -47,6 +47,7 @@ import com.bayaan.nativeapp.ui.components.icons.BayaanIcon
 import com.bayaan.nativeapp.ui.components.icons.BayaanIconImage
 import com.bayaan.nativeapp.ui.mushaf.rememberSurahNamesGlyphFontFamily
 import com.bayaan.nativeapp.ui.theme.Bayaan
+import com.bayaan.nativeapp.ui.theme.withRnHeight
 
 /**
  * Authoritative Surah card matching `develop-ref/components/cards/SurahCard.tsx` (`A5A-V07`, `A5A-V11`, `A5A-R2-V02`):
@@ -88,7 +89,7 @@ fun SurahCard(
 
     val shape = RoundedCornerShape(20.dp)
     val a11yDescription = rememberSurahA11yLabel(surah, isCurrentlyPlaying, isDownloaded)
-    val titleStyle = type.style(12f, FontWeight.Bold, letterSpacing = 0.2.sp)
+    val titleStyle = type.style(12f, FontWeight.Bold, letterSpacing = 0.2.sp).withRnHeight()
     val activeTitleStyle = remember(titleStyle, surah.id) { activeSurahTitleStyle(titleStyle, surah.id) }
 
     Box(
@@ -198,7 +199,7 @@ fun SurahCard(
             )
             Text(
                 text = meaning,
-                style = type.style(9f, FontWeight.Medium, letterSpacing = 0.1.sp),
+                style = type.style(9f, FontWeight.Medium, letterSpacing = 0.1.sp).withRnHeight(),
                 color = colors.textSecondary(0.90f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,

@@ -214,6 +214,30 @@ PY
   echo "files $(sudo -n lsof -n -P -p "$pid" 2>/dev/null | awk '$4 ~ /^[0-9]/' | wc -l | tr -d ' ')"
 }
 
+# Where the traces of files that were shared into the app are: the note that the share extension leaves
+# (bayaanShareKey), the shared files and the app's own copies. Only paths below the simulator's containers.
+share_state() {
+  local data="$HOME/Library/Developer/CoreSimulator/Devices/$UDID/data/Containers" db
+  [[ -d "$data" ]] || { echo "no containers"; return 0; }
+  cd "$data" || return 0
+  echo "groups:"
+  grep -la 'group.com.bayaan' Shared/AppGroup/*/.com.apple.mobile_container_manager.metadata.plist 2>/dev/null | cut -d/ -f3 | tr '\n' ' '
+  echo "| note in:"
+  grep -rla bayaanShareKey --include='*.plist' --include='*.db*' . 2>/dev/null | head -8 || true
+  echo "| ShareInbox:"
+  find . -path '*ShareInbox*' 2>/dev/null | head -8
+  echo "| own copies:"
+  find . -path '*user-recitations*' 2>/dev/null | head -8
+  echo "| handoffs:"
+  find Data -name '*.db' -path '*Application*' 2>/dev/null | while read -r db; do
+    sqlite3 -readonly "$db" "select '$(basename "$db")', id, processed_at_ms, files_json from share_extension_handoffs" 2>/dev/null | cut -c1-600
+  done
+  echo "| log:"
+  xcrun simctl spawn "$UDID" log show --last 4m --style compact \
+    --predicate 'eventMessage CONTAINS "BayaanShareExtension" OR (eventMessage CONTAINS "group.com.bayaan" AND messageType >= 16)' 2>/dev/null |
+    tail -8 | cut -c1-260
+}
+
 # Does what a flow asks for by an empty file, and answers with one. The network comes back by itself.
 help_flows() {
   local ask="$OUT/live/ask" request name
@@ -240,6 +264,11 @@ help_flows() {
       find "$HOME/Library/Developer/CoreSimulator/Devices/$UDID/data/Containers/Shared/AppGroup" \
         -name snapshot.json -exec cat {} + >"$ask/widget-snapshot-part" 2>/dev/null || true
       mv "$ask/widget-snapshot-part" "$ask/widget-snapshot-done"
+    fi
+    if [[ -e "$ask/share-state" ]]; then
+      rm -f "$ask/share-state"
+      (share_state) 2>&1 | tr '\n' ' ' | cut -c1-3000 >"$ask/share-state-part" || true
+      mv "$ask/share-state-part" "$ask/share-state-done"
     fi
     if [[ -e "$ask/network-off" ]]; then
       rm -f "$ask/network-off"

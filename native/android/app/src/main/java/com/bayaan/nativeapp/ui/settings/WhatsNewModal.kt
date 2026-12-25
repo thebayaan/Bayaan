@@ -91,10 +91,11 @@ import com.bayaan.core.ffi.FfiWhatsNewPageSpec
 import com.bayaan.nativeapp.BuildConfig
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.ui.components.BayaanMushafIcons
+import com.bayaan.nativeapp.ui.components.icons.BayaanIcon
 import com.bayaan.nativeapp.ui.components.icons.LocateOutlineVector
 import com.bayaan.nativeapp.ui.components.icons.TasbihOutlineVector
+import com.bayaan.nativeapp.ui.components.icons.bayaanImageVector
 import com.bayaan.nativeapp.ui.theme.Bayaan
-import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -187,7 +188,7 @@ fun WhatsNewLaunchHost(
  * - RTL-native `HorizontalPager` over Rust-hydrated [FfiWhatsNewPageSpec] pages (up to 21 pages)
  * - `100.dp` gradient icon circles using Rust `gradientStartHex` / `gradientEndHex`
  * - Shrink-to-fit animated dot indicator (`WhatsNewDotIndicator`)
- * - Full-width pill CTA (`common:actions.next` -> `settings:onboarding.getStarted`)
+ * - Full-width button without a fill (`common:actions.next` -> `settings:onboarding.getStarted`)
  */
 @Composable
 fun WhatsNewModal(
@@ -368,7 +369,7 @@ private fun WhatsNewCard(
                                     imageVector = resolveWhatsNewIcon(spec.icon, spec.customIconName),
                                     contentDescription = null,
                                     tint = Color.White,
-                                    modifier = Modifier.size(44.dp),
+                                    modifier = Modifier.size(whatsNewIconSize(spec.customIconName)),
                                 )
                             }
                         }
@@ -385,7 +386,7 @@ private fun WhatsNewCard(
                             Text(
                                 text = subtitle,
                                 style = Bayaan.type.style(15f, FontWeight.SemiBold),
-                                color = colors.readablePrimary,
+                                color = colors.textSecondary,
                                 textAlign = TextAlign.Center,
                             )
                         }
@@ -410,12 +411,11 @@ private fun WhatsNewCard(
                     .testTag("whats_new_dot_indicator"),
             )
 
-            // Primary Next / Get Started pill CTA
+            // Next / Get Started: words only (`styles.button`)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(999.dp))
-                    .background(colors.text)
                     .clickable(role = Role.Button) {
                         if (isLastPage) {
                             onDismiss()
@@ -435,8 +435,8 @@ private fun WhatsNewCard(
                     } else {
                         strings.get("common:actions.next")
                     },
-                    style = Bayaan.type.style(15.5f, FontWeight.SemiBold),
-                    color = colors.background,
+                    style = Bayaan.type.style(16f, FontWeight.SemiBold),
+                    color = colors.textSecondary,
                 )
             }
         }
@@ -516,11 +516,16 @@ internal fun resolveWhatsNewIcon(
     val key = (customIconName?.takeIf { it.isNotBlank() } ?: icon).lowercase()
     return when (key) {
         // The app's own icons (`OnboardingPage.tsx` CUSTOM_ICONS) and their Ionicons stand-ins.
-        "quranicon", "mushafiicon", "book-outline" -> Icons.AutoMirrored.Outlined.MenuBook
-        "repeaticon", "repeat-outline" -> Icons.Outlined.Repeat
-        "downloadicon", "download-outline" -> Icons.Outlined.CloudDownload
-        "playlisticon", "list-outline" -> Icons.AutoMirrored.Outlined.PlaylistPlay
-        "ambienticon", "leaf-outline" -> Icons.Outlined.Spa
+        "quranicon" -> bayaanImageVector(BayaanIcon.Quran)
+        "repeaticon" -> bayaanImageVector(BayaanIcon.Repeat)
+        "downloadicon" -> bayaanImageVector(BayaanIcon.Download)
+        "playlisticon" -> bayaanImageVector(BayaanIcon.Playlist)
+        "ambienticon" -> bayaanImageVector(BayaanIcon.Ambient)
+        "mushafiicon", "book-outline" -> Icons.AutoMirrored.Outlined.MenuBook
+        "repeat-outline" -> Icons.Outlined.Repeat
+        "download-outline" -> Icons.Outlined.CloudDownload
+        "list-outline" -> Icons.AutoMirrored.Outlined.PlaylistPlay
+        "leaf-outline" -> Icons.Outlined.Spa
         "breakdownicon", "text-outline" -> BayaanMushafIcons.Breakdown
         "stackedvolumesicon", "layers-outline" -> BayaanMushafIcons.StackedVolumes
         "groupedlinesicon" -> BayaanMushafIcons.GroupedLines
@@ -542,6 +547,14 @@ internal fun resolveWhatsNewIcon(
         "tablet-landscape-outline" -> Icons.Outlined.Tablet
         else -> guessWhatsNewIcon(key)
     }
+}
+
+/** The sizes of `CUSTOM_ICONS`; an Ionicon is smaller. */
+private fun whatsNewIconSize(customIconName: String?): Dp = when (customIconName?.lowercase()) {
+    null, "" -> 44.dp
+    "quranicon", "repeaticon" -> 64.dp
+    "mushafiicon" -> 52.dp
+    else -> 56.dp
 }
 
 /** A best guess for a token that a later release adds. */

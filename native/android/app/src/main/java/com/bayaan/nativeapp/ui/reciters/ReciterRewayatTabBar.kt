@@ -19,6 +19,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -29,6 +30,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
@@ -39,6 +41,7 @@ import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.i18n.bayaanString
 import com.bayaan.nativeapp.ui.surahs.resolveBayaanEngine
 import com.bayaan.nativeapp.ui.theme.Bayaan
+import com.bayaan.nativeapp.ui.theme.withRnHeight
 import kotlin.math.roundToInt
 
 /**
@@ -158,9 +161,16 @@ private fun RewayatTabItem(
             .padding(top = 10.dp, bottom = 12.dp),
         contentAlignment = Alignment.Center,
     ) {
+        // The bold label gives the tab its width, so that the others do not move when one is chosen.
         Text(
             text = label,
-            style = type.style(13f, if (selected) FontWeight.Bold else FontWeight.Medium),
+            style = type.style(13f, FontWeight.Bold).withRnHeight(),
+            maxLines = 1,
+            modifier = Modifier.alpha(0f).clearAndSetSemantics {},
+        )
+        Text(
+            text = label,
+            style = type.style(13f, if (selected) FontWeight.Bold else FontWeight.Medium).withRnHeight(),
             color = if (selected) colors.text else colors.textSecondary,
             maxLines = 1,
         )

@@ -21,7 +21,6 @@ import importlib.util
 import json
 import re
 import shutil
-import signal
 import sqlite3
 import subprocess
 import sys
@@ -365,8 +364,9 @@ def goes_on():
 def tour(app):
     """The same screens in both apps, to lay next to each other as <app>-<screen>.png.
 
-    One flow, because each start of Maestro costs a minute. Where only the old app has a link, the
-    tour taps, on a word or on the place that both tab bars share."""
+    Short flows, each from a new start, so that one that goes astray costs only its own pictures and
+    can be repeated. Where only the old app has a link, the tour taps, on a word or on the place that
+    both tab bars share; it scrolls last, as that makes the tab bar small."""
     still = "- waitForAnimationToEnd:\n    timeout: 5000\n"
 
     def shot(name):
@@ -394,40 +394,38 @@ def tour(app):
     )
     with sqlite3.connect(out / "data/rn/data/Documents/SQLite/adhkar.db") as db:
         dhikr = db.execute("SELECT id FROM adhkar WHERE category_id = '27' LIMIT 1").fetchone()[0]
-    video = subprocess.Popen(
-        ["xcrun", "simctl", "io", device, "recordVideo", "--codec=h264", "--force", str(out / f"{app}-tour.mp4")],
-        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-    )
-    maestro(
-        f"{app}-tour",
-        fresh + open_("collection/playlists", "playlists")
-        + collection() + shot("collection")
-        + on("Bookmarks.*") + shot("bookmarks") + collection()
-        + on("Notes.*") + shot("notes") + collection()
-        + home() + shot("home") + "- swipe:\n    start: '50%,80%'\n    end: '50%,25%'\n    duration: 800\n" + shot("home-further")
-        + surahs() + shot("surahs")
-        + open_(f"reciter/{NASSER}", "reciter")
-        + open_("adhkar", "adhkar") + open_("adhkar/morning-adhkar", "adhkar-list")
-        + open_(f"adhkar/morning-adhkar/{dhikr}", "dhikr")
-        + settings() + shot("settings") + on("Mushaf Settings.*") + shot("mushaf-settings")
-        + fresh + open_("mushaf/293", "page-293") + open_("mushaf/1", "page-1")
+    parts = {
+        "collection": open_("collection/playlists", "playlists") + collection() + shot("collection")
+        + on("Bookmarks.*") + shot("bookmarks") + collection() + on("Notes.*") + shot("notes"),
+        "tabs": home() + shot("home") + surahs() + shot("surahs") + settings() + shot("settings")
+        + on("Mushaf Settings.*") + shot("mushaf-settings"),
+        "further": home() + "- swipe:\n    start: '50%,80%'\n    end: '50%,25%'\n    duration: 800\n" + shot("home-further"),
+        "reciter": open_(f"reciter/{NASSER}", "reciter"),
+        "adhkar": open_("adhkar", "adhkar") + open_("adhkar/morning-adhkar", "adhkar-list")
+        + open_(f"adhkar/morning-adhkar/{dhikr}", "dhikr"),
+        "pages": open_("mushaf/293", "page-293") + open_("mushaf/1", "page-1"),
         # The queue comes back half a minute after the start.
-        + fresh + wait(30) + open_("player", "player") + on("Queue") + shot("player-queue")
+        "player": wait(30) + open_("player", "player") + on("Queue") + shot("player-queue"),
         # A second tap on Search would hit the keyboard.
-        + fresh + home() + at(87) + shot("search-empty")
-        + "- tapOn:\n    text: '(.*, )?Search surahs, reciters or ayahs'\n    optional: true\n- inputText: 'Nasser'\n" + shot("search")
+        "search": home() + at(87) + "- tapOn:\n    text: 'Continue'\n    optional: true\n" + shot("search-empty")
+        + "- tapOn:\n    text: '(.*, )?Search surahs, reciters or ayahs'\n    optional: true\n- inputText: 'Nasser'\n"
+        + "- tapOn:\n    text: 'Continue'\n    optional: true\n" + shot("search"),
         # From here on it changes what is saved; every case puts the data back first.
-        + fresh + home() + settings() + on("Light") + shot("light-settings") + home() + shot("light-home")
-        + collection() + shot("light-collection") + open_("mushaf/293", "light-page")
-        + fresh + home() + settings() + on("Mushaf Settings.*") + on("List.*") + shot("light-mushaf-settings")
+        "light": home() + settings() + on("Light") + shot("light-settings") + home() + shot("light-home")
+        + collection() + shot("light-collection") + open_("mushaf/293", "light-page"),
+        "list": home() + settings() + on("Mushaf Settings.*") + on("List.*") + shot("light-mushaf-settings")
         + open_("mushaf/293", "light-verse-list"),
-        timeout=1800,
-    )
-    video.send_signal(signal.SIGINT)
-    video.wait(timeout=60)
-    # Newer versions of Maestro keep the pictures of a flow in their own folder.
-    for found in (Path.home() / ".maestro/tests").rglob(f"{app}-*.png"):
-        shutil.copy(found, out / found.name)
+    }
+    for part, commands in parts.items():
+        names = [f"{line.split(': ')[1]}.png" for line in commands.splitlines() if "takeScreenshot" in line]
+        for _ in range(2):
+            maestro(f"{app}-tour-{part}", fresh + commands, timeout=600)
+            # Newer versions of Maestro keep the pictures of a flow in their own folder.
+            for name in names:
+                for found in (Path.home() / ".maestro/tests").rglob(name):
+                    shutil.copy(found, out / name)
+            if all((out / name).exists() for name in names):
+                break
     print(f"{len(list(out.glob(f'{app}-*.png')))} pictures of the {app} app", flush=True)
 
 
@@ -483,8 +481,6 @@ def main():
         if sys.argv[5:] == ["pictures"]:
             case("last", "rn", rn, native)
             tour("new")
-            case("last", "rn", rn, native)
-            look_around()
             return 0
         case("new", "rn", rn, native)
         simctl("launch", device, BUNDLE)

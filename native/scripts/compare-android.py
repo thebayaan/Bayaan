@@ -5,7 +5,7 @@
 Both run on one emulator with one user's data: the old app gets the data of the update lab, and the
 native app is installed over it. Both share their texts, so one list of steps opens the screens in both.
 
-A push with "[compare-android]" in its message runs it on GitHub.
+A push that changes something in native/ and has "[compare-android]" in its message runs it on GitHub.
 
 Prerequisites: `adb` on the PATH, one emulator that allows `adb root`, and two apps signed with one key.
 
@@ -13,12 +13,15 @@ Usage:
   ./scripts/compare-android.py <rn.apk> <native.apk> <output-dir> <rn.tar> [screen ...]
 
 Output: <output-dir>/rn and <output-dir>/new with a picture and the element tree of every screen, and
-missed.txt with the steps that found nothing to tap.
+missed.txt with the steps that found nothing to tap. log-<app>.txt is the phone's log. It fails when the
+emulator hung and pages are missing.
 """
 
 import importlib.util
 import json
+import os
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -33,13 +36,20 @@ shell, elements, PACKAGE = walk.shell, walk.elements, walk.PACKAGE
 TABS = {"Home": 150, "Surahs": 345, "Search": 540, "Collection": 735, "Settings": 930}
 ICON = re.compile(r"^(?:[\ue000-\uf8ff]|&#\d+;|[\U000f0000-\U0010ffff])$")
 NASSER = lab.NASSER
+# Words among the screens that change how the run goes: without the old app, with pictures in ordinary memory,
+# with Android's other renderer. With the usual one the emulator hangs on our Surahs page at a tablet's size.
+SETTINGS = {
+    "new-only": "",
+    "software-bitmaps": "settings put global bayaan_software_bitmaps 1",
+    "vulkan": "setprop debug.hwui.renderer skiavk",
+}
 MISHARY = "b3bca7d8-b004-4511-b46e-f3527f6b1f67"
 
 # What a run without names takes: groups ("light", "dark", "arabic", "large", "narrow", "tablet", "portrait", "new") or
 # screens ("light-home").
 USUAL = ["light", "new"]
 
-only, missed = [], []
+only, missed, gave_up = [], [], []
 app, group = "rn", "light"
 is_tablet = False
 
@@ -76,6 +86,12 @@ def calm_phone():
     demo = "am broadcast -a com.android.systemui.demo -e command"
     shell(f"{demo} enter; {demo} clock -e hhmm 1200; {demo} notifications -e visible false")
     shell(f"{demo} battery -e level 100 -e plugged false; {demo} network -e wifi show -e level 4 -e mobile hide")
+
+
+def record_log():
+    """Writes the phone's log as it comes, because a phone that hangs tells nothing afterwards."""
+    log = (root / f"log-{app}.txt").open("ab")
+    subprocess.Popen(["adb", "logcat", "-v", "time", "*:I"], stdout=log, stderr=subprocess.DEVNULL)
 
 
 def start():
@@ -513,12 +529,15 @@ def take(name, screens, prepare=""):
         if not walk.answers():
             missed.append(f"{app} {name} {current}: the emulator hangs")
             if has_restarted or not walk.start_emulator_again():
-                print(f"::warning::{missed[-1]}", flush=True)
+                print(f"::error::{missed[-1]}", flush=True)
+                gave_up.append(missed[-1])
                 return
             has_restarted = True
             walk.adb("root")
             walk.adb("wait-for-device")
             calm_phone()
+            set_up_run()
+            record_log()
             if prepare:
                 shell(prepare)
             remaining.insert(0, screen)
@@ -527,6 +546,12 @@ def take(name, screens, prepare=""):
             print(f"::warning::{missed[-1]}", flush=True)
         else:
             print(f"ok      {app} {name} {current} ({time.monotonic() - begun:.0f} s)", flush=True)
+
+
+def set_up_run():
+    for word in only:
+        if SETTINGS.get(word):
+            shell(SETTINGS[word])
 
 
 def wants(name):
@@ -587,16 +612,20 @@ def main():
     walk.adb("wait-for-device")
     subprocess.run(["adb", "push", data, "/data/local/tmp/rn.tar"], capture_output=True, timeout=300, check=False)
 
+    set_up_run()
     lab.install(old, "-r", "-g")
     start()
     time.sleep(20)
     lab.restore_data("rn")
-    pictures()
+    if "new-only" not in only:
+        record_log()
+        pictures()
 
     # The native app takes over what the old one had at the start.
     lab.restore_data("rn")
     lab.install(new, "-r", "-g")
     app = "new"
+    record_log()
     start()
     time.sleep(60)
     if look("Skip"):
@@ -605,7 +634,11 @@ def main():
 
     (root / "missed.txt").write_text("\n".join(missed), encoding="utf-8")
     print(f"{len(missed)} steps found nothing to tap")
-    return 0
+    log = Path(os.environ.get("RUNNER_TEMP", ""), "emulator.log")
+    if log.is_file():
+        shutil.copy(log, root / "emulator.log")
+    # Pages are missing: that must not look like a success.
+    return 1 if gave_up else 0
 
 
 if __name__ == "__main__":

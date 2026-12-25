@@ -1138,7 +1138,6 @@ fun ReciterDetailScreen(
                         UploadsTabSection(
                             uploads = uploads,
                             surahsById = surahsById,
-                            palettesBySurah = palettesBySurah,
                             isListView = isListView,
                             cardColumns = cardColumns,
                             horizontalPadding = pageMargin,
@@ -1214,7 +1213,9 @@ fun ReciterDetailScreen(
                             }
                             is FfiSurahListRow.SurahRow -> {
                                 item(key = "rp_${row.key}") {
-                                    Column(modifier = rowModifier) {
+                                    // RN's list keeps 4 between all its rows, its table only a hairline.
+                                    val gap = if (isListView && !useTableColumns) 4.dp else 0.dp
+                                    Column(modifier = rowModifier.padding(top = gap)) {
                                         if (isListView) {
                                             ReciterSurahTableRow(
                                                 row = row,
@@ -1283,7 +1284,7 @@ fun ReciterDetailScreen(
             // Wide tablet (>= 1168dp): pinned 448dp start-aligned TabletReciterHero + Surah table (NO vertical divider!)
             // A5B-R2-V02: Overlay ReciterProfileTopBar across the FULL window width (Back top-start, Share+Search top-end)
             // and align both columns with matching heroColumnTopInset (56dp below status bar) per heroColumn.ts:25-48.
-            val heroColumnTopInset = 56.dp
+            val heroColumnTopInset = windowDp(56f)
             Box(modifier = Modifier.fillMaxSize()) {
                 Row(modifier = Modifier.fillMaxSize()) {
                     Column(
@@ -1302,6 +1303,7 @@ fun ReciterDetailScreen(
                                 surahCount = totalSurahsForHeader,
                                 rewayatCount = sortedRewayat.size,
                                 avatarSizeDp = 240,
+                                isColumn = true,
                                 horizontalMargin = margin.dp,
                                 isFavorite = isFavoriteReciter,
                                 allDownloaded = allShownDownloaded,
@@ -1401,6 +1403,7 @@ fun ReciterDetailScreen(
                                         surahCount = totalSurahsForHeader,
                                         rewayatCount = sortedRewayat.size,
                                         avatarSizeDp = if (paneWidthDp >= 900f) 240 else 200,
+                                        isColumn = false,
                                         horizontalMargin = margin.dp,
                                         isFavorite = isFavoriteReciter,
                                         allDownloaded = allShownDownloaded,

@@ -58,10 +58,37 @@ check_screen() {
   fi
 }
 
+# After a change of the window's size the emulator's own graphics can hang for good.
+emulator_answers() {
+  [[ "$(adb shell echo yes 2>/dev/null | tr -d '\r')" == yes ]]
+}
+
+# Starts a hung emulator anew, with everything that was installed and saved.
+start_emulator_again() {
+  python3 -c '
+import importlib.util, sys
+spec = importlib.util.spec_from_file_location("walk", sys.argv[1])
+walk = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(walk)
+sys.exit(not walk.start_emulator_again())' "$(dirname "$0")/walk-android.py"
+}
+
+# The function that gives the window its size, and what goes with it.
+window=true
+
+start_link() {
+  adb shell am start -W -a android.intent.action.VIEW -d "'$1'" "$PACKAGE" >/dev/null || true
+  sleep "$SETTLE_SECONDS"
+}
+
 # open_link <name> <link>
 open_link() {
-  adb shell am start -W -a android.intent.action.VIEW -d "'$2'" "$PACKAGE" >/dev/null || true
-  check_screen "$1"
+  start_link "$2"
+  if ! emulator_answers && start_emulator_again; then
+    "$window"
+    start_link "$2"
+  fi
+  SETTLE_SECONDS=0 check_screen "$1"
 }
 
 # tap_text <text>: taps the first element with this text or this name. Does nothing when there is none.
@@ -170,8 +197,12 @@ open_link 23-settings-arabic 'bayaan://settings'
 system locale set-app-locales "$PACKAGE" --locales en
 
 # A window the size of a tablet held sideways.
-adb shell wm size 2560x1600
-adb shell wm density 240
+tablet_window() {
+  adb shell wm size 2560x1600 || true
+  adb shell wm density 240 || true
+}
+window=tablet_window
+"$window"
 open_link 24-home-tablet 'bayaan://home'
 open_link 24-surahs-tablet 'bayaan://surahs'
 open_link 24-reciter-tablet 'bayaan://reciter/mishary-alafasi'
@@ -179,10 +210,14 @@ open_link 25-mushaf-tablet 'bayaan://mushaf?page=42'
 open_link 26-player-tablet 'bayaan://player'
 # A small phone with larger text and the three buttons at the bottom. 2 stands for gestures.
 navigation="$(adb shell settings get secure navigation_mode | tr -d '\r' || true)"
-adb shell wm size 720x1280
-adb shell wm density 320
-adb shell settings put system font_scale 1.3
-[[ "$navigation" == 2 ]] && system overlay enable com.android.internal.systemui.navbar.threebutton
+small_window() {
+  adb shell wm size 720x1280 || true
+  adb shell wm density 320 || true
+  adb shell settings put system font_scale 1.3 || true
+  if [[ "$navigation" == 2 ]]; then system overlay enable com.android.internal.systemui.navbar.threebutton; fi
+}
+window=small_window
+"$window"
 open_link 27-home-small 'bayaan://home'
 open_link 27-surahs-small 'bayaan://surahs'
 open_link 27-collection-small 'bayaan://collection'
