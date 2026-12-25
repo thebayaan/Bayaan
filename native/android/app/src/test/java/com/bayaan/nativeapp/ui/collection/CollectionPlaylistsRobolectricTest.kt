@@ -81,7 +81,7 @@ class CollectionPlaylistsRobolectricTest : CollectionRobolectricTestBase() {
             // Tap "+ Add Surah" and search for a reciter beyond index 8 (R1-MAJOR-5)
             composeRule.onNodeWithText("Add Surah").performClick()
             composeRule.waitForIdle()
-            composeRule.onNodeWithText("Search reciters...").performTextInput(deepReciter.name)
+            composeRule.onNodeWithContentDescription("Search reciters...").performTextInput(deepReciter.name)
             composeRule.waitForIdle()
 
             composeRule.onNode(hasText(deepReciter.name) and !hasSetTextAction()).performClick()
@@ -309,7 +309,7 @@ class CollectionPlaylistsRobolectricTest : CollectionRobolectricTestBase() {
             composeRule.waitForIdle()
             composeRule.onNodeWithText("Add Surah").performClick()
             composeRule.waitForIdle()
-            composeRule.onNodeWithText("Search surahs...").performTextInput(missing.id.toString())
+            composeRule.onNodeWithContentDescription("Search surahs...").performTextInput(missing.id.toString())
             composeRule.waitForIdle()
 
             assertEquals(0, countOf(missing.name))
@@ -476,7 +476,7 @@ class CollectionPlaylistsRobolectricTest : CollectionRobolectricTestBase() {
             val wanted = surahsRecordedBy(surahs, controller.uiState.value.catalogReciters.first())
                 .last { '-' in it.name }
             val typed = wanted.name.lowercase().replace('-', ' ')
-            composeRule.onNodeWithText("Search surahs...").performTextInput(typed)
+            composeRule.onNodeWithContentDescription("Search surahs...").performTextInput(typed)
             composeRule.waitUntil(5_000) { countOf(wanted.name) == 1 }
             composeRule.onNode(hasText(typed) and hasSetTextAction()).performTextReplacement("qqqqzz")
             composeRule.waitUntil(5_000) { countOf("No results found") == 1 }

@@ -16,7 +16,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -96,14 +95,10 @@ internal fun AddTrackToPlaylistSheet(
         },
     ) {
         if (reciters.isNotEmpty()) {
-            OutlinedTextField(
+            CollectionTextField(
                 value = reciterQuery,
                 onValueChange = { reciterQuery = it },
-                singleLine = true,
-                placeholder = {
-                    Text(strings.get("sheets:reciterPicker.searchPlaceholder", "Search reciters..."))
-                },
-                shape = RoundedCornerShape(12.dp),
+                placeholder = strings.get("sheets:reciterPicker.searchPlaceholder", "Search reciters..."),
                 modifier = Modifier.fillMaxWidth(),
             )
             Spacer(Modifier.height(8.dp))
@@ -160,14 +155,10 @@ internal fun AddTrackToPlaylistSheet(
             Spacer(Modifier.height(10.dp))
         }
 
-        OutlinedTextField(
+        CollectionTextField(
             value = searchQuery,
             onValueChange = { searchQuery = it },
-            singleLine = true,
-            placeholder = {
-                Text(strings.get("sheets:organize.searchSurahs", "Search surahs..."))
-            },
-            shape = RoundedCornerShape(12.dp),
+            placeholder = strings.get("sheets:organize.searchSurahs", "Search surahs..."),
             modifier = Modifier.fillMaxWidth(),
         )
 
