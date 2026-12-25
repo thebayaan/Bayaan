@@ -304,7 +304,7 @@ jobs:
   upgrade-rn:
     name: Update lab (React Native build)
     needs: asked
-    if: contains(needs.asked.outputs.checks, '[upgrade-lab]') || contains(needs.asked.outputs.checks, '[compare-android]') || contains(needs.asked.outputs.checks, '[compare-android-hang]')
+    if: contains(needs.asked.outputs.checks, '[upgrade-lab]') || contains(needs.asked.outputs.checks, '[compare-android]')
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
@@ -365,7 +365,7 @@ jobs:
   upgrade-native:
     name: Update lab (native build)
     needs: asked
-    if: contains(needs.asked.outputs.checks, '[upgrade-lab]') || contains(needs.asked.outputs.checks, '[compare-android]') || contains(needs.asked.outputs.checks, '[compare-android-hang]')
+    if: contains(needs.asked.outputs.checks, '[upgrade-lab]') || contains(needs.asked.outputs.checks, '[compare-android]')
     runs-on: ubuntu-latest
     timeout-minutes: 80
     defaults:
@@ -521,30 +521,23 @@ jobs:
   compare-android:
     name: Both apps side by side (Android, ${{ matrix.part.name }})
     needs: [asked, upgrade-rn, upgrade-native]
-    if: contains(needs.asked.outputs.checks, '[compare-android]') || contains(needs.asked.outputs.checks, '[compare-android-hang]')
+    if: contains(needs.asked.outputs.checks, '[compare-android]')
     concurrency:
       group: native-compare-android-${{ matrix.part.name }}-${{ github.ref }}
       cancel-in-progress: true
     strategy:
       fail-fast: false
       matrix:
-        # [compare-android-hang] asks only what makes the emulator hang on our tablet pages.
-        part: >-
-          ${{ fromJSON(contains(needs.asked.outputs.checks, '[compare-android-hang]') && '[
-          {"name": "hang-as-it-is", "screens": "new-only tablet"},
-          {"name": "hang-software-bitmaps", "screens": "new-only software-bitmaps tablet"},
-          {"name": "hang-vulkan", "screens": "new-only vulkan tablet"}
-          ]' || '[
-          {"name": "browse", "screens": "light-home light-surahs light-reciter light-surah_menu light-browse light-search light-collection new"},
-          {"name": "settings", "screens": "light-settings light-adhkar light-player"},
-          {"name": "reading", "screens": "light-mushaf light-turned light-fonts light-verse_list light-verse"},
-          {"name": "dark", "screens": "dark"},
-          {"name": "arabic", "screens": "arabic"},
-          {"name": "large", "screens": "large"},
-          {"name": "narrow", "screens": "narrow"},
-          {"name": "tablet", "screens": "vulkan tablet"},
-          {"name": "portrait", "screens": "portrait"}
-          ]') }}
+        part:
+          - {name: browse, screens: light-home light-surahs light-reciter light-surah_menu light-browse light-search light-collection new}
+          - {name: settings, screens: light-settings light-adhkar light-player}
+          - {name: reading, screens: light-mushaf light-turned light-fonts light-verse_list light-verse}
+          - {name: dark, screens: dark}
+          - {name: arabic, screens: arabic}
+          - {name: large, screens: large}
+          - {name: narrow, screens: narrow}
+          - {name: tablet, screens: vulkan tablet}
+          - {name: portrait, screens: portrait}
     runs-on: ubuntu-latest
     timeout-minutes: 110
     permissions:
