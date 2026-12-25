@@ -12,8 +12,10 @@
 #
 # device-names: how the name of the simulator starts, "iPhone" by default. Of several, separated by
 # commas, the first that exists is taken.
-# test-class: AppWalkUITests (iPhone, the default) or AppWalkPadUITests (iPad).
+# test-class: AppWalkUITests (iPhone, the default) or AppWalkPadUITests (iPad), or single flows such as
+# AppWalkUITests/testB_Bookmark; several are separated by commas.
 # IOS_VERSION (environment): only simulators whose iOS version starts so, such as 18 or 18.5.
+# STORE_BUILD (environment): "1" walks through the Release build of the same DerivedData.
 #
 # Output: the screenshots and the log of xcodebuild in <output-dir>, a line for each flow, and a GitHub
 # error annotation for each flow that failed. Exits with 1 when a flow failed or none ran.
@@ -38,6 +40,12 @@ REPORTS="$HOME/Library/Logs/DiagnosticReports"
 PRODUCTS="$IOS/DerivedData/Build/Products/Debug-iphonesimulator"
 APP="$PRODUCTS/Bayaan.app"
 RUNNER="$PRODUCTS/BayaanUITests-Runner.app"
+if [[ -n "${STORE_BUILD:-}" ]]; then
+  # xcodebuild takes the app from the Debug products, next to the tests.
+  rm -rf "$APP"
+  ditto "$IOS/DerivedData/Build/Products/Release-iphonesimulator/Bayaan.app" "$APP"
+  export TEST_RUNNER_BAYAAN_WALK_STORE_BUILD=1
+fi
 for product in "$APP" "$RUNNER"; do
   if [[ ! -d "$product" ]]; then
     echo "::error::$product is missing; run build-for-testing first"
@@ -171,6 +179,9 @@ watch_for_hangs() {
   done
 }
 
+only=()
+while read -r part; do only+=("-only-testing:BayaanUITests/$part"); done < <(tr ',' '\n' <<<"$CLASS")
+
 cd "$IOS"
 set +e
 watch_for_hangs &
@@ -184,7 +195,7 @@ xcodebuild test-without-building \
   -sdk iphonesimulator \
   -destination "platform=iOS Simulator,id=$UDID" \
   -derivedDataPath DerivedData \
-  -only-testing:"BayaanUITests/$CLASS" \
+  "${only[@]}" \
   -resultBundlePath "$work/walk.xcresult" \
   -parallel-testing-enabled NO \
   -test-timeouts-enabled YES \
