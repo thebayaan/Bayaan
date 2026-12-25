@@ -22,7 +22,7 @@ private const val FALLBACK_TRANSLATION_ID = "saheeh"
  * Rows already shown stay until their replacements are ready.
  */
 internal fun MushafViewModel.refreshVerseByVerseEntries(centerPage: Int, forceReload: Boolean = true) {
-    val window = ((centerPage - 1).coerceAtLeast(1)..(centerPage + 1).coerceAtMost(TOTAL_MUSHAF_PAGES)).toSet()
+    val window = verseWindowFor(centerPage)
     for (stale in versePageJobs.keys.filter { forceReload || it !in window }) {
         versePageJobs.remove(stale)?.cancel()
     }
@@ -45,6 +45,12 @@ internal fun MushafViewModel.refreshVerseByVerseEntries(centerPage: Int, forceRe
         }
         versePageJobs[page] = viewModelScope.launch { loadVerseEntries(page) }
     }
+}
+
+/** The pages whose verses are loaded: one more ahead in the continuous list, where several short pages can show. */
+internal fun MushafViewModel.verseWindowFor(centerPage: Int): Set<Int> {
+    val ahead = if (_uiState.value.scrollMode == MushafScrollMode.VERTICAL) 2 else 1
+    return ((centerPage - 1).coerceAtLeast(1)..(centerPage + ahead).coerceAtMost(TOTAL_MUSHAF_PAGES)).toSet()
 }
 
 private suspend fun MushafViewModel.loadVerseEntries(pageNumber: Int) {

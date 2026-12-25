@@ -50,6 +50,15 @@ class MushafRangeNumberingTest {
     }
 
     @Test
+    fun aVerseChosenInTheRewayahOpensThePickersOnItself() {
+        // Hafs 5 is 4 and 5 here; from the Hafs verse alone the first would be taken.
+        assertEquals(VerseKey(2, 4), numbering.startFor(VerseKey(2, 5)))
+        assertEquals(VerseKey(2, 5), numbering.ownVerse(VerseKey(2, 5)))
+        assertNull(numbering.ownVerse(VerseKey(2, 99)))
+        assertNull(RangeNumbering.HafsFallback.ownVerse(VerseKey(2, 5)))
+    }
+
+    @Test
     fun playAlsoGetsThePickedVersesOfTheRewayah() {
         assertEquals(listOf("2:5"), numbering.unitKeys(VerseKey(2, 5), VerseKey(2, 5)))
         assertEquals(listOf("2:4", "2:5"), numbering.unitKeys(VerseKey(2, 4), VerseKey(2, 5)))

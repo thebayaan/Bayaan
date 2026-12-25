@@ -17,8 +17,9 @@ fun DialogSystemBars(isDark: Boolean) {
     SideEffect {
         val window = (view.parent as? DialogWindowProvider)?.window ?: return@SideEffect
         WindowCompat.getInsetsController(window, window.decorView).apply {
-            isAppearanceLightStatusBars = !isDark
-            isAppearanceLightNavigationBars = !isDark
+            // Only a change: setting them each time asks for new insets, which can recompose the dialog without end.
+            if (isAppearanceLightStatusBars == isDark) isAppearanceLightStatusBars = !isDark
+            if (isAppearanceLightNavigationBars == isDark) isAppearanceLightNavigationBars = !isDark
         }
     }
 }

@@ -49,6 +49,18 @@ fun safeErrorText(
     if (resolved.isBlank() || resolved == key) fallback else resolved
 }.getOrDefault(fallback)
 
+/** Retries used since the app was started: a retry creates the screen anew, which must not count from zero. */
+@Stable
+class ErrorBoundarySession {
+    var retryCount by mutableIntStateOf(0)
+        internal set
+
+    companion object {
+        /** The one of this process. */
+        val current = ErrorBoundarySession()
+    }
+}
+
 /**
  * Session-scoped error boundary state machine mirroring `develop-ref/components/ErrorBoundary.tsx`.
  *
@@ -61,12 +73,12 @@ class AppErrorBoundaryState(
     val maxRetries: Int = DEFAULT_MAX_RETRIES,
     private val appName: String = DEFAULT_APP_NAME,
     private val onCrashCaptured: ((Throwable) -> Unit)? = null,
+    private val session: ErrorBoundarySession = ErrorBoundarySession.current,
 ) {
     var activeError by mutableStateOf<Throwable?>(null)
         private set
 
-    var retryCount by mutableIntStateOf(0)
-        private set
+    val retryCount: Int get() = session.retryCount
 
     val hasError: Boolean get() = activeError != null
     val canRetry: Boolean get() = retryCount < maxRetries
@@ -79,7 +91,7 @@ class AppErrorBoundaryState(
     /** Consumes one session retry if available and clears [activeError]. Returns true if retried. */
     fun retry(): Boolean {
         if (!canRetry) return false
-        retryCount += 1
+        session.retryCount += 1
         activeError = null
         return true
     }
@@ -123,6 +135,7 @@ class AppErrorBoundaryState(
         fun fromEngine(
             engine: BayaanEngine?,
             onCrashCaptured: ((Throwable) -> Unit)? = null,
+            session: ErrorBoundarySession = ErrorBoundarySession.current,
         ): AppErrorBoundaryState {
             val maxRetries = runCatching {
                 engine?.settingsTelemetryConfig()?.errorBoundaryMaxSessionRetries?.toInt()
@@ -134,6 +147,7 @@ class AppErrorBoundaryState(
                 maxRetries = maxRetries,
                 appName = appName,
                 onCrashCaptured = onCrashCaptured,
+                session = session,
             )
         }
     }

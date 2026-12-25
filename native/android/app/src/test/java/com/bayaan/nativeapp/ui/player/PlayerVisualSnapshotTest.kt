@@ -423,6 +423,28 @@ class PlayerVisualSnapshotTest {
         }
     }
 
+    // @ai-start
+    private fun captureTabletPlayer(name: String) = withHydratedSnapshotHarness("snap_$name") { session, i18n, fontProvider ->
+        composeRule.setContent {
+            SnapshotShell(session, i18n, fontProvider, session.repository.getReadingThemeCatalog().defaultLight) {
+                FullPlayerSheet(state = samplePlayerUiState(), actions = PlayerActions(), onDismiss = {})
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.mainClock.advanceTimeBy(500L)
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage(snapshotFilePath("$name.png"))
+    }
+
+    @Test
+    @Config(sdk = [34], application = Application::class, qualifiers = "w1280dp-h800dp-xhdpi")
+    fun playerTabletLandscape() = captureTabletPlayer("player_tablet_landscape")
+
+    @Test
+    @Config(sdk = [34], application = Application::class, qualifiers = "w800dp-h1280dp-xhdpi")
+    fun playerTabletPortrait() = captureTabletPlayer("player_tablet_portrait")
+    // @ai-end
+
     // ── 8. Tablet Docked Player (Expanded Sidebar, NO Progress Bar) ──────────
 
     @Test

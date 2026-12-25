@@ -36,15 +36,13 @@ import androidx.compose.ui.unit.dp
 import com.bayaan.nativeapp.ui.theme.Bayaan
 import com.bayaan.nativeapp.ui.theme.BayaanDimens
 
-/** The cards in a leading column beside the pane. */
+/** The cards of a phone held sideways, in a leading column beside the pane. */
 @Composable
 internal fun BoxWithConstraintsScope.PlayerTwoColumnLayout(
     dismissDrag: PlayerDismissDrag,
-    isTablet: Boolean,
     headerCard: @Composable (Modifier) -> Unit,
     noticePill: @Composable (Modifier) -> Unit,
     controlsCardContent: @Composable () -> Unit,
-    paneSwitcher: @Composable (Modifier) -> Unit,
     movablePane: @Composable (PaddingValues, Boolean) -> Unit,
 ) {
     val leadingWidth = (maxWidth * 0.4f).coerceIn(380.dp, 520.dp)
@@ -68,16 +66,8 @@ internal fun BoxWithConstraintsScope.PlayerTwoColumnLayout(
             noticePill(Modifier.fillMaxWidth())
             Box(modifier = Modifier.playerDismissHandle(dismissDrag)) { controlsCardContent() }
         }
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxHeight(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            if (isTablet) paneSwitcher(Modifier.playerDismissHandle(dismissDrag))
-            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                movablePane(PaddingValues(horizontal = 12.dp + paneMargin, vertical = 12.dp), false)
-            }
+        Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+            movablePane(PaddingValues(horizontal = 12.dp + paneMargin, vertical = 12.dp), false)
         }
     }
 }
@@ -85,7 +75,6 @@ internal fun BoxWithConstraintsScope.PlayerTwoColumnLayout(
 /** The pane edge to edge, with the cards floating over it. */
 @Composable
 internal fun BoxWithConstraintsScope.PlayerStackedLayout(
-    isTablet: Boolean,
     movablePane: @Composable (PaddingValues, Boolean) -> Unit,
     topScrimTotalHeight: Dp,
     bottomSolidHeight: Dp,
@@ -94,7 +83,6 @@ internal fun BoxWithConstraintsScope.PlayerStackedLayout(
     bottomFadeHeight: Dp,
     bottomScrimTotalHeight: Dp,
     headerCard: @Composable (Modifier) -> Unit,
-    paneSwitcher: @Composable (Modifier) -> Unit,
     dismissDrag: PlayerDismissDrag,
     noticePill: @Composable (Modifier) -> Unit,
     density: Density,
@@ -103,21 +91,15 @@ internal fun BoxWithConstraintsScope.PlayerStackedLayout(
 ) {
     val colors = Bayaan.colors
     var controlsCardHeightDp by controlsCardHeightState
-    val cardMargin = if (isTablet) {
-        ((maxWidth - ReadingColumnMaxWidth) / 2).coerceAtLeast(BayaanDimens.PlayerOverlayMargin)
-    } else {
-        BayaanDimens.PlayerOverlayMargin
-    }
-    val paneMargin = if (isTablet) ((maxWidth - ReadingColumnMaxWidth) / 2).coerceAtLeast(0.dp) else 0.dp
-    val switcherSpace = if (isTablet) PaneSwitcherHeight + 10.dp else 0.dp
+    val cardMargin = BayaanDimens.PlayerOverlayMargin
 
     // 1. Edge-to-edge pane under the cards
     movablePane(
         PaddingValues(
-            top = topScrimTotalHeight + switcherSpace,
+            top = topScrimTotalHeight,
             bottom = bottomSolidHeight + 24.dp,
-            start = 12.dp + paneMargin,
-            end = 12.dp + paneMargin,
+            start = 12.dp,
+            end = 12.dp,
         ),
         allowImmersive,
     )
@@ -135,8 +117,7 @@ internal fun BoxWithConstraintsScope.PlayerStackedLayout(
             .fillMaxWidth(),
     ) {
         val topSolidStop = (
-            (topScrimTotalHeight + switcherSpace - 20.dp).value /
-                (topScrimTotalHeight + switcherSpace).value.coerceAtLeast(1f)
+            (topScrimTotalHeight - 20.dp).value / topScrimTotalHeight.value.coerceAtLeast(1f)
             ).coerceIn(0.45f, 0.90f)
         val topScrimBrush = remember(colors.background, topSolidStop) {
             Brush.verticalGradient(
@@ -148,7 +129,7 @@ internal fun BoxWithConstraintsScope.PlayerStackedLayout(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(topScrimTotalHeight + switcherSpace)
+                .height(topScrimTotalHeight)
                 .background(topScrimBrush),
         )
     }
@@ -192,10 +173,7 @@ internal fun BoxWithConstraintsScope.PlayerStackedLayout(
                 end = cardMargin,
             ),
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            headerCard(Modifier)
-            if (isTablet) paneSwitcher(Modifier.padding(top = 10.dp).playerDismissHandle(dismissDrag))
-        }
+        headerCard(Modifier)
     }
 
     // 3. Playback failure and rewayah notices (below the header)
@@ -204,8 +182,7 @@ internal fun BoxWithConstraintsScope.PlayerStackedLayout(
             .align(Alignment.TopCenter)
             .statusBarsPadding()
             .padding(
-                top = BayaanDimens.PlayerHeaderTopInset + BayaanDimens.PlayerHeaderMinHeight +
-                    switcherSpace + 10.dp,
+                top = BayaanDimens.PlayerHeaderTopInset + BayaanDimens.PlayerHeaderMinHeight + 10.dp,
                 start = 16.dp,
                 end = 16.dp,
             ),

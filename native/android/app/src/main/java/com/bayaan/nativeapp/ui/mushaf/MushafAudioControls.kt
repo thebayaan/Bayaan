@@ -46,7 +46,7 @@ private fun MushafViewModel.startMushafPlayback(
     playbackStartJob = viewModelScope.launch {
         val recording = chosenMushafRecording(repository.getReciters(), savedRewayatId)
         if (recording == null) {
-            _uiState.update { it.copy(pendingPlaybackStart = start) }
+            _uiState.update { it.copy(pendingPlaybackStart = start, pendingPlaybackUnitKey = startUnitKey) }
             return@launch
         }
         if (!recording.covers(start.surah)) {
@@ -102,7 +102,7 @@ internal fun FfiVerseUnit.toAudioUnit(rewayah: RewayahId): FfiAudioUnitTarget? {
 
 /** The playback options were closed: the next one opens on the page again. */
 fun MushafViewModel.clearPendingPlaybackStart() {
-    _uiState.update { it.copy(pendingPlaybackStart = null) }
+    _uiState.update { it.copy(pendingPlaybackStart = null, pendingPlaybackUnitKey = null) }
 }
 
 /** First and last verse of the page on screen, or null when the page data is unavailable. */
