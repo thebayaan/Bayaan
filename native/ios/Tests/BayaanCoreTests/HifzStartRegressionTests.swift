@@ -199,6 +199,18 @@ final class HifzStartRegressionTests: HifzRegressionTestCase {
 
     // MARK: Download errors
 
+    @MainActor
+    func testTheIntroSheetOpensWithoutTheFailureOfAnEarlierAttempt() async throws {
+        let rig = try Rig(missing: HifzModelArtifact.v1BundleArtifacts, downloader: StubDownloader())
+        defer { rig.cleanUp() }
+        let manager = rig.controller.modelManager
+        rig.controller.startModelDownload(autoStartAfter: false)
+        await Self.wait(attempts: 1_000) { manager.state.lastError != nil && !manager.state.isDownloading }
+        XCTAssertNotNil(manager.state.lastError)
+        manager.forgetEarlierFailure()
+        XCTAssertNil(manager.state.lastError)
+    }
+
     func testAFailedDownloadIsSaidInTheReadersWords() {
         XCTAssertNil(ModelManagerState().downloadErrorText(engine: nil, language: .en))
         let failed = ModelManagerState(lastError: "exhausted 4 attempts (NSURLErrorDomain:-1005)")
