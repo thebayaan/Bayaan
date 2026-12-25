@@ -301,7 +301,7 @@ jobs:
   upgrade-rn:
     name: Update lab (React Native build)
     needs: asked
-    if: contains(needs.asked.outputs.checks, '[upgrade-lab]')
+    if: contains(needs.asked.outputs.checks, '[upgrade-lab]') || contains(needs.asked.outputs.checks, '[compare-android]')
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
@@ -362,7 +362,7 @@ jobs:
   upgrade-native:
     name: Update lab (native build)
     needs: asked
-    if: contains(needs.asked.outputs.checks, '[upgrade-lab]')
+    if: contains(needs.asked.outputs.checks, '[upgrade-lab]') || contains(needs.asked.outputs.checks, '[compare-android]')
     runs-on: ubuntu-latest
     timeout-minutes: 80
     defaults:
@@ -517,6 +517,57 @@ jobs:
         with:
           name: upgrade-lab-result
           path: ${{ runner.temp }}/lab
+          retention-days: 7
+
+  # Pictures of the same screens in the React Native app and in the native app, on the same emulator with
+  # the data of the last [upgrade-lab]. Look at the pairs: no script judges them.
+  compare-android:
+    name: Both apps side by side (Android)
+    needs: [asked, upgrade-rn, upgrade-native]
+    if: contains(needs.asked.outputs.checks, '[compare-android]')
+    concurrency:
+      group: native-compare-android-${{ github.ref }}
+      cancel-in-progress: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 110
+    permissions:
+      contents: read
+      actions: read
+    defaults:
+      run:
+        working-directory: native
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Both apps
+        uses: actions/download-artifact@v4
+        with:
+          pattern: upgrade-lab-*
+          path: ${{ runner.temp }}/apps
+          merge-multiple: true
+
+      - name: Start the emulator
+        uses: ./native/ci/android-emulator
+
+      - name: Take the pictures
+        timeout-minutes: 90
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tools="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
+          "$tools/apksigner" sign --ks ../android/app/debug.keystore --ks-pass pass:android "$RUNNER_TEMP/apps/native.apk"
+          id=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=upgrade-lab-result&per_page=1" --jq '.artifacts[0].id')
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$RUNNER_TEMP/saved.zip"
+          unzip -q "$RUNNER_TEMP/saved.zip" rn.tar -d "$RUNNER_TEMP"
+          python3 -u scripts/compare-android.py "$RUNNER_TEMP/apps/rn.apk" "$RUNNER_TEMP/apps/native.apk" "$RUNNER_TEMP/compare" "$RUNNER_TEMP/rn.tar"
+
+      - name: Upload the pictures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: compare-android
+          path: ${{ runner.temp }}/compare
           retention-days: 7
 
   # The same update on an iPhone simulator. The builds are kept, as Macs are few.
