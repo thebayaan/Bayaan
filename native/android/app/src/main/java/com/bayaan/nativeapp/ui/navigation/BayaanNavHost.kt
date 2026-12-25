@@ -650,14 +650,15 @@ fun BayaanNavHost(
     val navInset: Dp = with(density) { WindowInsets.navigationBars.getBottom(density).toDp() }
     // Taller than the minimum at large font sizes.
     var tabBarHeight by remember { mutableStateOf(BayaanDimens.TabBarHeight) }
+    var miniPlayerHeight by remember { mutableStateOf(BayaanDimens.MiniPlayerHeight) }
     val contentBottom: Dp = if (isTablet) {
         if (isMushafRoute) 0.dp else navInset
     } else {
         when {
             chrome.showTabBar && showMini -> navInset + tabBarHeight +
-                BayaanDimens.MiniPlayerGapAboveTabBar + BayaanDimens.MiniPlayerHeight + 8.dp
+                BayaanDimens.MiniPlayerGapAboveTabBar + miniPlayerHeight + 8.dp
             chrome.showTabBar -> navInset + tabBarHeight + 8.dp
-            showMini -> navInset + BayaanDimens.MiniPlayerHeight + 16.dp
+            showMini -> navInset + miniPlayerHeight + 16.dp
             isMushafRoute -> 0.dp
             else -> navInset
         }
@@ -776,7 +777,13 @@ fun BayaanNavHost(
                         .navigationBarsPadding(),
                 ) {
                     if (showMini) {
-                        miniPlayerSlot(miniPlayerState, playerActions, Modifier.fillMaxWidth())
+                        miniPlayerSlot(
+                            miniPlayerState,
+                            playerActions,
+                            Modifier
+                                .fillMaxWidth()
+                                .onSizeChanged { miniPlayerHeight = with(density) { it.height.toDp() } },
+                        )
                         Spacer(
                             modifier = Modifier.height(
                                 if (chrome.showTabBar) BayaanDimens.MiniPlayerGapAboveTabBar else 8.dp,
