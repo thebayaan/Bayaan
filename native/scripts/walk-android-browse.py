@@ -189,7 +189,7 @@ def whats_new():
 
     open_tab("Settings")
     tap_at(scroll_to("What's New"))
-    find("What's new in Bayaan")
+    find(re.compile(r"^Version [\d.]+ · "))
     save("whats-new-page")
     replay = [e for e in elements() if e.description == "What's New"]
     expect(replay, "the page has no button for the cards")
@@ -197,7 +197,7 @@ def whats_new():
     find("Skip")
     save("welcome-again")
     tap("Skip")
-    find("What's new in Bayaan")
+    find(re.compile(r"^Version [\d.]+ · "))
 
 
 def search_and_recents():
