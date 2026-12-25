@@ -1,18 +1,12 @@
 package com.bayaan.nativeapp.ui.navigation
 
-import android.os.Build
-import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -25,18 +19,15 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -47,26 +38,15 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
-import androidx.navigation.NavType
-import androidx.navigation.compose.NavHost
-import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
-import androidx.navigation.navArgument
-import com.bayaan.core.ffi.FfiDeepLinkThemeHint
-import com.bayaan.core.ffi.FfiWidgetCommand
-import com.bayaan.nativeapp.R
 import com.bayaan.nativeapp.core.BayaanApplication
 import com.bayaan.nativeapp.core.BayaanRepository
 import com.bayaan.nativeapp.core.MiniPlayerState
@@ -76,11 +56,9 @@ import com.bayaan.nativeapp.core.PlayerUiState
 import com.bayaan.nativeapp.core.appSettingsPatch
 import com.bayaan.nativeapp.core.model.AudioSourceKind
 import com.bayaan.nativeapp.core.model.LanguageCode
-import com.bayaan.nativeapp.core.model.MushafScript
 import com.bayaan.nativeapp.core.model.PlaybackStatus
 import com.bayaan.nativeapp.core.model.RewayahId
 import com.bayaan.nativeapp.core.model.VerseKey
-import com.bayaan.nativeapp.core.toFfi
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.ui.collection.CollectionDestination
 import com.bayaan.nativeapp.ui.components.BayaanBottomTabBar
@@ -88,7 +66,6 @@ import com.bayaan.nativeapp.ui.components.LocalBayaanRepository
 import com.bayaan.nativeapp.ui.components.LocalFloatingChromeBottomPadding
 import com.bayaan.nativeapp.ui.components.TabBarItem
 import com.bayaan.nativeapp.ui.components.TabletLayout
-import com.bayaan.nativeapp.ui.components.icons.BayaanIcon
 import com.bayaan.nativeapp.ui.mushaf.LocalOpenContentSettings
 import com.bayaan.nativeapp.ui.mushaf.MushafSearchFlash
 import com.bayaan.nativeapp.ui.player.FullPlayerSheet
@@ -101,153 +78,11 @@ import com.bayaan.nativeapp.ui.settings.SettingsRoutes
 import com.bayaan.nativeapp.ui.theme.Bayaan
 import com.bayaan.nativeapp.ui.theme.BayaanDimens
 import com.bayaan.nativeapp.widget.WidgetCommandDispatcherRegistry
-import com.bayaan.nativeapp.widget.WidgetEngineLocator
-import java.util.TimeZone
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import org.json.JSONObject
-
-/**
- * Strictly the 5 `origin/develop` top-level tabs hosted inside the single root `NavHost`
- * (`develop-ref/app/(tabs)/_layout.tsx:170-180`).
- *
- * Mushaf is always a full-screen stack route above tabs (never a tab), and no 6th `Hifz`
- * tab or `Khatmah` route exists in `origin/develop`.
- */
-enum class TopLevelTab(
-    val route: String,
-    val labelResId: Int,
-    val fallbackLabel: String,
-    val icon: BayaanIcon,
-    val i18nKey: String,
-) {
-    HOME(BayaanRoutes.HOME, R.string.nav_home, "Home", BayaanIcon.Home, "common:tabs.home"),
-    SURAHS(BayaanRoutes.SURAHS, R.string.nav_surahs, "Surahs", BayaanIcon.Quran, "common:tabs.surahs"),
-    SEARCH(BayaanRoutes.SEARCH, R.string.nav_search, "Search", BayaanIcon.Search, "common:tabs.search"),
-    COLLECTION(BayaanRoutes.COLLECTION, R.string.nav_collection, "Collection", BayaanIcon.Collection, "common:tabs.collection"),
-    SETTINGS(BayaanRoutes.SETTINGS, R.string.nav_settings, "Settings", BayaanIcon.Settings, "common:tabs.settings");
-
-    companion object {
-        /** Strictly the 5 `origin/develop` tabs in canonical order. */
-        val all: List<TopLevelTab> = entries
-    }
-}
-
-/**
- * Authoritative 6-level Android hardware-Back / system-gesture priority contract matching
- * `ANDROID_SPEC.md` §3.2 and `develop-ref` (`VerseActionsSheet`, `PlayerHost`, `MushafSearchView`,
- * `MainActivity.kt:52-64`):
- *
- * 1. [SUB_SHEET]: `VerseActionsSheet` sub-screen (`tafseer`, `share`, `note`, `words`, `similar`,
- *    `phrases`, etc.) -> step back to Actions Hub.
- * 2. [HUB_OR_MODAL]: Actions Hub / `ModalBottomSheet` / `AdaptiveActionSheet` / `WhatsNewModal` /
- *    `ShareCardSheet` -> dismiss modal.
- * 3. [FULL_PLAYER]: Full Player -> exit `isImmersive` / queue / control sheet first, then collapse
- *    to MiniPlayer.
- * 4. [READER_OR_DETAIL]: Mushaf `MushafSearchView` (clear focus -> close search) or active detail /
- *    reader stack route (`mushaf`, `reciterDetail`, `browseAll`, `systemPlaylist`, `adhkar`,
- *    `uploads`, sub-screen inside `Collection` or `Settings`) -> pop to tab root.
- * 5. [TAB_ROOT_TO_HOME]: Non-Home top-level tab root (`Surahs`, `Search`, `Collection`, `Settings`)
- *    -> switch back to `Home`.
- * 6. [HOME_ROOT_BACKGROUND]: Root `Home` screen -> on API <= 30 `moveTaskToBack(false)`, on
- *    API >= 31 delegate to system default backgrounding (Predictive Back safe).
- */
-enum class BayaanBackStackLevel(val priority: Int) {
-    SUB_SHEET(1),
-    HUB_OR_MODAL(2),
-    FULL_PLAYER(3),
-    READER_OR_DETAIL(4),
-    TAB_ROOT_TO_HOME(5),
-    HOME_ROOT_BACKGROUND(6),
-}
-
-/** Snapshot of active shell layers evaluated by [BayaanBackStackPolicy.resolve]. */
-data class BayaanBackStackSnapshot(
-    val hasVerseActionsSubScreen: Boolean = false,
-    val hasHubOrModalSheetOpen: Boolean = false,
-    val isFullPlayerOpen: Boolean = false,
-    val hasReaderSearchOrDetailOnStack: Boolean = false,
-    val currentRoute: String? = BayaanRoutes.HOME,
-)
-
-/** Action produced by Level-6 root back handling. */
-enum class RootBackAction {
-    MOVE_TASK_TO_BACK,
-    SYSTEM_DEFAULT,
-}
-
-/** Pure policy resolving the exact 6-level Android Back priority for runtime & unit tests. */
-object BayaanBackStackPolicy {
-    fun resolve(snapshot: BayaanBackStackSnapshot): BayaanBackStackLevel = when {
-        snapshot.hasVerseActionsSubScreen -> BayaanBackStackLevel.SUB_SHEET
-        snapshot.hasHubOrModalSheetOpen -> BayaanBackStackLevel.HUB_OR_MODAL
-        snapshot.isFullPlayerOpen -> BayaanBackStackLevel.FULL_PLAYER
-        snapshot.hasReaderSearchOrDetailOnStack ||
-            (snapshot.currentRoute != null && !BayaanRoutes.isTopLevel(snapshot.currentRoute)) ->
-            BayaanBackStackLevel.READER_OR_DETAIL
-        BayaanRoutes.isTopLevel(snapshot.currentRoute) &&
-            snapshot.currentRoute != BayaanRoutes.HOME ->
-            BayaanBackStackLevel.TAB_ROOT_TO_HOME
-        else -> BayaanBackStackLevel.HOME_ROOT_BACKGROUND
-    }
-
-    /**
-     * Matches `develop-ref/android/app/src/main/java/com/bayaan/app/MainActivity.kt:52-64`:
-     * API <= 30 (`Build.VERSION_CODES.R`) explicitly moves the root task to background instead of
-     * finishing the Activity, aligning with Android 12+ (API >= 31) default back behavior.
-     */
-    fun rootBackActionForSdk(sdkInt: Int = Build.VERSION.SDK_INT): RootBackAction =
-        if (sdkInt <= Build.VERSION_CODES.R) {
-            RootBackAction.MOVE_TASK_TO_BACK
-        } else {
-            RootBackAction.SYSTEM_DEFAULT
-        }
-}
-
-sealed interface DeepLinkTarget {
-    /** Opens the Mushaf at [page], or at the last-read page from Rust `UserDb` when [page] is `null`. */
-    data class MushafPage(
-        val page: Int? = null,
-        val rewayah: RewayahId? = null,
-        val themeHint: FfiDeepLinkThemeHint? = null,
-    ) : DeepLinkTarget
-
-    data class QuranVerse(
-        val verseKey: VerseKey,
-        val rewayah: RewayahId? = null,
-        val wordPosition: Int? = null,
-        val themeHint: FfiDeepLinkThemeHint? = null,
-    ) : DeepLinkTarget
-
-    data class Reciter(
-        val reciterId: String,
-        val surah: Int? = null,
-        val rewayah: String? = null,
-        val startSeconds: Int? = null,
-    ) : DeepLinkTarget
-
-    data class Adhkar(
-        val categoryId: String? = null,
-        val dhikrId: String? = null,
-        val openSaved: Boolean = false,
-        val focusInList: Boolean = false,
-    ) : DeepLinkTarget
-
-    data object AdhkarPlaying : DeepLinkTarget
-
-    data class CollectionSection(val section: String) : DeepLinkTarget
-
-    data class Uploads(val organizeUploadId: String? = null) : DeepLinkTarget
-
-    data class WidgetCommand(val command: FfiWidgetCommand) : DeepLinkTarget
-
-    data class Tab(val route: String) : DeepLinkTarget
-
-    data object OpenPlayer : DeepLinkTarget
-}
 
 /**
  * Single-stack Navigation Compose root host for Bayaan (`origin/develop` strict 5-tab shell):
@@ -1027,384 +862,5 @@ fun BayaanNavHost(
     }
 }
 
-@Composable
-private fun BayaanNavGraph(
-    navController: NavHostController,
-    destinationScope: BayaanDestinationScope,
-    settingsNavNonce: Long,
-    screens: BayaanScreenSlots,
-) {
-    // Read as state inside each destination, so a new nonce reaches the screen on show even
-    // when the route stays the same.
-    val scope by rememberUpdatedState(destinationScope)
-    val currentSettingsNonce by rememberUpdatedState(settingsNavNonce)
-    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    val strings = LocalBayaanStrings.current
-
-    NavHost(
-        navController = navController,
-        startDestination = BayaanRoutes.HOME,
-        modifier = Modifier.fillMaxSize(),
-    ) {
-        composable(BayaanRoutes.HOME) { screens.home(scope) }
-        composable(BayaanRoutes.SURAHS) { screens.surahs(scope) }
-        composable(BayaanRoutes.SEARCH) { screens.search(scope) }
-        composable(BayaanRoutes.COLLECTION) { screens.collection(scope) }
-        composable(BayaanRoutes.SETTINGS) {
-            key(currentSettingsNonce) { screens.settings(scope) }
-        }
-        composable(BayaanRoutes.RECITERS) {
-            val slot = screens.reciters
-            if (slot != null) {
-                slot(scope)
-            } else {
-                UnavailableDestination(strings.get("common:terms.reciters", fallback = "Reciters"), scope.actions.back)
-            }
-        }
-
-        composable(
-            route = BayaanRoutes.BROWSE_RECITERS_PATTERN,
-            arguments = listOf(
-                navArgument(BayaanRoutes.ARG_SURAH) {
-                    type = NavType.IntType
-                    defaultValue = 0
-                },
-                navArgument(BayaanRoutes.ARG_TEACHER) {
-                    type = NavType.StringType
-                    nullable = true
-                    defaultValue = null
-                },
-                navArgument(BayaanRoutes.ARG_STUDENT) {
-                    type = NavType.StringType
-                    nullable = true
-                    defaultValue = null
-                },
-                navArgument(BayaanRoutes.ARG_COLLECTION) {
-                    type = NavType.StringType
-                    nullable = true
-                    defaultValue = null
-                },
-                navArgument(BayaanRoutes.ARG_TITLE) {
-                    type = NavType.StringType
-                    nullable = true
-                    defaultValue = null
-                },
-            ),
-        ) { entry ->
-            val args = BayaanRoutes.parseBrowseRecitersArgs(
-                surahId = entry.arguments?.getInt(BayaanRoutes.ARG_SURAH)?.takeIf { it > 0 },
-                teacher = entry.arguments?.getString(BayaanRoutes.ARG_TEACHER),
-                student = entry.arguments?.getString(BayaanRoutes.ARG_STUDENT),
-                collectionKindName = entry.arguments?.getString(BayaanRoutes.ARG_COLLECTION),
-                title = entry.arguments?.getString(BayaanRoutes.ARG_TITLE),
-            )
-            val slot = screens.browseReciters
-            if (slot != null) {
-                slot(scope, args)
-            } else {
-                UnavailableDestination(strings.get("common:terms.reciters", fallback = "Reciters"), scope.actions.back)
-            }
-        }
-
-        composable(BayaanRoutes.BROWSE_SURAHS) {
-            val slot = screens.browseSurahs
-            if (slot != null) {
-                slot(scope)
-            } else {
-                UnavailableDestination(strings.get("common:tabs.surahs", fallback = "Surahs"), scope.actions.back)
-            }
-        }
-
-        composable(
-            route = BayaanRoutes.SYSTEM_PLAYLIST_PATTERN,
-            arguments = listOf(navArgument(BayaanRoutes.ARG_PLAYLIST_ID) { type = NavType.StringType }),
-        ) { entry ->
-            val playlistId = entry.arguments?.getString(BayaanRoutes.ARG_PLAYLIST_ID).orEmpty()
-            val slot = screens.systemPlaylist
-            if (slot != null && playlistId.isNotBlank()) {
-                slot(scope, playlistId)
-            } else {
-                UnavailableDestination(strings.get("common:terms.playlist", fallback = "Playlist"), scope.actions.back)
-            }
-        }
-
-        composable(
-            route = BayaanRoutes.PLAYLIST_PATTERN,
-            arguments = listOf(navArgument(BayaanRoutes.ARG_PLAYLIST_ID) { type = NavType.StringType }),
-        ) { entry ->
-            PlaylistPageDestination(
-                scope = scope,
-                playlistId = entry.arguments?.getString(BayaanRoutes.ARG_PLAYLIST_ID).orEmpty(),
-                collection = screens.collection,
-            )
-        }
-
-        composable(
-            route = BayaanRoutes.RECITER_DETAIL_PATTERN,
-            arguments = listOf(
-                navArgument(BayaanRoutes.ARG_RECITER_ID) { type = NavType.StringType },
-                navArgument(BayaanRoutes.ARG_REWAYAT_ID) {
-                    type = NavType.StringType
-                    nullable = true
-                    defaultValue = null
-                },
-                navArgument(BayaanRoutes.ARG_SURAH_ID) {
-                    type = NavType.IntType
-                    defaultValue = 0
-                },
-                navArgument(BayaanRoutes.ARG_START_SECONDS) {
-                    type = NavType.IntType
-                    defaultValue = 0
-                },
-            ),
-        ) { entry ->
-            val args = BayaanRoutes.parseReciterDetailArgs(
-                reciterId = entry.arguments?.getString(BayaanRoutes.ARG_RECITER_ID),
-                rewayatId = entry.arguments?.getString(BayaanRoutes.ARG_REWAYAT_ID),
-                surahId = entry.arguments?.getInt(BayaanRoutes.ARG_SURAH_ID)?.takeIf { it > 0 },
-                startSeconds = entry.arguments?.getInt(BayaanRoutes.ARG_START_SECONDS)?.takeIf { it > 0 },
-            )
-            val slot = screens.reciterDetail
-            if (slot != null) {
-                slot(scope, args)
-            } else {
-                UnavailableDestination(strings.get("common:terms.reciter", fallback = "Reciter"), scope.actions.back)
-            }
-        }
-
-        composable(
-            route = BayaanRoutes.ADHKAR_PATTERN,
-            arguments = listOf(
-                navArgument(BayaanRoutes.ARG_CATEGORY) {
-                    type = NavType.StringType
-                    nullable = true
-                    defaultValue = null
-                },
-                navArgument(BayaanRoutes.ARG_DHIKR_ID) {
-                    type = NavType.StringType
-                    nullable = true
-                    defaultValue = null
-                },
-                navArgument(BayaanRoutes.ARG_SAVED) {
-                    type = NavType.BoolType
-                    defaultValue = false
-                },
-                navArgument(BayaanRoutes.ARG_FOCUS) {
-                    type = NavType.BoolType
-                    defaultValue = false
-                },
-            ),
-        ) { entry ->
-            val args = BayaanRoutes.parseAdhkarArgs(
-                categoryId = entry.arguments?.getString(BayaanRoutes.ARG_CATEGORY),
-                dhikrId = entry.arguments?.getString(BayaanRoutes.ARG_DHIKR_ID),
-                openSaved = entry.arguments?.getBoolean(BayaanRoutes.ARG_SAVED) ?: false,
-                focusInList = entry.arguments?.getBoolean(BayaanRoutes.ARG_FOCUS) ?: false,
-            )
-            screens.adhkar(scope, args)
-        }
-
-        composable(
-            route = BayaanRoutes.UPLOADS_PATTERN,
-            arguments = listOf(
-                navArgument(BayaanRoutes.ARG_ORGANIZE_UPLOAD_ID) {
-                    type = NavType.StringType
-                    nullable = true
-                    defaultValue = null
-                },
-            ),
-        ) { entry ->
-            val organizeUploadId = entry.arguments?.getString(BayaanRoutes.ARG_ORGANIZE_UPLOAD_ID)
-                ?.takeIf { it.isNotBlank() }
-            val slot = screens.uploads
-            if (slot != null) {
-                slot(scope, organizeUploadId)
-            } else {
-                UnavailableDestination(strings.get("common:terms.uploads", fallback = "Uploads"), scope.actions.back)
-            }
-        }
-
-        composable(
-            route = BayaanRoutes.SHARE_CARD_PATTERN,
-            arguments = listOf(
-                navArgument(BayaanRoutes.ARG_SURAH) { type = NavType.IntType },
-                navArgument(BayaanRoutes.ARG_AYAH) { type = NavType.IntType },
-                navArgument(BayaanRoutes.ARG_END) {
-                    type = NavType.IntType
-                    defaultValue = 0
-                },
-            ),
-        ) { entry ->
-            val args = BayaanRoutes.parseShareCardArgs(
-                surah = entry.arguments?.getInt(BayaanRoutes.ARG_SURAH),
-                ayah = entry.arguments?.getInt(BayaanRoutes.ARG_AYAH),
-                end = entry.arguments?.getInt(BayaanRoutes.ARG_END)?.takeIf { it > 0 },
-            )
-            val slot = screens.shareCard
-            if (args != null && slot != null) {
-                slot(scope, args)
-            } else {
-                UnavailableDestination(strings.get("common:actions.share", fallback = "Share"), scope.actions.back)
-            }
-        }
-
-        composable(
-            route = BayaanRoutes.SETTINGS_PAGE_PATTERN,
-            arguments = listOf(navArgument(BayaanRoutes.ARG_SETTINGS_ROUTE) { type = NavType.StringType }),
-        ) { entry ->
-            screens.settingsPage(scope, entry.arguments?.getString(BayaanRoutes.ARG_SETTINGS_ROUTE).orEmpty())
-        }
-
-        composable(
-            route = BayaanRoutes.MUSHAF_PATTERN,
-            arguments = listOf(
-                navArgument(BayaanRoutes.ARG_PAGE) {
-                    type = NavType.IntType
-                    defaultValue = 1
-                },
-                navArgument(BayaanRoutes.ARG_SURAH) {
-                    type = NavType.IntType
-                    defaultValue = 0
-                },
-                navArgument(BayaanRoutes.ARG_AYAH) {
-                    type = NavType.IntType
-                    defaultValue = 0
-                },
-                navArgument(BayaanRoutes.ARG_WORD) {
-                    type = NavType.IntType
-                    defaultValue = 0
-                },
-                navArgument(BayaanRoutes.ARG_REWAYAH) {
-                    type = NavType.StringType
-                    nullable = true
-                    defaultValue = null
-                },
-            ),
-            // Exact origin/develop RTL parity (`ANDROID_SPEC.md` §3.2):
-            // Slide from left in Arabic RTL vs slide from right in LTR.
-            enterTransition = {
-                slideInHorizontally(initialOffsetX = { fullWidth -> if (isRtl) -fullWidth else fullWidth })
-            },
-            popExitTransition = {
-                slideOutHorizontally(targetOffsetX = { fullWidth -> if (isRtl) -fullWidth else fullWidth })
-            },
-        ) { entry ->
-            val args = BayaanRoutes.parseMushafArgs(
-                page = entry.arguments?.getInt(BayaanRoutes.ARG_PAGE),
-                surah = entry.arguments?.getInt(BayaanRoutes.ARG_SURAH),
-                ayah = entry.arguments?.getInt(BayaanRoutes.ARG_AYAH),
-                word = entry.arguments?.getInt(BayaanRoutes.ARG_WORD)?.takeIf { it > 0 },
-                rewayah = entry.arguments?.getString(BayaanRoutes.ARG_REWAYAH),
-            )
-            screens.mushaf(scope, args)
-        }
-    }
-}
-
-/** Neutral page for a destination whose screen slot has not been supplied by the app shell. */
-@Composable
-private fun UnavailableDestination(
-    title: String,
-    onBack: () -> Unit,
-) {
-    val colors = Bayaan.colors
-    val strings = LocalBayaanStrings.current
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(colors.background)
-            .statusBarsPadding()
-            .padding(24.dp),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text(
-            text = title,
-            style = Bayaan.type.style(18f, FontWeight.Bold),
-            color = colors.text,
-        )
-        Spacer(Modifier.height(8.dp))
-        Text(
-            text = strings.get("common:status.empty", fallback = "Nothing here yet"),
-            style = Bayaan.type.style(13f, FontWeight.Normal),
-            color = colors.text(0.55f),
-        )
-        Spacer(Modifier.height(16.dp))
-        Text(
-            text = strings.get("common:actions.back", fallback = "Back"),
-            style = Bayaan.type.style(14f, FontWeight.SemiBold),
-            color = colors.readablePrimary,
-            modifier = Modifier.clickable(role = Role.Button, onClick = onBack),
-        )
-    }
-}
-
 /** How long a player link that found no track waits for the previous session to load. */
 private const val RESTORED_PLAYER_WAIT_MS: Long = 5_000L
-
-private const val ADHKAR_SESSION_PREF_KEY: String = "adhkar-session-v1"
-
-/**
- * Resolves a persisted `"adhkar-session-v1"` entry from Rust `UserDb` for cold-launch
- * `bayaan://adhkar-playing` links (`develop-ref/app/adhkar-playing.tsx`), checking session
- * expiry via Rust `adhkarIsSessionExpired` when the engine is available.
- */
-internal suspend fun resolvePersistedAdhkarPlayingTarget(
-    context: android.content.Context,
-    repository: BayaanRepository,
-    nowMs: Long = System.currentTimeMillis(),
-): Pair<String, String?>? {
-    val raw = runCatching { repository.getPreference(ADHKAR_SESSION_PREF_KEY) }.getOrNull()
-        ?.takeIf { it.isNotBlank() }
-        ?: return null
-    val obj = runCatching { JSONObject(raw) }.getOrNull() ?: return null
-    val listId = obj.optString("listId").trim().takeIf { it.isNotEmpty() } ?: return null
-    val lastActiveAtMs = obj.optLong("lastActiveAtMs", 0L)
-    if (lastActiveAtMs > 0L) {
-        val engine = runCatching {
-            (context.applicationContext as? BayaanApplication)?.nativeEngine?.engine
-        }.getOrNull() ?: WidgetEngineLocator.engineOrNull(context)
-        if (engine != null) {
-            val tzOffsetSec = TimeZone.getDefault().getOffset(nowMs) / 1000
-            val expired = runCatching {
-                engine.adhkarIsSessionExpired(
-                    listId = listId,
-                    lastActiveAtMs = lastActiveAtMs,
-                    tzOffsetSeconds = tzOffsetSec,
-                    nowMs = nowMs,
-                )
-            }.getOrDefault(false)
-            if (expired) return null
-        }
-    }
-    val items = obj.optJSONArray("items")
-    val idx = obj.optInt("index", 0).coerceAtLeast(0)
-    val dhikrId = if (items != null && items.length() > 0) {
-        items.optJSONObject(idx.coerceAtMost(items.length() - 1))
-            ?.optString("dhikrId")
-            ?.trim()
-            ?.removePrefix("adhkar:")
-            ?.takeIf { it.isNotEmpty() }
-    } else {
-        null
-    }
-    return listId to dhikrId
-}
-
-/** The page of the first word a search matched: a long ayah can run over several pages. */
-private suspend fun pageOfMatchedWord(
-    context: Context,
-    script: MushafScript,
-    rewayah: RewayahId,
-    verse: VerseKey,
-    words: List<Int>,
-): Int? {
-    val first = words.minOrNull() ?: return null
-    val engine = (context.applicationContext as? BayaanApplication)?.nativeEngine?.engine ?: return null
-    return withContext(Dispatchers.IO) {
-        runCatching {
-            engine.mushafVerseWords(script.toFfi(), rewayah.toFfi(), verse.toFfi())
-                .firstOrNull { it.position.toInt() == first }?.pageNumber?.toInt()
-        }.getOrNull()
-    }
-}
