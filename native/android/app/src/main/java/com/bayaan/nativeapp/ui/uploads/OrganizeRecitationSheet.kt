@@ -682,6 +682,10 @@ fun OrganizeRecitationContent(
                                         selectedCustomReciterId = null
                                         newCustomReciterName = null
                                         reciterSearchQuery = ""
+                                        // They describe the reciter's recording (`handleClearReciter`).
+                                        selectedRewayah = null
+                                        selectedStyle = null
+                                        moreOptionsExpanded = false
                                     },
                                 contentAlignment = Alignment.Center,
                             ) {

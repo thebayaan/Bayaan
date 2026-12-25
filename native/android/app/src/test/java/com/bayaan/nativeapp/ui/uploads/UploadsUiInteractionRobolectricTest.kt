@@ -959,6 +959,13 @@ class UploadsUiInteractionRobolectricTest {
             clickScrolled("Save")
             assertEquals("Warsh A'n Nafi'", saved!!.rewayah)
             assertEquals("mojawwad", saved!!.style)
+
+            composeRule.onNodeWithContentDescription("Clear").performScrollTo().performClick()
+            composeRule.waitForIdle()
+            clickScrolled("Save")
+            assertNull(saved!!.customReciterId)
+            assertNull(saved!!.rewayah)
+            assertNull(saved!!.style)
         }
     }
 
