@@ -64,10 +64,14 @@ def page_designs():
     choose("Vertical")
     find(page_title(50))
     save("vertical")
-    for _ in range(4):
-        swipe()
-    find(page_title(51))
-    choose("Horizontal")
+    try:
+        for _ in range(6):
+            swipe()
+            if shows(page_title(51)):
+                break
+        find(page_title(51), seconds=3)
+    finally:
+        choose("Horizontal")
 
 
 FIELD = re.compile("^Search surahs, ayahs, pages")
@@ -115,10 +119,11 @@ def search_recents():
     find(page_title(42))
     search_in_reader("page 100", re.compile("^Page 100"))
     find(page_title(100))
-    tap("Search")
+    # The bookmarks stand over the list of surahs, which the title opens.
+    tap(page_title(100))
+    find("Bookmarks")
     save("search-start")
-    chip = scroll_to(re.compile(r"\b36:1\b"), tries=2)
-    tap_at(chip)
+    tap(re.compile(r"\b36:1\b"))
     find(page_title(440))
     restart()
     open_link("bayaan://mushaf?page=1")
@@ -139,6 +144,23 @@ def search_recents():
     tap("Remove Bookmark")
 
 
+def transliteration():
+    """Turns the transliteration of the verses on or off; another switch of that name is for single words."""
+    tap("Mushaf settings")
+    size = scroll_to("Translations")
+    for _ in range(4):
+        rows = [e for e in elements() if e.text == "Transliteration"]
+        size = next((e for e in elements() if e.text == "Arabic Font Size"), size)
+        under = [e for e in rows if e.center[1] > size.center[1]]
+        if under and size.text == "Arabic Font Size":
+            tap_at(under[0])
+            back()
+            find("Mushaf settings")
+            return
+        swipe()
+    raise walk.Failed("the verses' transliteration is not in the settings")
+
+
 def list_extras():
     """The list shows translation, transliteration, footnotes and the words one by one."""
     list_view()
@@ -149,12 +171,12 @@ def list_extras():
         verse_link(2, 255)
     scroll_to(re.compile("Ever-Living"), tries=4)
     save("list-translation")
-    choose("Transliteration")
+    transliteration()
     verse_link(112, 1)
     markup = json.loads((DATA / "transliteration.json").read_text("utf-8"))["112:1"]["t"]
     expect_text(re.sub("<[^>]*>", "", markup))
     save("list-transliteration")
-    choose("Transliteration")
+    transliteration()
     choose("Word by Word")
     verse_link(112, 1)
     expect_text("Say")
@@ -231,6 +253,8 @@ def sheet_in_player():
     wait_for_media(PLAYING)
     open_link("bayaan://player")
     find("Close player")
+    # The text follows the recitation, so it stands still only when that does.
+    tap("Pause")
     for _ in range(4):
         if shows("67:3"):
             break
