@@ -54,6 +54,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.bayaan.nativeapp.core.WordClipStatus
 import com.bayaan.nativeapp.core.model.LanguageCode
 import com.bayaan.nativeapp.core.model.RewayahId
 import com.bayaan.nativeapp.core.model.VerseKey
@@ -530,13 +531,13 @@ fun WordStudyTab(
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             if (focusedWord != null && playableUrl != null) {
-                                val isPlaying = clipControl.isPlaying(focusedWord.verseKey, focusedWord.position)
+                                val clipStatus = clipControl.statusOf(focusedWord.verseKey, focusedWord.position)
                                 val playLabel = strings.get("sheets:wordView.playWord", "Play the word")
-                                val stateLabel = if (isPlaying) {
-                                    strings.get("common:actions.pause", "Pause")
-                                } else {
-                                    strings.get("common:actions.play", "Play")
-                                }
+                                val stateLabel = wordClipLabel(
+                                    status = clipStatus,
+                                    strings = strings,
+                                    idle = strings.get("common:actions.play", "Play"),
+                                )
                                 Surface(
                                     shape = RoundedCornerShape(999.dp),
                                     color = palette.text.copy(alpha = 0.08f),
@@ -557,12 +558,20 @@ fun WordStudyTab(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     ) {
-                                        BayaanIconImage(
-                                            icon = if (isPlaying) BayaanIcon.Pause else BayaanIcon.Play,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(13.dp),
-                                            tint = palette.text,
-                                        )
+                                        if (clipStatus == WordClipStatus.LOADING) {
+                                            CircularProgressIndicator(
+                                                modifier = Modifier.size(13.dp),
+                                                strokeWidth = 2.dp,
+                                                color = palette.text,
+                                            )
+                                        } else {
+                                            BayaanIconImage(
+                                                icon = if (clipStatus == WordClipStatus.PLAYING) BayaanIcon.Pause else BayaanIcon.Play,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(13.dp),
+                                                tint = palette.text,
+                                            )
+                                        }
                                         Text(
                                             text = stateLabel,
                                             fontSize = 14.sp,
