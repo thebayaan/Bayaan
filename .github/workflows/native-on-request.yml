@@ -978,7 +978,7 @@ jobs:
       # A walk that is cancelled while a flow has no network leaves the Mac without one.
       - name: Give the network back
         if: always()
-        run: sudo pfctl -q -f /etc/pf.conf 2>/dev/null; sudo pfctl -q -d 2>/dev/null; true
+        run: "{ sudo pfctl -q -f /etc/pf.conf; sudo pfctl -q -d; } 2>/dev/null || true"
 
       - name: Upload screenshots
         if: always()
