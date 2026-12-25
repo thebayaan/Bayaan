@@ -1471,6 +1471,7 @@ class CollectionUiInteractionRobolectricTest {
             .getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
         val capabilities = ShadowNetworkCapabilities.newInstance()
         Shadows.shadowOf(capabilities).addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        Shadows.shadowOf(capabilities).addCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
         Shadows.shadowOf(capabilities).addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
         Shadows.shadowOf(manager).setNetworkCapabilities(manager.activeNetwork, capabilities)
     }
