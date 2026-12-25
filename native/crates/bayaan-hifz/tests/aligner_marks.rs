@@ -124,6 +124,23 @@ fn a_word_read_before_left_out_words_is_not_marked() {
 }
 
 #[test]
+fn leaving_out_a_word_or_a_few_marks_only_those() {
+    let r = reference();
+    for (from, to, gap) in [
+        ((112, 1), (112, 4), 4..5),
+        ((114, 1), (114, 6), 6..7),
+        ((1, 1), (1, 7), 9..13),
+    ] {
+        let (mut a, s) = passage(&r, from, to, AlignerConfig::default());
+        let words = a.word_count() as u32;
+        let mut ids = speak(&r, s, 0..gap.start);
+        ids.extend(speak(&r, s, gap.end..words));
+        recite(&mut a, &ids);
+        assert_eq!(marked(&a), gap.collect::<Vec<_>>(), "{from:?}");
+    }
+}
+
+#[test]
 fn the_cursor_moves_past_a_word_held_for_the_judge() {
     let r = reference();
     let judged = AlignerConfig {
