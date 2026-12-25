@@ -6,6 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -13,6 +14,7 @@ import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import com.bayaan.core.ffi.FfiHighlightColor
@@ -137,5 +139,25 @@ class CollectionScreenReaderRobolectricTest : CollectionRobolectricTestBase() {
             composeRule.waitForIdle()
             assertEquals(FfiHighlightColor.BLUE, chosen)
         }
+    }
+
+    /** The name Android itself is given for the text field on show, not the one Compose keeps. */
+    private fun fieldName(): String? {
+        composeRule.waitForIdle()
+        val node = composeRule.onNode(hasSetTextAction()).fetchSemanticsNode()
+        val view = (node.root as ViewRootForTest).view
+        return view.accessibilityNodeProvider.createAccessibilityNodeInfo(node.id)?.contentDescription?.toString()
+    }
+
+    @Test
+    fun aTextFieldIsNamedByItsPlaceholder() {
+        var text by mutableStateOf("")
+        composeRule.setContent {
+            CollectionTextField(value = text, onValueChange = { text = it }, placeholder = "Search")
+        }
+        assertEquals("Search", fieldName())
+        // Without the cursor: Compose itself drops the name of a field while it is in it.
+        text = "mulk"
+        assertEquals("mulk, Search", fieldName())
     }
 }

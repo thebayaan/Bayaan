@@ -22,7 +22,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -137,24 +136,18 @@ fun FavoriteRecitersScreen(
                                 focusSearch = false
                             }
                         }
-                        OutlinedTextField(
+                        CollectionTextField(
                             value = searchQuery,
                             onValueChange = { searchQuery = it },
-                            singleLine = true,
-                            placeholder = {
-                                Text(
-                                    strings.get(
-                                        "collection:favoriteRecitersScreen.searchPlaceholder",
-                                        "Search favorite reciters",
-                                    ),
-                                )
-                            },
-                            shape = RoundedCornerShape(12.dp),
+                            placeholder = strings.get(
+                                "collection:favoriteRecitersScreen.searchPlaceholder",
+                                "Search favorite reciters",
+                            ),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .statusBarsPadding()
-                                .padding(top = 56.dp, start = 16.dp, end = 16.dp, bottom = 8.dp)
-                                .focusRequester(focusRequester),
+                                .padding(top = 56.dp, start = 16.dp, end = 16.dp, bottom = 8.dp),
+                            fieldModifier = Modifier.focusRequester(focusRequester),
                         )
                     }
                 } else {

@@ -690,7 +690,7 @@ fun BayaanNavHost(
         { openSettingsPage(SettingsRoutes.TRANSLATIONS) }
     }
     val outerPlayerShell = LocalPlayerShell.current
-    val playerShell = remember(outerPlayerShell, navController, navActions, openContentManager, context) {
+    val playerShell = remember(outerPlayerShell, navController, navActions, openContentManager, context, repository) {
         val app = context.applicationContext as? BayaanApplication
         outerPlayerShell.copy(
             openReciter = { reciterId ->
@@ -698,6 +698,10 @@ fun BayaanNavHost(
                 val isOnProfile = current?.destination?.route == BayaanRoutes.RECITER_DETAIL_PATTERN &&
                     current.arguments?.getString(BayaanRoutes.ARG_RECITER_ID) == reciterId
                 if (isOnProfile) showFullPlayer = false else navActions.openReciter(reciterId)
+            },
+            openSurahInMushaf = { surah ->
+                showFullPlayer = false
+                scope.launch { openSurahInReader(repository, navActions, surah) }
             },
             openContentSettings = openContentManager,
             onSelectAppearanceMode = outerPlayerShell.onSelectAppearanceMode
