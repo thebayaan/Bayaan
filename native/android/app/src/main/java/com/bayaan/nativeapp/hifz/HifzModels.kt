@@ -726,6 +726,9 @@ interface HifzEngineAdapter : AutoCloseable {
     fun failOpenAllPendingJudgesLe(): HifzStepDiffLe
     fun judgeStats(): HifzJudgeStats
 
+    /** The outcome of every word of the take, at its end; empty while mistakes are not checked. */
+    fun takeWordStates(): List<HifzWordState> = emptyList()
+
     // Single-boolean hideText, peeks, marks, dismissal, auto page-turn & hit-testing
     fun setHideText(hidden: Boolean): List<HifzWordState>
     fun isCheckMistakes(): Boolean
