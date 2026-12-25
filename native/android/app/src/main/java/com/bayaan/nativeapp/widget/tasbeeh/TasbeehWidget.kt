@@ -5,7 +5,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.Image
@@ -57,6 +56,8 @@ import com.bayaan.nativeapp.widget.ui.WidgetPalette
 import com.bayaan.nativeapp.widget.ui.WidgetSizes
 import com.bayaan.nativeapp.widget.ui.appLink
 import com.bayaan.nativeapp.widget.ui.dpToPx
+import com.bayaan.nativeapp.widget.ui.boxedSp
+import com.bayaan.nativeapp.widget.ui.widgetSp
 import kotlin.math.roundToInt
 
 class TasbeehWidget : GlanceAppWidget() {
@@ -90,7 +91,7 @@ class TasbeehWidget : GlanceAppWidget() {
                     text = "Open ${AppBrand.name(context)} to set up Tasbeeh",
                     style = TextStyle(
                         color = WidgetColors.WHITE,
-                        fontSize = 12.sp,
+                        fontSize = 12.widgetSp,
                         fontWeight = FontWeight.Bold,
                         textAlign = TextAlign.Center,
                     ),
@@ -148,7 +149,7 @@ class TasbeehWidget : GlanceAppWidget() {
                                 modifier = GlanceModifier.defaultWeight(),
                                 style = TextStyle(
                                     color = WidgetColors.SECONDARY,
-                                    fontSize = 11.sp,
+                                    fontSize = 11.widgetSp,
                                     fontWeight = FontWeight.Medium,
                                 ),
                             )
@@ -173,7 +174,7 @@ class TasbeehWidget : GlanceAppWidget() {
         Text(
             text = translation,
             maxLines = 2,
-            style = TextStyle(color = WidgetColors.SECONDARY, fontSize = 12.sp, textAlign = TextAlign.End),
+            style = TextStyle(color = WidgetColors.SECONDARY, fontSize = 12.widgetSp, textAlign = TextAlign.End),
         )
     }
 
@@ -209,7 +210,7 @@ class TasbeehWidget : GlanceAppWidget() {
                     text = "$count",
                     style = TextStyle(
                         color = WidgetColors.WHITE,
-                        fontSize = (sizeDp * 0.24f).sp,
+                        fontSize = (sizeDp * 0.24f).boxedSp,
                         fontWeight = FontWeight.Bold,
                     ),
                 )
@@ -217,7 +218,7 @@ class TasbeehWidget : GlanceAppWidget() {
                     text = "of $target",
                     style = TextStyle(
                         color = WidgetColors.SECONDARY,
-                        fontSize = 11.sp,
+                        fontSize = 11.widgetSp,
                         fontWeight = FontWeight.Medium,
                     ),
                 )

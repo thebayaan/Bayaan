@@ -5,7 +5,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.LocalSize
@@ -43,7 +42,6 @@ import com.bayaan.nativeapp.widget.WidgetWireModels
 import com.bayaan.nativeapp.widget.adhkar.AdhkarContent
 import com.bayaan.nativeapp.widget.bedtime.BedtimeContent
 import com.bayaan.nativeapp.widget.ui.ContentMessage
-import com.bayaan.nativeapp.widget.ui.Eyebrow
 import com.bayaan.nativeapp.widget.ui.PrimaryButton
 import com.bayaan.nativeapp.widget.ui.ReciterPhoto
 import com.bayaan.nativeapp.widget.ui.SurahCard
@@ -59,6 +57,7 @@ import com.bayaan.nativeapp.widget.ui.reciterNames
 import com.bayaan.nativeapp.widget.ui.recordMissingArtwork
 import com.bayaan.nativeapp.widget.ui.surahCardShowsName
 import com.bayaan.nativeapp.widget.ui.surahNames
+import com.bayaan.nativeapp.widget.ui.widgetSp
 import org.json.JSONObject
 
 class BayaanNowWidget : GlanceAppWidget() {
@@ -173,7 +172,7 @@ fun NowPlayingCard(context: Context, snapshot: WidgetSnapshot?, nowMs: Long) {
                 Text(
                     text = reciterLine,
                     maxLines = 1,
-                    style = TextStyle(color = WidgetColors.SECONDARY, fontSize = 12.sp, fontWeight = FontWeight.Medium),
+                    style = TextStyle(color = WidgetColors.SECONDARY, fontSize = 12.widgetSp, fontWeight = FontWeight.Medium),
                 )
             }
             return
@@ -186,7 +185,7 @@ fun NowPlayingCard(context: Context, snapshot: WidgetSnapshot?, nowMs: Long) {
                     text = reciterLine,
                     maxLines = 1,
                     modifier = GlanceModifier.defaultWeight(),
-                    style = TextStyle(color = WidgetColors.SECONDARY, fontSize = 12.sp, fontWeight = FontWeight.Medium),
+                    style = TextStyle(color = WidgetColors.SECONDARY, fontSize = 12.widgetSp, fontWeight = FontWeight.Medium),
                 )
                 Spacer(GlanceModifier.width(4.dp))
                 PrimaryButton(context, playing, "Play", action, sizeDp = 32)

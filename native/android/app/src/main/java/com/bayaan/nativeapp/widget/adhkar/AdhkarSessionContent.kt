@@ -5,7 +5,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceModifier
 import androidx.glance.Image
 import androidx.glance.ImageProvider
@@ -44,6 +43,7 @@ import com.bayaan.nativeapp.widget.ui.ArabicText
 import com.bayaan.nativeapp.widget.ui.WidgetSizes
 import com.bayaan.nativeapp.widget.ui.adhkarListenAction
 import com.bayaan.nativeapp.widget.ui.dpToPx
+import com.bayaan.nativeapp.widget.ui.widgetSp
 import kotlin.math.ceil
 
 private const val HEADER_DP = 20f
@@ -132,12 +132,12 @@ fun AdhkarSessionContent(
                 text = data.title,
                 maxLines = 1,
                 modifier = GlanceModifier.defaultWeight(),
-                style = TextStyle(color = style.color(style.primary), fontSize = 14.sp, fontWeight = FontWeight.Bold),
+                style = TextStyle(color = style.color(style.primary), fontSize = 14.widgetSp, fontWeight = FontWeight.Bold),
             )
             if (!session.completed) {
                 Text(
                     text = "${indexInt + 1} of ${data.items.size}",
-                    style = TextStyle(color = style.color(style.secondary), fontSize = 12.sp, fontWeight = FontWeight.Bold),
+                    style = TextStyle(color = style.color(style.secondary), fontSize = 12.widgetSp, fontWeight = FontWeight.Bold),
                 )
             }
         }
@@ -185,7 +185,7 @@ fun AdhkarSessionContent(
                 text = translation,
                 maxLines = 3,
                 modifier = GlanceModifier.padding(top = gap.dp),
-                style = TextStyle(color = style.color(style.secondary), fontSize = 12.sp),
+                style = TextStyle(color = style.color(style.secondary), fontSize = 12.widgetSp),
             )
         }
         if (cut) {
@@ -193,7 +193,7 @@ fun AdhkarSessionContent(
                 text = "Read the rest in ${AppBrand.name(context)} →",
                 maxLines = 1,
                 modifier = GlanceModifier.padding(top = gap.dp),
-                style = TextStyle(color = style.color(style.secondary), fontSize = 11.sp, fontWeight = FontWeight.Medium),
+                style = TextStyle(color = style.color(style.secondary), fontSize = 11.widgetSp, fontWeight = FontWeight.Medium),
             )
         }
         Spacer(GlanceModifier.defaultWeight())
@@ -219,7 +219,7 @@ fun AdhkarSessionContent(
                     text = READ_MORE,
                     maxLines = 1,
                     modifier = GlanceModifier.defaultWeight().padding(horizontal = 8.dp),
-                    style = TextStyle(color = style.color(style.secondary), fontSize = 10.sp, fontWeight = FontWeight.Medium),
+                    style = TextStyle(color = style.color(style.secondary), fontSize = 10.widgetSp, fontWeight = FontWeight.Medium),
                 )
             } else {
                 Spacer(GlanceModifier.defaultWeight())
@@ -253,7 +253,7 @@ private fun CountPill(context: Context, style: AdhkarStyle, remaining: Int, tota
         Text(
             text = if (total > 1) "Count · $remaining" else "Done",
             maxLines = 1,
-            style = TextStyle(color = style.color(style.onAccent), fontSize = 12.sp, fontWeight = FontWeight.Bold),
+            style = TextStyle(color = style.color(style.onAccent), fontSize = 12.widgetSp, fontWeight = FontWeight.Bold),
         )
     }
 }
@@ -299,7 +299,7 @@ private fun ColumnScope.Completed(
         Text(
             text = "${data.title} completed",
             maxLines = 1,
-            style = TextStyle(color = style.color(style.primary), fontSize = 14.sp, fontWeight = FontWeight.Medium),
+            style = TextStyle(color = style.color(style.primary), fontSize = 14.widgetSp, fontWeight = FontWeight.Medium),
         )
         Spacer(GlanceModifier.height(8.dp))
         Box(
@@ -311,7 +311,7 @@ private fun ColumnScope.Completed(
         ) {
             Text(
                 text = "Start again",
-                style = TextStyle(color = style.color(style.onAccent), fontSize = 12.sp, fontWeight = FontWeight.Bold),
+                style = TextStyle(color = style.color(style.onAccent), fontSize = 12.widgetSp, fontWeight = FontWeight.Bold),
             )
         }
         Spacer(GlanceModifier.defaultWeight())

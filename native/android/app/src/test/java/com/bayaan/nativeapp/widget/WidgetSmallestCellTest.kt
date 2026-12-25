@@ -150,7 +150,17 @@ class WidgetSmallestCellTest {
     }
 
     @Test
-    fun nothingIsCutOffInTheSmallestCells() = withWidgets { session ->
+    fun nothingIsCutOffInTheSmallestCells() = checkSmallestCells()
+
+    @Test
+    @Config(fontScale = 1.3f)
+    fun nothingIsCutOffInTheSmallestCellsWithLargeText() = checkSmallestCells()
+
+    @Test
+    @Config(fontScale = 2f)
+    fun nothingIsCutOffInTheSmallestCellsWithTheLargestText() = checkSmallestCells()
+
+    private fun checkSmallestCells() = withWidgets { session ->
         val engine = session.nativeEngine.engine
         // The longest name the catalogue has, and one of the longest surah names.
         val reciter = engine.listRecitersSortedByName(false).filter { it.rewayat.isNotEmpty() }.maxBy { it.name.length }
