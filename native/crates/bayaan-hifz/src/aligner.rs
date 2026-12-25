@@ -830,8 +830,21 @@ impl Aligner {
     /// Core: align the pending hypothesis and publish changes.
     fn align(&mut self, out: &mut Vec<AlignEvent>, settle_all: bool) {
         let n = self.closing.unwrap_or(self.status.len());
-        if n == 0 || self.settled >= n {
+        if n == 0 {
             self.hyp.clear();
+            return;
+        }
+        if self.settled >= n {
+            // Every word is settled: only going back to an earlier place can still be followed.
+            let keep = self.cfg.resync_tokens;
+            if self.closing.is_none() && self.hyp.len() >= keep && self.try_restart(1.0, out) {
+                return;
+            }
+            if settle_all || self.closing.is_some() {
+                self.hyp.clear();
+            } else {
+                self.hyp.drain(..self.hyp.len().saturating_sub(keep));
+            }
             return;
         }
         // Bound the pending tail: force-drop the oldest tokens.

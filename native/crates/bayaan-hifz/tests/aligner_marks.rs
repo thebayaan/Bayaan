@@ -184,6 +184,21 @@ fn a_word_broken_off_at_the_stop_is_not_marked() {
 }
 
 #[test]
+fn reading_the_passage_again_after_its_last_word_is_followed() {
+    let r = reference();
+    let (mut a, s) = passage(&r, (112, 1), (112, 4), AlignerConfig::default());
+    let words = a.word_count() as u32;
+    // Word 4 left out the first time.
+    let mut ids = speak(&r, s, 0..4);
+    ids.extend(speak(&r, s, 5..words));
+    recite(&mut a, &ids);
+    assert_eq!(marked(&a), [4]);
+    recite(&mut a, &speak(&r, s, 0..words));
+    assert!(marked(&a).is_empty(), "{:?}", marked(&a));
+    assert!((0..words as usize).all(|w| a.status(w) == WordStatus::Revealed));
+}
+
+#[test]
 fn every_word_of_skipped_whole_ayat_is_marked() {
     let r = reference();
     // 2:1 is one word; 2:2 to 2:4 hold 27.
