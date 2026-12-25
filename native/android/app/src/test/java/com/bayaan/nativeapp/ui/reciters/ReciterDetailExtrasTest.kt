@@ -16,8 +16,8 @@ import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.isSelected
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -61,7 +61,7 @@ class ReciterDetailExtrasTest {
 
     @Rule
     @JvmField
-    val composeRule = createComposeRule()
+    val composeRule = createPageComposeRule()
 
     private val context: Context get() = ApplicationProvider.getApplicationContext()
 
@@ -118,15 +118,16 @@ class ReciterDetailExtrasTest {
                 RewayatTabBar(rewayat = streams, selectedTabIndex = selected, onSelectTab = {}, engine = engine)
             }
         }
-        composeRule.waitForIdle()
-        composeRule.onAllNodesWithText(last).let { nodes ->
-            nodes[nodes.fetchSemanticsNodes().lastIndex].assertIsDisplayed()
+        // The bar scrolls there by itself.
+        waitFor {
+            composeRule.onAllNodesWithText(last).let { nodes ->
+                nodes[nodes.fetchSemanticsNodes().lastIndex].isDisplayed()
+            }
         }
         composeRule.onNodeWithText(myUploads).assertIsNotDisplayed()
 
         selected = 0
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText(myUploads).assertIsDisplayed()
+        waitFor { composeRule.onNodeWithText(myUploads).isDisplayed() }
     }
 
     // ── Upload options ───────────────────────────────────────────────────────
