@@ -505,7 +505,7 @@ extension MushafReaderStore {
         else {
             return false
         }
-        onPageSettled(targetPage)
+        turnToPage(targetPage)
         return true
     }
 

@@ -117,6 +117,7 @@ final class ReadingListPagerController: UIViewController, UICollectionViewDataSo
     private var isUserSwiping = false
     private var isRelayingOut = false
     private var laidOutSize: CGSize = .zero
+    private let slide = MushafPageSlide()
     private let flowLayout = UICollectionViewFlowLayout()
     private var collectionView: UICollectionView?
 
@@ -202,19 +203,36 @@ final class ReadingListPagerController: UIViewController, UICollectionViewDataSo
         let isMoving = collectionView?.isDragging == true || collectionView?.isDecelerating == true
         guard targetPage != currentPage, !(isUserSwiping && isMoving) else { return }
         isUserSwiping = false
+        let slides = MushafPageTurn.slides(
+            isTurn: store.takePageTurn(),
+            from: Int(currentPage),
+            to: Int(targetPage),
+            isOnScreen: viewIfLoaded?.window != nil,
+            reduceMotion: UIAccessibility.isReduceMotionEnabled
+        )
         currentPage = targetPage
-        showPage(targetPage)
+        showPage(targetPage, animated: slides)
     }
 
-    private func showPage(_ page: UInt16) {
+    private func showPage(_ page: UInt16, animated: Bool = false) {
         guard let collectionView, laidOutSize.width > 0 else { return }
         let index = ReadingListPaging.pagerIndex(ofPage: page, totalPages: totalPages)
         let target = CGPoint(x: CGFloat(index) * laidOutSize.width, y: 0)
-        collectionView.setContentOffset(target, animated: false)
+        if animated && abs(collectionView.contentOffset.x - target.x) > 0.5 {
+            slide.start(collectionView, to: target) { [weak self] in self?.landSlide() }
+        } else {
+            slide.stop()
+            collectionView.setContentOffset(target, animated: false)
+        }
+    }
+
+    private func landSlide() {
+        guard slide.isRunning else { return }
+        showPage(currentPage)
     }
 
     private func reportVisiblePage(_ scrollView: UIScrollView) {
-        guard !isRelayingOut, scrollView.bounds.width > 0 else { return }
+        guard !isRelayingOut, !slide.isRunning, scrollView.bounds.width > 0 else { return }
         let index = Int((scrollView.contentOffset.x / scrollView.bounds.width).rounded())
         let page = ReadingListPaging.page(atPagerIndex: index, totalPages: totalPages)
         guard page != currentPage || page != store.currentPage else { return }
@@ -250,6 +268,7 @@ final class ReadingListPagerController: UIViewController, UICollectionViewDataSo
     // MARK: - UIScrollViewDelegate
 
     func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
+        slide.stop()
         isUserSwiping = true
     }
 
@@ -267,7 +286,13 @@ final class ReadingListPagerController: UIViewController, UICollectionViewDataSo
     }
 
     func scrollViewDidEndScrollingAnimation(_ scrollView: UIScrollView) {
-        finishSwipe(scrollView)
+        // A finger on the page has taken over: the drag, or the slide's fallback, brings it to rest.
+        guard !scrollView.isTracking else { return }
+        if slide.isRunning {
+            landSlide()
+        } else {
+            finishSwipe(scrollView)
+        }
     }
 
     private func finishSwipe(_ scrollView: UIScrollView) {

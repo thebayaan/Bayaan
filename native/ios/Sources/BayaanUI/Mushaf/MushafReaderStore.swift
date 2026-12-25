@@ -191,6 +191,8 @@ public final class MushafReaderStore {
     // MARK: - Bounded Sliding Page & Overlay Caches (Populated Off-Main via Rust)
 
     public internal(set) var loadedPages: [UInt16: PageLayout] = [:]
+    /// Pages of the window whose text could not be read.
+    public internal(set) var failedPages: Set<UInt16> = []
     public internal(set) var shapedPages: [UInt16: ShapedPageModel] = [:]
     public internal(set) var pageDecorations: [UInt16: PageDecorationsModel] = [:]
     public internal(set) var pageTajweedSpans: [UInt16: [LineTajweedSpansModel]] = [:]
@@ -243,6 +245,8 @@ public final class MushafReaderStore {
     public private(set) var searchHighlightNonce: UInt64 = 0
     /// Grows with every jump, so that the vertical scroll also goes back to the top of the current page.
     public private(set) var jumpNonce: UInt64 = 0
+    /// The last page change was a turn that no pager has shown yet (`turnToPage`, `takePageTurn`).
+    @ObservationIgnored var isPageTurnPending = false
     /// The surah last picked in "Go to surah"; the continuous list scrolls to its heading.
     public private(set) var listSurahJump: ReadingListSurahJump?
     @ObservationIgnored private var listSurahJumpNonce: UInt64 = 0
@@ -308,9 +312,35 @@ public final class MushafReaderStore {
     public static let translationFontSizePrefKey = "ui.mushafTranslationFontSize"
     public static let appearanceModePrefKey = "ui.themeAppearanceMode"
 
-    public static func actualFontSize(forDisplayLevel level: Int) -> CGFloat {
+    public nonisolated static func actualFontSize(forDisplayLevel level: Int) -> CGFloat {
         CGFloat(10 + (max(1, min(10, level)) - 1) * 4)
     }
+
+    /// The saved `arabicFontScale` stands for an Arabic Font Size step, not a multiple of a point size:
+    /// steps 1...5 are 0.75...1.0 and 5...10 are 1.0...1.8, as the RN import writes them.
+    public nonisolated static func arabicFontScale(forDisplayLevel level: Int) -> Float {
+        let clamped = max(1, min(10, level))
+        let scale = clamped <= 5
+            ? 0.75 + Double(clamped - 1) / 4.0 * 0.25
+            : 1.0 + Double(clamped - 5) / 5.0 * 0.80
+        return Float(scale)
+    }
+
+    /// The inverse of `arabicFontScale(forDisplayLevel:)`. A scale between two steps reads as the nearest.
+    public nonisolated static func displayLevel(forArabicFontScale scale: Float) -> Int {
+        let clamped = min(max(0.75, Double(scale)), 1.8)
+        let step = clamped <= 1.0
+            ? (clamped - 0.75) / 0.25 * 4.0 + 1
+            : (clamped - 1.0) / 0.80 * 5.0 + 5
+        return Int(step.rounded())
+    }
+
+    /// The point size RN draws the Arabic at, before `BayaanScale.ms`.
+    public nonisolated static func arabicFontSize(forScale scale: Float) -> CGFloat {
+        actualFontSize(forDisplayLevel: displayLevel(forArabicFontScale: scale))
+    }
+
+    public var arabicFontSizePt: CGFloat { Self.arabicFontSize(forScale: fontScale) }
 
     public static func displayLevel(forTranslationFontScale scale: Float) -> Int {
         let targetPt = Double(scale) * 18.0
@@ -522,6 +552,7 @@ public final class MushafReaderStore {
         let isTurn = currentPage != clamped
         if isTurn {
             currentPage = clamped
+            isPageTurnPending = false
             if isPageZoomed {
                 setPageZoomed(false)
             }
