@@ -469,7 +469,12 @@ def text_follows():
     verses = sorted((e for e in elements() if re.match(r"^67:\d+$", e.text)), key=lambda e: e.box[1])
     print(f"        on the screen: {[e.text for e in verses]}", flush=True)
     target = verses[-1]
-    shell(f"input tap 540 {target.center[1] + 130}")
+    # The last one can be behind the controls.
+    shell("input swipe 540 1300 540 700 600")
+    time.sleep(2)
+    target = find(target.text)
+    before = playback()[1]
+    shell(f"input tap 540 {target.center[1] + 150}")
     time.sleep(4)
     after = playback()[1]
     save("verse-tapped")

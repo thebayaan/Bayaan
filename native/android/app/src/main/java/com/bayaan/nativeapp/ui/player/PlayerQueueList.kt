@@ -113,10 +113,14 @@ object QueueLogic {
         )
     }
 
-    /** Which way the list scrolls (-1, 0, 1) while a dragged row at [top] is within [edge] of an end. */
-    fun autoScrollDirection(top: Float, rowHeight: Float, viewportEnd: Float, edge: Float): Int = when {
-        top < edge -> -1
-        top + rowHeight > viewportEnd - edge -> 1
+    /**
+     * Which way the list scrolls (-1, 0, 1) while a dragged row at [top] is within [edge] of an end. Only
+     * towards the end the finger has moved to ([travel] is negative for up): a row can be near one already
+     * when it is lifted.
+     */
+    fun autoScrollDirection(top: Float, rowHeight: Float, viewportEnd: Float, edge: Float, travel: Float): Int = when {
+        travel < 0f && top < edge -> -1
+        travel > 0f && top + rowHeight > viewportEnd - edge -> 1
         else -> 0
     }
 
@@ -204,6 +208,7 @@ fun PlayerQueueList(
                 rowHeight = rowHeightPx,
                 viewportEnd = (layout.viewportEndOffset - layout.afterContentPadding).toFloat(),
                 edge = edgePx,
+                travel = drag.fingerOffset,
             )
             if (direction != 0) {
                 val moved = listState.scrollBy(direction * scrollPerFramePx)

@@ -85,7 +85,8 @@ def audio_of_the_dhikr():
         shell("input swipe 900 700 150 700 200")
         time.sleep(2)
         shown = find(re.compile(r"^\d+ of \d+$")).text
-        tap("Play audio")
+        # Under a long dhikr the buttons are further down.
+        tap_at(scroll_to("Play audio", swipes=5))
         wait_for_media(PLAYING)
         time.sleep(1)
         title = playback()[3]

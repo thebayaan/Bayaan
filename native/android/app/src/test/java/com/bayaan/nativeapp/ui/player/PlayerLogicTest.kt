@@ -460,9 +460,13 @@ class PlayerLogicTest {
     fun aDraggedTrackStaysInUpNext() {
         assertEquals(3, QueueLogic.dragTarget(from = 3, offsetPx = -200f, rowHeightPx = 68f, size = 6, minIndex = 3))
         assertEquals(5, QueueLogic.dragTarget(from = 3, offsetPx = 900f, rowHeightPx = 68f, size = 6, minIndex = 3))
-        assertEquals(-1, QueueLogic.autoScrollDirection(top = 20f, rowHeight = 68f, viewportEnd = 900f, edge = 72f))
-        assertEquals(1, QueueLogic.autoScrollDirection(top = 800f, rowHeight = 68f, viewportEnd = 900f, edge = 72f))
-        assertEquals(0, QueueLogic.autoScrollDirection(top = 400f, rowHeight = 68f, viewportEnd = 900f, edge = 72f))
+        assertEquals(-1, QueueLogic.autoScrollDirection(top = 20f, rowHeight = 68f, viewportEnd = 900f, edge = 72f, travel = -90f))
+        assertEquals(1, QueueLogic.autoScrollDirection(top = 800f, rowHeight = 68f, viewportEnd = 900f, edge = 72f, travel = 90f))
+        assertEquals(0, QueueLogic.autoScrollDirection(top = 400f, rowHeight = 68f, viewportEnd = 900f, edge = 72f, travel = 90f))
+        // Lifted near the lower end: neither at rest nor on its way up does the list take it down.
+        for (travel in listOf(0f, -5f)) {
+            assertEquals(0, QueueLogic.autoScrollDirection(top = 800f, rowHeight = 68f, viewportEnd = 900f, edge = 72f, travel = travel))
+        }
     }
 
     @Test
