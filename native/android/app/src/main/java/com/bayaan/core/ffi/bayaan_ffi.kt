@@ -6406,7 +6406,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_revealed_through() and 0xFFFF) != 54834) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_set_current_mushaf_page() and 0xFFFF) != 10420) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_set_current_mushaf_page() and 0xFFFF) != 47656) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_bayaan_ffi_checksum_method_ffihifzengine_set_hide_text() and 0xFFFF) != 57742) {
@@ -23967,7 +23967,7 @@ public interface FfiHifzEngineInterface {
      *
      * Once a take has looked for a page turn, a page other than the one last set or turned to is
      * one the reader opened by hand: [`check_auto_page_turn`] leaves it open until the recited
-     * ayah changes.
+     * ayah changes, or until the next word when that ayah is on this page.
      */
     fun `setCurrentMushafPage`(`page`: kotlin.UShort)
     
@@ -24572,7 +24572,7 @@ open class FfiHifzEngine: Disposable, AutoCloseable, FfiHifzEngineInterface
      *
      * Once a take has looked for a page turn, a page other than the one last set or turned to is
      * one the reader opened by hand: [`check_auto_page_turn`] leaves it open until the recited
-     * ayah changes.
+     * ayah changes, or until the next word when that ayah is on this page.
      */
     @Throws(BayaanException::class)override fun `setCurrentMushafPage`(`page`: kotlin.UShort)
         = 
