@@ -604,6 +604,13 @@ final class ParityDownloadsTests: XCTestCase {
         XCTAssertEqual(tracks.first?.reciterId, "gone-reciter")
         XCTAssertNotEqual(tracks.last?.artist, "Reciter")
         XCTAssertNotEqual(tracks.last?.artist, Self.reciterId)
+
+        // Loved surahs, playlists and Recently Played.
+        func name(_ id: String) -> String {
+            UserCollectionStore.absentReciterName(id: id, engine: engine, language: .en)
+        }
+        XCTAssertEqual(name("gone-reciter"), "Reciter")
+        XCTAssertEqual(name(""), "")
     }
 
     func testDownloadRowTexts() throws {
