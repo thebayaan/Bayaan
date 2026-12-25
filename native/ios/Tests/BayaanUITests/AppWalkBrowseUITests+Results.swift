@@ -89,6 +89,8 @@ extension AppWalkBrowseUITests {
         openMishary()
         showShortSurahs()
         tap(element("reciter_play_all_button"), "Play all in descending order")
+        // The order is kept, and the flows after this one look for the first surahs.
+        tap(element("reciter_sort_asc"), "Asc on the reciter's page")
         seeMiniPlayer("An-Nas")
         require(upNextOfPlayer().first == "Al-Falaq", "Al-Falaq after An-Nas")
         shot("descending")
