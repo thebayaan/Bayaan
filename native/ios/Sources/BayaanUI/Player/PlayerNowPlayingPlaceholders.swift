@@ -97,8 +97,8 @@ public struct PlayerUploadPlaceholderView: View {
     }
 
     public var body: some View {
-        VStack(spacing: 16) {
-            BayaanIconView(.microphone, size: 48, color: theme.textSecondary)
+        VStack(spacing: BayaanScale.ms(16)) {
+            BayaanIconView(.microphone, size: BayaanScale.ms(48), color: theme.textSecondary)
             Text(
                 BayaanPlayerStudyL10n.t(
                     "player:uploadPlaceholder.hint",
@@ -108,17 +108,17 @@ public struct PlayerUploadPlaceholderView: View {
                     ar: "صنّف هذه التلاوة لعرض نص السورة وتفاصيلها"
                 )
             )
-            .font(BayaanFont.ui(size: 13.5, weight: .medium, language: language))
+            .font(BayaanFont.ui(size: BayaanScale.ms(13), weight: .medium, language: language))
             .foregroundStyle(theme.textSecondary)
             .multilineTextAlignment(.center)
-            .padding(.horizontal, 32)
+            .padding(.horizontal, BayaanScale.ms(32))
             if let onEditDetails {
                 Button {
                     onEditDetails()
                 } label: {
-                    HStack(spacing: 8) {
+                    HStack(spacing: BayaanScale.ms(8)) {
                         Image(systemName: "slider.horizontal.3")
-                            .font(.system(size: 14, weight: .semibold))
+                            .font(.system(size: BayaanScale.ms(14), weight: .semibold))
                         Text(
                             BayaanPlayerStudyL10n.t(
                                 "player:uploadPlaceholder.editDetails",
@@ -128,14 +128,15 @@ public struct PlayerUploadPlaceholderView: View {
                                 ar: "تعديل التفاصيل"
                             )
                         )
-                        .font(BayaanFont.ui(size: 13.5, weight: .semibold, language: language))
+                        .font(BayaanFont.ui(size: BayaanScale.ms(13), weight: .semibold, language: language))
                     }
                     .foregroundStyle(theme.text)
-                    .padding(.horizontal, 20)
-                    .padding(.vertical, 10)
+                    .padding(.horizontal, BayaanScale.ms(20))
+                    .padding(.vertical, BayaanScale.ms(10))
                     .background(theme.groupedCardColor, in: Capsule())
                 }
                 .buttonStyle(BayaanPressScaleStyle())
+                .padding(.top, BayaanScale.ms(4))
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

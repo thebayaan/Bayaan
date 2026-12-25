@@ -321,8 +321,8 @@ public struct PlayerOptionsSheet: View {
         let numberValue = ListeningFormatting.localizeDigits("\(surah.id)", language: language)
 
         return ScrollView(showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 16) {
-                HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: BayaanScale.ms(16)) {
+                HStack(spacing: BayaanScale.ms(12)) {
                     statPill(
                         title: tr("home:hero.verses", en: "Verses", ar: "آيات"),
                         value: versesValue
@@ -338,8 +338,8 @@ public struct PlayerOptionsSheet: View {
                 }
 
                 SurahInfoArticleView(surah: surah)
-                    .padding(16)
-                    .background(theme.groupedCardColor, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .padding(BayaanScale.ms(16))
+                    .background(theme.groupedCardColor, in: RoundedRectangle(cornerRadius: BayaanScale.ms(18), style: .continuous))
                     .accessibilityElement(children: .contain)
                     .accessibilityIdentifier("player_surah_info_article")
 
@@ -348,30 +348,30 @@ public struct PlayerOptionsSheet: View {
                     onJumpToVerse(VerseKey(surah: surah.id, ayah: 1))
                 } label: {
                     Text(tr("sheets:whichAyah.openMushaf", en: "Open in mushaf", ar: "افتح في المصحف"))
-                        .font(BayaanFont.ui(size: 15, weight: .bold, language: language))
+                        .font(BayaanFont.ui(size: BayaanScale.ms(15), weight: .bold, language: language))
                         .foregroundStyle(theme.background)
                         .frame(maxWidth: .infinity)
-                        .frame(height: 50)
-                        .background(theme.text, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .frame(height: BayaanScale.ms(50))
+                        .background(theme.text, in: RoundedRectangle(cornerRadius: BayaanScale.ms(14), style: .continuous))
                 }
                 .buttonStyle(BayaanPressScaleStyle())
                 .accessibilityIdentifier("player_surah_info_read_button")
             }
-            .padding(20)
+            .padding(BayaanScale.ms(20))
         }
     }
 
     private func statPill(title: String, value: String) -> some View {
-        VStack(spacing: 4) {
+        VStack(spacing: BayaanScale.ms(4)) {
             Text(value)
-                .font(BayaanFont.ui(size: 15, weight: .bold, language: language))
+                .font(BayaanFont.ui(size: BayaanScale.ms(15), weight: .bold, language: language))
                 .foregroundStyle(theme.text)
             Text(title)
-                .font(BayaanFont.ui(size: 11.5, weight: .medium, language: language))
+                .font(BayaanFont.ui(size: BayaanScale.ms(11.5), weight: .medium, language: language))
                 .foregroundStyle(theme.textSecondary)
         }
         .frame(maxWidth: .infinity)
-        .padding(.vertical, 12)
-        .background(theme.text.opacity(0.05), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .padding(.vertical, BayaanScale.ms(12))
+        .background(theme.text.opacity(0.05), in: RoundedRectangle(cornerRadius: BayaanScale.ms(14), style: .continuous))
     }
 }
