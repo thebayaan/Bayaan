@@ -823,30 +823,8 @@ extension BayaanAudioPlayer {
                     pendingRepeatStudioInitialSeekSurah = nil
                 }
             }
-            // `MINOR-2`: Route primary pause transitions (such as `RepeatStudioAction::CompleteAndPause`)
-            // through `ambientMixer.syncWithPrimaryPlayback` so `ambientMixer.pauseWithMain` is honored
-            // (preserving `isMasterEnabled` & selection) and `previousPrimaryPlaying` stays accurate.
-            if !sawExplicitAmbientEffect && !unified.micActive {
-                let nowPrimaryPlaying = isPrimaryPlayingState(unified)
-                let status = AudioPlaybackDecisions.ambientPrimaryStatus(
-                    channel: unified.activeChannel,
-                    status: unified.playbackState.status
-                )
-                let primaryEnded = status == .ended
-                let primaryPaused = status == .paused
-                if primaryEnded {
-                    ambientMixer.syncWithPrimaryPlayback(isPrimaryPlaying: false, primaryDidEnd: true)
-                    previousPrimaryPlaying = false
-                } else if primaryPaused && previousPrimaryPlaying {
-                    ambientMixer.syncWithPrimaryPlayback(isPrimaryPlaying: false, primaryDidEnd: false)
-                    previousPrimaryPlaying = false
-                } else if nowPrimaryPlaying && (!previousPrimaryPlaying || ambientMixer.isPausedWithMain) {
-                    ambientMixer.syncWithPrimaryPlayback(isPrimaryPlaying: true, primaryDidEnd: false)
-                    previousPrimaryPlaying = true
-                }
-            } else {
-                previousPrimaryPlaying = false
-            }
+            // `MINOR-2`: a pause can also come from a position, such as `RepeatStudioAction::CompleteAndPause`.
+            followPrimaryWithAmbient(unified, sawExplicitAmbientEffect: sawExplicitAmbientEffect)
         } else {
             let effects = engine.audioSyncPositionMs(source: source, positionMs: ms)
             if self.lastEffects != effects {
