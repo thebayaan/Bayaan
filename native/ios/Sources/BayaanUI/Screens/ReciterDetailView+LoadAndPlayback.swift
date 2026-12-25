@@ -212,7 +212,7 @@ extension ReciterDetailView {
         refreshDownloadedSurahs()
 
         // Handle `?t=<seconds>` deep-link recitation jump once (`app/reciter/[slug]/[surah].tsx:95-104`)
-        if !hasHandledInitialDeepLink, let targetSurahId = deepLinkSurahId {
+        if !hasHandledInitialDeepLink, let targetSurahId = deepLinkSurahId, claimsLinkedPlayback() {
             hasHandledInitialDeepLink = true
             // Ensure a valid rewayah tab (never `"uploads"`) is active when streams exist.
             if selectedTabIndex == 0, !sortedRewayat.isEmpty {

@@ -62,6 +62,7 @@ extension BayaanRootView {
                 NavigationStack {
                     tabContent(for: .collection, windowWidth: width)
                 }
+                .id(stackID(for: .collection))
             } label: {
                 tabLabel(for: .collection)
             }

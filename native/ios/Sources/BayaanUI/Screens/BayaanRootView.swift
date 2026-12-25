@@ -49,6 +49,14 @@ public struct BayaanRootView: View {
     }
 
     @MainActor
+    final class PlayedLinks {
+        private var nonces: Set<Int> = []
+
+        /// True the first time only. A page built anew, as when a foldable opens, must not play its link again.
+        func claim(_ nonce: Int) -> Bool { nonces.insert(nonce).inserted }
+    }
+
+    @MainActor
     final class HomeZoomSourceBox {
         var sourceID: String?
     }
@@ -89,6 +97,7 @@ public struct BayaanRootView: View {
     @Namespace var homeZoomNamespace
     @Namespace var searchZoomNamespace
     @State var homeZoomSourceBox = HomeZoomSourceBox()
+    @State var playedLinks = PlayedLinks()
     @State var directionSyncRevision: Int = 0
     @State var showFullPlayer: Bool = false
     @State var playerMorphState = PlayerMorphState()
