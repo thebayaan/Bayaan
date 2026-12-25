@@ -29,6 +29,7 @@ class DownloadNetworkTest {
         get() = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
 
     private fun connect(type: Int, isProven: Boolean) {
+        shadowOf(connectivity).setDefaultNetworkActive(true)
         shadowOf(connectivity).setActiveNetworkInfo(
             ShadowNetworkInfo.newInstance(
                 NetworkInfo.DetailedState.CONNECTED,
@@ -53,7 +54,7 @@ class DownloadNetworkTest {
     fun downloadsAskForInternetButNotForAndroidsProofOfIt() {
         for (requireUnmetered in listOf(false, true)) {
             val request = requireNotNull(
-                DownloadNetwork.constraints(context, requireUnmetered).requiredNetworkRequest,
+                DownloadNetwork.constraints(requireUnmetered).requiredNetworkRequest,
             )
             assertTrue(request.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET))
             assertFalse(request.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED))
@@ -64,19 +65,19 @@ class DownloadNetworkTest {
 
     @Test
     @Config(sdk = [27])
-    fun beforeAndroid9OnlyAnUnprovenNetworkLeavesTheTypeOut() {
-        fun type(requireUnmetered: Boolean) = DownloadNetwork.constraints(context, requireUnmetered).also {
-            assertNull(it.requiredNetworkRequest)
-        }.requiredNetworkType
-
-        connect(ConnectivityManager.TYPE_WIFI, isProven = true)
-        assertEquals(NetworkType.CONNECTED, type(requireUnmetered = false))
-        assertEquals(NetworkType.UNMETERED, type(requireUnmetered = true))
-        connect(ConnectivityManager.TYPE_WIFI, isProven = false)
-        assertEquals(NetworkType.NOT_REQUIRED, type(requireUnmetered = false))
-        assertEquals(NetworkType.NOT_REQUIRED, type(requireUnmetered = true))
+    fun beforeAndroid9TheWorkerLooksForANetworkItself() {
+        for (requireUnmetered in listOf(false, true)) {
+            val constraints = DownloadNetwork.constraints(requireUnmetered)
+            assertNull(constraints.requiredNetworkRequest)
+            assertEquals(NetworkType.NOT_REQUIRED, constraints.requiredNetworkType)
+        }
         disconnect()
-        assertEquals(NetworkType.CONNECTED, type(requireUnmetered = false))
+        assertFalse(DownloadNetwork.mayStart(context, requireUnmetered = false))
+        connect(ConnectivityManager.TYPE_WIFI, isProven = false)
+        assertTrue(DownloadNetwork.mayStart(context, requireUnmetered = false))
+        assertTrue(DownloadNetwork.mayStart(context, requireUnmetered = true))
+        connect(ConnectivityManager.TYPE_MOBILE, isProven = true)
+        assertFalse(DownloadNetwork.mayStart(context, requireUnmetered = true))
     }
 
     @Test
@@ -88,6 +89,5 @@ class DownloadNetworkTest {
         assertTrue(DownloadNetwork.mayStart(context, requireUnmetered = true))
         disconnect()
         assertFalse(DownloadNetwork.mayStart(context, requireUnmetered = true))
-        assertFalse("Nothing waited for a network there", DownloadNetwork.mayStart(context, false, sdk = 27))
     }
 }

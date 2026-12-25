@@ -15,37 +15,25 @@ import androidx.work.NetworkType
  */
 internal object DownloadNetwork {
 
-    fun constraints(context: Context, requireUnmetered: Boolean): Constraints {
+    fun constraints(requireUnmetered: Boolean): Constraints {
         val request = NetworkRequest.Builder()
             .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
             .removeCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
             .apply { if (requireUnmetered) addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) }
             .build()
-        // Before Android 9 only a type can be asked for. It is left out only while it would wait in vain,
-        // so that without a network the download still starts by itself once there is one.
-        val type = when {
-            isUnproven(context) -> NetworkType.NOT_REQUIRED
-            requireUnmetered -> NetworkType.UNMETERED
-            else -> NetworkType.CONNECTED
-        }
-        return Constraints.Builder().setRequiredNetworkRequest(request, type).build()
+        // Before Android 9 only a type can be asked for, and each would wait for the check. The worker looks
+        // for a network itself then ([mayStart]).
+        return Constraints.Builder().setRequiredNetworkRequest(request, NetworkType.NOT_REQUIRED).build()
     }
 
     /**
      * Whether a download may start now. The network that met the constraints need not be the one that is
      * used: Android prefers mobile data to a Wi-Fi that failed the internet check.
      */
-    fun mayStart(context: Context, requireUnmetered: Boolean, sdk: Int = Build.VERSION.SDK_INT): Boolean {
+    fun mayStart(context: Context, requireUnmetered: Boolean): Boolean {
         val connectivity = connectivity(context) ?: return true
         if (requireUnmetered) return connectivity.activeNetwork != null && !connectivity.isActiveNetworkMetered
-        return sdk >= Build.VERSION_CODES.P || connectivity.activeNetwork != null
-    }
-
-    private fun isUnproven(context: Context): Boolean {
-        val connectivity = connectivity(context) ?: return false
-        val capabilities = connectivity.activeNetwork?.let(connectivity::getNetworkCapabilities) ?: return false
-        return capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
-            !capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.P || connectivity.activeNetwork != null
     }
 
     private fun connectivity(context: Context): ConnectivityManager? =
