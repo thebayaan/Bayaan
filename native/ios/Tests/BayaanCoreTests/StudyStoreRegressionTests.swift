@@ -582,6 +582,10 @@ final class StudyStoreRegressionTests: XCTestCase {
 
         let seventh = study(["1:7"])
         XCTAssertEqual(seventh.wbwWords.map(\.position), [5, 6, 7, 8, 9])
+        // Word by Word lists the whole Hafs verse, but only the verse's own words open Word Study.
+        XCTAssertEqual(seventh.verseWbwWords.count, 9)
+        XCTAssertEqual(seventh.studyPositions(of: VerseKey(surah: 1, ayah: 7)), [5, 6, 7, 8, 9])
+        XCTAssertEqual(study(["1:6", "1:7"]).studyPositions(of: VerseKey(surah: 1, ayah: 7)).count, 9)
         XCTAssertEqual(seventh.selectedWordPosition, 5)
         XCTAssertEqual(seventh.wordStepPosition, WordStepPosition(number: 1, total: 5))
         XCTAssertNil(seventh.stepWord(delta: -1))

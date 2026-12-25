@@ -524,6 +524,10 @@ struct ReadingListSurfaceView: View {
                 guard next.isReader || !old.isReader || store.isAudioPlaying else { return }
                 scrollToRecitation(next, using: proxy)
             }
+            .onChange(of: store.isAudioPlaying) { _, isPlaying in
+                // Resumed after the reader scrolled away.
+                if isPlaying { scrollToRecitation(recitation, using: proxy) }
+            }
             .onChange(of: store.searchHighlightedVerse) { _, nextKey in
                 scrollToTargetIfLoaded(nextKey, using: proxy)
             }

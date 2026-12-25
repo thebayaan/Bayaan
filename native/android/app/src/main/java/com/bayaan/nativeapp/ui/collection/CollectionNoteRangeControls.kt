@@ -25,7 +25,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -143,11 +142,10 @@ internal fun NoteSurahPicker(
         }
 
         if (expanded) {
-            OutlinedTextField(
+            CollectionTextField(
                 value = query,
                 onValueChange = { query = it },
-                singleLine = true,
-                placeholder = { Text(strings.get("sheets:organize.searchSurahs", "Search surahs...")) },
+                placeholder = strings.get("sheets:organize.searchSurahs", "Search surahs..."),
                 shape = shape,
                 modifier = Modifier
                     .fillMaxWidth()

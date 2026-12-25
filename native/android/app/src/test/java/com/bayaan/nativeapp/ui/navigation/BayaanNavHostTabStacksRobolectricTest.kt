@@ -56,6 +56,7 @@ import com.bayaan.nativeapp.i18n.BayaanLocalizationProvider
 import com.bayaan.nativeapp.i18n.UniFfiRustI18nBridge
 import com.bayaan.nativeapp.ui.collection.CollectionDestination
 import com.bayaan.nativeapp.ui.player.MiniPlayerBar
+import com.bayaan.nativeapp.ui.player.LocalPlayerShell
 import com.bayaan.nativeapp.ui.theme.BayaanTheme
 import com.bayaan.nativeapp.ui.theme.ReadingThemeCatalog
 import java.io.File
@@ -608,6 +609,27 @@ class BayaanNavHostTabStacksRobolectricTest {
             assertPlayerOpen(true)
         }
     }
+
+    // @ai-start
+    @Test
+    fun thePlayerOpensItsSurahInTheMushafWithoutLightingAVerse() {
+        fullPlayerSlot = { _, _, _ ->
+            val shell = LocalPlayerShell.current
+            Text("open_in_mushaf", Modifier.clickable { shell.openSurahInMushaf?.invoke(18) })
+        }
+        bridge = loadedBridge()
+        withHost {
+            ui { miniPlayerActions.onOpenFullPlayer() }
+            composeRule.onNodeWithText("open_in_mushaf").performClick()
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithText("open_in_mushaf").assertDoesNotExist()
+            assertRoute(BayaanRoutes.MUSHAF_PATTERN)
+            assertEquals(18, mushafShown.last().openedSurah)
+            assertNull(mushafShown.last().highlightedVerse)
+        }
+    }
+    // @ai-end
 
     @Test
     fun theFullPlayerCanOpenAReciterAndAnUploadAndClosesForIt() {

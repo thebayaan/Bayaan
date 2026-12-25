@@ -73,7 +73,7 @@ import com.bayaan.nativeapp.ui.components.AdaptiveSheetMetrics
 import com.bayaan.nativeapp.ui.components.BayaanMushafIcons
 import com.bayaan.nativeapp.ui.components.LocalBayaanRepository
 import com.bayaan.nativeapp.ui.components.TabletSheetPresentation
-import com.bayaan.nativeapp.ui.player.PlayerFormat
+import com.bayaan.nativeapp.ui.player.sheets.PlaybackSpeed
 import com.bayaan.nativeapp.ui.reciters.localizedRecitationStyle
 import com.bayaan.nativeapp.ui.theme.DialogSystemBars
 import com.bayaan.nativeapp.ui.theme.LocalBayaanColors
@@ -212,7 +212,7 @@ fun MushafAudioOptionsSheet(
             ) {
                 items(SPEED_PRESETS) { rate ->
                     OptionChip(
-                        label = PlayerFormat.speed(rate, strings.language.numberingSystem),
+                        label = PlaybackSpeed.label(rate, strings.language, strings),
                         selected = kotlin.math.abs(playbackRate - rate) < 0.05f,
                         themeSpec = themeSpec,
                         onClick = { onSetPlaybackRate(rate) },

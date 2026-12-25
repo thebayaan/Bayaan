@@ -112,6 +112,13 @@ extension FullPlayerView {
         return moved
     }
 
+    /// Read anew: the settings page behind the sheet's gear can have changed the choice meanwhile.
+    @MainActor
+    private var savedTranslationIds: [String] {
+        let saved = (try? engine.getAppSettings())?.activeTranslationIds.filter { !$0.isEmpty } ?? []
+        return saved.isEmpty ? activeTranslationIdsForDisplay : saved
+    }
+
     @MainActor
     private func saveTranslations(_ ids: [String]) {
         _ = try? engine.updateAppSettings(AppSettingsPatchModel(activeTranslationIds: ids))
@@ -120,12 +127,12 @@ extension FullPlayerView {
 
     @MainActor
     func toggleTranslation(_ id: String) {
-        saveTranslations(Self.togglingTranslation(id, in: activeTranslationIdsForDisplay))
+        saveTranslations(Self.togglingTranslation(id, in: savedTranslationIds))
     }
 
     @MainActor
     func moveTranslation(from: Int, to: Int) {
-        saveTranslations(Self.movingTranslation(from: from, to: to, in: activeTranslationIdsForDisplay))
+        saveTranslations(Self.movingTranslation(from: from, to: to, in: savedTranslationIds))
     }
 
     /// Nil when the host cannot mark words: the sheet then opens the verse alone.

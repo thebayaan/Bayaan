@@ -454,6 +454,10 @@ internal fun DeepLinkWordStudyOverlay(
             activeWordPosition = null
             scope.actions.openVerse(target)
         },
+        onJumpToWords = { verseKey, positions ->
+            activeWordPosition = null
+            scope.actions.openQuranHit(verseKey, positions.toList())
+        },
         onDismiss = { activeWordPosition = null },
         initialWordPosition = wordPos,
         initialScreen = VerseSheetScreen.WORD_STUDY,

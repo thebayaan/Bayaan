@@ -67,7 +67,7 @@ class CollectionNotesRobolectricTest : CollectionRobolectricTestBase() {
 
             composeRule.onNodeWithText("Add Note").performClick()
             composeRule.waitForIdle()
-            composeRule.onNodeWithText("Write your note here...").performTextInput("Deep reflection on Al-Fatihah")
+            composeRule.onNodeWithContentDescription("Write your note here...").performTextInput("Deep reflection on Al-Fatihah")
             composeRule.onNodeWithText("Save Note").performClick()
             composeRule.waitForIdle()
 
@@ -96,7 +96,7 @@ class CollectionNotesRobolectricTest : CollectionRobolectricTestBase() {
             composeRule.waitForIdle()
             composeRule.onNodeWithText("Add Note").performClick()
             composeRule.waitForIdle()
-            composeRule.onNodeWithText("Write your note here...").performTextInput("draft")
+            composeRule.onNodeWithContentDescription("Write your note here...").performTextInput("draft")
             assertEquals(0, countOf("Playlists"))
 
             landscape = true
@@ -150,7 +150,7 @@ class CollectionNotesRobolectricTest : CollectionRobolectricTestBase() {
             composeRule.waitForIdle()
             composeRule.onNodeWithText("Add Note").performClick()
             composeRule.waitForIdle()
-            composeRule.onNodeWithText("Write your note here...")
+            composeRule.onNodeWithContentDescription("Write your note here...")
                 .performTextInput((1..8).joinToString("\n") { "line $it" })
             composeRule.waitForIdle()
             composeRule.onNodeWithText("Save Note").assertIsDisplayed().assertHeightIsAtLeast(40.dp)
@@ -198,7 +198,7 @@ class CollectionNotesRobolectricTest : CollectionRobolectricTestBase() {
             composeRule.onNodeWithText("Add Note").performClick()
             composeRule.waitForIdle()
             assertEquals(1, composeRule.onAllNodesWithText("· Warsh", substring = true).fetchSemanticsNodes().size)
-            composeRule.onNodeWithText("Write your note here...").performTextInput("x")
+            composeRule.onNodeWithContentDescription("Write your note here...").performTextInput("x")
             composeRule.onNodeWithText("Save Note").performClick()
             composeRule.waitForIdle()
 
@@ -258,14 +258,14 @@ class CollectionNotesRobolectricTest : CollectionRobolectricTestBase() {
             composeRule.waitForIdle()
             composeRule.onNodeWithTag("note_surah_picker").performClick()
             composeRule.waitForIdle()
-            composeRule.onNodeWithText("Search surahs...").performTextInput("Baqar")
+            composeRule.onNodeWithContentDescription("Search surahs...").performTextInput("Baqar")
             composeRule.waitForIdle()
             composeRule.onNodeWithText("Al-Baqarah").performClick()
             composeRule.waitForIdle()
             composeRule.onNodeWithContentDescription("From 1").performTextInput("255")
             composeRule.waitForIdle()
             composeRule.onNodeWithContentDescription("To 255").assertExists()
-            composeRule.onNodeWithText("Write your note here...").performTextInput("Kursi")
+            composeRule.onNodeWithContentDescription("Write your note here...").performTextInput("Kursi")
             composeRule.onNodeWithText("Save Note").performClick()
             composeRule.waitForIdle()
 

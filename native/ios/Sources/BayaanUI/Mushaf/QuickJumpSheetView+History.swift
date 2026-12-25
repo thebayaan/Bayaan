@@ -69,6 +69,8 @@ extension QuickJumpSheetView {
         switch item.destination(rewayah: store.rewayah, units: anchorUnits) {
         case .verse(let verseKey):
             openFoundVerse(verseKey, words: item.flashWords(of: verseKey))
+        case .target(let target):
+            store.openSearchTarget(target)
         case .pageOfVerse(let verseKey):
             store.jumpToVerse(verseKey)
         case .page(let page):

@@ -16,7 +16,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -212,16 +211,13 @@ fun VerseNoteEditorSheet(
                 Spacer(Modifier.height(16.dp))
             }
 
-            OutlinedTextField(
+            CollectionTextField(
                 value = content,
                 onValueChange = { content = it },
-                placeholder = {
-                    Text(
-                        text = strings.get("sheets:note.placeholder", "Write your note here..."),
-                        style = Bayaan.type.style(14f, FontWeight.Normal),
-                        color = colors.textTertiary,
-                    )
-                },
+                placeholder = strings.get("sheets:note.placeholder", "Write your note here..."),
+                placeholderStyle = Bayaan.type.style(14f, FontWeight.Normal),
+                placeholderColor = colors.textTertiary,
+                singleLine = false,
                 textStyle = Bayaan.type.style(14.5f, FontWeight.Normal, lineHeight = 22f).copy(color = colors.text),
                 minLines = 4,
                 maxLines = 8,
@@ -233,8 +229,7 @@ fun VerseNoteEditorSheet(
                     unfocusedContainerColor = colors.text(0.03f),
                     cursorColor = colors.text,
                 ),
-                modifier = Modifier
-                    .fillMaxWidth()
+                fieldModifier = Modifier
                     .heightIn(min = 120.dp)
                     .focusRequester(focusRequester),
             )
