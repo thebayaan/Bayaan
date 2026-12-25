@@ -17,11 +17,23 @@ const TEXT_OF_GROUP: &str = "CASE WHEN t.text <> '' THEN t.text ELSE COALESCE(
     (SELECT g.text FROM tafaseer g
       WHERE g.identifier = t.identifier AND g.verse_key = t.group_verse_key), '') END";
 
+/// Editions that Quran.com files under the last verse of each passage: Fathul Majid in Bengali, Tazkirul
+/// Quran in English and Urdu. The React Native app takes that verse for the first one, as it is in all
+/// other editions, and shows every commentary one passage too late.
+const FILED_UNDER_LAST_VERSE: [&str; 3] = ["381", "817", "818"];
+
+type GroupRow = (String, i64, Option<String>, Option<i64>, Option<i64>);
+
+fn group_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<GroupRow> {
+    Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
+}
+
 impl TafseerEngine {
     // ── Multi-Tafseer Query Engine ──────────────────────────────────────────
 
-    /// Fetches one tafseer edition for `verse_key` (with nearest-previous group fallback in the
-    /// same surah, matching `TafseerDbService.ts`), returning sanitized HTML sections + plain text.
+    /// Fetches one tafseer edition for `verse_key`, returning sanitized HTML sections + plain text.
+    /// A verse without an entry takes the one of its passage: the nearest previous entry in the same
+    /// surah, matching `TafseerDbService.ts`, or the next one in an edition [`FILED_UNDER_LAST_VERSE`].
     pub fn get_verse_tafseer(
         &self,
         verse_key: VerseKey,
@@ -63,39 +75,33 @@ impl TafseerEngine {
             ))
             .map_err(map_db)?;
 
+        // After the last entry of a surah these editions have no text, and the previous one is wrong there.
+        let mut last_verse_stmt = conn
+            .prepare(&format!(
+                "SELECT {TEXT_OF_GROUP}, surah_number, group_verse_key,
+                        1 + COALESCE((SELECT MAX(p.ayah_number) FROM tafaseer p
+                                       WHERE p.identifier = ?1 AND p.surah_number = ?2
+                                         AND p.ayah_number < ?3), 0),
+                        ayah_number
+                       FROM tafaseer t
+                      WHERE identifier = ?1 AND surah_number = ?2 AND ayah_number >= ?3
+                      ORDER BY ayah_number
+                      LIMIT 1"
+            ))
+            .map_err(map_db)?;
+
         let mut out = Vec::with_capacity(edition_ids.len());
         for &ed_id in edition_ids {
-            let exact = exact_stmt
-                .query_row((ed_id, &vk_str), |r| {
-                    Ok((
-                        r.get::<_, String>(0)?,
-                        r.get::<_, i64>(1)?,
-                        r.get::<_, Option<String>>(2)?,
-                        r.get::<_, Option<i64>>(3)?,
-                        r.get::<_, Option<i64>>(4)?,
-                    ))
-                })
-                .optional()
-                .map_err(map_db)?;
-
-            let row = match exact {
-                Some(r) => Some(r),
-                None => fallback_stmt
-                    .query_row(
-                        (ed_id, i64::from(verse_key.surah), i64::from(verse_key.ayah)),
-                        |r| {
-                            Ok((
-                                r.get::<_, String>(0)?,
-                                r.get::<_, i64>(1)?,
-                                r.get::<_, Option<String>>(2)?,
-                                r.get::<_, Option<i64>>(3)?,
-                                r.get::<_, Option<i64>>(4)?,
-                            ))
-                        },
-                    )
-                    .optional()
-                    .map_err(map_db)?,
-            };
+            let place = (ed_id, i64::from(verse_key.surah), i64::from(verse_key.ayah));
+            let row = if FILED_UNDER_LAST_VERSE.contains(&ed_id) {
+                last_verse_stmt.query_row(place, group_row).optional()
+            } else {
+                match exact_stmt.query_row((ed_id, &vk_str), group_row).optional() {
+                    Ok(None) => fallback_stmt.query_row(place, group_row).optional(),
+                    exact => exact,
+                }
+            }
+            .map_err(map_db)?;
 
             let Some((raw_html, surah_i, group_opt, from_opt, to_opt)) = row else {
                 continue;

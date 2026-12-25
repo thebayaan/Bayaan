@@ -466,6 +466,51 @@ fn tafseer_chapter_url_requests_the_whole_surah() {
     }
 }
 
+// ── Editions filed under the last verse of a passage ────────────────────────
+
+/// Quran.com gives verses 8 to 13 of Al-Baqarah one text in "817" and files it under 2:13.
+#[test]
+fn commentary_filed_under_the_last_verse_belongs_to_the_verses_before_it() {
+    let engine = TafseerEngine::open_in_memory().expect("tafseer engine");
+    let chapter = r#"{"tafsirs":[
+        {"verse_key":"2:7","text":"<p>one to seven</p>"},
+        {"verse_key":"2:13","text":"<p>eight to thirteen</p>"},
+        {"verse_key":"2:16","text":"<p>fourteen to sixteen</p>"}]}"#;
+    for id in ["817", "818", "381", "169"] {
+        engine
+            .import_quran_com_chapter_json(&tafseer_meta(id), 2, chapter, 1)
+            .expect("import surah");
+    }
+    let shown = |id: &str, ayah: u16| {
+        engine
+            .get_verse_tafseer(key(2, ayah), id)
+            .expect("lookup")
+            .map(|t| (t.plain_text, t.from_ayah, t.to_ayah))
+    };
+    let passage = |text: &str, from, to| Some((text.to_owned(), from, to));
+
+    for id in ["817", "818", "381"] {
+        assert_eq!(shown(id, 1), passage("one to seven", 1, 7));
+        assert_eq!(shown(id, 7), passage("one to seven", 1, 7));
+        assert_eq!(shown(id, 8), passage("eight to thirteen", 8, 13));
+        assert_eq!(shown(id, 10), passage("eight to thirteen", 8, 13));
+        assert_eq!(shown(id, 13), passage("eight to thirteen", 8, 13));
+        assert_eq!(shown(id, 14), passage("fourteen to sixteen", 14, 16));
+        // The next passage has no text, and this one is not about it.
+        assert_eq!(shown(id, 17), None);
+    }
+    // Every other edition files a passage under its first verse.
+    assert_eq!(shown("169", 1), None);
+    assert_eq!(
+        shown("169", 8).map(|t| t.0).as_deref(),
+        Some("one to seven")
+    );
+    assert_eq!(
+        shown("169", 17).map(|t| t.0).as_deref(),
+        Some("fourteen to sixteen")
+    );
+}
+
 // ── Selection after deleting a tafseer (f10-8) ──────────────────────────────
 
 #[test]
