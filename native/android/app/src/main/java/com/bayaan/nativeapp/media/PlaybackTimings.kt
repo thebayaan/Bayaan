@@ -179,16 +179,10 @@ internal suspend fun BayaanPlaybackController.provideLocalRawTimestampsToMushaf(
     raw: List<FfiRawAyahTiming>,
 ) {
     try {
-        val localJson = serializeRawTimingsToJson(raw)
         transitionMutex.withLock {
             if (mushafWantsTimestamps(rewayatId, surah)) {
-                feedMushafPlayer {
-                    repository.mushafPlayerProvideTimestampsJson(
-                        rewayatId = rewayatId,
-                        surah = surah,
-                        json = localJson,
-                    )
-                }
+                // The rows can be outdated: they must not be stored as current, or the new ones never load.
+                repository.mushafPlayerProvideCachedTimestamps(rewayatId, surah)?.let { feedMushafPlayer { it } }
             }
         }
     } catch (cancel: CancellationException) {
@@ -257,11 +251,6 @@ internal suspend fun BayaanPlaybackController.catalogueStream(reciterId: String?
     runSuspendCatching { reciterId?.let { repository.getReciter(it) } }.getOrNull()
         ?.rewayat
         ?.firstOrNull { it.id == rewayatId }
-
-internal fun BayaanPlaybackController.serializeRawTimingsToJson(raw: List<FfiRawAyahTiming>): String =
-    raw.joinToString(separator = ",", prefix = "[", postfix = "]") { entry ->
-        """{"surahNumber":${entry.surah},"ayah":${entry.ayah},"timestamp_from":${entry.timestampFromMs},"timestamp_to":${entry.timestampToMs}}"""
-    }
 
 internal suspend fun BayaanPlaybackController.applyResolvedSurahMapping(
     rewayatId: String,

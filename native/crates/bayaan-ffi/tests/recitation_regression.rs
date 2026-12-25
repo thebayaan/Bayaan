@@ -281,6 +281,25 @@ fn going_back_to_the_recited_page_by_hand_ends_the_hold() {
     assert_eq!(reader.page_turn(), Some((1, 2)));
 }
 
+/// With the text shown the page turns on its last word, so the last recited word is on the page
+/// the reader goes back to.
+#[test]
+fn going_back_after_an_automatic_turn_lasts_until_the_next_word() {
+    let reader = Reader::new(REF_MINI);
+    reader.follow((1, 6), (2, 2), false, false);
+    reader.open_page(1);
+    reader.recite((1, 6));
+    reader.recite((1, 7));
+    assert_eq!(reader.page_turn(), Some((1, 2)));
+
+    reader.open_page(1);
+    for _ in 0..3 {
+        assert_eq!(reader.page_turn(), None, "no new word");
+    }
+    reader.recite_words((2, 1), 0..1);
+    assert_eq!(reader.page_turn(), Some((1, 2)));
+}
+
 #[test]
 fn a_page_opened_by_hand_does_not_hold_the_next_take() {
     let reader = Reader::new(REF_MINI);

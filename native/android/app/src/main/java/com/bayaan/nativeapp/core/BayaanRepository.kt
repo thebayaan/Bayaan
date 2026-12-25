@@ -817,6 +817,13 @@ interface BayaanRepository {
         surah: Int,
         json: String,
     ): FfiUnifiedAudioTransition
+
+    /**
+     * Plays with the timings stored on the device, outdated ones included, and does not store them again
+     * as current. `null` when there are none or the Mushaf player is not waiting for them.
+     */
+    suspend fun mushafPlayerProvideCachedTimestamps(rewayatId: String, surah: Int): FfiUnifiedAudioTransition?
+
     suspend fun mushafPlayerCompleteTimingVote(
         rewayatId: String,
         timedOut: Boolean,

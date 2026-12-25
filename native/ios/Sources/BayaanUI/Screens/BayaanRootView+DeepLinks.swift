@@ -130,8 +130,8 @@ extension BayaanRootView {
         case .search:
             dismissMushafIfNeededForNonMushafDeepLink()
             if showFullPlayer { closeFullPlayer(immediate: true) }
+            // Only the keyboard command puts the cursor in the field (`TabletSidebar.tsx`).
             selectedTab = .search
-            BayaanSearchFocusCoordinator.requestSearchFocus()
         case .collection:
             dismissMushafIfNeededForNonMushafDeepLink()
             if showFullPlayer { closeFullPlayer(immediate: true) }

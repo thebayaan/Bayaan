@@ -21,7 +21,6 @@ import com.bayaan.core.ffi.studioQcfSurahNameChar
 import com.bayaan.core.models.AdhkarTimeWindow
 import com.bayaan.nativeapp.core.BayaanApplication
 import com.bayaan.nativeapp.core.RustQuranMetadata
-import com.bayaan.nativeapp.core.UniFfiBayaanNativeEngine
 import com.bayaan.nativeapp.data.sync.CatalogSyncService
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -29,7 +28,6 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
-import java.io.File
 import java.util.TimeZone
 import java.util.concurrent.ConcurrentHashMap
 
@@ -213,10 +211,7 @@ object WidgetEngineGateway {
      * until the live catalogue has been downloaded once and decides whether they still exist.
      */
     private fun withConfiguredReciters(context: Context, catalogJson: String): String {
-        val liveCatalogue = File(
-            context.filesDir,
-            "${UniFfiBayaanNativeEngine.BAYAAN_DATA_DIR}/data/${CatalogSyncService.CACHE_FILE_NAME}",
-        )
+        val liveCatalogue = CatalogSyncService.cacheFile(context)
         if (liveCatalogue.exists()) return catalogJson
         // Entries this app wrote itself are not kept: the killswitch removes the live catalogue on
         // purpose. Checked before the catalogue is read, as another refresh writes it first.
