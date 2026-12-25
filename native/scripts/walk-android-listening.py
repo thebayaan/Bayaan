@@ -349,17 +349,29 @@ def shuffle_and_repeat():
 
 
 def repeat_verses():
-    """The repeat settings play a range of verses again."""
-    play_surah("Al-Mulk")
+    """The repeat settings play a verse of a short surah again and again, and nothing after it."""
+    play_surah("Al-Ikhlas")
     open_player()
     hold(find("Repeat"))
     find("Repeat Settings")
+    # The verse that plays is chosen already. The last "Loop" belongs to the whole range.
+    loops = [e for e in elements() if e.says("Loop")]
+    expect(loops, "the range cannot loop")
+    shell("input tap {} {}".format(*loops[-1].center))
+    time.sleep(1)
     save("repeat-settings")
     tap("Start")
     wait_for_media(PLAYING)
-    time.sleep(10)
+    places = []
+    for _ in range(20):
+        time.sleep(1.5)
+        state, at, _, title = playback()
+        expect(state == PLAYING and "Al-Ikhlas" in title, f"it went to state {state}, '{title}'")
+        places.append(at)
     save("repeat-range")
-    expect(playback()[0] == PLAYING, "the range does not play")
+    print(f"        positions: {places}", flush=True)
+    returns = sum(1 for before, after in zip(places, places[1:]) if after < before - 500)
+    expect(returns >= 2, f"the verse began again {returns} times in half a minute")
 
 
 def speed_is_kept():
