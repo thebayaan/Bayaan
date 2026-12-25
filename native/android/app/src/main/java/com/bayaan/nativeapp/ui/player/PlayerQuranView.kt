@@ -338,7 +338,7 @@ fun PlayerQuranView(
                 val showTransliteration = aids.showTransliteration && textRewayah == RewayahId.HAFS
                 val transliteration by produceState("", repository, row.verseKey, showTransliteration) {
                     value = if (showTransliteration) {
-                        safeLoad { repository.getVerseTransliteration(row.verseKey) }.orEmpty()
+                        safeLoad { repository.getVerseTransliterationMarkup(row.verseKey) }.orEmpty()
                     } else {
                         ""
                     }

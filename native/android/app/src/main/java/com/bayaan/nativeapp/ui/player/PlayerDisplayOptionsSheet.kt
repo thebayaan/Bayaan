@@ -25,6 +25,7 @@ import com.bayaan.nativeapp.ui.mushaf.MushafTextWeight
 import com.bayaan.nativeapp.ui.mushaf.MushafUiState
 import com.bayaan.nativeapp.ui.mushaf.MushafViewModel
 import com.bayaan.nativeapp.ui.mushaf.readLastAllahNameColor
+import com.bayaan.nativeapp.ui.mushaf.readTransliterationScale
 import com.bayaan.nativeapp.ui.settings.AppearanceMode
 import com.bayaan.nativeapp.ui.settings.RustSettingsBridge
 import com.bayaan.nativeapp.ui.theme.Bayaan
@@ -59,9 +60,7 @@ internal fun PlayerDisplayOptionsSheet(
     }
 
     var transliterationScale by remember(repository) {
-        mutableFloatStateOf(
-            repository.getPreferenceSync(RustSettingsBridge.KEY_TRANSLITERATION_FONT_SCALE)?.toFloatOrNull() ?: 1f,
-        )
+        mutableFloatStateOf(readTransliterationScale(repository))
     }
 
     // What switching the highlight back on restores, shared with the reader.

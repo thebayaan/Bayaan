@@ -59,6 +59,7 @@ import com.bayaan.nativeapp.ui.components.BayaanMenuItem
 import com.bayaan.nativeapp.ui.components.LocalBayaanRepository
 import com.bayaan.nativeapp.ui.components.MenuTriggerKind
 import com.bayaan.nativeapp.ui.components.OptionsSurfaceKind
+import com.bayaan.nativeapp.ui.player.sheets.RepeatSeed
 import com.bayaan.nativeapp.ui.reciters.PlaylistPickerDialog
 import com.bayaan.nativeapp.ui.surahs.resolveDownloadExecutor
 import com.bayaan.nativeapp.ui.theme.Bayaan
@@ -146,8 +147,8 @@ fun FullPlayerSheet(
     // A verse of the surah before must not be played or repeated in the next one.
     val verseSelectionState = remember(track.surah) { mutableStateOf<PlayerVerseSelection?>(null) }
     var verseSelection by verseSelectionState
-    val repeatSeedAyahState = remember(track.surah) { mutableStateOf<Int?>(null) }
-    var repeatSeedAyah by repeatSeedAyahState
+    val repeatSeedState = remember(track.surah) { mutableStateOf<RepeatSeed?>(null) }
+    var repeatSeed by repeatSeedState
     var isPickingPlaylist by remember(track.id) { mutableStateOf(false) }
     var isEditingUpload by remember(track.id) { mutableStateOf(false) }
     var detailsRevision by remember { mutableIntStateOf(0) }
@@ -377,7 +378,7 @@ fun FullPlayerSheet(
             PlayerOption.OPEN_MUSHAF ->
                 if (surahId != null) actions.onJumpToMushaf(surahId, state.activeVerseKey?.ayah ?: 1)
             PlayerOption.REPEAT -> {
-                repeatSeedAyah = null
+                repeatSeed = null
                 overlay = overlay.reduce(PlayerOverlayEvent.OpenSheet(PlayerSheet.REPEAT_STUDIO))
             }
         }
@@ -442,7 +443,7 @@ fun FullPlayerSheet(
             language = language,
             repeatStudioActive = repeatStudioActive,
             repository = repository,
-            repeatSeedAyahState = repeatSeedAyahState,
+            repeatSeedState = repeatSeedState,
             handleFollowAlongPress = handleFollowAlongPress,
         )
     }
@@ -650,7 +651,7 @@ fun FullPlayerSheet(
         actions = actions,
         language = language,
         surahId = surahId,
-        repeatSeedAyahState = repeatSeedAyahState,
+        repeatSeedState = repeatSeedState,
         track = track,
         prefs = prefs,
         useTabletOptionsDropdown = useTabletOptionsDropdown,
@@ -702,7 +703,7 @@ fun FullPlayerSheet(
     PlayerVerseSheet(
         verseSelectionState = verseSelectionState,
         overlayState = overlayState,
-        repeatSeedAyahState = repeatSeedAyahState,
+        repeatSeedState = repeatSeedState,
         repository = repository,
         trackRewayah = trackRewayah,
         surahMeta = surahMeta,
