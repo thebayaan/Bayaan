@@ -5,51 +5,40 @@ import UIKit
 
 /// Finds the taps that the mini player's buttons miss inside the system's tab accessory.
 ///
-/// Soon after the accessory has got new content, iOS 26 sometimes shows a tap on its glass and never hands it
-/// to the SwiftUI button there. The window still sees the tap. When no button has acted shortly after it, this
-/// acts in its place.
+/// Soon after the accessory has got new content, iOS 26 sometimes never hands a tap on it to the SwiftUI button
+/// there. The window still sees the tap. When no button has acted shortly after it, this acts in its place.
+/// This view only marks the player's place. The recognizer stays on the window, because the system may build
+/// the accessory anew while the finger is down.
 struct MiniPlayerTapRescue: UIViewRepresentable {
-    /// Notes when a button acted, so that no tap counts twice.
-    @MainActor
-    final class Journal {
-        private(set) var lastAction = Date.distantPast
-        func buttonActed() { lastAction = Date() }
-    }
-
-    let journal: Journal
     /// The tap's place, from 0 at the leading edge to the width of the player.
     let onMissedTap: (_ fromLeading: CGFloat, _ width: CGFloat) -> Void
 
-    func makeUIView(context _: Context) -> TapRescueView { TapRescueView() }
+    fileprivate static let logger = Logger(subsystem: "com.bayaan.app", category: "MiniPlayer")
+    fileprivate static var lastButtonAction = Date.distantPast
+    fileprivate static var lastRescue = Date.distantPast
 
-    func updateUIView(_ view: TapRescueView, context: Context) {
-        view.journal = journal
+    /// Call first in a button's action. False when the rescue has just done the same for a button that was late.
+    static func buttonMayAct() -> Bool {
+        guard Date().timeIntervalSince(lastRescue) > 0.6 else {
+            logger.notice("The mini player's button came after the rescue")
+            return false
+        }
+        lastButtonAction = Date()
+        logger.notice("The mini player's button acted")
+        return true
+    }
+
+    func makeUIView(context _: Context) -> MiniPlayerPlaceView { MiniPlayerPlaceView() }
+
+    func updateUIView(_ view: MiniPlayerPlaceView, context: Context) {
         view.isRightToLeft = context.environment.layoutDirection == .rightToLeft
         view.onMissedTap = onMissedTap
     }
-
-    static func dismantleUIView(_ view: TapRescueView, coordinator _: ()) {
-        view.stopWatching()
-    }
 }
 
-final class TapRescueView: UIView, UIGestureRecognizerDelegate {
-    var journal: MiniPlayerTapRescue.Journal?
+final class MiniPlayerPlaceView: UIView {
     var isRightToLeft = false
     var onMissedTap: ((CGFloat, CGFloat) -> Void)?
-
-    /// Longer than a button takes to act after the finger has left.
-    private static let patience: Duration = .milliseconds(150)
-    private static let logger = Logger(subsystem: "com.bayaan.app", category: "MiniPlayer")
-
-    private var touchedAt = Date.distantPast
-    private lazy var recognizer: UITapGestureRecognizer = {
-        let recognizer = UITapGestureRecognizer(target: self, action: #selector(tapped))
-        recognizer.cancelsTouchesInView = false
-        recognizer.delaysTouchesEnded = false
-        recognizer.delegate = self
-        return recognizer
-    }()
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -62,32 +51,70 @@ final class TapRescueView: UIView, UIGestureRecognizerDelegate {
 
     override func didMoveToWindow() {
         super.didMoveToWindow()
-        stopWatching()
-        window?.addGestureRecognizer(recognizer)
+        guard let window else { return }
+        MiniPlayerTapWatcher.of(window).place = self
+    }
+}
+
+private final class MiniPlayerTapWatcher: UITapGestureRecognizer, UIGestureRecognizerDelegate {
+    /// The newest player of this window.
+    weak var place: MiniPlayerPlaceView?
+
+    private struct SeenTouch {
+        let begin: Date
+        let fromLeading: CGFloat
+        let width: CGFloat
+        let act: (CGFloat, CGFloat) -> Void
     }
 
-    func stopWatching() {
-        recognizer.view?.removeGestureRecognizer(recognizer)
+    /// Longer than a button takes to act after the finger has left.
+    private static let patience: Duration = .milliseconds(150)
+
+    private var seen: SeenTouch?
+
+    static func of(_ window: UIWindow) -> MiniPlayerTapWatcher {
+        for case let watcher as MiniPlayerTapWatcher in window.gestureRecognizers ?? [] { return watcher }
+        let watcher = MiniPlayerTapWatcher(target: nil, action: nil)
+        watcher.addTarget(watcher, action: #selector(tapped))
+        watcher.cancelsTouchesInView = false
+        watcher.delaysTouchesEnded = false
+        watcher.delegate = watcher
+        window.addGestureRecognizer(watcher)
+        return watcher
     }
 
     @objc private func tapped() {
-        let place = recognizer.location(in: self)
-        let touchedAt = touchedAt
-        Task { @MainActor [weak self] in
+        guard let touch = seen else { return }
+        seen = nil
+        Task { @MainActor in
             try? await Task.sleep(for: Self.patience)
-            guard let self, self.window != nil, let journal = self.journal, journal.lastAction < touchedAt else { return }
-            Self.logger.notice("The mini player missed a tap")
-            journal.buttonActed()
-            let width = self.bounds.width
-            self.onMissedTap?(self.isRightToLeft ? width - place.x : place.x, width)
+            guard MiniPlayerTapRescue.lastButtonAction < touch.begin else { return }
+            MiniPlayerTapRescue.logger.notice("The mini player missed a tap")
+            MiniPlayerTapRescue.lastRescue = Date()
+            touch.act(touch.fromLeading, touch.width)
         }
     }
 
     // MARK: - UIGestureRecognizerDelegate
 
-    func gestureRecognizer(_: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-        touchedAt = Date()
-        return bounds.contains(touch.location(in: self)) && isReachable(touch.view)
+    func gestureRecognizer(_: UIGestureRecognizer, shouldReceive received: UITouch) -> Bool {
+        seen = nil
+        guard let place, place.window != nil, let act = place.onMissedTap else { return false }
+        let point = received.location(in: place)
+        guard place.bounds.contains(point) else { return false }
+        guard isInTabs(received.view) else {
+            let touched = received.view.map { String(describing: type(of: $0)) } ?? "nothing"
+            MiniPlayerTapRescue.logger.notice("A touch over the mini player went to \(touched, privacy: .public)")
+            return false
+        }
+        let width = place.bounds.width
+        seen = SeenTouch(
+            begin: Date(),
+            fromLeading: place.isRightToLeft ? width - point.x : point.x,
+            width: width,
+            act: act
+        )
+        return true
     }
 
     func gestureRecognizer(
@@ -98,11 +125,13 @@ final class TapRescueView: UIView, UIGestureRecognizerDelegate {
     }
 
     /// A sheet, a menu or the full player over the tabs takes its own taps.
-    private func isReachable(_ touched: UIView?) -> Bool {
-        var responder: UIResponder? = self
-        while let current = responder, !(current is UITabBarController) { responder = current.next }
-        guard let tabs = responder as? UITabBarController, let touched else { return false }
-        return touched.isDescendant(of: tabs.view)
+    private func isInTabs(_ touched: UIView?) -> Bool {
+        var responder: UIResponder? = touched
+        while let current = responder {
+            if current is UITabBarController { return true }
+            responder = current.next
+        }
+        return false
     }
 }
 #endif
