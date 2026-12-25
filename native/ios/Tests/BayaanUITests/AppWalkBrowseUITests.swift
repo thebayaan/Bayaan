@@ -6,7 +6,7 @@ import XCTest
 /// settings, What's New, links from outside and Arabic. Run by `scripts/walk-ios.sh`.
 @MainActor
 final class AppWalkBrowseUITests: AppWalkCase {
-    private let english = ["-BayaanLanguage", "en"]
+    let english = ["-BayaanLanguage", "en"]
 
     // MARK: - What's New
 
@@ -79,7 +79,7 @@ final class AppWalkBrowseUITests: AppWalkCase {
     }
 
     /// Opens the Search tab with the cursor in the field.
-    private func openSearch() {
+    func openSearch() {
         launch(["-BayaanStartTab", "search"] + english)
         tap(searchField, "the search field", timeout: 30)
     }
@@ -119,7 +119,12 @@ final class AppWalkBrowseUITests: AppWalkCase {
         requireOrder([surahs[1], surahs[0]], "after a restart")
         require(!anything(containing: surahs[2]).exists, "\(surahs[2]) to stay removed")
         shot("after-restart")
+        tap(element("collection_header_play_button"), "Play All of the playlist")
+        seeMiniPlayer(surahs[1])
+        require(upNextOfPlayer().first == surahs[0], "\(surahs[0]) as the next surah")
+        shot("playing-in-order")
 
+        openPlaylist("\(name) new")
         tap(element("collection_header_options_button"), "the playlist's options")
         tap(button(containing: "Delete Playlist"), "Delete Playlist in the menu")
         tap(confirmation("Delete"), "Delete of the question")
@@ -130,7 +135,7 @@ final class AppWalkBrowseUITests: AppWalkCase {
     }
 
     /// Returns the surah's name.
-    private func addToPlaylist(_ playlist: String, surah number: Int) -> String {
+    func addToPlaylist(_ playlist: String, surah number: Int) -> String {
         let row = element("reciter_surah_row_\(number)")
         scrollTo(row, "surah \(number) of the reciter")
         let surah = surahName(ofRow: row.label)
@@ -145,7 +150,7 @@ final class AppWalkBrowseUITests: AppWalkCase {
         return surah
     }
 
-    private func openPlaylist(_ name: String) {
+    func openPlaylist(_ name: String) {
         openPlaylists()
         let playlist = button(containing: name)
         scrollTo(playlist, "the playlist \(name)")
@@ -238,6 +243,8 @@ final class AppWalkBrowseUITests: AppWalkCase {
         see(element(identifierStartsWith: "system_playlist_detail_"), "the page of the playlist", timeout: 30)
         let track = element(identifierStartsWith: "system_playlist_track_")
         see(track, "the surahs of the playlist", timeout: 30)
+        let names = systemPlaylistRows().map { surahName(ofRow: $0.label) }
+        require(names.count >= 3, "three surahs on the screen, not \(names)")
         shot("page")
         tap(element("system_playlist_play_all"), "Play of the playlist")
         // Without a default reciter the app asks for one first.
@@ -253,7 +260,27 @@ final class AppWalkBrowseUITests: AppWalkCase {
             waitUntil(60) { miniPlayerButton.exists && miniPlayerButton.label == "Pause" },
             "the playlist to be playing; the mini player says '\(miniPlayer.exists ? miniPlayer.label : "nothing")'"
         )
+        seeMiniPlayer(names[0])
         shot("playing")
+
+        // A tap on a row plays that one.
+        let third = systemPlaylistRows()[2]
+        for _ in 0..<2 where !(miniPlayer.exists && miniPlayer.label.hasPrefix(names[2])) {
+            third.tap()
+            waitUntil(20) { miniPlayer.label.hasPrefix(names[2]) }
+        }
+        seeMiniPlayer(names[2])
+        if names.count > 3 {
+            require(upNextOfPlayer().contains(names[3]), "\(names[3]) after \(names[2])")
+        }
+        shot("third")
+    }
+
+    /// The rows on the screen, without their options buttons.
+    private func systemPlaylistRows() -> [XCUIElement] {
+        app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier MATCHES %@", "system_playlist_track_[0-9]+"))
+            .allElementsBoundByIndex.filter { $0.exists && $0.isHittable }
     }
 
     // MARK: - Downloads and storage
@@ -270,9 +297,27 @@ final class AppWalkBrowseUITests: AppWalkCase {
         tap(confirmation("Remove"), "Remove of the question")
         see(element("collection_downloads_empty"), "no downloads")
 
+        let playlist = unique("Stays")
+        createPlaylist(playlist)
         downloadFirstSurah()
         openCollection("downloads")
         see(group, "the surah downloaded again", timeout: 90)
+
+        // Clear cache leaves what the user made and downloaded.
+        openSettings()
+        openSettingsPage("storage")
+        let clear = element("storage_clear_cache_button")
+        scrollTo(clear, "Clear cache in Storage")
+        clear.tap()
+        tap(confirmation("Clear"), "Clear of the question")
+        see(app.alerts.firstMatch, "the message that the cache was cleared", timeout: 30)
+        app.alerts.firstMatch.buttons.firstMatch.tap()
+        openCollection("downloads")
+        see(group, "the download after the cache was cleared", timeout: 30)
+        openPlaylists()
+        see(button(containing: playlist), "the playlist after the cache was cleared")
+        shot("cache-cleared")
+
         openSettings()
         let storage = element("settings_row_storage")
         scrollTo(storage, "Storage in Settings")
@@ -289,6 +334,8 @@ final class AppWalkBrowseUITests: AppWalkCase {
         openCollection("downloads")
         see(element("collection_downloads_empty"), "no downloads after a restart", timeout: 30)
         shot("empty")
+        openPlaylists()
+        see(button(containing: playlist), "the playlist after the downloads were removed")
     }
 
     private func downloadFirstSurah() {
@@ -362,12 +409,12 @@ final class AppWalkBrowseUITests: AppWalkCase {
         tap(element("settings_theme_picker_system"), "Auto in Settings")
     }
 
-    private func openSettings() {
+    func openSettings() {
         launch(["-BayaanStartTab", "settings"] + english)
         see(element("settings_theme_picker_light"), "Settings", timeout: 30)
     }
 
-    private func openSettingsPage(_ id: String) {
+    func openSettingsPage(_ id: String) {
         let row = element("settings_row_\(id)")
         scrollTo(row, "\(id) in Settings")
         row.tap()
@@ -415,7 +462,7 @@ final class AppWalkBrowseUITests: AppWalkCase {
         shot("closed")
     }
 
-    private func open(_ link: String) {
+    func open(_ link: String) {
         guard let url = URL(string: link) else { return require(false, "\(link) to be a link") }
         app.open(url)
         require(app.wait(for: .runningForeground, timeout: 60), "the app in front after \(link)")
@@ -447,12 +494,20 @@ final class AppWalkBrowseUITests: AppWalkCase {
 
     // MARK: - Shared
 
-    private func anything(containing text: String) -> XCUIElement {
+    /// The titles of Up Next, read in the full player's queue.
+    func upNextOfPlayer() -> [String] {
+        openPlayer()
+        tap(element("player_queue_button"), "Queue in the full player")
+        waitUntil(15) { !upNext().isEmpty }
+        return upNext()
+    }
+
+    func anything(containing text: String) -> XCUIElement {
         app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
     }
 
     /// The button of a question asked by the system's action sheet or alert.
-    private func confirmation(_ label: String) -> XCUIElement {
+    func confirmation(_ label: String) -> XCUIElement {
         let named = NSPredicate(format: "label == %@", label)
         let sheet = app.sheets.buttons.matching(named).firstMatch
         if sheet.waitForExistence(timeout: 5) { return sheet }
@@ -463,7 +518,7 @@ final class AppWalkBrowseUITests: AppWalkCase {
     }
 
     /// The options button at the height of a row's text.
-    private func optionsButton(beside row: XCUIElement, rows prefix: String) -> XCUIElement {
+    func optionsButton(beside row: XCUIElement, rows prefix: String) -> XCUIElement {
         see(row, "the row")
         let middle = row.frame.midY
         let buttons = app.descendants(matching: .any).matching(
