@@ -59,7 +59,8 @@ final class AppWalkReadingMoreUITests: AppWalkReadingCase {
         tap(element("mushaf_toolbar_search"), "Search in the reader")
         see(element("quick_jump_tab_surah"), "Quick Jump")
         // The heading of the juz stays above the rows that pass under it.
-        scrollTo(element("quick_jump_surah_8"), "surah 8 in the list", bottomMargin: 30, from: 0.6, to: 0.5, swipes: 20)
+        // The list opens at the surah on show, the 14th.
+        scrollTo(element("quick_jump_surah_20"), "surah 20 in the list", bottomMargin: 30, from: 0.6, to: 0.5, swipes: 20)
         shot("pinned-heading")
         followLink(to: 604, over: element("quick_jump_tab_surah"), "Quick Jump")
         report()
@@ -170,7 +171,9 @@ final class AppWalkReadingMoreUITests: AppWalkReadingCase {
         note(waitUntil(20) { recitation.label.hasPrefix("Pause") }, "the button of a running recitation says '\(recitation.label)'")
         app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 1.2)
         tap(element("verse_action_word_study"), "Word Study over a recitation")
-        tap(element("word_study_play_word"), "Play of the first word", timeout: 20)
+        let word = element("word_study_play_word")
+        scrollTo(word, "Play of the first word", bottomMargin: 120)
+        word.tap()
         shot("word")
         tap(element("verse_actions_back"), "Back to the verse sheet")
         dismissVerseSheet()
@@ -318,6 +321,29 @@ final class AppWalkReadingMoreUITests: AppWalkReadingCase {
         see(shown, "the words in Practice")
         note(!verse.isEmpty, "the file has no 1:1")
         note(QuranFiles.letters(shown.label) == QuranFiles.letters(verse), "Practice shows '\(shown.label)', the file has '\(verse)'")
+        report()
+    }
+
+    // MARK: - k) The study pages at the size of the phone
+
+    func testK_StudyPages() {
+        flow = "mk"
+        openList(page: 42)
+        openVerseInList("2:255")
+        versePage("translation", "translation") { note(hasText("(?s).{100,}"), "2:255 has no translation") }
+        versePage("wbw", "word-by-word") {}
+        versePage("word_study", "word-study") {
+            scrollTo(element("word_study_play_word"), "the card of the first word", bottomMargin: 120)
+            shot("word-card")
+            for part in ["end", "end-2"] {
+                for _ in 0..<2 { app.windows.firstMatch.swipeUp() }
+                shot("word-\(part)")
+            }
+            note(element("word_study_next_word").isHittable, "Next word cannot be reached")
+        }
+        versePage("similar", "similar-verses") {}
+        dismissVerseSheet()
+        choosing("settings_view_classic")
         report()
     }
 }
