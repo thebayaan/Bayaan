@@ -535,9 +535,11 @@ class AssetBootstrapManager(
     private fun computeMissingOptionalPacks(): Set<AssetPackId> =
         optionalPackCatalog.keys.filterNotTo(linkedSetOf()) { isPackInstalled(it) }
 
-    /** Files without which the app is empty; the Mushaf databases are unreadable without their fonts. */
-    private fun AssetEntry.isCore(): Boolean =
-        required || resolvedPackId() == AssetPackId.FONTS_MUSHAF
+    /**
+     * Files without which the app is empty; the Mushaf databases are unreadable without their fonts. Word by word
+     * and the small study files show in the verse list and in a verse's menu, so they come with them.
+     */
+    private fun AssetEntry.isCore(): Boolean = required || resolvedPackId() in FIRST_PACKS
 
     private fun totalSizeBytes(entries: List<AssetEntry>): Long =
         entries.sumOf { it.sizeBytes.coerceAtLeast(0L) }
@@ -795,6 +797,9 @@ class AssetBootstrapManager(
             "reciter-images",
             "adhkar-images",
         )
+
+        private val FIRST_PACKS =
+            setOf(AssetPackId.FONTS_MUSHAF, AssetPackId.WORD_STUDY_CORE, AssetPackId.WBW_ENGLISH)
 
         private val manifestJson: Json = Json {
             ignoreUnknownKeys = true

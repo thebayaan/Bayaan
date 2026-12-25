@@ -148,4 +148,54 @@ final class AppWalkBrowsePadUITests: AppWalkCase {
         see(element("home_hero_section"), "Home after the button back", timeout: 30)
         shot("home")
     }
+
+    /// An entry of a menu that opens a sheet: the menu closes and the sheet is there, on every screen.
+    func testF_SheetAfterAMenu() throws {
+        try begin("pad-menus")
+        openMishary()
+        choose("Add to Loved", forSurah: 1)
+        choose("Add to Collection", forSurah: 2)
+        checkSheet("the reciter's page")
+
+        launch(["-BayaanStartTab", "search"] + english)
+        enter("Kahf", into: searchField, "the search field")
+        openMenu(element("tablet_search_surah_options_18"), "the options of Al-Kahf in the results")
+        chooseSheetEntry(from: "the search")
+
+        openCollection("loved")
+        let row = element(identifierStartsWith: "collection_loved_row_")
+        see(row, "the loved surah", timeout: 30)
+        openMenu(optionsButton(beside: row, rows: "collection_loved_row_"), "the options of the loved surah")
+        chooseSheetEntry(from: "Loved")
+
+        openMishary()
+        play(surah: 2)
+        openPlayer()
+        openMenu(element("player_options_button"), "the options of the player")
+        chooseSheetEntry(from: "the player")
+        report()
+    }
+
+    private func openMenu(_ button: XCUIElement, _ what: String) {
+        tap(button, what, timeout: 30)
+        waitForStillScreen()
+        shot("menu")
+    }
+
+    private func chooseSheetEntry(from place: String) {
+        let entry = menuOption("Add to Collection")
+        guard entry.waitForExistence(timeout: 8) else {
+            note(false, "no Add to Collection in the menu of \(place)")
+            return
+        }
+        entry.tap()
+        checkSheet(place)
+    }
+
+    private func checkSheet(_ place: String) {
+        let shows = element("bayaan_sheet_select-playlist").waitForExistence(timeout: 10)
+        waitForStillScreen()
+        shot("sheet")
+        note(shows, "no sheet of playlists after the menu of \(place)")
+    }
 }

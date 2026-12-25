@@ -46,6 +46,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.bayaan.core.ffi.FfiEngineEvent
 import com.bayaan.nativeapp.core.BayaanApplication
 import com.bayaan.nativeapp.core.BayaanRepository
 import com.bayaan.nativeapp.core.LocalShareCardPresenter
@@ -232,6 +233,9 @@ fun VerseActionsSheet(
     // Lazy per-sub-screen Rust loading whenever the user opens a sub-screen or switches to I'rab books
     LaunchedEffect(controller, studyState.activeScreen, studyState.wordStudyTab, studyState.verseKey) {
         controller.loadActiveScreenIfNeeded(studyState.activeScreen)
+    }
+    LaunchedEffect(controller, repository) {
+        repository.engineEvents.collect { if (it is FfiEngineEvent.AssetsHydrated) controller.reloadForNewFiles() }
     }
 
     val activeVerseKey = studyState.verseKey

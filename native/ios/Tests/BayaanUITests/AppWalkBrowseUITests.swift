@@ -433,14 +433,4 @@ final class AppWalkBrowseUITests: AppWalkCase {
         require(back.waitForExistence(timeout: 10) && back.frame.midX > middle, "the button back on the right in Collection")
         shot("bookmarks")
     }
-
-    /// The options button at the height of a row's text.
-    func optionsButton(beside row: XCUIElement, rows prefix: String) -> XCUIElement {
-        see(row, "the row")
-        let middle = row.frame.midY
-        let buttons = app.descendants(matching: .any).matching(
-            NSPredicate(format: "identifier BEGINSWITH %@ AND identifier ENDSWITH %@", prefix, "_options")
-        ).allElementsBoundByIndex
-        return buttons.min { abs($0.frame.midY - middle) < abs($1.frame.midY - middle) } ?? button("More options")
-    }
 }

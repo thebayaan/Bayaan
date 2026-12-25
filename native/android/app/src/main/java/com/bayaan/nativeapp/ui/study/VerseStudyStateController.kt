@@ -181,6 +181,23 @@ class VerseStudyStateController(
         loadVerse(verseKey, script, rewayah, language)
     }
 
+    /** On the first start some files come after the others: every page is read again, the open one at once. */
+    suspend fun reloadForNewFiles() {
+        _state.update {
+            it.copy(
+                translationsLoaded = false,
+                tafseerLoaded = false,
+                wbwLoaded = false,
+                wordStudyWordsLoaded = false,
+                wordStudyBooksLoaded = false,
+                gharibLoaded = false,
+                rasmLoaded = false,
+                readingsLoaded = false,
+            )
+        }
+        loadActiveScreenIfNeeded()
+    }
+
     // ── Per-Sub-Screen Lazy & Cancellable Loaders (All 11 Study Sub-Screens) ──
 
     suspend fun loadActiveScreenIfNeeded(screen: VerseSheetScreen = _state.value.activeScreen) {
