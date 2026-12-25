@@ -88,13 +88,20 @@ def first_start(out, name, link):
     counter.start()
     page = done = None
     last_picture = None
+    is_card_open = True
     while time.monotonic() - start < LIMIT:
+        if is_card_open and time.monotonic() - start > 5:
+            # The welcome cards lie over the page.
+            skip = [e for e in walk.elements() if e.says("Skip")]
+            if skip:
+                shell("input tap {} {}".format(*skip[0].center))
+                is_card_open = False
         at = time.monotonic() - start
         rows = small(*screen())
         if rows and rows != last_picture:
             png(rows, out / f"{name}-{at:06.1f}.png")
             last_picture = rows
-        if rows and page is None and lines_of_text(rows) >= 7:
+        if rows and page is None and not is_card_open and lines_of_text(rows) >= 7:
             page = at
         counts = [n for _, n in files]
         if counts and counts[-1] > 300 and len(files) > 20 and len(set(counts[-20:])) == 1:
@@ -106,10 +113,13 @@ def first_start(out, name, link):
     counter.join()
     with (out / "files.txt").open("a") as log:
         log.write(f"{name}: " + " ".join(f"{t:.1f}:{n}" for t, n in files) + "\n")
-    (out / f"{name}-logcat.txt").write_text(adb("logcat", "-d"), encoding="utf-8")
+    log = adb("logcat", "-d")
+    (out / f"{name}-logcat.txt").write_text(log, encoding="utf-8")
+    steps = re.findall(r"Bundled data: (.*) after (\d+) ms", log)
     core = next((t for t, n in files if n >= 71), None)
     print(f"{name}: page {page and round(page, 1)} s, 71 files {core and round(core, 1)} s, "
           f"all {files[-1][1]} files {done and round(done, 1)} s", flush=True)
+    print("   in the app: " + ", ".join(f"{step} {int(ms) / 1000:.1f} s" for step, ms in steps), flush=True)
 
 
 def main():
@@ -125,9 +135,13 @@ def main():
     link = "bayaan://mushaf?page=3"
     first_start(out, "normal", link)
     first_start(out, "normal-again", link)
-    shell(f"for i in $(seq {cores * 3}); do (while :; do :; done) >/dev/null 2>&1 & done; echo", timeout=20)
-    first_start(out, "busy", link)
-    shell("pkill -f 'while :' || true")
+    # Every core has three others to serve beside the app, which comes near a slow phone.
+    others = [subprocess.Popen(["adb", "shell", "while :; do :; done"]) for _ in range(cores * 3)]
+    try:
+        first_start(out, "busy", link)
+    finally:
+        for other in others:
+            other.kill()
     return 0
 
 

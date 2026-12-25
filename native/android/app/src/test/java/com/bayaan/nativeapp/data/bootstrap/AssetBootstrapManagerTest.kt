@@ -1,8 +1,12 @@
 package com.bayaan.nativeapp.data.bootstrap
 
+import com.bayaan.nativeapp.core.StagedRustTestHarness
+import com.bayaan.nativeapp.core.model.MushafScript
+import com.bayaan.nativeapp.core.model.RewayahId
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertArrayEquals
@@ -262,7 +266,11 @@ class AssetBootstrapManagerTest {
         assertArrayEquals(dbBytes, paths.databaseFile("quran-search-v1.db").readBytes())
         assertArrayEquals(fontBytes, paths.fontFile("DigitalKhattFont.otf").readBytes())
         assertFalse(paths.adhkarImageFile("morning.png").exists())
-        assertFalse(paths.stampFile.exists())
+        assertEquals(
+            "The stamp names what is stored, so the next start does not hash it",
+            setOf("fonts/DigitalKhattFont.otf", "databases/quran-search-v1.db"),
+            Json.decodeFromString(BootstrapStamp.serializer(), paths.stampFile.readText()).verifiedFiles.keys,
+        )
 
         freeBytes = 1024L * 1024L
         val complete = manager.bootstrap()
@@ -274,6 +282,131 @@ class AssetBootstrapManagerTest {
             entries.associate { it.relativePath to it.sha256 },
             stamp.verifiedFiles,
         )
+    }
+    // @ai-end
+
+    // @ai-start
+    /** Two core files, one of the saved rewayah and two others, and what was opened and stored when. */
+    private inner class FirstStart(scheduler: TestCoroutineScheduler) {
+        val paths = BayaanDataPaths(File(tempFolder.root, BayaanDataPaths.ROOT_DIR_NAME))
+        val files = linkedMapOf(
+            "audio/adhkar/one.mp3" to ByteArray(3_000) { 1 },
+            "databases/mushaf/digitalkhatt/dk_words_warsh.db" to ByteArray(2_000) { 2 },
+            "databases/quran-search-v1.db" to ByteArray(2_500) { 3 },
+            "reciter-images/one.webp" to ByteArray(1_500) { 4 },
+            "data/quran.json" to ByteArray(1_000) { 5 },
+        )
+        val core = setOf("databases/quran-search-v1.db", "data/quran.json")
+        val opened = mutableListOf<String>()
+        var failingFile: String? = null
+        var freeBytes = Long.MAX_VALUE
+        private val dispatcher = StandardTestDispatcher(scheduler)
+        private val source = object : AssetSource {
+            private val manifest = buildManifestAsset(
+                version = 1,
+                entries = files.map { (path, bytes) ->
+                    AssetEntry(
+                        relativePath = path,
+                        category = AssetCategory.DATA,
+                        sha256 = AssetBootstrapManager.sha256OfBytes(bytes),
+                        sizeBytes = bytes.size.toLong(),
+                        packId = AssetPackId.CORE_BUNDLE.name,
+                        required = path in core,
+                    )
+                },
+            )
+
+            override fun list(path: String): List<String> = emptyList()
+            override fun exists(path: String): Boolean = path == AssetBootstrapManager.MANIFEST_ASSET_PATH || path in files
+            override fun open(path: String): InputStream {
+                if (path == AssetBootstrapManager.MANIFEST_ASSET_PATH) return manifest.inputStream()
+                if (path == failingFile) throw IOException("stopped at $path")
+                opened += path
+                return files.getValue(path).inputStream()
+            }
+        }
+
+        /** A new process each time. */
+        fun manager() = AssetBootstrapManager(
+            paths = paths,
+            assetSource = source,
+            storageChecker = StorageChecker { freeBytes },
+            storageSafetyMarginBytes = 0L,
+            ioDispatcher = dispatcher,
+        )
+
+        fun isStored(path: String) = paths.resolve(path).let { it.isFile && it.readBytes().contentEquals(files.getValue(path)) }
+    }
+
+    @Test
+    fun theMushafIsReadyBeforeTheOtherFiles() = runTest {
+        val start = FirstStart(testScheduler)
+        val warsh = "databases/mushaf/digitalkhatt/dk_words_warsh.db"
+        var readyWith: List<String>? = null
+        val state = start.manager().bootstrap(firstFiles = bundledFilesOf(RewayahId.WARSH, MushafScript.MADANI_1405)) {
+            readyWith = start.files.keys.filter(start::isStored)
+            // What the stamp names may be trusted after a power cut.
+            val stamp = Json.decodeFromString(BootstrapStamp.serializer(), start.paths.stampFile.readText())
+            assertEquals(start.core + warsh, stamp.verifiedFiles.keys)
+        }
+        assertEquals((start.core + warsh).sorted(), readyWith?.sorted())
+        assertEquals(BootstrapPhase.READY, state.phase)
+        assertEquals(5, state.extractedCount)
+        assertTrue(state.didExtractNewFiles)
+        assertTrue(start.files.keys.all(start::isStored))
+
+        start.opened.clear()
+        var isCalled = false
+        assertFalse(start.manager().bootstrap { isCalled = true }.didExtractNewFiles)
+        assertFalse("nothing is missing on the next start", isCalled)
+        assertEquals(emptyList<String>(), start.opened)
+    }
+
+    @Test
+    fun aStartThatStoppedAfterTheCoreFilesGoesOnWithTheRest() = runTest {
+        val start = FirstStart(testScheduler)
+        start.failingFile = "databases/mushaf/digitalkhatt/dk_words_warsh.db"
+        var calls = 0
+        val stopped = start.manager().bootstrap { calls += 1 }
+        assertEquals(BootstrapPhase.ERROR, stopped.phase)
+        assertTrue(stopped.didExtractNewFiles)
+        assertEquals("the Mushaf is there although the rest failed", 1, calls)
+        assertTrue(start.core.all(start::isStored))
+
+        // The power went before this file was on the disk: it has its name and its length, but no content.
+        start.paths.resolve("audio/adhkar/one.mp3").writeBytes(ByteArray(3_000))
+        start.failingFile = null
+        start.opened.clear()
+        val state = start.manager().bootstrap {
+            calls += 1
+            assertEquals("the Mushaf does not wait for the others again", emptyList<String>(), start.opened)
+        }
+        assertEquals(2, calls)
+        assertEquals(BootstrapPhase.READY, state.phase)
+        assertEquals(start.files.keys - start.core, start.opened.toSet())
+        assertEquals(3, state.extractedCount)
+        assertTrue(start.files.keys.all(start::isStored))
+    }
+
+    @Test
+    fun aFullDiskKeepsTheMushaf() = runTest {
+        val start = FirstStart(testScheduler)
+        start.freeBytes = 4_000L
+        var calls = 0
+        val state = start.manager().bootstrap { calls += 1 }
+        assertEquals(BootstrapPhase.ERROR, state.phase)
+        assertEquals(1, calls)
+        assertTrue(start.core.all(start::isStored))
+        assertEquals("nothing else was begun", start.core, start.opened.toSet())
+    }
+
+    @Test
+    fun theFilesOfEveryRewayahAndFontAreInTheBundle() {
+        val staged = StagedRustTestHarness.resolveStagedAssetsDir()
+        for (rewayah in RewayahId.entries) for (script in MushafScript.entries) {
+            assertEquals("$rewayah $script", emptyList<String>(), bundledFilesOf(rewayah, script).filterNot { File(staged, it).isFile })
+        }
+        assertEquals(emptySet<String>(), bundledFilesOf(RewayahId.HAFS, MushafScript.MADANI_1405))
     }
     // @ai-end
 
