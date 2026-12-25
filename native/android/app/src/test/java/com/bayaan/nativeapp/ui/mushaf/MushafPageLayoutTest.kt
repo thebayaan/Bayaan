@@ -313,6 +313,18 @@ class MushafPageLayoutTest {
     }
 
     @Test
+    fun theVerticalScrollBringsTheRecitedVerseBackIntoView() {
+        fun scroll(pageTop: Int, lines: IntRange, pageHeight: Int = 1_500) =
+            scrollToRecitedLines(pageTop, pageHeight, viewHeight = 1_800, lines = lines, lineCount = 15)
+        assertEquals("in view", 0, scroll(pageTop = -300, lines = 3..5))
+        assertEquals("above the view: to the top of the page", -300, scroll(pageTop = -300, lines = 1..2))
+        assertEquals("below the view", 900, scroll(pageTop = 900, lines = 8..9))
+        // Held sideways a page is taller than the view: the verse's first line leads.
+        assertEquals(2_000, scroll(pageTop = 0, lines = 10..11, pageHeight = 3_000))
+        assertEquals(0, scroll(pageTop = -2_000, lines = 10..14, pageHeight = 3_000))
+    }
+
+    @Test
     fun theToolbarNeverCutsThePagesLabels() {
         for (statusBar in 24..54) {
             val metrics = mushafPageMetrics(

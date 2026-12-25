@@ -44,6 +44,7 @@ extension VerseActionsSheetView {
             fontScale: store.fontScale,
             themeSpec: themeSpec,
             initialSelectedPosition: selected,
+            studyPositions: store.studyPositions(of: key),
             engine: engine,
             dataSource: store.dataSource,
             onPlayWordAudio: { word in

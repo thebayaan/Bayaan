@@ -82,6 +82,8 @@ struct MushafSearchHistoryItem: Codable, Hashable, Sendable {
     enum Destination: Equatable {
         /// The Hafs verse to open and flash.
         case verse(VerseKey)
+        /// The verse of the rewayah on screen, which can be a part of a Hafs verse or hold several.
+        case target(MushafVerseTarget)
         /// The page of a Hafs verse, when the rewayah on screen has no verse to name there.
         case pageOfVerse(VerseKey)
         case page(UInt16)
@@ -100,7 +102,7 @@ struct MushafSearchHistoryItem: Codable, Hashable, Sendable {
                 rewayah: rewayah,
                 units: units
             )
-            return target.map { .verse($0.pageVerseKey) } ?? .pageOfVerse(position.verseKey)
+            return target.map { .target($0) } ?? .pageOfVerse(position.verseKey)
         }
         if let surahId, let verse, let key = try? VerseKey.parse("\(surahId):\(verse)") {
             return .verse(key)

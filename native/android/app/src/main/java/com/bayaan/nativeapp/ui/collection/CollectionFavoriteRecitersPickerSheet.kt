@@ -19,7 +19,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -90,14 +89,10 @@ fun FavoriteRecitersPickerSheet(
         title = strings.get("sheets:favoriteReciters.title", "Favorite Reciters"),
         subtitle = selectedSubtitle,
     ) {
-        OutlinedTextField(
+        CollectionTextField(
             value = query,
             onValueChange = { query = it },
-            singleLine = true,
-            placeholder = {
-                Text(strings.get("sheets:reciterPicker.searchPlaceholder", "Search reciters..."))
-            },
-            shape = RoundedCornerShape(12.dp),
+            placeholder = strings.get("sheets:reciterPicker.searchPlaceholder", "Search reciters..."),
             modifier = Modifier.fillMaxWidth(),
         )
 
