@@ -13,6 +13,7 @@ import com.bayaan.nativeapp.core.WordClipStatus
 import com.bayaan.nativeapp.core.RustQuranMetadata
 import com.bayaan.nativeapp.core.TestBayaanRepository
 import com.bayaan.nativeapp.core.model.AudioSourceKind
+import com.bayaan.nativeapp.core.model.AudioTrack
 import com.bayaan.nativeapp.core.model.LanguageCode
 import com.bayaan.nativeapp.core.model.LockScreenMetadata
 import com.bayaan.nativeapp.core.model.PlaybackStatus
@@ -543,5 +544,128 @@ class BayaanPlaybackControllerChannelsTest : BayaanPlaybackControllerTestBase() 
             onFailed = listener
         }
         override fun release() = Unit
+    }
+
+    private suspend fun ControllerHarness.pauseSurahAt(track: AudioTrack, positionMs: Long) {
+        controller.dispatchSuspending(AudioCommand.LoadQueue(AudioSourceKind.MAIN, listOf(track)))
+        controller.dispatchSuspending(AudioCommand.SetRate(1.5f))
+        controller.dispatchSuspending(AudioCommand.SeekTo(positionMs))
+        engine.simulatedPositionMs = positionMs
+        controller.dispatchSuspending(AudioCommand.Pause)
+    }
+
+    /** The media session shows what the engine holds: with nothing in it the notification is gone. */
+    private fun ControllerHarness.assertHoldsPaused(track: AudioTrack, positionMs: Long) {
+        val state = controller.uiState.value
+        assertEquals(FfiAudioChannel.MAIN, state.activeChannel)
+        assertEquals(PlaybackStatus.PAUSED, state.status)
+        assertEquals(
+            "load:${track.id}:autoPlay=false",
+            engine.operationLog.last { it.startsWith("load") || it.startsWith("stop") },
+        )
+        assertEquals(positionMs, engine.loadedStartPositions.last())
+        assertEquals(1.5f, engine.playbackRate, 0f)
+        assertFalse(engine.wantsToPlay)
+    }
+
+    @Test
+    fun aPausedSurahStaysOnTheLockScreenAfterVerseAudio() = runTest {
+        TestBayaanRepository().use { repo ->
+            repo.cacheTimings("held_after_verses", "held-rewayat", surah = 2, verses = 286, startMs = 0L)
+            val harness = createControllerHarness(repo = repo)
+            val surah = sampleSurahTrack(surah = 18, source = AudioSourceKind.MAIN)
+            harness.pauseSurahAt(surah, 20_000L)
+            runCurrent()
+
+            val verses = mushafRequest("held-rewayat", surah = 2, startAyah = 5)
+            harness.controller.dispatchSuspending(AudioCommand.StartMushafPlayback(verses))
+            runCurrent()
+            harness.controller.dispatchSuspending(AudioCommand.MushafStop)
+            runCurrent()
+            harness.assertHoldsPaused(surah, 20_000L)
+
+            val loads = harness.engine.loadedTrackIds.size
+            harness.controller.dispatchSuspending(AudioCommand.Play)
+            runCurrent()
+            assertEquals(PlaybackStatus.PLAYING, harness.controller.uiState.value.status)
+            assertTrue(harness.engine.isPlaying)
+            assertEquals("The track is already there", loads, harness.engine.loadedTrackIds.size)
+        }
+    }
+
+    @Test
+    fun aPausedSurahStaysOnTheLockScreenAfterAFinishedRange() = runTest {
+        TestBayaanRepository().use { repo ->
+            repo.cacheTimings("held_after_range", "range-rewayat", surah = 114, verses = 6, startMs = 0L)
+            val harness = createControllerHarness(repo = repo)
+            val surah = sampleSurahTrack(surah = 18, source = AudioSourceKind.MAIN)
+            harness.pauseSurahAt(surah, 20_000L)
+            harness.controller.dispatchSuspending(
+                AudioCommand.StartMushafPlayback(
+                    mushafRequest("range-rewayat", surah = 114, startAyah = 1).copy(
+                        rangeStartSurah = 114u,
+                        rangeStartAyah = 1u,
+                        rangeEndSurah = 114u,
+                        rangeEndAyah = 6u,
+                    ),
+                ),
+            )
+            runCurrent()
+            assertEquals(FfiAudioChannel.MUSHAF, harness.controller.uiState.value.activeChannel)
+            harness.engine.emitTrackEnded()
+            runCurrent()
+            harness.assertHoldsPaused(surah, 20_000L)
+        }
+    }
+
+    @Test
+    fun aPausedSurahStaysOnTheLockScreenAfterAdhkar() = runTest {
+        TestBayaanRepository().use { repo ->
+            val harness = createControllerHarness(repo = repo)
+            val surah = sampleSurahTrack(surah = 18, source = AudioSourceKind.MAIN)
+            harness.pauseSurahAt(surah, 20_000L)
+            harness.controller.dispatchSuspending(
+                AudioCommand.StartAdhkarSession(
+                    categoryId = "morning-adhkar",
+                    categoryTitle = "Morning",
+                    items = listOf(FfiAdhkarItemSpec(sampleAdhkarTrack("dhikr-1", "Dhikr").toFfi(), repeatCount = 1u)),
+                ),
+            )
+            runCurrent()
+            assertEquals(FfiAudioChannel.ADHKAR, harness.controller.uiState.value.activeChannel)
+            harness.controller.dispatchSuspending(AudioCommand.Stop)
+            runCurrent()
+            harness.assertHoldsPaused(surah, 20_000L)
+        }
+    }
+
+    @Test
+    fun aPausedSurahThatCannotBeLoadedAgainIsSilentUntilItIsPlayed() = runTest {
+        TestBayaanRepository().use { repo ->
+            repo.cacheTimings("held_offline", "offline-rewayat", surah = 2, verses = 286, startMs = 0L)
+            val harness = createControllerHarness(repo = repo)
+            val surah = sampleSurahTrack(surah = 18, source = AudioSourceKind.MAIN)
+            harness.pauseSurahAt(surah, 20_000L)
+            harness.controller.dispatchSuspending(
+                AudioCommand.StartMushafPlayback(mushafRequest("offline-rewayat", surah = 2, startAyah = 1)),
+            )
+            harness.controller.dispatchSuspending(AudioCommand.MushafStop)
+            runCurrent()
+            harness.engine.emitError("Source error")
+            runCurrent()
+            val quiet = harness.controller.uiState.value
+            assertEquals(PlaybackStatus.PAUSED, quiet.status)
+            assertNull(quiet.errorMessage)
+            assertNull(quiet.playbackFailureNotice)
+            assertEquals(20_000L, quiet.positionMs)
+
+            harness.controller.dispatchSuspending(AudioCommand.Play)
+            runCurrent()
+            assertEquals("load:${surah.id}:autoPlay=true", harness.engine.operationLog.last { it.startsWith("load") })
+            assertEquals(20_000L, harness.engine.loadedStartPositions.last())
+            harness.engine.emitError("Source error")
+            runCurrent()
+            assertEquals("Source error", harness.controller.uiState.value.errorMessage)
+        }
     }
 }
