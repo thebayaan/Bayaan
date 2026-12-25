@@ -55,6 +55,7 @@ import com.bayaan.nativeapp.ui.study.studyArabicScript
 import com.bayaan.nativeapp.ui.theme.ReadingThemeSpec
 import com.bayaan.nativeapp.ui.theme.RealDensity
 import com.bayaan.nativeapp.ui.theme.currentUiScale
+import com.bayaan.nativeapp.ui.theme.inWindowDp
 import com.bayaan.nativeapp.ui.theme.verticalDp
 import com.bayaan.nativeapp.ui.theme.windowDp
 
@@ -237,9 +238,6 @@ internal fun VerseByVerseScreen(
     // The book's card stays as clear of the edges as a Mushaf page's; its text stays where the other design has it.
     val cardTop = if (isBook) statusBarHeight else 0.dp
     val cardBottom = cardTop
-    val isRoundedBothSides = LocalConfiguration.current.screenWidthDp > 680
-    val roundLeft = isRoundedBothSides || pageNumber % 2 == 0
-    val roundRight = isRoundedBothSides || pageNumber % 2 == 1
     val isCompact = LocalConfiguration.current.screenHeightDp < 700
     // Where RN's scroll content starts and ends, under its bars. A list outside the reader takes the caller's room.
     val textTop = when {
@@ -257,6 +255,12 @@ internal fun VerseByVerseScreen(
         pageDesign == MushafPageDesign.FULLSCREEN -> windowDp(if (isCompact) 12f else 16f)
         else -> 12.dp
     }
+    // The text is 680 true dp wide at most (`READING_COLUMN_MAX_WIDTH`), and the card as much wider as it needs.
+    val columnWidth = windowDp(680f) +
+        (sidePadding + if (isBook) windowDp(BookEdgeOffsets.first().value) else 0.dp) * 2
+    val isRoundedBothSides = LocalConfiguration.current.screenWidthDp.dp > columnWidth.inWindowDp
+    val roundLeft = isRoundedBothSides || pageNumber % 2 == 0
+    val roundRight = isRoundedBothSides || pageNumber % 2 == 1
     // RN's text ends the same way from the screen's edge, but its card reaches further out than this paper.
     val outerSidePadding = sidePadding - windowDp(BookEdgeOffsets.last().value - BookEdgeOffsets.first().value)
     Box(
@@ -288,14 +292,14 @@ internal fun VerseByVerseScreen(
                         verticalInset = cardTop * scale,
                         borderColor = themeSpec.edgeBorderColor,
                         pageColor = themeSpec.pageBg,
-                        modifier = Modifier.widthIn(max = 680.dp * scale).fillMaxSize(),
+                        modifier = Modifier.widthIn(max = columnWidth * scale).fillMaxSize(),
                     )
                 }
             }
             LazyColumn(
                 state = listState,
                 modifier = Modifier
-                    .widthIn(max = 680.dp)
+                    .widthIn(max = columnWidth)
                     .fillMaxSize()
                     .then(
                         if (isBook) {
@@ -463,7 +467,7 @@ internal fun VerseByVerseScreen(
                         cornerRadiusDp = BookEdgeRadius.value,
                         verticalInset = cardTop * scale,
                         borderColor = themeSpec.edgeBorderColor,
-                        modifier = Modifier.widthIn(max = 680.dp * scale).fillMaxSize(),
+                        modifier = Modifier.widthIn(max = columnWidth * scale).fillMaxSize(),
                     )
                 }
             }
