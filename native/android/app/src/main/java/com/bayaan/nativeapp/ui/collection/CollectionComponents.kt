@@ -240,7 +240,7 @@ fun CollectionHeroHeader(
         )
 
         if (showPlaybackActions) {
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(22.dp))
             // Visual LTR order preserved for audio transport buttons even in Arabic RTL (`forceLTR`).
             // The menu opened from the row is not part of it and keeps the page's direction.
             val pageDirection = LocalLayoutDirection.current

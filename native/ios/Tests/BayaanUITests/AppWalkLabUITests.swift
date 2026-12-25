@@ -5,13 +5,7 @@ import XCTest
 /// Questions that need a build of their own: `scripts/walk-ios.sh` signs the app for this class, so that it
 /// shares its folder with the extensions, as an installed app does.
 @MainActor
-final class AppWalkLabUITests: AppWalkLabCase {
-    // MARK: - Dragging a row of the queue
-
-    /// Plain rows, a list without swipe, one without pull-down and one in edit mode all moved on an iPhone.
-    func testA_QueueAsItIs() { tryQueue("") }
-    func testB_QueueAsItIsLikeTheWalks() { tryQueue("", likeTheWalks: true) }
-
+final class AppWalkLabUITests: AppWalkCase {
     // MARK: - Widgets
 
     /// The file that the widgets read, after the app was swiped away in the app switcher while it played.
@@ -58,6 +52,13 @@ final class AppWalkLabUITests: AppWalkLabCase {
         flow = "mu"
         launch(["-BayaanStartTab", "home", "-BayaanLanguage", "en"])
         see(element("home_scroll_view"), "Home", timeout: 30)
+        // The welcome comes first on a start without a walk's arguments, which a share is.
+        launch([])
+        let skip = element("whats_new_onboarding_skip")
+        if skip.waitForExistence(timeout: 30) {
+            skip.tap()
+            gone(skip, "the welcome to close")
+        }
         // So that the share starts the app, whose Collection tab nobody has opened then.
         app.terminate()
 
@@ -104,6 +105,15 @@ final class AppWalkLabUITests: AppWalkLabCase {
         ask()?.tap()
 
         require(app.wait(for: .runningForeground, timeout: 30), "Bayaan to open after the share")
+        let first = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'walk-short'")).firstMatch
+        if !first.waitForExistence(timeout: 30) {
+            shot("not-in-uploads")
+            print("by hand: share, what the simulator holds: \(scriptAnswer("share-state", timeout: 90) ?? "no answer")")
+            openTab("Collection")
+            tap(element("collection_category_uploads"), "Uploads in Collection")
+            print("by hand: share, Uploads lists it: \(first.waitForExistence(timeout: 10))")
+            shot("uploads-by-hand")
+        }
         for name in ["walk-short", "walk-long"] {
             see(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch, "\(name) in Uploads", timeout: 30)
         }

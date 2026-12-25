@@ -253,21 +253,13 @@ public struct PlayerQueueListView: View {
                                 .accessibilityIdentifier("queue_nothing_next")
                         } else {
                             ForEach(upNext) { item in
-                                Group {
-                                    if QueueDragExperiment.name == "plain" {
-                                        Text(rowTitle(for: item.track))
-                                            .frame(maxWidth: .infinity, minHeight: 60, alignment: .leading)
-                                            .accessibilityIdentifier("queue_row_\(item.queueIndex)")
-                                    } else {
-                                        queueRow(
-                                            item: item,
-                                            currentIndex: currentIndex,
-                                            isPlayed: false,
-                                            canMoveUp: item.queueIndex > currentIndex + 1,
-                                            canMoveDown: item.queueIndex < tracks.count - 1
-                                        )
-                                    }
-                                }
+                                queueRow(
+                                    item: item,
+                                    currentIndex: currentIndex,
+                                    isPlayed: false,
+                                    canMoveUp: item.queueIndex > currentIndex + 1,
+                                    canMoveDown: item.queueIndex < tracks.count - 1
+                                )
                                 .listRowBackground(Color.clear)
                                 .listRowSeparator(.hidden)
                                 .listRowInsets(EdgeInsets(top: pt(2), leading: pt(8, pad: 12), bottom: pt(2), trailing: pt(8, pad: 12)))
@@ -341,7 +333,7 @@ public struct PlayerQueueListView: View {
                 .contentMargins(.top, topInset, for: .scrollContent)
                 .contentMargins(.bottom, bottomInset, for: .scrollContent)
                 .coordinateSpace(.named(Self.listSpace))
-                .modifier(QueueListExperiment(isAtTop: isAtTop))
+                .modifier(PlayerPullDownToClose(isAtTop: isAtTop))
                 .onChange(of: tracks.map(\.id).filter { $0.hasPrefix("upload-") }, initial: true) { _, ids in
                     loadUploads(trackIds: ids)
                 }
@@ -644,7 +636,13 @@ public struct PlayerQueueListView: View {
         }
         .padding(.horizontal, pt(12, pad: 10))
         .padding(.vertical, pt(6, pad: 8))
-        .modifier(QueueRowSwipe(label: removeLabel) { player.removeQueueTrack(at: idx) })
+        .swipeActions(edge: .trailing) {
+            Button(role: .destructive) {
+                player.removeQueueTrack(at: idx)
+            } label: {
+                Label(removeLabel, systemImage: "trash")
+            }
+        }
     }
 
     @ViewBuilder
@@ -700,51 +698,5 @@ private struct QueueTopReader: ViewModifier {
                 isAtTop = atTop
             }
             .onDisappear { isAtTop = false }
-    }
-}
-
-/// Why a lifted row does not follow the finger: `AppWalkLabUITests` tries the list in several ways. Only a
-/// Debug build reads the name; it goes again with the answer.
-enum QueueDragExperiment {
-    #if DEBUG
-    static let name = ProcessInfo.processInfo.environment["BAYAAN_QUEUE_LAB"] ?? ""
-    #else
-    static let name = ""
-    #endif
-}
-
-private struct QueueListExperiment: ViewModifier {
-    let isAtTop: Bool
-
-    func body(content: Content) -> some View {
-        switch QueueDragExperiment.name {
-        case "nopull":
-            content
-        #if os(iOS)
-        case "edit":
-            content
-                .environment(\.editMode, .constant(.active))
-                .modifier(PlayerPullDownToClose(isAtTop: isAtTop))
-        #endif
-        default:
-            content.modifier(PlayerPullDownToClose(isAtTop: isAtTop))
-        }
-    }
-}
-
-private struct QueueRowSwipe: ViewModifier {
-    let label: String
-    let onRemove: () -> Void
-
-    func body(content: Content) -> some View {
-        if QueueDragExperiment.name == "noswipe" {
-            content
-        } else {
-            content.swipeActions(edge: .trailing) {
-                Button(role: .destructive, action: onRemove) {
-                    Label(label, systemImage: "trash")
-                }
-            }
-        }
     }
 }

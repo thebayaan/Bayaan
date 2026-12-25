@@ -270,7 +270,7 @@ fun PlayerQueueList(
         contentPadding = contentPadding,
     ) {
         item(key = "header") {
-            Column(modifier = Modifier.padding(start = QueueTextEdge, end = QueueTextEdge, top = 20.dp, bottom = 4.dp)) {
+            Column(modifier = Modifier.padding(start = QueueTextEdge, end = QueueTextEdge, top = 12.dp, bottom = 4.dp)) {
                 Text(
                     text = strings.get("common:terms.queue", fallback = "Queue"),
                     style = type.style(28f, FontWeight.Bold),

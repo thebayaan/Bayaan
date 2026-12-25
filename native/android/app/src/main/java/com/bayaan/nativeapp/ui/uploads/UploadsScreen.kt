@@ -27,7 +27,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -59,6 +58,7 @@ import com.bayaan.nativeapp.ui.player.collectStateWithoutPlace
 import com.bayaan.nativeapp.ui.reciters.PlaylistPickerDialog
 import com.bayaan.nativeapp.ui.surahs.A5FeatherIcons
 import com.bayaan.nativeapp.ui.surahs.SurahInfoSheet
+import com.bayaan.nativeapp.ui.surahs.activeSurahBarColors
 import com.bayaan.nativeapp.ui.theme.Bayaan
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -382,17 +382,7 @@ fun UploadsScreen(
                 ?.upload?.surahNumber
         }
     }
-    val playingPalette by produceState(emptyList<String>(), resolvedRepository, playingSurah) {
-        val engine = (resolvedRepository as? RustUploadsRepository)?.engine
-        val surah = playingSurah
-        value = if (engine == null || surah == null) {
-            emptyList()
-        } else {
-            withContext(ioDispatcher) {
-                runCatching { engine.meshPaletteForSurah(surah.toUShort()).colors }.getOrDefault(emptyList())
-            }
-        }
-    }
+    val playingPalette = remember(playingSurah) { activeSurahBarColors(playingSurah ?: 0) }
 
     val uploadsTitle = strings.get("common:terms.uploads", "Uploads")
     val uploadsSubtitle = strings.plural(

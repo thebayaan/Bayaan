@@ -542,7 +542,7 @@ jobs:
           {"name": "arabic", "screens": "arabic"},
           {"name": "large", "screens": "large"},
           {"name": "narrow", "screens": "narrow"},
-          {"name": "tablet", "screens": "tablet"},
+          {"name": "tablet", "screens": "vulkan tablet"},
           {"name": "portrait", "screens": "portrait"}
           ]') }}
     runs-on: ubuntu-latest

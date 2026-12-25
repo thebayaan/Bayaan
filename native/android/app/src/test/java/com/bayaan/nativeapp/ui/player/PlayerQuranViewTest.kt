@@ -16,6 +16,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
@@ -480,6 +481,37 @@ class PlayerQuranViewTest {
         composeRule.onNodeWithTag("player_quran_list").performTouchInput { swipeUp() }
         composeRule.waitForIdle()
         assertEquals(1, unlocks)
+    }
+
+    @Test
+    fun aTapWhileTheTextScrollsToTheNextVerseIsStillATap() = withSession { session ->
+        var active by mutableStateOf(VerseKey(67, 3))
+        var unlocks = 0
+        var taps = 0
+        composeRule.setContent {
+            Shell(session) {
+                Player(
+                    session.repository,
+                    surahId = 67,
+                    activeVerse = active,
+                    onUserScrolled = { unlocks += 1 },
+                    onTap = { taps += 1 },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.mainClock.autoAdvance = false
+        fun top() = composeRule.onNodeWithTag("player_verse_67:4").fetchSemanticsNode().positionInRoot.y
+        val before = top()
+        active = VerseKey(67, 4)
+        repeat(60) { if (top() == before) composeRule.mainClock.advanceTimeByFrame() }
+        assertTrue("the text does not move", top() < before)
+        composeRule.onNodeWithTag("player_quran_list").performTouchInput { click(center) }
+        composeRule.mainClock.autoAdvance = true
+        composeRule.waitForIdle()
+        assertEquals(1, taps)
+        assertEquals(0, unlocks)
+        composeRule.onNodeWithTag("player_verse_67:4").assertIsSelected()
     }
 
     @Test

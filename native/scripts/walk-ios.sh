@@ -214,6 +214,23 @@ PY
   echo "files $(sudo -n lsof -n -P -p "$pid" 2>/dev/null | awk '$4 ~ /^[0-9]/' | wc -l | tr -d ' ')"
 }
 
+# Where files are that were shared into the app: still in the shared folder, or in the app's own.
+share_state() {
+  local data="$HOME/Library/Developer/CoreSimulator/Devices/$UDID/data/Containers" group app plist
+  group="$(xcrun simctl get_app_container "$UDID" "$BUNDLE_ID" groups | awk '/group.com.bayaan/ {print $2; exit}')"
+  app="$(xcrun simctl get_app_container "$UDID" "$BUNDLE_ID" data)"
+  echo "shared folder: ${group#"$data"}"
+  (cd "$group" && find . -path ./Library/Caches -prune -o -type f -print | head -20)
+  for plist in "$group"/Library/Preferences/*.plist; do
+    echo "keys: $(plutil -convert json -o - "$plist" 2>&1 | cut -c1-900)"
+    plutil -extract bayaanShareKey raw -o - "$plist" 2>&1 | cut -c1-900
+  done
+  echo "own folder:"
+  (cd "$app/Documents" && find . -path '*user-recitations*' | head -10)
+  xcrun simctl spawn "$UDID" log show --last 3m --style compact \
+    --predicate 'process == "ShareExtension" OR eventMessage CONTAINS "BayaanShareExtension"' | tail -8 | cut -c1-250
+}
+
 # Does what a flow asks for by an empty file, and answers with one. The network comes back by itself.
 help_flows() {
   local ask="$OUT/live/ask" request name
@@ -240,6 +257,11 @@ help_flows() {
       find "$HOME/Library/Developer/CoreSimulator/Devices/$UDID/data/Containers/Shared/AppGroup" \
         -name snapshot.json -exec cat {} + >"$ask/widget-snapshot-part" 2>/dev/null || true
       mv "$ask/widget-snapshot-part" "$ask/widget-snapshot-done"
+    fi
+    if [[ -e "$ask/share-state" ]]; then
+      rm -f "$ask/share-state"
+      share_state 2>&1 | tr '\n' ' ' | cut -c1-3000 >"$ask/share-state-part" || true
+      mv "$ask/share-state-part" "$ask/share-state-done"
     fi
     if [[ -e "$ask/network-off" ]]; then
       rm -f "$ask/network-off"

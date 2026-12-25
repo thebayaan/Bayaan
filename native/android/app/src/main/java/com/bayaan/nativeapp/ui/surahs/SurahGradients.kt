@@ -7,7 +7,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.text.TextStyle
+import java.util.Locale
 
 /** Parses `#RRGGBB` or `#AARRGGBB` returned by Rust theme/mesh/playlist APIs into Compose [Color]. */
 fun parseHexColor(hex: String, fallback: Color = Color(0xFF4F46E5)): Color {
@@ -92,6 +94,10 @@ internal fun activeSurahTitleColors(surahId: Int): List<Color> = listOf(
     SURAH_GRADIENT_COLORS[surahId.mod(SURAH_GRADIENT_COLORS.size)],
     SURAH_GRADIENT_COLORS[(surahId + 4).mod(SURAH_GRADIENT_COLORS.size)],
 )
+
+/** The same two colors for the equalizer bars beside that title. */
+internal fun activeSurahBarColors(surahId: Int): List<String> =
+    activeSurahTitleColors(surahId).map { "#%06X".format(Locale.ROOT, it.toArgb() and 0xFFFFFF) }
 
 /** [base] painted with the surah's own gradient. Pass `Color.Unspecified` as the text color with it. */
 fun activeSurahTitleStyle(base: TextStyle, surahId: Int): TextStyle =
