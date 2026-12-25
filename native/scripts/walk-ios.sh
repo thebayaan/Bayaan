@@ -193,7 +193,7 @@ xcodebuild test-without-building \
   ARCHS=arm64 ONLY_ACTIVE_ARCH=YES \
   CODE_SIGNING_ALLOWED=NO \
   COMPILER_INDEX_STORE_ENABLE=NO \
-  2>&1 | tee "$OUT/xcodebuild.log" | grep --line-buffered -E "^Test (Case|Suite) |: error: |TEST EXECUTE"
+  2>&1 | tee "$OUT/xcodebuild.log" | grep --line-buffered -E "^Test (Case|Suite) |: error: |TEST EXECUTE|^by hand: "
 status=${PIPESTATUS[0]}
 kill "$watcher" "$helper" 2>/dev/null
 wait "$watcher" "$helper" 2>/dev/null
