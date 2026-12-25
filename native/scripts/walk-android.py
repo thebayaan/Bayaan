@@ -121,6 +121,12 @@ def open_link(link):
     time.sleep(3)
 
 
+def open_tab(name):
+    """The first page of a tab: a second tap on the open tab leaves its sub-pages."""
+    open_link(f"bayaan://{name.lower()}")
+    tap(name)
+
+
 def media():
     """State, position and description of the app's media session."""
     dump = shell("dumpsys media_session")
@@ -164,7 +170,7 @@ def listen():
     """A surah plays from the page of a reciter, and the small player stays on every tab."""
     open_link("bayaan://reciter/mishary-alafasi")
     find(RECITER)
-    tap(re.compile(r"^1\. Al-Fatihah$"))
+    tap(re.compile("^Surah Al-Fatihah,"))
     started = wait_for_media(PLAYING)
     save("reciter-playing")
     expect("Al-Fatihah" in started[2], f"it plays '{started[2]}'")
@@ -187,7 +193,7 @@ def bookmark():
     open_verse_sheet()
     save("verse-sheet")
     tap("Bookmark")
-    open_link("bayaan://collection")
+    open_tab("Collection")
     tap("Bookmarks")
     save("bookmarks")
     tap(re.compile(r"\b2:\d+\b"))
@@ -203,7 +209,7 @@ def note():
     type_text("walk note")
     save("note")
     tap("Save Note")
-    open_link("bayaan://collection")
+    open_tab("Collection")
     tap("Notes")
     find(re.compile("walk note"))
     save("notes")
@@ -219,16 +225,19 @@ def highlight():
     shell("input tap {} {}".format(*colors[0].center))
     time.sleep(1.5)
     open_verse_sheet()
-    tap("Highlight")
     find("Remove Highlight")
     save("highlighted")
 
 
 def search():
-    """A word of the translation finds verses, and a result opens the reader."""
-    open_link("bayaan://search")
-    tap("Search surahs, reciters or ayahs")
-    type_text("mercy")
+    """An Arabic word finds verses, and a result opens the reader.
+
+    `adb` types only Latin letters. The app reads letters that find nothing as the Arabic ones on
+    the same keys: these spell the word for "the Merciful".
+    """
+    open_tab("Search")
+    tap(re.compile("^Search surahs, reciters or ayahs|^[a-z]+$"), kind="EditText")
+    type_text("hgvplk")
     result = find(re.compile(r"\b\d{1,3}:\d{1,3}\b"), seconds=40)
     save("search")
     shell("input tap {} {}".format(*result.center))
@@ -238,7 +247,7 @@ def search():
 
 def playlist():
     """A new playlist takes a surah and plays it."""
-    open_link("bayaan://collection")
+    open_tab("Collection")
     tap("Add to Collection")
     tap("Create New Playlist")
     tap("Playlist Name")
@@ -246,11 +255,12 @@ def playlist():
     save("playlist-new")
     tap("Create")
     open_link("bayaan://reciter/mishary-alafasi")
-    find(re.compile(r"^1\. Al-Fatihah$"))
-    tap(re.compile("(?i)more options"))
+    find(re.compile("^Surah Al-Fatihah,"))
+    tap("More options")
+    save("surah-options")
     tap("Add to Collection")
     tap("Walk")
-    open_link("bayaan://collection")
+    open_tab("Collection")
     tap("Playlists")
     tap("Walk")
     find(re.compile("Al-Fatihah"))
@@ -277,7 +287,7 @@ def read_and_listen():
 
 def appearance():
     """Dark mode and Arabic apply without a restart."""
-    open_link("bayaan://settings")
+    open_tab("Settings")
     tap("Dark")
     save("dark")
     tap("Light")
@@ -300,7 +310,7 @@ def restart():
         ("Notes", re.compile("walk note")),
         ("Playlists", "Walk"),
     ):
-        open_link("bayaan://collection")
+        open_tab("Collection")
         tap(section)
         try:
             find(wanted, seconds=10)

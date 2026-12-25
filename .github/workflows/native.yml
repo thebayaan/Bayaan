@@ -287,8 +287,24 @@ jobs:
             -o android/app/src/main/jniLibs \
             build --manifest-path crates/bayaan-ffi/Cargo.toml --no-default-features --lib
 
+      # The live catalogue says which recitations have verse timings. This build has no
+      # key for it, so one of the bundled recitations is marked here.
       - name: Bundled assets
-        run: ./scripts/stage-android-assets.sh --profile phone
+        run: |
+          python3 - <<'EOF'
+          import json
+
+          path = "../data/reciters-fallback.json"
+          with open(path, encoding="utf-8") as file:
+              reciters = json.load(file)
+          for reciter in reciters:
+              if reciter["name"] == "Mishary Alafasi":
+                  hafs = next(r for r in reciter["rewayat"] if r["name"].startswith("Hafs"))
+                  hafs["has_timestamps"] = True
+          with open(path, "w", encoding="utf-8") as file:
+              json.dump(reciters, file, ensure_ascii=False)
+          EOF
+          ./scripts/stage-android-assets.sh --profile phone
 
       # "benchmark" is the release build with a debug signature, so it can be installed.
       - name: Shrunk app
