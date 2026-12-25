@@ -508,11 +508,16 @@ pub(crate) fn build_widget_bundle_snapshot(
             let surah_id = t.surah.unwrap_or(0);
             let upload_id = upload_id_of_track(&t.id);
             let reciter_id = t.reciter_id.clone().unwrap_or_default();
-            let reciter_name = if !t.artist.trim().is_empty() {
-                t.artist.clone()
+            // The queue keeps the names of the language it was built in; the widgets use the
+            // catalogue's, as for the recents.
+            let saved = Some(t.artist.clone()).filter(|name| !name.trim().is_empty());
+            let listed = reciter_names.get(&reciter_id).cloned();
+            let reciter_name = if upload_id.is_some() {
+                saved.or(listed)
             } else {
-                reciter_names.get(&reciter_id).cloned().unwrap_or_default()
-            };
+                listed.or(saved)
+            }
+            .unwrap_or_default();
             PlannerTrackInput {
                 surah_id,
                 surah_name: Some(t.title.clone()),
