@@ -262,6 +262,8 @@ extension BayaanRootView {
                             ))
                             .foregroundStyle(isSelected ? theme.text.opacity(0.85) : theme.text.opacity(0.50))
                             .lineLimit(1)
+                            // RN neither limits nor cuts the label with large text; a word too wide shrinks here.
+                            .minimumScaleFactor(0.6)
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 7)
