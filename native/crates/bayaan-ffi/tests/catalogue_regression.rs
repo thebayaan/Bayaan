@@ -179,6 +179,23 @@ fn a_finished_sync_replaces_the_catalogue_and_survives_a_relaunch() {
 }
 
 #[test]
+fn a_reciter_who_left_the_catalogue_keeps_the_name_in_what_the_user_saved() {
+    let app = App::install(&bundled());
+    let engine = app.launch();
+    engine
+        .replace_reciters_from_api_pages(synced_pages())
+        .expect("sync");
+    drop(engine);
+
+    let engine = app.launch();
+    assert_eq!(reciter_ids(&engine), ["kept", "added"]);
+    let name = |id: &str| engine.reciter_display_name(id.into(), false).expect("name");
+    assert_eq!(name("withdrawn").as_deref(), Some("withdrawn"));
+    assert_eq!(name("added").as_deref(), Some("added"));
+    assert_eq!(name("never-there"), None);
+}
+
+#[test]
 fn a_sync_that_failed_half_way_changes_nothing() {
     // Merged on its own, this page would add a reciter.
     let good = synced_pages().remove(1);

@@ -97,7 +97,7 @@ pub use saved_verses::FfiSavedVerse;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU32, AtomicU64};
-use std::sync::{Arc, Mutex, MutexGuard, RwLock, RwLockReadGuard, RwLockWriteGuard};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, RwLock, RwLockReadGuard, RwLockWriteGuard};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use bayaan_audio::{
@@ -154,6 +154,8 @@ pub struct BayaanEngine {
     timestamps_cache_epoch: AtomicU64,
     pub(crate) adhkar: RwLock<Option<AdhkarEngine>>,
     pub(crate) reciters: RwLock<Option<ReciterCatalog>>,
+    /// The list the app was shipped with, read once a reciter is missing from [`Self::reciters`].
+    bundled_reciters: OnceLock<ReciterCatalog>,
     reciters_epoch: AtomicU64,
     translations: RwLock<Option<TranslationEngine>>,
     translations_init: Mutex<()>,

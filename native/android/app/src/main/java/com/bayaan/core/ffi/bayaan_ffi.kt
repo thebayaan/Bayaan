@@ -4671,7 +4671,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_qiraat_teachers() and 0xFFFF) != 45302) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_reciter_display_name() and 0xFFFF) != 30083) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_reciter_display_name() and 0xFFFF) != 58765) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_remap_merged_reciter_json() and 0xFFFF) != 19813) {
@@ -7741,7 +7741,9 @@ public interface BayaanEngineInterface {
     fun `qiraatTeachers`(): List<FfiQiraatTeacherInfo>
     
     /**
-     * Resolves localized reciter display name (`arabic = true` uses `reciterNamesAr.json`).
+     * Resolves localized reciter display name (`arabic = true` uses `reciterNamesAr.json`). A
+     * favorite, playlist or download may name a reciter whom the catalogue no longer lists; the
+     * list the app was shipped with still knows most of them.
      */
     fun `reciterDisplayName`(`reciterId`: kotlin.String, `arabic`: kotlin.Boolean): kotlin.String?
     
@@ -12884,7 +12886,9 @@ open class BayaanEngine: Disposable, AutoCloseable, BayaanEngineInterface
 
     
     /**
-     * Resolves localized reciter display name (`arabic = true` uses `reciterNamesAr.json`).
+     * Resolves localized reciter display name (`arabic = true` uses `reciterNamesAr.json`). A
+     * favorite, playlist or download may name a reciter whom the catalogue no longer lists; the
+     * list the app was shipped with still knows most of them.
      */
     @Throws(BayaanException::class)override fun `reciterDisplayName`(`reciterId`: kotlin.String, `arabic`: kotlin.Boolean): kotlin.String? {
             return FfiConverterOptionalString.lift(

@@ -1322,7 +1322,9 @@ public protocol BayaanEngineProtocol: AnyObject, Sendable {
     func qiraatTeachers()  -> [FfiQiraatTeacherInfo]
     
     /**
-     * Resolves localized reciter display name (`arabic = true` uses `reciterNamesAr.json`).
+     * Resolves localized reciter display name (`arabic = true` uses `reciterNamesAr.json`). A
+     * favorite, playlist or download may name a reciter whom the catalogue no longer lists; the
+     * list the app was shipped with still knows most of them.
      */
     func reciterDisplayName(reciterId: String, arabic: Bool) throws  -> String?
     
@@ -5914,7 +5916,9 @@ open func qiraatTeachers() -> [FfiQiraatTeacherInfo]  {
 }
     
     /**
-     * Resolves localized reciter display name (`arabic = true` uses `reciterNamesAr.json`).
+     * Resolves localized reciter display name (`arabic = true` uses `reciterNamesAr.json`). A
+     * favorite, playlist or download may name a reciter whom the catalogue no longer lists; the
+     * list the app was shipped with still knows most of them.
      */
 open func reciterDisplayName(reciterId: String, arabic: Bool)throws  -> String?  {
     return try  FfiConverterOptionString.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
@@ -64663,7 +64667,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_qiraat_teachers() != 45302) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_reciter_display_name() != 30083) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_reciter_display_name() != 58765) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_remap_merged_reciter_json() != 19813) {

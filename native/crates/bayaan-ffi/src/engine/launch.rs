@@ -3,7 +3,7 @@
 use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU32, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, RwLock};
+use std::sync::{Arc, Mutex, OnceLock, RwLock};
 
 use bayaan_audio::UnifiedAudioState;
 use bayaan_content::{DownloadCoordinator, QcfFontManager, TafseerEngine, TranslationEngine};
@@ -145,6 +145,7 @@ impl BayaanEngine {
             timestamps_cache_epoch: AtomicU64::new(1),
             adhkar: RwLock::new(adhkar),
             reciters: RwLock::new(reciters),
+            bundled_reciters: OnceLock::new(),
             reciters_epoch: AtomicU64::new(1),
             translations: RwLock::new(Some(translations)),
             translations_init: Mutex::new(()),
@@ -225,6 +226,7 @@ impl BayaanEngine {
             timestamps_cache_epoch: AtomicU64::new(1),
             adhkar: RwLock::new(None),
             reciters: RwLock::new(None),
+            bundled_reciters: OnceLock::new(),
             reciters_epoch: AtomicU64::new(1),
             translations: RwLock::new(None),
             translations_init: Mutex::new(()),
