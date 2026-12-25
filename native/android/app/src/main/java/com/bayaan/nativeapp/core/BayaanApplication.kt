@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.Application
 import android.content.ComponentCallbacks2
 import android.content.SharedPreferences
+import android.database.sqlite.SQLiteException
 import android.os.Bundle
 import android.os.SystemClock
 import android.util.Log
@@ -53,6 +54,8 @@ import com.bayaan.nativeapp.widget.BayaanWidgetSyncManager
 import com.bayaan.nativeapp.widget.WidgetUpdater
 import java.io.File
 import java.time.LocalDateTime
+import java.util.concurrent.Executor
+import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CancellationException
@@ -102,7 +105,22 @@ open class BayaanApplication : Application(), Configuration.Provider {
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder()
             .setInitializationExceptionHandler { err -> Log.w(TAG, "WorkManager could not start", err) }
+            .setTaskExecutor(workTaskExecutor)
             .build()
+
+    /** As many threads as WorkManager's own. The disk can also fill up later, while it writes its queue. */
+    private val workTaskExecutor: Executor by lazy {
+        val threads = Executors.newFixedThreadPool((Runtime.getRuntime().availableProcessors() - 1).coerceIn(2, 4))
+        Executor { task ->
+            threads.execute {
+                try {
+                    task.run()
+                } catch (err: SQLiteException) {
+                    Log.w(TAG, "WorkManager could not use its database", err)
+                }
+            }
+        }
+    }
 
     val okHttpClient: OkHttpClient by lazy {
         BayaanOkHttpFactory.createClient(cacheDir = cacheDir)
