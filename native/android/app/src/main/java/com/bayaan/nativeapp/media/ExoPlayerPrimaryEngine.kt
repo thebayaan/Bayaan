@@ -222,8 +222,14 @@ class ExoPlayerPrimaryEngine(
         lastReportedBuffering = false
         suppressingEndedResetCallback = false
         reportedEndedForGeneration = false
+        val hasFailed = exoPlayer.playerError != null
         exoPlayer.stop()
-        exoPlayer.clearMediaItems()
+        if (hasFailed) {
+            // The lock screen goes on showing where the recitation stopped; the next play loads it again.
+            exoPlayer.playWhenReady = false
+        } else {
+            exoPlayer.clearMediaItems()
+        }
     }
 
     override fun setPlaybackRate(rate: Float) {
