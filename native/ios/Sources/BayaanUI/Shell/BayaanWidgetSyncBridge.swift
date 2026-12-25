@@ -46,6 +46,7 @@ private final class WidgetDarwinObserverRegistry: @unchecked Sendable {
 private final class WidgetNotificationObserverBox: @unchecked Sendable {
     private let lock = NSLock()
     private var notificationObserver: NSObjectProtocol?
+    private var terminateObserver: NSObjectProtocol?
     private var darwinObserverRegistered: Bool = false
 
     func startObserving(bridge: BayaanWidgetSyncBridge) {
@@ -78,6 +79,21 @@ private final class WidgetNotificationObserverBox: @unchecked Sendable {
         }
 
         #if os(iOS)
+        lock.lock()
+        if terminateObserver == nil {
+            // Without a queue, so that it is done before the process ends. UIKit posts on the main thread.
+            terminateObserver = NotificationCenter.default.addObserver(
+                forName: UIApplication.willTerminateNotification,
+                object: nil,
+                queue: nil
+            ) { [weak bridge] _ in
+                MainActor.assumeIsolated {
+                    bridge?.handleAppWillTerminate()
+                }
+            }
+        }
+        lock.unlock()
+
         if needsDarwin {
             let observerPtr = Unmanaged.passUnretained(self).toOpaque()
             let token = UInt(bitPattern: observerPtr)
@@ -108,12 +124,17 @@ private final class WidgetNotificationObserverBox: @unchecked Sendable {
         lock.lock()
         let observer = notificationObserver
         notificationObserver = nil
+        let terminate = terminateObserver
+        terminateObserver = nil
         let hadDarwin = darwinObserverRegistered
         darwinObserverRegistered = false
         lock.unlock()
 
         if let observer {
             NotificationCenter.default.removeObserver(observer)
+        }
+        if let terminate {
+            NotificationCenter.default.removeObserver(terminate)
         }
 
         #if os(iOS)
@@ -382,6 +403,22 @@ public final class BayaanWidgetSyncBridge {
             _ = await self.enqueueSnapshotBuild().value
         }
         #endif
+    }
+
+    /// The app is ending, such as after a swipe in the app switcher, and its audio ends with it. The widgets
+    /// would go on showing Pause and a running progress until the end of the surah, and the first tap on them
+    /// would do nothing. Everything here is done when it returns, because nothing runs after it.
+    func handleAppWillTerminate() {
+        if let player {
+            if player.activeChannel == .adhkar {
+                execute(command: .setAdhkarPlayback(playing: false))
+            } else if player.isActivelyPlaying || player.currentPlaybackStatus == .loading {
+                player.dispatch(.pause)
+            }
+            // Before the snapshot, which takes the positions of the recent cards from the database.
+            player.flushListeningProgress(synchronous: true)
+        }
+        syncSnapshots(reloadAll: true)
     }
 
     /// Debounced snapshot write triggered by playback, reading progress, collection, or settings changes.

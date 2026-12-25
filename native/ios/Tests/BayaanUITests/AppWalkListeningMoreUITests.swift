@@ -506,6 +506,44 @@ final class AppWalkListeningMoreUITests: AppWalkCase {
         report()
     }
 
+    /// The file that the widgets read, after the app was swiped away in the app switcher while it played.
+    func testS_WidgetsAfterSwipingTheAppAway() throws {
+        flow = "ms"
+        func nowPlaying() -> [String: Any]? {
+            let text = scriptAnswer("widget-snapshot") ?? ""
+            let root = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any]
+            return root?["nowPlaying"] as? [String: Any]
+        }
+        openMishary()
+        play(surah: 2)
+        guard waitUntil(20, { nowPlaying()?["isPlaying"] as? Bool == true }) else {
+            print("by hand: no file for the widgets in the simulator; swipe the app away while it plays, and "
+                + "the Continue Listening widget has to show Play")
+            throw XCTSkip("The app wrote nothing for its widgets")
+        }
+        waitUntil(15) { false }
+
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        func point(_ height: CGFloat) -> XCUICoordinate {
+            springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: height))
+        }
+        point(0.999).press(forDuration: 0.05, thenDragTo: point(0.6), withVelocity: .slow, thenHoldForDuration: 1.5)
+        waitUntil(2) { false }
+        shot("app-switcher")
+        point(0.5).press(forDuration: 0.05, thenDragTo: point(0.02), withVelocity: .fast, thenHoldForDuration: 0)
+        require(waitUntil(15) { app.state == .notRunning }, "the app to end after the swipe")
+
+        let last = nowPlaying()
+        note(last?["isPlaying"] as? Bool == false, "the widgets still show a surah that plays: \(String(describing: last))")
+        let position = (last?["positionSec"] as? NSNumber)?.intValue ?? 0
+        note(position >= 14, "the widgets show \(position) s, not where the surah was")
+        launch(["-BayaanStartTab", "home", "-BayaanLanguage", "en"])
+        require(waitUntil(30) { smallPlayerButton.exists }, "the mini player after the next start")
+        note(smallPlayerButton.label == "Play", "after the next start the mini player says \(smallPlayerButton.label)")
+        shot("next-start")
+        report()
+    }
+
     // MARK: - Reciter settings, options of the player
 
     func testM_DefaultReciterIsUsed() {
