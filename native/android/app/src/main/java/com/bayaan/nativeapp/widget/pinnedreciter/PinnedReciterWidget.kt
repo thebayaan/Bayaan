@@ -8,7 +8,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.Image
@@ -65,6 +64,7 @@ import com.bayaan.nativeapp.widget.ui.playTrackCommand
 import com.bayaan.nativeapp.widget.ui.playingTrack
 import com.bayaan.nativeapp.widget.ui.reciterNames
 import com.bayaan.nativeapp.widget.ui.recordMissingArtwork
+import com.bayaan.nativeapp.widget.ui.widgetSp
 
 class PinnedReciterWidget : GlanceAppWidget() {
     override val sizeMode = SizeMode.Responsive(setOf(WidgetSizes.SMALL, WidgetSizes.MEDIUM))
@@ -247,7 +247,7 @@ class PinnedReciterWidget : GlanceAppWidget() {
                 text = title,
                 style = TextStyle(
                     color = WidgetColors.WHITE,
-                    fontSize = 13.sp,
+                    fontSize = 13.widgetSp,
                     fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.Center,
                 ),
@@ -256,7 +256,7 @@ class PinnedReciterWidget : GlanceAppWidget() {
                 text = detail,
                 style = TextStyle(
                     color = WidgetColors.TERTIARY,
-                    fontSize = 11.sp,
+                    fontSize = 11.widgetSp,
                     textAlign = TextAlign.Center,
                 ),
             )

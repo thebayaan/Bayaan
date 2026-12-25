@@ -1,11 +1,9 @@
 package com.bayaan.nativeapp.widget.ayahoftheday
 
 import android.content.Context
-import android.util.TypedValue
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.LocalSize
@@ -53,6 +51,7 @@ import com.bayaan.nativeapp.widget.ui.playOrPause
 import com.bayaan.nativeapp.widget.ui.playTrackCommand
 import com.bayaan.nativeapp.widget.ui.playingTrack
 import com.bayaan.nativeapp.widget.ui.readingButtonGlyphArgb
+import com.bayaan.nativeapp.widget.ui.widgetSp
 
 class AyahOfTheDayWidget : GlanceAppWidget() {
     override val sizeMode = SizeMode.Responsive(
@@ -130,7 +129,7 @@ class AyahOfTheDayWidget : GlanceAppWidget() {
                 Text(
                     text = ayah.translation,
                     maxLines = 3,
-                    style = TextStyle(color = ReadingColors.SECONDARY, fontSize = 13.sp, textAlign = TextAlign.Center),
+                    style = TextStyle(color = ReadingColors.SECONDARY, fontSize = 13.widgetSp, textAlign = TextAlign.Center),
                 )
                 Spacer(GlanceModifier.defaultWeight())
                 Footer(context, ayah, isPlaying, listen, 38, glyphArgb)
@@ -173,7 +172,7 @@ class AyahOfTheDayWidget : GlanceAppWidget() {
                     Text(
                         text = ayah.translation,
                         maxLines = 2,
-                        style = TextStyle(color = ReadingColors.SECONDARY, fontSize = 12.sp, textAlign = TextAlign.Center),
+                        style = TextStyle(color = ReadingColors.SECONDARY, fontSize = 12.widgetSp, textAlign = TextAlign.Center),
                         modifier = GlanceModifier.fillMaxWidth(),
                     )
                 }
@@ -231,7 +230,7 @@ class AyahOfTheDayWidget : GlanceAppWidget() {
                 text = WidgetText.reference(ayah.surahName, ayah.key),
                 maxLines = 1,
                 modifier = GlanceModifier.defaultWeight(),
-                style = TextStyle(color = ReadingColors.LABEL, fontSize = 11.sp, fontWeight = FontWeight.Bold),
+                style = TextStyle(color = ReadingColors.LABEL, fontSize = 11.widgetSp, fontWeight = FontWeight.Bold),
             )
             PrimaryButton(
                 context = context,
@@ -258,12 +257,12 @@ class AyahOfTheDayWidget : GlanceAppWidget() {
                 Text(
                     text = WidgetText.shortSurahName(ayah.surahName, 9),
                     maxLines = 1,
-                    style = TextStyle(color = ReadingColors.LABEL, fontSize = 10.sp, fontWeight = FontWeight.Medium),
+                    style = TextStyle(color = ReadingColors.LABEL, fontSize = 10.widgetSp, fontWeight = FontWeight.Medium),
                 )
                 Text(
                     text = ayah.key,
                     maxLines = 1,
-                    style = TextStyle(color = ReadingColors.LABEL, fontSize = 11.sp, fontWeight = FontWeight.Bold),
+                    style = TextStyle(color = ReadingColors.LABEL, fontSize = 11.widgetSp, fontWeight = FontWeight.Bold),
                 )
             }
             PrimaryButton(

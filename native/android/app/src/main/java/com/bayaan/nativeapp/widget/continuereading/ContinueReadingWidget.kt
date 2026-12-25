@@ -5,7 +5,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.LocalSize
@@ -48,6 +47,7 @@ import com.bayaan.nativeapp.widget.ui.appLink
 import com.bayaan.nativeapp.widget.ui.isNightMode
 import com.bayaan.nativeapp.widget.ui.recordMissingArtwork
 import com.bayaan.nativeapp.widget.ui.surahNames
+import com.bayaan.nativeapp.widget.ui.widgetSp
 
 class ContinueReadingWidget : GlanceAppWidget() {
     override val sizeMode = SizeMode.Responsive(setOf(WidgetSizes.SMALL, WidgetSizes.MEDIUM))
@@ -101,7 +101,7 @@ class ContinueReadingWidget : GlanceAppWidget() {
                     Text(
                         text = lastRead?.let { "Page ${it.page} · Juz ${it.juz}" } ?: "Page 1",
                         maxLines = 1,
-                        style = TextStyle(color = ReadingColors.SECONDARY, fontSize = 12.sp),
+                        style = TextStyle(color = ReadingColors.SECONDARY, fontSize = 12.widgetSp),
                     )
                     Spacer(GlanceModifier.defaultWeight())
                     PageProgress(progress)
@@ -119,7 +119,7 @@ class ContinueReadingWidget : GlanceAppWidget() {
                                 maxLines = 1,
                                 style = TextStyle(
                                     color = ReadingColors.BUTTON_GLYPH,
-                                    fontSize = 12.sp,
+                                    fontSize = 12.widgetSp,
                                     fontWeight = FontWeight.Bold,
                                 ),
                             )
@@ -134,12 +134,12 @@ class ContinueReadingWidget : GlanceAppWidget() {
                 Text(
                     text = "$page",
                     maxLines = 1,
-                    style = TextStyle(color = ReadingColors.PRIMARY, fontSize = 28.sp, fontWeight = FontWeight.Bold),
+                    style = TextStyle(color = ReadingColors.PRIMARY, fontSize = 28.widgetSp, fontWeight = FontWeight.Bold),
                 )
                 Text(
                     text = lastRead?.let { "page · Juz ${it.juz}" } ?: "page",
                     maxLines = 1,
-                    style = TextStyle(color = ReadingColors.SECONDARY, fontSize = 11.sp, fontWeight = FontWeight.Medium),
+                    style = TextStyle(color = ReadingColors.SECONDARY, fontSize = 11.widgetSp, fontWeight = FontWeight.Medium),
                 )
                 WholeText(
                     context = context,
