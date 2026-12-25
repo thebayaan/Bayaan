@@ -62,7 +62,7 @@ final class AppWalkAdhkarUITests: AppWalkCase {
 
     func testA_EveryMorningText() {
         flow = "adhkar-text"
-        // Twenty-three pages, read one by one.
+        // Twenty-three pages, read one by one, take longer than the usual limit.
         executionTimeAllowance = 660
         let adhkar = morningAdhkar()
         require(adhkar.count >= 20, "the morning adhkar in the data, not \(adhkar.count)")
