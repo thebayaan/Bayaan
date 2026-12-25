@@ -508,7 +508,7 @@ def very_full_collection():
 
     def to_the_end(last):
         for _ in range(75):
-            shell("; ".join(["input swipe 540 1700 540 400 60; sleep 0.6"] * 8))
+            shell("; ".join(["input swipe 540 1700 540 400 120; sleep 0.6"] * 8))
             time.sleep(1)
             if shows(last):
                 return

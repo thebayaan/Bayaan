@@ -5,58 +5,12 @@ import XCTest
 /// Questions that need a build of their own: `scripts/walk-ios.sh` signs the app for this class, so that it
 /// shares its folder with the extensions, as an installed app does.
 @MainActor
-final class AppWalkLabUITests: AppWalkCase {
+final class AppWalkLabUITests: AppWalkLabCase {
     // MARK: - Dragging a row of the queue
 
-    private var queueRows: XCUIElementQuery {
-        app.descendants(matching: .any).matching(NSPredicate(format: "identifier MATCHES 'queue_row_[0-9]+'"))
-    }
-
-    private func titles() -> [String] {
-        queueRows.allElementsBoundByIndex.prefix(4).map { $0.label.components(separatedBy: ", ").first ?? $0.label }
-    }
-
-    /// Drags the second row above the first, from its middle and then from its end, where the handle is.
-    private func tryQueue(_ name: String) {
-        flow = "lab-\(name.isEmpty ? "asitis" : name)"
-        environment = ["BAYAAN_QUEUE_LAB": name]
-        openMishary()
-        showShortSurahs()
-        play(surah: 114)
-        openPlayer()
-        tap(playPause, "Pause")
-        tap(element("player_queue_button"), "Queue in the player")
-        require(waitUntil(15) { queueRows.count >= 2 }, "rows up next")
-        waitForStillScreen()
-        let screen = app.windows.firstMatch
-        var answers: [String] = []
-        for (place, x) in [("middle", CGFloat(0.45)), ("handle", 0.93)] {
-            let before = titles()
-            let from = queueRows.element(boundBy: 1).frame, to = queueRows.element(boundBy: 0).frame
-            func point(_ y: CGFloat) -> XCUICoordinate {
-                screen.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y / screen.frame.height))
-            }
-            point(from.midY).press(
-                forDuration: 1.2, thenDragTo: point(to.minY + 6), withVelocity: .slow, thenHoldForDuration: 0.8
-            )
-            waitUntil(3) { titles() != before }
-            let after = titles()
-            answers.append("\(place) \(after == before ? "NOT MOVED" : after.first == before[1] ? "moved" : "moved elsewhere \(after)")")
-            shot(place)
-        }
-        if name == "edit" {
-            let more = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'queue_row_more_'")).firstMatch
-            more.tap()
-            answers.append("menu \(menuOption("Play Next").waitForExistence(timeout: 5) ? "opens" : "DOES NOT OPEN")")
-        }
-        print("by hand: queue lab, \(name.isEmpty ? "as it is" : name): \(answers.joined(separator: ", "))")
-    }
-
+    /// Plain rows, a list without swipe, one without pull-down and one in edit mode all moved on an iPhone.
     func testA_QueueAsItIs() { tryQueue("") }
-    func testB_QueueOfPlainRows() { tryQueue("plain") }
-    func testC_QueueWithoutSwipe() { tryQueue("noswipe") }
-    func testD_QueueWithoutPullDown() { tryQueue("nopull") }
-    func testE_QueueInEditMode() { tryQueue("edit") }
+    func testB_QueueAsItIsLikeTheWalks() { tryQueue("", likeTheWalks: true) }
 
     // MARK: - Widgets
 
@@ -141,6 +95,13 @@ final class AppWalkLabUITests: AppWalkCase {
         guard bayaan.waitForExistence(timeout: 15) else { return try leaveFilesAlone(files, "Bayaan in the share sheet") }
         shot("share-sheet")
         bayaan.tap()
+        // iOS asks before one app opens another.
+        let system = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        func ask() -> XCUIElement? {
+            [system, files].map { $0.buttons.matching(NSPredicate(format: "label == 'Open'")).firstMatch }.first { $0.exists }
+        }
+        waitUntil(15) { ask() != nil || app.state == .runningForeground }
+        ask()?.tap()
 
         require(app.wait(for: .runningForeground, timeout: 30), "Bayaan to open after the share")
         for name in ["walk-short", "walk-long"] {

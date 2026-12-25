@@ -529,6 +529,7 @@ open class BayaanApplication : Application(), Configuration.Provider {
 
     override fun onCreate() {
         super.onCreate()
+        useSoftwareBitmapsIfAsked(this)
         registerActivityLifecycleCallbacks(foregroundLifecycleCallbacks)
 
         // Arm the fail-closed 8-second cold-boot watchdog & chained crash handler before Phase 1.
