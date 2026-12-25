@@ -39,11 +39,9 @@ change(
 
     @ViewBuilder
     private var labContent: some View {
-        if LabFlags.on("plain") {
-            LabPlainStack()
-        } else if LabFlags.on("preview") {
+        if LabFlags.off("engine") {
             LabPreviewRoot()
-        } else if LabFlags.on("labargs") || LabFlags.on("bare"), let runtime = coordinator.runtime {
+        } else if LabFlags.off("window"), let runtime = coordinator.runtime {
             LabAppRoot(coordinator: coordinator, runtime: runtime)
         } else {
             originalBody
@@ -57,10 +55,24 @@ change(
 """,
     ),
     (
-        "        let token = UniFfiBayaanEngine.makeCancellationToken()\n        let analytics = runtime?.analyticsCoordinator\n        let task = Task.detached(priority: .userInitiated) {\n",
-        "        if LabFlags.on(\"nohydrate\") { return }\n        let token = UniFfiBayaanEngine.makeCancellationToken()\n        let analytics = runtime?.analyticsCoordinator\n        let task = Task.detached(priority: .userInitiated) {\n",
+        "        BayaanApp.main()\n",
+        "        if LabFlags.off(\"adaptor\") { LabPlainApp.main() } else { BayaanApp.main() }\n",
     ),
 )
+main = ios / "BayaanApp/BayaanAppMain.swift"
+main.write_text(main.read_text().rstrip("\n") + """
+
+/// The app without its delegate.
+struct LabPlainApp: App {
+    @State private var coordinator = BayaanAppCoordinator.shared
+
+    var body: some Scene {
+        WindowGroup {
+            BayaanWindowView(coordinator: coordinator)
+        }
+    }
+}
+""")
 change(
     screens + "RootHomeStack.swift",
     (
@@ -74,28 +86,29 @@ change(
         }
 """,
     ),
-    ("            if path != asked { path = asked }\n", "            LabFlags.count(\"asked\", \"\\(asked.count)\")\n            if path != asked { path = asked }\n"),
-    ("            // Back was pressed or swiped.\n", "            LabFlags.count(\"path\", \"\\(shown.count)\")\n"),
-)
-change(
-    screens + "HomeView.swift",
-    (
-        "    public var body: some View {\n        GeometryReader { proxy in\n            let width = proxy.size.width\n",
-        "    public var body: some View {\n        let _ = LabFlags.count(\"home\")\n        GeometryReader { proxy in\n            let width = proxy.size.width\n",
-    ),
 )
 change(
     screens + "BayaanRootView+TabContent.swift",
     (
-        "        RootHomeStack(route: $homeRoute, reciter: $reciterAboveHomeRoute) {\n            tabScreen(for: .home, windowWidth: windowWidth, isTabletShell: isTabletShell)\n        } page: { page in\n            switch page {\n",
-        """        RootHomeStack(route: $homeRoute, reciter: $reciterAboveHomeRoute) {
-            if LabFlags.on("texthome") {
+        "    func homeStack(windowWidth: CGFloat, isTabletShell: Bool = false) -> some View {\n        RootHomeStack(route: $homeRoute, reciter: $reciterAboveHomeRoute) {\n            tabScreen(for: .home, windowWidth: windowWidth, isTabletShell: isTabletShell)\n        } page: { page in\n            switch page {\n",
+        """    @ViewBuilder
+    func homeStack(windowWidth: CGFloat, isTabletShell: Bool = false) -> some View {
+        if LabFlags.off("rootstack") {
+            LabStack()
+        } else {
+            labHomeStack(windowWidth: windowWidth, isTabletShell: isTabletShell)
+        }
+    }
+
+    private func labHomeStack(windowWidth: CGFloat, isTabletShell: Bool) -> some View {
+        RootHomeStack(route: $homeRoute, reciter: $reciterAboveHomeRoute) {
+            if LabFlags.off("home") {
                 Text(verbatim: "home")
             } else {
                 tabScreen(for: .home, windowWidth: windowWidth, isTabletShell: isTabletShell)
             }
         } page: { page in
-            if LabFlags.on("textpage") {
+            if LabFlags.off("page") {
                 Text(verbatim: "page")
             } else {
             switch page {
@@ -110,30 +123,21 @@ change(
     screens + "BayaanRootView+Shells.swift",
     (
         "    func tabletShell(width: CGFloat, theme: BayaanTheme) -> some View {\n        _ = theme\n",
-        """    func labTabletShell(width: CGFloat, theme: BayaanTheme) -> some View {
-        Group {
-            if LabFlags.on("homeonly") {
-                homeStack(windowWidth: width, isTabletShell: true)
-            } else if LabFlags.on("tabview") {
-                HStack(spacing: 0) {
-                    tabletSidebar(width: width)
-                    TabView(selection: $selectedTab) {
-                        ForEach(activeTabs, id: \\.self) { tab in
-                            tabletStack(for: tab, width: width)
-                                .id(tabletStackID(for: tab))
-                                .toolbar(.hidden, for: .tabBar)
-                                .tag(tab)
-                        }
-                    }
-                }
-            } else {
-                tabletShell(width: width, theme: theme)
+        """    @ViewBuilder
+    private func labShell(width: CGFloat, theme: BayaanTheme) -> some View {
+        if LabFlags.off("sidebar") {
+            homeStack(windowWidth: width, isTabletShell: true)
+        } else {
+            tabletShell(width: width, theme: theme)
+        }
+    }
+
+    func labTabletShell(width: CGFloat, theme: BayaanTheme) -> some View {
+        labShell(width: width, theme: theme)
+            .onReceive(NotificationCenter.default.publisher(for: Notification.Name("lab.open"))) { _ in
+                homeRoute = .adhkar(categoryId: nil, dhikrId: nil, openSaved: false)
+                LabFlags.count("route set")
             }
-        }
-        .onReceive(NotificationCenter.default.publisher(for: Notification.Name("lab.open"))) { _ in
-            homeRoute = .adhkar(categoryId: nil, dhikrId: nil, openSaved: false)
-            LabFlags.count("route set")
-        }
     }
 
     func tabletShell(width: CGFloat, theme: BayaanTheme) -> some View {
@@ -144,8 +148,8 @@ change(
 change(
     screens + "BayaanRootView+Lifecycle.swift",
     (
-        "        withRootLifecycleAndSheets(\n            withRootSettingsSync(theme: activeTheme, content: content)\n        )\n",
-        "        labRootModals(theme: activeTheme, content: content)\n",
+        "        withRootLifecycleAndSheets(\n            withRootSettingsSync(theme: activeTheme, content: content)\n        )\n        .bayaanTheme(readingTheme: readingThemeID, accent: primaryAccent, language: language)\n",
+        "        labRootModals(theme: activeTheme, content: content)\n        .modifier(LabTheme(readingTheme: readingThemeID, accent: primaryAccent, language: language))\n",
     ),
     (
         "        let withMushaf = withMushafPresentation(base)\n        let withSheets = withMushaf\n",
@@ -173,11 +177,13 @@ change(
         "    private func withRootSettingsSync<Content: View>(\n",
         """    @ViewBuilder
     private func labRootModals<Content: View>(theme: BayaanTheme, @ViewBuilder content: () -> Content) -> some View {
-        if LabFlags.on("nomodals") {
-            content()
-        } else if LabFlags.on("nolifecycle") {
-            withRootSettingsSync(theme: theme, content: content)
-        } else if LabFlags.on("nosettingssync") {
+        if LabFlags.off("lifecycle") {
+            if LabFlags.off("settingssync") {
+                content()
+            } else {
+                withRootSettingsSync(theme: theme, content: content)
+            }
+        } else if LabFlags.off("settingssync") {
             withRootLifecycleAndSheets(content())
         } else {
             withRootLifecycleAndSheets(withRootSettingsSync(theme: theme, content: content))
@@ -186,7 +192,7 @@ change(
 
     @ViewBuilder
     private func labMushaf<Base: View>(_ base: Base) -> some View {
-        if LabFlags.on("nomushafcover") {
+        if LabFlags.off("mushafcover") {
             base
         } else {
             withMushafPresentation(base)
@@ -195,7 +201,7 @@ change(
 
     @ViewBuilder
     private func labSheets<Base: View>(_ base: Base) -> some View {
-        if LabFlags.on("nosheets") {
+        if LabFlags.off("sheets") {
             base
         } else {
             base
@@ -223,12 +229,22 @@ change(
     screens + "BayaanRootView.swift",
     ("        return withRootModals(theme: activeTheme) {\n", "        LabFlags.count(\"root\", \"route \\(homeRoute != nil)\")\n        return withRootModals(theme: activeTheme) {\n"),
     ("                            tabletShell(width: proxy.size.width, theme: activeTheme)\n", "                            labTabletShell(width: proxy.size.width, theme: activeTheme)\n"),
-    ("                .background(keyboardFreeSizeReader)\n", "                .background(LabFlags.on(\"nosizereader\") ? AnyView(Color.clear) : AnyView(keyboardFreeSizeReader))\n"),
+    (
+        "                    .onChange(of: isTabletWide, initial: true) { wasTablet, isTablet in\n                        handleShellChange(wasTablet: wasTablet, isTablet: isTablet)\n                    }\n                    .accessibilityElement(children: .contain)\n                    .accessibilityIdentifier(\"bayaan_root_shell\")\n",
+        "                    .modifier(LabShellChange(isTablet: isTabletWide) { wasTablet, isTablet in\n                        handleShellChange(wasTablet: wasTablet, isTablet: isTablet)\n                    })\n                    .modifier(LabContainer())\n",
+    ),
+    ("                        if !showFullPlayer && !showMushafModal && !showAdhkarModal && !showRecitersModal {\n", "                        if !LabFlags.off(\"notices\"), !showFullPlayer && !showMushafModal && !showAdhkarModal && !showRecitersModal {\n"),
+    ("value: proxy.safeAreaInsets.top)\n", "value: LabFlags.off(\"safetop\") ? 0 : proxy.safeAreaInsets.top)\n"),
+    ("                .background(keyboardFreeSizeReader)\n                .id(errorBoundaryRetryToken)\n                .allowsHitTesting(!showFullPlayer && !whatsNewController.isPresented && errorBoundary.activeErrorMessage == nil)\n                .accessibilityHidden(showFullPlayer || whatsNewController.isPresented || errorBoundary.activeErrorMessage != nil)\n",
+     "                .background(LabFlags.off(\"sizereader\") ? AnyView(Color.clear) : AnyView(keyboardFreeSizeReader))\n                .modifier(LabRetryID(token: errorBoundaryRetryToken))\n                .allowsHitTesting(LabFlags.off(\"hits\") ? true : (!showFullPlayer && !whatsNewController.isPresented && errorBoundary.activeErrorMessage == nil))\n                .accessibilityHidden(LabFlags.off(\"hits\") ? false : (showFullPlayer || whatsNewController.isPresented || errorBoundary.activeErrorMessage != nil))\n                }\n"),
+    ("                GeometryReader { proxy in\n                    let isTabletWide", "                if LabFlags.off(\"frame\") {\n                    labTabletShell(width: 1032, theme: activeTheme)\n                } else {\n                GeometryReader { proxy in\n                    let isTabletWide"),
+    ("                if !showMushafModal {\n                    whatsNewOverlay\n", "                if !showMushafModal, !LabFlags.off(\"whatsnew\") {\n                    whatsNewOverlay\n"),
+    ("            .networkStatusMonitorOverlay(networkMonitor, language: language)\n        }\n", "            .modifier(LabNetwork(monitor: networkMonitor, language: language))\n        }\n"),
 )
 wrap(
     screens + "BayaanRootView.swift",
     "                BayaanPlayerMorphOverlayHost(\n",
     "                // The Mushaf cover hosts its own while it is open.\n",
-    "                if !LabFlags.on(\"nomorph\") {\n",
+    "                if !LabFlags.off(\"morph\") {\n",
     "                }\n\n",
 )
