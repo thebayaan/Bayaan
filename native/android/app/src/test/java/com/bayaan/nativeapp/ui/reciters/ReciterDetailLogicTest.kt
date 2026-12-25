@@ -134,4 +134,16 @@ class ReciterDetailLogicTest {
         assertEquals(2, target(2, drag = -300f))
     }
     // @ai-end
+
+    // @ai-start
+    @Test
+    fun theChosenRewayahIsFoundAgainByIdAfterTheListChanges() {
+        val a = stream("a", listOf(1))
+        val b = stream("b", listOf(1))
+        assertEquals(2, rewayahTabIndex(listOf(a, b), "b"))
+        assertEquals(1, rewayahTabIndex(listOf(b), "b"))
+        assertEquals(1, rewayahTabIndex(listOf(a), "b"))
+        assertEquals(1, rewayahTabIndex(emptyList(), "b"))
+    }
+    // @ai-end
 }
