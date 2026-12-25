@@ -5,6 +5,7 @@ import com.bayaan.core.ffi.FfiDownloadQueueItem
 import com.bayaan.nativeapp.core.findDownloadedSurahFile
 import com.bayaan.nativeapp.core.model.AudioSourceKind
 import com.bayaan.nativeapp.core.model.AudioTrack
+import com.bayaan.nativeapp.ui.reciters.resolveUploadRewayahId
 import com.bayaan.nativeapp.ui.uploads.UserUpload
 import java.io.File
 
@@ -76,7 +77,7 @@ internal class CollectionPlayableTracks(
                 artworkUrl = track.reciterImageUrl,
                 surah = track.uploadSurahNumber,
                 reciterId = track.uploadReciterId,
-                rewayahId = track.rewayatId,
+                rewayahId = uploadRewayahId(engine, uploadId) ?: track.rewayatId,
             )
         }
         val rid = track.reciterId ?: return null
@@ -108,7 +109,7 @@ internal class CollectionPlayableTracks(
                 artworkUrl = track.reciterImageUrl,
                 surah = track.uploadSurahNumber,
                 reciterId = track.uploadReciterId,
-                rewayahId = track.rewayatId,
+                rewayahId = uploadRewayahId(engine, uploadId) ?: track.rewayatId,
             )
         }
         return buildCatalogAudioTrack(
@@ -122,6 +123,12 @@ internal class CollectionPlayableTracks(
             rewayahLabel = track.rewayahDisplayName,
         )
     }
+
+    /** The reciter's stream an upload is tagged with, which its verse timings are found by; its row holds none. */
+    private fun uploadRewayahId(engine: BayaanEngine, uploadId: String): String? = runCatching {
+        val upload = engine.getUserUpload(uploadId) ?: return null
+        resolveUploadRewayahId(upload, upload.reciterId?.let(engine::getReciter)?.rewayat.orEmpty())
+    }.getOrNull()
 
     private fun playableUploadPath(path: String?): String? =
         path?.takeIf { it.isNotBlank() && File(it).isFile }
