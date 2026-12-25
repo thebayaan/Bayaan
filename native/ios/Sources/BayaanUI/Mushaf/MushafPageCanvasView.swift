@@ -510,12 +510,8 @@ public struct MushafPageCanvasView: View {
                     .environment(\.bayaanLanguage, effectiveLanguage)
                 #endif
             }
-            .onAppear {
-                if !drawsQcf {
-                    onViewportMeasured?(dkWidthPx, dkFontSizePx)
-                }
-            }
-            .onChange(of: size.width) { _, _ in
+            // Also when the page on screen gets lines shaped for another width.
+            .onChange(of: [dkWidthPx, isActivePage ? shapedPage?.viewportWidth ?? 0 : 0], initial: true) { _, _ in
                 if !drawsQcf {
                     onViewportMeasured?(dkWidthPx, dkFontSizePx)
                 }

@@ -185,7 +185,7 @@ struct MushafContinuousPageView: View {
                 store.handleDragSelectCancel()
             },
             onViewportMeasured: { widthPx, fontSizePx in
-                store.updateViewportMetrics(widthPx: widthPx, fontSizePx: fontSizePx)
+                store.updateViewportMetrics(widthPx: widthPx, fontSizePx: fontSizePx, inSpread: false)
             },
             isActivePage: pageNum == store.currentPage
         )
