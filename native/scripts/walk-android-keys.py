@@ -164,6 +164,13 @@ def saved_things():
     headset("pause")
 
 
+def small_player():
+    """The surah and the reciter in the bar above the tabs."""
+    bar = [e.text for e in elements() if e.text and 2000 < e.box[1] < 2200 and e.box[0] < 400]
+    expect(len(bar) >= 2, f"there is no small player: {bar}")
+    return bar[:2]
+
+
 def collection(section):
     if section in ("Playlists", "Downloads"):
         open_link(f"bayaan://collection/{section.lower()}")
@@ -224,11 +231,14 @@ def reciters_changed():
         headset("pause")
         tap_at(rows[0])
         time.sleep(8)
-        state, _, _, title = playback()
-        print(f"        {surah} of {own}: state {state}, '{title}'", flush=True)
+        state = playback()[0]
+        bar = small_player()
+        print(f"        {surah} of {own}: state {state}, {bar}", flush=True)
         save(f"playlist-{surah}")
         if state == PLAYING:
-            expect(surah in title and own in title, f"{surah} of {own} plays '{title}'")
+            expect(bar[0] == surah, f"{surah} of {own} plays {bar}")
+            # The reciter who is gone has no name any more.
+            expect(own in bar[1] or (own == GONE and "Reciter" in bar[1]), f"{surah} of {own} plays {bar}")
         if shows("Close player"):
             tap("Close player")
     headset("pause")
@@ -252,7 +262,7 @@ def reciters_changed():
     is_changed("without a network")
     after = look_at_saved_things("offline")
     play("An-Nas")
-    expect("Alafasi" in playback()[3], f"the download plays '{playback()[3]}'")
+    expect("Alafasi" in small_player()[1], f"the download plays {small_player()}")
     headset("pause")
     network(True)
 
