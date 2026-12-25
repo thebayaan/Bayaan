@@ -43,7 +43,8 @@ check_screen() {
     adb exec-out cat /data/local/tmp/ui.xml >"$OUT/$name.xml" || true
   running="$(adb shell pidof "$PACKAGE" | tr -d '\r' || true)"
   crashes="$(adb logcat -d -b crash || true)"
-  if [[ -n "$running" && "$crashes" != *"Process: $PACKAGE"* ]]; then
+  # Android's own message about a crash keeps the process alive until someone closes it.
+  if [[ -n "$running" && "$crashes" != *"Process: $PACKAGE"* ]] && ! grep -q 'android:id/aerr_' "$OUT/$name.xml" 2>/dev/null; then
     echo "ok      $name"
   else
     echo "::error::The app stopped running on '$name'"
