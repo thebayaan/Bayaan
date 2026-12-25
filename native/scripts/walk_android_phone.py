@@ -271,6 +271,46 @@ def open_verse_sheet(page):
     find("Play from Here")
 
 
+def open_dhikr(dhikr, category="morning-adhkar"):
+    """Opens the reader of one dhikr through the link that puts its card at the top of its list."""
+    open_link(f"bayaan://adhkar/{category}?dhikr={dhikr}")
+    time.sleep(2)
+    if not reader_is_open():
+        tap_first_card()
+
+
+def reader_is_open():
+    return shows("Copy Arabic text") or shows("Layout settings") or shows(re.compile("^Tasbeeh counter"))
+
+
+def cards():
+    """The adhkar cards of the open list, from top to bottom."""
+    return [e for e in elements() if len(e.description) > 15 and e.box[2] - e.box[0] > 900 and e.box[1] > 250]
+
+
+def tap_first_card():
+    found = cards()
+    expect(found, "the list shows no dhikr")
+    left, top, right, bottom = found[0].box
+    shell(f"input tap 540 {(top + min(bottom, 2200)) // 2}")
+    time.sleep(2)
+    expect(reader_is_open(), "a tap on the card does not open the dhikr")
+
+
+def open_counter(dhikr="80", category="morning-adhkar"):
+    open_dhikr(dhikr, category)
+    return counted()
+
+
+def counted():
+    counter = find(re.compile(r"^Tasbeeh counter, \d+ of \d+"))
+    return int(re.search(r"(\d+) of", counter.description)[1])
+
+
+def count():
+    tap(re.compile(r"^Tasbeeh counter, \d+ of \d+"))
+
+
 def play(name, **page):
     listening.play_surah(name, **page)
 

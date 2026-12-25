@@ -28,9 +28,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from walk_android_phone import (  # noqa: E402
-    FILES, PACKAGE, PAUSED, PLAYING, ROOT, Failed, adb, back, become_root, clock, elements,
+    FILES, PACKAGE, PAUSED, PLAYING, ROOT, Failed, adb, back, become_root, clock, count, counted, elements,
     expect, fill_disk, find, free_disk, go_home, headset, hold, ink, is_checked, listening, network,
-    network_speed, open_link, open_tab, open_verse_sheet, paper, place_widget, play, playback, put_database,
+    network_speed, open_counter, open_link, open_tab, open_verse_sheet, paper, place_widget, play, playback, put_database,
     save, scroll_to, set_clock, shell, shows, skip_welcome, sql, start_app, stop_app, tap, tap_at, texts,
     type_text, wait_for, walk, zone,
 )
@@ -437,26 +437,6 @@ def printed_pages_interrupted():
         open_tab("Settings")
         tap("Mushaf Settings")
         tap_at(scroll_to("Madani 1421"))
-
-
-def open_counter(dhikr="80", category="morning-adhkar"):
-    open_link(f"bayaan://adhkar/{category}?dhikr={dhikr}")
-    time.sleep(2)
-    if not shows(re.compile("^Tasbeeh counter")):
-        cards = [e for e in elements() if len(e.description) > 40 and e.box[3] - e.box[1] > 150]
-        expect(cards, "the list shows no dhikr")
-        shell(f"input tap 540 {max(cards[0].box[1], 330) + 60}")
-        time.sleep(2)
-    return counted()
-
-
-def counted():
-    counter = find(re.compile(r"^Tasbeeh counter, \d+ of \d+"))
-    return int(re.search(r"(\d+) of", counter.description)[1])
-
-
-def count():
-    tap(re.compile(r"^Tasbeeh counter, \d+ of \d+"))
 
 
 def another_day():
