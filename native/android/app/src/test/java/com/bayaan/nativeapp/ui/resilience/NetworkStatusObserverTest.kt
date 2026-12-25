@@ -6,6 +6,7 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.NetworkInfo
+import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.core.app.ApplicationProvider
@@ -18,6 +19,7 @@ import com.bayaan.nativeapp.i18n.BayaanLocalizationController
 import com.bayaan.nativeapp.i18n.BayaanLocalizationProvider
 import com.bayaan.nativeapp.i18n.UniFfiRustI18nBridge
 import java.io.File
+import java.time.Duration
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -57,11 +59,12 @@ class NetworkStatusObserverTest {
         assertNull(connectivity.activeNetwork)
     }
 
-    private fun giveTheActiveNetworkInternet() {
+    private fun giveTheActiveNetworkInternet(isProven: Boolean = true) {
         val network = connectivity.activeNetwork
         assertNotNull(network)
         val capabilities = ShadowNetworkCapabilities.newInstance()
         shadowOf(capabilities).addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        if (isProven) shadowOf(capabilities).addCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
         shadowOf(capabilities).addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
         shadowOf(connectivity).setNetworkCapabilities(network, capabilities)
     }
@@ -87,6 +90,17 @@ class NetworkStatusObserverTest {
             }
             composeRule.waitForIdle()
             block()
+        }
+    }
+
+    @Test
+    fun wifiWithoutInternetIsOfflineOnceAndroidHadTimeToProveIt() {
+        giveTheActiveNetworkInternet(isProven = false)
+        show {
+            assertEquals(emptyList<NetworkToastKind>(), reported)
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1_600))
+            composeRule.waitForIdle()
+            assertEquals(listOf(NetworkToastKind.OFFLINE), reported)
         }
     }
 
