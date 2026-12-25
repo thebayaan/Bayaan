@@ -6,8 +6,10 @@
         Enable shell/Perfetto profiling strictly for the opt-in `benchmark` buildType
         (Jetpack Macrobenchmark / Baseline Profile measurements on non-rooted Android 10-16).
         Never merged into production `release` manifests (origin/develop parity).
+        The walk through hard conditions (scripts/walk-android-conditions.py) answers for the
+        server on this device's own address, which has no certificate.
     -->
-    <application>
+    <application android:networkSecurityConfig="@xml/local_server">
         <profileable
             android:shell="true"
             tools:targetApi="29" />
