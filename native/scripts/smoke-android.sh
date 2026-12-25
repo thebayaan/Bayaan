@@ -7,7 +7,7 @@
 # Usage:
 #   ./scripts/smoke-android.sh <path/to/app.apk> <output-dir>
 #
-# Output: one PNG for each screen, plus logcat.txt.
+# Output: a PNG and the element tree (XML) of each screen, plus logcat.txt.
 
 set -euo pipefail
 
@@ -32,6 +32,8 @@ check_screen() {
   local name="$1" running crashes
   sleep "$SETTLE_SECONDS"
   adb exec-out screencap -p >"$OUT/$name.png" || true
+  adb shell uiautomator dump /data/local/tmp/ui.xml >/dev/null 2>&1 &&
+    adb exec-out cat /data/local/tmp/ui.xml >"$OUT/$name.xml" || true
   running="$(adb shell pidof "$PACKAGE" | tr -d '\r' || true)"
   crashes="$(adb logcat -d -b crash || true)"
   if [[ -n "$running" && "$crashes" != *"Process: $PACKAGE"* ]]; then

@@ -6,14 +6,17 @@
 # arguments it uses exist only in Debug builds.
 #
 # Usage:
-#   ./scripts/smoke-ios.sh <path/to/Bayaan.app> <output-dir> [device-name]
+#   ./scripts/smoke-ios.sh <path/to/Bayaan.app> <output-dir> [device-names]
+#
+# device-names: how the name of the simulator starts, "iPhone" by default. Of several, separated by
+# commas, the first that exists is taken.
 #
 # Output: one PNG for each screen, plus the crash reports of a run that failed.
 
 set -euo pipefail
 
 if [[ $# -lt 2 ]]; then
-  echo "Usage: $0 <path/to/Bayaan.app> <output-dir> [device-name]" >&2
+  echo "Usage: $0 <path/to/Bayaan.app> <output-dir> [device-names]" >&2
   exit 1
 fi
 
@@ -26,17 +29,19 @@ REPORTS="$HOME/Library/Logs/DiagnosticReports"
 mkdir -p "$OUT"
 BUNDLE_ID="$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist")"
 
-# The first available device of the newest iOS runtime whose name starts with DEVICE.
+# The first available device with that name, on the newest iOS that has one.
 UDID="$(xcrun simctl list devices available -j | python3 -c '
 import json, re, sys
 runtimes = json.load(sys.stdin)["devices"]
 version = lambda name: [int(part) for part in re.findall(r"\d+", name.split("SimRuntime.")[-1])]
-for runtime in sorted((r for r in runtimes if "iOS" in r), key=version, reverse=True):
-    for device in runtimes[runtime]:
-        if device["name"].startswith(sys.argv[1]):
-            print(device["udid"])
-            print(device["name"], runtime.split(".")[-1], file=sys.stderr)
-            sys.exit()
+newest_first = sorted((r for r in runtimes if "iOS" in r), key=version, reverse=True)
+for name in sys.argv[1].split(","):
+    for runtime in newest_first:
+        for device in runtimes[runtime]:
+            if device["name"].startswith(name):
+                print(device["udid"])
+                print(device["name"], runtime.split(".")[-1], file=sys.stderr)
+                sys.exit()
 sys.exit("no simulator named " + sys.argv[1])
 ' "$DEVICE")"
 
