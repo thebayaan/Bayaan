@@ -31,6 +31,8 @@ OUT="$(cd "$2" && pwd)"
 DEVICE="${3:-iPhone}"
 CLASS="${4:-AppWalkUITests}"
 FLOW_SECONDS="${FLOW_SECONDS:-360}"
+# A flow that has to wait, such as for the sleep timer, may ask for more with executionTimeAllowance.
+FLOW_LIMIT="${FLOW_LIMIT:-660}"
 REPORTS="$HOME/Library/Logs/DiagnosticReports"
 
 PRODUCTS="$IOS/DerivedData/Build/Products/Debug-iphonesimulator"
@@ -65,7 +67,13 @@ sys.exit("no simulator named " + sys.argv[1])
 
 work="$(mktemp -d)"
 touch "$work/started"
-trap 'xcrun simctl shutdown "$UDID" >/dev/null 2>&1 || true; rm -rf "$work"' EXIT
+cleanup() {
+  [[ -z "${helper:-}" ]] || kill "$helper" 2>/dev/null || true
+  [[ ! -e "$work/offline" ]] || network on
+  xcrun simctl shutdown "$UDID" >/dev/null 2>&1 || true
+  rm -rf "$work"
+}
+trap cleanup EXIT
 xcrun simctl boot "$UDID" 2>/dev/null || true
 xcrun simctl bootstatus "$UDID" -b >/dev/null
 xcrun simctl uninstall "$UDID" "$BUNDLE_ID" >/dev/null 2>&1 || true
@@ -81,6 +89,61 @@ for bundle in "$RUNNER/PlugIns/BayaanUITests.xctest" "$RUNNER"; do
   codesign --force --sign - --preserve-metadata=entitlements "$bundle" >/dev/null 2>&1 ||
     echo "warning: could not sign $bundle"
 done
+
+# Two recordings of different length in the Files app, for the flows that import one.
+files="$(grep -l 'group.com.apple.FileProvider.LocalStorage' \
+  "$HOME/Library/Developer/CoreSimulator/Devices/$UDID/data/Containers/Shared/AppGroup"/*/.com.apple.mobile_container_manager.metadata.plist \
+  2>/dev/null | head -1 || true)"
+if [[ -n "$files" ]]; then
+  storage="$(dirname "$files")/File Provider Storage"
+  mkdir -p "$storage"
+  python3 -I - "$work" <<'PY'
+import math, struct, sys, wave
+
+for name, seconds, tone in (("walk-short", 20, 330), ("walk-long", 45, 440)):
+    with wave.open(f"{sys.argv[1]}/{name}.wav", "wb") as file:
+        file.setparams((1, 2, 22050, 0, "NONE", ""))
+        file.writeframes(b"".join(
+            struct.pack("<h", int(6000 * math.sin(2 * math.pi * tone * i / 22050))) for i in range(22050 * seconds)
+        ))
+PY
+  for name in walk-short walk-long; do
+    afconvert -f m4af -d aac "$work/$name.wav" "$storage/$name.m4a" || echo "warning: could not make $name.m4a"
+  done
+else
+  echo "warning: no storage of the Files app; the flows that import a recording will fail"
+fi
+
+# The simulator has the network of the Mac, so a flow without a network takes it from both for a moment.
+network() {
+  if [[ "$1" == off ]]; then
+    touch "$work/offline"
+    printf 'block return out inet proto { tcp udp } from any to ! 127.0.0.0/8 port { 80 443 }\n%s\n' \
+      'block return out inet6 proto { tcp udp } from any to any port { 80 443 }' >"$work/pf.conf"
+    sudo -n pfctl -q -E -f "$work/pf.conf" >/dev/null 2>&1
+  else
+    sudo -n pfctl -q -f /etc/pf.conf >/dev/null 2>&1 || true
+    sudo -n pfctl -q -d >/dev/null 2>&1 || true
+    rm -f "$work/offline"
+  fi
+}
+
+# Does what a flow asks for by an empty file, and answers with one. The network comes back by itself.
+help_flows() {
+  local ask="$OUT/live/ask"
+  while sleep 1; do
+    if [[ -e "$ask/network-off" ]]; then
+      rm -f "$ask/network-off"
+      if network off && ! curl -s -m 5 -o /dev/null https://example.com; then touch "$ask/network-off-done"; else network on; fi
+    elif [[ -e "$ask/network-on" ]]; then
+      rm -f "$ask/network-on"
+      network on
+      touch "$ask/network-on-done"
+    elif [[ -n "$(find "$work/offline" -mmin +4 2>/dev/null)" ]]; then
+      network on
+    fi
+  done
+}
 
 # xcodebuild hands a TEST_RUNNER_ variable to the tests without that prefix.
 export TEST_RUNNER_BAYAAN_WALK_CLEAN_INSTALL=1
@@ -112,6 +175,8 @@ cd "$IOS"
 set +e
 watch_for_hangs &
 watcher=$!
+help_flows &
+helper=$!
 xcodebuild test-without-building \
   -project Bayaan.xcodeproj \
   -scheme Bayaan \
@@ -124,14 +189,14 @@ xcodebuild test-without-building \
   -parallel-testing-enabled NO \
   -test-timeouts-enabled YES \
   -default-test-execution-time-allowance "$FLOW_SECONDS" \
-  -maximum-test-execution-time-allowance "$FLOW_SECONDS" \
+  -maximum-test-execution-time-allowance "$FLOW_LIMIT" \
   ARCHS=arm64 ONLY_ACTIVE_ARCH=YES \
   CODE_SIGNING_ALLOWED=NO \
   COMPILER_INDEX_STORE_ENABLE=NO \
   2>&1 | tee "$OUT/xcodebuild.log" | grep --line-buffered -E "^Test (Case|Suite) |: error: |TEST EXECUTE"
 status=${PIPESTATUS[0]}
-kill "$watcher" 2>/dev/null
-wait "$watcher" 2>/dev/null
+kill "$watcher" "$helper" 2>/dev/null
+wait "$watcher" "$helper" 2>/dev/null
 set -e
 
 if [[ -d "$work/walk.xcresult" ]]; then
