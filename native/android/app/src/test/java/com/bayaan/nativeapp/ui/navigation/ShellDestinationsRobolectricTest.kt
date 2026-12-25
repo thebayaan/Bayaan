@@ -9,14 +9,20 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextInput
 import com.bayaan.nativeapp.core.InMemoryPlayerBridge
 import com.bayaan.nativeapp.core.StagedRustSession
 import com.bayaan.nativeapp.core.StagedRustTestHarness
@@ -66,6 +72,7 @@ class ShellDestinationsRobolectricTest {
         back = { calls += "back" },
         openMushafPage = { page, verse -> calls += "mushaf:$page:$verse" },
         openSettingsPage = { calls += "settings:$it" },
+        openQuranHit = { verse, words -> calls += "hit:$verse:$words" },
     )
 
     private fun withSession(block: (StagedRustSession) -> Unit) {
@@ -152,6 +159,24 @@ class ShellDestinationsRobolectricTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Word Study").assertDoesNotExist()
         composeRule.onNodeWithText("Play from Here").assertDoesNotExist()
+    }
+
+    @Test
+    fun aSearchHitOpensTheReaderWithItsMatchedWords() = withSession { session ->
+        themed(session) { BayaanScreenSlots().search(scope(session)) }
+
+        val hit = SemanticsMatcher("is a verse hit") { node ->
+            node.config.getOrNull(SemanticsProperties.TestTag)?.startsWith("search_verse_hit_") == true
+        }
+        composeRule.onNodeWithTag("search_input_field").performTextInput("الرحمن")
+        composeRule.waitUntil(30_000) {
+            composeRule.onAllNodesWithTag("search_results_list").fetchSemanticsNodes().isNotEmpty() &&
+                runCatching { composeRule.onNodeWithTag("search_results_list").performScrollToNode(hit) }.isSuccess
+        }
+        composeRule.onAllNodes(hit)[0].performClick()
+        composeRule.waitForIdle()
+
+        assertTrue(calls.toString(), calls.single().matches(Regex("""hit:.*:\[\d+(, \d+)*]""")))
     }
 
     // @ai-start
