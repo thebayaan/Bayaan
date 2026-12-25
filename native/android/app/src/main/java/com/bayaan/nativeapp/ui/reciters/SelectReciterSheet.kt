@@ -59,6 +59,7 @@ import com.bayaan.nativeapp.ui.surahs.A5FeatherIcons
 import com.bayaan.nativeapp.ui.surahs.resolveBayaanEngine
 import com.bayaan.nativeapp.ui.surahs.surahDisplayName
 import com.bayaan.nativeapp.ui.theme.Bayaan
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -203,6 +204,7 @@ fun rememberSurahPlaybackChooser(
     onBrowseRecitersForSurah: (SurahMeta) -> Unit,
     engine: BayaanEngine? = null,
     settingsBridge: RustSettingsBridge? = null,
+    ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ): SurahPlaybackChooser {
     val context = LocalContext.current
     val strings = LocalBayaanStrings.current
@@ -228,7 +230,7 @@ fun rememberSurahPlaybackChooser(
     fun playResolved(surah: SurahMeta, random: Boolean) {
         val eng = resolvedEngine ?: return
         playJob = scope.launch {
-            val target = withContext(Dispatchers.IO) {
+            val target = withContext(ioDispatcher) {
                 if (random) {
                     resolveRandomReciterPlayback(eng, surah.id)
                 } else {
