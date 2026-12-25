@@ -12,6 +12,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaConstants
 import androidx.media3.session.MediaLibraryService.MediaLibrarySession
+import androidx.media3.session.MediaSession
 import androidx.media3.session.SessionError
 import androidx.media3.session.SessionResult
 import androidx.test.core.app.ApplicationProvider
@@ -36,6 +37,7 @@ import com.bayaan.core.ffi.FfiUserUploadType
 import com.bayaan.core.models.LanguageCode as FfiLanguageCode
 import com.bayaan.nativeapp.core.AudioCommand
 import com.bayaan.nativeapp.core.InMemoryPlayerBridge
+import com.bayaan.nativeapp.core.PlayerBridge
 import com.bayaan.nativeapp.core.PlayerUiState
 import com.bayaan.nativeapp.core.StagedRustTestHarness
 import com.bayaan.nativeapp.core.model.AudioSourceKind
@@ -45,6 +47,7 @@ import com.bayaan.nativeapp.ui.uploads.UserUpload
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -1470,5 +1473,60 @@ class CarLiveJniBrowseAndSearchTest {
             store.close()
         }
     }
+    // @ai-end
+
+    // @ai-start
+    @Test
+    fun aResumeThatStartsTheAppWaitsForTheSavedQueue() = runTest {
+        StagedRustTestHarness.openHydratedSession(
+            tempRoot = tempFolder.newFolder("car_cold_resume"),
+            ioDispatcher = Dispatchers.Unconfined,
+            seedSampleTranslationsAndTafseer = false,
+        ).use { harness ->
+            val port = UniFfiCarEnginePort(harness.nativeEngine.engine)
+            val store = CarSnapshotStore(engine = port, timeProvider = { fridayAfternoon })
+            val saved = dhikr.copy(id = "saved", source = AudioSourceKind.MAIN)
+            val player = InMemoryPlayerBridge()
+            val bridge = object : PlayerBridge by player {
+                override suspend fun awaitRestoredSession(): Boolean {
+                    delay(1_000L)
+                    player.dispatch(AudioCommand.LoadQueue(AudioSourceKind.MAIN, listOf(saved), autoPlay = false))
+                    return true
+                }
+            }
+            val callback = CarMediaLibraryCallback(
+                ownPackage = context.packageName,
+                snapshotStore = store,
+                carSearch = CarSearch(engine = port, timeProvider = { fridayAfternoon }),
+                playbackExecutor = CarPlaybackExecutor(port, store, playerBridgeProvider = { bridge }),
+                playerBridgeProvider = { bridge },
+                scope = backgroundScope,
+                ioDispatcher = StandardTestDispatcher(testScheduler),
+                engineEventsProvider = { null },
+            )
+            val exo = ExoPlayer.Builder(context).build()
+            val session = MediaLibrarySession.Builder(context, exo, callback).setId("car-resume").build()
+            try {
+                callback.onPlaybackResumption(session, testController())
+                advanceTimeBy(2_000L)
+                runCurrent()
+                assertEquals(listOf("saved"), player.uiState.value.queue.map { it.id })
+                assertTrue(player.uiState.value.isActivelyPlaying)
+            } finally {
+                session.release()
+                exo.release()
+            }
+        }
+    }
+
+    private fun testController(): MediaSession.ControllerInfo = MediaSession.ControllerInfo.createTestOnlyControllerInfo(
+        "test.car",
+        0,
+        0,
+        0,
+        0,
+        true,
+        android.os.Bundle.EMPTY,
+    )
     // @ai-end
 }
