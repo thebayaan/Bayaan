@@ -80,7 +80,9 @@ public struct CollectionLovedView: View {
     }
 
     public var body: some View {
-        Group {
+        // A stack, so `navigationDestination` survives the switch to the empty state: the pushed reciter
+        // screen stays open when the last surah is unloved there.
+        ZStack {
             if collectionStore.lovedTracks.isEmpty {
                 CollectionMaxWidthContainer {
                     CollectionEmptyStateView(
