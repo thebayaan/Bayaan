@@ -288,6 +288,7 @@ class BrowseVisualSnapshotTest {
             composeRule.setContent {
                 SnapshotShell(session, i18n, fontProvider, themeSpec) {
                     SystemPlaylistDetailScreen(
+                        newReciterSeed = { 0L },
                         // Loads in place: Compose tests resume background work on its own thread.
                         ioDispatcher = Dispatchers.Unconfined,
                         repository = session.repository,
@@ -320,6 +321,7 @@ class BrowseVisualSnapshotTest {
             composeRule.setContent {
                 SnapshotShell(session, i18n, fontProvider, themeSpec) {
                     SystemPlaylistDetailScreen(
+                        newReciterSeed = { 0L },
                         // Loads in place: Compose tests resume background work on its own thread.
                         ioDispatcher = Dispatchers.Unconfined,
                         repository = session.repository,
@@ -352,6 +354,7 @@ class BrowseVisualSnapshotTest {
             composeRule.setContent {
                 SnapshotShell(session, i18n, fontProvider, themeSpec, language = LanguageCode.AR) {
                     SystemPlaylistDetailScreen(
+                        newReciterSeed = { 0L },
                         // Loads in place: Compose tests resume background work on its own thread.
                         ioDispatcher = Dispatchers.Unconfined,
                         repository = session.repository,
@@ -471,6 +474,7 @@ class BrowseVisualSnapshotTest {
             composeRule.setContent {
                 SnapshotShell(session, i18n, fontProvider, themeSpec, language = LanguageCode.AR) {
                     SystemPlaylistDetailScreen(
+                        newReciterSeed = { 0L },
                         // Loads in place: Compose tests resume background work on its own thread.
                         ioDispatcher = Dispatchers.Unconfined,
                         repository = session.repository,
@@ -518,6 +522,7 @@ class BrowseVisualSnapshotTest {
             composeRule.setContent {
                 SnapshotShell(session, i18n, fontProvider, themeSpec) {
                     SystemPlaylistDetailScreen(
+                        newReciterSeed = { 0L },
                         // Loads in place: Compose tests resume background work on its own thread.
                         ioDispatcher = Dispatchers.Unconfined,
                         repository = session.repository,
@@ -578,7 +583,7 @@ class BrowseVisualSnapshotTest {
             val context = ApplicationProvider.getApplicationContext<Context>()
             val engine = session.nativeEngine.engine
             val targetPlaylist = engine.listSystemPlaylistsLocalized().first { it.surahIds.isNotEmpty() }
-            val resolvedDefault = engine.resolveReciterForSystemPlaylist(targetPlaylist.id)!!
+            val resolvedDefault = engine.resolveReciterForSystemPlaylistSeeded(targetPlaylist.id, 0L)!!
             val firstSurahId = targetPlaylist.surahIds.first().toInt()
             val firstSurahName = engine.surah(firstSurahId.toUShort()).name
             val firstRowLabel = "$firstSurahId. $firstSurahName"
@@ -615,6 +620,7 @@ class BrowseVisualSnapshotTest {
                 composeRule.setContent {
                     SnapshotShell(session, i18n, fontProvider, themeSpec) {
                         SystemPlaylistDetailScreen(
+                            newReciterSeed = { 0L },
                             // Loads in place: Compose tests resume background work on its own thread.
                             ioDispatcher = Dispatchers.Unconfined,
                             repository = session.repository,
