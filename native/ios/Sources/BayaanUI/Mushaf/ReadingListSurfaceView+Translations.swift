@@ -166,8 +166,8 @@ extension ReadingListSurfaceView {
             || trans.editionId.lowercased().contains("saheeh")
             || trans.editionName.localizedCaseInsensitiveContains("saheeh")
             || trans.editionName.localizedCaseInsensitiveContains("sahih")
-        // Until the footnotes are loaded the plain text stands; reading the state draws the row again then.
-        if isSaheeh, bundledTranslationReady {
+        // Until the footnotes are loaded the plain text stands; the loader draws the row again then.
+        if isSaheeh, loader.footnotesReady {
             if let bundled = PlayerBundledTranslationLookup.shared.lookupCombined(
                 verseKeys: keys,
                 fallbackPlainText: { trans.text }

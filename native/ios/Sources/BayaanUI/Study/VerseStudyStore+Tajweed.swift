@@ -47,7 +47,7 @@ extension VerseStudyStore {
     }
 
     /// Returns Rust-computed Tajweed spans of `shownArabicText`: the verse of the pager screens, or else
-    /// aligned across the entire active selection (`arabicText`),
+    /// aligned across the entire active selection (`markedVerses`),
     /// computing each constituent Hafs verse against its own `VerseKey` and offsetting Unicode scalar
     /// ranges across joined multi-verse previews (`2:1–3`). Strictly returns empty for non-Hafs rewayat.
     public func rustSelectionArabicTajweedSpans(darkMode: Bool) -> [LineTajweedSpanModel] {
@@ -57,19 +57,18 @@ extension VerseStudyStore {
         }
         let keysToRead = effectiveSelectionKeys
         if keysToRead.count <= 1 {
-            return rustTajweedSpans(forText: arabicText, verseKey: keysToRead.first ?? verseKey, darkMode: darkMode)
+            return rustTajweedSpans(forText: shownArabicText, verseKey: keysToRead.first ?? verseKey, darkMode: darkMode)
         }
-        let cacheKey = "sel:\(keysToRead.map(\.keyString).joined(separator: ",")):\(darkMode ? 1 : 0):\(arabicText)"
+        let cacheKey = "sel:\(keysToRead.map(\.keyString).joined(separator: ",")):\(darkMode ? 1 : 0):\(shownArabicText)"
         if let cached = cachedTajweedSpansByKey[cacheKey] {
             return cached
         }
         var combined: [LineTajweedSpanModel] = []
         var scalarOffset: UInt32 = 0
         var emittedAny = false
-        for vk in keysToRead {
-            guard let verseText = verseArabicByKey[vk], !verseText.isEmpty else { continue }
+        for (vk, verseText) in markedVerses {
             if emittedAny {
-                scalarOffset += 1 // single " " separator used when joining `arabicText`
+                scalarOffset += 1 // single " " separator used when joining `shownArabicText`
             }
             let verseSpans = ds.getVerseTajweedSpans(verseKey: vk, text: verseText, darkMode: darkMode)
             for span in verseSpans {
