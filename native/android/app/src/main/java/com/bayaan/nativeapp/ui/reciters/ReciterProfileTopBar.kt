@@ -6,7 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -57,15 +57,16 @@ internal fun ReciterProfileTopBar(
             .background(colors.background)
             .then(
                 if (isPhone) {
-                    Modifier.height(PHONE_BAR_HEIGHT).padding(horizontal = 7.dp).offset(y = (-7).dp)
+                    Modifier.heightIn(min = PHONE_BAR_HEIGHT).padding(horizontal = 7.dp)
                 } else {
                     Modifier.padding(horizontal = 7.dp, vertical = 6.dp)
                 },
             ),
         horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
+        verticalAlignment = if (isPhone) Alignment.Top else Alignment.CenterVertically,
     ) {
-        IconButton(onClick = onBack, modifier = Modifier.size(40.dp)) {
+        // On a phone the icons are centred on the title's usual line, which begins at the very top.
+        IconButton(onClick = onBack, modifier = Modifier.offset(y = if (isPhone) (-7).dp else 0.dp).size(40.dp)) {
             Icon(
                 imageVector = A5FeatherIcons.ArrowLeft,
                 contentDescription = bayaanString("common:actions.back"),
@@ -83,7 +84,7 @@ internal fun ReciterProfileTopBar(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
                     .weight(1f)
-                    .padding(horizontal = 8.dp)
+                    .padding(start = 8.dp, end = 8.dp, bottom = if (isPhone) 15.dp else 0.dp)
                     .graphicsLayer { alpha = titleAlpha() }
                     // Not read out while it cannot be seen.
                     .then(
@@ -98,7 +99,7 @@ internal fun ReciterProfileTopBar(
         Row(
             horizontalArrangement = Arrangement.spacedBy(2.dp),
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(end = 1.dp),
+            modifier = Modifier.offset(y = if (isPhone) (-4).dp else 0.dp).padding(end = 1.dp),
         ) {
             Box(
                 modifier = Modifier
