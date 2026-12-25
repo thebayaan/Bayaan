@@ -304,7 +304,7 @@ final class AppWalkBrowseUITests: AppWalkCase {
         see(group, "the surah downloaded again", timeout: 90)
 
         // Clear cache leaves what the user made and downloaded.
-        openSettings()
+        openSettingsTab()
         openSettingsPage("storage")
         let clear = element("storage_clear_cache_button")
         scrollTo(clear, "Clear cache in Storage")
@@ -318,7 +318,7 @@ final class AppWalkBrowseUITests: AppWalkCase {
         see(button(containing: playlist), "the playlist after the cache was cleared")
         shot("cache-cleared")
 
-        openSettings()
+        openSettingsTab()
         let storage = element("settings_row_storage")
         scrollTo(storage, "Storage in Settings")
         storage.tap()
@@ -356,7 +356,7 @@ final class AppWalkBrowseUITests: AppWalkCase {
 
     func testG_SettingsKept() {
         flow = "settings"
-        openSettings()
+        openSettingsTab()
         tap(element("settings_theme_picker_dark"), "Dark in Settings")
         require(waitUntil(10) { element("settings_theme_picker_dark").isSelected }, "Dark to be selected")
 
@@ -368,7 +368,7 @@ final class AppWalkBrowseUITests: AppWalkCase {
         reciter.tap()
         shot("default-reciter")
 
-        openSettings()
+        openSettingsTab()
         openSettingsPage("reciterChoice")
         let options = app.descendants(matching: .any)
             .matching(NSPredicate(format: "identifier BEGINSWITH %@", "reciter_choice_option_"))
@@ -379,7 +379,7 @@ final class AppWalkBrowseUITests: AppWalkCase {
         require(waitUntil(10) { random.isSelected }, "Random Reciter to be selected")
         shot("reciter-choice")
 
-        openSettings()
+        openSettingsTab()
         let consent = element("settings_analytics_toggle")
         scrollTo(consent, "the switch for usage data")
         let before = consent.value as? String ?? ""
@@ -388,28 +388,28 @@ final class AppWalkBrowseUITests: AppWalkCase {
         let after = consent.value as? String ?? ""
 
         // Everything again after a restart.
-        openSettings()
+        openSettingsTab()
         require(waitUntil(15) { element("settings_theme_picker_dark").isSelected }, "Dark to be kept")
         scrollTo(consent, "the switch for usage data")
         require(consent.value as? String == after, "the switch for usage data to stay at \(after)")
         shot("after-restart")
         flip(consent)
 
-        openSettings()
+        openSettingsTab()
         openSettingsPage("reciterChoice")
         require(waitUntil(15) { button(containing: "Random Reciter").isSelected }, "Random Reciter to be kept")
-        openSettings()
+        openSettingsTab()
         openSettingsPage("defaultReciter")
         let current = element("default_reciter_current_card")
         see(current, "the default reciter after a restart")
         require(anything(containing: "Husary").exists || element(reciterId).isSelected, "Husary to be kept")
         shot("reciter-kept")
 
-        openSettings()
+        openSettingsTab()
         tap(element("settings_theme_picker_system"), "Auto in Settings")
     }
 
-    func openSettings() {
+    func openSettingsTab() {
         launch(["-BayaanStartTab", "settings"] + english)
         see(element("settings_theme_picker_light"), "Settings", timeout: 30)
     }

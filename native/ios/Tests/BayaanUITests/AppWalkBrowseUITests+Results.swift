@@ -134,7 +134,7 @@ extension AppWalkBrowseUITests {
         flow = "choice"
         // Always the default reciter.
         setReciterChoice(asksEveryTime: false, method: "Use Default Reciter")
-        openSettings()
+        openSettingsTab()
         openSettingsPage("defaultReciter")
         enter("Husary", into: element("default_reciter_search_input"), "the reciter search")
         tap(element(identifierStartsWith: "default_reciter_item_"), "a reciter named Husary", timeout: 30)
@@ -161,7 +161,7 @@ extension AppWalkBrowseUITests {
     }
 
     private func setReciterChoice(asksEveryTime: Bool, method: String?) {
-        openSettings()
+        openSettingsTab()
         openSettingsPage("reciterChoice")
         let toggle = element("reciter_choice_ask_every_time_toggle")
         see(toggle, "Ask Every Time")
