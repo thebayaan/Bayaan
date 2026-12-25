@@ -834,6 +834,9 @@ jobs:
     needs: [upgrade-rn, upgrade-native]
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    permissions:
+      contents: read
+      actions: read
     defaults:
       run:
         working-directory: native
@@ -872,11 +875,22 @@ jobs:
       - name: Use the old app and update it
         id: lab
         timeout-minutes: 70
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MESSAGE: ${{ github.event.head_commit.message }}
         run: |
           tools="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
           # Android accepts an update only with the signature of the installed app.
           "$tools/apksigner" sign --ks ../android/app/debug.keystore --ks-pass pass:android "$RUNNER_TEMP/apps/native.apk"
-          python3 -u scripts/upgrade-lab.py "$RUNNER_TEMP/apps/rn.apk" "$RUNNER_TEMP/apps/native.apk" "$RUNNER_TEMP/lab"
+          saved=()
+          # [disk]: only the cases with a full disk, with what an earlier run did in the old app.
+          if [[ "$MESSAGE" == *'[disk]'* ]]; then
+            id=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=upgrade-lab-result&per_page=1" --jq '.artifacts[0].id')
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$RUNNER_TEMP/saved.zip"
+            unzip -q "$RUNNER_TEMP/saved.zip" rn.tar -d "$RUNNER_TEMP"
+            saved=("$RUNNER_TEMP/rn.tar")
+          fi
+          python3 -u scripts/upgrade-lab.py "$RUNNER_TEMP/apps/rn.apk" "$RUNNER_TEMP/apps/native.apk" "$RUNNER_TEMP/lab" "${saved[@]}"
 
       - name: Upload what the update left
         if: always() && steps.lab.outcome != 'skipped'
