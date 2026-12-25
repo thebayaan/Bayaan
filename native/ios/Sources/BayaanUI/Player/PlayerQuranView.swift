@@ -14,6 +14,7 @@ public struct PlayerQuranView: View {
     @Environment(\.bayaanLanguage) var language
     @Environment(\.bayaanSheetCoordinator) private var sheetCoordinator
     @Environment(\.playerStudyService) private var studyService
+    @Environment(\.bayaanCatalogRevision) var catalogRevision
     @Environment(\.playerTranslationFontSize) var translationFontSize
     @Environment(\.playerVerseTrackingUnavailable) private var isTrackingUnavailable
     @Environment(\.playerStudiedWord) var studiedWord

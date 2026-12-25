@@ -489,12 +489,16 @@ class AdhkarLayoutAndAccessibilityTest : AdhkarUiTestBase() {
                             fontSizeSp = 18f,
                             backend = store.backend,
                             assetsRootDir = session.assetsDir,
+                            labelsPassages = true,
                         )
                     }
                 }
             }
             composeRule.waitForIdle()
 
+            // Read aloud in the dhikr's own spelling.
+            val quoted = dhikr.arabic.substringAfter('﴿').take(20)
+            composeRule.onNode(hasContentDescription(quoted, substring = true)).assertExists()
             val gold = BayaanSemantic.AllahHighlight.Gold.light
             val texts = composeRule
                 .onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.Text), useUnmergedTree = true)

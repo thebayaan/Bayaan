@@ -12,7 +12,8 @@ private struct BayaanCatalogRevisionKey: EnvironmentKey {
 }
 
 extension EnvironmentValues {
-    /// Goes up when the reciter catalogue changes, so that lists already on screen reload.
+    /// Goes up when the reciter catalogue changes, when the bundled data is open, and once more on the first
+    /// start when the bundled translations and tafseer are installed, so that what is on screen reloads.
     var bayaanCatalogRevision: Int {
         get { self[BayaanCatalogRevisionKey.self] }
         set { self[BayaanCatalogRevisionKey.self] = newValue }

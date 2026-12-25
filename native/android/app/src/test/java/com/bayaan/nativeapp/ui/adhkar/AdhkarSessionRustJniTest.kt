@@ -483,4 +483,30 @@ class AdhkarSessionRustJniTest : AdhkarRustJniTestBase() {
             dropped.close()
         }
     }
+
+    @Test
+    fun aPassageWithoutItsWordsIsReadAgain() {
+        StagedRustTestHarness.openHydratedSession(
+            tempRoot = tempFolder.newFolder("late_words"),
+            ioDispatcher = Dispatchers.Unconfined,
+            seedSampleTranslationsAndTafseer = false,
+        ).use { session ->
+            val rust = RustAdhkarBackend(session.nativeEngine.engine)
+            var mushafIsOpen = false
+            val backend = object : AdhkarBackend by rust {
+                override fun resolvedQuranPassages(dhikrId: String) = rust.resolvedQuranPassages(dhikrId)?.let {
+                    if (mushafIsOpen) it else it.copy(resolvedTexts = it.resolvedTexts.map { "" })
+                }
+            }
+            val cache = AdhkarQuranPassagesCache()
+            // 75 is Ayat al-Kursi, 78 quotes no verse.
+            cache.prefetchBlocking(listOf("75", "78"), backend)
+            assertFalse(cache.contains("75"))
+            assertTrue(cache.contains("78"))
+
+            mushafIsOpen = true
+            cache.prefetchBlocking(listOf("75", "78"), backend)
+            assertTrue(cache.get("75")!!.resolvedTexts.all { it.isNotEmpty() })
+        }
+    }
 }

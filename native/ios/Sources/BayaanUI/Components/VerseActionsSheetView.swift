@@ -29,6 +29,7 @@ public struct VerseActionsSheetView: View {
     @Environment(\.bayaanTheme) private var theme
     @Environment(\.bayaanPalette) private var palette
     @Environment(\.bayaanLanguage) private var envLanguage
+    @Environment(\.bayaanCatalogRevision) private var catalogRevision
     @Environment(\.dismiss) var dismiss
 
     public let verseKey: VerseKey
@@ -295,6 +296,9 @@ public struct VerseActionsSheetView: View {
         }
         .onChange(of: store.isLoading) { _, _ in
             syncVerseActionsKeyboardLayer()
+        }
+        .onChange(of: catalogRevision) { _, _ in
+            store.reloadContentEditions()
         }
         .onDisappear {
             BayaanKeyCommandRegistry.shared.setVerseActionsSuppression(active: false)
