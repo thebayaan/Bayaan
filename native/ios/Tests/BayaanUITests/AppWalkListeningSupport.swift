@@ -204,14 +204,14 @@ extension AppWalkCase {
 
     /// Drags a row of Up Next to the top by its handle, as slowly as a finger: at the usual speed it is gone a
     /// tenth of a second after the row has lifted. By the middle of the row it works too, but not every time.
-    /// Ends above the middle of the first row, where the list has decided that the row goes before it.
+    /// Ends 16 points above the middle of the first row (the handle is 8 high), where the row goes before it.
     func dragToTopOfQueue(row: Int) {
         let handles = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Reorder'"))
         see(handles.element(boundBy: row), "the handle of row \(row + 1) in the queue")
         func point(_ row: Int, _ height: CGFloat) -> XCUICoordinate {
             handles.element(boundBy: row).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: height))
         }
-        point(row, 0.5).press(forDuration: 1.2, thenDragTo: point(0, 0), withVelocity: .slow, thenHoldForDuration: 0.8)
+        point(row, 0.5).press(forDuration: 1.2, thenDragTo: point(0, -1.5), withVelocity: .slow, thenHoldForDuration: 0.8)
     }
 
     func chooseInQueue(_ option: String, row: Int) {

@@ -190,6 +190,11 @@ def saves_with_full_disk():
     tap("Add Note")
     tap("Write your note here...")
     type_text("on a full disk")
+    # Below a long verse the button is under the keyboard until the page is scrolled, as in the React Native app.
+    for _ in range(4):
+        if not shows("Save Note"):
+            shell("input swipe 540 1000 540 500 400")
+            time.sleep(1)
     tap("Save Note")
     save("full-disk-note")
     if shows(re.compile("on a full disk")):
