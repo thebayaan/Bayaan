@@ -1210,7 +1210,8 @@ final class ListeningAudioTests: XCTestCase {
     @MainActor
     func testAnUploadWithoutAReciterIsNamedAsInReactNative() throws {
         let engine = try makeEngineWithTimings()
-        for (language, name) in [(LanguageCode.en, "My Recitations"), (.ar, "تلاواتي")] {
+        let names: [BayaanCoreModels.LanguageCode: String] = [.en: "My Recitations", .ar: "تلاواتي"]
+        for (language, name) in names {
             engine.setLanguage(language)
             XCTAssertEqual(UserAudioUpload.localizedPersonalRecordingLabel(engine: engine, language: language), name)
             XCTAssertEqual(UserAudioUpload.localizedPersonalRecordingLabel(engine: nil, language: language), name)
