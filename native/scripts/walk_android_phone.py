@@ -34,12 +34,10 @@ adb, back, elements, expect, find, media, open_link, open_tab, save, shell, show
         "tap", "type_text",
     )
 )
-headset, network, network_speed, playback, scroll_to, wait_for = (
+headset, network, network_speed, playback, wait_for = (
     getattr(listening, name)
-    for name in ("headset", "network", "network_speed", "playback", "scroll_to", "wait_for")
+    for name in ("headset", "network", "network_speed", "playback", "wait_for")
 )
-# The list of a reciter is longer than twelve swipes.
-listening.scroll_to = lambda wanted, swipes=30: scroll_to(wanted, swipes)
 Failed, PACKAGE, PLAYING, PAUSED = walk.Failed, walk.PACKAGE, walk.PLAYING, walk.PAUSED
 FILES = f"/data/data/{PACKAGE}/files"
 DATABASE = f"{FILES}/bayaan_user.db"
@@ -52,6 +50,18 @@ FILLER = "/data/local/tmp/filler"
 def tap_at(element):
     shell("input tap {} {}".format(*element.center))
     time.sleep(1.5)
+
+
+def scroll_to(wanted, swipes=12):
+    """The first thing that says `wanted` and is not under the bar at the bottom. The other walks' helper
+    leaves out what stands at the top, as on the page of a reciter."""
+    for _ in range(swipes):
+        for element in elements():
+            if element.says(wanted) and element.box[3] < 2020:
+                return element
+        shell("input swipe 540 1500 540 800 400")
+        time.sleep(1)
+    raise Failed(f"nothing in the list says '{getattr(wanted, 'pattern', wanted)}'")
 
 
 def hold(x, y):

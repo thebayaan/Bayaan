@@ -114,6 +114,12 @@ class BayaanDownloadExecutor(
             for (change in pendingChanges) savePendingDownloads()
         }
         executorScope.launch { restorePendingDownloads() }
+        scheduler.onEnqueueFailed { taskId, err ->
+            executorScope.launch {
+                Log.w(TAG, "The download '$taskId' could not be queued", err)
+                onWorkerFailed(taskId, DISK_FULL, err.message ?: "The download could not be queued", null)
+            }
+        }
         if (engineEvents != null) {
             executorScope.launch(start = CoroutineStart.UNDISPATCHED) {
                 engineEvents.collect { event ->
