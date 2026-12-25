@@ -4,13 +4,11 @@ os.makedirs(OUT, exist_ok=True)
 FULL = "zstack+id+opacity+hits+a11y"
 RUNS = {
     "iPad Pro 13": [
-        "real", "real+cold", "plain", "plain+bar", "zstack", "zstack+id", "zstack+opacity", "zstack+a11y",
-        FULL, FULL + "+bar", FULL + "+ready", FULL + "+geo", FULL + "+geocontent", FULL + "+nested",
-        FULL + "+geo+geocontent+nested+bar+ready", "plain+geo+geocontent+nested+bar+ready",
-        FULL + "+geo+geocontent+nested+bar+path", FULL + "+geo+geocontent+nested+bar+path+cold",
-        FULL + "+geo+geocontent+nested+bar+ready+cold", "plain+geo+geocontent+nested+bar+cold",
+        "real", "real+cold", "plain", "zstack", FULL, FULL + "+ready", FULL + "+geo+geocontent+bar",
+        FULL + "+nested", FULL + "+geo+geocontent+nested+bar+ready", "plain+geo+geocontent+nested+bar+ready",
+        FULL + "+geo+geocontent+nested+bar+path+cold",
     ],
-    "iPhone": ["real", "real+cold", FULL + "+geo+geocontent+nested+bar+ready"],
+    "iPhone": ["real"],
 }
 devices = json.loads(subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "-j"]))["devices"]
 key = lambda r: [int(p) for p in re.findall(r"\d+", r.split("SimRuntime.")[-1])]
