@@ -79,6 +79,8 @@ public struct ReadingThemeContentView: View {
     public let engine: (any BayaanEngineProtocol)?
     public let languageOverride: LanguageCode?
     public let onThemeSelected: ((BayaanReadingThemeID) -> Void)?
+    /// The last preview text loaded. It stays up while another riwayah's loads.
+    @State private var previewContent: ReadingThemePreviewContentModel?
 
     public init(
         selectedTheme: Binding<BayaanReadingThemeID>,
@@ -196,7 +198,6 @@ public struct ReadingThemeContentView: View {
         let chipH = BayaanScale.ms(72)
         let chipGap = BayaanScale.ms(10)
         let hPad = BayaanScale.ms(16)
-        let previewContent = engine?.readingThemePreviewContent(rewayah: rewayah)
 
         ScrollView(.vertical, showsIndicators: false) {
             VStack(alignment: .leading, spacing: 0) {
@@ -204,10 +205,13 @@ public struct ReadingThemeContentView: View {
                 SurahAnNasMiniaturePreview(
                     themeSpec: selectedPreviewSpec,
                     fontFilename: dkFontFilename,
-                    rewayah: rewayah,
+                    rewayah: previewContent?.rewayah ?? rewayah,
                     basmalaText: previewContent?.basmala,
                     versesText: previewContent?.joinedVersesText
                 )
+                // Before the first load the card only holds its place, so the fallback's Hafs text
+                // never flashes for another riwayah.
+                .opacity(engine != nil && previewContent == nil ? 0 : 1)
                 .padding(.bottom, BayaanScale.ms(12))
 
                 // 2. Disclosure text
@@ -238,6 +242,17 @@ public struct ReadingThemeContentView: View {
             .frame(maxWidth: .infinity)
         }
         .background(theme.background.ignoresSafeArea())
+        .task(id: rewayah) {
+            guard let engine else { return }
+            let wanted = rewayah
+            // The engine reads whole tables for this, so not on the main actor.
+            let content = await Task.detached(priority: .userInitiated) {
+                engine.readingThemePreviewContent(rewayah: wanted)
+            }.value
+            if !Task.isCancelled {
+                previewContent = content
+            }
+        }
         .navigationTitle(localized("settings:layout.readingTheme", fallback: "Reading Theme"))
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)

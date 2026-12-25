@@ -481,18 +481,29 @@ public struct MushafToolbarView: View {
         return .idle
     }
 
-    private var resolvedBottomPadding: CGFloat {
+    /// The iPad sizes of the buttons (`Stack.Toolbar`, `app/mushaf.tsx`) do not depend on the safe area.
+    private var layout: MushafReaderLayout.Toolbar {
+        MushafReaderLayout.toolbar(isPad: MushafReaderLayout.isPad, safeBottom: windowSafeBottom)
+    }
+
+    private var windowSafeBottom: CGFloat {
         #if os(iOS)
         let scene = UIApplication.shared.connectedScenes
             .compactMap { $0 as? UIWindowScene }
             .first(where: { $0.activationState == .foregroundActive })
             ?? UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first
-        let safeBottom = (scene?.windows.first(where: \.isKeyWindow) ?? scene?.windows.first)?.safeAreaInsets.bottom ?? 0
-        // Keep the 48pt floating glass pill cleanly below the bottom page numeral (`78..92pt`)
+        return (scene?.windows.first(where: \.isKeyWindow) ?? scene?.windows.first)?.safeAreaInsets.bottom ?? 0
+        #else
+        return 0
+        #endif
+    }
+
+    private var resolvedBottomPadding: CGFloat {
+        #if os(iOS)
+        // On a phone, keep the 48pt floating glass pill cleanly below the bottom page numeral (`78..92pt`)
         // on both 6.1" notch iPhones (iPhone 14) and 6.3" Dynamic Island iPhones (iPhone 16/17 Pro),
         // placing the toolbar at `22..70pt` from the screen bottom with 8pt clear air above it.
-        let targetScreenBottomMargin: CGFloat = safeBottom >= 20 ? 22 : 12
-        return targetScreenBottomMargin - safeBottom
+        return layout.bottom - windowSafeBottom
         #else
         return 12
         #endif
@@ -541,7 +552,7 @@ public struct MushafToolbarView: View {
         .padding(.horizontal, 12)
         .frame(minHeight: 52)
         .mushafLiquidGlass(in: Capsule(), isDark: theme.isDark, interactive: false)
-        .padding(.horizontal, 28)
+        .padding(.horizontal, layout.side)
         .padding(.bottom, resolvedBottomPadding)
     }
 
@@ -593,7 +604,7 @@ public struct MushafToolbarView: View {
                             .font(.system(size: 21, weight: .semibold))
                             .foregroundStyle(ink)
                             .offset(x: language.isRTL ? 1.1 : -1.1)
-                            .frame(width: 44, height: 48)
+                            .frame(width: 44, height: layout.button)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -612,7 +623,7 @@ public struct MushafToolbarView: View {
                                     .foregroundStyle(ink)
                             }
                         }
-                        .frame(width: 44, height: 48)
+                        .frame(width: 44, height: layout.button)
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -624,14 +635,14 @@ public struct MushafToolbarView: View {
                     .accessibilityIdentifier("mushaf_toolbar_mic")
                 }
                 .padding(.horizontal, 3)
-                .frame(height: 48)
+                .frame(height: layout.button)
                 .mushafLiquidGlass(in: Capsule(), isDark: theme.isDark)
             } else {
                 Button(action: onOpenOptions) {
                     Image(systemName: "play.fill")
                         .font(.system(size: 21, weight: .semibold))
                         .foregroundStyle(ink)
-                        .frame(width: 48, height: 48)
+                        .frame(width: layout.button, height: layout.button)
                         .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
@@ -646,7 +657,7 @@ public struct MushafToolbarView: View {
                     Image(systemName: "magnifyingglass")
                         .font(.system(size: 22, weight: .medium))
                         .foregroundStyle(ink)
-                        .frame(width: 48, height: 48)
+                        .frame(width: layout.button, height: layout.button)
                         .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
@@ -660,7 +671,7 @@ public struct MushafToolbarView: View {
                     Image(systemName: "ellipsis.circle")
                         .font(.system(size: 22, weight: .regular))
                         .foregroundStyle(ink)
-                        .frame(width: 48, height: 48)
+                        .frame(width: layout.button, height: layout.button)
                         .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
@@ -669,8 +680,8 @@ public struct MushafToolbarView: View {
                 .accessibilityIdentifier("mushaf_toolbar_options")
             }
         }
-        .frame(height: 48)
-        .padding(.horizontal, 28)
+        .frame(height: layout.button)
+        .padding(.horizontal, layout.side)
         .padding(.bottom, resolvedBottomPadding)
     }
 
@@ -754,7 +765,7 @@ public struct MushafToolbarView: View {
                         Image(systemName: "backward.end.fill")
                             .font(.system(size: 18))
                             .foregroundStyle(ink.opacity(skipDisabled ? 0.35 : 1.0))
-                            .frame(width: 44, height: 48)
+                            .frame(width: 44, height: layout.button)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -775,7 +786,7 @@ public struct MushafToolbarView: View {
                                     .foregroundStyle(ink)
                             }
                         }
-                        .frame(width: 44, height: 48)
+                        .frame(width: 44, height: layout.button)
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -793,7 +804,7 @@ public struct MushafToolbarView: View {
                         Image(systemName: "forward.end.fill")
                             .font(.system(size: 18))
                             .foregroundStyle(ink.opacity(skipDisabled ? 0.35 : 1.0))
-                            .frame(width: 44, height: 48)
+                            .frame(width: 44, height: layout.button)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -803,7 +814,7 @@ public struct MushafToolbarView: View {
                 }
                 .environment(\.layoutDirection, .leftToRight)
                 .padding(.horizontal, 6)
-                .frame(height: 48)
+                .frame(height: layout.button)
                 .mushafLiquidGlass(in: Capsule(), isDark: theme.isDark)
 
                 HStack {
@@ -813,7 +824,7 @@ public struct MushafToolbarView: View {
                         Image(systemName: "stop.fill")
                             .font(.system(size: 20, weight: .semibold))
                             .foregroundStyle(ink)
-                            .frame(width: 48, height: 48)
+                            .frame(width: layout.button, height: layout.button)
                             .contentShape(Circle())
                     }
                     .buttonStyle(.plain)
@@ -827,7 +838,7 @@ public struct MushafToolbarView: View {
                         Image(systemName: "ellipsis.circle")
                             .font(.system(size: 22, weight: .regular))
                             .foregroundStyle(ink)
-                            .frame(width: 48, height: 48)
+                            .frame(width: layout.button, height: layout.button)
                             .contentShape(Circle())
                     }
                     .buttonStyle(.plain)
@@ -836,9 +847,9 @@ public struct MushafToolbarView: View {
                     .accessibilityIdentifier("mushaf_toolbar_options")
                 }
             }
-            .frame(height: 48)
+            .frame(height: layout.button)
         }
-        .padding(.horizontal, 28)
+        .padding(.horizontal, layout.side)
         .padding(.bottom, resolvedBottomPadding)
     }
 
@@ -875,7 +886,7 @@ public struct MushafToolbarView: View {
                         Image(systemName: "chevron.left.2")
                             .font(.system(size: 20, weight: .medium))
                             .foregroundStyle(ink)
-                            .frame(width: 34, height: 48)
+                            .frame(width: 34, height: layout.button)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -888,7 +899,7 @@ public struct MushafToolbarView: View {
                         Image(systemName: "chevron.left")
                             .font(.system(size: 20, weight: .medium))
                             .foregroundStyle(ink)
-                            .frame(width: 44, height: 48)
+                            .frame(width: 44, height: layout.button)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -909,7 +920,7 @@ public struct MushafToolbarView: View {
                                     .foregroundStyle(listeningRed)
                             }
                         }
-                        .frame(width: 34, height: 48)
+                        .frame(width: 34, height: layout.button)
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -918,7 +929,7 @@ public struct MushafToolbarView: View {
                 }
                 .environment(\.layoutDirection, .leftToRight)
                 .padding(.horizontal, 8)
-                .frame(height: 48)
+                .frame(height: layout.button)
                 .mushafLiquidGlass(in: Capsule(), isDark: theme.isDark)
             } else {
                 Button {
@@ -935,7 +946,7 @@ public struct MushafToolbarView: View {
                                 .foregroundStyle(listeningRed)
                         }
                     }
-                    .frame(width: 48, height: 48)
+                    .frame(width: layout.button, height: layout.button)
                     .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
@@ -951,7 +962,7 @@ public struct MushafToolbarView: View {
                     Image(systemName: "stop.fill")
                         .font(.system(size: 20, weight: .semibold))
                         .foregroundStyle(ink)
-                        .frame(width: 48, height: 48)
+                        .frame(width: layout.button, height: layout.button)
                         .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
@@ -967,7 +978,7 @@ public struct MushafToolbarView: View {
                     Image(systemName: store.recitationHideText ? "eye.slash" : "eye")
                         .font(.system(size: 21, weight: .medium))
                         .foregroundStyle(ink)
-                        .frame(width: 48, height: 48)
+                        .frame(width: layout.button, height: layout.button)
                         .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
@@ -980,8 +991,8 @@ public struct MushafToolbarView: View {
                 .accessibilityIdentifier("mushaf_toolbar_hide_eye")
             }
         }
-        .frame(height: 48)
-        .padding(.horizontal, 28)
+        .frame(height: layout.button)
+        .padding(.horizontal, layout.side)
         .padding(.bottom, resolvedBottomPadding)
     }
 }

@@ -86,7 +86,7 @@ open_link 08-adhkar 'bayaan://adhkar'
 open_link 09-mushaf-page-1 'bayaan://mushaf?page=1'
 open_link 10-mushaf-page-42 'bayaan://mushaf?page=42'
 open_link 11-mushaf-verse 'bayaan://quran/18/10'
-open_link 12-mushaf-warsh 'bayaan://quran/2/255?rewayah=warsh'
+open_link 12-mushaf-warsh 'bayaan://mushaf?surah=2&ayah=255&rewayah=warsh'
 # A long press on the text opens the actions of that verse.
 open_link 13-mushaf-page-3 'bayaan://mushaf?page=3'
 adb shell input swipe 540 1000 540 1000 900

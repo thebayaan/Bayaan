@@ -13,6 +13,8 @@ public struct QuickJumpSheetView: View {
     @Bindable public var store: MushafReaderStore
     /// Read when the sheet appears: the search field then takes the cursor.
     private let focusesSearch: Binding<Bool>
+    /// The iPad card closes with an X (`inCard`, `MushafSearchView.tsx`).
+    private let closesWithIcon: Bool
     @FocusState private var searchFocused: Bool
 
     @State var query: String = ""
@@ -34,9 +36,14 @@ public struct QuickJumpSheetView: View {
     @State var expandedHizb: UInt8? = nil
     @State var searchHistory: [MushafSearchHistoryItem] = []
 
-    public init(store: MushafReaderStore, focusesSearch: Binding<Bool> = .constant(false)) {
+    public init(
+        store: MushafReaderStore,
+        focusesSearch: Binding<Bool> = .constant(false),
+        closesWithIcon: Bool = false
+    ) {
         self.store = store
         self.focusesSearch = focusesSearch
+        self.closesWithIcon = closesWithIcon
     }
 
     public var body: some View {
@@ -139,8 +146,19 @@ public struct QuickJumpSheetView: View {
             #endif
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(closeTitle) { dismiss() }
-                        .accessibilityIdentifier("quick_jump_close")
+                    Group {
+                        if closesWithIcon {
+                            Button {
+                                dismiss()
+                            } label: {
+                                Image(systemName: "xmark")
+                            }
+                            .accessibilityLabel(closeTitle)
+                        } else {
+                            Button(closeTitle) { dismiss() }
+                        }
+                    }
+                    .accessibilityIdentifier("quick_jump_close")
                 }
             }
             .onAppear {
