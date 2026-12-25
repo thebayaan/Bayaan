@@ -229,8 +229,8 @@ extension FullPlayerView {
             GlassPillButton(size: pillSize, showBorder: false) {
                 closePlayer()
             } content: {
-                Image(systemName: "xmark")
-                    .font(.system(size: closeIconSize, weight: .medium))
+                Image(systemName: Self.usesGlass ? "xmark" : "chevron.down")
+                    .font(.system(size: closeIconSize, weight: Self.usesGlass ? .medium : .light))
                     .foregroundStyle(theme.text)
             }
             .frame(width: pillSize, height: pillSize)
@@ -307,6 +307,16 @@ extension FullPlayerView {
         // `player_close_button`'s accessibility frame to the full header width (`RF-01`).
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("player_header_bar")
+    }
+
+    /// Without Liquid Glass, RN closes the player with a thin chevron (`Header.tsx`).
+    private static var usesGlass: Bool {
+        #if os(iOS)
+        if #available(iOS 26.0, *) { return true }
+        return false
+        #else
+        return true
+        #endif
     }
 
     // MARK: - Bottom Floating @ms(38) Liquid Glass Controls Card (`TrackInfo` + `ProgressBar` + `Controls` + 7 `ControlButtons`)
