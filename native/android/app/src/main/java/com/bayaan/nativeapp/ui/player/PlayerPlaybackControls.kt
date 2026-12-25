@@ -72,6 +72,7 @@ import coil.compose.AsyncImage
 import com.bayaan.nativeapp.core.PlayerActions
 import com.bayaan.nativeapp.core.PlayerUiState
 import com.bayaan.nativeapp.core.model.AudioSourceKind
+import com.bayaan.nativeapp.core.model.AudioTrack
 import com.bayaan.nativeapp.core.model.NumberingSystem
 import com.bayaan.nativeapp.core.model.PlaybackStatus
 import com.bayaan.nativeapp.core.model.RepeatMode
@@ -212,6 +213,38 @@ internal fun PlayerReciterArtwork(
     }
 }
 
+/** Rewayah and style of [track], as "Hafs · Murattal"; empty when not known. */
+@Composable
+internal fun rememberTrackRewayahLabel(track: AudioTrack?, details: PlayerTrackDetails?): String {
+    val strings = LocalBayaanStrings.current
+    val repository = LocalBayaanRepository.current
+    val engine = currentPlayerEngine()
+    val recording = details?.recording
+    return remember(track?.rewayahId, repository, strings, recording, engine) {
+        if (recording != null) return@remember recordingLabel(recording, engine, strings)
+        val rawId = track?.rewayahId?.takeIf { it.isNotBlank() } ?: return@remember ""
+        val resolved = repository?.audioResolveTrackRewayah(
+            rewayahName = null,
+            rawRewayahId = rawId,
+            hadExplicitRewayah = true,
+        )
+        val slug = resolved?.canonicalSlug?.takeIf { it.isNotBlank() }
+        when {
+            resolved == null -> ""
+            slug != null -> strings.get("content:rewayah.short.$slug", fallback = resolved.shortLabel)
+            // An unknown name is shown as the upload has it, not as Hafs.
+            uploadIdOf(track.id) != null -> rawId
+            else -> ""
+        }
+    }
+}
+
+/** An upload of the user's own that has no picture shows a microphone. */
+internal fun AudioTrack.isUploadWithoutArtwork(): Boolean =
+    artworkUrl.isNullOrBlank() &&
+        source != AudioSourceKind.ADHKAR &&
+        (uploadIdOf(id) != null || (surah == null && reciterId.isNullOrBlank()))
+
 /**
  * Track info row of the controls card (`develop-ref/components/player/v2/PlayerContent/TrackInfo.tsx`):
  * `50.dp` circular reciter portrait (or neutral `ProfileIcon` fallback; `Microphone` strictly for
@@ -230,35 +263,13 @@ fun PlayerTrackInfo(
     val colors = Bayaan.colors
     val type = Bayaan.type
     val strings = LocalBayaanStrings.current
-    val repository = LocalBayaanRepository.current
     val track = state.currentTrack
-    val engine = currentPlayerEngine()
     val details = rememberTrackDetails(track)
     val text = track?.let { rememberPlayerTrackText(it, details, strings) }
     val title = text?.title.orEmpty()
     val artist = text?.artist.orEmpty()
-    val recording = details?.recording
-    val rewayah = remember(track?.rewayahId, repository, strings, recording, engine) {
-        if (recording != null) return@remember recordingLabel(recording, engine, strings)
-        val rawId = track?.rewayahId?.takeIf { it.isNotBlank() } ?: return@remember ""
-        val resolved = repository?.audioResolveTrackRewayah(
-            rewayahName = null,
-            rawRewayahId = rawId,
-            hadExplicitRewayah = true,
-        )
-        val slug = resolved?.canonicalSlug?.takeIf { it.isNotBlank() }
-        when {
-            resolved == null -> ""
-            slug != null -> strings.get("content:rewayah.short.$slug", fallback = resolved.shortLabel)
-            // An unknown name is shown as the upload has it, not as Hafs.
-            uploadIdOf(track.id) != null -> rawId
-            else -> ""
-        }
-    }
-    val isUploadWithoutArtwork = track != null &&
-        track.artworkUrl.isNullOrBlank() &&
-        track.source != AudioSourceKind.ADHKAR &&
-        (uploadIdOf(track.id) != null || (track.surah == null && track.reciterId.isNullOrBlank()))
+    val rewayah = rememberTrackRewayahLabel(track, details)
+    val isUploadWithoutArtwork = track != null && track.isUploadWithoutArtwork()
 
     val loveScale by animateFloatAsState(
         targetValue = if (isLoved) 1.08f else 1.0f,
@@ -405,6 +416,8 @@ fun PlayerScrubber(
     onSeekTo: (Long) -> Unit,
     numbering: NumberingSystem,
     modifier: Modifier = Modifier,
+    /** The tablet player has the times under the line, and the line as wide as its column. */
+    isTablet: Boolean = false,
 ) {
     val colors = Bayaan.colors
     val type = Bayaan.type
@@ -438,29 +451,34 @@ fun PlayerScrubber(
     val activeTrackColor = if (enabled) colors.text else colors.text(0.30f)
     val inactiveTrackColor = if (enabled) colors.text(0.30f) else colors.text(0.12f)
 
+    val times: @Composable () -> Unit = {
+        val timeStyle = type.style(if (isTablet) 13f else 12f, FontWeight.Medium)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = if (isTablet) 0.dp else 6.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = PlayerFormat.clock(shownPosition, numbering),
+                style = timeStyle,
+                color = colors.text,
+            )
+            Text(
+                text = PlayerFormat.remaining(shownPosition, durationMs, numbering),
+                style = timeStyle,
+                color = colors.textSecondary,
+            )
+        }
+    }
+
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Column(
             modifier = modifier
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp),
+                .padding(horizontal = if (isTablet) 0.dp else 10.dp),
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 6.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(
-                    text = PlayerFormat.clock(shownPosition, numbering),
-                    style = type.style(12f, FontWeight.Medium),
-                    color = colors.text,
-                )
-                Text(
-                    text = PlayerFormat.remaining(shownPosition, durationMs, numbering),
-                    style = type.style(12f, FontWeight.Medium),
-                    color = colors.textSecondary,
-                )
-            }
+            if (!isTablet) times()
             Slider(
                 value = shownFraction,
                 onValueChange = { value ->
@@ -525,9 +543,13 @@ fun PlayerScrubber(
                     .height(40.dp)
                     .semantics { contentDescription = seekDescription },
             )
+            if (isTablet) times()
         }
     }
 }
+
+/** The tablet player's buttons: across the width of the Now Playing column, or side by side on its card. */
+internal enum class TabletTransport { SPREAD, PACKED }
 
 /**
  * Forced-LTR 5-button Transport Row matching `develop-ref/components/player/v2/PlayerContent/PlaybackControls/Controls.tsx`:
@@ -539,11 +561,12 @@ fun PlayerScrubber(
  *   `actions.onSeekBy(±15_000L)`.
  */
 @Composable
-fun PlayerTransportControls(
+internal fun PlayerTransportControls(
     state: PlayerUiState,
     actions: PlayerActions,
     modifier: Modifier = Modifier,
     numbering: NumberingSystem = NumberingSystem.LATN,
+    tablet: TabletTransport? = null,
 ) {
     val colors = Bayaan.colors
     val strings = LocalBayaanStrings.current
@@ -559,99 +582,127 @@ fun PlayerTransportControls(
 
     val digits15 = remember(numbering) { numbering.formatDigits(SEEK_INTERVAL_SECONDS) }
 
-    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-        Row(
-            modifier = modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            // 1. Seek Backward 15s (leftmost, exact develop-ref Controls.tsx:101-125)
-            Seek15TransportButton(
-                forward = false,
-                badgeDigits = digits15,
-                description = strings.format(
-                    "player:a11y.skipBack",
-                    mapOf("seconds" to digits15),
-                    fallback = "Back $digits15 seconds",
-                ),
-                enabled = canSeek,
-                onClick = { actions.onSeekBy(-SeekMath.SKIP_MS) },
-            )
-
-            // 2. Center Transport Group: Previous (16dp) · Play/Pause (32dp) · Next (16dp)
-            Row(
-                modifier = Modifier.weight(1f),
-                horizontalArrangement = Arrangement.spacedBy(18.dp, Alignment.CenterHorizontally),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                TransportIconButton(
-                    icon = BayaanIcon.Previous,
-                    description = strings.get("player:a11y.previous", fallback = "Previous"),
-                    iconSize = 18.dp,
-                    enabled = canSkipPrevious,
-                    onClick = actions.onSkipPrevious,
-                )
-
-                val playRipple = remember { ripple(bounded = false, radius = 30.dp) }
-                Box(
-                    modifier = Modifier
-                        .size(56.dp)
-                        .clip(CircleShape)
-                        .semantics {
-                            contentDescription = if (playing) {
-                                strings.get("common:actions.pause", fallback = "Pause")
-                            } else {
-                                strings.get("common:actions.play", fallback = "Play")
-                            }
-                        }
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = playRipple,
-                            enabled = !loading,
-                            role = Role.Button,
-                            onClick = actions.onTogglePlayPause,
-                        ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (loading) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(28.dp),
-                            strokeWidth = 2.8.dp,
-                            color = colors.text,
-                        )
+    val skipSize = if (tablet != null) 22.dp else 18.dp
+    val seekBack: @Composable () -> Unit = {
+        Seek15TransportButton(
+            forward = false,
+            badgeDigits = digits15,
+            description = strings.format(
+                "player:a11y.skipBack",
+                mapOf("seconds" to digits15),
+                fallback = "Back $digits15 seconds",
+            ),
+            enabled = canSeek,
+            onClick = { actions.onSeekBy(-SeekMath.SKIP_MS) },
+        )
+    }
+    val previous: @Composable () -> Unit = {
+        TransportIconButton(
+            icon = BayaanIcon.Previous,
+            description = strings.get("player:a11y.previous", fallback = "Previous"),
+            iconSize = skipSize,
+            enabled = canSkipPrevious,
+            onClick = actions.onSkipPrevious,
+        )
+    }
+    val playPause: @Composable () -> Unit = {
+        val playRipple = remember { ripple(bounded = false, radius = 30.dp) }
+        Box(
+            modifier = Modifier
+                .size(if (tablet != null) 64.dp else 56.dp)
+                .clip(CircleShape)
+                .semantics {
+                    contentDescription = if (playing) {
+                        strings.get("common:actions.pause", fallback = "Pause")
                     } else {
-                        BayaanIconImage(
-                            icon = if (playing) BayaanIcon.Pause else BayaanIcon.Play,
-                            contentDescription = null,
-                            tint = colors.text,
-                            modifier = Modifier.size(32.dp),
-                        )
+                        strings.get("common:actions.play", fallback = "Play")
                     }
                 }
-
-                TransportIconButton(
-                    icon = BayaanIcon.Next,
-                    description = strings.get("player:a11y.next", fallback = "Next"),
-                    iconSize = 18.dp,
-                    enabled = canSkipNext,
-                    onClick = actions.onSkipNext,
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = playRipple,
+                    enabled = !loading,
+                    role = Role.Button,
+                    onClick = actions.onTogglePlayPause,
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (loading) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(28.dp),
+                    strokeWidth = 2.8.dp,
+                    color = colors.text,
+                )
+            } else {
+                BayaanIconImage(
+                    icon = if (playing) BayaanIcon.Pause else BayaanIcon.Play,
+                    contentDescription = null,
+                    tint = colors.text,
+                    modifier = Modifier.size(if (tablet != null) 30.dp else 32.dp),
                 )
             }
+        }
+    }
+    val next: @Composable () -> Unit = {
+        TransportIconButton(
+            icon = BayaanIcon.Next,
+            description = strings.get("player:a11y.next", fallback = "Next"),
+            iconSize = skipSize,
+            enabled = canSkipNext,
+            onClick = actions.onSkipNext,
+        )
+    }
+    val seekForward: @Composable () -> Unit = {
+        Seek15TransportButton(
+            forward = true,
+            badgeDigits = digits15,
+            description = strings.format(
+                "player:a11y.skipForward",
+                mapOf("seconds" to digits15),
+                fallback = "Forward $digits15 seconds",
+            ),
+            enabled = canSeek,
+            onClick = { actions.onSeekBy(SeekMath.SKIP_MS) },
+        )
+    }
 
-            // 3. Seek Forward 15s (rightmost, exact develop-ref Controls.tsx:165-189)
-            Seek15TransportButton(
-                forward = true,
-                badgeDigits = digits15,
-                description = strings.format(
-                    "player:a11y.skipForward",
-                    mapOf("seconds" to digits15),
-                    fallback = "Forward $digits15 seconds",
-                ),
-                enabled = canSeek,
-                onClick = { actions.onSeekBy(SeekMath.SKIP_MS) },
-            )
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        if (tablet != null) {
+            Row(
+                modifier = if (tablet == TabletTransport.SPREAD) modifier.fillMaxWidth() else modifier,
+                horizontalArrangement = if (tablet == TabletTransport.SPREAD) {
+                    Arrangement.SpaceBetween
+                } else {
+                    Arrangement.spacedBy(8.dp)
+                },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                seekBack()
+                previous()
+                playPause()
+                next()
+                seekForward()
+            }
+        } else {
+            Row(
+                modifier = modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                seekBack()
+                Row(
+                    modifier = Modifier.weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(18.dp, Alignment.CenterHorizontally),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    previous()
+                    playPause()
+                    next()
+                }
+                seekForward()
+            }
         }
     }
 }

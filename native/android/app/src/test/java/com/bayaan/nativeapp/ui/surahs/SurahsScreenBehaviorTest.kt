@@ -3,6 +3,7 @@ package com.bayaan.nativeapp.ui.surahs
 
 import android.app.Application
 import android.content.Context
+import android.content.Intent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.Modifier
@@ -55,6 +56,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowToast
 
@@ -96,7 +98,7 @@ class SurahsScreenBehaviorTest {
         session.repository.updatePreferences { it.copy(reciterId = id) }
     }
 
-    private fun ReciterUiTestShell.showScreen(): Fixture {
+    private fun ReciterUiTestShell.showScreen(expected: String = ROW): Fixture {
         val player = RecordingPlayerBridge()
         val browsed = CopyOnWriteArrayList<Int>()
         composeRule.setContent {
@@ -110,7 +112,7 @@ class SurahsScreenBehaviorTest {
                 )
             }
         }
-        waitForText(ROW)
+        waitForText(expected)
         return Fixture(this, player, browsed)
     }
 
@@ -249,6 +251,39 @@ class SurahsScreenBehaviorTest {
             assertTrue(player.commands.isEmpty())
         }
     }
+
+    // @ai-start
+    @Test
+    fun shareSendsTheRecitationPlayWouldUse() = withShell { shell ->
+        val play = resolveDefaultReciterPlayback(shell.engine, "", 2) as SurahPlaybackTarget.Play
+        with(shell.showScreen()) {
+            openOptions()
+            waitForText(shell.strings.get("common:actions.share"))
+            tapOption("common:actions.share")
+            composeRule.waitForIdle()
+
+            val chooser = shadowOf(ApplicationProvider.getApplicationContext<Application>()).nextStartedActivity
+            @Suppress("DEPRECATION")
+            val sent = chooser.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)!!.getStringExtra(Intent.EXTRA_TEXT)!!
+            val link = "https://app.thebayaan.com/reciter/${play.reciter.slug}/2?rewayah=${play.stream.id}"
+            assertTrue("Shared: $sent", sent.endsWith("\n$link"))
+        }
+    }
+
+    @Test
+    fun aSurahTheDefaultReciterHasNotRecordedCannotBeShared() = withShell { shell ->
+        val partial = shell.engine.listRecitersSortedByName(false).first { !reciterHasSurah(it, 2) }
+        shell.pickDefaultReciter(partial.id)
+        with(shell.showScreen()) {
+            openOptions()
+            // The rows that depend on the reciter arrive off the main thread.
+            Thread.sleep(500)
+            composeRule.waitForIdle()
+
+            assertFalse(hasNodeWithText(shell.strings.get("common:actions.share")))
+        }
+    }
+    // @ai-end
 
     @Test
     fun continueListeningKeepsItsReciterAndRewayah() = withShell { shell ->
@@ -434,6 +469,52 @@ class SurahsScreenBehaviorTest {
     }
 
     @Test
+    @Config(sdk = [34], application = Application::class, qualifiers = "w1280dp-h800dp-xhdpi")
+    fun continueListeningFollowsWhatIsPlayedWhileTheTabIsOpen() = withShell { shell ->
+        val (reciter, stream) = shell.heardRecitation()
+        shell.engine.recordListeningHistory(entry(reciter.id, stream.id), incrementPlays = false)
+        val delegate = InMemoryPlayerBridge()
+        val player = RecordingPlayerBridge(delegate)
+        shell.showContinueListening(player)
+
+        // The queue moves on: the player records the next surah.
+        delegate.dispatch(
+            AudioCommand.LoadQueue(
+                AudioSourceKind.MAIN,
+                listOf(track(AudioSourceKind.MAIN, reciter.id, stream.id, 19)),
+                0,
+                autoPlay = true,
+            ),
+        )
+        shell.engine.recordListeningHistory(
+            entry(reciter.id, stream.id, surah = 19).copy(updatedAtMs = 3_000L),
+            incrementPlays = true,
+        )
+        val card = hasText(shell.strings.get("home:hero.continueListening"))
+        val next = surahDisplayName(shell.engine.surah(19u).toAppSurahMeta(), isRtl = false)
+        waitFor { composeRule.onAllNodes(card and hasText(next)).fetchSemanticsNodes().isNotEmpty() }
+
+        tapContinueListening(shell)
+        waitFor { player.commands.isNotEmpty() }
+        assertEquals(listOf<AudioCommand>(AudioCommand.Pause), player.commands.toList())
+    }
+
+    @Test
+    fun theCardsBarFollowsThePlayerOnlyWhileItHoldsTheRecitation() {
+        val heard = entry("r", "w")
+        val playing = PlayerUiState(
+            activeSource = AudioSourceKind.MAIN,
+            currentTrack = track(AudioSourceKind.MAIN, "r", "w", 18),
+            positionMs = 90_000L,
+            durationMs = 200_000L,
+        )
+
+        assertEquals(heard.copy(positionMs = 90_000uL, durationMs = 200_000uL), liveListeningEntry(heard, playing))
+        assertEquals(heard, liveListeningEntry(heard, playing.copy(durationMs = 0L)))
+        assertEquals(heard, liveListeningEntry(heard, playing.copy(activeSource = AudioSourceKind.MUSHAF)))
+    }
+
+    @Test
     @Config(sdk = [34], application = Application::class, qualifiers = "w640dp-h960dp-xhdpi")
     fun aSmallTabletKeepsContinueListeningBesideTheSidebar() = withShell { shell ->
         val (reciter, stream) = shell.heardRecitation()
@@ -519,5 +600,11 @@ class SurahsScreenBehaviorTest {
 
     private companion object {
         const val ROW = "2. Al-Baqarah"
+    }
+
+    @Test
+    fun aNewUserSeesCards() = ReciterUiTestShell.use(tempFolder.newFolder()) { shell ->
+        shell.showScreen(expected = shell.engine.surah(1u).toAppSurahMeta().name)
+        assertFalse("a list row carries the number", hasNodeWithText(ROW))
     }
 }

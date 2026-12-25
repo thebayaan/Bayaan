@@ -39,6 +39,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -66,6 +67,7 @@ import com.bayaan.core.ffi.FfiAvailableRewayatChip
 import com.bayaan.core.ffi.FfiBrowseRecitersFilter
 import com.bayaan.core.ffi.FfiCatalogReciter
 import com.bayaan.core.ffi.FfiCatalogRewayahStream
+import com.bayaan.core.ffi.FfiEngineEvent
 import com.bayaan.core.ffi.FfiQiraatTeacherInfo
 import com.bayaan.core.ffi.FfiReciterBrowseSortMode
 import com.bayaan.nativeapp.core.BayaanRepository
@@ -169,6 +171,11 @@ fun RecitersScreen(
     var pickJob by remember { mutableStateOf<Job?>(null) }
 
     val isHydrated by repository.isHydrated.collectAsStateWithLifecycle()
+    // A downloaded catalogue changes the list without changing isHydrated.
+    var catalogRevision by remember { mutableIntStateOf(0) }
+    LaunchedEffect(repository) {
+        repository.engineEvents.collect { if (it is FfiEngineEvent.CatalogUpdated) catalogRevision += 1 }
+    }
 
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var selectedTeacher by rememberSaveable { mutableStateOf(initialTeacher) }
@@ -239,7 +246,7 @@ fun RecitersScreen(
     }
 
     // Load static Qira'at teachers, Rewayat filter chips, favorites, and optional Surah header name
-    LaunchedEffect(resolvedEngine, isHydrated, strings.isRtl, surahId) {
+    LaunchedEffect(resolvedEngine, isHydrated, catalogRevision, strings.isRtl, surahId) {
         val eng = resolvedEngine ?: return@LaunchedEffect
         withContext(Dispatchers.Main.immediate) {
             var loadedTeachers: List<FfiQiraatTeacherInfo> = emptyList()
@@ -288,6 +295,7 @@ fun RecitersScreen(
     LaunchedEffect(
         resolvedEngine,
         isHydrated,
+        catalogRevision,
         initialFilterApplied,
         surahId,
         searchQuery,

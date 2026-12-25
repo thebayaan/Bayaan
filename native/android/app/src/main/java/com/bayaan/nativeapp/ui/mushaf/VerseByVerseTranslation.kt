@@ -19,18 +19,12 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.BaselineShift
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -39,13 +33,10 @@ import com.bayaan.nativeapp.core.model.VerseTranslation
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.ui.theme.ReadingThemeSpec
 
-private val SUP_FOOTNOTE_REGEX = Regex("""<sup\s+[^>]*foot_note\s*=\s*["']?([^"'\s>]+)["']?[^>]*>([^<]*)</sup>""", RegexOption.IGNORE_CASE)
-private val HTML_TAG_REGEX = Regex("""<[^>]+>""")
-
 /**
  * Exact `develop-ref` `VerseItem.tsx` translation block:
  * - Default `18.sp` body scaled by `translationFontScale`
- * - Clickable inline superscript footnote numbers (`<sup>`) toggling inline footnote card (no `"Footnotes (N)"` button)
+ * - Clickable inline footnote numbers (`<sup>`) toggling inline footnote card (no `"Footnotes (N)"` button)
  * - Italic `11.sp` `text@60%` edition attribution (`"Saheeh International"`)
  */
 @Composable
@@ -65,17 +56,8 @@ internal fun ReadingListTranslationBlock(
     }
     val dir = if (translation.direction == TextDirection.RTL) LayoutDirection.Rtl else LayoutDirection.Ltr
     val bodySizeSp = (18f * translationFontScale).coerceIn(10f, 46f)
-    val supSizeSp = (bodySizeSp * 0.62f).coerceAtLeast(10f)
-    val supColor = themeSpec.textSecondary
-
-    val annotatedBody = remember(translation.rawText, translation.text, translation.footnotes, supSizeSp, supColor) {
-        buildTranslationAnnotatedWithSuperscripts(
-            rawText = translation.rawText,
-            plainText = translation.text,
-            footnotes = translation.footnotes,
-            supSizeSp = supSizeSp,
-            supColor = supColor,
-        )
+    val annotatedBody = remember(translation.rawText, translation.text, translation.footnotes, bodySizeSp) {
+        translationWithFootnotes(translation.rawText, translation.text, translation.footnotes, bodySizeSp)
     }
     var textLayout by remember { mutableStateOf<TextLayoutResult?>(null) }
 
@@ -147,68 +129,6 @@ internal fun ReadingListTranslationBlock(
                     modifier = Modifier.padding(top = 2.dp),
                 )
             }
-        }
-    }
-}
-
-private fun buildTranslationAnnotatedWithSuperscripts(
-    rawText: String,
-    plainText: String,
-    footnotes: Map<String, String>,
-    supSizeSp: Float,
-    supColor: Color,
-): AnnotatedString {
-    val supStyle = SpanStyle(
-        fontSize = supSizeSp.sp,
-        fontWeight = FontWeight.SemiBold,
-        color = supColor,
-        baselineShift = BaselineShift.Superscript,
-    )
-    val matches = SUP_FOOTNOTE_REGEX.findAll(rawText).toList()
-    if (matches.isEmpty()) {
-        return buildAnnotatedString {
-            append(plainText)
-            if (footnotes.isNotEmpty()) {
-                footnotes.keys.sortedBy { it.toIntOrNull() ?: Int.MAX_VALUE }.forEachIndexed { idx, key ->
-                    append(if (idx == 0) " " else ",")
-                    val s = length
-                    append(key)
-                    val e = length
-                    addStyle(supStyle, s, e)
-                    addStringAnnotation(tag = "footnote", annotation = key, start = s, end = e)
-                }
-            }
-        }
-    }
-
-    return buildAnnotatedString {
-        var cursor = 0
-        for (match in matches) {
-            if (match.range.first > cursor) {
-                val segment = rawText.substring(cursor, match.range.first)
-                    .replace(HTML_TAG_REGEX, "")
-                    .replace("&nbsp;", " ")
-                append(segment)
-            }
-            val fnId = match.groupValues[1].trim()
-            val label = match.groupValues[2].trim().ifEmpty { fnId }
-            val lookupKey = when {
-                footnotes.containsKey(fnId) -> fnId
-                footnotes.containsKey(label) -> label
-                else -> fnId
-            }
-            val start = length
-            append(label)
-            val end = length
-            addStyle(supStyle, start, end)
-            addStringAnnotation(tag = "footnote", annotation = lookupKey, start = start, end = end)
-            cursor = match.range.last + 1
-        }
-        if (cursor < rawText.length) {
-            val tail = rawText.substring(cursor)
-                .replace(HTML_TAG_REGEX, "")
-                .replace("&nbsp;", " ")
-            append(tail)
         }
     }
 }

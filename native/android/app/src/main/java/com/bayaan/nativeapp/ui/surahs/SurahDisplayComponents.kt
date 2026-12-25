@@ -2046,6 +2046,7 @@ fun SurahOptionsModalSheet(
     onShare: (() -> Unit)? = null,
     onSwitchReciter: (() -> Unit)? = null,
     downloadProgress: Float? = null,
+    onGoToReciter: (() -> Unit)? = null,
 ) {
     var showInfo by rememberSaveable(surah.id) { mutableStateOf(false) }
     if (showInfo) {
@@ -2200,6 +2201,16 @@ fun SurahOptionsModalSheet(
                     onClick = {
                         onDismiss()
                         onShare()
+                    },
+                )
+            }
+            if (onGoToReciter != null) {
+                SurahOptionRow(
+                    imageVector = A5FeatherIcons.ProfileOutline,
+                    label = bayaanString("sheets:options.goToReciter"),
+                    onClick = {
+                        onDismiss()
+                        onGoToReciter()
                     },
                 )
             }

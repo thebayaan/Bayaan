@@ -200,6 +200,7 @@ class MushafViewModel(
             refreshVerseByVerseEntries(initialPage.coerceIn(1, TOTAL_MUSHAF_PAGES))
         }
         rememberPlace(initialPage.coerceIn(1, TOTAL_MUSHAF_PAGES), isNewPlace = true)
+        if (offeredFlash?.plays == true) playMushafFromVerse(offeredFlash.verse)
         if (offeredPart != null) {
             openSavedPart(offeredPart)
         } else if (initialHighlightedVerse != null) {

@@ -72,7 +72,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** From this width the player shows two columns (`PLAYER_EXPANDED_MIN_WIDTH`). */
-private val TwoColumnMinWidth = 900.dp
 
 /** Widest the verses, the queue and the cards get (`READING_COLUMN_MAX`). */
 internal val ReadingColumnMaxWidth = 680.dp
@@ -560,6 +559,15 @@ fun FullPlayerSheet(
             modifier = cardModifier.playerDismissHandle(dismissDrag).testTag("player_header"),
         )
     }
+    val moreButton: @Composable () -> Unit = {
+        PlayerMoreButton(
+            onOptions = { overlay = overlay.reduce(PlayerOverlayEvent.OpenSheet(PlayerSheet.OPTIONS)) },
+            menuExpanded = useTabletOptionsDropdown && overlay.sheet == PlayerSheet.OPTIONS,
+            menuEntries = optionMenuEntries,
+            onSelectOption = { id -> options.firstOrNull { it.id == id }?.let(handleSelectOption) },
+            onDismissMenu = { overlay = overlay.reduce(PlayerOverlayEvent.CloseSheet) },
+        )
+    }
     val noticePill: @Composable (Modifier) -> Unit = { pillModifier ->
         PlaybackFailureNotice(
             state = state,
@@ -621,19 +629,60 @@ fun FullPlayerSheet(
             }
         }
 
-        if (isTwoColumn) {
+        if (isTablet) {
+            TabletPlayerLayout(
+                controls = TabletPlayerControls(
+                    state = state,
+                    actions = actions,
+                    track = track,
+                    title = trackText.title,
+                    artist = trackText.artist,
+                    rewayah = rememberTrackRewayahLabel(track, details),
+                    numbering = numbering,
+                    language = language,
+                    isLoved = isLoved,
+                    onToggleLove = handleToggleLove.takeIf { canLove },
+                    onOpenReciter = openReciter,
+                    isRepeatStudioActive = repeatStudioActive,
+                    isAmbientActive = ambientActive,
+                    onSpeedPress = { overlay = overlay.reduce(PlayerOverlayEvent.OpenSheet(PlayerSheet.SPEED)) },
+                    onRepeatStudioPress = {
+                        repeatSeed = null
+                        overlay = overlay.reduce(PlayerOverlayEvent.OpenSheet(PlayerSheet.REPEAT_STUDIO))
+                    },
+                    onSleepTimerPress = {
+                        overlay = overlay.reduce(PlayerOverlayEvent.OpenSheet(PlayerSheet.SLEEP_TIMER))
+                    },
+                    onAmbientPress = { overlay = overlay.reduce(PlayerOverlayEvent.OpenSheet(PlayerSheet.AMBIENT)) },
+                    isFollowAlongAvailable = followAlongSupported,
+                    isFollowAlongActive = prefs.followAlongEnabled && overlay.followAlongLocked,
+                    onFollowAlongPress = handleFollowAlongPress,
+                    onDisplayOptionsPress = {
+                        if (repository != null) {
+                            overlay = overlay.reduce(PlayerOverlayEvent.OpenSheet(PlayerSheet.DISPLAY_OPTIONS))
+                        }
+                    },
+                    onClose = onDismiss,
+                    moreButton = if (options.isEmpty()) null else moreButton,
+                ),
+                pane = pane,
+                dismissDrag = dismissDrag,
+                paneSwitcher = paneSwitcher,
+                noticePill = noticePill,
+                movablePane = movablePane,
+                topInset = topInset,
+                bottomInset = bottomInset,
+            )
+        } else if (isTwoColumn) {
             PlayerTwoColumnLayout(
                 dismissDrag = dismissDrag,
-                isTablet = isTablet,
                 headerCard = headerCard,
                 noticePill = noticePill,
                 controlsCardContent = controlsCardContent,
-                paneSwitcher = paneSwitcher,
                 movablePane = movablePane,
             )
         } else {
             PlayerStackedLayout(
-                isTablet = isTablet,
                 movablePane = movablePane,
                 topScrimTotalHeight = topScrimTotalHeight,
                 bottomSolidHeight = bottomSolidHeight,
@@ -642,7 +691,6 @@ fun FullPlayerSheet(
                 bottomFadeHeight = bottomFadeHeight,
                 bottomScrimTotalHeight = bottomScrimTotalHeight,
                 headerCard = headerCard,
-                paneSwitcher = paneSwitcher,
                 dismissDrag = dismissDrag,
                 noticePill = noticePill,
                 density = density,

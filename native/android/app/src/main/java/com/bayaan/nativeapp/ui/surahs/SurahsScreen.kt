@@ -35,7 +35,6 @@ import com.bayaan.core.ffi.BayaanEngine
 import com.bayaan.core.ffi.FfiBuiltSurahList
 import com.bayaan.core.ffi.FfiCatalogReciter
 import com.bayaan.core.ffi.FfiCatalogRewayahStream
-import com.bayaan.core.ffi.FfiDeepLinkRoute
 import com.bayaan.core.ffi.FfiEngineEvent
 import com.bayaan.core.ffi.FfiHeroColorTheme
 import com.bayaan.core.ffi.FfiListeningHistoryEntry
@@ -62,6 +61,7 @@ import com.bayaan.nativeapp.ui.reciters.canonicalSurahTaskId
 import com.bayaan.nativeapp.ui.reciters.reciterLocalizedName
 import com.bayaan.nativeapp.ui.reciters.rememberSurahPlaybackChooser
 import com.bayaan.nativeapp.ui.reciters.resolveDefaultReciterPlayback
+import com.bayaan.nativeapp.ui.search.surahShareUrl
 import com.bayaan.nativeapp.ui.theme.Bayaan
 import java.util.Locale
 import kotlin.math.floor
@@ -147,17 +147,17 @@ fun SurahsScreen(
     var palettesBySurah by remember { mutableStateOf<Map<Int, List<String>>>(emptyMap()) }
     var heroMeshPalette by remember { mutableStateOf<List<String>>(emptyList()) }
     var heroTheme by remember { mutableStateOf<FfiHeroColorTheme?>(null) }
-    var isListView by rememberSaveable { mutableStateOf(true) }
+    var isListView by rememberSaveable { mutableStateOf(false) }
     var sortModeName by rememberSaveable { mutableStateOf(FfiSurahSortMode.ASC.name) }
     var prefsHydrated by remember { mutableStateOf(false) }
     var downloadsRevision by remember { mutableIntStateOf(0) }
+    var historyRevision by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(repository) {
         repository.engineEvents.collect { event ->
-            if (event is FfiEngineEvent.UserDataChanged &&
-                FfiUserDataDomain.DOWNLOADS in event.domains
-            ) {
-                downloadsRevision += 1
+            if (event is FfiEngineEvent.UserDataChanged) {
+                if (FfiUserDataDomain.DOWNLOADS in event.domains) downloadsRevision += 1
+                if (FfiUserDataDomain.RECENTLY_PLAYED in event.domains) historyRevision += 1
             }
         }
     }
@@ -173,10 +173,7 @@ fun SurahsScreen(
     var heroSurah by remember { mutableStateOf<SurahMeta?>(null) }
     var isContinueReading by remember { mutableStateOf(false) }
     var resumePage by remember { mutableStateOf<Int?>(null) }
-    var recentListening by remember { mutableStateOf<FfiListeningHistoryEntry?>(null) }
-    var recentListeningReciterDisplay by remember { mutableStateOf<String?>(null) }
-    var recentListeningReciterCanonical by remember { mutableStateOf<String?>(null) }
-    var recentListeningReciterImageUrl by remember { mutableStateOf<String?>(null) }
+    var latestListening by remember { mutableStateOf<LatestListening?>(null) }
 
     // Default reciter/stream + user library state for SurahOptionsModalSheet (m-05)
     var optionsTarget by remember { mutableStateOf<SurahMeta?>(null) }
@@ -184,6 +181,7 @@ fun SurahsScreen(
     var optionsTargetStream by remember { mutableStateOf<FfiCatalogRewayahStream?>(null) }
     var optionsTargetLoved by remember { mutableStateOf(false) }
     var optionsTargetDownloaded by remember { mutableStateOf(false) }
+    var optionsTargetShareUrl by remember { mutableStateOf<String?>(null) }
     var playlistPickerTarget by remember { mutableStateOf<Triple<Int, String, String?>?>(null) }
     var removeDownloadTarget by remember { mutableStateOf<RemoveDownloadTarget?>(null) }
 
@@ -203,10 +201,6 @@ fun SurahsScreen(
             var computedHero: SurahMeta? = null
             var continueFlag = false
             var savedPage: Int? = null
-            var latestListening: FfiListeningHistoryEntry? = null
-            var latestReciterDisplay: String? = null
-            var latestReciterCanonical: String? = null
-            var latestReciterImg: String? = null
             val shouldHydratePrefs = !prefsHydrated && resolvedEngine != null
 
             withContext(Dispatchers.IO) {
@@ -245,7 +239,7 @@ fun SurahsScreen(
                     val savedView = runCatching { resolvedEngine.getPreference(PREF_BROWSE_VIEW_MODE) }.getOrNull()
                     val savedSort = runCatching { resolvedEngine.getPreference(PREF_BROWSE_SORT_OPTION) }.getOrNull()
                     if (savedView != null) {
-                        loadedListView = savedView != "card"
+                        loadedListView = savedView == "list"
                     }
                     if (savedSort != null) {
                         loadedSortMode = when (savedSort.lowercase(Locale.ROOT)) {
@@ -282,20 +276,6 @@ fun SurahsScreen(
                         continueFlag = false
                         savedPage = null
                     }
-
-                    val history = runCatching { resolvedEngine.listListeningHistory(5u) }.getOrDefault(emptyList())
-                    latestListening = history.firstOrNull { !it.isUserUpload && it.surahNumber != null }
-                    val latest = latestListening
-                    if (latest != null) {
-                        val rec = runCatching { resolvedEngine.getReciter(latest.reciterId) }.getOrNull()
-                        latestReciterDisplay = rec?.let { reciterLocalizedName(it, strings.isRtl) }
-                            ?: runCatching {
-                                resolvedEngine.reciterDisplayName(latest.reciterId, strings.isRtl)
-                            }.getOrNull()
-                            ?: latest.artistOverride
-                        latestReciterCanonical = rec?.name ?: latest.artistOverride ?: latestReciterDisplay
-                        latestReciterImg = rec?.imageUrl
-                    }
                 } else {
                     computedHero = map[1]
                 }
@@ -313,11 +293,12 @@ fun SurahsScreen(
             heroSurah = computedHero
             isContinueReading = continueFlag
             resumePage = savedPage
-            recentListening = latestListening
-            recentListeningReciterDisplay = latestReciterDisplay
-            recentListeningReciterCanonical = latestReciterCanonical
-            recentListeningReciterImageUrl = latestReciterImg
         }
+    }
+
+    // Read again whenever a play is recorded: the card follows what is heard while the tab is open.
+    LaunchedEffect(resolvedEngine, isHydrated, strings.isRtl, historyRevision) {
+        latestListening = resolvedEngine?.let { loadLatestListening(it, strings.isRtl) }
     }
 
     fun persistViewMode(listView: Boolean) {
@@ -364,13 +345,16 @@ fun SurahsScreen(
             optionsTargetStream = null
             optionsTargetLoved = false
             optionsTargetDownloaded = false
+            optionsTargetShareUrl = null
             return@LaunchedEffect
         }
-        // Love, Add to collection and Download act on what Play would use, so they are not offered
-        // when the default reciter has not recorded the surah.
-        val playback = withContext(Dispatchers.IO) {
-            resolveDefaultReciterPlayback(resolvedEngine, prefs.reciterId, target.id)
-        } as? SurahPlaybackTarget.Play
+        // Love, Add to collection, Download and Share act on what Play would use, so they are not
+        // offered when the default reciter has not recorded the surah.
+        val (resolved, shareUrl) = withContext(Dispatchers.IO) {
+            val resolved = resolveDefaultReciterPlayback(resolvedEngine, prefs.reciterId, target.id)
+            resolved to surahShareUrl(resolvedEngine, resolved, target.id)
+        }
+        val playback = resolved as? SurahPlaybackTarget.Play
         val rec = playback?.reciter
         val stream = playback?.stream
         val (loved, downloaded) = withContext(Dispatchers.IO) {
@@ -398,6 +382,7 @@ fun SurahsScreen(
             optionsTargetStream = stream
             optionsTargetLoved = loved
             optionsTargetDownloaded = downloaded
+            optionsTargetShareUrl = shareUrl
         }
     }
 
@@ -530,7 +515,7 @@ fun SurahsScreen(
                 val activeHero = heroSurah
                 if (activeHero != null) {
                     item(key = "continue_reading_hero") {
-                        val listeningEntry = recentListening
+                        val listeningEntry = latestListening?.entry
                         val listeningSurah = listeningEntry?.surahNumber?.toInt()?.let { surahsById[it] }
                         val isListeningCurrent = listeningEntry != null &&
                             isListeningEntryLoaded(listeningEntry, playerState)
@@ -554,11 +539,11 @@ fun SurahsScreen(
                             },
                             onLongPressReading = { optionsTarget = activeHero },
                             isTablet = isTablet,
-                            recentListening = listeningEntry,
+                            recentListening = listeningEntry?.let { liveListeningEntry(it, playerState) },
                             recentListeningSurah = listeningSurah,
-                            recentListeningReciterName = recentListeningReciterDisplay,
-                            recentListeningReciterCanonicalName = recentListeningReciterCanonical,
-                            recentListeningReciterImageUrl = recentListeningReciterImageUrl,
+                            recentListeningReciterName = latestListening?.reciterName,
+                            recentListeningReciterCanonicalName = latestListening?.reciterCanonicalName,
+                            recentListeningReciterImageUrl = latestListening?.reciterImageUrl,
                             isListeningPlaying = isListeningPlaying,
                             onResumeListening = if (listeningEntry != null && listeningSurah != null) {
                                 {
@@ -696,20 +681,6 @@ fun SurahsScreen(
     // Surah Options Modal Sheet (m-05: complete Play/Mushaf/Queue/Loved/Playlist/Download/Share)
     val target = optionsTarget
     if (target != null) {
-        val shareUrl = remember(target.id, resolvedEngine) {
-            resolvedEngine?.let { eng ->
-                runCatching {
-                    eng.buildUniversalLinkUrl(
-                        FfiDeepLinkRoute.QuranSurah(
-                            surah = target.id.toUShort(),
-                            ayah = null,
-                            rewayah = null,
-                            theme = null,
-                        ),
-                    )
-                }.getOrNull()
-            }
-        }
         val shareText = bayaanString(
             "sheets:options.shareListenSurah",
             mapOf(
@@ -785,9 +756,8 @@ fun SurahsScreen(
             } else {
                 null
             },
-            onShare = {
-                val message = if (!shareUrl.isNullOrBlank()) "$shareText\n$shareUrl" else shareText
-                launchSystemShareText(context, message)
+            onShare = optionsTargetShareUrl?.let { url ->
+                { launchSystemShareText(context, "$shareText\n$url") }
             },
         )
     }

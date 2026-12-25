@@ -54,6 +54,7 @@ class SystemPlaylistBehaviorTest {
         val player: RecordingPlayerBridge,
         val restoration: StateRestorationTester,
         val backs: () -> Int,
+        val openedReciters: List<String>,
     ) {
         val playlist = shell.engine.getSystemPlaylist(PLAYLIST)!!
         val firstRow = playlist.surahIds.first().toInt().let { id ->
@@ -69,6 +70,7 @@ class SystemPlaylistBehaviorTest {
         before(shell)
         val player = RecordingPlayerBridge()
         var backs = 0
+        val openedReciters = mutableListOf<String>()
         val tester = StateRestorationTester(composeRule)
         tester.setContent {
             shell.Content {
@@ -77,11 +79,12 @@ class SystemPlaylistBehaviorTest {
                     playerBridge = player,
                     playlistId = PLAYLIST,
                     onBack = { backs += 1 },
+                    onOpenReciter = { openedReciters += it },
                     engine = shell.engine,
                 )
             }
         }
-        val fixture = Fixture(shell, player, tester) { backs }
+        val fixture = Fixture(shell, player, tester, { backs }, openedReciters)
         val loadedText = if (language == LanguageCode.AR) fixture.playlist.titleAr else fixture.firstRow
         waitFor { hasNodeWithText(loadedText) }
         fixture.block()
@@ -193,6 +196,19 @@ class SystemPlaylistBehaviorTest {
         assertEquals(playlist.surahIds.size, load.tracks.size)
         assertTrue(load.tracks.all { it.reciterId == other.id })
     }
+
+    // @ai-start
+    @Test
+    fun theOptionsOpenThePlayingReciter() = withScreen {
+        val reciterId = shell.engine.resolveReciterForSystemPlaylist(PLAYLIST)!!.reciter.id
+        openOptions()
+        tapOption("sheets:options.goToReciter")
+        composeRule.waitForIdle()
+
+        assertEquals(listOf(reciterId), openedReciters)
+        assertTrue(!hasNodeWithText(shell.strings.get("sheets:options.playNow")))
+    }
+    // @ai-end
 
     @Test
     fun removeDownloadAsksFirst() {

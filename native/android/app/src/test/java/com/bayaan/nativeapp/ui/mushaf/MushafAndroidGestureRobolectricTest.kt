@@ -518,11 +518,16 @@ class MushafAndroidGestureRobolectricTest {
                 composeRule.onAllNodesWithTag("reading_list_row_2:17").fetchSemanticsNodes().isNotEmpty()
             }
 
-            composeRule.onRoot().performTouchInput { swipeDown(startY = height * 0.25f, endY = height * 0.95f) }
+            // Slowly, so that the list does not run on when the finger leaves it.
+            composeRule.onRoot().performTouchInput {
+                swipeDown(startY = height * 0.4f, endY = height * 0.6f, durationMillis = 2_000)
+            }
             composeRule.waitForIdle()
 
-            // Page 3 ends with 2:16.
-            composeRule.onNodeWithTag("reading_list_row_2:16").assertIsDisplayed()
+            // Page 3 ends with 2:16, right above the first verse of page 4.
+            val last = composeRule.onNodeWithTag("reading_list_row_2:16").assertIsDisplayed().fetchSemanticsNode()
+            val first = composeRule.onNodeWithTag("reading_list_row_2:17").assertIsDisplayed().fetchSemanticsNode()
+            assertTrue(last.boundsInRoot.top < first.boundsInRoot.top)
         }
     }
     // @ai-end

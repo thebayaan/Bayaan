@@ -3,25 +3,17 @@ package com.bayaan.nativeapp.ui.home
 import android.widget.Toast
 import androidx.activity.compose.ReportDrawnWhen
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -42,10 +34,8 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.bayaan.core.ffi.FfiActiveAdhkarSessionSummary
-import com.bayaan.core.ffi.FfiAdhkarIllustrationSet
 import com.bayaan.core.ffi.FfiAdhkarPlaybackSession
 import com.bayaan.core.ffi.FfiAdhkarPlaybackStatus
-import com.bayaan.core.ffi.FfiAdhkarSessionState
 import com.bayaan.core.ffi.FfiAdhkarSuperCategory
 import com.bayaan.core.ffi.FfiCatalogReciter
 import com.bayaan.core.ffi.FfiEngineEvent
@@ -53,26 +43,17 @@ import com.bayaan.core.ffi.FfiHomeCardActionId
 import com.bayaan.core.ffi.FfiHomeCardOptionsInput
 import com.bayaan.core.ffi.FfiHomeCardVariant
 import com.bayaan.core.ffi.FfiHomeFeedOptions
-import com.bayaan.core.ffi.FfiHomeRichFeed
-import com.bayaan.core.ffi.FfiHomeRichShelf
-import com.bayaan.core.ffi.FfiHomeShelfKind
 import com.bayaan.core.ffi.FfiHomeShelfVariant
 import com.bayaan.core.ffi.FfiListeningHistoryEntry
 import com.bayaan.core.ffi.FfiPlaylistTrack
-import com.bayaan.core.ffi.FfiSurahMeshPalette
 import com.bayaan.core.ffi.FfiUserPlaylist
-import com.bayaan.core.ffi.FfiUserUpload
-import com.bayaan.core.models.SurahMeta as FfiSurahMeta
 import com.bayaan.nativeapp.core.AudioCommand
 import com.bayaan.nativeapp.core.BayaanRepository
 import com.bayaan.nativeapp.core.PlayerBridge
-import com.bayaan.nativeapp.core.PlayerUiState
 import com.bayaan.nativeapp.core.model.AudioSourceKind
 import com.bayaan.nativeapp.core.model.AudioTrack
-import com.bayaan.nativeapp.core.model.PlaybackStatus
 import com.bayaan.nativeapp.core.model.VerseKey
 import com.bayaan.nativeapp.core.toAppModel
-import com.bayaan.nativeapp.i18n.BayaanStrings
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.ui.adhkar.AdhkarSessionRuntime
 import com.bayaan.nativeapp.ui.adhkar.RustAdhkarBackend
@@ -103,32 +84,6 @@ private const val DEFAULT_RECENT_LIMIT = 300u
 /** How long to wait for the player to report the main channel after switching back to it. */
 private const val MAIN_CHANNEL_WAIT_MS = 2_000L
 
-@Immutable
-private data class HomePlaybackSlice(
-    val activeSource: AudioSourceKind? = null,
-    val status: PlaybackStatus = PlaybackStatus.IDLE,
-    val isActivelyPlaying: Boolean = false,
-    val currentTrack: AudioTrack? = null,
-    val adhkarSession: FfiAdhkarSessionState? = null,
-)
-
-private fun PlayerUiState.toHomePlaybackSlice(): HomePlaybackSlice = HomePlaybackSlice(
-    activeSource = activeSource,
-    status = status,
-    isActivelyPlaying = isActivelyPlaying,
-    currentTrack = currentTrack,
-    adhkarSession = adhkarSession,
-)
-
-private fun isHistoryEntryCurrentlyLoaded(
-    entry: FfiListeningHistoryEntry,
-    playback: HomePlaybackSlice?,
-): Boolean {
-    if (playback == null || playback.activeSource != AudioSourceKind.MAIN) return false
-    val current = playback.currentTrack ?: return false
-    return historyEntryMatchesTrack(entry, current)
-}
-
 /** [runCatching] for suspending calls: cancellation is never turned into a failure. */
 private inline fun <T> runCatchingUnlessCancelled(block: () -> T): Result<T> = try {
     Result.success(block())
@@ -137,29 +92,6 @@ private inline fun <T> runCatchingUnlessCancelled(block: () -> T): Result<T> = t
 } catch (e: Exception) {
     Result.failure(e)
 }
-
-@Immutable
-private data class HomeActiveAdhkarCardState(
-    val listId: String,
-    val displayTitle: String,
-    val dhikrId: String?,
-    val currentIndex: Int,
-    val totalItems: Int,
-    val isPlaying: Boolean,
-    val fromCoordinator: Boolean,
-)
-
-@Immutable
-private data class HomeHydratedState(
-    val feed: FfiHomeRichFeed? = null,
-    val recitersById: Map<String, FfiCatalogReciter> = emptyMap(),
-    val surahsById: Map<Int, FfiSurahMeta> = emptyMap(),
-    val favoriteReciterIds: Set<String> = emptySet(),
-    val uploadsById: Map<String, FfiUserUpload> = emptyMap(),
-    val adhkarIllustrations: Map<String, FfiAdhkarIllustrationSet> = emptyMap(),
-    val adhkarCategoriesById: Map<String, FfiAdhkarSuperCategory> = emptyMap(),
-    val uploadMeshPalettes: Map<String, FfiSurahMeshPalette> = emptyMap(),
-)
 
 /**
  * Production Android Home Screen (`origin/develop` `app/(tabs)/(a.home)/index.tsx` +
@@ -1230,376 +1162,4 @@ fun HomeScreen(
             },
         )
     }
-}
-
-@Composable
-private fun HomeShelfRow(
-    shelf: FfiHomeRichShelf,
-    engine: HomeFeedEngine?,
-    hydrated: HomeHydratedState,
-    recentPlayerBridge: PlayerBridge?,
-    recentPlaybackSlice: HomePlaybackSlice?,
-    strings: BayaanStrings,
-    isTablet: Boolean,
-    isScreenActive: Boolean,
-    horizontalPadding: androidx.compose.ui.unit.Dp,
-    itemGap: androidx.compose.ui.unit.Dp,
-    tabletLayout: com.bayaan.core.ffi.FfiIpadShelfLayout?,
-    animate: Boolean,
-    activeAdhkarCard: HomeActiveAdhkarCardState?,
-    onClearRecents: () -> Unit,
-    onSeeMoreAdhkar: () -> Unit,
-    onOpenAdhkarSession: () -> Unit,
-    onToggleAdhkarPlayPause: () -> Unit,
-    onLongPressAdhkarSession: () -> Unit,
-    onRecentPlayToggle: (FfiListeningHistoryEntry, FfiCatalogReciter?) -> Unit,
-    onRecentOpenReciter: (FfiListeningHistoryEntry) -> Unit,
-    onRecentLongPress: (FfiListeningHistoryEntry, FfiCatalogReciter?) -> Unit,
-    onReciterPress: (FfiCatalogReciter) -> Unit,
-    onReciterLongPress: (FfiCatalogReciter) -> Unit,
-    onAdhkarCategoryPress: (FfiAdhkarSuperCategory) -> Unit,
-    onPlaylistPress: (FfiUserPlaylist) -> Unit,
-    onRewayahPress: (com.bayaan.core.ffi.FfiHomeRewayahCard) -> Unit,
-) {
-    val shelfTitle = resolveHomeI18nKey(shelf.titleI18nKey, strings, shelf.titleEn)
-    val action = shelf.headerAction
-    val actionLabel = action?.let { resolveHomeI18nKey(it.labelI18nKey, strings, it.labelEn) }
-    val onActionClick: (() -> Unit)? = when {
-        action == null -> null
-        shelf.kind == FfiHomeShelfKind.CONTINUE_LISTENING -> onClearRecents
-        shelf.kind == FfiHomeShelfKind.ADHKAR -> onSeeMoreAdhkar
-        else -> null
-    }
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("home_shelf_${shelf.id}"),
-    ) {
-        HomeShelfHeader(
-            title = shelfTitle,
-            isTablet = isTablet,
-            horizontalPadding = horizontalPadding,
-            actionLabel = actionLabel,
-            onActionClick = onActionClick,
-        )
-
-        val rowState = rememberLazyListState()
-        if (shelf.variant == FfiHomeShelfVariant.RECENT) {
-            KeepScrollOffsetOnReorder(
-                state = rowState,
-                keys = listOfNotNull(
-                    activeAdhkarCard?.takeIf { shelf.showAdhkarSessionTile }?.let { adhkarCardKey(it.listId) },
-                ) + shelf.listeningHistory.map(::recentCardKey),
-            )
-        }
-        LazyRow(
-            modifier = Modifier.fillMaxWidth(),
-            state = rowState,
-            contentPadding = PaddingValues(horizontal = horizontalPadding),
-            horizontalArrangement = Arrangement.spacedBy(itemGap),
-        ) {
-            when (shelf.variant) {
-                FfiHomeShelfVariant.RECENT -> {
-                    if (shelf.showAdhkarSessionTile && activeAdhkarCard != null) {
-                        item(key = adhkarCardKey(activeAdhkarCard.listId)) {
-                            HomeAdhkarSessionCard(
-                                listId = activeAdhkarCard.listId,
-                                displayTitle = activeAdhkarCard.displayTitle,
-                                currentIndex = activeAdhkarCard.currentIndex,
-                                totalItems = activeAdhkarCard.totalItems,
-                                illustration = hydrated.adhkarIllustrations[activeAdhkarCard.listId],
-                                isPlaying = activeAdhkarCard.isPlaying,
-                                isScreenActive = isScreenActive,
-                                animate = animate,
-                                tabletLayout = tabletLayout,
-                                onOpenSession = onOpenAdhkarSession,
-                                onTogglePlayPause = onToggleAdhkarPlayPause,
-                                onLongPress = onLongPressAdhkarSession,
-                            )
-                        }
-                    }
-
-                    items(
-                        items = shelf.listeningHistory,
-                        key = ::recentCardKey,
-                    ) { entry ->
-                        val reciter = hydrated.recitersById[entry.reciterId]
-                        val surahMeta = entry.surahNumber?.toInt()?.let { hydrated.surahsById[it] }
-                        val surahTitle = localizedSurahTitle(surahMeta, entry.surahNumber?.toInt(), strings)
-                        val isCurrent = isHistoryEntryCurrentlyLoaded(entry, recentPlaybackSlice)
-                        val isPlaying = isCurrent && (recentPlaybackSlice?.isActivelyPlaying == true)
-                        val meshPalette = if (entry.isUserUpload) {
-                            hydrated.uploadMeshPalettes[entry.userRecitationId ?: entry.id]
-                        } else {
-                            null
-                        }
-
-                        HomeRecentReciterShelfItem(
-                            entry = entry,
-                            reciter = reciter,
-                            uploadMeshPalette = meshPalette,
-                            surahTitle = surahTitle,
-                            engine = engine,
-                            strings = strings,
-                            isCurrent = isCurrent,
-                            isPlaying = isPlaying,
-                            playerBridge = if (isCurrent) recentPlayerBridge else null,
-                            isScreenActive = isScreenActive,
-                            animate = animate,
-                            tabletLayout = tabletLayout,
-                            onPress = { onRecentPlayToggle(entry, reciter) },
-                            onArtworkPress = if (!entry.isUserUpload) {
-                                { onRecentOpenReciter(entry) }
-                            } else {
-                                null
-                            },
-                            onLongPress = { onRecentLongPress(entry, reciter) },
-                        )
-                    }
-                }
-
-                FfiHomeShelfVariant.DEFAULT,
-                FfiHomeShelfVariant.FEATURED,
-                -> {
-                    val isFeatured = shelf.variant == FfiHomeShelfVariant.FEATURED
-                    items(
-                        items = shelf.reciters,
-                        key = { "${shelf.id}_${it.id}" },
-                    ) { reciter ->
-                        HomeBrowseReciterCard(
-                            reciter = reciter,
-                            isFeatured = isFeatured,
-                            tabletLayout = tabletLayout,
-                            onPress = { onReciterPress(reciter) },
-                            onLongPress = { onReciterLongPress(reciter) },
-                        )
-                    }
-                }
-
-                FfiHomeShelfVariant.CIRCULAR -> {
-                    items(
-                        items = shelf.reciters,
-                        key = { "${shelf.id}_${it.id}" },
-                    ) { reciter ->
-                        HomeCircularReciterCard(
-                            reciter = reciter,
-                            tabletLayout = tabletLayout,
-                            onPress = { onReciterPress(reciter) },
-                            onLongPress = { onReciterLongPress(reciter) },
-                        )
-                    }
-                }
-
-                FfiHomeShelfVariant.ADHKAR_HORIZONTAL -> {
-                    items(
-                        items = shelf.adhkarCategories,
-                        key = { it.id },
-                    ) { category ->
-                        HomeAdhkarBentoCard(
-                            category = category,
-                            illustration = hydrated.adhkarIllustrations[category.id],
-                            tabletLayout = tabletLayout,
-                            onPress = { onAdhkarCategoryPress(category) },
-                        )
-                    }
-                }
-
-                FfiHomeShelfVariant.PLAYLIST -> {
-                    items(
-                        items = shelf.userPlaylists,
-                        key = { it.id },
-                    ) { playlist ->
-                        HomePlaylistCard(
-                            playlist = playlist,
-                            tabletLayout = tabletLayout,
-                            onPress = { onPlaylistPress(playlist) },
-                        )
-                    }
-                }
-
-                FfiHomeShelfVariant.REWAYAT -> {
-                    items(
-                        items = shelf.rewayat,
-                        key = { it.slug },
-                    ) { rewayah ->
-                        HomeRewayatCard(
-                            rewayah = rewayah,
-                            tabletLayout = tabletLayout,
-                            onPress = { onRewayahPress(rewayah) },
-                        )
-                    }
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(24.dp))
-    }
-}
-
-private fun adhkarCardKey(listId: String): String = "adhkar_session_$listId"
-
-/**
- * Isolates live ~250 ms `positionMs`/`durationMs` progress collection strictly to the single
- * currently-playing Continue Listening card so neither `HomeScreen` nor any sibling shelf/card
- * recomposes on playback ticks (`MAJOR-CS-03`).
- */
-@Composable
-private fun HomeRecentReciterShelfItem(
-    entry: FfiListeningHistoryEntry,
-    reciter: FfiCatalogReciter?,
-    uploadMeshPalette: FfiSurahMeshPalette?,
-    surahTitle: String,
-    engine: HomeFeedEngine?,
-    strings: BayaanStrings,
-    isCurrent: Boolean,
-    isPlaying: Boolean,
-    playerBridge: PlayerBridge?,
-    isScreenActive: Boolean,
-    animate: Boolean,
-    tabletLayout: com.bayaan.core.ffi.FfiIpadShelfLayout?,
-    onPress: () -> Unit,
-    onArtworkPress: (() -> Unit)?,
-    onLongPress: () -> Unit,
-) {
-    val liveTiming = if (isCurrent && playerBridge != null) {
-        val timingFlow = remember(playerBridge) {
-            playerBridge.uiState
-                .map { it.positionMs to it.durationMs }
-                .distinctUntilChanged()
-        }
-        val initial = remember(playerBridge) {
-            playerBridge.currentPlaybackTiming()
-        }
-        timingFlow.collectAsStateWithLifecycle(initialValue = initial).value
-    } else {
-        null
-    }
-
-    val liveDurationMs = if (liveTiming != null && liveTiming.second > 0L) {
-        liveTiming.second
-    } else {
-        entry.durationMs.toLong()
-    }
-    val livePositionMs = if (liveTiming != null && liveTiming.second > 0L) {
-        liveTiming.first.coerceIn(0L, liveDurationMs)
-    } else {
-        entry.positionMs.toLong()
-    }
-    val durSec = liveDurationMs.toDouble() / 1_000.0
-    val posSec = livePositionMs.toDouble() / 1_000.0
-    val remSec = (durSec - posSec).coerceAtLeast(0.0)
-    val rustRemaining = engine?.formatRemainingTime(remSec, durSec) ?: "—"
-    val remainingLabel = localizeRemainingTime(rustRemaining, strings)
-    val progress = if (durSec > 0.0) (posSec / durSec).toFloat().coerceIn(0f, 1f) else 0f
-
-    HomeRecentReciterCard(
-        entry = entry,
-        reciter = reciter,
-        uploadMeshPalette = uploadMeshPalette,
-        surahName = surahTitle,
-        remainingLabel = remainingLabel,
-        progressFraction = progress,
-        isCurrentTrack = isCurrent,
-        isPlaying = isPlaying,
-        isScreenActive = isScreenActive,
-        animate = animate,
-        tabletLayout = tabletLayout,
-        onPress = onPress,
-        onArtworkPress = onArtworkPress,
-        onLongPress = onLongPress,
-    )
-}
-
-private fun hydrateHomeStateFromRust(
-    engine: HomeFeedEngine,
-    timeCtx: com.bayaan.core.ffi.FfiLocalTimeContext,
-    options: FfiHomeFeedOptions,
-    activeAdhkarCategoryId: String?,
-): HomeHydratedState {
-    val rustFeed = runCatching { engine.buildRichHomeFeed(timeCtx, options) }.getOrNull()
-        ?: return HomeHydratedState()
-    val feed = rustFeed.copy(
-        shelves = rustFeed.shelves.map { shelf ->
-            if (shelf.variant == FfiHomeShelfVariant.RECENT) {
-                shelf.copy(listeningHistory = collapseRecents(shelf.listeningHistory))
-            } else {
-                shelf
-            }
-        },
-    )
-
-    val reciters = HashMap<String, FfiCatalogReciter>()
-    val illustrations = HashMap<String, FfiAdhkarIllustrationSet>()
-    val adhkarCategories = HashMap<String, FfiAdhkarSuperCategory>()
-    val uploadPalettes = HashMap<String, FfiSurahMeshPalette>()
-
-    for (shelf in feed.shelves) {
-        for (r in shelf.reciters) {
-            reciters[r.id] = r
-        }
-        for (hist in shelf.listeningHistory) {
-            // An upload tagged with a catalogue reciter shows that reciter's photo.
-            if (!reciters.containsKey(hist.reciterId)) {
-                runCatching { engine.getReciter(hist.reciterId) }.getOrNull()?.let { reciters[it.id] = it }
-            }
-            if (hist.isUserUpload) {
-                val key = hist.userRecitationId ?: hist.id
-                uploadPalettes[key] = engine.meshPaletteForKey(key)
-            }
-        }
-        for (cat in shelf.adhkarCategories) {
-            adhkarCategories[cat.id] = cat
-            engine.adhkarIllustrationForSuperCategory(cat.id)?.let { illustrations[cat.id] = it }
-        }
-    }
-
-    if (!activeAdhkarCategoryId.isNullOrBlank() && !illustrations.containsKey(activeAdhkarCategoryId)) {
-        engine.adhkarIllustrationForSuperCategory(activeAdhkarCategoryId)
-            ?.let { illustrations[activeAdhkarCategoryId] = it }
-    }
-
-    val surahs = runCatching { engine.surahs() }
-        .getOrDefault(emptyList())
-        .associateBy { it.id.toInt() }
-    val favIds = runCatching { engine.listFavoriteReciters() }
-        .getOrDefault(emptyList())
-        .map { it.reciterId }
-        .toSet()
-    val uploads = runCatching { engine.listUserUploads() }
-        .getOrDefault(emptyList())
-        .associateBy { it.id }
-
-    return HomeHydratedState(
-        feed = feed,
-        recitersById = reciters,
-        surahsById = surahs,
-        favoriteReciterIds = favIds,
-        uploadsById = uploads,
-        adhkarIllustrations = illustrations,
-        adhkarCategoriesById = adhkarCategories,
-        uploadMeshPalettes = uploadPalettes,
-    )
-}
-
-private fun PlayerBridge.currentHomePlaybackSlice(): HomePlaybackSlice =
-    uiState.value.toHomePlaybackSlice()
-
-private fun PlayerBridge.currentPlaybackTiming(): Pair<Long, Long> {
-    val s = uiState.value
-    return s.positionMs to s.durationMs
-}
-
-private fun localizedSurahTitle(
-    surah: FfiSurahMeta?,
-    surahId: Int?,
-    strings: BayaanStrings,
-): String = when {
-    surah != null -> if (strings.isRtl && surah.nameArabic.isNotBlank()) surah.nameArabic else surah.name
-    surahId != null -> strings.format(
-        key = "common:labels.surahNumber",
-        params = mapOf("number" to strings.formatNumber(surahId)),
-        fallback = "Surah $surahId",
-    )
-    else -> ""
 }

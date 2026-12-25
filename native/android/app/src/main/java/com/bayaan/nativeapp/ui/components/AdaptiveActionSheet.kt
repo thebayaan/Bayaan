@@ -36,6 +36,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
@@ -74,6 +77,22 @@ data class MenuAnchorPoint(
     val xDp: Float,
     val yDp: Float,
 )
+
+/** Where the window was touched last, as RN's `touch`: a menu opened by a long press belongs at the finger. */
+object LastTouch {
+    var point: MenuAnchorPoint? = null
+        internal set
+}
+
+/** Keeps [LastTouch] up to date; for the root of the window. It takes no touch away from what is under it. */
+fun Modifier.recordsLastTouch(): Modifier = pointerInput(Unit) {
+    awaitPointerEventScope {
+        while (true) {
+            val down = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.changedToDownIgnoreConsumed() }
+            if (down != null) LastTouch.point = MenuAnchorPoint(down.position.x.toDp().value, down.position.y.toDp().value)
+        }
+    }
+}
 
 /** Measured menu or container area in dp (`AdaptiveActionSheet.tsx:placeMenu`). */
 data class MenuSizeDp(
@@ -227,7 +246,11 @@ fun AdaptiveActionSheet(
                 TabletSheetPresentation.CARD -> 16.dp
                 TabletSheetPresentation.MENU -> 8.dp
             }
-            val resolvedMenuAnchor = if (tabletPresentation == TabletSheetPresentation.MENU) menuAnchor else null
+            val resolvedMenuAnchor = if (tabletPresentation == TabletSheetPresentation.MENU) {
+                remember(menuAnchor) { menuAnchor ?: LastTouch.point }
+            } else {
+                null
+            }
             val density = LocalDensity.current
             var measuredMenuPx by remember(resolvedMenuAnchor) { mutableStateOf(IntSize.Zero) }
 

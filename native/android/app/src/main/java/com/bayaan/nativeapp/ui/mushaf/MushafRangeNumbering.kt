@@ -39,6 +39,10 @@ internal class RangeNumbering(
             (1..(RustQuranMetadata.maxAyahForSurah(surah) ?: 0)).map { VerseKey(surah, it) }
         }
 
+    /** [verse] when it is one of the shown rewayah's own verses; null while the pickers count Hafs verses. */
+    fun ownVerse(verse: VerseKey?): VerseKey? =
+        verse?.takeIf { unitsBySurah?.get(it.surah).orEmpty().any { unit -> unit.key == it } }
+
     /** The first verse that holds the Hafs verse [hafs], or the next one when none does. */
     fun startFor(hafs: VerseKey?): VerseKey? =
         if (hafs == null || unitsBySurah == null) {
