@@ -5,11 +5,13 @@ import com.bayaan.core.ffi.FfiAnnotatedHighlight
 import com.bayaan.core.ffi.FfiCancellationToken
 import com.bayaan.core.ffi.FfiDownloadedSurah
 import com.bayaan.core.ffi.FfiEditionInstallState
+import com.bayaan.core.ffi.FfiEngineEvent
 import com.bayaan.core.ffi.FfiFlatBookmark
 import com.bayaan.core.ffi.FfiHighlightColor
 import com.bayaan.core.ffi.FfiListeningHistoryEntry
 import com.bayaan.core.ffi.FfiMultiVerseNote
 import com.bayaan.core.ffi.FfiReadingAidsPatch
+import com.bayaan.core.ffi.FfiUserDataDomain
 import com.bayaan.core.models.BayaanException
 import com.bayaan.core.models.RewayahId as FfiRewayahId
 import com.bayaan.core.models.VerseHighlight as FfiVerseHighlight
@@ -26,14 +28,18 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -71,6 +77,40 @@ class RustBayaanRepositoryTest {
                 assertEquals("$round.39", repository.getPreference("order"))
                 assertEquals(1.39f, repository.observePreferences().value.arabicFontScale, 0.001f)
             }
+        }
+    }
+
+    @Test
+    fun aLateReadingOfTheSettingsDoesNotBringBackAnOlderChoice() = withSession { session ->
+        val events = MutableSharedFlow<FfiEngineEvent>(extraBufferCapacity = 8)
+        val hasRead = CountDownLatch(1)
+        val mayGoOn = CountDownLatch(1)
+        val isThrough = CountDownLatch(1)
+        val isLate = AtomicBoolean(false)
+        val engine = object : BayaanNativeEngine by session.nativeEngine {
+            override val engineEvents = events
+            override fun getAppSettings() = session.nativeEngine.getAppSettings().also {
+                if (isLate.getAndSet(false)) {
+                    hasRead.countDown()
+                    mayGoOn.await(30, TimeUnit.SECONDS)
+                }
+            }
+            override fun listBookmarks() = session.nativeEngine.listBookmarks().also {
+                if (hasRead.count == 0L) isThrough.countDown()
+            }
+        }
+        RustBayaanRepository(engine).use { repository ->
+            isLate.set(true)
+            events.emit(FfiEngineEvent.UserDataChanged(listOf(FfiUserDataDomain.SETTINGS, FfiUserDataDomain.BOOKMARKS)))
+            assertTrue(hasRead.await(30, TimeUnit.SECONDS))
+            coroutineScope {
+                val change = launch(Dispatchers.IO) { repository.updatePreferences { it.copy(arabicFontScale = 1.4f) } }
+                withContext(Dispatchers.IO) { withTimeoutOrNull(500.milliseconds) { change.join() } }
+                mayGoOn.countDown()
+            }
+            assertTrue(isThrough.await(30, TimeUnit.SECONDS))
+            assertEquals(1.4f, repository.observePreferences().value.arabicFontScale, 0.001f)
+            assertEquals(1.4f, repository.observeAppSettings().value.arabicFontScale.toFloat(), 0.001f)
         }
     }
 

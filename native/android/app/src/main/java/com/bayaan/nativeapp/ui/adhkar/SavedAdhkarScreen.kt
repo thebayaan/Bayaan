@@ -47,6 +47,7 @@ import com.bayaan.nativeapp.i18n.bayaanPlural
 import com.bayaan.nativeapp.i18n.bayaanString
 import com.bayaan.nativeapp.ui.components.LocalFloatingChromeBottomPadding
 import com.bayaan.nativeapp.ui.theme.Bayaan
+import com.bayaan.nativeapp.ui.theme.windowDp
 import java.io.File
 import kotlinx.coroutines.launch
 
@@ -250,7 +251,7 @@ fun SavedAdhkarScreen(
                                         showTranslation = uiState.layoutSettings.showTranslation,
                                         onClick = { onOpenDhikr(row.dhikr.id) },
                                         modifier = Modifier
-                                            .widthIn(max = 720.dp)
+                                            .widthIn(max = windowDp(720f))
                                             .fillMaxWidth()
                                             .padding(horizontal = horizontalPad)
                                             .padding(bottom = rowGap),

@@ -107,7 +107,8 @@ class RustBayaanRepository(
                     is FfiEngineEvent.UserDataChanged -> {
                         for (domain in event.domains) {
                             when (domain) {
-                                FfiUserDataDomain.SETTINGS -> refreshSettingsFromRust()
+                                // Read without its turn, older settings could be shown after a newer change.
+                                FfiUserDataDomain.SETTINGS -> settingWrites.withLock { refreshSettingsFromRust() }
                                 FfiUserDataDomain.BOOKMARKS ->
                                     nativeBookmarks.value = nativeEngine.listBookmarks()
                                 FfiUserDataDomain.NOTES ->

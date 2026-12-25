@@ -56,7 +56,7 @@ internal fun SearchIdleContent(
         contentAlignment = Alignment.TopCenter,
     ) {
         val columnModifier = if (isTablet) {
-            Modifier.widthIn(max = TABLET_READING_COLUMN_MAX_WIDTH).fillMaxWidth()
+            Modifier.widthIn(max = resultsColumnMaxWidth).fillMaxWidth()
         } else {
             Modifier.fillMaxWidth()
         }
