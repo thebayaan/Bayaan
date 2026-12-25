@@ -569,6 +569,13 @@ sealed interface AudioCommand {
     @Immutable data class MushafSetRepeatCounts(val verseRepeat: Int, val rangeRepeat: Int) : AudioCommand
     @Immutable data class MushafSetRange(val start: VerseKey?, val end: VerseKey?) : AudioCommand
 
+    /**
+     * The rewayah the reader [readerId] shows while it is not the saved one, so that verses are numbered
+     * as on its page; null once it shows the saved one or closes. A reader that closes after the next
+     * one opened takes nothing away from it.
+     */
+    @Immutable data class MushafShowRewayah(val readerId: String, val rewayah: RewayahId?) : AudioCommand
+
     @Immutable
     data class PlayWord(
         val verseKey: VerseKey,
@@ -985,6 +992,7 @@ class InMemoryPlayerBridge(
         is AudioCommand.MushafSetRate,
         is AudioCommand.MushafSetRepeatCounts,
         is AudioCommand.MushafSetRange,
+        is AudioCommand.MushafShowRewayah,
         is AudioCommand.PlayWord,
         AudioCommand.StopWord,
         is AudioCommand.SeekToAyah,

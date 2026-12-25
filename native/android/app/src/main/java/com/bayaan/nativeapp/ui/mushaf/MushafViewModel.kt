@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.bayaan.core.ffi.FfiAppSettingsSnapshot
 import com.bayaan.core.ffi.FfiVerseUnit
 import com.bayaan.nativeapp.analytics.BayaanAnalyticsEvents
+import com.bayaan.nativeapp.core.AudioCommand
 import com.bayaan.nativeapp.core.BayaanRepository
 import com.bayaan.nativeapp.core.PlayerBridge
 import com.bayaan.nativeapp.core.model.LanguageCode
@@ -18,11 +19,15 @@ import com.bayaan.nativeapp.core.toAppModel
 import com.bayaan.nativeapp.ui.settings.AppearanceMode
 import com.bayaan.nativeapp.ui.settings.RustSettingsBridge
 import com.bayaan.nativeapp.ui.theme.ReadingThemeSpec
+import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -55,6 +60,7 @@ class MushafViewModel(
     initialAppearanceMode: AppearanceMode? = null,
     internal val readingAidsStore: MushafReadingAidsStore? = null,
     internal val unitMarksSource: MushafUnitMarksSource? = null,
+    initialRewayah: RewayahId? = null,
     initialSurah: Int? = initialHighlightedVerse?.surah,
     analytics: () -> BayaanAnalyticsEvents? = { null },
     /** The surah saved with a page, when that page is the last one read. */
@@ -63,6 +69,9 @@ class MushafViewModel(
 
     internal val initialPrefs = repository.observePreferences().value
 
+    /** The rewayah a link asked for: shown here without being saved, until one is chosen here or in Settings. */
+    internal var linkRewayah: RewayahId? = initialRewayah
+    internal var lastSavedRewayah: RewayahId = initialPrefs.rewayah
     internal val initialSettings = repository.observeAppSettings().value
     internal val persistedAppearanceMode: AppearanceMode = initialAppearanceMode
         ?: parseAppearanceModePref(repository.getPreferenceSync(RustSettingsBridge.KEY_APPEARANCE_MODE))
@@ -104,7 +113,7 @@ class MushafViewModel(
             },
             recentReads = parseRecentReads(repository.getPreferenceSync(KEY_RECENT_READS)),
             renderer = MushafRenderer.fromScript(initialPrefs.mushafScript),
-            rewayah = initialPrefs.rewayah,
+            rewayah = initialRewayah ?: initialPrefs.rewayah,
             // A saved part of a verse is found once the verses are read: the whole verse is not lit first.
             searchHighlightedVerse = initialHighlightedVerse.takeIf { offeredPart == null },
             searchHighlightedWordPositions = offeredFlash?.wordPositions.orEmpty(),
@@ -184,7 +193,11 @@ class MushafViewModel(
 
     internal val readingSession = MushafReadingSession(analytics)
 
+    private val readerId = UUID.randomUUID().toString()
+    private var rewayahToldToPlayer: RewayahId? = null
+
     init {
+        observeShownRewayah()
         hydrateRustCatalogs()
         observeReadPages()
         observeSharedState()
@@ -207,7 +220,30 @@ class MushafViewModel(
         }
     }
 
-    override fun onCleared() = readingSession.end()
+    override fun onCleared() {
+        tellPlayerRewayah(null)
+        readingSession.end()
+    }
+
+    /** A link's rewayah, and Hafs in place of one that cannot be read, are shown without being saved. */
+    private fun observeShownRewayah() {
+        fun unsaved(shown: RewayahId, saved: RewayahId) = shown.takeIf { it != saved }
+        // At once, before anything can start to play.
+        tellPlayerRewayah(unsaved(_uiState.value.rewayah, initialPrefs.rewayah))
+        viewModelScope.launch {
+            combine(
+                _uiState.map { it.rewayah }.distinctUntilChanged(),
+                repository.observePreferences().map { it.rewayah }.distinctUntilChanged(),
+                ::unsaved,
+            ).collect(::tellPlayerRewayah)
+        }
+    }
+
+    private fun tellPlayerRewayah(rewayah: RewayahId?) {
+        if (rewayah == rewayahToldToPlayer) return
+        rewayahToldToPlayer = rewayah
+        playerBridge.dispatch(AudioCommand.MushafShowRewayah(readerId, rewayah))
+    }
 
     /** A mark on one part of a divided verse names it by the word it starts at (`routeAnchorSelection`). */
     private fun openSavedPart(anchor: HafsAnchor) {
@@ -269,6 +305,7 @@ class MushafViewModel(
             initialAppearanceMode: AppearanceMode? = null,
             readingAidsStore: MushafReadingAidsStore? = null,
             unitMarksSource: MushafUnitMarksSource? = null,
+            initialRewayah: RewayahId? = null,
             initialSurah: Int? = initialHighlightedVerse?.surah,
             analytics: () -> BayaanAnalyticsEvents? = { null },
             lastReadSurah: (page: Int) -> Int? = { null },
@@ -284,6 +321,7 @@ class MushafViewModel(
                     initialAppearanceMode = initialAppearanceMode,
                     readingAidsStore = readingAidsStore,
                     unitMarksSource = unitMarksSource,
+                    initialRewayah = initialRewayah,
                     initialSurah = initialSurah,
                     analytics = analytics,
                     lastReadSurah = lastReadSurah,

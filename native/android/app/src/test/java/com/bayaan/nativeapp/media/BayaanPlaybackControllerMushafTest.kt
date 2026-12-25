@@ -303,6 +303,37 @@ class BayaanPlaybackControllerMushafTest : BayaanPlaybackControllerTestBase() {
     }
 
     @Test
+    fun aReaderShowingAnotherRewayahNumbersTheVersesUntilItCloses() = runTest {
+        TestBayaanRepository().use { repo ->
+            val shown = mutableListOf<RewayahId>()
+            val recording = object : BayaanRepository by repo {
+                override suspend fun mushafPlayerSetDisplayedRewayah(rewayah: RewayahId): FfiUnifiedAudioTransition {
+                    shown += rewayah
+                    return repo.mushafPlayerSetDisplayedRewayah(rewayah)
+                }
+            }
+            repo.cacheWarshTimings()
+            val controller = createControllerHarness(repo = recording).controller
+            runCurrent()
+            controller.dispatchSuspending(AudioCommand.MushafShowRewayah("first", RewayahId.WARSH))
+            assertEquals(RewayahId.WARSH, controller.displayedMushafRewayah)
+            controller.dispatchSuspending(AudioCommand.StartMushafPlayback(warshRequest()))
+            runCurrent()
+
+            // A link to a third rewayah: the next reader opens before the first one is gone.
+            controller.dispatchSuspending(AudioCommand.MushafShowRewayah("second", RewayahId.QALUN))
+            controller.dispatchSuspending(AudioCommand.MushafShowRewayah("first", null))
+            assertEquals(listOf(RewayahId.QALUN), shown)
+            // The saved one counts again only once that reader closes.
+            repo.updatePreferences { it.copy(rewayah = RewayahId.SHUBAH) }
+            runCurrent()
+            assertEquals(RewayahId.QALUN, controller.displayedMushafRewayah)
+            controller.dispatchSuspending(AudioCommand.MushafShowRewayah("second", null))
+            assertEquals(listOf(RewayahId.QALUN, RewayahId.SHUBAH), shown)
+        }
+    }
+
+    @Test
     fun aMushafStartGetsTheTimingVoteThatTheMainPlayerAskedFor() = runTest {
         TestBayaanRepository().use { repo ->
             val rewayatId = "warsh-shared-vote"

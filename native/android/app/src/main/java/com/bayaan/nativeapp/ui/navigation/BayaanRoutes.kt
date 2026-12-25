@@ -1,6 +1,7 @@
 package com.bayaan.nativeapp.ui.navigation
 
 import com.bayaan.core.ffi.FfiReciterCollectionKind
+import com.bayaan.nativeapp.core.model.RewayahId
 import com.bayaan.nativeapp.core.model.VerseKey
 import java.io.ByteArrayOutputStream
 
@@ -45,7 +46,7 @@ object BayaanRoutes {
 
     const val RECITER_DETAIL_PATTERN =
         "reciters/{reciterId}?rewayatId={rewayatId}&surahId={surahId}&startSeconds={startSeconds}"
-    const val MUSHAF_PATTERN = "mushaf/{page}?surah={surah}&ayah={ayah}&word={word}&opened={opened}"
+    const val MUSHAF_PATTERN = "mushaf/{page}?surah={surah}&ayah={ayah}&word={word}&rewayah={rewayah}&opened={opened}"
 
     /** One settings page pushed over what is open, so Back returns there (`router.push('/translations')`). */
     const val SETTINGS_PAGE = "settings-page"
@@ -57,6 +58,7 @@ object BayaanRoutes {
     const val ARG_SURAH = "surah"
     const val ARG_AYAH = "ayah"
     const val ARG_WORD = "word"
+    const val ARG_REWAYAH = "rewayah"
     const val ARG_OPENED_SURAH = "opened"
     const val ARG_END = "end"
     const val ARG_RECITER_ID = "reciterId"
@@ -80,6 +82,8 @@ object BayaanRoutes {
         page: Int,
         verseKey: VerseKey? = null,
         wordPosition: Int? = null,
+        /** The rewayah a link asked for: shown by that reader only, never saved. */
+        rewayah: RewayahId? = null,
         /** The surah the reader is opened for: named as the one being read, with nothing lit. */
         openedSurah: Int? = null,
     ): String {
@@ -90,6 +94,7 @@ object BayaanRoutes {
         return buildString {
             append("mushaf/$safePage?surah=$surah&ayah=$ayah")
             if (safeWord != null) append("&$ARG_WORD=$safeWord")
+            if (rewayah != null) append("&$ARG_REWAYAH=${rewayah.canonicalSlug}")
             if (openedSurah != null && openedSurah in 1..114) append("&$ARG_OPENED_SURAH=$openedSurah")
         }
     }
@@ -169,11 +174,12 @@ object BayaanRoutes {
     }
 
     // ── Parsers ─────────────────────────────────────────────────────────────────────────────
-    /** Parsed `mushaf/{page}?surah=&ayah=&word=` arguments (page strictly coerced to `1..604`). */
+    /** Parsed `mushaf/{page}?surah=&ayah=&word=&rewayah=` arguments (page strictly coerced to `1..604`). */
     data class MushafArgs(
         val page: Int,
         val highlightedVerse: VerseKey?,
         val wordPosition: Int? = null,
+        val rewayah: RewayahId? = null,
         val openedSurah: Int? = null,
     )
 
@@ -183,6 +189,7 @@ object BayaanRoutes {
         ayah: Int?,
         totalPages: Int = MUSHAF_TOTAL_PAGES,
         word: Int? = null,
+        rewayah: String? = null,
         openedSurah: Int? = null,
     ): MushafArgs {
         val maxPages = totalPages.coerceIn(1, MUSHAF_TOTAL_PAGES)
@@ -191,6 +198,7 @@ object BayaanRoutes {
             page = (page ?: 1).coerceIn(1, maxPages),
             highlightedVerse = verse,
             wordPosition = if (verse != null) word?.takeIf { it > 0 } else null,
+            rewayah = RewayahId.entries.firstOrNull { it.canonicalSlug == rewayah },
             openedSurah = openedSurah?.takeIf { it in 1..114 },
         )
     }
@@ -207,6 +215,7 @@ object BayaanRoutes {
             ayah = query["ayah"]?.toIntOrNull(),
             totalPages = totalPages,
             word = query[ARG_WORD]?.toIntOrNull(),
+            rewayah = query[ARG_REWAYAH],
             openedSurah = query[ARG_OPENED_SURAH]?.toIntOrNull(),
         )
     }

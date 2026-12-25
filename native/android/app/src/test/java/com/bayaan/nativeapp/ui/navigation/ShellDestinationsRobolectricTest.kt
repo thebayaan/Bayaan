@@ -27,6 +27,7 @@ import com.bayaan.nativeapp.core.InMemoryPlayerBridge
 import com.bayaan.nativeapp.core.StagedRustSession
 import com.bayaan.nativeapp.core.StagedRustTestHarness
 import com.bayaan.nativeapp.core.model.LanguageCode
+import com.bayaan.nativeapp.core.model.RewayahId
 import com.bayaan.nativeapp.core.model.VerseKey
 import com.bayaan.nativeapp.i18n.BayaanLocalizationController
 import com.bayaan.nativeapp.i18n.BayaanLocalizationProvider
@@ -179,6 +180,27 @@ class ShellDestinationsRobolectricTest {
     }
 
     // @ai-start
+    @Test
+    fun aLinksRewayahIsShownByTheWordStudyOverlayAndNotSaved() = withSession { session ->
+        themed(session) {
+            DeepLinkWordStudyOverlay(
+                args = BayaanRoutes.MushafArgs(
+                    page = 42,
+                    highlightedVerse = VerseKey(2, 255),
+                    wordPosition = 4,
+                    rewayah = RewayahId.WARSH,
+                ),
+                scope = scope(session),
+            )
+        }
+        val dialog = ShadowDialog.getLatestDialog() as ComponentDialog
+        composeRule.runOnUiThread { dialog.onBackPressedDispatcher.onBackPressed() }
+        composeRule.waitForIdle()
+
+        assertTrue(composeRule.onAllNodesWithText("Warsh", substring = true).fetchSemanticsNodes().isNotEmpty())
+        assertEquals(RewayahId.HAFS, session.repository.observePreferences().value.rewayah)
+    }
+
     @Test
     fun theCollectionScreenShowsAPushedPlaylistAndBackLeavesThePage() = withSession { session ->
         themed(session) {

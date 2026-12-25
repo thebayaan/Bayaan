@@ -255,6 +255,9 @@ class BayaanPlaybackController(
     var analyticsEvents: BayaanAnalyticsEvents? = null
 
     internal var displayedMushafRewayah: RewayahId = RewayahId.HAFS
+
+    /** The reader that shows another rewayah than the saved one, and that rewayah. */
+    private var shownByReader: Pair<String, RewayahId>? = null
     internal var followAlongEnabled: Boolean = true
     internal var lastLoadedMushafUrl: String? = null
     internal var lastLoadedMushafSurah: Int? = null
@@ -376,10 +379,7 @@ class BayaanPlaybackController(
         // Verse labels and follow-along use the numbering of the Mushaf on screen.
         scope.launch {
             repository.observePreferences().collect { preferences ->
-                if (displayedMushafRewayah != preferences.rewayah) {
-                    displayedMushafRewayah = preferences.rewayah
-                    renumberMushafSession(preferences.rewayah)
-                }
+                transitionMutex.withLock { updateDisplayedRewayah(preferences.rewayah) }
                 if (followAlongEnabled != preferences.followAlongEnabled) {
                     transitionMutex.withLock {
                         followAlongEnabled = preferences.followAlongEnabled
@@ -621,13 +621,22 @@ class BayaanPlaybackController(
         }
     }
 
-    /** Verse labels and repeats of a running Mushaf session follow the Mushaf now on screen. */
-    private suspend fun renumberMushafSession(rewayah: RewayahId) {
-        transitionMutex.withLock {
-            if (_uiState.value.mushafState?.active != true) return
-            runSuspendCatching { repository.mushafPlayerSetDisplayedRewayah(rewayah) }
-                .onSuccess { applyUnifiedTransition(transition = it, owned = true) }
+    internal suspend fun showRewayah(command: AudioCommand.MushafShowRewayah) {
+        when {
+            command.rewayah != null -> shownByReader = command.readerId to command.rewayah
+            shownByReader?.first == command.readerId -> shownByReader = null
         }
+        updateDisplayedRewayah(repository.observePreferences().value.rewayah)
+    }
+
+    /** Verse labels and repeats of a running Mushaf session follow the Mushaf now on screen. */
+    private suspend fun updateDisplayedRewayah(saved: RewayahId) {
+        val rewayah = shownByReader?.second ?: saved
+        if (displayedMushafRewayah == rewayah) return
+        displayedMushafRewayah = rewayah
+        if (_uiState.value.mushafState?.active != true) return
+        runSuspendCatching { repository.mushafPlayerSetDisplayedRewayah(rewayah) }
+            .onSuccess { applyUnifiedTransition(transition = it, owned = true) }
     }
 
     /** The numbering to ask verse units in: the main player's own rewayah, else the Mushaf on screen. */

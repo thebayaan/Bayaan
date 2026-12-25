@@ -352,6 +352,8 @@ internal suspend fun BayaanPlaybackController.handleCommand(command: AudioComman
             applyUnifiedTransition(transition = transition, owned = true)
         }
 
+        is AudioCommand.MushafShowRewayah -> showRewayah(command)
+
         is AudioCommand.PlayWord -> {
             val transition = repository.audioPlayWord(
                 verseKey = command.verseKey,

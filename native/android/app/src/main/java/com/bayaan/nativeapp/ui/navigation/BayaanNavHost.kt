@@ -1,6 +1,5 @@
 package com.bayaan.nativeapp.ui.navigation
 
-import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -176,14 +175,14 @@ fun BayaanNavHost(
         }
     }
 
-    val navigateToMushafPageWithWord: (Int, VerseKey?, Int?) -> Unit = remember(navigateToMushafRoute) {
-        { page, verse, wordPosition ->
-            navigateToMushafRoute(BayaanRoutes.mushaf(page, verse, wordPosition))
+    val navigateToMushafPageWithWord: (Int, VerseKey?, Int?, RewayahId?) -> Unit = remember(navigateToMushafRoute) {
+        { page, verse, wordPosition, rewayah ->
+            navigateToMushafRoute(BayaanRoutes.mushaf(page, verse, wordPosition, rewayah))
         }
     }
 
     val navigateToMushafPage: (Int, VerseKey?) -> Unit = remember(navigateToMushafPageWithWord) {
-        { page, verse -> navigateToMushafPageWithWord(page, verse, null) }
+        { page, verse -> navigateToMushafPageWithWord(page, verse, null, null) }
     }
 
     val navigateToVerse: (VerseKey) -> Unit = remember(repository, prefs.mushafScript, navigateToMushafPage) {
@@ -444,21 +443,18 @@ fun BayaanNavHost(
     // Deep-link, App Link, Share-In, and Widget command routing.
     LaunchedEffect(pendingDeepLink, prefs.mushafScript) {
         withContext(Dispatchers.Main.immediate) {
-            // The rewayah is switched before the page is looked up, so no page of another one shows meanwhile.
-            suspend fun switchRewayah(rewayah: RewayahId?, page: Int) {
-                val message = restoreLinkRewayah(repository, strings, rewayah, page) ?: return
-                Toast.makeText(context.applicationContext, message, Toast.LENGTH_SHORT).show()
-            }
+            // A link's `rewayah` never changes the saved one. The React Native app saves it; not doing so is
+            // the native apps' own decision (RC-12, D4-27; `BayaanRootView+DeepLinks.swift`).
             when (val target = pendingDeepLink) {
                 is DeepLinkTarget.MushafPage -> {
                     val page = target.page ?: runCatching { repository.getLastReadPage() }.getOrDefault(1)
-                    switchRewayah(target.rewayah, page)
-                    navigateToMushafRoute(BayaanRoutes.mushaf(page, openedSurah = target.surah))
+                    navigateToMushafRoute(
+                        BayaanRoutes.mushaf(page, rewayah = target.rewayah, openedSurah = target.surah),
+                    )
                     onDeepLinkConsumed()
                 }
                 is DeepLinkTarget.QuranVerse -> {
                     val page = repository.getPageForVerse(target.verseKey, prefs.mushafScript)
-                    switchRewayah(target.rewayah, page)
                     navigateToMushafPageWithWord(
                         page.coerceIn(1, BayaanRoutes.MUSHAF_TOTAL_PAGES),
                         target.verseKey,
@@ -467,6 +463,7 @@ fun BayaanNavHost(
                         target.wordPosition.takeIf {
                             target.rewayah == null || target.rewayah == RewayahId.HAFS
                         },
+                        target.rewayah,
                     )
                     onDeepLinkConsumed()
                 }
