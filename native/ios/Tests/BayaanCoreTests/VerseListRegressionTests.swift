@@ -37,14 +37,24 @@ final class VerseListRegressionTests: XCTestCase {
     }
 
     func testScrollingReportsThePageOfTheTopRow() {
-        let row = ReadingListPaging.rowID(page: 43, rowKey: "2:257")
-        XCTAssertEqual(ReadingListPaging.page(ofRowID: row), 43)
-        XCTAssertNotEqual(row, ReadingListPaging.rowID(page: 44, rowKey: "2:257"))
+        XCTAssertEqual(ReadingListPaging.pageToReport(topRowPage: 43, currentPage: 42, isPositioning: false), 43)
+        XCTAssertNil(ReadingListPaging.pageToReport(topRowPage: 43, currentPage: 43, isPositioning: false))
+        XCTAssertNil(ReadingListPaging.pageToReport(topRowPage: 43, currentPage: 42, isPositioning: true))
+        XCTAssertNil(ReadingListPaging.pageToReport(topRowPage: nil, currentPage: 42, isPositioning: false))
+    }
 
-        XCTAssertEqual(ReadingListPaging.pageToReport(topRowID: row, currentPage: 42, isPositioning: false), 43)
-        XCTAssertNil(ReadingListPaging.pageToReport(topRowID: row, currentPage: 43, isPositioning: false))
-        XCTAssertNil(ReadingListPaging.pageToReport(topRowID: row, currentPage: 42, isPositioning: true))
-        XCTAssertNil(ReadingListPaging.pageToReport(topRowID: nil, currentPage: 42, isPositioning: false))
+    /// Warsh 4:44 begins on page 85 and ends on page 86: each of them has the whole verse as a row.
+    func testAVerseOverAPageBreakIsListedOnce() {
+        func row(_ ayah: UInt16) -> VerseByVerseRowItem {
+            Self.warshRow("4:\(ayah)", hafs: [VerseKey(surah: 4, ayah: ayah)])
+        }
+        let pages: [UInt16: [VerseByVerseRowItem]] = [85: [row(43), row(44)], 86: [row(44), row(45)]]
+        let both = ReadingListPaging.flowRows(on: 85...86) { pages[$0] ?? [] }
+        XCTAssertEqual(both.map(\.id), ["4:43", "4:44", "4:45"])
+        XCTAssertEqual(both.map(\.page), [85, 85, 86])
+        // The row keeps its identity when the page before is loaded, so the list does not move.
+        let second = ReadingListPaging.flowRows(on: 86...86) { pages[$0] ?? [] }
+        XCTAssertEqual(second.map(\.id), ["4:44", "4:45"])
     }
 
     /// Warsh numbers Hafs 2:3 as 2:2: a jump to a Hafs verse must not take a row's own number for a Hafs one.

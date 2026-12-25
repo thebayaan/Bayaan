@@ -731,6 +731,7 @@ public final class MushafReaderStore {
         guard (1...totalPages).contains(page) else { return }
         showRecentReads(try? engine.resumeRecentRead(index: UInt32(index), nowMs: Self.nowMs()))
         jumpNonce &+= 1
+        listSurahJump = nil
         onPageSettled(page)
     }
 
@@ -775,6 +776,7 @@ public final class MushafReaderStore {
 
     public func jumpToPage(_ page: UInt16) {
         jumpNonce &+= 1
+        listSurahJump = nil
         startRecentRead(page: page)
         onPageSettled(page)
     }
@@ -793,6 +795,7 @@ public final class MushafReaderStore {
     public func jumpToJuz(_ juz: UInt8) {
         if let target = try? engine.pageForJuz(juz: juz, script: script) {
             jumpNonce &+= 1
+            listSurahJump = nil
             startRecentRead(page: target)
             onPageSettled(target)
         }
@@ -801,6 +804,7 @@ public final class MushafReaderStore {
     public func jumpToHizb(_ hizb: UInt8) {
         let target = MushafMetadata.startPageForHizb(hizb, script: script)
         jumpNonce &+= 1
+        listSurahJump = nil
         startRecentRead(page: target)
         onPageSettled(target)
     }

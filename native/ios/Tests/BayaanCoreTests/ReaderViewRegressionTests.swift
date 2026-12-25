@@ -222,11 +222,19 @@ final class ReaderViewRegressionTests: XCTestCase {
             items.map { $0.destination(rewayah: rewayah, units: units) }
         }
         let kursi = VerseKey(surah: 2, ayah: 255)
+        // Warsh 2:254 is the second part of Hafs 2:255, and it alone is opened again.
+        let second = try XCTUnwrap(
+            MushafSearchVerses.queryTarget(surah: 2, ayah: 254, rewayah: .warsh, units: Self.warshBaqarah)
+        )
+        XCTAssertEqual(second.displayKey, "2:254")
         XCTAssertEqual(
             opened(.warsh, Self.warshBaqarah),
-            [.verse(kursi), .verse(kursi), .page(582), .page(42), .surah(2)]
+            [.verse(kursi), .target(second), .page(582), .page(42), .surah(2)]
         )
-        XCTAssertEqual(opened(.hafs, [])[1], .verse(kursi))
+        XCTAssertEqual(
+            opened(.hafs, [])[1],
+            MushafSearchVerses.queryTarget(surah: 2, ayah: 255, rewayah: .hafs, units: []).map { .target($0) }
+        )
         // While the verses load, the page opens and no verse is named.
         XCTAssertEqual(opened(.warsh, [])[1], .pageOfVerse(kursi))
         XCTAssertEqual(items.map { $0.needsHafsLabel(shown: .warsh) }, [true, false, false, false, false])
