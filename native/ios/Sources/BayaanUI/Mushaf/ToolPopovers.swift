@@ -217,6 +217,7 @@ public struct AmbientSoundsPopoverContentView: View {
                     Toggle("", isOn: masterToggle)
                         .labelsHidden()
                         .tint(themeSpec.accent)
+                        .accessibilityLabel(titleText)
                 }
 
                 // Master volume
