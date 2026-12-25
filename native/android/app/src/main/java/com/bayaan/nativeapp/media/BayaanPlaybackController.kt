@@ -3,6 +3,7 @@ package com.bayaan.nativeapp.media
 import android.content.ComponentName
 import android.content.Context
 import android.graphics.Bitmap
+import android.util.Log
 import androidx.core.graphics.drawable.toBitmap
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaController
@@ -52,6 +53,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -166,6 +168,9 @@ class BayaanPlaybackController(
      * by one coroutine and never held over a download or a delay.
      */
     internal val transitionMutex = Mutex()
+
+    /** Commands from [dispatch], run in the order they were made, whichever thread made them. */
+    private val commandQueue = Channel<AudioCommand>(Channel.UNLIMITED)
 
     /** Keep database writes in the order they were made. */
     internal val historyWriteMutex = Mutex()
@@ -337,6 +342,13 @@ class BayaanPlaybackController(
             }
         }
         this.wordBackend.setOnWordFailedListener { launchWordCallback { handleWordFailed() } }
+
+        scope.launch {
+            for (command in commandQueue) {
+                runSuspendCatching { dispatchSuspending(command) }
+                    .onFailure { Log.w("BayaanPlayback", "Command failed: ${command::class.simpleName}", it) }
+            }
+        }
 
         // Keep UI ambient projection synced with single-sound AmbientAudioMixer.
         scope.launch {
@@ -649,9 +661,7 @@ class BayaanPlaybackController(
 
     /** Dispatches an [AudioCommand] from Compose UI, Media3 notification, or hardware buttons. */
     override fun dispatch(command: AudioCommand) {
-        scope.launch {
-            dispatchSuspending(command)
-        }
+        commandQueue.trySend(command)
     }
 
     /** Suspending sequential entry point for dispatching an [AudioCommand] through Rust `UnifiedAudioState`. */

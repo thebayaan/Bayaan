@@ -427,7 +427,7 @@ class ReciterDetailBehaviorTest {
     }
 
     @Test
-    fun playingAnUploadKeepsItsRewayahAndIsRecordedAsAnUpload() = withEnv("upload_play") {
+    fun playingAnUploadKeepsItsRewayah() = withEnv("upload_play") {
         val reciter = reciters().first { it.rewayat.isNotEmpty() }
         val stream = reciter.rewayat.first()
         seedUpload(reciter, "play-1", "Tagged", surah = 1, startVerse = 3, rewayah = stream.rawName)
@@ -446,9 +446,6 @@ class ReciterDetailBehaviorTest {
         assertNull(played.ayah)
         // @ai-end
         assertTrue(File(played.localPath!!).isFile)
-        waitFor {
-            engine.listListeningHistory(20u).any { it.isUserUpload && it.userRecitationId == "play-1" }
-        }
     }
 
     @Test

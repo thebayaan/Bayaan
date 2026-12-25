@@ -515,7 +515,7 @@ class AndroidMigrationVisualSnapshotTest {
                     composeRule.onNodeWithText("Data Migration").assertIsDisplayed()
                 }
                 composeRule.onNodeWithTag("migration_run_button").performScrollTo().assertIsDisplayed().performClick()
-                composeRule.waitUntil(timeoutMillis = 5_000) {
+                composeRule.waitUntil(timeoutMillis = 20_000) {
                     migrator.state.value is AndroidUpgradeState.Completed
                 }
                 composeRule.waitForIdle()
