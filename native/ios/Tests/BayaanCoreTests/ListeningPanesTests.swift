@@ -507,6 +507,14 @@ final class ListeningPanesTests: XCTestCase {
         }
         XCTAssertEqual(started(2, 100, 100, warsh), [101, 101])
         XCTAssertEqual(started(106, 5, 5, warsh), [4, 4])
+        let half = VerseRepeatStudioSheet.startConfig(
+            VerseRepeatStudioConfig(surahNumber: 106), from: 5, to: 5, numbering: warsh
+        )
+        XCTAssertEqual(half.startUnit?.ayah, 5, "Only the picked half of the divided verse repeats")
+        XCTAssertEqual(half.endUnit, half.startUnit)
+        let reopened = VerseRepeatStudioSheet.unitRange(of: half, numbering: warsh)
+        XCTAssertEqual(reopened?.from, 5)
+        XCTAssertEqual(reopened?.to, 5)
 
         func shown(_ surah: UInt16, _ from: UInt16, _ to: UInt16, recited: UInt16? = nil) -> [UInt16] {
             let result = VerseRepeatStudioSheet.pickerRange(

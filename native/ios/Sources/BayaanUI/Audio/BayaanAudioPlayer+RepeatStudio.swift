@@ -283,10 +283,12 @@ extension BayaanAudioPlayer {
                         ? activeRewayatIdForTimings
                         : playbackState.currentTrack?.rewayahId,
                     reciterRewayahName: activeReciterRewayahNameForTimings,
-                    // The studio's range is in Hafs verses, so Main must loop whole Hafs verses.
+                    // Without units the range is in Hafs verses, so Main must loop whole Hafs verses.
                     mushafRewayah: targetSource == .main ? .hafs : displayedMushafRewayah,
                     rawTimings: currentRawTimingsForRepeatStudio(surah: resolved.surahNumber),
-                    seekToStart: seekToStart
+                    seekToStart: seekToStart,
+                    rangeStartUnit: resolved.startUnit,
+                    rangeEndUnit: resolved.endUnit
                 )
                 if let transition = try? engine.audioRepeatStudioStart(req) {
                     applyOwnedUnifiedTransition(transition)
