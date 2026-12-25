@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.bayaan.core.ffi.FfiCatalogReciter
+import com.bayaan.core.ffi.FfiDownloadedSurah
 import com.bayaan.core.ffi.FfiUserUpload
 import com.bayaan.core.ffi.FfiUserUploadCategory
 import com.bayaan.core.ffi.FfiUserUploadType
@@ -326,6 +327,23 @@ class ReciterDetailExtrasTest {
         composeRule.onAllNodesWithContentDescription(more).onFirst().performClick()
         tap(strings.get("sheets:options.learnAboutSurah"))
         waitFor { hasTag("surah_info_sheet") }
+    }
+
+    @Test
+    fun theMenuKnowsADownloadOfAnOldAppVersionAndRemovesIt() = withShell("old_download") {
+        val reciter = anyReciter()
+        val surah = reciter.rewayat.first().surahList.minOrNull() ?: 1u.toUShort()
+        engine.upsertDownloadedSurah(
+            FfiDownloadedSurah(reciter.id, "", surah, "downloads/old.mp3", 5uL, 1_700_000_000_000L),
+        )
+        composeRule.setContent { Content { Page(reciter) } }
+        val more = strings.get("home:surahItem.moreOptions")
+        waitFor { composeRule.onAllNodesWithContentDescription(more).fetchSemanticsNodes().isNotEmpty() }
+        composeRule.onAllNodesWithContentDescription(more).onFirst().performClick()
+        tap(strings.get("sheets:downloadOptions.removeTitle"))
+        waitForText(strings.get("sheets:downloadOptions.removeMessage"))
+        tap(strings.get("common:actions.remove"))
+        waitFor { engine.downloadsForReciterSorted(reciter.id).isEmpty() }
     }
 
     // ── Portraits ────────────────────────────────────────────────────────────

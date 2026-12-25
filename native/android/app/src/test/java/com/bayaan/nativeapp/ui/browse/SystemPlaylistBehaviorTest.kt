@@ -19,6 +19,7 @@ import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
 import com.bayaan.core.ffi.FfiBrowseRecitersFilter
+import com.bayaan.core.ffi.FfiDownloadedSurah
 import com.bayaan.core.ffi.FfiReciterBrowseSortMode
 import com.bayaan.nativeapp.core.AudioCommand
 import com.bayaan.nativeapp.core.createMainThreadComposeRule
@@ -212,6 +213,29 @@ class SystemPlaylistBehaviorTest {
         assertTrue(!hasNodeWithText(shell.strings.get("sheets:options.playNow")))
     }
     // @ai-end
+
+    @Test
+    fun aDownloadOfAnOldAppVersionIsNotOfferedAgainAndCanBeRemoved() {
+        lateinit var reciterId: String
+        withScreen(
+            before = { shell ->
+                val target = shell.engine.resolveReciterForSystemPlaylistSeeded(PLAYLIST, SEED)!!
+                reciterId = target.reciter.id
+                assertEquals(target.reciter.rewayat.first().id, target.rewayah.id)
+                val surah = shell.engine.getSystemPlaylist(PLAYLIST)!!.surahIds.first().toInt().toUShort()
+                shell.engine.upsertDownloadedSurah(
+                    FfiDownloadedSurah(reciterId, "", surah, "downloads/old.mp3", 5uL, 1_700_000_000_000L),
+                )
+            },
+        ) {
+            openOptions()
+            waitFor { hasNodeWithText(shell.strings.get("sheets:downloadOptions.removeTitle")) }
+            tapOption("sheets:downloadOptions.removeTitle")
+            waitFor { hasNodeWithText(shell.strings.get("sheets:downloadOptions.removeMessage")) }
+            composeRule.onNodeWithText(shell.strings.get("common:actions.remove")).performClick()
+            waitFor { shell.engine.downloadsForReciterSorted(reciterId).isEmpty() }
+        }
+    }
 
     @Test
     fun removeDownloadAsksFirst() {
