@@ -286,7 +286,7 @@ final class AppWalkAdhkarUITests: AppWalkCase {
     func testH_SwipeBackFromALink() {
         flow = "adhkar-back"
         openMorning("81")
-        let window = app.windows.firstMatch
+        var window: XCUIElement { app.windows.firstMatch }
         window.coordinate(withNormalizedOffset: CGVector(dx: 0.004, dy: 0.25))
             .press(forDuration: 0.05, thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.25)))
         waitForStillScreen()
