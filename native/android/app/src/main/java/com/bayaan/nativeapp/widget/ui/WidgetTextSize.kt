@@ -22,7 +22,7 @@ internal fun widgetTextFactor(fontScale: Float, size: DpSize): Float {
 
 @Composable
 internal fun widgetTextFactor(context: Context = LocalContext.current): Float =
-    widgetTextFactor(context.resources.configuration.fontScale, LocalSize.current)
+    widgetTextFactor(fontScaleOf(context), LocalSize.current)
 
 /** The text size of a widget: sp that respect how little room a small cell has. */
 val Int.widgetSp: TextUnit
@@ -30,7 +30,10 @@ val Int.widgetSp: TextUnit
 
 /** A letter or a number that fills a box of fixed size, whatever the system's font size is. */
 val Int.boxedSp: TextUnit
-    @Composable get() = (this / LocalContext.current.resources.configuration.fontScale).sp
+    @Composable get() = (this / fontScaleOf(LocalContext.current)).sp
 
 val Float.boxedSp: TextUnit
-    @Composable get() = (this / LocalContext.current.resources.configuration.fontScale).sp
+    @Composable get() = (this / fontScaleOf(LocalContext.current)).sp
+
+/** A widget is composed anew when the font size changes, and Glance has no `LocalConfiguration`. */
+private fun fontScaleOf(context: Context): Float = context.resources.configuration.fontScale
