@@ -2,6 +2,7 @@
 package com.bayaan.nativeapp.core
 
 import android.app.Application
+import android.os.Build
 import java.io.File
 import java.net.JarURLConnection
 import java.util.jar.JarFile
@@ -13,12 +14,14 @@ import org.junit.runner.RunWith
 import org.objectweb.asm.ClassReader
 import org.objectweb.asm.Opcodes
 import org.objectweb.asm.tree.AbstractInsnNode
+import org.objectweb.asm.tree.AnnotationNode
 import org.objectweb.asm.tree.ClassNode
 import org.objectweb.asm.tree.FieldInsnNode
 import org.objectweb.asm.tree.InsnNode
 import org.objectweb.asm.tree.IntInsnNode
 import org.objectweb.asm.tree.JumpInsnNode
 import org.objectweb.asm.tree.LookupSwitchInsnNode
+import org.objectweb.asm.tree.MethodInsnNode
 import org.objectweb.asm.tree.MethodNode
 import org.objectweb.asm.tree.TableSwitchInsnNode
 import org.objectweb.asm.tree.TypeInsnNode
@@ -27,27 +30,28 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 /**
- * A cast to a class the phone's Android does not have ends the app, even when the value is null; the JVM lets
- * null pass, so no other test sees it. `remember { font as? Font }` makes such a cast outside any version check.
+ * Follows the app's compiled code as each older Android runs it and finds what that Android does not have:
+ * classes, methods and fields. No other test sees a cast to a missing class: the phone ends the app there even
+ * when the value is null, the JVM lets null pass. `remember { font as? Font }` makes one outside any version check.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [OldAndroidBytecodeTest.MIN_SDK], application = Application::class)
+@Config(sdk = [24, 26, 28, 29, 30, 31], application = Application::class)
 class OldAndroidBytecodeTest {
+    private val sdk = Build.VERSION.SDK_INT
 
     @Test
-    fun noCastReachesAClassTheOldestAndroidDoesNotHave() {
+    fun theAppReachesNothingThatThisAndroidDoesNotHave() {
         val classes = appClasses()
         assertTrue("${classes.size} classes", classes.size > 1_000)
-        assertFalse(isMissing("android/graphics/Paint"))
-        assertTrue("Android 10 brought it", isMissing("android/graphics/fonts/Font"))
+        assertFalse(isMissingClass("android/graphics/Paint"))
+        assertEquals("Android 10 brought it", sdk < 29, isMissingClass("android/graphics/fonts/Font"))
+        assertEquals("Android 12 brought it", sdk < 31, isMissingMethod("android/graphics/Canvas", "drawGlyphs"))
         val found = classes.flatMap { bytes ->
             val node = ClassNode().also { ClassReader(bytes).accept(it, ClassReader.SKIP_FRAMES) }
-            if (node.name.isForNewerAndroid() || node.invisibleAnnotations.orEmpty().any { it.desc == REQUIRES_API }) {
-                return@flatMap emptyList()
-            }
+            if (node.isForNewerAndroid()) return@flatMap emptyList()
             node.methods
-                .filterNot { method -> method.invisibleAnnotations.orEmpty().any { it.desc == REQUIRES_API } }
-                .flatMap { method -> method.castsReached().map { "${node.name}.${method.name}: $it" } }
+                .filterNot { it.invisibleAnnotations.isForNewerAndroid() }
+                .flatMap { method -> method.missingReached().map { "${node.name}.${method.name}: $it" } }
         }
         assertEquals(emptyList<String>(), found.distinct())
     }
@@ -69,23 +73,23 @@ class OldAndroidBytecodeTest {
         }
     }
 
-    /** Follows the method as Android [MIN_SDK] runs it: a comparison of `SDK_INT` with a number takes one way only. */
-    private fun MethodNode.castsReached(): List<String> {
+    // ── The code ─────────────────────────────────────────────────────────────
+
+    /** Follows the method as this Android runs it: a comparison of `SDK_INT` with a number takes one way only. */
+    private fun MethodNode.missingReached(): List<String> {
         val start = instructions.first ?: return emptyList()
         val seen = HashSet<AbstractInsnNode>()
         val open = ArrayDeque(listOf(start))
         // A handler counts as reached: it may be, once its block is.
         tryCatchBlocks.forEach { open += it.handler }
-        val casts = ArrayList<String>()
+        val missing = ArrayList<String>()
         while (open.isNotEmpty()) {
             val insn = open.removeLast()
             if (!seen.add(insn)) continue
-            if (insn is TypeInsnNode && insn.opcode in listOf(Opcodes.CHECKCAST, Opcodes.INSTANCEOF)) {
-                insn.desc.removePrefix("[").removePrefix("L").removeSuffix(";").takeIf(::isMissing)?.let(casts::add)
-            }
+            insn.missing()?.let(missing::add)
             when (insn) {
                 is JumpInsnNode -> {
-                    val taken = if (insn.opcode == Opcodes.GOTO) true else insn.takenOnOldAndroid()
+                    val taken = if (insn.opcode == Opcodes.GOTO) true else insn.takenHere()
                     if (taken != false) open += insn.label
                     if (taken != true) insn.next?.let(open::add)
                 }
@@ -97,21 +101,28 @@ class OldAndroidBytecodeTest {
                 else -> insn.next?.let(open::add)
             }
         }
-        return casts
+        return missing
+    }
+
+    private fun AbstractInsnNode.missing(): String? = when (this) {
+        is TypeInsnNode -> desc.substringAfterLast('[').removePrefix("L").removeSuffix(";").takeIf(::isMissingClass)
+        is MethodInsnNode -> "$owner.$name$desc".takeIf { isMissingClass(owner) || isMissingMethod(owner, name, desc) }
+        is FieldInsnNode -> "$owner.$name".takeIf { isMissingClass(owner) || isMissingField(owner, name) }
+        else -> null
     }
 
     /** For `SDK_INT <op> number`: whether the jump is taken; null for any other jump. */
-    private fun JumpInsnNode.takenOnOldAndroid(): Boolean? {
+    private fun JumpInsnNode.takenHere(): Boolean? {
         val number = (previousReal() as? IntInsnNode) ?: return null
         val field = number.previousReal() as? FieldInsnNode ?: return null
         if (field.owner != "android/os/Build\$VERSION" || field.name != "SDK_INT") return null
         return when (opcode) {
-            Opcodes.IF_ICMPLT -> MIN_SDK < number.operand
-            Opcodes.IF_ICMPGE -> MIN_SDK >= number.operand
-            Opcodes.IF_ICMPGT -> MIN_SDK > number.operand
-            Opcodes.IF_ICMPLE -> MIN_SDK <= number.operand
-            Opcodes.IF_ICMPEQ -> MIN_SDK == number.operand
-            Opcodes.IF_ICMPNE -> MIN_SDK != number.operand
+            Opcodes.IF_ICMPLT -> sdk < number.operand
+            Opcodes.IF_ICMPGE -> sdk >= number.operand
+            Opcodes.IF_ICMPGT -> sdk > number.operand
+            Opcodes.IF_ICMPLE -> sdk <= number.operand
+            Opcodes.IF_ICMPEQ -> sdk == number.operand
+            Opcodes.IF_ICMPNE -> sdk != number.operand
             else -> null
         }
     }
@@ -119,21 +130,44 @@ class OldAndroidBytecodeTest {
     private fun AbstractInsnNode.previousReal(): AbstractInsnNode? =
         generateSequence(previous) { it.previous }.firstOrNull { it.opcode >= 0 }
 
-    /** The classes of Android [MIN_SDK] itself: the class path holds the newest one's too, for what is missing here. */
-    private val androidClasses: Set<String> by lazy {
-        JarFile(RuntimeEnvironment.getAndroidFrameworkJarPath().toFile()).use { jar ->
-            jar.entries().asSequence().map { it.name.removeSuffix(".class") }.toSet()
+    /** Code that is only called behind a version check: `@RequiresApi(31)`, or a helper named `Api31...`. */
+    private fun ClassNode.isForNewerAndroid(): Boolean = invisibleAnnotations.isForNewerAndroid() ||
+        Regex("Api(\\d\\d)").find(name)?.let { it.groupValues[1].toInt() > sdk } == true
+
+    private fun List<AnnotationNode>?.isForNewerAndroid(): Boolean = orEmpty().any { annotation ->
+        annotation.desc == "Landroidx/annotation/RequiresApi;" &&
+            annotation.values.orEmpty().filterIsInstance<Int>().any { it > sdk }
+    }
+
+    // ── This Android ─────────────────────────────────────────────────────────
+
+    /** Its own library: the class path also holds the newest Android's, for whatever is missing here. */
+    private val android = JarFile(RuntimeEnvironment.getAndroidFrameworkJarPath().toFile())
+    private val known = HashMap<String, ClassNode?>()
+
+    private fun androidClass(name: String): ClassNode? = known.getOrPut(name) {
+        android.getEntry("$name.class")?.let { entry ->
+            val bytes = android.getInputStream(entry).use { it.readBytes() }
+            ClassNode().also { ClassReader(bytes).accept(it, ClassReader.SKIP_CODE or ClassReader.SKIP_DEBUG) }
         }
     }
 
-    private fun isMissing(name: String): Boolean = name.startsWith("android/") && name !in androidClasses
-
-    /** Helpers that are only called behind a version check, named so. */
-    private fun String.isForNewerAndroid(): Boolean = Regex("Api\\d\\d").containsMatchIn(this)
-
-    companion object {
-        /** `minSdk` of the app. */
-        const val MIN_SDK = 24
-        private const val REQUIRES_API = "Landroidx/annotation/RequiresApi;"
+    /** [name] and all it inherits from; a parent from Java itself, such as a stream, is not looked into. */
+    private fun withParents(name: String): Sequence<ClassNode> {
+        val node = androidClass(name) ?: return emptySequence()
+        return sequenceOf(node) + (listOfNotNull(node.superName) + node.interfaces).asSequence().flatMap(::withParents)
     }
+
+    private fun isMissingClass(name: String): Boolean = name.startsWith("android/") && androidClass(name) == null
+
+    private fun isMissingMethod(owner: String, name: String, desc: String? = null): Boolean {
+        if (!owner.startsWith("android/")) return false
+        val parents = withParents(owner).toList()
+        val inheritsFromJava = parents.any { it.superName?.startsWith("java/io/") == true }
+        return !inheritsFromJava && parents.flatMap { it.methods }
+            .none { it.name == name && (desc == null || it.desc == desc) }
+    }
+
+    private fun isMissingField(owner: String, name: String): Boolean =
+        owner.startsWith("android/") && withParents(owner).flatMap { it.fields }.none { it.name == name }
 }
