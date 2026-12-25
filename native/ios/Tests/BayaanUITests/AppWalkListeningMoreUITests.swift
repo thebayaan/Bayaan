@@ -459,7 +459,8 @@ final class AppWalkListeningMoreUITests: AppWalkCase {
         adhkarCard.tap()
         tap(element("adhkar_bento_card_morning-adhkar"), "Morning adhkar", timeout: 30)
         tap(element("adhkar_play_all_button"), "Play All of the adhkar")
-        let toggle = element("adhkar_session_player_toggle")
+        // Play All opens the first dhikr and turns the pages as it goes.
+        let toggle = element("dhikr_reader_play_button")
         require(waitUntil(45) { toggle.exists && toggle.label.hasPrefix("Pause") }, "the adhkar to play")
         require(waitUntil(10) { !smallPlayerButton.exists || smallPlayerButton.label == "Play" }, "\(name) to stop for the adhkar")
         shot("adhkar-took-over")
@@ -483,14 +484,16 @@ final class AppWalkListeningMoreUITests: AppWalkCase {
         for (screen, arguments) in [
             ("Home", ["-BayaanStartTab", "home", "-BayaanLanguage", "en"]),
             ("the reader", ["-BayaanStartMushafPage", "3", "-BayaanLanguage", "en"]),
+            // The lost tap came soon after the reader had closed.
+            ("the reader, at once", ["-BayaanStartMushafPage", "3", "-BayaanLanguage", "en"]),
         ] {
             launch(arguments)
-            if screen == "the reader" {
+            if screen != "Home" {
                 seeReader(page: 3)
                 leaveReader()
             }
             require(waitUntil(30) { smallPlayerButton.exists }, "the mini player after \(screen)")
-            waitForStillScreen()
+            if !screen.hasSuffix("at once") { waitForStillScreen() }
             var taps = 0
             while taps < 4 {
                 smallPlayerButton.tap()
@@ -609,12 +612,30 @@ final class AppWalkListeningMoreUITests: AppWalkCase {
         waitForStillScreen()
         shot("chosen")
 
-        launch(["-BayaanStartTab", "search", "-BayaanLanguage", "en"])
-        let playlist = element(identifierStartsWith: "explore_playlist_")
-        scrollTo(playlist, "a playlist in Search")
-        playlist.tap()
-        tap(element("system_playlist_play_all"), "Play All of the playlist")
-        require(waitUntil(45) { smallPlayer.exists && smallPlayerButton.label == "Pause" }, "the playlist to play")
+        // Bayaan's own playlists pick a reciter at random; a surah of the Surahs tab asks this setting.
+        func pressSurah() {
+            launch(["-BayaanStartTab", "surahs", "-BayaanLanguage", "en"])
+            let row = element("surah_row_2")
+            see(row, "Al-Baqarah on Surahs", timeout: 30)
+            waitForStillScreen()
+            row.press(forDuration: 1)
+        }
+        let sheet = element(identifierStartsWith: "bayaan_sheet_select-reciter")
+        pressSurah()
+        see(sheet, "the question for a reciter while Ask Every Time is on")
+        shot("asks")
+
+        launch(["-BayaanStartTab", "settings", "-BayaanLanguage", "en"])
+        let choice = element("settings_row_reciterChoice")
+        scrollTo(choice, "Reciter Choice in Settings")
+        choice.tap()
+        let ask = app.switches["reciter_choice_ask_every_time_toggle"].firstMatch
+        see(ask, "Ask Every Time")
+        if ask.value as? String == "1" { ask.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() }
+        tap(element("reciter_choice_option_useDefault"), "Use Default Reciter")
+        shot("use-default")
+        pressSurah()
+        require(waitUntil(45) { smallPlayer.exists && smallPlayerButton.label == "Pause" }, "the surah to play without a question")
         require(smallPlayer.label.contains("udaes"), "the default reciter to play, not \(smallPlayer.label)")
         shot("plays")
     }
@@ -650,7 +671,8 @@ final class AppWalkListeningMoreUITests: AppWalkCase {
     func testO_TextOfWarsh() {
         flow = "mo"
         func lineOfTheKing() -> String {
-            let line = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "ٱلدِّينِ")).firstMatch
+            // By its letters, because the rewayat write different marks.
+            let line = app.staticTexts.matching(NSPredicate(format: "label MATCHES %@", "م.*ل.*ك.* ي.*و.*م.* .*ل.*د.*ي.*ن.*")).firstMatch
             return line.waitForExistence(timeout: 30) ? line.label : ""
         }
         openMishary()
@@ -705,9 +727,7 @@ final class AppWalkListeningMoreUITests: AppWalkCase {
         shot("plays")
         closePlayer()
 
-        let more = app.buttons.matching(NSPredicate(
-            format: "label BEGINSWITH[c] 'More options' AND NOT (identifier BEGINSWITH 'player_')"
-        ))
+        let more = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'upload_row_options_'"))
         tap(more.element(boundBy: 0), "the options of an upload")
         tap(menuOption("Delete"), "Delete")
         tap(app.alerts.buttons["Delete"].firstMatch, "Delete in the question")

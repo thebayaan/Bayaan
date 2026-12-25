@@ -5,7 +5,7 @@ import XCTest
 /// Faults the older app once had in its reader, looked for here on an iPhone. One test is one flow.
 @MainActor
 final class AppWalkReadingMoreUITests: AppWalkReadingCase {
-    private func open(_ link: String) {
+    private func visit(_ link: String) {
         guard let url = URL(string: link) else { return require(false, "a link from \(link)") }
         app.open(url)
         _ = app.wait(for: .runningForeground, timeout: 30)
@@ -63,7 +63,7 @@ final class AppWalkReadingMoreUITests: AppWalkReadingCase {
     }
 
     private func followLink(to page: Int, over sheet: XCUIElement, _ name: String) {
-        open("bayaan://mushaf?page=\(page)")
+        visit("bayaan://mushaf?page=\(page)")
         notePage(page, "after a link over \(name)")
         note(waitUntil(10) { !sheet.exists }, "\(name) still covers the page a link opened")
         shot("link-\(page)")
@@ -191,7 +191,7 @@ final class AppWalkReadingMoreUITests: AppWalkReadingCase {
         app.terminate()
         require(waitUntil(20) { app.state == .notRunning }, "the app to end")
         // As the system does it for a widget.
-        open("bayaan://adhkar/morning-adhkar")
+        visit("bayaan://adhkar/morning-adhkar")
         let target = element(identifierStartsWith: "dhikr_")
         note(target.waitForExistence(timeout: 60), "the link does not lead to the morning adhkar")
         note(!readerTitle.exists, "the reader covers what the link opened")

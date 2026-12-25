@@ -54,6 +54,7 @@ import com.bayaan.nativeapp.widget.ui.Logo
 import com.bayaan.nativeapp.widget.ui.PrimaryButton
 import com.bayaan.nativeapp.widget.ui.ReciterPhoto
 import com.bayaan.nativeapp.widget.ui.ReciterSurahRow
+import com.bayaan.nativeapp.widget.ui.WholeText
 import com.bayaan.nativeapp.widget.ui.WidgetColors
 import com.bayaan.nativeapp.widget.ui.WidgetPalette
 import com.bayaan.nativeapp.widget.ui.WidgetSizes
@@ -62,6 +63,7 @@ import com.bayaan.nativeapp.widget.ui.playOrPause
 import com.bayaan.nativeapp.widget.ui.playReciterCommand
 import com.bayaan.nativeapp.widget.ui.playTrackCommand
 import com.bayaan.nativeapp.widget.ui.playingTrack
+import com.bayaan.nativeapp.widget.ui.reciterNames
 import com.bayaan.nativeapp.widget.ui.recordMissingArtwork
 
 class PinnedReciterWidget : GlanceAppWidget() {
@@ -152,11 +154,14 @@ class PinnedReciterWidget : GlanceAppWidget() {
                     PrimaryButton(context, isPlaying, "Play ${state.name}", action = null, sizeDp = 34)
                 }
                 Spacer(GlanceModifier.defaultWeight())
-                Text(
-                    text = state.name,
+                WholeText(
+                    context = context,
+                    names = reciterNames(state.name),
+                    widthDp = size.width.value - 24f,
+                    maxSp = 14,
+                    color = WidgetColors.WHITE,
                     maxLines = 2,
                     modifier = GlanceModifier.padding(horizontal = 2.dp),
-                    style = TextStyle(color = WidgetColors.WHITE, fontSize = 14.sp, fontWeight = FontWeight.Bold),
                 )
             }
         }
@@ -189,11 +194,14 @@ class PinnedReciterWidget : GlanceAppWidget() {
             Spacer(GlanceModifier.width(12.dp))
             Column(GlanceModifier.defaultWeight().fillMaxHeight()) {
                 Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = state.name,
+                    WholeText(
+                        context = context,
+                        names = reciterNames(state.name),
+                        widthDp = LocalSize.current.width.value - 24f - 86f - 12f - 34f,
+                        maxSp = 14,
+                        color = WidgetColors.WHITE,
                         maxLines = 2,
                         modifier = GlanceModifier.defaultWeight(),
-                        style = TextStyle(color = WidgetColors.WHITE, fontSize = 14.sp, fontWeight = FontWeight.Bold),
                     )
                     PrimaryButton(context, isPlaying, "Play ${state.name}", play, sizeDp = 34)
                 }

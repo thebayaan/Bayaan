@@ -8,6 +8,7 @@ import com.bayaan.core.models.DownloadState
 import com.bayaan.nativeapp.core.StagedRustTestHarness
 import com.bayaan.nativeapp.core.UniFfiBayaanNativeEngine
 import java.io.File
+import java.io.IOException
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
@@ -301,6 +302,49 @@ class DownloadControlTest {
             assertEquals(2, scheduler.enqueued.size)
             executor.close()
         }
+    }
+
+    @Test
+    fun aDownloadThatCannotBeQueuedFailsInsteadOfWaitingForever() = runTest {
+        val docsDir = tempFolder.newFolder("full-disk")
+        val scheduler = object : DownloadWorkScheduler {
+            private var report: (String, Throwable) -> Unit = { _, _ -> }
+
+            override fun enqueue(
+                spec: DownloadSpec,
+                title: String,
+                requireUnmetered: Boolean,
+                initialDelayMs: Long,
+                policy: DownloadEnqueuePolicy,
+                subtitle: String,
+            ) = report(spec.taskId, IllegalStateException("database or disk is full"))
+
+            override fun cancel(taskId: String) = Unit
+
+            override fun onEnqueueFailed(listener: (taskId: String, error: Throwable) -> Unit) {
+                report = listener
+            }
+        }
+        UniFfiBayaanNativeEngine.inMemory().use { engine ->
+            val executor = executor(engine, docsDir, scheduler)
+            val failed = CopyOnWriteArrayList<String?>()
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+                executor.failures.collect { failed += it.errorCode }
+            }
+            val spec = surahSpec(docsDir)
+            executor.enqueue(engine, spec)
+
+            assertEquals(DownloadState.FAILED, executor.tasks.value[spec.taskId]?.state)
+            assertEquals(listOf<String?>("disk_full"), failed.toList())
+            executor.close()
+        }
+    }
+
+    @Test
+    fun aFullDiskIsToldFromALostNetwork() {
+        assertTrue(isDiskFull(IOException("write failed: ENOSPC (No space left on device)")))
+        assertTrue(isDiskFull(RuntimeException(IOException("write failed: ENOSPC (No space left on device)"))))
+        assertFalse(isDiskFull(IOException("unexpected end of stream")))
     }
 
     // @ai-start

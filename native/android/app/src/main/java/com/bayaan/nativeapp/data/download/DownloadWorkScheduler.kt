@@ -32,6 +32,9 @@ interface DownloadWorkScheduler {
     )
 
     fun cancel(taskId: String)
+
+    /** [listener] hears of work that could not be stored, and so will never run. */
+    fun onEnqueueFailed(listener: (taskId: String, error: Throwable) -> Unit) = Unit
 }
 
 /** Production [DownloadWorkScheduler] dispatching [AssetDownloadWorker] via [WorkManager]. */
@@ -40,6 +43,9 @@ class WorkManagerDownloadScheduler(
 ) : DownloadWorkScheduler {
     private val appContext: Context = context.applicationContext
     private val workManager: WorkManager by lazy { WorkManager.getInstance(appContext) }
+
+    @Volatile
+    private var enqueueFailed: (taskId: String, error: Throwable) -> Unit = { _, _ -> }
 
     override fun enqueue(
         spec: DownloadSpec,
@@ -74,11 +80,20 @@ class WorkManagerDownloadScheduler(
             DownloadEnqueuePolicy.APPEND_OR_REPLACE -> ExistingWorkPolicy.APPEND_OR_REPLACE
         }
 
-        workManager.enqueueUniqueWork(
+        val stored = workManager.enqueueUniqueWork(
             AssetDownloadWorker.uniqueWorkName(spec.taskId),
             existingPolicy,
             requestBuilder.build(),
+        ).result
+        // On a full disk WorkManager cannot write the work down, and says so only here.
+        stored.addListener(
+            { runCatching { stored.get() }.onFailure { err -> enqueueFailed(spec.taskId, err) } },
+            Runnable::run,
         )
+    }
+
+    override fun onEnqueueFailed(listener: (taskId: String, error: Throwable) -> Unit) {
+        enqueueFailed = listener
     }
 
     override fun cancel(taskId: String) {

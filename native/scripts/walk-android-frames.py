@@ -167,6 +167,12 @@ def playing():
     open_link("bayaan://player")
     find("Close player")
     measure("Full player, playing")
+    # The page under the player rests.
+    tap("Close player")
+    open_tab("Home")
+    open_link("bayaan://player")
+    find("Close player")
+    measure("Full player over Home, playing")
     tap("Close player")
 
 

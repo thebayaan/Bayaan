@@ -46,6 +46,7 @@ import com.bayaan.nativeapp.widget.WidgetWireModels
 import com.bayaan.nativeapp.widget.ui.Eyebrow
 import com.bayaan.nativeapp.widget.ui.PrimaryButton
 import com.bayaan.nativeapp.widget.ui.SurahCard
+import com.bayaan.nativeapp.widget.ui.WholeText
 import com.bayaan.nativeapp.widget.ui.WidgetColors
 import com.bayaan.nativeapp.widget.ui.WidgetPalette
 import com.bayaan.nativeapp.widget.ui.WidgetSizes
@@ -55,6 +56,7 @@ import com.bayaan.nativeapp.widget.ui.playOrPause
 import com.bayaan.nativeapp.widget.ui.playingTrack
 import com.bayaan.nativeapp.widget.ui.recordMissingArtwork
 import com.bayaan.nativeapp.widget.ui.startBedtimeCommand
+import com.bayaan.nativeapp.widget.ui.surahNames
 
 class BedtimeWidget : GlanceAppWidget() {
     override val sizeMode = SizeMode.Responsive(setOf(WidgetSizes.SMALL, WidgetSizes.MEDIUM))
@@ -123,10 +125,12 @@ fun BedtimeContent(context: Context, config: BedtimeConfig, inputs: WidgetInputs
                 if (!short) SurahCard(context, surah, 36)
             }
             Spacer(GlanceModifier.defaultWeight())
-            Text(
-                text = surah?.name ?: "",
-                maxLines = 1,
-                style = TextStyle(color = WidgetColors.WHITE, fontSize = 16.sp, fontWeight = FontWeight.Bold),
+            WholeText(
+                context = context,
+                names = surahNames(surah?.name.orEmpty()),
+                widthDp = LocalSize.current.width.value - 24f,
+                maxSp = 16,
+                color = WidgetColors.WHITE,
             )
             Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(
@@ -163,10 +167,12 @@ fun BedtimeContent(context: Context, config: BedtimeConfig, inputs: WidgetInputs
                 Spacer(GlanceModifier.width(6.dp))
                 Eyebrow("Bedtime", moon)
             }
-            Text(
-                text = surah?.name ?: "",
-                maxLines = 1,
-                style = TextStyle(color = WidgetColors.WHITE, fontSize = 17.sp, fontWeight = FontWeight.Bold),
+            WholeText(
+                context = context,
+                names = surahNames(surah?.name.orEmpty()),
+                widthDp = LocalSize.current.width.value - 24f - (if (short) 80f else 92f) - 12f,
+                maxSp = 17,
+                color = WidgetColors.WHITE,
             )
             if (reciterName != null && !short) {
                 Text(
