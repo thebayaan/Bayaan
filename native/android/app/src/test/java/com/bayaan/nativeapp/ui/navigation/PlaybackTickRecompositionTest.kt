@@ -14,6 +14,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
 import com.bayaan.core.ffi.FfiAudioChannel
+import com.bayaan.core.ffi.FfiListeningHistoryEntry
 import com.bayaan.nativeapp.core.AudioCommand
 import com.bayaan.nativeapp.core.MiniPlayerState
 import com.bayaan.nativeapp.core.PlayerBridge
@@ -208,11 +209,7 @@ class PlaybackTickRecompositionTest {
         return tracer.runs.toMap()
     }
 
-    @Test
-    fun aTickReachesOnlyWhatShowsThePosition() = ReciterUiTestShell.use(tempFolder.newFolder()) { shell ->
-        shell.engine.setPreference("browseViewMode", "list", 1_000L)
-        val reciterId = shell.engine.listRecitersSortedByName(false).first { it.rewayat.isNotEmpty() }.id
-        val bridge = PlayingBridge(playing)
+    private fun show(shell: ReciterUiTestShell, reciterId: String, bridge: PlayingBridge) {
         Composer.setTracer(tracer)
         composeRule.setContent {
             nav = rememberNavController()
@@ -229,6 +226,47 @@ class PlaybackTickRecompositionTest {
                 )
             }
         }
+    }
+
+    @Test
+    fun theCardOnHomeFollowsThePositionOnlyWhileItIsSeen() = ReciterUiTestShell.use(tempFolder.newFolder()) { shell ->
+        val reciter = shell.engine.listRecitersSortedByName(false).first { it.rewayat.isNotEmpty() }
+        val rewayat = reciter.rewayat.first().id
+        shell.engine.recordListeningHistory(
+            FfiListeningHistoryEntry(
+                id = "${reciter.id}:$rewayat:2",
+                reciterId = reciter.id,
+                rewayatId = rewayat,
+                surahNumber = 2u,
+                positionMs = 60_000uL,
+                durationMs = 60_000uL,
+                isUserUpload = false,
+                userRecitationId = null,
+                titleOverride = null,
+                artistOverride = null,
+                playCount = 1u,
+                updatedAtMs = 1_000L,
+            ),
+            true,
+        )
+        val heard = track.copy(id = "${reciter.id}:$rewayat:2", reciterId = reciter.id, rewayahId = rewayat)
+        val bridge = PlayingBridge(playing.copy(currentTrack = heard, queue = listOf(heard)))
+        show(shell, reciter.id, bridge)
+        val card = "com.bayaan.nativeapp.ui.home."
+        assertTrue("the card stands still", count(null, bridge::moveOn).keys.any { it.startsWith(card) })
+
+        composeRule.runOnUiThread { link = DeepLinkTarget.OpenPlayer }
+        composeRule.waitUntil(10_000L) { composeRule.onAllNodesWithTag("player_surface").fetchSemanticsNodes().isNotEmpty() }
+        val covered = count(null, bridge::moveOn).keys.filter { it.startsWith(card) }
+        assertTrue("Home goes on behind the player: $covered", covered.isEmpty())
+    }
+
+    @Test
+    fun aTickReachesOnlyWhatShowsThePosition() = ReciterUiTestShell.use(tempFolder.newFolder()) { shell ->
+        shell.engine.setPreference("browseViewMode", "list", 1_000L)
+        val reciterId = shell.engine.listRecitersSortedByName(false).first { it.rewayat.isNotEmpty() }.id
+        val bridge = PlayingBridge(playing)
+        show(shell, reciterId, bridge)
         composeRule.waitUntil(10_000L) { composeRule.onAllNodesWithText("Al-Baqarah").fetchSemanticsNodes().isNotEmpty() }
 
         val screens = listOf(
