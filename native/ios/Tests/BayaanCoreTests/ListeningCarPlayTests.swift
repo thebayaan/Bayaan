@@ -225,6 +225,8 @@ final class ListeningCarPlayTests: XCTestCase {
 
     func testSystemPlaylistRowsKeepTheRewayahTheyWereListedWith() throws {
         let car = try makeCar()
+        car.controller.setCarConnected(true)
+        defer { car.controller.setCarConnected(false) }
         try recordHistory(car.engine, surah: 36, rewayatId: "short", positionMs: 0, at: 1_000)
         let list = try XCTUnwrap(
             try car.snapshot().lists.first(where: { $0.id.hasPrefix("system:") && !$0.items.isEmpty })
@@ -236,6 +238,16 @@ final class ListeningCarPlayTests: XCTestCase {
         XCTAssertEqual(car.player.playbackState.currentTrack?.rewayahId, "short")
         XCTAssertEqual(car.player.playbackState.currentTrack?.surah, try surahOnRow(row))
         XCTAssertEqual(car.player.queueTracks.count, list.items.count)
+    }
+
+    /// Without a car no row is on show, and nothing keeps the last snapshot up to date.
+    func testSiriPlaysASystemPlaylistByTheLatestReciterWithoutACar() throws {
+        let car = try makeCar()
+        try recordHistory(car.engine, surah: 36, rewayatId: "short", positionMs: 0, at: 1_000)
+        let playlist = try XCTUnwrap(try car.snapshot().systemPlaylists.first { !$0.surahIds.isEmpty })
+        try recordHistory(car.engine, surah: 36, positionMs: 0, at: 2_000)
+        car.controller.execute(playRequest: .playlist(playlistId: playlist.id, system: true, startIndex: 0))
+        XCTAssertEqual(car.player.playbackState.currentTrack?.rewayahId, "complete")
     }
 
     // MARK: - A surah
