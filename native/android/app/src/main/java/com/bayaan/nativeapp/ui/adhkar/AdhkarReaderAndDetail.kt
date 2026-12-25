@@ -11,6 +11,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -41,6 +42,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -70,11 +72,14 @@ import com.bayaan.nativeapp.i18n.bayaanNumber
 import com.bayaan.nativeapp.i18n.bayaanPlural
 import com.bayaan.nativeapp.i18n.bayaanString
 import com.bayaan.nativeapp.ui.components.LocalFloatingChromeBottomPadding
+import com.bayaan.nativeapp.ui.components.MenuAnchorPoint
 import com.bayaan.nativeapp.ui.components.icons.BayaanIcon
 import com.bayaan.nativeapp.ui.components.icons.BayaanIconImage
 import com.bayaan.nativeapp.ui.theme.Bayaan
 import java.io.File
+import kotlin.math.abs
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 
 // ── 4. Horizontal Pager Dhikr Reader (`DhikrReader.tsx` & `[dhikrId].tsx`) ────
 
@@ -180,21 +185,45 @@ fun DhikrReaderScreen(
     }
 
     // Follow Play-All auto-advances in the pager ONLY when the active Play-All dhikr actually changes
-    LaunchedEffect(activeSessionDhikrId, items) {
-        if (activeSessionDhikrId != null && activeSessionDhikrId != lastFollowedDhikrId) {
-            lastFollowedDhikrId = activeSessionDhikrId
-            val targetIdx = items.indexOfFirst { it.id == activeSessionDhikrId }
-            if (targetIdx >= 0 && targetIdx != pagerState.currentPage) {
-                pendingProgrammaticPage = targetIdx
-                pagerState.animateScrollToPage(targetIdx)
-            }
-        } else if (activeSessionDhikrId == null) {
+    val isDragged by pagerState.interactionSource.collectIsDraggedAsState()
+    var caughtScrolls by remember(listId) { mutableIntStateOf(0) }
+    LaunchedEffect(isDragged) {
+        // A finger that catches a Play All scroll cancels it: forget that scroll and follow again.
+        if (isDragged && pendingProgrammaticPage != null) {
+            pendingProgrammaticPage = null
             lastFollowedDhikrId = null
+            caughtScrolls++
+        }
+    }
+    LaunchedEffect(activeSessionDhikrId, items, caughtScrolls) {
+        if (activeSessionDhikrId == null) {
+            lastFollowedDhikrId = null
+            return@LaunchedEffect
+        }
+        if (activeSessionDhikrId == lastFollowedDhikrId) return@LaunchedEffect
+        // Never scroll under the user's swipe: once it rests, the page it rests on decides.
+        if (isDragged || (pagerState.isScrollInProgress && pendingProgrammaticPage == null)) {
+            val startPage = pagerState.settledPage
+            snapshotFlow {
+                !isDragged && !pagerState.isScrollInProgress && abs(pagerState.currentPageOffsetFraction) < 0.001f
+            }.first { it }
+            // Another page is the user's choice, which the settle collector above reports.
+            if (pagerState.currentPage != startPage) {
+                lastFollowedDhikrId = activeSessionDhikrId
+                return@LaunchedEffect
+            }
+        }
+        lastFollowedDhikrId = activeSessionDhikrId
+        val targetIdx = items.indexOfFirst { it.id == activeSessionDhikrId }
+        if (targetIdx >= 0 && targetIdx != pagerState.currentPage) {
+            pendingProgrammaticPage = targetIdx
+            pagerState.animateScrollToPage(targetIdx)
         }
     }
 
     var showLayoutSheet by remember { mutableStateOf(false) }
     var copySheetDhikr by remember { mutableStateOf<FfiDhikrEntry?>(null) }
+    var copyMenuAnchor by remember { mutableStateOf<MenuAnchorPoint?>(null) }
 
     val currentDhikr = items[pagerState.currentPage.coerceIn(0, items.lastIndex)]
     val headerTitle = remember(
@@ -238,7 +267,7 @@ fun DhikrReaderScreen(
     ) {
         AdhkarTopBar(
             title = headerTitle,
-            subtitle = positionSubtitle,
+            subtitle = positionSubtitle.takeIf { items.size > 1 },
             onBack = onBack,
             centerTitle = true,
             trailing = if (!isSavedList && superCategory != null) {
@@ -314,7 +343,10 @@ fun DhikrReaderScreen(
                 },
                 onToggleRepeat = { store.toggleRepeat(listId, dhikr.id) },
                 onSeekMs = { store.seekToMs(it) },
-                onCopy = { copySheetDhikr = dhikr },
+                onCopy = { anchor ->
+                    copyMenuAnchor = anchor
+                    copySheetDhikr = dhikr
+                },
                 onToggleBookmark = {
                     store.toggleFavorite(dhikr.id)
                     AdhkarHaptics.lightTap(context, haptic)
@@ -347,6 +379,7 @@ fun DhikrReaderScreen(
             dhikr = target,
             backend = store.backend,
             onDismiss = { copySheetDhikr = null },
+            menuAnchor = copyMenuAnchor,
         )
     }
 }
@@ -369,7 +402,7 @@ fun DhikrReaderPage(
     onPlayPause: () -> Unit,
     onToggleRepeat: () -> Unit,
     onSeekMs: (Long) -> Unit,
-    onCopy: () -> Unit,
+    onCopy: (MenuAnchorPoint?) -> Unit,
     onToggleBookmark: () -> Unit,
     onShareText: () -> Unit,
     onOpenLayout: () -> Unit,
