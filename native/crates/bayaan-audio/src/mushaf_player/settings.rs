@@ -5,7 +5,7 @@ use super::{
     VERSE_TIMING_UNAVAILABLE_ERROR,
 };
 use crate::timing_numbering::{
-    RawAyahTimestamp, TimingNumbering, TimingNumberingMode, TimingSetClass,
+    AudioUnitRange, RawAyahTimestamp, TimingNumbering, TimingNumberingMode, TimingSetClass,
 };
 
 impl MushafPlaybackController {
@@ -104,6 +104,13 @@ impl MushafPlaybackController {
         self.range_play_count = 1;
     }
 
+    /// As [`Self::set_range`], for verses that can be a part of a Hafs verse.
+    pub fn set_unit_range(&mut self, units: AudioUnitRange) {
+        let (start, end) = hafs_ends(&units);
+        self.set_range(Some(start), Some(end));
+        self.range_units = Some(units);
+    }
+
     /// Completes a pending set-level timing vote for `rewayat_id` and activates any surah
     /// whose timings were waiting on the vote.
     pub fn complete_timing_vote(
@@ -150,4 +157,18 @@ impl MushafPlaybackController {
             ignored_start_verse_key: self.ignored_start_verse_key.clone(),
         }
     }
+}
+
+/// The first and the last Hafs verse with words in `units`.
+pub(super) fn hafs_ends(units: &AudioUnitRange) -> (MushafVerseEndpoint, MushafVerseEndpoint) {
+    (
+        MushafVerseEndpoint {
+            surah: units.first.surah,
+            ayah: units.first.hafs_first_ayah,
+        },
+        MushafVerseEndpoint {
+            surah: units.last.surah,
+            ayah: units.last.hafs_last_ayah,
+        },
+    )
 }

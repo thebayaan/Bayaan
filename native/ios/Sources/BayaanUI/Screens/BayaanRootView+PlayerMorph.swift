@@ -130,7 +130,9 @@ extension BayaanRootView {
             displayOptions: FullPlayerView.loadPersistedDisplayOptions(from: engine),
             bookmarks: collectionStore.flatBookmarks,
             highlights: collectionStore.highlights,
-            notes: collectionStore.notes
+            notes: collectionStore.notes,
+            // As for a Hafs track, which shows every aid.
+            textStyle: PlayerTextStyle.load(engine: engine, rewayah: .hafs, tajweedEnabled: true)
         )
     }
 

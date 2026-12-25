@@ -51,6 +51,31 @@ fn a_start_unit_starts_at_its_own_entry() {
 }
 
 #[test]
+fn a_range_set_while_playing_keeps_to_its_units() {
+    for is_unit in [true, false] {
+        let (mut ctrl, _) = start_warsh_fatihah(None, None, 1);
+        ctrl.set_repeat_counts(1, 0);
+        if is_unit {
+            let (first, last) = (fatihah_unit(6), fatihah_unit(6));
+            ctrl.set_unit_range(AudioUnitRange { first, last });
+        } else {
+            let verse = MushafVerseEndpoint { surah: 1, ayah: 7 };
+            ctrl.set_range(Some(verse), Some(verse));
+        }
+        for _ in 0..10 {
+            ctrl.tick(33_300);
+        }
+        // The first half ends here; the whole Hafs verse goes on with its second half.
+        let fx = ctrl.tick(37_600);
+        let went_back = matches!(
+            fx.first(),
+            Some(MushafPlayerEffect::SeekToMs { ayah: 6, .. })
+        );
+        assert_eq!(went_back, is_unit, "{fx:?}");
+    }
+}
+
+#[test]
 fn repeating_one_unit_loops_only_its_entry() {
     let unit = fatihah_unit(6);
     let (mut ctrl, fx) = start_warsh_fatihah(None, Some((unit.clone(), unit)), 0);

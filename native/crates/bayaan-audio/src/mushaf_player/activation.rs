@@ -1,8 +1,9 @@
 //! Starting a session and activating a surah once its timings are known.
 
+use super::settings::hafs_ends;
 use super::{
     MushafAyahTiming, MushafPlaybackConfig, MushafPlaybackController, MushafPlayerEffect,
-    MushafVerseEndpoint, SurahTimings, VERSE_TIMING_UNAVAILABLE_ERROR, ayah_count_for_surah,
+    SurahTimings, VERSE_TIMING_UNAVAILABLE_ERROR, ayah_count_for_surah,
 };
 use crate::queue::clamp_playback_speed;
 use crate::timing_numbering::{
@@ -66,16 +67,10 @@ impl MushafPlaybackController {
         self.current_ayah = start_ayah;
         self.pending_target_ayah = start_ayah;
         (self.range_start, self.range_end) = match &config.range_units {
-            Some(units) => (
-                Some(MushafVerseEndpoint {
-                    surah: units.first.surah,
-                    ayah: units.first.hafs_first_ayah,
-                }),
-                Some(MushafVerseEndpoint {
-                    surah: units.last.surah,
-                    ayah: units.last.hafs_last_ayah,
-                }),
-            ),
+            Some(units) => {
+                let (start, end) = hafs_ends(units);
+                (Some(start), Some(end))
+            }
             None => (config.range_start, config.range_end),
         };
         self.start_unit = config.start_unit;

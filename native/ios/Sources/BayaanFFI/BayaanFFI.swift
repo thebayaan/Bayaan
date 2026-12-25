@@ -2372,6 +2372,12 @@ public protocol BayaanEngineProtocol: AnyObject, Sendable {
     func mushafPlayerSetRepeatCounts(verseRepeat: UInt32, rangeRepeat: UInt32) throws  -> FfiUnifiedAudioTransition
     
     /**
+     * As `mushaf_player_set_range`, for verses of a rewayah, which can be a part of a Hafs verse.
+     * The same verse at both ends repeats only that verse.
+     */
+    func mushafPlayerSetUnitRange(rangeStartUnit: FfiAudioUnitTarget, rangeEndUnit: FfiAudioUnitTarget) throws  -> FfiUnifiedAudioTransition
+    
+    /**
      * Starts Mushaf ayah-by-ayah playback atomically, consulting local `timestamps_v5.db` /
      * bundled `timestamps.db` BEFORE CDN `FetchTimestamps`, auto-resolving `reciter_id` from
      * `ReciterCatalog` for offline MP3 lookup, and running set-level voting ONLY when required.
@@ -8833,6 +8839,21 @@ open func mushafPlayerSetRepeatCounts(verseRepeat: UInt32, rangeRepeat: UInt32)t
             self.uniffiCloneHandle(),
         FfiConverterUInt32.lower(verseRepeat),
         FfiConverterUInt32.lower(rangeRepeat),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * As `mushaf_player_set_range`, for verses of a rewayah, which can be a part of a Hafs verse.
+     * The same verse at both ends repeats only that verse.
+     */
+open func mushafPlayerSetUnitRange(rangeStartUnit: FfiAudioUnitTarget, rangeEndUnit: FfiAudioUnitTarget)throws  -> FfiUnifiedAudioTransition  {
+    return try  FfiConverterTypeFfiUnifiedAudioTransition_lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_mushaf_player_set_unit_range(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeFfiAudioUnitTarget_lower(rangeStartUnit),
+        FfiConverterTypeFfiAudioUnitTarget_lower(rangeEndUnit),uniffiCallStatus
     )
 })
 }
@@ -65624,6 +65645,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_player_set_repeat_counts() != 39231) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_player_set_unit_range() != 34117) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_player_start() != 10946) {

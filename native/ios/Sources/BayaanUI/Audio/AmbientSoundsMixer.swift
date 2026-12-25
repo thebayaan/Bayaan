@@ -80,7 +80,11 @@ public final class AmbientSoundsMixer {
         var coordinator: BayaanAudioSessionCoordinator?
         var transitionToken: UUID?
         var sessionToken: UUID?
+        var probeToken: UUID?
         deinit {
+            if let coordinator, let probeToken {
+                coordinator.removeActivityProbe(probeToken)
+            }
             if let coordinator, let transitionToken {
                 coordinator.removeTransitionListener(transitionToken)
             }
@@ -128,6 +132,14 @@ public final class AmbientSoundsMixer {
         lifecycleCleanup.sessionToken = audioSessionCoordinator.addEventListener { [weak self] event in
             self?.handleSessionEvent(event)
         }
+        lifecycleCleanup.probeToken = audioSessionCoordinator.addActivityProbe { [weak self] in
+            self?.needsAudioSession ?? false
+        }
+    }
+
+    /// On and not paused, also at the silent start of a fade-in.
+    private var needsAudioSession: Bool {
+        isMasterEnabled && !activeTracks.isEmpty && !isPausedForMic && !isPausedWithMain && !isInterrupted
     }
 
     /// Binds this mixer to the authoritative Rust `BayaanEngineProtocol` so user UI mutations

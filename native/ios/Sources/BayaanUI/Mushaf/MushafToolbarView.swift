@@ -733,7 +733,9 @@ public struct MushafToolbarView: View {
         )
 
         return VStack(spacing: 6) {
-            if !playbackInfo.isEmpty {
+            // The glass toolbar has no room for text: a skipped verse or an untracked surah comes as a toast
+            // (`app/mushaf.tsx`). Only the bar before iOS 26 shows it (`MushafPlayerBar.tsx`).
+            if !Self.hasLiquidGlass && !playbackInfo.isEmpty {
                 HStack(spacing: 8) {
                     Text(playbackInfo)
                         .font(BayaanFont.ui(size: 11.5, weight: .semibold, language: language))
@@ -796,6 +798,7 @@ public struct MushafToolbarView: View {
                             ? tr("common:actions.pause", en: "Pause", ar: "إيقاف مؤقت")
                             : tr("common:actions.play", en: "Play", ar: "تشغيل")
                     )
+                    .accessibilityValue(playbackInfo)
                     .accessibilityIdentifier("mushaf_toolbar_play_pause")
 
                     Button {

@@ -220,6 +220,26 @@ final class ListeningAudioBackendTests: XCTestCase {
         XCTAssertEqual(coordinator.currentMode, .playback)
     }
 
+    /// A pause silences the ambient sound too, though Rust goes on calling it playing.
+    @MainActor
+    func testAPausedAmbientSoundDoesNotKeepTheSession() async throws {
+        let engine = try makeEngine()
+        let (player, _, coordinator) = try makePlayer(engine: engine)
+        coordinator.idleReleaseDelayNs = 1_000_000
+        player.ambientMixer.toggleTrack(.rain)
+        player.loadQueue(source: .main, tracks: [track()], autoPlay: true)
+
+        player.dispatch(.pause)
+        try await Task.sleep(nanoseconds: 100_000_000)
+        XCTAssertEqual(coordinator.currentMode, .inactive)
+
+        // Turned on by itself it is heard, and takes the session back.
+        player.ambientMixer.toggleTrack(.rain)
+        player.ambientMixer.toggleTrack(.ocean)
+        try await Task.sleep(nanoseconds: 100_000_000)
+        XCTAssertEqual(coordinator.currentMode, .playback)
+    }
+
     // MARK: - What to load
 
     func testARemovedDownloadPlaysItsStream() throws {

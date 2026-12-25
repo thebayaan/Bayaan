@@ -56,7 +56,8 @@ enum AudioPlaybackDecisions {
         return playerSeconds >= end && Double(lastKnownMs) / 1000.0 >= end
     }
 
-    /// Whether `transition` leaves something that is, or is about to be, heard.
+    /// Whether `transition` leaves a recitation that is, or is about to be, heard. Ambient sounds answer for
+    /// themselves (`addActivityProbe`): Rust still calls one playing that a pause has silenced.
     static func expectsSound(_ transition: UnifiedAudioTransition) -> Bool {
         if transition.micActive { return false }
         let startsSound = transition.effects.contains { effect in
@@ -79,9 +80,6 @@ enum AudioPlaybackDecisions {
             }
         }
         if startsSound { return true }
-        if !transition.ambientMixer.pausedForMic, transition.ambientMixer.tracks.contains(where: \.playing) {
-            return true
-        }
         if transition.activeChannel == .mushaf && transition.mushafState.active {
             return !transition.mushafState.paused
         }

@@ -135,6 +135,21 @@ extension DKMushafCanvasUIView {
         let sortedWords = lineGeometryByLineNumber[line.lineNumber]?.sortedWords
             ?? line.words.sorted { $0.x < $1.x }
 
+        // Words already recited, under every other tint (`useRecitationLineHighlights.ts`)
+        let recitedColor = UIColor(model.themeSpec.recitedWordFill).cgColor
+        for word in sortedWords where !word.isAyahEnd {
+            let key = "\(word.verseKey.surah):\(word.verseKey.ayah):\(word.position)"
+            guard model.recitationWordStatuses[key] == .revealed else { continue }
+            let bounds = tightWordXBounds(for: word, in: line)
+            let rect = CGRect(
+                x: slot.xShift + bounds.minX,
+                y: bandY,
+                width: max(4, bounds.maxX - bounds.minX),
+                height: bandH
+            )
+            fillRoundedRect(ctx: ctx, rect: rect, radius: bandRadius, color: recitedColor)
+        }
+
         // Layer -1: Rewayah whole-word diff tint (`rgba(255, 107, 53, 0.30)`) — exact tight glyph-run width
         if !rewayahDiffWordIds.isEmpty {
             for word in sortedWords where !word.isAyahEnd && rewayahDiffWordIds.contains(word.wordId) {
@@ -183,7 +198,6 @@ extension DKMushafCanvasUIView {
         // Layer 2c: Word-level overlays (Recitation monochrome highlight, Karaoke active word, matched search words)
         // Exact `useRecitationLineHighlights.ts:42-99` & `useRecitationHiddenText.ts:14-16`:
         // - Active recited word = monochrome `text @ 0.25 light / 0.22 dark` (NEVER over hidden/unrecited words!)
-        // - Already-recited word = subtle `text @ 0.06 light / 0.05 dark`
         // - ZERO placeholder bars for hidden words (strictly transparent instant-reveal)
         // - Mistake dotted underlines and stroked `^` carets render in `drawRecitationMarkOverlays` above glyphs.
         _ = addedMarkWordKeys
@@ -206,7 +220,7 @@ extension DKMushafCanvasUIView {
                 && !word.isAyahEnd
                 && !isWordRevealedDuringRecitation(word, model: model)
 
-            if let recStatus = recitationStatus, recStatus != .pending {
+            if let recStatus = recitationStatus, recStatus != .pending, recStatus != .revealed {
                 let recColor: Color? = {
                     switch recStatus {
                     case .current:
@@ -214,9 +228,7 @@ extension DKMushafCanvasUIView {
                         return isHiddenWord
                             ? nil
                             : model.themeSpec.text.opacity(model.themeSpec.isDark ? 0.22 : 0.25)
-                    case .revealed:
-                        return model.themeSpec.text.opacity(model.themeSpec.isDark ? 0.05 : 0.06)
-                    case .mistake, .skipped, .pending:
+                    case .revealed, .mistake, .skipped, .pending:
                         return nil
                     }
                 }()

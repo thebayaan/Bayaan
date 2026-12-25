@@ -208,12 +208,12 @@ final class ListeningWidgetTests: XCTestCase {
         XCTAssertEqual(fixture.player.currentTrackSummary?.surah, 67)
         XCTAssertEqual(fixture.player.currentTrackSummary?.rewayahId, Self.abdulbasitHafs)
 
-        // The rewayah last chosen for the reciter in the app wins.
+        // The rewayah last chosen for the reciter in the app does not count, as in RN.
         try fixture.engine.setPreference(
             key: "reciterPreferences:\(Self.abdulbasitId)", value: Self.abdulbasitWarsh, updatedAtMs: 1
         )
         fixture.bridge.execute(command: .playTrack(surahId: 19, reciterId: nil, rewayatId: nil, ayah: nil))
-        XCTAssertEqual(fixture.player.currentTrackSummary?.rewayahId, Self.abdulbasitWarsh)
+        XCTAssertEqual(fixture.player.currentTrackSummary?.rewayahId, Self.abdulbasitHafs)
         // A verse number is a Hafs one, so it needs the Hafs recording all the same.
         fixture.bridge.execute(command: .playTrack(surahId: 18, reciterId: nil, rewayatId: nil, ayah: 10))
         XCTAssertEqual(fixture.player.currentTrackSummary?.rewayahId, Self.abdulbasitHafs)
@@ -237,6 +237,16 @@ final class ListeningWidgetTests: XCTestCase {
         let abdulbasit = try XCTUnwrap(fixture.engine.reciter(id: Self.abdulbasitId))
         let plain = BayaanWidgetSyncBridge.rewayahForCommand(abdulbasit, surah: 18, rewayatId: nil, hasAyah: false)
         XCTAssertEqual(plain?.id, Self.abdulbasitWarsh, "A named reciter keeps the catalogue order on a tie, as in RN")
+        let asDefault = BayaanWidgetSyncBridge.rewayahForCommand(
+            abdulbasit, surah: 18, rewayatId: nil, hasAyah: false, hafsFirst: true
+        )
+        XCTAssertEqual(asDefault?.id, Self.abdulbasitHafs)
+        // Mishary lists six surahs of Al-Kisa'i first.
+        let mishary = try XCTUnwrap(fixture.engine.reciter(id: Self.misharyId))
+        let fullest = BayaanWidgetSyncBridge.rewayahForCommand(
+            mishary, surah: 12, rewayatId: nil, hasAyah: false, hafsFirst: true
+        )
+        XCTAssertEqual(fullest?.id, Self.misharyHafs)
         let withAyah = BayaanWidgetSyncBridge.rewayahForCommand(abdulbasit, surah: 18, rewayatId: nil, hasAyah: true)
         XCTAssertEqual(withAyah?.id, Self.abdulbasitHafs)
     }

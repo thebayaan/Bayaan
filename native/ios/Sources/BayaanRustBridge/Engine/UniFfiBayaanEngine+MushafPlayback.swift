@@ -75,6 +75,18 @@ extension UniFfiBayaanEngine {
         }
     }
 
+    public func mushafPlayerSetUnitRange(
+        start: BayaanCoreModels.AudioUnitTargetModel,
+        end: BayaanCoreModels.AudioUnitTargetModel
+    ) throws -> BayaanCoreModels.UnifiedAudioTransition {
+        try mapError {
+            try engine.mushafPlayerSetUnitRange(
+                rangeStartUnit: start.toFfi(),
+                rangeEndUnit: end.toFfi()
+            ).toCoreModel()
+        }
+    }
+
     public func m4MushafPlayerOnLoadFailed(errorMessage: String) throws -> BayaanCoreModels.UnifiedAudioTransition {
         try mapError { try engine.mushafPlayerOnLoadFailed(errorMessage: errorMessage).toCoreModel() }
     }
