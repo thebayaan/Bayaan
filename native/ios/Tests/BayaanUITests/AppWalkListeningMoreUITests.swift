@@ -216,6 +216,46 @@ final class AppWalkListeningMoreUITests: AppWalkCase {
         see(element("mushaf_toolbar_play"), "the idle toolbar")
     }
 
+    /// Verses in Warsh, recited in Warsh: from the page and from one verse on.
+    func testQ_ReaderInWarsh() {
+        flow = "mq"
+        openReader(page: 3)
+        if !readerTitleText.hasSuffix("Warsh") { chooseRewayah("warsh") }
+        require(waitUntil(30) { readerTitleText.hasSuffix("Warsh") }, "the header to say Warsh, not '\(readerTitleText)'")
+        tap(element("mushaf_toolbar_play"), "Play in the reader's toolbar")
+        let reciter = element("mushaf_audio_options_reciter")
+        see(reciter, "the Playback Settings")
+        if !reciter.label.contains("Hussary") {
+            tap(reciter, "the reciter row")
+            enter("Hussary", into: app.textFields.firstMatch, "the reciter search")
+            tap(element("mushaf_reciter_picker_row"), "Al-Hussary", timeout: 30)
+        }
+        require(waitUntil(20) { reciter.exists && reciter.label.contains("Hussary") }, "Al-Hussary as the reciter")
+        shot("settings")
+        tap(element("mushaf_audio_options_play_page"), "Play of the Playback Settings")
+        require(waitUntil(60) { recited() != nil && recitedButton.label == "Pause" }, "a verse in Warsh to be recited")
+        let first = recited() ?? 0
+        require(waitUntil(90) { recited() == first + 1 }, "2:\(first + 1) after 2:\(first), not 2:\(recited() ?? 0)")
+        require(readerTitleText.hasSuffix("Warsh"), "the page to stay in Warsh, not '\(readerTitleText)'")
+        note((recitedButton.value as? String ?? "").contains("Hussary"), "the bar does not name the reciter: \(recitedButton.value ?? "nothing")")
+        shot("recited")
+        tap(element("mushaf_toolbar_stop"), "Stop in the reader's toolbar")
+        see(element("mushaf_toolbar_play"), "the idle toolbar")
+
+        let verse = longPressVerse(atHeight: 0.6)
+        tap(element("verse_action_play"), "Play in the verse sheet")
+        if element("mushaf_audio_options_play_page").waitForExistence(timeout: 5) {
+            tap(element("mushaf_audio_options_play_page"), "Play of the Playback Settings")
+        }
+        require(waitUntil(60) { recited() != nil && recitedButton.label == "Pause" }, "the verse to be recited")
+        require("2:\(recited() ?? 0)" == verse, "\(verse) to be recited, not 2:\(recited() ?? 0)")
+        shot("from-the-verse")
+        tap(element("mushaf_toolbar_stop"), "Stop in the reader's toolbar")
+        // As the other flows expect it.
+        chooseRewayah("hafs")
+        report()
+    }
+
     // MARK: - Repeat in the player
 
     func testF_RepeatCounts() {
