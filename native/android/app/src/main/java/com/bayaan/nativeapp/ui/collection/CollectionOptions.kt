@@ -57,6 +57,7 @@ import com.bayaan.nativeapp.ui.components.icons.BayaanIcon
 import com.bayaan.nativeapp.ui.components.icons.BayaanIconImage
 import com.bayaan.nativeapp.ui.components.skipLayoutWithoutRoom
 import com.bayaan.nativeapp.ui.theme.Bayaan
+import com.bayaan.nativeapp.ui.theme.DialogSystemBarsAsBelow
 import com.bayaan.nativeapp.ui.theme.windowDp
 
 /** Single menu / sheet action entry matching `CollectionOptionsPayload` in `develop-ref`. */
@@ -91,6 +92,7 @@ fun CollectionAdaptiveSheet(
             // The dialog fills the window so that the card can move above the keyboard.
             properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
         ) {
+            DialogSystemBarsAsBelow()
             Box(
                 modifier = Modifier
                     .fillMaxSize()

@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -46,6 +47,7 @@ import com.bayaan.nativeapp.ui.components.BayaanModalSheet
 import com.bayaan.nativeapp.ui.components.skipLayoutWithoutRoom
 import com.bayaan.nativeapp.ui.surahs.A5FeatherIcons
 import com.bayaan.nativeapp.ui.theme.Bayaan
+import com.bayaan.nativeapp.ui.theme.windowDp
 
 /** Filter state passed into [ReciterFilterModal] and mapped directly to Rust `FfiBrowseRecitersFilter`. */
 @Immutable
@@ -108,6 +110,7 @@ fun ReciterFilterModal(
                 onDismiss()
             },
             onClose = onDismiss,
+            fillsHeight = isTablet,
         )
     }
 
@@ -121,12 +124,17 @@ fun ReciterFilterModal(
                 color = Bayaan.colors.background,
                 border = BorderStroke(1.dp, Bayaan.colors.hairline),
                 modifier = Modifier
-                    .widthIn(min = 420.dp, max = 560.dp)
-                    .heightIn(max = 640.dp)
+                    // `TabletDialog.tsx`: 560 by 640 of the window, or what it leaves.
                     .padding(24.dp)
+                    .widthIn(max = windowDp(560f))
+                    .fillMaxWidth()
+                    .heightIn(max = windowDp(640f))
+                    .fillMaxHeight()
                     .skipLayoutWithoutRoom(),
             ) {
-                panelContent()
+                Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                    panelContent()
+                }
             }
         }
     } else {
@@ -148,6 +156,8 @@ private fun FilterModalInner(
     onReset: () -> Unit,
     onApply: () -> Unit,
     onClose: () -> Unit,
+    /** In a card of a fixed height the buttons stay at its bottom. */
+    fillsHeight: Boolean,
 ) {
     val colors = Bayaan.colors
     val type = Bayaan.type
@@ -181,7 +191,7 @@ private fun FilterModalInner(
 
         Column(
             modifier = Modifier
-                .weight(1f, fill = false)
+                .weight(1f, fill = fillsHeight)
                 .verticalScroll(rememberScrollState())
                 .padding(vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp),

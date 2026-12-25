@@ -14,6 +14,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
@@ -34,6 +35,7 @@ import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
@@ -54,6 +56,7 @@ import com.bayaan.nativeapp.i18n.BayaanLocalizationProvider
 import com.bayaan.nativeapp.i18n.UniFfiRustI18nBridge
 import com.bayaan.nativeapp.ui.components.LocalBayaanRepository
 import com.bayaan.nativeapp.ui.theme.BayaanTheme
+import com.bayaan.nativeapp.ui.theme.LocalRealDensity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -208,6 +211,30 @@ class VerseByVerseScreenTest {
     }
 
     private fun row(key: String) = composeRule.onNodeWithTag("reading_list_row_$key")
+
+    // @ai-start
+    @Test
+    @Config(qualifiers = "w900dp-h1200dp-xhdpi")
+    fun onATabletTheTextIsAColumnOf680RealDp() = withSession { session ->
+        val rows = entries(session, 3)
+        var design by mutableStateOf(MushafPageDesign.BOOK)
+        composeRule.setContent {
+            val real = LocalDensity.current.density
+            // As the activity draws everything on a tablet.
+            CompositionLocalProvider(
+                LocalRealDensity provides real,
+                LocalDensity provides Density(real * 1.114f),
+            ) { VerseList(session, 3, rows, pageDesign = design) }
+        }
+        val density = ApplicationProvider.getApplicationContext<Context>().resources.displayMetrics.density
+        for (shown in MushafPageDesign.entries) {
+            design = shown
+            composeRule.waitForIdle()
+            val width = row("2:6").fetchSemanticsNode().size.width / density
+            assertEquals("$shown", 680f, width, 1.5f)
+        }
+    }
+    // @ai-end
 
     @Test
     fun aNewPageOpensAtItsFirstVerse() = withSession { session ->
