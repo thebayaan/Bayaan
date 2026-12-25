@@ -476,7 +476,7 @@ fn commentary_filed_under_the_last_verse_belongs_to_the_verses_before_it() {
         {"verse_key":"2:7","text":"<p>one to seven</p>"},
         {"verse_key":"2:13","text":"<p>eight to thirteen</p>"},
         {"verse_key":"2:16","text":"<p>fourteen to sixteen</p>"}]}"#;
-    for id in ["817", "818", "381", "169"] {
+    for id in ["817", "818", "381", "170", "169"] {
         engine
             .import_quran_com_chapter_json(&tafseer_meta(id), 2, chapter, 1)
             .expect("import surah");
@@ -489,7 +489,7 @@ fn commentary_filed_under_the_last_verse_belongs_to_the_verses_before_it() {
     };
     let passage = |text: &str, from, to| Some((text.to_owned(), from, to));
 
-    for id in ["817", "818", "381"] {
+    for id in ["817", "818", "381", "170"] {
         assert_eq!(shown(id, 1), passage("one to seven", 1, 7));
         assert_eq!(shown(id, 7), passage("one to seven", 1, 7));
         assert_eq!(shown(id, 8), passage("eight to thirteen", 8, 13));
@@ -509,6 +509,67 @@ fn commentary_filed_under_the_last_verse_belongs_to_the_verses_before_it() {
         shown("169", 17).map(|t| t.0).as_deref(),
         Some("fourteen to sixteen")
     );
+}
+
+/// "381" has an entry for every verse, and only the last one of a passage has the text (78:16, 78:30).
+#[test]
+fn commentary_filed_under_the_last_verse_is_found_past_entries_without_text() {
+    let engine = TafseerEngine::open_in_memory().expect("tafseer engine");
+    let entry = |ayah: u16| match ayah {
+        16 => r#"{"verse_key":"78:16","text":"<p>one to sixteen</p>"}"#.to_owned(),
+        30 => r#"{"verse_key":"78:30","text":"<p>seventeen to thirty</p>"}"#.to_owned(),
+        31 => r#"{"verse_key":"78:31","text":null}"#.to_owned(),
+        _ => format!(r#"{{"verse_key":"78:{ayah}","text":""}}"#),
+    };
+    let entries: Vec<String> = (1..=31).map(entry).collect();
+    engine
+        .import_quran_com_chapter_json(
+            &tafseer_meta("381"),
+            78,
+            &format!(r#"{{"tafsirs":[{}]}}"#, entries.join(",")),
+            1,
+        )
+        .expect("import surah");
+    // The same as the React Native app saved it: every verse with the text of the commentary before it.
+    let mut saved = engine
+        .get_verse_tafseer(key(78, 16), "381")
+        .expect("lookup")
+        .map(|t| vec![t.raw_html])
+        .expect("text of 78:16");
+    saved.push("<p>seventeen to thirty</p>".to_owned());
+    let taken_over = TafseerEngine::open_in_memory().expect("tafseer engine");
+    let rows: Vec<TafseerVerseInput> = (16..=31)
+        .rev()
+        .map(|ayah| {
+            let first = if ayah < 30 { 16 } else { 30 };
+            TafseerVerseInput {
+                verse_key: key(78, ayah),
+                text_html: saved[usize::from(first == 30)].clone(),
+                group_verse_key: Some(format!("78:{first}")),
+                from_ayah: Some(first),
+                to_ayah: Some(if first == 16 { 29 } else { 31 }),
+            }
+        })
+        .collect();
+    taken_over
+        .save_tafseer_verses(&tafseer_meta("381"), &rows, 1)
+        .expect("take over");
+
+    for engine in [&engine, &taken_over] {
+        let shown = |ayah: u16| {
+            engine
+                .get_verse_tafseer(key(78, ayah), "381")
+                .expect("lookup")
+                .map(|t| (t.plain_text, t.from_ayah, t.to_ayah))
+        };
+        let passage = |text: &str, from, to| Some((text.to_owned(), from, to));
+        assert_eq!(shown(1), passage("one to sixteen", 1, 16));
+        assert_eq!(shown(16), passage("one to sixteen", 1, 16));
+        assert_eq!(shown(17), passage("seventeen to thirty", 17, 30));
+        assert_eq!(shown(29), passage("seventeen to thirty", 17, 30));
+        assert_eq!(shown(30), passage("seventeen to thirty", 17, 30));
+        assert_eq!(shown(31), None);
+    }
 }
 
 // ── Selection after deleting a tafseer (f10-8) ──────────────────────────────
