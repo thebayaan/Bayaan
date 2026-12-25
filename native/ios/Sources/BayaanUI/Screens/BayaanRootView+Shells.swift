@@ -90,7 +90,8 @@ extension BayaanRootView {
         // Keep `.tabViewBottomAccessory` mounted while FullPlayer covers the screen (`zIndex(2000)`)
         // so opening/closing FullPlayer never triggers a synchronous iOS 27 `UITabBarController`
         // accessory teardown/re-insert layout hitch mid-morph.
-        let showPhoneMiniPlayer = player.mainPlayerTrack != nil && selectedTab != .mushaf
+        let hasMiniPlayer = player.mainPlayerTrack != nil || MiniPlayerExperiment.isAlwaysEnabled
+        let showPhoneMiniPlayer = hasMiniPlayer && selectedTab != .mushaf
         if #available(iOS 26.1, *) {
             tabView
                 .tabViewBottomAccessory(isEnabled: showPhoneMiniPlayer) {

@@ -5,6 +5,17 @@ import SwiftUI
 import UIKit
 #endif
 
+/// For the walk that looks for the taps this player lost: what each launch argument leaves out or adds.
+enum MiniPlayerExperiment {
+    #if DEBUG
+    static let hasSwipe = !ProcessInfo.processInfo.arguments.contains("-BayaanMiniPlayerWithoutSwipe")
+    static let isAlwaysEnabled = ProcessInfo.processInfo.arguments.contains("-BayaanMiniPlayerAlwaysEnabled")
+    #else
+    static let hasSwipe = true
+    static let isAlwaysEnabled = false
+    #endif
+}
+
 /// Production capsule mini-player matching `develop-ref/components/player/v2/MiniPlayer/index.tsx`
 /// and `FloatingPlayer/index.tsx` (`VISUAL_SPEC_M2_M3_M4.json:1234-1260`):
 ///
@@ -187,7 +198,7 @@ public struct MiniPlayerView: View {
                 )
             )
             // High priority so that a swipe cancels the button it started on.
-            .highPriorityGesture(swipeGesture)
+            .highPriorityGesture(swipeGesture, including: MiniPlayerExperiment.hasSwipe ? .all : .subviews)
             .onChange(of: isDragging) { _, dragging in
                 // A gesture the system cancels never reaches `onEnded`.
                 if !dragging { cancelExpandDrag() }

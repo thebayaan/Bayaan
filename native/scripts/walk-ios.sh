@@ -125,8 +125,12 @@ else
 fi
 
 # The simulator has the network of the Mac, so a flow without a network takes it from both for a moment.
+# GitHub gives up on a Mac that it does not hear from for ten minutes, so between two flows without a
+# network it stays on long enough for a word.
+online_since=-60
 network() {
   if [[ "$1" == off ]]; then
+    while ((SECONDS - online_since < 40)); do sleep 1; done
     touch "$work/offline"
     printf 'block return out inet proto { tcp udp } from any to ! 127.0.0.0/8 port { 80 443 }\n%s\n' \
       'block return out inet6 proto { tcp udp } from any to any port { 80 443 }' >"$work/pf.conf"
@@ -135,6 +139,7 @@ network() {
     sudo -n pfctl -q -f /etc/pf.conf >/dev/null 2>&1 || true
     sudo -n pfctl -q -d >/dev/null 2>&1 || true
     rm -f "$work/offline"
+    online_since="$SECONDS"
   fi
 }
 

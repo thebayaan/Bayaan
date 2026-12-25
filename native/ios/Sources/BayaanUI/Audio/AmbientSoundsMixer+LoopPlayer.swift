@@ -58,6 +58,23 @@ final class SeamlessAmbientLoopPlayer {
         }
     }
 
+    /// When `tickCrossfade()` next has something to do, or nil while silent. Fifty milliseconds only while
+    /// two copies of the sound overlap; otherwise a look now and then finds one that something stopped.
+    var nextTickDelay: TimeInterval? {
+        guard targetGain > 0.0001 else { return nil }
+        guard primary.numberOfLoops == 0, primary.duration >= 8.0 else { return Self.longestTickDelay }
+        guard primary.isPlaying, !isCrossfading else { return Self.crossfadeTickDelay }
+        return Self.tickDelay(remaining: primary.duration - primary.currentTime)
+    }
+
+    /// Ends in time for the overlap at the end of the sound.
+    static func tickDelay(remaining: TimeInterval) -> TimeInterval {
+        min(longestTickDelay, max(crossfadeTickDelay, remaining - crossfadeWindowSeconds))
+    }
+
+    static let crossfadeTickDelay: TimeInterval = 0.05
+    static let longestTickDelay: TimeInterval = 1
+
     func tickCrossfade() {
         guard targetGain > 0.0001 else { return }
         // Short loop fallback handled natively by AVAudioPlayer.numberOfLoops = -1
