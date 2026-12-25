@@ -298,8 +298,9 @@ def download_all():
             shell("input swipe 540 900 540 1900 200")
         time.sleep(1)
 
-    network_speed("hsdpa")
     rewayah_page()
+    # Slow enough that the last surah is still on its way when the download is taken up again.
+    network_speed("umts")
     tap("Download")
     find(re.compile(r"^\d+%$"), seconds=30)
     save("download-all")
