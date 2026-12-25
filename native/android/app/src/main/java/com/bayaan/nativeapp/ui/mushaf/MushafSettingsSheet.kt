@@ -167,7 +167,8 @@ fun MushafSettingsSheet(
         widthDp = configuration.screenWidthDp,
         heightDp = configuration.screenHeightDp,
     )
-    val maxSheetHeight = windowDp(configuration.screenHeightDp * 0.82f).coerceAtLeast(420.dp)
+    val screenHeightDp = windowDp(configuration.screenHeightDp.toFloat())
+    val maxSheetHeight = (screenHeightDp * 0.82f).coerceAtLeast(420.dp)
     val sheetShape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
 
     val context = LocalContext.current

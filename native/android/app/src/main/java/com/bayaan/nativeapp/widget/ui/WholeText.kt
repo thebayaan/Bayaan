@@ -28,7 +28,7 @@ fun reciterNames(name: String): List<String> {
 }
 
 /**
- * A name that is never cut: it gets smaller down to [minSp], then the next of [names] takes its place. Only when
+ * A name that is never cut: it gets smaller down to [minSp] (as large as that is at the usual font size), then the next of [names] takes its place. Only when
  * nothing fits does the last one end in dots. A launcher cannot do this itself, so the width comes from here.
  */
 @Composable
@@ -70,14 +70,16 @@ internal fun fittingName(
     val paint = TextPaint(TextPaint.ANTI_ALIAS_FLAG).apply {
         typeface = if (isBold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
     }
+    // The width does not grow with the system's font size, so the least size must not either.
+    val leastSp = (minSp / context.resources.configuration.fontScale.coerceAtLeast(1f)).toInt().coerceAtLeast(1)
     for (name in names) {
-        for (sp in maxSp downTo minSp) {
+        for (sp in maxSp downTo leastSp) {
             paint.textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp.toFloat(), metrics)
             val layout = StaticLayout.Builder.obtain(name, 0, name.length, paint, widthPx).build()
             if (layout.lineCount <= maxLines && layout.breaksBetweenWords(name)) return name to sp
         }
     }
-    return names.last() to minSp
+    return names.last() to leastSp
 }
 
 /** A word too long for the line is broken anywhere: "Al-M", "unafiqun". */

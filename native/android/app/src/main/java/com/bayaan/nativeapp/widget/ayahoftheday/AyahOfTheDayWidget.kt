@@ -120,7 +120,7 @@ class AyahOfTheDayWidget : GlanceAppWidget() {
                     widthDp = width - 40f,
                     maxHeightDp = 110f,
                     maxSp = 28f,
-                    minSp = 9f,
+                    minDp = 9f,
                     maxLines = 8,
                     center = true,
                     wholeLines = true,
@@ -138,8 +138,10 @@ class AyahOfTheDayWidget : GlanceAppWidget() {
 
             size.width >= WidgetSizes.MEDIUM.width -> Column(root.padding(14.dp).clickable(open)) {
                 Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Eyebrow("Ayah of the Day · ${WidgetText.reference(ayah.surahName, ayah.key)}", ReadingColors.LABEL)
-                    Spacer(GlanceModifier.defaultWeight())
+                    // Beside the button, never pushing it out of the cell when the font is large.
+                    Box(GlanceModifier.defaultWeight()) {
+                        Eyebrow("Ayah of the Day · ${WidgetText.reference(ayah.surahName, ayah.key)}", ReadingColors.LABEL)
+                    }
                     PrimaryButton(
                         context = context,
                         playing = isPlaying,
@@ -160,7 +162,7 @@ class AyahOfTheDayWidget : GlanceAppWidget() {
                     widthDp = width - 28f,
                     maxHeightDp = arabicHeight,
                     maxSp = 24f,
-                    minSp = 6f,
+                    minDp = 6f,
                     maxLines = 8,
                     center = true,
                     wholeLines = true,
@@ -192,7 +194,7 @@ class AyahOfTheDayWidget : GlanceAppWidget() {
                         fontAsset = ArabicBitmap.QURAN_FONT,
                         widthPx = ((width - 24f) * metrics.density).toInt(),
                         heightPx = (besideFooterDp * metrics.density).toInt(),
-                        textPx = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, SMALL_MIN_SP, metrics),
+                        textPx = SMALL_MIN_DP * metrics.density,
                     )
                 }
                 Spacer(GlanceModifier.defaultWeight())
@@ -203,7 +205,7 @@ class AyahOfTheDayWidget : GlanceAppWidget() {
                     widthDp = width - 24f,
                     maxHeightDp = if (hasFooter) besideFooterDp else size.height.value - 24f,
                     maxSp = 26f,
-                    minSp = if (hasFooter) SMALL_MIN_SP else 5f,
+                    minDp = if (hasFooter) SMALL_MIN_DP else 5f,
                     maxLines = 12,
                     center = true,
                     wholeLines = true,
@@ -280,7 +282,7 @@ class AyahOfTheDayWidget : GlanceAppWidget() {
         const val SMALL_FOOTER_DP = 40f
 
         /** The longest verse still fits beside the footer of a 2x2 cell at this size. */
-        const val SMALL_MIN_SP = 8f
+        const val SMALL_MIN_DP = 8f
 
         const val MEDIUM_CHROME_DP = 104f
         const val SHORT_CHROME_DP = 64f

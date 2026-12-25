@@ -130,7 +130,7 @@ fun AdhkarContent(context: Context, nowMs: Long) {
                 widthDp = bucket.width.value - 24f,
                 maxHeightDp = (bucket.height.value - 74f).coerceAtLeast(24f),
                 maxSp = 20f,
-                minSp = 11f,
+                minDp = 11f,
                 maxLines = 2,
                 center = true,
                 wholeLines = true,

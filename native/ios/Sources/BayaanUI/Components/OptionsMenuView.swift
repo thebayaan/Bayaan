@@ -516,10 +516,10 @@ public struct OptionsActionSheetView: View {
                         Image(systemName: symbol)
                             .font(.system(size: BayaanScale.ms(17), weight: .medium))
                             .foregroundStyle(fg)
-                            .frame(width: 22, height: 22)
+                            .frame(width: BayaanScale.ms(22), height: BayaanScale.ms(22))
                     }
 
-                    VStack(alignment: .leading, spacing: 2) {
+                    VStack(alignment: .leading, spacing: BayaanScale.ms(2)) {
                         Text(entry.title)
                             .font(BayaanFont.ui(size: BayaanScale.ms(14), weight: .semibold, language: language))
                             .foregroundStyle(fg)
@@ -534,7 +534,7 @@ public struct OptionsActionSheetView: View {
                         }
                     }
 
-                    Spacer(minLength: 8)
+                    Spacer(minLength: BayaanScale.ms(8))
 
                     if entry.isChecked {
                         BayaanIconView(.check, size: BayaanScale.ms(18), color: theme.text.opacity(0.70))

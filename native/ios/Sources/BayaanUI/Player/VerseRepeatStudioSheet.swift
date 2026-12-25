@@ -222,9 +222,9 @@ public struct VerseRepeatStudioSheet: View {
         ) {
             VStack(spacing: 0) {
                 ScrollView(showsIndicators: false) {
-                    VStack(alignment: .leading, spacing: 20) {
+                    VStack(alignment: .leading, spacing: BayaanScale.ms(20)) {
                         // Single-Verse vs A-B Range Quick Mode
-                        HStack(spacing: 8) {
+                        HStack(spacing: BayaanScale.ms(8)) {
                             chipButton(
                                 title: language == .ar ? "آية واحدة" : "Single Verse",
                                 active: isSingleVerse,
@@ -248,7 +248,7 @@ public struct VerseRepeatStudioSheet: View {
                         }
 
                         // Verse Range Steppers
-                        VStack(alignment: .leading, spacing: 10) {
+                        VStack(alignment: .leading, spacing: BayaanScale.ms(10)) {
                             sectionLabel(tr("sheets:repeat.verseRange", en: "Verse range", ar: "نطاق الآيات"))
                             rangeStepperRow(
                                 label: tr("sheets:repeat.from", en: "From", ar: "من"),
@@ -273,10 +273,10 @@ public struct VerseRepeatStudioSheet: View {
                         }
 
                         // Playback Speed — horizontally scrollable so 7 speed chips never squeeze on narrow widths
-                        VStack(alignment: .leading, spacing: 10) {
+                        VStack(alignment: .leading, spacing: BayaanScale.ms(10)) {
                             sectionLabel(tr("sheets:repeat.playSpeed", en: "Play speed", ar: "سرعة التشغيل"))
                             ScrollView(.horizontal, showsIndicators: false) {
-                                HStack(spacing: 8) {
+                                HStack(spacing: BayaanScale.ms(8)) {
                                     ForEach(speedOptions, id: \.self) { speed in
                                         let active = abs(config.rate - speed) < 0.01
                                         speedChipButton(
@@ -294,9 +294,9 @@ public struct VerseRepeatStudioSheet: View {
                         }
 
                         // Each Verse Repeat (`1 time`, `2 times`, `3 times`, `Loop`)
-                        VStack(alignment: .leading, spacing: 10) {
+                        VStack(alignment: .leading, spacing: BayaanScale.ms(10)) {
                             sectionLabel(tr("sheets:repeat.eachVerse", en: "Play each verse", ar: "تكرار كل آية"))
-                            HStack(spacing: 8) {
+                            HStack(spacing: BayaanScale.ms(8)) {
                                 ForEach(repeatValues, id: \.self) { value in
                                     chipButton(
                                         title: repeatLabel(value),
@@ -310,9 +310,9 @@ public struct VerseRepeatStudioSheet: View {
                         }
 
                         // Whole Range Repeat (`1 time`, `2 times`, `3 times`, `Loop`)
-                        VStack(alignment: .leading, spacing: 10) {
+                        VStack(alignment: .leading, spacing: BayaanScale.ms(10)) {
                             sectionLabel(tr("sheets:repeat.range", en: "Play the range", ar: "تكرار النطاق"))
-                            HStack(spacing: 8) {
+                            HStack(spacing: BayaanScale.ms(8)) {
                                 ForEach(repeatValues, id: \.self) { value in
                                     chipButton(
                                         title: repeatLabel(value),
@@ -325,8 +325,8 @@ public struct VerseRepeatStudioSheet: View {
                             }
                         }
                     }
-                    .padding(.horizontal, 20)
-                    .padding(.vertical, 18)
+                    .padding(.horizontal, BayaanScale.ms(20))
+                    .padding(.vertical, BayaanScale.ms(18))
                 }
 
                 if !canRepeat {
@@ -334,18 +334,18 @@ public struct VerseRepeatStudioSheet: View {
                 }
 
                 // Sticky Footer CTA
-                HStack(spacing: 12) {
+                HStack(spacing: BayaanScale.ms(12)) {
                     if player.repeatStudio.isActive {
                         Button {
                             player.stopVerseRepeatStudio()
                             closeSheet()
                         } label: {
                             Text(tr("reader:toolbar.stop", en: "Stop", ar: "إيقاف"))
-                                .font(BayaanFont.ui(size: 15, weight: .bold, language: language))
+                                .font(BayaanFont.ui(size: BayaanScale.ms(15), weight: .bold, language: language))
                                 .foregroundStyle(theme.error)
-                                .frame(height: 52)
-                                .padding(.horizontal, 20)
-                                .background(theme.error.opacity(0.12), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                .frame(height: BayaanScale.ms(52))
+                                .padding(.horizontal, BayaanScale.ms(20))
+                                .background(theme.error.opacity(0.12), in: RoundedRectangle(cornerRadius: BayaanScale.ms(14), style: .continuous))
                         }
                         .buttonStyle(BayaanPressScaleStyle())
                         .accessibilityIdentifier("repeat_studio_stop_button")
@@ -357,23 +357,24 @@ public struct VerseRepeatStudioSheet: View {
                         )
                         closeSheet()
                     } label: {
-                        HStack(spacing: 8) {
-                            BayaanIconView(.play, size: 16, color: theme.background)
+                        HStack(spacing: BayaanScale.ms(8)) {
+                            BayaanIconView(.play, size: BayaanScale.ms(18), color: theme.background)
                             Text(tr("sheets:repeat.start", en: "Start", ar: "ابدأ"))
-                                .font(BayaanFont.ui(size: 16, weight: .bold, language: language))
+                                .font(BayaanFont.ui(size: BayaanScale.ms(16), weight: .bold, language: language))
                                 .foregroundStyle(theme.background)
                         }
                         .frame(maxWidth: .infinity)
-                        .frame(height: 52)
-                        .background(theme.text, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .frame(height: BayaanScale.ms(52))
+                        .background(theme.text, in: RoundedRectangle(cornerRadius: BayaanScale.ms(14), style: .continuous))
                     }
                     .buttonStyle(BayaanPressScaleStyle())
                     .disabled(!canRepeat)
                     .opacity(canRepeat ? 1.0 : 0.4)
                     .accessibilityIdentifier("repeat_studio_start_button")
                 }
-                .padding(.horizontal, 20)
-                .padding(.vertical, 14)
+                .padding(.horizontal, BayaanScale.ms(20))
+                .padding(.top, BayaanScale.ms(12))
+                .padding(.bottom, BayaanScale.ms(14))
                 .overlay(alignment: .top) {
                     Rectangle().fill(theme.text.opacity(0.10)).frame(height: 0.5)
                 }
@@ -393,17 +394,17 @@ public struct VerseRepeatStudioSheet: View {
 
     private var timingsUnavailableNotice: some View {
         Text(MushafPlaybackErrorCode.verseTimingUnavailable.localizedMessage(engine: engine, language: language))
-            .font(BayaanFont.ui(size: 13, weight: .medium, language: language))
+            .font(BayaanFont.ui(size: BayaanScale.ms(13), weight: .medium, language: language))
             .foregroundStyle(theme.textSecondary)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 20)
-            .padding(.bottom, 12)
+            .padding(.horizontal, BayaanScale.ms(20))
+            .padding(.bottom, BayaanScale.ms(12))
             .accessibilityIdentifier("repeat_studio_unavailable")
     }
 
     private func sectionLabel(_ title: String) -> some View {
         Text(title)
-            .font(BayaanFont.ui(size: 13, weight: .semibold, language: language))
+            .font(BayaanFont.ui(size: BayaanScale.ms(13), weight: .semibold, language: language))
             .foregroundStyle(theme.textSecondary)
     }
 
@@ -419,16 +420,16 @@ public struct VerseRepeatStudioSheet: View {
     ) -> some View {
         HStack {
             Text(label)
-                .font(BayaanFont.ui(size: 13, weight: .semibold, language: language))
+                .font(BayaanFont.ui(size: BayaanScale.ms(13), weight: .semibold, language: language))
                 .foregroundStyle(theme.text)
             Spacer()
-            HStack(spacing: 12) {
+            HStack(spacing: BayaanScale.ms(12)) {
                 stepperCircle(symbol: "−", disabled: !canDecrement, identifier: minusId, action: onDecrement)
                 Text(ListeningFormatting.localizeDigits("\(value)", language: language))
-                    .font(BayaanFont.ui(size: 15, weight: .bold, language: language))
+                    .font(BayaanFont.ui(size: BayaanScale.ms(15), weight: .bold, language: language))
                     .foregroundStyle(theme.text)
                     .monospacedDigit()
-                    .frame(minWidth: 28)
+                    .frame(minWidth: BayaanScale.ms(28))
                 stepperCircle(symbol: "+", disabled: !canIncrement, identifier: plusId, action: onIncrement)
             }
         }
@@ -442,9 +443,9 @@ public struct VerseRepeatStudioSheet: View {
     ) -> some View {
         Button(action: action) {
             Text(symbol)
-                .font(BayaanFont.ui(size: 16, weight: .bold, language: language))
+                .font(BayaanFont.ui(size: BayaanScale.ms(16), weight: .bold, language: language))
                 .foregroundStyle(disabled ? theme.text.opacity(0.20) : theme.text)
-                .frame(width: 32, height: 32)
+                .frame(width: BayaanScale.ms(32), height: BayaanScale.ms(32))
                 .background(theme.text.opacity(0.06), in: Circle())
         }
         .buttonStyle(.plain)
@@ -461,16 +462,16 @@ public struct VerseRepeatStudioSheet: View {
     ) -> some View {
         Button(action: action) {
             Text(title)
-                .font(BayaanFont.ui(size: 13, weight: .semibold, language: language))
+                .font(BayaanFont.ui(size: BayaanScale.ms(13), weight: .semibold, language: language))
                 .foregroundStyle(active ? theme.background : theme.text)
                 .lineLimit(1)
                 .fixedSize(horizontal: true, vertical: false)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 9)
-                .frame(minWidth: 52)
+                .padding(.horizontal, BayaanScale.ms(14))
+                .padding(.vertical, BayaanScale.ms(8))
+                .frame(minWidth: BayaanScale.ms(52))
                 .background(
                     active ? theme.text : theme.text.opacity(0.06),
-                    in: RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    in: RoundedRectangle(cornerRadius: BayaanScale.ms(20), style: .continuous)
                 )
         }
         .buttonStyle(BayaanPressScaleStyle())
@@ -486,16 +487,16 @@ public struct VerseRepeatStudioSheet: View {
     ) -> some View {
         Button(action: action) {
             Text(title)
-                .font(BayaanFont.ui(size: 12.5, weight: .semibold, language: language))
+                .font(BayaanFont.ui(size: BayaanScale.ms(13), weight: .semibold, language: language))
                 .foregroundStyle(active ? theme.background : theme.text)
                 .lineLimit(1)
                 .minimumScaleFactor(0.70)
-                .padding(.horizontal, 4)
+                .padding(.horizontal, BayaanScale.ms(4))
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, 9)
+                .padding(.vertical, BayaanScale.ms(8))
                 .background(
                     active ? theme.text : theme.text.opacity(0.06),
-                    in: RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    in: RoundedRectangle(cornerRadius: BayaanScale.ms(20), style: .continuous)
                 )
         }
         .buttonStyle(BayaanPressScaleStyle())
