@@ -9,7 +9,7 @@ use crate::mushaf_player::{
 };
 #[cfg(doc)]
 use crate::timing_numbering::TimingNumbering;
-use crate::timing_numbering::TimingSetClass;
+use crate::timing_numbering::{AudioUnitRange, TimingSetClass};
 use bayaan_models::{AudioSourceKind, BayaanResult, RewayahId};
 
 impl UnifiedAudioState {
@@ -252,6 +252,12 @@ impl UnifiedAudioState {
         end: Option<MushafVerseEndpoint>,
     ) -> UnifiedAudioTransition {
         self.mushaf_player.set_range(start, end);
+        self.build_transition(Vec::new())
+    }
+
+    /// As [`Self::mushaf_set_range`], for verses that can be a part of a Hafs verse.
+    pub fn mushaf_set_unit_range(&mut self, units: AudioUnitRange) -> UnifiedAudioTransition {
+        self.mushaf_player.set_unit_range(units);
         self.build_transition(Vec::new())
     }
 

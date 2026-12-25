@@ -2,10 +2,13 @@
 
 use std::sync::atomic::Ordering;
 
-use bayaan_audio::{CanonicalRewayah, MushafPlaybackConfig, MushafVerseEndpoint, TimingSetClass};
+use bayaan_audio::{
+    AudioUnitRange, CanonicalRewayah, MushafPlaybackConfig, MushafVerseEndpoint, TimingSetClass,
+};
 use bayaan_db::{RawAyahTiming, TIMESTAMP_DATA_VERSION};
 use bayaan_models::{BayaanError, RewayahId};
 
+use crate::audio_types::FfiAudioUnitTarget;
 use crate::mushaf_native_ffi::FfiMushafPlaybackRequest;
 use crate::types::{FfiEngineEvent, FfiUnifiedAudioTransition};
 
@@ -238,6 +241,27 @@ impl BayaanEngine {
         let transition: FfiUnifiedAudioTransition = {
             let mut audio = lock_state(&self.audio, "audio")?;
             audio.mushaf_set_range(start, end).into()
+        };
+        self.emit_event(FfiEngineEvent::AudioTransition {
+            transition: transition.clone(),
+        });
+        Ok(transition)
+    }
+
+    /// As `mushaf_player_set_range`, for verses of a rewayah, which can be a part of a Hafs verse.
+    /// The same verse at both ends repeats only that verse.
+    pub fn mushaf_player_set_unit_range(
+        &self,
+        range_start_unit: FfiAudioUnitTarget,
+        range_end_unit: FfiAudioUnitTarget,
+    ) -> Result<FfiUnifiedAudioTransition, BayaanError> {
+        let units = AudioUnitRange {
+            first: range_start_unit.try_into()?,
+            last: range_end_unit.try_into()?,
+        };
+        let transition: FfiUnifiedAudioTransition = {
+            let mut audio = lock_state(&self.audio, "audio")?;
+            audio.mushaf_set_unit_range(units).into()
         };
         self.emit_event(FfiEngineEvent::AudioTransition {
             transition: transition.clone(),

@@ -123,6 +123,12 @@ public protocol BayaanAudioBridge: AnyObject, Sendable {
         rangeEndSurah: UInt16?,
         rangeEndAyah: UInt16?
     ) throws -> UnifiedAudioTransition
+    /// As `m4MushafPlayerSetRange`, for verses of a rewayah, which can be a part of a Hafs verse.
+    /// The same verse at both ends repeats only that verse.
+    func mushafPlayerSetUnitRange(
+        start: AudioUnitTargetModel,
+        end: AudioUnitTargetModel
+    ) throws -> UnifiedAudioTransition
     func m4MushafPlayerOnLoadFailed(errorMessage: String) throws -> UnifiedAudioTransition
     func m4MushafPlayerTick(positionMs: UInt64) throws -> UnifiedAudioTransition
     func m4MushafPlayerNextVerse() throws -> UnifiedAudioTransition
