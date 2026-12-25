@@ -15,7 +15,6 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -24,8 +23,6 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollToIndex
-import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
@@ -71,7 +68,7 @@ class ReciterDetailPageTest {
 
     @Rule
     @JvmField
-    val composeRule = createComposeRule()
+    val composeRule = createPageComposeRule()
 
     private val context: Context get() = ApplicationProvider.getApplicationContext()
 
@@ -260,7 +257,7 @@ class ReciterDetailPageTest {
         }
         assertTrue(composeRule.onAllNodesWithTag("reciter_profile_top_title").fetchSemanticsNodes().isEmpty())
 
-        list().performScrollToIndex(60)
+        composeRule.scrollPageTo(60)
         composeRule.onNodeWithText(row).assertIsDisplayed()
         composeRule.onNodeWithTag("reciter_profile_search_button").assertIsDisplayed()
         composeRule.onNodeWithTag("surah_sort_desc").assertIsDisplayed()
@@ -285,7 +282,7 @@ class ReciterDetailPageTest {
         val target = target()
         composeRule.setContent { Content { Page(target) } }
         waitForText(rowText(1))
-        list().performScrollToIndex(60)
+        composeRule.scrollPageTo(60)
         composeRule.onNodeWithText(target.secondLabel).performClick()
         waitForText(rowText(1))
         composeRule.onNodeWithText(rowText(1)).assertIsDisplayed()
@@ -298,7 +295,7 @@ class ReciterDetailPageTest {
         val target = target()
         composeRule.setContent { Content { Page(target) } }
         waitForText(rowText(1))
-        list().performScrollToIndex(40)
+        composeRule.scrollPageTo(40)
         composeRule.onNodeWithTag("surah_sort_desc").assertIsDisplayed()
         composeRule.onNodeWithText(target.secondLabel).assertIsDisplayed()
         composeRule.onNodeWithTag("reciter_profile_search_button").performClick()
@@ -313,7 +310,7 @@ class ReciterDetailPageTest {
         val bridge = RecordingPlayerBridge()
         composeRule.setContent { Content { Page(target, bridge) } }
         waitForText(rowText(1))
-        list().performScrollToNode(hasText(rowText(114)))
+        composeRule.scrollPageTo(hasText(rowText(114)))
         composeRule.onNodeWithText(rowText(114)).performClick()
         waitFor { bridge.commands.isNotEmpty() }
 
@@ -344,9 +341,15 @@ class ReciterDetailPageTest {
     private fun ReciterUiTestShell.openLoved(target: Target, executor: BayaanDownloadExecutor, vararg surahs: Int) {
         love(target, *surahs)
         composeRule.setContent { Content { Page(target, executor = executor) } }
-        waitForText(rowText(surahs.first()))
+        showLovedOnly(*surahs)
+    }
+
+    /** Turns the filter on and waits for the list to follow: the loved rows were there before as well. */
+    private fun ReciterUiTestShell.showLovedOnly(vararg surahs: Int) {
+        val other = rowText((1..114).first { it !in surahs })
+        waitForText(other)
         composeRule.onNodeWithTag("surah_controls_loved_filter").performClick()
-        waitForText(rowText(surahs.first()))
+        waitFor { !shows(other) && shows(rowText(surahs.first())) }
     }
 
     private fun ReciterUiTestShell.dismiss(title: String) {
@@ -406,9 +409,7 @@ class ReciterDetailPageTest {
                     if (visible) holder.SaveableStateProvider("reciter") { Page(target, executor = executor) }
                 }
             }
-            waitForText(rowText(1))
-            composeRule.onNodeWithTag("surah_controls_loved_filter").performClick()
-            waitForText(rowText(1))
+            showLovedOnly(1, 2, 3)
 
             val gate = CountDownLatch(1)
             scheduler.gate = gate
