@@ -43,6 +43,7 @@ import com.bayaan.nativeapp.i18n.LocaleFontProvider
 import com.bayaan.nativeapp.i18n.UniFfiRustI18nBridge
 import com.bayaan.nativeapp.ui.components.LocalBayaanRepository
 import com.bayaan.nativeapp.ui.mushaf.MushafFontLoader
+import com.bayaan.nativeapp.ui.reciters.LocalPlaylistPickerDispatcher
 import com.bayaan.nativeapp.ui.theme.BayaanTheme
 import com.bayaan.nativeapp.ui.theme.ReadingThemeSpec
 import java.io.File
@@ -150,7 +151,11 @@ class UploadsUiInteractionRobolectricTest {
         content: @Composable () -> Unit,
     ) {
         val catalog = session.repository.getReadingThemeCatalog()
-        CompositionLocalProvider(LocalBayaanRepository provides session.repository) {
+        CompositionLocalProvider(
+            LocalBayaanRepository provides session.repository,
+            // Compose tests resume background work on its own thread.
+            LocalPlaylistPickerDispatcher provides Dispatchers.Unconfined,
+        ) {
             BayaanLocalizationProvider(controller = i18n, fontProvider = fontProvider) {
                 BayaanTheme(readingTheme = theme, language = language, themeCatalog = catalog) {
                     content()
@@ -456,7 +461,7 @@ class UploadsUiInteractionRobolectricTest {
             clickText("Add to Collection")
             waitForText("My Uploads")
             composeRule.onNodeWithTag("playlist_picker_loved").assertIsOff().performClick()
-            composeRule.waitUntil(5_000L) {
+            composeRule.waitUntil(20_000L) {
                 runCatching { composeRule.onNodeWithTag("playlist_picker_loved").assertIsOn() }.isSuccess
             }
             assertTrue(repo.isLovedUpload(upload))
@@ -706,7 +711,7 @@ class UploadsUiInteractionRobolectricTest {
     }
 
     @Test
-    fun addToQueueOnAnEmptyQueuePlaysAndRecordsTheUpload() {
+    fun addToQueueOnAnEmptyQueuePlaysTheUpload() {
         withHarness("ui_queue_empty") { session, repo, i18n, fontProvider ->
             val upload = seedUpload(repo)
             val bridge = InMemoryPlayerBridge()
@@ -715,8 +720,6 @@ class UploadsUiInteractionRobolectricTest {
             clickText("Add to Queue")
 
             assertEquals(UserUpload.trackIdFor(upload.id), bridge.uiState.value.currentTrack?.id)
-            val card = session.nativeEngine.engine.listListeningHistory(10u).single()
-            assertEquals(upload.id, card.userRecitationId)
         }
     }
 

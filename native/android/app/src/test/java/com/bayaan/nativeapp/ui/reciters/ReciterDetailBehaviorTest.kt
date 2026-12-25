@@ -348,6 +348,8 @@ class ReciterDetailBehaviorTest {
         waitFor { bridge.commands.isNotEmpty() }
         assertEquals(listOf<AudioCommand>(AudioCommand.RemoveUploadsFromQueue(setOf("del-1"))), bridge.commands)
         assertEquals(listOf("a", "b"), bridge.uiState.value.queue.map { it.id })
+        // The page reloads its uploads last; the engine must stay open until then.
+        waitFor { composeRule.onAllNodesWithText("Delete Me").fetchSemanticsNodes().isEmpty() }
         // @ai-end
         waitFor { composeRule.onAllNodesWithText("Delete Me").fetchSemanticsNodes().isEmpty() }
     }
@@ -427,7 +429,7 @@ class ReciterDetailBehaviorTest {
     }
 
     @Test
-    fun playingAnUploadKeepsItsRewayahAndIsRecordedAsAnUpload() = withEnv("upload_play") {
+    fun playingAnUploadKeepsItsRewayah() = withEnv("upload_play") {
         val reciter = reciters().first { it.rewayat.isNotEmpty() }
         val stream = reciter.rewayat.first()
         seedUpload(reciter, "play-1", "Tagged", surah = 1, startVerse = 3, rewayah = stream.rawName)
@@ -446,9 +448,6 @@ class ReciterDetailBehaviorTest {
         assertNull(played.ayah)
         // @ai-end
         assertTrue(File(played.localPath!!).isFile)
-        waitFor {
-            engine.listListeningHistory(20u).any { it.isUserUpload && it.userRecitationId == "play-1" }
-        }
     }
 
     @Test

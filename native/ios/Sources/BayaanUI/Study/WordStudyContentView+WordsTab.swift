@@ -42,7 +42,15 @@ extension WordStudyContentView {
                 .background(themeSpec.text.opacity(0.08), in: Capsule())
         }
 
-        if activeWords.isEmpty {
+        if activeWords.isEmpty && store.wordStudyWordsTab?.wordsLoadFailed == true {
+            StudyLoadFailedView(
+                message: tr("sheets:wordView.loadFailed", en: "Couldn't load the words.", ar: "تعذّر تحميل الكلمات."),
+                themeSpec: themeSpec,
+                engine: store.engine,
+                language: language,
+                onRetry: { store.retryWordStudyLoad() }
+            )
+        } else if activeWords.isEmpty {
             EmptyStudyStateCard(
                 title: tr("sheets:verseActions.wordStudy", en: "Word Study", ar: "دراسة الكلمات"),
                 message: tr("sheets:wordView.noWords", en: "Word data isn't available for this verse.", ar: "لا تتوفر بيانات الكلمات لهذه الآية."),
@@ -107,6 +115,11 @@ extension WordStudyContentView {
             }
 
             if store.wordStudyShowAll {
+                if irabLoadFailed {
+                    irabLoadFailure {
+                        store.retryWordStudyLoad()
+                    }
+                }
                 wholeVerseCompactCards
             } else {
                 trackedWordCard

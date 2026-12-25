@@ -192,7 +192,8 @@ final class CatalogSyncAndLicensesTests: XCTestCase {
         XCTAssertTrue(failOpenOutcome.backendEnabled)
         XCTAssertFalse(failOpenOutcome.fallbackApplied)
         XCTAssertEqual(failOpenOutcome.apiPagesFetched, 1)
-        XCTAssertEqual(failOpenOutcome.activeReciterCount, 225)
+        XCTAssertEqual(failOpenOutcome.activeReciterCount, 1, "a finished sync replaces the catalogue")
+        XCTAssertNotNil(try engine.reciter(id: "swift-api-only-reciter"))
         XCTAssertEqual(failOpenRecorded.snapshot().count, 2)
     }
 

@@ -902,15 +902,6 @@ fun ReciterDetailScreen(
                     autoPlay = true,
                 ),
             )
-            val eng = resolvedEngine ?: return
-            val startedTrack = tracks[idx]
-            scope.launch(Dispatchers.IO) {
-                RustUploadsRepository(engine = eng, filesDir = context.filesDir).recordUploadPlayback(
-                    upload = UserUpload.fromFfi(upload),
-                    resolvedTitle = startedTrack.title,
-                    resolvedArtist = startedTrack.artist,
-                )
-            }
         }
     }
 

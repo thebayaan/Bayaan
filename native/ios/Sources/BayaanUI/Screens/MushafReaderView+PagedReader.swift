@@ -17,7 +17,6 @@ extension MushafReaderView {
             totalPages: store.totalPages,
             isScrollEnabled: store.activeDragSelection == nil,
             isVerticalScroll: store.isVerticalScroll,
-            isRegularWidth: isRegularWidth,
             isCompactLandscape: isCompactLandscape,
             isRecitationListening: canHideRecitationText,
             recitationWordStatuses: recitationWordStatuses,
@@ -46,6 +45,7 @@ extension MushafReaderView {
         return MushafPageFrameView(
             pageNumber: pageNum,
             pageLayout: store.loadedPages[pageNum],
+            loadFailure: store.loadFailure(ofPage: pageNum),
             shapedPage: store.shapedPages[pageNum],
             decorations: store.pageDecorations[pageNum],
             rustTajweedSpans: store.pageTajweedSpans[pageNum] ?? [],
@@ -77,7 +77,6 @@ extension MushafReaderView {
             allahNameHighlightEnabled: store.allahNameHighlightEnabled,
             allahNamePalette: store.allahNamePalette,
             arabicTextWeight: store.arabicTextWeight,
-            symmetricEdges: isRegularWidth,
             enablePinchZoom: true,
             isCompactLandscape: isCompactLandscape,
             isCurrentPage: isRecitationPage,
@@ -127,7 +126,6 @@ extension MushafReaderView {
 @Observable
 private final class MushafPagerRenderState {
     var language: LanguageCode
-    var isRegularWidth: Bool
     var isCompactLandscape: Bool
     var isRecitationListening: Bool
     var recitationWordStatuses: [String: HifzWordStatus]
@@ -141,7 +139,6 @@ private final class MushafPagerRenderState {
 
     init(
         language: LanguageCode,
-        isRegularWidth: Bool,
         isCompactLandscape: Bool,
         isRecitationListening: Bool,
         recitationWordStatuses: [String: HifzWordStatus],
@@ -152,7 +149,6 @@ private final class MushafPagerRenderState {
         recitedVerse: VerseKey?
     ) {
         self.language = language
-        self.isRegularWidth = isRegularWidth
         self.isCompactLandscape = isCompactLandscape
         self.isRecitationListening = isRecitationListening
         self.recitationWordStatuses = recitationWordStatuses
@@ -220,6 +216,7 @@ private struct MushafPagedCellContentView: View {
         return MushafPageFrameView(
             pageNumber: pageNum,
             pageLayout: store.loadedPages[pageNum],
+            loadFailure: store.loadFailure(ofPage: pageNum),
             shapedPage: store.shapedPages[pageNum],
             decorations: store.pageDecorations[pageNum],
             rustTajweedSpans: store.pageTajweedSpans[pageNum] ?? [],
@@ -251,7 +248,6 @@ private struct MushafPagedCellContentView: View {
             allahNameHighlightEnabled: store.allahNameHighlightEnabled,
             allahNamePalette: store.allahNamePalette,
             arabicTextWeight: store.arabicTextWeight,
-            symmetricEdges: renderState.isRegularWidth,
             enablePinchZoom: true,
             isCompactLandscape: renderState.isCompactLandscape,
             isCurrentPage: isRecitationPage,
@@ -361,6 +357,7 @@ private final class MushafPagedReaderController: UIViewController, UICollectionV
     private var isReconfiguringLayout: Bool = false
     private var hasAppliedInitialOffset: Bool = false
     private var lastLayoutSize: CGSize = .zero
+    private let slide = MushafPageSlide()
     private var flowLayout: UICollectionViewFlowLayout!
     private var collectionView: UICollectionView!
 
@@ -492,7 +489,8 @@ private final class MushafPagedReaderController: UIViewController, UICollectionV
         )
     }
 
-    private func applyPageOffset(_ page: UInt16) {
+    private func applyPageOffset(_ page: UInt16, animated: Bool = false) {
+        let target: CGPoint
         if isVerticalScroll {
             let indexPath = IndexPath(item: indexForPage(page), section: 0)
             guard let item = flowLayout.layoutAttributesForItem(at: indexPath) else { return }
@@ -502,17 +500,27 @@ private final class MushafPagedReaderController: UIViewController, UICollectionV
                 contentHeight: flowLayout.collectionViewContentSize.height,
                 viewportHeight: collectionView.bounds.height
             )
-            if abs(collectionView.contentOffset.y - targetY) > 0.5 || abs(collectionView.contentOffset.x) > 0.5 {
-                collectionView.setContentOffset(CGPoint(x: 0, y: targetY), animated: false)
-            }
+            target = CGPoint(x: 0, y: targetY)
         } else {
             let w = collectionView.bounds.width
             guard w > 0 else { return }
-            let targetX = CGFloat(indexForPage(page)) * w
-            if abs(collectionView.contentOffset.x - targetX) > 0.5 || abs(collectionView.contentOffset.y) > 0.5 {
-                collectionView.setContentOffset(CGPoint(x: targetX, y: 0), animated: false)
-            }
+            target = CGPoint(x: CGFloat(indexForPage(page)) * w, y: 0)
         }
+        let offset = collectionView.contentOffset
+        let isAway = abs(offset.x - target.x) > 0.5 || abs(offset.y - target.y) > 0.5
+        // A slide still running is stopped even while it passes the target.
+        guard isAway || slide.isRunning else { return }
+        if animated && isAway {
+            slide.start(collectionView, to: target) { [weak self] in self?.landSlide() }
+        } else {
+            slide.stop()
+            collectionView.setContentOffset(target, animated: false)
+        }
+    }
+
+    private func landSlide() {
+        guard slide.isRunning else { return }
+        applyPageOffset(currentPage)
     }
 
     func sync(
@@ -522,7 +530,6 @@ private final class MushafPagedReaderController: UIViewController, UICollectionV
         jumpNonce: UInt64,
         isScrollEnabled: Bool,
         isVerticalScroll: Bool,
-        isRegularWidth: Bool,
         isCompactLandscape: Bool,
         isRecitationListening: Bool,
         recitationWordStatuses: [String: HifzWordStatus],
@@ -533,7 +540,6 @@ private final class MushafPagedReaderController: UIViewController, UICollectionV
         recitedVerse: VerseKey?
     ) {
         if renderState.language != language { renderState.language = language }
-        if renderState.isRegularWidth != isRegularWidth { renderState.isRegularWidth = isRegularWidth }
         if renderState.isCompactLandscape != isCompactLandscape { renderState.isCompactLandscape = isCompactLandscape }
         if renderState.isRecitationListening != isRecitationListening { renderState.isRecitationListening = isRecitationListening }
         if renderState.recitationWordStatuses != recitationWordStatuses { renderState.recitationWordStatuses = recitationWordStatuses }
@@ -585,9 +591,16 @@ private final class MushafPagedReaderController: UIViewController, UICollectionV
         let turned = !activelyDragging && clampedTarget != currentPage
         if turned || (jumped && isVerticalScroll) {
             isUserInteracting = false
+            let slides = turned && MushafPageTurn.slides(
+                isTurn: store.takePageTurn() && !jumped,
+                from: Int(currentPage),
+                to: Int(clampedTarget),
+                isOnScreen: viewIfLoaded?.window != nil,
+                reduceMotion: UIAccessibility.isReduceMotionEnabled
+            )
             currentPage = clampedTarget
             if hasAppliedInitialOffset {
-                applyPageOffset(clampedTarget)
+                applyPageOffset(clampedTarget, animated: slides)
             }
         }
     }
@@ -632,12 +645,14 @@ private final class MushafPagedReaderController: UIViewController, UICollectionV
     // MARK: - UIScrollViewDelegate
 
     func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
+        slide.stop()
         isUserInteracting = true
     }
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
         guard !isReconfiguringLayout,
               hasAppliedInitialOffset,
+              !slide.isRunning,
               isUserInteracting || scrollView.isDragging || scrollView.isDecelerating
         else {
             return
@@ -667,17 +682,24 @@ private final class MushafPagedReaderController: UIViewController, UICollectionV
     }
 
     func scrollViewDidEndScrollingAnimation(_ scrollView: UIScrollView) {
-        finishPageSettle(scrollView)
+        // A finger on the page has taken over: the drag, or the slide's fallback, brings it to rest.
+        guard !scrollView.isTracking else { return }
+        if slide.isRunning {
+            landSlide()
+        } else {
+            finishPageSettle(scrollView)
+        }
     }
 
     /// A tap on the status bar scrolls the vertical Mushaf to its top.
     func scrollViewDidScrollToTop(_ scrollView: UIScrollView) {
+        slide.stop()
         finishPageSettle(scrollView)
     }
 
     /// Reports the page the scroll came to rest on; the offset stays where the reader left it.
     private func finishPageSettle(_ scrollView: UIScrollView) {
-        guard !isReconfiguringLayout else { return }
+        guard !isReconfiguringLayout, !slide.isRunning else { return }
         isUserInteracting = false
         guard let settledPage = pageUnderScroll(scrollView) else { return }
         if settledPage != currentPage || store.currentPage != settledPage {
@@ -695,7 +717,6 @@ private struct MushafPagedCollectionHost: UIViewControllerRepresentable {
     let totalPages: UInt16
     let isScrollEnabled: Bool
     let isVerticalScroll: Bool
-    let isRegularWidth: Bool
     let isCompactLandscape: Bool
     let isRecitationListening: Bool
     let recitationWordStatuses: [String: HifzWordStatus]
@@ -708,7 +729,6 @@ private struct MushafPagedCollectionHost: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> MushafPagedReaderController {
         let state = MushafPagerRenderState(
             language: language,
-            isRegularWidth: isRegularWidth,
             isCompactLandscape: isCompactLandscape,
             isRecitationListening: isRecitationListening,
             recitationWordStatuses: recitationWordStatuses,
@@ -735,7 +755,6 @@ private struct MushafPagedCollectionHost: UIViewControllerRepresentable {
             jumpNonce: jumpNonce,
             isScrollEnabled: isScrollEnabled,
             isVerticalScroll: isVerticalScroll,
-            isRegularWidth: isRegularWidth,
             isCompactLandscape: isCompactLandscape,
             isRecitationListening: isRecitationListening,
             recitationWordStatuses: recitationWordStatuses,

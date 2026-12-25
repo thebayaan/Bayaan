@@ -20,6 +20,7 @@ import com.bayaan.nativeapp.core.model.VerseKey
 import com.bayaan.nativeapp.core.toFfi
 import com.bayaan.nativeapp.core.uploadId
 import com.bayaan.nativeapp.media.BayaanPlaybackController.PendingPreBindPrimaryState
+import com.bayaan.nativeapp.ui.adhkar.AdhkarSessionRuntime
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
@@ -205,7 +206,10 @@ internal suspend fun BayaanPlaybackController.presentLockScreen(
     track: AudioTrack?,
     adhkar: FfiAdhkarSessionState?,
 ): LockScreenMetadata {
-    val shown = playerText.lockScreen(metadata, track, adhkar)
+    val adhkarPlace = adhkar?.let {
+        AdhkarSessionRuntime.existingForBridge(this)?.listPosition(it.categoryId, track?.id)
+    }
+    val shown = playerText.lockScreen(metadata, track, adhkar, adhkarPlace)
     val resolver = lockScreenArtwork ?: return shown
     if (RemoteCapabilitiesMapper.sanitizeArtworkUriString(shown.artworkUrl) != null) return shown
     val url = when (metadata.source) {

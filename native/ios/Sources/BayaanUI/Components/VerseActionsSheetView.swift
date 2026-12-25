@@ -57,7 +57,7 @@ public struct VerseActionsSheetView: View {
     /// Puts the cursor in the note, which raises the keyboard (`autoFocus`).
     @FocusState var isNoteFocused: Bool
     /// The reader's mushaf font for the verse preview; read once, because it asks the engine.
-    @State private var previewRenderer: MushafRenderer = .dkV1
+    @State var previewRenderer: MushafRenderer = .dkV1
     /// The reader's divine-name colour; `nil` when the highlight is off.
     @State private var divineNameStyle: AllahNameHighlightPalette?
     @State private var contentSettings: AppSettingsStore?
@@ -102,7 +102,7 @@ public struct VerseActionsSheetView: View {
         self.engine = engine
         self.player = player
         self.pageNumber = pageNumber ?? (try? engine.pageForVerse(script: .madani1421, verseKey: verseKey)) ?? 1
-        self.themeSpec = themeSpec ?? .spec(for: .cream)
+        self.themeSpec = (themeSpec ?? .spec(for: .cream)).chrome
         self.tajweedEnabled = tajweedEnabled && rewayah == .hafs
         self.sharePresenter = sharePresenter ?? SystemTextShareCardPresenter()
         self.onJumpToVerse = onJumpToVerse

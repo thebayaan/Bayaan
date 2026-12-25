@@ -206,6 +206,19 @@ public final class LiveRustHifzEngineBackend: HifzEngineBackend, @unchecked Send
         }
     }
 
+    public func takeWordStates() -> [HifzWordState] {
+        lock.withLock {
+            guard let engine = rustEngine else { return [] }
+            do {
+                let states = try engine.takeWordStates()
+                return states.map { Self.mapWordState($0, passageLookup: passageTextByCoord) }
+            } catch {
+                recordErrorLocked("takeWordStates", error: error)
+                return []
+            }
+        }
+    }
+
     public func feedPcmChunkLe(_ pcmI16Le: Data) -> HifzPcmStepLe {
         lock.withLock {
             guard let engine = rustEngine else { return HifzPcmStepLe() }
@@ -585,6 +598,18 @@ public final class LiveRustHifzEngineBackend: HifzEngineBackend, @unchecked Send
 
     public func setCurrentMushafPage(_ page: UInt16) {
         pageLock.withLock { pendingMushafPage = page }
+    }
+
+    public func setPageHint(hint: BayaanCoreModels.VerseKey?, pageAyat: [BayaanCoreModels.VerseKey]) {
+        lock.withLock {
+            guard let engine = rustEngine else { return }
+            let ffiPageAyat = pageAyat.map { BayaanFFI.FfiHifzVerseRef(surah: $0.surah, ayah: $0.ayah) }
+            do {
+                try engine.setPageHint(hintSurah: hint?.surah, hintAyah: hint?.ayah, pageAyat: ffiPageAyat)
+            } catch {
+                recordErrorLocked("setPageHint", error: error)
+            }
+        }
     }
 
     public func checkAutoPageTurn(script: BayaanCoreModels.MushafScript) -> HifzAutoPageTurn? {

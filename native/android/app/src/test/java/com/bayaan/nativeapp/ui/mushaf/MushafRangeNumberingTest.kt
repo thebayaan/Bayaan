@@ -50,6 +50,13 @@ class MushafRangeNumberingTest {
     }
 
     @Test
+    fun playAlsoGetsThePickedVersesOfTheRewayah() {
+        assertEquals(listOf("2:5"), numbering.unitKeys(VerseKey(2, 5), VerseKey(2, 5)))
+        assertEquals(listOf("2:4", "2:5"), numbering.unitKeys(VerseKey(2, 4), VerseKey(2, 5)))
+        assertEquals(emptyList<String>(), RangeNumbering.HafsFallback.unitKeys(VerseKey(2, 4), VerseKey(2, 5)))
+    }
+
+    @Test
     fun aPickMadeInHafsNumbersIsNotReadAsTheRewayahsOwn() {
         val saved = RangeNumbering.HafsFallback.save(VerseKey(2, 5))
         assertNull(numbering.restore(saved))

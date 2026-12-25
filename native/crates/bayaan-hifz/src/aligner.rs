@@ -141,6 +141,8 @@ const OPENING_SIMILARITY: f32 = 0.6;
 const REPEAT_SIMILARITY: f32 = 0.7;
 /// Most words back a repeat inside the running alignment is looked for.
 const REPEAT_WORDS: usize = 4;
+/// Most tokens of a closing repeat the alignment may still give to the reading before it.
+const STRETCHED_TOKENS: usize = 4;
 const OP_DIAG: u8 = 0;
 const OP_INS: u8 = 1;
 const OP_DEL: u8 = 2;
@@ -887,6 +889,15 @@ impl Aligner {
             return;
         }
 
+        if settle_all && self.drop_closing_repeat(base, &res, out) {
+            if self.hyp.is_empty() {
+                self.last_avg_cost = 0.0;
+                self.last_exact_fraction = 1.0;
+                return;
+            }
+            res = self.run_main(base);
+        }
+
         let first_word = self.word_of(base + res.start);
         let last_pos = (base + res.end).saturating_sub(1).max(base);
         let last_word = self.word_of(last_pos);
@@ -1414,6 +1425,89 @@ impl Aligner {
                 }
             }
         }
+    }
+
+    /// At a pause or the end of the take, drops pending tokens that only say again the words
+    /// just read: with nothing after them they would be judged as the words that follow. Tokens
+    /// at least as close to what comes next are left to be judged.
+    fn drop_closing_repeat(
+        &mut self,
+        base: usize,
+        res: &DpResult,
+        out: &mut Vec<AlignEvent>,
+    ) -> bool {
+        let n = self.status.len();
+        let last = self.word_of((base + res.end).saturating_sub(1).max(base));
+        let failing = (self.settled..=last.min(n - 1))
+            .find(|&w| self.word_fraction(w, base, res) < self.cfg.reveal_fraction);
+        let unaligned = self.dp.hyp_pos.iter().rev();
+        if failing.is_none() && unaligned.take_while(|&&p| p == u32::MAX).count() < 3 {
+            return false;
+        }
+        // The repeat may itself have passed for a similar word ahead, so every word boundary up
+        // to the first that fails is tried as the place the reader stopped.
+        let stopped = (self.settled..=failing.unwrap_or(last + 1))
+            .rev()
+            .find_map(|next| {
+                let boundary = self.word_off[next] as usize;
+                let aligned = self
+                    .dp
+                    .hyp_pos
+                    .iter()
+                    .rposition(|&p| p != u32::MAX && base + (p as usize) < boundary)
+                    .map_or(0, |i| i + 1);
+                // The word just read can be stretched a few sounds into its repeat.
+                let mut best: Option<(f32, usize)> = None;
+                for cut in aligned.saturating_sub(STRETCHED_TOKENS)..=aligned {
+                    let Some(run) = self.hyp_ids.get(cut..).filter(|run| !run.is_empty()) else {
+                        continue;
+                    };
+                    // Whole words only, not rotations: a tail ending in a wrong word would
+                    // otherwise match them in another order and take the reading with it.
+                    let again = (next.saturating_sub(REPEAT_WORDS)..next)
+                        .map(|first| {
+                            let said = self.word_off[first] as usize..boundary;
+                            similarity(run, &self.ref_tokens[said])
+                        })
+                        .fold(0.0, f32::max);
+                    if again >= REPEAT_SIMILARITY
+                        && best.is_none_or(|(s, _)| again > s)
+                        && again > self.similarity_to_words_from(run, next)
+                    {
+                        best = Some((again, cut));
+                    }
+                }
+                best.map(|(_, cut)| (next, cut))
+            });
+        let Some((next, cut)) = stopped else {
+            return false;
+        };
+        self.hyp.truncate(cut);
+        self.hyp_ids.truncate(cut);
+        // The dropped tokens may already show on the words ahead.
+        for w in next..self.tentative_to.min(n) {
+            if !matches!(self.status[w], WordStatus::Mistake | WordStatus::Skipped) {
+                self.set_status(w, WordStatus::Pending, out);
+            }
+        }
+        self.tentative_to = self.tentative_to.min(next);
+        if self.status.get(next) == Some(&WordStatus::Pending) {
+            self.set_status(next, WordStatus::Current, out);
+        }
+        true
+    }
+
+    /// Best similarity of `run` to reading on from word `start`, with or without words left out.
+    fn similarity_to_words_from(&self, run: &[u8], start: usize) -> f32 {
+        let end = (start + REPEAT_WORDS).min(self.status.len());
+        let mut best = 0.0f32;
+        for first in start..end {
+            for to in first + 1..=end {
+                let ahead = self.word_off[first] as usize..self.word_off[to] as usize;
+                best = best.max(similarity(run, &self.ref_tokens[ahead]));
+            }
+        }
+        best
     }
 
     /// True when the extra tokens `hyp[start..start + len]` spoken before word `w` say again the
@@ -2186,6 +2280,49 @@ mod tests {
             recite(&mut a, &[ids], false);
             assert!(marked(&a).is_empty(), "{to:?}: {:?}", marked(&a));
         }
+    }
+
+    #[test]
+    fn a_closing_repeat_of_the_last_word_marks_nothing() {
+        let r = reference();
+        for cut in 2..29 {
+            // A word that comes again just ahead may as well be a skip to it.
+            if (cut..(cut + 4).min(29)).any(|g| r.primary_form(g) == r.primary_form(cut - 1)) {
+                continue;
+            }
+            let last = speak(&r, cut - 1, cut);
+            let mut run_on = speak(&r, 0, cut);
+            run_on.extend(&last);
+            // Stopping there, after a breath or not, and going on after a breath.
+            let takes = [
+                vec![run_on.clone()],
+                vec![speak(&r, 0, cut), last],
+                vec![run_on, speak(&r, cut, 29)],
+            ];
+            for (n, take) in takes.iter().enumerate() {
+                let mut a = fatiha(&r, AlignerConfig::default());
+                recite(&mut a, take, true);
+                let read = if n == 2 { 29 } else { cut as usize };
+                let what = format!("word {} take {n}", cut - 1);
+                assert!(marked(&a).is_empty(), "{what}: {:?}", marked(&a));
+                // A short word ahead may show as read on the repeat's sounds.
+                let st = statuses(&a);
+                assert!(
+                    st[..read].iter().all(|s| *s == WordStatus::Revealed),
+                    "{what}: {st:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_skip_before_the_last_word_said_is_still_marked() {
+        let r = reference();
+        let mut a = fatiha(&r, AlignerConfig::default());
+        let mut ids = speak(&r, 0, 4);
+        ids.extend(speak(&r, 5, 6));
+        recite(&mut a, &[ids], false);
+        assert_eq!(marked(&a).first().map(|m| m.0), Some(4), "{:?}", marked(&a));
     }
 
     #[test]

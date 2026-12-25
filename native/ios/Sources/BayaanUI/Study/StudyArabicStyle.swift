@@ -56,9 +56,9 @@ public struct StudyArabicStyle: Equatable, Sendable {
         )
     }
 
-    /// `base` is the reading list's verse size at 100%.
+    /// `base` is the reading list's 26 pt verse size, at which `scale` is 1.
     static func size(_ use: Use, scale: Float, base: CGFloat) -> CGFloat {
-        let reading = base * CGFloat(min(max(0.75, scale), 1.8))
+        let reading = base * MushafReaderStore.arabicFontSize(forScale: scale) / 26
         switch use {
         case .grid: return reading
         case .header: return (reading * 1.4).rounded()

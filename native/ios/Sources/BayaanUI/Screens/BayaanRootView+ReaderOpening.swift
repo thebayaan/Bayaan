@@ -37,6 +37,21 @@ extension BayaanRootView {
         openVerse(verseKey, savedRewayah: nil, flashWords: positions.compactMap { UInt16(exactly: $0) })
     }
 
+    /// Repeat on a verse of the full player: the reader opens there with its playback options, for the
+    /// reciter of the player's track. `unitKey` is the verse's number in the track's rewayah.
+    func openMushafPlayerOptions(at verseKey: VerseKey, unitKey: String?) {
+        let track = player.playbackState.currentTrack
+        openVerse(
+            verseKey,
+            savedRewayah: nil,
+            playerOptions: MushafPlayerOptionsRequest(
+                reciterId: track?.reciterId,
+                rewayahId: track?.rewayahId,
+                unitKey: unitKey
+            )
+        )
+    }
+
     func openSavedVerse(_ request: SavedVerseOpenRequest) {
         openVerse(request.verseKey, savedRewayah: request.rewayahId, savedAnchor: request.anchor)
     }
@@ -51,7 +66,8 @@ extension BayaanRootView {
         savedRewayah: RewayahId?,
         savedAnchor: String? = nil,
         flashWords: [UInt16] = [],
-        asSurahStart: Bool = false
+        asSurahStart: Bool = false,
+        playerOptions: MushafPlayerOptionsRequest? = nil
     ) {
         if !showMushafModal {
             transientDeepLinkTheme = nil
@@ -72,7 +88,8 @@ extension BayaanRootView {
             savedRewayah: savedRewayah,
             savedAnchor: savedAnchor,
             flashWords: flashWords,
-            asSurahStart: asSurahStart
+            asSurahStart: asSurahStart,
+            playerOptions: playerOptions
         )
         showMushafModal = true
     }

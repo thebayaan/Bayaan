@@ -81,9 +81,10 @@ class PlayerTextLocalizer(
         metadata: LockScreenMetadata,
         track: AudioTrack?,
         adhkar: FfiAdhkarSessionState?,
+        adhkarPlace: Pair<Int, Int>? = null,
     ): LockScreenMetadata {
         if (metadata.source == AudioSourceKind.ADHKAR) {
-            return adhkar?.let { adhkarLockScreen(metadata, it) } ?: metadata
+            return adhkar?.let { adhkarLockScreen(metadata, it, adhkarPlace) } ?: metadata
         }
         if (track == null || track.source != metadata.source) return metadata
         val shown = localize(track.copy(title = metadata.title))
@@ -96,10 +97,16 @@ class PlayerTextLocalizer(
         return metadata.copy(title = shown.title, artist = artist)
     }
 
-    private fun adhkarLockScreen(metadata: LockScreenMetadata, session: FfiAdhkarSessionState): LockScreenMetadata {
+    /** [place] is the dhikr's number in its whole list and the list's length; the queue holds only clips. */
+    private fun adhkarLockScreen(
+        metadata: LockScreenMetadata,
+        session: FfiAdhkarSessionState,
+        place: Pair<Int, Int>?,
+    ): LockScreenMetadata {
+        val (current, total) = place ?: (session.currentIndex.toInt() + 1 to session.totalItems.toInt())
         val position = text("home", "adhkar.position", "{{current}} of {{total}}")
-            .replace("{{current}}", repository.formatNumber(session.currentIndex.toLong() + 1L))
-            .replace("{{total}}", repository.formatNumber(session.totalItems.toLong()))
+            .replace("{{current}}", repository.formatNumber(current.toLong()))
+            .replace("{{total}}", repository.formatNumber(total.toLong()))
         return metadata.copy(
             title = if (session.categoryTitle.isBlank()) metadata.title else "${session.categoryTitle} · $position",
             artist = if (session.categoryId in ALAFASY_LISTS) {

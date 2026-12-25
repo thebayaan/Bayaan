@@ -131,24 +131,18 @@ extension MushafReaderView {
         return passage
     }
 
-    /// Builds a cross-surah follow-along passage (extending `PASSAGE_AYAT = 10` ayahs beyond the
-    /// current Mushaf page across surah and page boundaries per `origin/develop`).
-    ///
-    /// Handles QCF V4 pages cleanly even before DK `loadedPages` finishes hydrating by falling back
-    /// through `engine.loadPage(...)` and `store.qcfPages[page]` (hydrated with real Hafs Arabic text
-    /// rather than QCF Private-Use-Area glyph codepoints).
-    func startPreparedFollowAlongOnCurrentPage(ctrl: IosRecitationController) {
-        let page = store.currentPage
-        let fetchAyahWords: (VerseKey) -> [String] = { nextKey in
-            let text = (try? engine.verseArabicText(rewayah: .hafs, verseKey: nextKey)) ?? ""
-            if !text.isEmpty {
-                return HifzWordText.words(of: nextKey, in: text)
-            }
-            return engine.wbwForVerse(verseKey: nextKey, language: .en)
-                .map(\.textUthmani)
-                .filter { Self.containsArabicBaseLetter(Substring($0)) }
+    private func recitationAyahWords(_ key: VerseKey) -> [String] {
+        let text = (try? engine.verseArabicText(rewayah: .hafs, verseKey: key)) ?? ""
+        if !text.isEmpty {
+            return HifzWordText.words(of: key, in: text)
         }
+        return engine.wbwForVerse(verseKey: key, language: .en)
+            .map(\.textUthmani)
+            .filter { Self.containsArabicBaseLetter(Substring($0)) }
+    }
 
+    /// The words on `page`, without the ayah-end signs.
+    private func recitationPageWords(_ page: UInt16) -> [(verseKey: VerseKey, position: UInt16, text: String)] {
         var currentPageWords = (store.loadedPages[page]?.lines ?? [])
             .flatMap(\.words)
             .filter { !$0.isAyahEnd }
@@ -174,7 +168,7 @@ extension MushafReaderView {
                     if let cached = ayahWordsCache[vk] {
                         tokens = cached
                     } else {
-                        let fetched = fetchAyahWords(vk)
+                        let fetched = recitationAyahWords(vk)
                         ayahWordsCache[vk] = fetched
                         tokens = fetched
                     }
@@ -183,6 +177,31 @@ extension MushafReaderView {
                     return (verseKey: vk, position: word.position, text: tokens[idx])
                 }
         }
+        return currentPageWords
+    }
+
+    private nonisolated static func ayat(
+        of pageWords: [(verseKey: VerseKey, position: UInt16, text: String)]
+    ) -> [VerseKey] {
+        var seen: Set<VerseKey> = []
+        return pageWords.map(\.verseKey).filter { seen.insert($0).inserted }
+    }
+
+    /// The ayahs of `page`, as a free take gets them: the first one is its hint.
+    func recitationPageAyat(_ page: UInt16) -> [VerseKey] {
+        Self.ayat(of: recitationPageWords(page))
+    }
+
+    /// Builds a cross-surah follow-along passage (extending `PASSAGE_AYAT = 10` ayahs beyond the
+    /// current Mushaf page across surah and page boundaries per `origin/develop`).
+    ///
+    /// Handles QCF V4 pages cleanly even before DK `loadedPages` finishes hydrating by falling back
+    /// through `engine.loadPage(...)` and `store.qcfPages[page]` (hydrated with real Hafs Arabic text
+    /// rather than QCF Private-Use-Area glyph codepoints).
+    func startPreparedFollowAlongOnCurrentPage(ctrl: IosRecitationController) {
+        let page = store.currentPage
+        let fetchAyahWords: (VerseKey) -> [String] = { recitationAyahWords($0) }
+        let currentPageWords = recitationPageWords(page)
 
         let passage = Self.buildFollowAlongPassage(
             pageWords: currentPageWords,
@@ -223,13 +242,7 @@ extension MushafReaderView {
             ar: "صفحة {{page}} · {{surah}}"
         )
 
-        var seenPageAyat: Set<VerseKey> = []
-        var pageAyat: [VerseKey] = []
-        for word in currentPageWords {
-            if seenPageAyat.insert(word.verseKey).inserted {
-                pageAyat.append(word.verseKey)
-            }
-        }
+        let pageAyat = Self.ayat(of: currentPageWords)
 
         ctrl.setCheckMistakesEnabled(store.recitationCheckMistakes)
         ctrl.setMistakeHapticsEnabled(store.recitationMistakeHaptics)

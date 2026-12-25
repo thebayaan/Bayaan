@@ -82,7 +82,6 @@ import com.bayaan.nativeapp.ui.components.BayaanMushafIcons
 import com.bayaan.nativeapp.ui.components.icons.LocateOutlineVector
 import com.bayaan.nativeapp.ui.components.icons.TasbihOutlineVector
 import com.bayaan.nativeapp.ui.theme.Bayaan
-import com.bayaan.nativeapp.ui.theme.DialogSystemBars
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -192,7 +191,6 @@ fun WhatsNewModal(
             decorFitsSystemWindows = false,
         ),
     ) {
-        DialogSystemBars(isDark = Bayaan.colors.isDark)
         WhatsNewModalContent(
             pages = pages,
             appName = appName,

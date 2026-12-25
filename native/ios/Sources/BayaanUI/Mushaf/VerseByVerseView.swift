@@ -123,7 +123,7 @@ public struct VerseByVerseView: View {
                 dataSource: dataSource,
                 canceller: canceller,
                 pageLayout: { try? engine.loadPage(script: key.script, rewayah: key.rewayah, pageNumber: $0) },
-                verseUnits: { (try? engine.rewayahVerseUnitsForSurah(rewayah: key.rewayah, surah: $0)) ?? [] }
+                verseUnits: { try engine.rewayahVerseUnitsForSurah(rewayah: key.rewayah, surah: $0) }
             )
         }
         loader.focus(on: store.currentPage, radius: radius, totalPages: store.totalPages)

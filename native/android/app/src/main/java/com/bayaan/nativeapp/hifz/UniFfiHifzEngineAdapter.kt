@@ -388,6 +388,14 @@ class UniFfiHifzEngineAdapter(
         requireEngineLocked().dismissedMistakes().map { it.toAppModel() }
     }
 
+    override fun setPageHint(hint: HifzVerseRef?, pageAyat: List<HifzVerseRef>) = synchronized(lock) {
+        requireEngineLocked().setPageHint(
+            hintSurah = hint?.surah?.toUShort(),
+            hintAyah = hint?.ayah?.toUShort(),
+            pageAyat = pageAyat.map { it.toFfi() },
+        )
+    }
+
     override fun setCurrentMushafPage(page: Int) = synchronized(lock) {
         requireEngineLocked().setCurrentMushafPage(page.coerceIn(1, 604).toUShort())
     }

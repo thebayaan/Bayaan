@@ -5,6 +5,7 @@ use super::{PageBounds, SurahEntry};
 use crate::page_bounds::MADANI_PAGE_BOUNDS;
 use crate::rewayah::{
     HIZB_ANCHORS, JUZ_ANCHORS, RUB_ANCHORS, TOTAL_JUZ, anchor_index_for_verse, juz_anchor,
+    juz_for_madani_page,
 };
 use bayaan_models::{BayaanError, BayaanResult, MushafScript, SurahMeta, TOTAL_SURAHS, VerseKey};
 use std::sync::LazyLock;
@@ -103,15 +104,13 @@ pub fn page_bounds(script: MushafScript, page: u16) -> BayaanResult<PageBounds> 
         surah: last_surah,
         ayah: last_ayah,
     };
-    let juz = anchor_index_for_verse(&JUZ_ANCHORS, first_verse);
-
     Ok(PageBounds {
         script,
         page,
         total_pages: max_page,
         first_verse,
         last_verse,
-        juz,
+        juz: juz_for_madani_page(page)?,
     })
 }
 

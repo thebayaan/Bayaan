@@ -338,6 +338,7 @@ class RecitationAvailabilityGateTest {
         override fun dismissMistakeWithKind(wordIndex: Int, added: Boolean): HifzStepDiffLe = error("should not be called")
         override fun dismissedMistakes(): List<HifzMistakeEntry> = emptyList()
         override fun setCurrentMushafPage(page: Int) = Unit
+        override fun setPageHint(hint: HifzVerseRef?, pageAyat: List<HifzVerseRef>) = Unit
         override fun checkAutoPageTurn(script: MushafScript): HifzAutoPageTurn? = null
         override fun identicalAyatOf(surah: Int, ayah: Int): List<HifzVerseRef> = emptyList()
         override fun markAtChar(

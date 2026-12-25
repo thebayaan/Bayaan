@@ -45,6 +45,21 @@ public final class MushafOperationCanceller: @unchecked Sendable {
     }
 }
 
+// MARK: - Failed Reads
+
+/// The engine's Word Study tabs answer a part that could not be read with an empty list, as they answer
+/// a part that has nothing; reading that part by itself tells the two apart.
+public enum StudyRead {
+    public static func fails<Value>(_ read: () throws -> Value) -> Bool {
+        do {
+            _ = try read()
+            return false
+        } catch {
+            return !(error is CancellationError)
+        }
+    }
+}
+
 // MARK: - Unified Mushaf & Word Study Data Source Protocol
 
 /// Clean service abstraction decoupling `BayaanUI`'s Mushaf + Study views from `BayaanFFI`

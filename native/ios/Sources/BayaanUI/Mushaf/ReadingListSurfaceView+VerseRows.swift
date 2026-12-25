@@ -106,7 +106,7 @@ extension ReadingListSurfaceView {
         wordsAreCut: Bool
     ) -> some View {
         let theme = store.themeSpec
-        let arabicSize = BayaanScale.ms(26) * CGFloat(min(max(0.75, store.fontScale), 1.8))
+        let arabicSize = BayaanScale.ms(store.arabicFontSizePt)
         let wordTokens = interactiveWordTokens(for: row, rewayahMarks: rewayahMarks)
         let fontFilename = BayaanSurahHeaderGlyphs.fontFilename(for: store.renderer, rewayah: store.rewayah)
 
@@ -224,7 +224,7 @@ extension ReadingListSurfaceView {
                     themeSpec: store.themeSpec,
                     language: store.language,
                     showTranslation: store.wbwShowTranslation,
-                    showTransliteration: store.rewayah == .hafs && store.wbwShowTransliteration,
+                    showTransliteration: store.wbwShowTransliteration,
                     tajweedEnabled: store.effectiveTajweedEnabled,
                     tajweedSpansByPosition: tajweedSpans,
                     arabicStyle: style,
@@ -287,17 +287,16 @@ extension ReadingListSurfaceView {
         let hasNote = bands.hasNote(row)
         let highlight = bands.highlightColor(of: row)
 
-        // Exact `VerseItem.tsx` flat row highlight fills (transparent by default; NO grey card, NO cyan tint!)
-        let rowTint: Color = {
-            if isPlaying { return theme.text.opacity(0.12) }
-            if isSelected { return theme.text.opacity(0.06) }
-            if isSearchFlash { return theme.text.opacity(0.06) }
-            if let highlight {
-                return BayaanHighlightPalette.resolveCanvasColor(hexOrKey: highlight, isDark: theme.isDark)
-            }
-            if isThemeZebra { return theme.text.opacity(0.12) }
-            return .clear
-        }()
+        // Exact `VerseItem.tsx` flat row fills: the same precedence as the pages, a bookmark being an icon here.
+        let tint = MushafVerseTint.top(
+            selected: isSelected || isSearchFlash, playing: isPlaying, highlight: highlight
+        )
+        let rowTint: Color = switch tint {
+        case .selected: theme.text.opacity(0.06)
+        case .playing: theme.text.opacity(0.12)
+        case .highlight(let color): BayaanHighlightPalette.resolveCanvasColor(hexOrKey: color, isDark: theme.isDark)
+        case .bookmark, .zebra, nil: .clear
+        }
 
         VStack(alignment: .leading, spacing: 0) {
             // 1. Minimal header row (`VerseItem.tsx:716-757`): [1:1 pill] [optional bookmark/note] ... [bare ...]
@@ -386,6 +385,11 @@ extension ReadingListSurfaceView {
             rowTint,
             in: RoundedRectangle(cornerRadius: BayaanScale.ms(8), style: .continuous)
         )
+        // The theme stripe stays under the row's tint (`ReadingPageView.tsx` wraps the row in it).
+        .background(
+            isThemeZebra ? theme.themeZebraFill : .clear,
+            in: RoundedRectangle(cornerRadius: BayaanScale.ms(6), style: .continuous)
+        )
         .overlay(alignment: .bottom) {
             Rectangle()
                 .fill(theme.edgeBorderColor.opacity(0.55))
@@ -431,7 +435,7 @@ extension ReadingListSurfaceView {
         rewayahMarks: [UInt32: ReadingListRewayahMark]
     ) -> some View {
         let theme = store.themeSpec
-        let arabicSize = BayaanScale.ms(26) * CGFloat(min(max(0.75, store.fontScale), 1.8))
+        let arabicSize = BayaanScale.ms(store.arabicFontSizePt)
         let fontFilename = BayaanSurahHeaderGlyphs.fontFilename(for: store.renderer, rewayah: store.rewayah)
         let medallionAyah = Int(row.rewayahAyah ?? row.verseKey.ayah)
         let medallionText = "\u{06DD}\(MushafMetadata.toEasternArabicDigits(medallionAyah))"

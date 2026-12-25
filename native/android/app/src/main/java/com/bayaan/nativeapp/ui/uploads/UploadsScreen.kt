@@ -316,22 +316,10 @@ fun UploadsScreen(
                 autoPlay = true,
             ),
         )
-        val startedRow = ordered.getOrNull(safeIdx)
-        val startedTrack = tracks.getOrNull(safeIdx)
-        val repo = resolvedRepository
-        if (startedRow != null && startedTrack != null && repo != null) {
-            scope.launch(ioDispatcher) {
-                repo.recordUploadPlayback(
-                    upload = startedRow.upload,
-                    resolvedTitle = startedTrack.title,
-                    resolvedArtist = startedTrack.artist,
-                )
-            }
-        }
     }
 
     fun addUploadToQueue(row: ResolvedUploadRow) {
-        // With nothing queued this starts playback, so it is recorded like any other play.
+        // With nothing queued this starts playback.
         if (playerBridge.uiState.value.queue.isEmpty()) {
             playUploads(listOf(row), 0)
             return

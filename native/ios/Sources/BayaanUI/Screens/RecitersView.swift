@@ -100,7 +100,7 @@ public struct BrowseAllRecitersView: View {
     }
 
     /// Executes reciter filtering off `@MainActor` (`FFI_SPEC.md` §1.1 & §1.4).
-    /// Preserved exact signature for unit tests (`DataAndScreensTests.swift`).
+    /// `DataPlaybackTests.swift` calls it too.
     internal static func fetchFilteredRecitersOffMain(
         engine: any BayaanEngineProtocol,
         query: String?,

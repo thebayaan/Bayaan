@@ -5,6 +5,48 @@ import SwiftUI
 import UIKit
 #endif
 
+/// In place of the rows of a page that is loading or could not be read (RN `VerseUnitsPending.tsx`).
+struct ReadingListPendingView: View {
+    let store: MushafReaderStore
+    let loader: ReadingListRowLoader
+    let page: UInt16
+
+    var body: some View {
+        content
+            .frame(maxWidth: .infinity, minHeight: BayaanScale.ms(160))
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        if loader.state(of: page) == .failed {
+            MushafLoadFailedView(
+                failure: store.readingListLoadFailure { loader.retry(page) },
+                themeSpec: store.themeSpec
+            )
+        } else if store.rewayah == .hafs {
+            spinner
+        } else {
+            spinner.accessibilityLabel(loadingLabel)
+        }
+    }
+
+    private var spinner: some View {
+        ProgressView()
+            .tint(store.themeSpec.textSecondary)
+    }
+
+    private var loadingLabel: String {
+        let label = store.localizedShortRewayahLabel(store.rewayah)
+        return store.translatedOrFallback(
+            "reader:verseUnits.loading",
+            params: [TranslationParam(key: "rewayah", value: label)],
+            fallback: store.engine.isLanguageRTL(store.language)
+                ? "جارٍ تحميل آيات رواية \(label)"
+                : "Loading the \(label) verses"
+        )
+    }
+}
+
 /// One mushaf page of the reading list, or the continuous list when `fixedPage` is `nil`.
 struct ReadingListSurfaceView: View {
     /// Pages the continuous list keeps loaded on either side of the reader. On an iPad a page of short
@@ -239,8 +281,10 @@ struct ReadingListSurfaceView: View {
             let bottomGapToWindow = max(0, win.size.height - globalFrame.maxY)
 
             let compact = win.size.height < 700
-            let windowPaddingTop: CGFloat = win.isTablet ? max(win.safeTop, 8) + 110 : (compact ? 95 : 130)
-            let windowPaddingBottom: CGFloat = win.isTablet ? max(win.safeBottom, 8) + 74 : (compact ? 70 : 100)
+            // The same on iPad as on a phone (`ReadingPageView.tsx`).
+            let gutters = MushafReaderLayout.fixedGutters(compact: compact)
+            let windowPaddingTop = gutters.top
+            let windowPaddingBottom = gutters.bottom
 
             let bookAnchor = max(win.safeTop, win.isTablet ? 12 : 0)
             let bookTopInset = max(0, bookAnchor - globalMinY)
@@ -445,9 +489,13 @@ struct ReadingListSurfaceView: View {
                     .animation(.easeInOut(duration: 0.22), value: isFloatingChromeShown)
                     .allowsHitTesting(false)
 
-                    ForEach(pageRows) { row in
-                        listRow(row, on: page, contentItemWidth: contentItemWidth, bands: bands)
-                            .id(row.id)
+                    if loader.state(of: page) == .ready {
+                        ForEach(pageRows) { row in
+                            listRow(row, on: page, contentItemWidth: contentItemWidth, bands: bands)
+                                .id(row.id)
+                        }
+                    } else {
+                        ReadingListPendingView(store: store, loader: loader, page: page)
                     }
 
                     // Bottom page number (`ReadingPageView.tsx` `styles.pageNumber`)

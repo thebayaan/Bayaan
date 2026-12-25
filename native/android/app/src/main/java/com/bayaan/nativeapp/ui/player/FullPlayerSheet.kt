@@ -49,6 +49,7 @@ import com.bayaan.nativeapp.core.PlayerActions
 import com.bayaan.nativeapp.core.PlayerUiState
 import com.bayaan.nativeapp.core.RustQuranMetadata
 import com.bayaan.nativeapp.core.model.LanguageCode
+import com.bayaan.nativeapp.core.model.RewayahId
 import com.bayaan.nativeapp.core.model.UserPreferences
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.ui.components.AdaptiveSheetMetrics
@@ -59,6 +60,8 @@ import com.bayaan.nativeapp.ui.components.BayaanMenuItem
 import com.bayaan.nativeapp.ui.components.LocalBayaanRepository
 import com.bayaan.nativeapp.ui.components.MenuTriggerKind
 import com.bayaan.nativeapp.ui.components.OptionsSurfaceKind
+import com.bayaan.nativeapp.ui.mushaf.shownIn
+import com.bayaan.nativeapp.ui.player.sheets.RepeatSeed
 import com.bayaan.nativeapp.ui.reciters.PlaylistPickerDialog
 import com.bayaan.nativeapp.ui.surahs.resolveDownloadExecutor
 import com.bayaan.nativeapp.ui.theme.Bayaan
@@ -116,6 +119,7 @@ fun FullPlayerSheet(
     val view = LocalView.current
     val shell = LocalPlayerShell.current
     val engine = currentPlayerEngine()
+    val trackRewayah = rememberTrackRewayah(repository, track)
 
     val bookmarks = if (repository != null) {
         repository.observeBookmarks().collectAsStateWithLifecycle(initialValue = emptyList()).value
@@ -127,9 +131,15 @@ fun FullPlayerSheet(
     } else {
         emptyList()
     }
-    val bookmarkedVerseKeys = remember(bookmarks) { bookmarks.mapTo(HashSet()) { it.verseKey } }
-    val highlightedByVerse = remember(highlights) { highlights.associateBy { it.verseKey } }
-    val highlightedVerseColors = remember(highlights) { highlights.associate { it.verseKey to it.colorHex } }
+    // Hafs has no verse for a mark made on a part of one; other rewayat read theirs by unit in PlayerQuranView.
+    val textRewayah = trackRewayah ?: RewayahId.HAFS
+    val bookmarkedVerseKeys = remember(bookmarks, textRewayah) {
+        bookmarks.shownIn(textRewayah) { it.anchor }.mapTo(HashSet()) { it.verseKey }
+    }
+    val highlightedByVerse = remember(highlights, textRewayah) {
+        highlights.shownIn(textRewayah) { it.anchor }.associateBy { it.verseKey }
+    }
+    val highlightedVerseColors = remember(highlightedByVerse) { highlightedByVerse.mapValues { it.value.colorHex } }
     val verseAnnotations = remember(bookmarkedVerseKeys, highlightedVerseColors) {
         PlayerVerseAnnotations(
             bookmarkedVerseKeys = bookmarkedVerseKeys,
@@ -146,8 +156,8 @@ fun FullPlayerSheet(
     // A verse of the surah before must not be played or repeated in the next one.
     val verseSelectionState = remember(track.surah) { mutableStateOf<PlayerVerseSelection?>(null) }
     var verseSelection by verseSelectionState
-    val repeatSeedAyahState = remember(track.surah) { mutableStateOf<Int?>(null) }
-    var repeatSeedAyah by repeatSeedAyahState
+    val repeatSeedState = remember(track.surah) { mutableStateOf<RepeatSeed?>(null) }
+    var repeatSeed by repeatSeedState
     var isPickingPlaylist by remember(track.id) { mutableStateOf(false) }
     var isEditingUpload by remember(track.id) { mutableStateOf(false) }
     var detailsRevision by remember { mutableIntStateOf(0) }
@@ -157,7 +167,6 @@ fun FullPlayerSheet(
     val uploadId = uploadIdOf(track.id)
     val details = rememberTrackDetails(track, detailsRevision)
     val trackText = rememberPlayerTrackText(track, details, strings)
-    val trackRewayah = rememberTrackRewayah(repository, track)
     val showsVerses = PlayerFormat.canFollowAlong(state) && repository != null
     val followAlongSupported = details?.recording?.hasTimestamps == true || state.isFollowAlongAvailable
     // Without timings the state keeps the verse the track started at, which is not one being recited.
@@ -377,7 +386,7 @@ fun FullPlayerSheet(
             PlayerOption.OPEN_MUSHAF ->
                 if (surahId != null) actions.onJumpToMushaf(surahId, state.activeVerseKey?.ayah ?: 1)
             PlayerOption.REPEAT -> {
-                repeatSeedAyah = null
+                repeatSeed = null
                 overlay = overlay.reduce(PlayerOverlayEvent.OpenSheet(PlayerSheet.REPEAT_STUDIO))
             }
         }
@@ -442,7 +451,7 @@ fun FullPlayerSheet(
             language = language,
             repeatStudioActive = repeatStudioActive,
             repository = repository,
-            repeatSeedAyahState = repeatSeedAyahState,
+            repeatSeedState = repeatSeedState,
             handleFollowAlongPress = handleFollowAlongPress,
         )
     }
@@ -650,7 +659,7 @@ fun FullPlayerSheet(
         actions = actions,
         language = language,
         surahId = surahId,
-        repeatSeedAyahState = repeatSeedAyahState,
+        repeatSeedState = repeatSeedState,
         track = track,
         prefs = prefs,
         useTabletOptionsDropdown = useTabletOptionsDropdown,
@@ -702,7 +711,7 @@ fun FullPlayerSheet(
     PlayerVerseSheet(
         verseSelectionState = verseSelectionState,
         overlayState = overlayState,
-        repeatSeedAyahState = repeatSeedAyahState,
+        repeatSeedState = repeatSeedState,
         repository = repository,
         trackRewayah = trackRewayah,
         surahMeta = surahMeta,

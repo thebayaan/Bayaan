@@ -535,8 +535,8 @@ fun PlayerScrubber(
  * - **Visual LTR even in Arabic RTL** (`CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr)`).
  * - Exact order: `[-15s] [Prev (16.dp)] [Play/Pause (32.dp)] [Next (16.dp)] [+15s]`.
  * - `±15s` buttons render the exact `SeekBackwardIcon` / `SeekForwardIcon` circular arrow paths
- *   with crisp aligned localized `"15"` badge glyphs, and dispatch `actions.onSeekBy(±15_000L)`
- *   to Rust's `PENDING_SEEK_MS` accumulator.
+ *   with crisp aligned localized `"15"` badge glyphs, and dispatch
+ *   `actions.onSeekBy(±15_000L)`.
  */
 @Composable
 fun PlayerTransportControls(

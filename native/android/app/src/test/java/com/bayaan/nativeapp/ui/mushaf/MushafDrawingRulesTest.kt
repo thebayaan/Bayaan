@@ -1,6 +1,7 @@
 // @ai-generated
 package com.bayaan.nativeapp.ui.mushaf
 
+import androidx.compose.ui.text.style.TextDecoration
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -35,5 +36,16 @@ class MushafDrawingRulesTest {
         assertEquals(390f - 2 * MUSHAF_CANVAS_PAD_H_DP, rustLineWidth, 0.01f)
         assertEquals(MUSHAF_CANVAS_PAD_H_DP, rustLineLeft, 0.01f)
         assertEquals(rustLineWidth, box.lineWidthDp, 0.01f)
+    }
+
+    @Test
+    fun aTransliterationShowsItsMarksInsteadOfItsTags() {
+        val text = transliterationText("a<b>l</b><u>dda</u>lleen <i>x<u>y</u></i>")
+        assertEquals("alddalleen xy", text.text)
+        assertEquals(
+            listOf("l", "dda", "xy", "y"),
+            text.spanStyles.sortedBy { it.start }.map { text.text.substring(it.start, it.end) },
+        )
+        assertEquals(TextDecoration.Underline, text.spanStyles.first { it.start == 2 }.item.textDecoration)
     }
 }

@@ -52,14 +52,55 @@ struct ReadingListContinuousScroll<RowContent: View>: View {
     }
 
     var body: some View {
-        observed(list)
+        observed(
+            list
+                .opacity(blockedPage == nil ? 1 : 0)
+                .overlay { blockedView }
+        )
+    }
+
+    /// The page to wait for in place of the list: a jump's page that could not be read, or any page
+    /// while nothing is listed.
+    private var blockedPage: UInt16? {
+        if let pendingPage, loader.state(of: pendingPage) == .failed { return pendingPage }
+        return listedPages == nil ? pendingPage ?? store.currentPage : nil
+    }
+
+    @ViewBuilder
+    private var blockedView: some View {
+        if let page = blockedPage {
+            ReadingListPendingView(store: store, loader: loader, page: page)
+                .frame(maxHeight: .infinity)
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    store.toggleImmersive()
+                }
+        }
+    }
+
+    /// The pages just before and after the listed ones that could not be read.
+    private var failedPageBefore: UInt16? {
+        guard let low = listedPages?.lowerBound, low > 1, loader.state(of: low - 1) == .failed else { return nil }
+        return low - 1
+    }
+
+    private var failedPageAfter: UInt16? {
+        guard let high = listedPages?.upperBound, high < store.totalPages, loader.state(of: high + 1) == .failed
+        else { return nil }
+        return high + 1
     }
 
     private var list: some View {
         ScrollView(.vertical, showsIndicators: false) {
             LazyVStack(spacing: 0) {
+                if let page = failedPageBefore {
+                    ReadingListPendingView(store: store, loader: loader, page: page)
+                }
                 ForEach(flowRows) { item in
                     rowContent(item.page, item.row)
+                }
+                if let page = failedPageAfter {
+                    ReadingListPendingView(store: store, loader: loader, page: page)
                 }
             }
             .scrollTargetLayout()

@@ -25,7 +25,7 @@ extension MushafReaderView {
 
     func presentMushafAudioOptionsSheet() {
         if let coordinator = sheetCoordinator {
-            coordinator.present(.mushafPlayerOptions(store: store))
+            coordinator.present(.mushafPlayerOptions(store: store), replaceActive: coordinator.activeSheet != nil)
         } else {
             showAudioOptions = true
         }
@@ -123,17 +123,13 @@ extension MushafReaderView {
                     coordinator.dismissActive()
                 },
                 onPlaySelection: { start, _ in
-                    store.playMushafSelection(startVerse: start)
+                    store.playSheetSelection(from: start)
                 },
                 onRepeatVerse: { vk in
-                    store.configureAbRepeat(startVerse: vk, endVerse: vk, verseRepeatCount: 0)
+                    store.repeatSheetSelection(from: vk, to: vk)
                 },
                 onRepeatRange: { start, end in
-                    store.configureAbRepeat(
-                        startVerse: start,
-                        endVerse: end,
-                        verseRepeatCount: start == end ? 0 : 1
-                    )
+                    store.repeatSheetSelection(from: start, to: end)
                 },
                 onToggleTranslationEdition: { id in
                     store.toggleTranslationEdition(id)

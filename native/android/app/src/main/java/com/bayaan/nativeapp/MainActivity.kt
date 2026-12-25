@@ -73,7 +73,6 @@ import com.bayaan.nativeapp.ui.adhkar.AdhkarSessionRuntime
 import com.bayaan.nativeapp.ui.browse.BrowseAllScreen
 import com.bayaan.nativeapp.ui.browse.BrowseAllSurahsScreen
 import com.bayaan.nativeapp.ui.browse.SystemPlaylistDetailScreen
-import com.bayaan.nativeapp.ui.collection.CollectionDestination
 import com.bayaan.nativeapp.ui.collection.CollectionScreen
 import com.bayaan.nativeapp.ui.components.TabletLayout
 import com.bayaan.nativeapp.ui.hifz.WhichAyahSheet
@@ -444,11 +443,7 @@ class MainActivity : AppCompatActivity() {
                                     listId.equals("saved", ignoreCase = true),
                                 )
                             },
-                            onOpenPlaylist = { playlistId ->
-                                scope.actions.openCollectionDestination(
-                                    CollectionDestination.PlaylistDetail(playlistId),
-                                )
-                            },
+                            onOpenPlaylist = scope.actions.openPlaylist,
                             onOpenRewayah = { canonicalName ->
                                 scope.actions.openBrowseReciters(
                                     BayaanRoutes.BrowseRecitersArgs(
@@ -475,6 +470,9 @@ class MainActivity : AppCompatActivity() {
                             onOpenSurah = { surah -> openSurahInMushaf(scope, surah.id) },
                             onOpenPage = { page -> scope.actions.openMushafPage(page, null) },
                             engine = engine,
+                            onBrowseRecitersForSurah = { surah ->
+                                scope.actions.openBrowseReciters(BayaanRoutes.BrowseRecitersArgs(surahId = surah.id))
+                            },
                         )
                     },
                     search = { scope ->
@@ -492,6 +490,10 @@ class MainActivity : AppCompatActivity() {
                             onOpenBrowseSurahs = scope.actions.openBrowseSurahs,
                             onOpenSystemPlaylist = scope.actions.openSystemPlaylist,
                             onReciteToSearch = { isWhichAyahOpen = true },
+                            onBrowseRecitersForSurah = { surah ->
+                                scope.actions.openBrowseReciters(BayaanRoutes.BrowseRecitersArgs(surahId = surah.id))
+                            },
+                            playerBridge = scope.playerBridge,
                         )
                         if (isWhichAyahOpen) {
                             WhichAyahSheet(
@@ -565,6 +567,7 @@ class MainActivity : AppCompatActivity() {
                                 MushafScreen(
                                     initialPage = args.page,
                                     initialHighlightedVerse = args.highlightedVerse,
+                                    initialRewayah = args.rewayah,
                                     repository = scope.repository,
                                     playerBridge = scope.playerBridge,
                                     onNavigateBack = scope.actions.back,

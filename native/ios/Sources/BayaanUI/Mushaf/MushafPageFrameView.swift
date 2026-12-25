@@ -4,6 +4,52 @@ import SwiftUI
 import UIKit
 #endif
 
+/// Text that could not be read, and the way to read it again (RN `MushafLoadFailed`, `app/mushaf.tsx`).
+public struct MushafLoadFailure {
+    public let title: String
+    public let message: String?
+    public let retryLabel: String
+    public let retry: @MainActor () -> Void
+}
+
+/// Stands where the text would, in the colours of the page.
+struct MushafLoadFailedView: View {
+    let failure: MushafLoadFailure
+    let themeSpec: MushafReadingThemeSpec
+    @Environment(\.bayaanLanguage) private var language
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Text(failure.title)
+                .font(BayaanFont.ui(size: 17, weight: .semibold, language: language))
+                .padding(.horizontal, 24)
+            if let message = failure.message {
+                Text(message)
+                    .font(BayaanFont.ui(size: 14, weight: .regular, language: language))
+                    .opacity(0.7)
+                    .padding(.top, 8)
+                    .padding(.horizontal, 32)
+            }
+            Button {
+                failure.retry()
+            } label: {
+                Text(failure.retryLabel)
+                    .font(BayaanFont.ui(size: 15, weight: .semibold, language: language))
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 10)
+                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(themeSpec.text, lineWidth: 0.5))
+                    .contentShape(RoundedRectangle(cornerRadius: 10))
+            }
+            .buttonStyle(.plain)
+            .padding(.top, 20)
+            .accessibilityIdentifier("mushaf_load_retry")
+        }
+        .multilineTextAlignment(.center)
+        .foregroundStyle(themeSpec.text)
+        .environment(\.layoutDirection, language.isRTL ? .rightToLeft : .leftToRight)
+    }
+}
+
 /// Wraps a single `MushafPageCanvasView` inside Bayaan's exact Book Page Edge Decoration
 /// (`origin/develop` `components/mushaf/PageEdgeDecoration.tsx`, `constants.ts`, `main.tsx`):
 /// - Full-bleed physical LTR book coordinate frame (isolating from RTL `TabView` paging)
@@ -12,7 +58,7 @@ import UIKit
 ///   (`darken(0.08)` & `darken(0.04)`) and 3 uniform `1pt` concentric borders spaced `4pt` apart
 /// - Absolutely positioned `Manrope-Regular 12pt` 100% `textSecondary` labels:
 ///   Surah name(s) top-left, `"Juz N"` top-right (no Hizb suffix), page number bottom-center
-/// - Exact 15-line vertical geometry (`paddingTop = compact ? 95 : 130`, `paddingBottom = compact ? 70 : 100`).
+/// - Exact 15-line vertical geometry (`MushafReaderLayout.pageGutters`).
 public struct MushafPageFrameView: View {
     /// Exact `origin/develop` (`components/mushaf/constants.ts:190`) max single-page width on iPad.
     public nonisolated static let iPadMaxPageWidthSingle: CGFloat = 720
@@ -26,6 +72,8 @@ public struct MushafPageFrameView: View {
 
     public let pageNumber: UInt16
     public let pageLayout: PageLayout?
+    /// Set when the page could not be read.
+    public let loadFailure: MushafLoadFailure?
     public let shapedPage: ShapedPageModel?
     public let decorations: PageDecorationsModel?
     public let rustTajweedSpans: [LineTajweedSpansModel]
@@ -85,6 +133,7 @@ public struct MushafPageFrameView: View {
     public init(
         pageNumber: UInt16,
         pageLayout: PageLayout?,
+        loadFailure: MushafLoadFailure? = nil,
         shapedPage: ShapedPageModel? = nil,
         decorations: PageDecorationsModel? = nil,
         rustTajweedSpans: [LineTajweedSpansModel] = [],
@@ -143,6 +192,7 @@ public struct MushafPageFrameView: View {
     ) {
         self.pageNumber = pageNumber
         self.pageLayout = pageLayout
+        self.loadFailure = loadFailure
         self.shapedPage = shapedPage
         self.decorations = decorations
         self.rustTajweedSpans = rustTajweedSpans
@@ -413,26 +463,15 @@ public struct MushafPageFrameView: View {
             // Exact `origin/develop` `constants.ts:235-256` vertical gutters. Every pager is full-bleed, so
             // they depend on the window only: following the page's position on screen would stretch the
             // text and the card while a vertical pager scrolls.
-            let paddingTop: CGFloat = {
-                if let lm = landscapeMetrics {
-                    return lm.paddingTop
-                }
-                if win.isTablet {
-                    // Clears floating iPad top Liquid Glass pills (`y = 24..78pt`) so top metadata
-                    // labels (`paddingTop - 30 = 104pt`) never collide on either facing page.
-                    return max(win.window.safeTop, 8) + 110
-                }
-                return compact ? 95 : 130
-            }()
-            let paddingBottom: CGFloat = {
-                if let lm = landscapeMetrics {
-                    return lm.paddingBottom
-                }
-                if win.isTablet {
-                    return max(max(win.window.safeBottom, 8) + 74, 43)
-                }
-                return compact ? 70 : 100
-            }()
+            let gutters = MushafReaderLayout.pageGutters(
+                isTablet: win.isTablet,
+                compact: compact,
+                safeTop: win.window.safeTop,
+                safeBottom: win.window.safeBottom,
+                liquidGlass: MushafToolbarView.hasLiquidGlass
+            )
+            let paddingTop = landscapeMetrics?.paddingTop ?? gutters.top
+            let paddingBottom = landscapeMetrics?.paddingBottom ?? gutters.bottom
 
             // Exact `PageEdgeDecoration.tsx:95-96` (`top: insets.top, bottom: insets.top`)
             let bookEdgeVerticalAnchor = max(win.window.safeTop, win.isTablet ? 12 : 0)
@@ -466,22 +505,24 @@ public struct MushafPageFrameView: View {
             let effectiveLabelLeft = contentLeft + 8
             let effectiveLabelRight = effectiveOuterMargin + 8
 
-            // Exact `constants.ts:64-74` absolute label coordinates, clamped strictly above the
-            // 48pt floating glass bottom toolbar (`22..70pt` on Home-Indicator phones) so the page
-            // numeral (`1`, `106`, `604`) never clips behind the center pill on 6.1" notch iPhones
-            // (`safeTop = 47pt` on iPhone 14) or 6.3" Dynamic Island phones (`safeTop = 62pt`).
-            let labelTop: CGFloat = isPhoneLandscape
-                ? max(bookTopInset + 6, paddingTop - 30)
-                : max(bookTopInset + 4, paddingTop - 30)
-            let rawPageNumBottom: CGFloat = isBook
-                ? bookEdgeVerticalAnchor + (paddingBottom - bookEdgeVerticalAnchor) * 0.5 - 8
-                : paddingBottom - 35
-            let minToolbarClearPageNumBottom: CGFloat = (!win.isTablet && !isPhoneLandscape && !compact)
-                ? (win.window.safeBottom >= 20 ? 78 : 68)
-                : 0
-            let pageNumBottom: CGFloat = isPhoneLandscape
-                ? max(bookBottomInset + 6, paddingBottom - 35)
-                : max(bookBottomInset + 2, rawPageNumBottom, minToolbarClearPageNumBottom)
+            // `getPageLabelOffsets` (`constants.ts`). On a phone both are clamped: the page numeral stays
+            // above the 48pt floating toolbar (`22..70pt` from the bottom on Home-Indicator phones).
+            let labelTop = MushafReaderLayout.labelTop(
+                isTablet: win.isTablet,
+                isPhoneLandscape: isPhoneLandscape,
+                paddingTop: paddingTop,
+                bookTopInset: bookTopInset
+            )
+            let pageNumBottom = MushafReaderLayout.pageNumberBottom(
+                isTablet: win.isTablet,
+                isPhoneLandscape: isPhoneLandscape,
+                compact: compact,
+                isBook: isBook,
+                paddingBottom: paddingBottom,
+                bookAnchor: bookEdgeVerticalAnchor,
+                bookBottomInset: bookBottomInset,
+                safeBottom: win.window.safeBottom
+            )
 
             let cardLeftInset: CGFloat = isBook && (useSymmetric || !isRightPage) ? 4 : 0
             let cardRightInset: CGFloat = isBook && (useSymmetric || isRightPage) ? 4 : 0
@@ -581,6 +622,19 @@ public struct MushafPageFrameView: View {
                             isActivePage: isCurrentPage,
                             onZoomedChanged: handleCanvasZoomChanged
                         )
+                    } else if let loadFailure {
+                        // A phone held sideways shows only the top of the canvas.
+                        MushafLoadFailedView(failure: loadFailure, themeSpec: themeSpec)
+                            .padding(.top, landscapeMetrics == nil ? 0 : paddingTop - shortTopOffset)
+                            .frame(
+                                maxWidth: .infinity,
+                                maxHeight: .infinity,
+                                alignment: landscapeMetrics == nil ? .center : .top
+                            )
+                            .contentShape(Rectangle())
+                            .onTapGesture {
+                                onToggleChrome?()
+                            }
                     } else if isCurrentPage {
                         ProgressView()
                             .tint(themeSpec.accent)
@@ -621,7 +675,7 @@ public struct MushafPageFrameView: View {
                 // 5. Absolutely positioned page metadata labels (`main.tsx:382-422`)
                 //    Physical top-left: Surah name(s), physical top-right: "Juz N",
                 //    physical bottom-center: page numeral — 12pt @ 100% textSecondary.
-                //    Fade out top Surah/Juz labels whenever the floating top chrome overlay is shown
+                //    A phone fades the top Surah/Juz labels while the floating top chrome is shown
                 //    (since the floating center pill already displays Surah / Page · Juz · Rewayah) so
                 //    they never visually collide behind the glass pills on Dynamic Island iPhones.
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -638,7 +692,13 @@ public struct MushafPageFrameView: View {
                 .padding(.trailing, effectiveLabelRight)
                 .padding(.top, labelTop)
                 .frame(width: pageWidth, alignment: .top)
-                .opacity((isCanvasZoomed || isChromeVisible) ? 0 : 1)
+                .opacity(
+                    MushafReaderLayout.hidesLabels(
+                        isTablet: win.isTablet,
+                        isZoomed: isCanvasZoomed,
+                        isChromeShown: isChromeVisible
+                    ) ? 0 : 1
+                )
                 .animation(.easeInOut(duration: 0.25), value: isChromeVisible)
                 .allowsHitTesting(false)
 
