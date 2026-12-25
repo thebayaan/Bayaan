@@ -330,7 +330,15 @@ class ReciterDetailExtrasTest {
     }
 
     @Test
-    fun theMenuKnowsADownloadOfAnOldAppVersionAndRemovesIt() = withShell("old_download") {
+    fun theMenuKnowsADownloadOfAnOldAppVersionAndRemovesIt() =
+        withShell("old_download") { assertTheMenuRemovesAnOldDownload() }
+
+    @Test
+    @Config(qualifiers = "w800dp-h1280dp-xhdpi")
+    fun theTabletDropdownKnowsADownloadOfAnOldAppVersionAndRemovesIt() =
+        withShell("old_download_tablet") { assertTheMenuRemovesAnOldDownload() }
+
+    private fun ReciterUiTestShell.assertTheMenuRemovesAnOldDownload() {
         val reciter = anyReciter()
         val surah = reciter.rewayat.first().surahList.minOrNull() ?: 1u.toUShort()
         engine.upsertDownloadedSurah(

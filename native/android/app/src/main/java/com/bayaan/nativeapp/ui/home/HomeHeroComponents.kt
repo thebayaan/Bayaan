@@ -63,6 +63,7 @@ import com.bayaan.core.ffi.FfiIpadShelfLayout
 import com.bayaan.core.ffi.FfiRandomRecitationHeroCard
 import com.bayaan.nativeapp.i18n.BayaanStrings
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
+import com.bayaan.nativeapp.ui.components.LocalPageCovered
 import com.bayaan.nativeapp.ui.theme.Bayaan
 import com.bayaan.nativeapp.ui.theme.TypographyRules
 import kotlin.math.ceil
@@ -342,7 +343,7 @@ internal fun BrowseAllHeroCard(
     }
 
     var elapsedMs by remember { mutableLongStateOf(0L) }
-    val shouldAnimate = animateMosaic && isScreenActive && !reduceMotion
+    val shouldAnimate = animateMosaic && isScreenActive && !reduceMotion && !LocalPageCovered.current
     LaunchedEffect(shouldAnimate) {
         if (!shouldAnimate) return@LaunchedEffect
         var startNanos = -1L

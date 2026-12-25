@@ -64,6 +64,7 @@ import com.bayaan.nativeapp.ui.collection.CollectionDestination
 import com.bayaan.nativeapp.ui.components.BayaanBottomTabBar
 import com.bayaan.nativeapp.ui.components.LocalBayaanRepository
 import com.bayaan.nativeapp.ui.components.LocalFloatingChromeBottomPadding
+import com.bayaan.nativeapp.ui.components.LocalPageCovered
 import com.bayaan.nativeapp.ui.components.TabBarItem
 import com.bayaan.nativeapp.ui.components.TabletLayout
 import com.bayaan.nativeapp.ui.components.recordsLastTouch
@@ -762,14 +763,16 @@ fun BayaanNavHost(
                         .weight(1f)
                         .fillMaxSize(),
                 ) {
-                    BayaanNavGraph(
-                        navController = navController,
-                        destinationScope = destinationScope,
-                        settingsNavNonce = settingsNavNonce,
-                        screens = screens,
-                        // Level 5 Back priority: a tab's first page returns to Home. The full player closes first.
-                        onTabRootBack = if (fullPlayerVisible) null else ({ selectTab(BayaanRoutes.HOME) }),
-                    )
+                    CompositionLocalProvider(LocalPageCovered provides fullPlayerVisible) {
+                        BayaanNavGraph(
+                            navController = navController,
+                            destinationScope = destinationScope,
+                            settingsNavNonce = settingsNavNonce,
+                            screens = screens,
+                            // Level 5 Back priority: a tab's first page returns to Home. The full player closes first.
+                            onTabRootBack = if (fullPlayerVisible) null else ({ selectTab(BayaanRoutes.HOME) }),
+                        )
+                    }
                 }
             }
 

@@ -107,15 +107,15 @@ fun SurahTile(
         }
         if (caption != null && !(caption == surah?.name && surahCardShowsName(context, surah))) {
             Spacer(GlanceModifier.height(3.dp))
-            Text(
-                text = caption,
-                maxLines = 1,
+            WholeText(
+                context = context,
+                names = surahNames(caption),
+                widthDp = sizeDp.toFloat(),
+                maxSp = 10,
+                color = WidgetColors.SECONDARY,
+                fontWeight = FontWeight.Normal,
+                textAlign = TextAlign.Center,
                 modifier = GlanceModifier.width(sizeDp.dp),
-                style = TextStyle(
-                    color = WidgetColors.SECONDARY,
-                    fontSize = 10.sp,
-                    textAlign = TextAlign.Center,
-                ),
             )
         }
     }

@@ -36,6 +36,7 @@ import com.bayaan.nativeapp.ui.theme.ReadingThemeSpec
 import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -178,6 +179,35 @@ class MushafPageFrameRobolectricTest {
         assertEquals(15 * 39.5f, height().value, 1f)
         assertFalse(height() > 600.dp)
     }
+
+    // @ai-start
+    /** The jump back found the pager still on the old spread, only moved, and left it between the two. */
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
+    fun aQuickJumpBackEndsOnWholePages() = withRepository { repository, theme ->
+        var page by mutableIntStateOf(3)
+        composeRule.setContent { Spread(page, repository, theme) {} }
+        composeRule.waitForIdle()
+        fun rightEdge() = composeRule.onNodeWithTag("mushaf_paper_sheet_3").getUnclippedBoundsInRoot().right
+        val atRest = rightEdge()
+
+        composeRule.mainClock.autoAdvance = false
+        composeRule.runOnUiThread { page = 5 }
+        // Until the turn has just begun: the pager still counts the old spread as the current one.
+        var frames = 0
+        while (rightEdge() == atRest && frames < 60) {
+            composeRule.mainClock.advanceTimeByFrame()
+            composeRule.waitForIdle()
+            frames += 1
+        }
+        assertNotEquals("the turn has not begun", atRest, rightEdge())
+        composeRule.runOnUiThread { page = 3 }
+        composeRule.mainClock.autoAdvance = true
+        composeRule.waitForIdle()
+
+        assertEquals(atRest, rightEdge())
+    }
+    // @ai-end
 
     @Composable
     private fun Spread(currentPage: Int, repository: BayaanRepository, theme: ReadingThemeSpec, onSettled: (Int) -> Unit) {

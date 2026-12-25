@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
@@ -18,6 +19,9 @@ import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+
+/** True for the pages behind the open full player: nothing needs to move there. */
+internal val LocalPageCovered = compositionLocalOf { false }
 
 /** One bar: it swings between two shares of the full height, and stands at [rest] while nothing plays. */
 @Immutable
@@ -41,7 +45,7 @@ internal fun PlayingBars(
     isCentered: Boolean = false,
 ) {
     // The transition exists only while playing, so a paused row requests no frames.
-    val moving = if (isMoving) {
+    val moving = if (isMoving && !LocalPageCovered.current) {
         val transition = rememberInfiniteTransition(label = "playingBars")
         bars.map { bar ->
             transition.animateFloat(

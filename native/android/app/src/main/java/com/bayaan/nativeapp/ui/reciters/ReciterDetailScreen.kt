@@ -1244,6 +1244,7 @@ fun ReciterDetailScreen(
                                                 buildTracksForRewayah = ::buildTracksForRewayah,
                                                 isSurahLoved = ::isSurahLoved,
                                                 isSurahDownloaded = ::isSurahDownloaded,
+                                                downloadForPlayback = ::downloadForPlayback,
                                                 surahDownloadProgress = ::surahDownloadProgress,
                                                 toggleLoveSurah = ::toggleLoveSurah,
                                                 downloadOrRemove = ::downloadOrRemove,

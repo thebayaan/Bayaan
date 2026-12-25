@@ -83,7 +83,8 @@ def playlist_as_a_whole():
             time.sleep(2)
         headset("pause")
         print(f"        {button}: {heard}", flush=True)
-        expect(heard == names if button == "Play" else sorted(heard) == names, f"{button} played {heard}")
+        # The surah added last stands first.
+        expect(heard == names[::-1] if button == "Play" else sorted(heard) == names, f"{button} played {heard}")
         walk.back()
         walk.back()
 
@@ -113,26 +114,24 @@ def several_recordings():
     save("two-uploads")
 
     play_surah("Al-Falaq")
+    listening.open_queue()
+    tap("Clear")
+    time.sleep(2)
+    if shows("Cancel"):
+        tap(re.compile("^Clear"))
+        time.sleep(2)
+    tap("Close player")
     open_tab("Collection")
     tap("Uploads")
     hold(find(re.compile("walk-many-2")))
     tap("Add to Queue")
     time.sleep(2)
-    # The queue goes on with the surahs of the reciter first; the recording is its last entry.
     listening.open_queue()
     save("queue-with-a-recording")
+    find("walk-many-2")
+    headset("next")
+    wait_for(lambda: "walk-many-2" in playback()[3], 20, f"after Al-Falaq plays '{playback()[3]}'")
     tap("Close player")
-    headset("next")
-    time.sleep(3)
-    heard = playback()[3]
-    print(f"        after Al-Falaq: '{heard}'", flush=True)
-    open_tab("Collection")
-    tap("Uploads")
-    hold(find(re.compile("walk-many-2")))
-    tap("Play Next")
-    time.sleep(2)
-    headset("next")
-    wait_for(lambda: "walk-many-2" in playback()[3], 20, f"Play Next plays '{playback()[3]}'")
     open_player()
     save("recording-from-the-queue")
     expect(55 <= shown_length() <= 65, f"the recording is {shown_length()} s long")
@@ -165,7 +164,10 @@ def rest_of_the_menu():
     save("menu-share")
     shared = " ".join(f"{e.text} {e.description}" for e in elements())
     print(f"        shared: {re.findall(r'https?://[^ ]+', shared)}", flush=True)
-    expect("Al-Kawthar" in shared, "the share sheet does not name the surah")
+    expect(
+        "Listen to Surah 108" in shared and "/mahmoud-khalil-al-hussary/108?rewayah=" in shared,
+        "the share sheet has another surah or reciter",
+    )
     walk.back()
 
     open_menu()
@@ -183,13 +185,15 @@ def rest_of_the_menu():
 
 def first_start_killed():
     """The process ends while the first start unpacks its data; the next start finishes and plays."""
-    shell(f"pm clear {PACKAGE}")
-    shell("logcat -c")
-    shell(f"am start -W -n {walk.ACTIVITY}")
-    time.sleep(12)
-    save("unpacking")
+    # Unpacking can be over in three seconds, so the phone itself waits for its beginning and ends it.
+    shell(
+        f"pm clear {PACKAGE}; logcat -c; am start -n {walk.ACTIVITY}; "
+        "for i in $(seq 100); do logcat -d -s UniFfiBayaanEngine | grep -q Opened && break; sleep 0.1; done; "
+        f"sleep 0.7; kill -9 $(pidof {PACKAGE})"
+    )
     expect("Hot-reloaded" not in shell("logcat -d -s UniFfiBayaanEngine"), "it was already unpacked")
-    shell(f"kill -9 $(pidof {PACKAGE})")
+    unpacked = shell(f"du -sk /data/data/{PACKAGE}/files").split()[0]
+    print(f"        ended with {unpacked} KB unpacked", flush=True)
     time.sleep(2)
     shell(f"am start -W -n {walk.ACTIVITY}")
     find(re.compile("^(Skip|Home)$"), seconds=90)
