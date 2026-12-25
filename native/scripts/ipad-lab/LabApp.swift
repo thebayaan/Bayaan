@@ -49,28 +49,72 @@ struct LabApp: App {
     }
 }
 
+/// The root view makes its own stores when it gets none, anew each time it is built. In the lab that never
+/// came to rest, so they are made once here, as the app does.
+@MainActor
+final class RealStores {
+    static let shared = RealStores()
+    let engine = PreviewBayaanEngine()
+    let settings: AppSettingsStore
+    let collection: UserCollectionStore
+    let downloads: BayaanDownloadExecutor
+    let player: BayaanAudioPlayer
+    let widgets: BayaanWidgetSyncBridge
+    let car: BayaanCarSnapshotController
+    let analytics: BayaanAnalyticsPolicyCoordinator
+    let network: NetworkStatusMonitor
+
+    private init() {
+        settings = AppSettingsStore(engine: engine)
+        collection = UserCollectionStore(engine: engine)
+        downloads = BayaanDownloadExecutor(engine: engine)
+        player = BayaanAudioPlayer(engine: engine, downloadExecutor: downloads)
+        widgets = BayaanWidgetSyncBridge(engine: engine, player: player, collectionStore: collection)
+        car = BayaanCarSnapshotController(engine: engine, player: player)
+        analytics = BayaanAnalyticsPolicyCoordinator(settingsStore: settings)
+        network = NetworkStatusMonitor(engine: engine, autoStart: false)
+    }
+}
+
 struct RealRoot: View {
-    @State private var engine = PreviewBayaanEngine()
+    private let stores = RealStores.shared
     @State private var link: BayaanDeepLinkDestination? = Probe.flags.contains("cold") ? .adhkar() : nil
 
     var body: some View {
-        BayaanRootView(engine: engine, pendingDeepLink: $link)
-            .task {
-                await Probe.pause(5)
-                Probe.log("5 s after the start")
-                link = .adhkar()
-                await Probe.pause(3)
-                Probe.log("3 s after a link to Adhkar")
-                link = .collection
-                await Probe.pause(2)
-                Probe.log("Collection")
-                link = .reciter(slug: "mishary-alafasi")
-                await Probe.pause(3)
-                Probe.log("3 s after a link to a reciter")
-                print("LAB PICTURE"); fflush(stdout)
-                await Probe.pause(4)
-                exit(0)
-            }
+        BayaanRootView(
+            engine: stores.engine,
+            player: stores.player,
+            networkMonitor: stores.network,
+            settingsStore: stores.settings,
+            collectionStore: stores.collection,
+            downloadExecutor: stores.downloads,
+            widgetSyncBridge: stores.widgets,
+            carController: stores.car,
+            analyticsCoordinator: stores.analytics,
+            pendingDeepLink: $link
+        )
+        .task {
+            await Probe.pause(5)
+            Probe.log("5 s after the start")
+            await open(.adhkar(), "the Adhkar hub, 2 pages")
+            await open(.collection, "Collection")
+            await open(.adhkar(category: "morning-adhkar"), "a category above the hub, 3 pages")
+            await open(.reciter(slug: "browse"), "all reciters, 2 pages")
+            await open(.reciter(slug: "mishary-alafasi"), "a reciter, 2 pages")
+            print("LAB PICTURE"); fflush(stdout)
+            await Probe.pause(4)
+            exit(0)
+        }
+    }
+
+    private func open(_ destination: BayaanDeepLinkDestination, _ name: String) async {
+        link = destination
+        await Probe.pause(0.1)
+        Probe.log("0.1 s after: \(name)")
+        await Probe.pause(0.4)
+        Probe.log("0.5 s after: \(name)")
+        await Probe.pause(2.5)
+        Probe.log("3 s after: \(name)")
     }
 }
 
@@ -83,6 +127,11 @@ struct Detail: View {
         Text("page \(page.number)")
             .when(Probe.flags.contains("nested")) { view in
                 view.navigationDestination(item: $next) { Text("page above \($0.number)") }
+            }
+            .task {
+                guard Probe.flags.contains("deep") else { return }
+                await Probe.pause(0.7)
+                next = Page(number: page.number + 100)
             }
     }
 }
