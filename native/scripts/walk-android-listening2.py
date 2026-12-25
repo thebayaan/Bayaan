@@ -331,7 +331,7 @@ def text_of_the_rewayah():
 def adhkar_play_all():
     """Play All goes from dhikr to dhikr by itself, and the page follows."""
     open_link("bayaan://adhkar/morning-adhkar")
-    tap(re.compile("(?i)^play all"))
+    tap(re.compile("(?i)^(play|resume) all$"))
     wait_for_media(PLAYING)
     heard, end = [], time.monotonic() + 150
     while time.monotonic() < end and len(heard) < 3:
