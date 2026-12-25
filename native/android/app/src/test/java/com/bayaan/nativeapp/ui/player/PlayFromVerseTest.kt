@@ -224,6 +224,32 @@ class PlayFromVerseTest {
     }
 
     @Test
+    fun playFromHereSaysWhyItCannotStartAndLoadsFailedTimingsAgain() = withSession { session ->
+        // The recitation of [state], with verse timings.
+        session.nativeEngine.engine.replaceRecitersFromApiPages(
+            listOf(
+                """[{"id":"r","name":"Reciter","rewayat":[{"id":"hafs","name":"Hafs A'n Assem","style":"murattal",""" +
+                    """"server":"https://example.com","surah_total":114,"has_timestamps":true}]}]""",
+            ),
+        )
+        var current by mutableStateOf(state(112, "hafs", PlaybackStatus.PLAYING, hasTimings = false))
+        show(session, session.repository) { FullPlayerSheet(current, actions, onDismiss = {}) }
+        for ((status, reason) in listOf(
+            TimingLoadStatus.LOADING to "Preparing verse timing: Try again in a moment.",
+            TimingLoadStatus.NOT_COVERED to "Can't start at this verse: This reciter has no verse timing for this surah.",
+            TimingLoadStatus.FAILED to "Can't start at this verse: Couldn't load the verse timings. " +
+                "Check your internet connection and try again.",
+        )) {
+            // Follow-along is off: only this one tells.
+            current = current.copy(verseTimingStatus = status)
+            openVerse("112:2")
+            choose("Play from Here")
+            assertEquals(reason, ShadowToast.getTextOfLatestToast())
+        }
+        assertEquals("Only failed timings are asked for again", listOf("ayah 2"), heard)
+    }
+
+    @Test
     fun aSurahWithUnknownNumberingSaysItsVersesCannotBeTracked() = withSession { session ->
         var current by mutableStateOf(state(112, "hafs", PlaybackStatus.PLAYING, hasTimings = false))
         show(session, session.repository) { FullPlayerSheet(current, actions, onDismiss = {}) }

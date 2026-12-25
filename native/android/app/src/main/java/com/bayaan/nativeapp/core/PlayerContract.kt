@@ -346,6 +346,8 @@ data class PlayerUiState(
     val wordState: FfiWordPlaybackState? = null,
     val wordClip: WordClip? = null,
     val timingLoadStatus: TimingLoadStatus = TimingLoadStatus.IDLE,
+    /** As [timingLoadStatus], but also while follow-along is off: playing from a verse needs the timings too. */
+    val verseTimingStatus: TimingLoadStatus = TimingLoadStatus.IDLE,
     val repeatStudio: RepeatStudioUiState = RepeatStudioUiState(),
     val carMode: Boolean = false,
     val micActive: Boolean = false,

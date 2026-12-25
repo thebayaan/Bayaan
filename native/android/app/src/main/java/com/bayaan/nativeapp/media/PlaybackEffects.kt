@@ -845,6 +845,7 @@ internal suspend fun BayaanPlaybackController.applyUnifiedTransition(
         wordState = transition.wordState,
         wordClip = shownWordClip(transition, latest.wordClip),
         timingLoadStatus = shownTimingStatus(effectiveTrack, transition.activeChannel),
+        verseTimingStatus = verseTimingStatus(effectiveTrack, transition.activeChannel),
         repeatStudio = nextRepeatStudio,
         carMode = transition.carMode,
         micActive = transition.micActive,

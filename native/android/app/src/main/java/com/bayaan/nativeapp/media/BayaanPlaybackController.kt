@@ -845,7 +845,11 @@ class BayaanPlaybackController(
     }
 
     internal fun shownTimingStatus(track: AudioTrack?, channel: FfiAudioChannel): TimingLoadStatus {
-        if (channel != FfiAudioChannel.MAIN || !followAlongEnabled) return TimingLoadStatus.IDLE
+        return if (followAlongEnabled) verseTimingStatus(track, channel) else TimingLoadStatus.IDLE
+    }
+
+    internal fun verseTimingStatus(track: AudioTrack?, channel: FfiAudioChannel): TimingLoadStatus {
+        if (channel != FfiAudioChannel.MAIN) return TimingLoadStatus.IDLE
         return timingKey(track)?.let(timingStatuses::get) ?: TimingLoadStatus.IDLE
     }
 
@@ -855,7 +859,12 @@ class BayaanPlaybackController(
     }
 
     private fun publishTimingStatus() {
-        _uiState.update { it.copy(timingLoadStatus = shownTimingStatus(it.currentTrack, it.activeChannel)) }
+        _uiState.update {
+            it.copy(
+                timingLoadStatus = shownTimingStatus(it.currentTrack, it.activeChannel),
+                verseTimingStatus = verseTimingStatus(it.currentTrack, it.activeChannel),
+            )
+        }
     }
 
     /**
