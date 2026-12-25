@@ -160,7 +160,7 @@ export TEST_RUNNER_BAYAAN_WALK_SCREENS="$OUT/live"
 
 # The services that a build with keys talks to.
 if [[ "$CLASS" == *Keys* ]]; then
-  "$NATIVE/scripts/keys_server.py" --port 8099 --out "$OUT" &
+  "$IOS/../scripts/keys_server.py" --port 8099 --out "$OUT" &
   services=$!
   curl -sf --retry 10 --retry-connrefused --retry-delay 1 -o /dev/null http://localhost:8099/_control
   export TEST_RUNNER_BAYAAN_WALK_SERVER=http://localhost:8099
