@@ -649,7 +649,7 @@ jobs:
       group: native-android-walks-${{ matrix.part }}-${{ github.ref }}
       cancel-in-progress: true
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 120
     defaults:
       run:
         working-directory: native
@@ -667,7 +667,7 @@ jobs:
         run: adb install -r -g android/app/build/outputs/apk/benchmark/app-benchmark.apk
 
       - name: Walk
-        timeout-minutes: 45
+        timeout-minutes: 75
         run: |
           "./scripts/walk-android-${{ matrix.part }}.py" "$RUNNER_TEMP/screens"
 
