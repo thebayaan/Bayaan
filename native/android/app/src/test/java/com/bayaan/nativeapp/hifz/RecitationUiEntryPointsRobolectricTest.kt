@@ -296,7 +296,7 @@ class RecitationUiEntryPointsRobolectricTest {
         val modelsDir = File(root, "models").apply { mkdirs() }
         val assetsDir = File(root, "assets").apply { mkdirs() }
         val userDb = File(root, "bayaan_user.db")
-        val paths = HifzRecitationControllerTest.createReadyPaths(modelsDir, includeJudge = true) // @ai
+        val paths = HifzRecitationControllerTestBase.createReadyPaths(modelsDir, includeJudge = true) // @ai
 
         val rustCore = BayaanEngine.openFast(
             assetsDir = assetsDir.absolutePath,
@@ -305,12 +305,12 @@ class RecitationUiEntryPointsRobolectricTest {
             memoryTier = FfiMemoryTier.STANDARD4_GB,
         )
         val coordinator = AndroidAudioFocusCoordinator(context)
-        val capture = HifzRecitationControllerTest.FakeCapture(permitted = true)
+        val capture = HifzRecitationControllerTestBase.FakeCapture(permitted = true)
         val dispatcher = StandardTestDispatcher(testScheduler)
         val controller = HifzRecitationController(
             audioCapture = capture,
-            engine = HifzRecitationControllerTest.ScriptedEngine(),
-            inference = HifzRecitationControllerTest.FakeInference(),
+            engine = HifzRecitationControllerTestBase.ScriptedEngine(),
+            inference = HifzRecitationControllerTestBase.FakeInference(),
             assetPathsProvider = { paths },
             audioFocusCoordinator = coordinator,
             setMicActive = { active -> rustCore.setMicActive(active) },
@@ -328,7 +328,7 @@ class RecitationUiEntryPointsRobolectricTest {
         }
 
         try {
-            controller.preparePassage("Al-Fatihah 1:1", HifzRecitationControllerTest.fatiha1)
+            controller.preparePassage("Al-Fatihah 1:1", HifzRecitationControllerTestBase.fatiha1)
 
             // 1. Starting recitation via live Rust setMicActive(true) acquires AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE.
             assertTrue(controller.startRecitation())

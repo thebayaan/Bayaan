@@ -376,7 +376,7 @@ final class MushafPlaybackTests: XCTestCase {
             endVerse: BayaanCoreModels.VerseKey(surah: 1, ayah: 3)
         )
         // @ai-start
-        // (ReaderStoreRegressionTests plays such a range to its end.)
+        // (ReaderRangeRepeatRegressionTests plays such a range to its end.)
         XCTAssertTrue(player.mushafState.active, "1x/1x finite range must run via Rust MushafPlaybackController")
         XCTAssertEqual(player.mushafState.currentSurah, 1)
         XCTAssertEqual(player.mushafState.verseRepeatCount, 1)
@@ -398,7 +398,7 @@ final class MushafPlaybackTests: XCTestCase {
 
         // @ai-start
         // 3. D3-02: Continuous playMushafFromVerse has no end, so playback never stops dead at 1:7
-        // (ReaderStoreRegressionTests plays on into the next surah; without timings nothing plays here.)
+        // (ReaderPlaybackStartRegressionTests plays on into the next surah; without timings nothing plays here.)
         store.playMushafFromVerse(BayaanCoreModels.VerseKey(surah: 1, ayah: 1))
         XCTAssertNil(store.repeatRangeEnd)
         XCTAssertTrue(player.mushafState.active)
