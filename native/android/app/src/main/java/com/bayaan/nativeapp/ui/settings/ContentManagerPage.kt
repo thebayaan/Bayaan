@@ -4,26 +4,27 @@ import android.content.Context
 import android.net.ConnectivityManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Surface
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -40,12 +41,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.bayaan.core.ffi.BayaanEngine
 import com.bayaan.core.ffi.FfiEditionInstallState
 import com.bayaan.core.ffi.FfiTafseerCatalogEntry
@@ -57,15 +63,17 @@ import com.bayaan.nativeapp.core.model.LanguageCode
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.ui.components.BayaanMushafIcons
 import com.bayaan.nativeapp.ui.components.LocalFloatingChromeBottomPadding
-import com.bayaan.nativeapp.ui.home.FeatherMinusCircleVector
 import com.bayaan.nativeapp.ui.theme.Bayaan
-import kotlin.math.roundToInt
-import java.util.WeakHashMap
+import com.bayaan.nativeapp.ui.uploads.FeatherMinusCircleIcon
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.text.Collator
+import java.util.Locale
+import java.util.WeakHashMap
+import kotlin.math.roundToInt
 
 private enum class ContentTab {
     TRANSLATIONS,
@@ -120,7 +128,6 @@ fun ContentManagerPage(
     var translations by remember { mutableStateOf<List<FfiTranslationCatalogEntry>>(emptyList()) }
     var tafaseer by remember { mutableStateOf<List<FfiTafseerCatalogEntry>>(emptyList()) }
     var translationLanguages by remember { mutableStateOf<List<String>>(emptyList()) }
-    var tafseerLanguages by remember { mutableStateOf<List<String>>(emptyList()) }
     var languageNames by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var deletableTranslationIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var loading by remember { mutableStateOf(true) }
@@ -156,19 +163,8 @@ fun ContentManagerPage(
             }
 
             val tfRawCodes = tf.map { normalizeEditionLanguageCode(it.language) }.distinct()
-            val tfSorted = if (tfRawCodes.isEmpty()) {
-                emptyList()
-            } else {
-                val base = runCatching { eng.translationLanguageCodesForPickerInLanguage(tfRawCodes, ffiLang) }
-                    .getOrNull() ?: tfRawCodes.sorted()
-                if (strings.language == LanguageCode.AR && "ar" in base) {
-                    listOf("ar") + base.filter { it != "ar" }
-                } else {
-                    base
-                }
-            }
 
-            val allCodes = (trSorted + tfSorted).distinct()
+            val allCodes = (trSorted + tfRawCodes).distinct()
             val namesMap = allCodes.associateWith { code ->
                 runCatching { eng.translationLanguageDisplayName(code, ffiLang) }
                     .getOrNull()
@@ -186,7 +182,6 @@ fun ContentManagerPage(
                 translations = tr,
                 tafaseer = tf,
                 translationLanguages = trSorted,
-                tafseerLanguages = tfSorted,
                 languageNames = namesMap,
                 deletableTranslationIds = deletableIds,
             )
@@ -198,7 +193,6 @@ fun ContentManagerPage(
         translations = loaded.translations
         tafaseer = loaded.tafaseer
         translationLanguages = loaded.translationLanguages
-        tafseerLanguages = loaded.tafseerLanguages
         languageNames = loaded.languageNames
         deletableTranslationIds = loaded.deletableTranslationIds
         loading = false
@@ -270,50 +264,43 @@ fun ContentManagerPage(
         return cached ?: strings.get("home:languages.$code", fallback = code.uppercase())
     }
 
-    fun translationRow(entry: FfiTranslationCatalogEntry): EditionRow {
-        val title = entry.englishName.ifBlank { entry.name }
-        return EditionRow(entry.identifier, title, entry.name.takeIf { it != title }.orEmpty(), entry.language)
-    }
+    val isArabic = strings.language == LanguageCode.AR
+    val uiLanguageCode = if (isArabic) "ar" else "en"
+    val collator = remember(uiLanguageCode) { Collator.getInstance(Locale.forLanguageTag(uiLanguageCode)) }
 
-    fun tafseerRow(entry: FfiTafseerCatalogEntry): EditionRow {
-        val title = strings.get(
-            "home:tafseerNames.${entry.identifier}",
-            fallback = entry.englishName.ifBlank { entry.name },
-        )
-        val subtitle = if (strings.language == LanguageCode.EN) {
-            entry.name.takeIf { it != title && it != entry.englishName }.orEmpty()
+    fun tafseerName(entry: FfiTafseerCatalogEntry): String = strings.get(
+        "home:tafseerNames.${entry.identifier}",
+        fallback = if (isArabic) {
+            entry.name.ifBlank { entry.englishName }
         } else {
-            languageDisplayName(entry.language)
-        }
-        return EditionRow(entry.identifier, title, subtitle, entry.language)
-    }
+            entry.englishName.ifBlank { entry.name }
+        },
+    )
 
-    // RN has the tabs in the title bar.
-    val tabs: @Composable () -> Unit = {
-        BayaanSegmentedControl(
-            options = listOf(
-                ContentTab.TRANSLATIONS to strings.get("common:terms.translations"),
-                ContentTab.TAFASEER to strings.get("common:terms.tafaseer"),
-            ),
+    val pageTitle = strings.get("home:translations.title")
+    Column(
+        modifier = modifier
+            .testTag("settings_content_manager_page")
+            .semantics { paneTitle = pageTitle }
+            .fillMaxSize()
+            .background(colors.background)
+            .statusBarsPadding(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        ContentManagerHeader(
             selected = activeTab,
             onSelect = {
                 hasUserSwitchedTab = true
                 activeTab = it
             },
-            modifier = Modifier
-                .widthIn(max = 260.dp)
-                .testTag("content_manager_tabs"),
+            onBack = onBack,
+            hideBackButton = hideBackButton,
         )
-    }
 
-    SettingsSubPage(
-        title = strings.get("home:translations.title"),
-        titleContent = tabs,
-        onBack = onBack,
-        hideBackButton = hideBackButton,
-        scrollable = false,
-        modifier = modifier.testTag("settings_content_manager_page"),
-    ) {
+        val listModifier = Modifier
+            .widthIn(max = SettingsTokens.DetailMaxWidth)
+            .fillMaxWidth()
+            .weight(1f)
         if (loading) {
             Box(
                 modifier = Modifier
@@ -327,113 +314,203 @@ fun ContentManagerPage(
                     color = colors.text(0.65f),
                 )
             }
-            return@SettingsSubPage
-        }
-
-        val isTafseer = activeTab == ContentTab.TAFASEER
-        // The first imported surah already counts as installed, so the download task says whether the rest is there.
-        val incompleteIds = incompleteTafseerIds(tafaseer.map { it.identifier }, tasks)
-        val (installed, remote) = if (isTafseer) {
-            tafaseer.partition {
-                (it.installState != FfiEditionInstallState.AVAILABLE || it.identifier in installedIds) &&
-                    it.identifier !in incompleteIds
-            }.let { (here, away) -> here.map(::tafseerRow) to away.map(::tafseerRow) }
-        } else {
-            translations.partition {
+        } else if (activeTab == ContentTab.TRANSLATIONS) {
+            val byEnglishName = compareBy<FfiTranslationCatalogEntry, String>(collator) { it.englishName }
+            val installedTranslations = translations.filter {
                 it.installState != FfiEditionInstallState.AVAILABLE || it.identifier in installedIds
-            }.let { (here, away) -> here.map(::translationRow) to away.map(::translationRow) }
-        }
-        val activeId = if (isTafseer) activeTafseerId else activeTranslationId
-        // No card for a tafsir that is not on the phone, as the verse sheet cannot show it either.
-        val active = installed.firstOrNull { it.id == activeId } ?: installed.firstOrNull().takeIf { !isTafseer }
-        val available = installed.filter { it != active }.sortedBy { it.title.lowercase() }
-        val groups = groupEditionsByLanguage(remote, if (isTafseer) tafseerLanguages else translationLanguages)
+            }
+            val activeEntry = translations.firstOrNull { it.identifier == activeTranslationId }
+                ?: installedTranslations.firstOrNull()
+            val available = installedTranslations
+                .filter { it.identifier != activeEntry?.identifier }
+                .sortedWith(byEnglishName)
+            val remoteByLanguage = translations
+                .filter { it.installState == FfiEditionInstallState.AVAILABLE && it.identifier !in installedIds }
+                .groupBy { normalizeEditionLanguageCode(it.language) }
 
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .testTag("content_manager_list"),
-            contentPadding = PaddingValues(bottom = bottomClearance + 28.dp),
-        ) {
-            if (active != null) {
-                item(key = "active_$isTafseer") {
-                    EditionHeader(
-                        strings.get(
-                            if (isTafseer) "home:translations.activeTafseer" else "home:translations.activeTranslation",
-                        ),
-                    )
-                    ActiveEditionCard(
-                        title = active.title,
-                        subtitle = languageDisplayName(active.language),
-                        activeBadge = strings.get("home:translations.active"),
-                    )
-                }
-            }
-            if (available.isNotEmpty()) {
-                item(key = "available_$isTafseer") { EditionHeader(strings.get("home:translations.available")) }
-                itemsIndexed(available, key = { _, row -> "installed_${isTafseer}_${row.id}" }) { index, row ->
-                    val canDelete = if (isTafseer) {
-                        tafaseer.none { it.identifier == row.id && it.installState == FfiEditionInstallState.BUNDLED }
-                    } else {
-                        row.id in deletableTranslationIds
-                    }
-                    EditionListRow(
-                        testTag = "installed_edition_${row.id}",
-                        title = row.title,
-                        subtitle = row.subtitle,
-                        isInstalled = true,
-                        isDownloading = false,
-                        isFirst = index == 0,
-                        isLast = index == available.lastIndex,
-                        onClick = {
-                            bridge.update {
-                                if (isTafseer) {
-                                    it.copy(activeTafaseer = listOf(row.id))
-                                } else {
-                                    it.copy(activeTranslations = listOf(row.id))
-                                }
-                            }
-                        },
-                        onDelete = if (canDelete) {
-                            { pendingDelete = PendingEditionDelete(row.id, row.title, isTafseer) }
+            @Composable
+            fun TranslationRow(item: FfiTranslationCatalogEntry) {
+                val isRemote = item.installState == FfiEditionInstallState.AVAILABLE && item.identifier !in installedIds
+                val title = item.englishName.ifBlank { item.name }
+                EditionListRow(
+                    testTag = "${if (isRemote) "remote" else "installed"}_edition_${item.identifier}",
+                    title = title,
+                    subtitle = item.name.takeIf { it.isNotBlank() && it != title },
+                    isInstalled = !isRemote,
+                    isDownloading = isRemote && isDownloadBusy(item.identifier, isTafseer = false),
+                    progressPercent = editionProgressPercent(item.identifier, false, tasks),
+                    isPaused = editionTask(item.identifier, false, tasks)?.state == DownloadState.PAUSED,
+                    onClick = {
+                        if (isRemote) {
+                            startDownload(item.identifier, isTafseer = false)
                         } else {
-                            null
-                        },
-                    )
+                            bridge.update { it.copy(activeTranslations = listOf(item.identifier)) }
+                        }
+                    },
+                    onDelete = if (!isRemote && item.identifier in deletableTranslationIds) {
+                        { pendingDelete = PendingEditionDelete(item.identifier, title, isTafseer = false) }
+                    } else {
+                        null
+                    },
+                )
+            }
+
+            LazyColumn(
+                modifier = listModifier,
+                contentPadding = PaddingValues(bottom = bottomClearance + 20.dp),
+            ) {
+                if (activeEntry != null) {
+                    item(key = "active_tr") {
+                        CatalogHeader(strings.get("home:translations.activeTranslation"))
+                        ActiveEditionCard(
+                            title = activeEntry.englishName.ifBlank { activeEntry.name },
+                            language = languageDisplayName(activeEntry.language),
+                            activeBadge = strings.get("home:translations.active"),
+                            onDelete = if (activeEntry.identifier in deletableTranslationIds &&
+                                activeEntry in installedTranslations
+                            ) {
+                                {
+                                    pendingDelete = PendingEditionDelete(
+                                        identifier = activeEntry.identifier,
+                                        displayName = activeEntry.englishName.ifBlank { activeEntry.name },
+                                        isTafseer = false,
+                                    )
+                                }
+                            } else {
+                                null
+                            },
+                        )
+                    }
+                }
+
+                if (available.isNotEmpty()) {
+                    item(key = "available_tr") {
+                        CatalogHeader(strings.get("home:translations.available"))
+                        EditionCard(available, { it.identifier }) { TranslationRow(it) }
+                    }
+                }
+
+                translationLanguages.forEach { code ->
+                    val group = remoteByLanguage[code] ?: return@forEach
+                    item(key = "remote_tr_$code") {
+                        LanguageHeader(languageDisplayName(code), strings.formatNumber(group.size))
+                        EditionCard(group.sortedWith(byEnglishName), { it.identifier }) { TranslationRow(it) }
+                    }
+                }
+
+                if (translations.isEmpty()) {
+                    item(key = "tr_empty") { EmptyCatalog(strings.get("home:translations.noTranslations")) }
                 }
             }
-            groups.forEach { (language, rows) ->
-                item(key = "language_${isTafseer}_$language") {
-                    EditionHeader(languageDisplayName(language), count = strings.formatNumber(rows.size))
-                }
-                itemsIndexed(rows, key = { _, row -> "remote_${isTafseer}_${row.id}" }) { index, row ->
-                    EditionListRow(
-                        testTag = "remote_edition_${row.id}",
-                        title = row.title,
-                        subtitle = row.subtitle,
-                        isInstalled = false,
-                        isDownloading = isDownloadBusy(row.id, isTafseer),
-                        progressPercent = editionProgressPercent(row.id, isTafseer, tasks),
-                        isPaused = editionTask(row.id, isTafseer, tasks)?.state == DownloadState.PAUSED,
-                        isFirst = index == 0,
-                        isLast = index == rows.lastIndex,
-                        onClick = { startDownload(row.id, isTafseer) },
-                    )
-                }
+        } else {
+            // The first imported surah already counts as installed, so the download task says
+            // whether the rest is there.
+            val incompleteIds = incompleteTafseerIds(tafaseer.map { it.identifier }, tasks)
+            fun isRemote(item: FfiTafseerCatalogEntry) = item.identifier in incompleteIds ||
+                (item.installState == FfiEditionInstallState.AVAILABLE && item.identifier !in installedIds)
+            fun isUiLanguage(code: String) = code == uiLanguageCode
+            // No card for a choice that is not on the phone, as the verse sheet cannot show it either.
+            val activeEntry = tafaseer.firstOrNull { it.identifier == activeTafseerId && !isRemote(it) }
+            val others = tafaseer
+                .filter { it.identifier != activeEntry?.identifier }
+                .sortedWith(
+                    compareBy<FfiTafseerCatalogEntry> { !isUiLanguage(normalizeEditionLanguageCode(it.language)) }
+                        .thenBy(collator) { tafseerName(it) },
+                )
+            // Readers of another language than English find theirs first, downloaded or not.
+            val preferred = if (isArabic) {
+                others.filter { isUiLanguage(normalizeEditionLanguageCode(it.language)) }
+            } else {
+                emptyList()
             }
-            if (installed.isEmpty() && remote.isEmpty()) {
-                item(key = "empty_$isTafseer") {
-                    Text(
-                        text = strings.get(
-                            if (isTafseer) "home:translations.noTafaseer" else "home:translations.noTranslations",
-                        ),
-                        style = Bayaan.type.style(13f, FontWeight.Normal),
-                        color = colors.textTertiary,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 20.dp),
-                    )
+            val rest = others - preferred.toSet()
+            val available = rest.filterNot(::isRemote)
+            val remoteByLanguage = rest.filter(::isRemote).groupBy { normalizeEditionLanguageCode(it.language) }
+            val remoteLanguages = remoteByLanguage.keys.sortedWith(
+                compareBy<String> { !isUiLanguage(it) }.thenBy(collator) { languageDisplayName(it) },
+            )
+
+            @Composable
+            fun TafseerRow(item: FfiTafseerCatalogEntry) {
+                val remote = isRemote(item)
+                val title = tafseerName(item)
+                EditionListRow(
+                    testTag = "${if (remote) "remote" else "installed"}_edition_${item.identifier}",
+                    title = title,
+                    subtitle = if (isArabic) {
+                        languageDisplayName(item.language)
+                    } else {
+                        item.name.takeIf { it.isNotBlank() && it != item.englishName }
+                    },
+                    isInstalled = !remote,
+                    isDownloading = remote && isDownloadBusy(item.identifier, isTafseer = true),
+                    progressPercent = editionProgressPercent(item.identifier, true, tasks),
+                    isPaused = editionTask(item.identifier, true, tasks)?.state == DownloadState.PAUSED,
+                    onClick = {
+                        if (remote) {
+                            startDownload(item.identifier, isTafseer = true)
+                        } else {
+                            bridge.update { it.copy(activeTafaseer = listOf(item.identifier)) }
+                        }
+                    },
+                    onDelete = if (!remote && item.installState != FfiEditionInstallState.BUNDLED) {
+                        { pendingDelete = PendingEditionDelete(item.identifier, title, isTafseer = true) }
+                    } else {
+                        null
+                    },
+                )
+            }
+
+            LazyColumn(
+                modifier = listModifier,
+                contentPadding = PaddingValues(bottom = bottomClearance + 20.dp),
+            ) {
+                if (activeEntry != null) {
+                    item(key = "active_tf") {
+                        CatalogHeader(strings.get("home:translations.activeTafseer"))
+                        ActiveEditionCard(
+                            title = tafseerName(activeEntry),
+                            language = languageDisplayName(activeEntry.language),
+                            activeBadge = strings.get("home:translations.active"),
+                            onDelete = if (activeEntry.installState != FfiEditionInstallState.BUNDLED) {
+                                {
+                                    pendingDelete = PendingEditionDelete(
+                                        identifier = activeEntry.identifier,
+                                        displayName = tafseerName(activeEntry),
+                                        isTafseer = true,
+                                    )
+                                }
+                            } else {
+                                null
+                            },
+                        )
+                    }
+                }
+
+                if (preferred.isNotEmpty()) {
+                    item(key = "preferred_tf") {
+                        LanguageHeader(languageDisplayName(uiLanguageCode), strings.formatNumber(preferred.size))
+                        EditionCard(preferred, { it.identifier }) { TafseerRow(it) }
+                    }
+                }
+
+                if (available.isNotEmpty()) {
+                    item(key = "available_tf") {
+                        CatalogHeader(strings.get("home:translations.available"))
+                        EditionCard(available, { it.identifier }) { TafseerRow(it) }
+                    }
+                }
+
+                remoteLanguages.forEach { code ->
+                    val group = remoteByLanguage.getValue(code)
+                    item(key = "remote_tf_$code") {
+                        LanguageHeader(languageDisplayName(code), strings.formatNumber(group.size))
+                        EditionCard(group, { it.identifier }) { TafseerRow(it) }
+                    }
+                }
+
+                if (tafaseer.isEmpty()) {
+                    item(key = "tf_empty") { EmptyCatalog(strings.get("home:translations.noTafaseer")) }
                 }
             }
         }
@@ -504,48 +581,110 @@ fun ContentManagerPage(
     }
 }
 
-/** One edition as the list shows it: who wrote it, then the short name where that differs. */
-internal data class EditionRow(val id: String, val title: String, val subtitle: String, val language: String)
-
-/** What can be downloaded, by language in the order of [languages]; the languages it does not name come last. */
-internal fun groupEditionsByLanguage(
-    rows: List<EditionRow>,
-    languages: List<String>,
-): List<Pair<String, List<EditionRow>>> {
-    val byLanguage = rows.groupBy { normalizeEditionLanguageCode(it.language) }
-    return (languages + byLanguage.keys).distinct().mapNotNull { code ->
-        byLanguage[code]?.let { code to it.sortedBy { row -> row.title.lowercase() } }
+/** The back arrow and the switch between the two catalogues share the header. */
+@Composable
+private fun ContentManagerHeader(
+    selected: ContentTab,
+    onSelect: (ContentTab) -> Unit,
+    onBack: () -> Unit,
+    hideBackButton: Boolean,
+) {
+    val strings = LocalBayaanStrings.current
+    val fontScale = LocalDensity.current.fontScale
+    // A larger font does not fit beside the back arrow: the switch gets a taller line of its own.
+    val stacked = fontScale > 1.1f
+    val catalogSwitch: @Composable (Modifier) -> Unit = { switchModifier ->
+        BayaanSegmentedControl(
+            options = listOf(
+                ContentTab.TRANSLATIONS to strings.get("common:terms.translations"),
+                ContentTab.TAFASEER to strings.get("common:terms.tafaseer"),
+            ),
+            selected = selected,
+            onSelect = onSelect,
+            modifier = switchModifier.testTag("content_manager_tabs"),
+        )
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(54.dp)
+            .padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (!hideBackButton) {
+            IconButton(
+                onClick = onBack,
+                modifier = Modifier
+                    .size(44.dp)
+                    .testTag("settings_subpage_back_button"),
+            ) {
+                Icon(
+                    imageVector = SettingsVectors.ArrowBack,
+                    contentDescription = strings.get("common:actions.back"),
+                    tint = Bayaan.colors.text,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+            Spacer(Modifier.width(14.dp))
+        } else {
+            Spacer(Modifier.width(8.dp))
+        }
+        if (!stacked) catalogSwitch(Modifier.widthIn(max = 220.dp))
+    }
+    if (stacked) {
+        catalogSwitch(
+            Modifier
+                .widthIn(max = SettingsTokens.DetailMaxWidth)
+                .padding(horizontal = 16.dp)
+                .height(36.dp * fontScale),
+        )
     }
 }
 
 @Composable
-private fun EditionHeader(title: String, count: String? = null) {
+private fun CatalogHeader(title: String) {
+    SettingsSectionHeader(
+        title = title,
+        useTertiaryColor = true,
+        topPadding = 12.dp,
+        bottomPadding = 6.dp,
+        horizontalPadding = 18.dp,
+    )
+}
+
+/** A language's name and how many editions it has to download. */
+@Composable
+private fun LanguageHeader(name: String, count: String) {
     Row(
-        modifier = Modifier.padding(top = if (count == null) 12.dp else 20.dp, bottom = if (count == null) 6.dp else 8.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics(mergeDescendants = true) { heading() }
+            .padding(start = 18.dp, end = 18.dp, top = 20.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         SettingsSectionHeader(
-            title = title,
+            title = name,
             useTertiaryColor = true,
             topPadding = 0.dp,
             bottomPadding = 0.dp,
-            horizontalPadding = 18.dp,
-            modifier = Modifier.weight(1f, fill = false),
+            horizontalPadding = 0.dp,
         )
-        if (count != null) {
-            Text(
-                text = count,
-                style = Bayaan.type.style(10f, FontWeight.Normal),
-                color = Bayaan.colors.textTertiary,
-                // The heading's own margin stands between them.
-                modifier = Modifier.offset(x = (-12).dp),
-            )
-        }
+        Text(
+            text = count,
+            style = Bayaan.type.style(10f, FontWeight.Normal),
+            color = Bayaan.colors.textTertiary,
+        )
     }
 }
 
 @Composable
-private fun ActiveEditionCard(title: String, subtitle: String, activeBadge: String) {
+private fun ActiveEditionCard(
+    title: String,
+    language: String,
+    activeBadge: String,
+    onDelete: (() -> Unit)?,
+) {
     val colors = Bayaan.colors
     SettingsGroupedCard {
         Row(
@@ -562,134 +701,145 @@ private fun ActiveEditionCard(title: String, subtitle: String, activeBadge: Stri
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
+                Spacer(Modifier.height(2.dp))
                 Text(
-                    text = subtitle,
+                    text = language,
                     style = Bayaan.type.style(11.5f, FontWeight.Normal),
                     color = colors.textTertiary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 2.dp),
                 )
             }
+            Spacer(Modifier.width(10.dp))
             Text(
                 text = activeBadge,
-                style = Bayaan.type.style(10.5f, FontWeight.SemiBold),
+                style = Bayaan.type.style(10.5f, FontWeight.SemiBold, letterSpacing = 0.3.sp),
                 color = colors.textSecondary,
                 modifier = Modifier
-                    .padding(start = 10.dp)
                     .background(colors.text(0.08f), RoundedCornerShape(8.dp))
                     .padding(horizontal = 10.dp, vertical = 4.dp),
             )
+            if (onDelete != null) DeleteEditionButton(onDelete)
         }
     }
 }
 
 @Composable
+private fun DeleteEditionButton(onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .padding(start = 6.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(6.dp),
+    ) {
+        Icon(
+            imageVector = FeatherMinusCircleIcon,
+            contentDescription = LocalBayaanStrings.current.get("common:actions.delete"),
+            tint = Bayaan.colors.text(0.25f),
+            modifier = Modifier.size(14.dp),
+        )
+    }
+}
+
+/** One rounded group of rows with hairlines between them. */
+@Composable
+private fun <T> EditionCard(entries: List<T>, id: (T) -> String, row: @Composable (T) -> Unit) {
+    SettingsGroupedCard(cornerRadius = 12.dp) {
+        entries.forEachIndexed { index, entry ->
+            key(id(entry)) { row(entry) }
+            if (index != entries.lastIndex) GroupedDivider(insetStart = 14.dp, insetEnd = 14.dp)
+        }
+    }
+}
+
+@Composable
+private fun EmptyCatalog(message: String) {
+    Text(
+        text = message,
+        style = Bayaan.type.style(13f, FontWeight.Normal),
+        color = Bayaan.colors.textTertiary,
+        textAlign = TextAlign.Center,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 20.dp),
+    )
+}
+
+/** A tap chooses a downloaded edition and downloads one that is not there yet. */
+@Composable
 private fun EditionListRow(
+    testTag: String,
     title: String,
-    subtitle: String,
+    subtitle: String?,
     isInstalled: Boolean,
     isDownloading: Boolean,
-    isFirst: Boolean,
-    isLast: Boolean,
+    isPaused: Boolean,
+    progressPercent: Int,
     onClick: () -> Unit,
-    testTag: String,
-    onDelete: (() -> Unit)? = null,
-    isPaused: Boolean = false,
-    progressPercent: Int = 0,
+    onDelete: (() -> Unit)?,
 ) {
     val colors = Bayaan.colors
     val strings = LocalBayaanStrings.current
-    val top = if (isFirst) 12.dp else 0.dp
-    val bottom = if (isLast) 12.dp else 0.dp
-
-    Surface(
+    Row(
         modifier = Modifier
+            .testTag(testTag)
             .fillMaxWidth()
-            .padding(horizontal = 16.dp)
-            .testTag(testTag),
-        shape = RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom),
-        color = SettingsTokens.cardFill(),
-        tonalElevation = 0.dp,
+            .clickable(enabled = !isDownloading, role = Role.Button, onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable(enabled = !isDownloading, role = Role.Button, onClick = onClick)
-                    .heightIn(min = 44.dp)
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .padding(end = 10.dp),
+        ) {
+            Text(
+                text = title,
+                style = Bayaan.type.style(13.5f, FontWeight.Medium),
+                color = colors.text(0.85f),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Spacer(Modifier.height(1.dp))
+                Text(
+                    text = subtitle,
+                    style = Bayaan.type.style(11.5f, FontWeight.Normal),
+                    color = colors.textTertiary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        when {
+            isDownloading -> {
+                CircularProgressIndicator(
                     modifier = Modifier
-                        .weight(1f)
-                        .padding(end = 10.dp),
-                ) {
-                    Text(
-                        text = title,
-                        style = Bayaan.type.style(13.5f, FontWeight.Medium),
-                        color = colors.text(0.85f),
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    if (subtitle.isNotBlank()) {
-                        Text(
-                            text = subtitle,
-                            style = Bayaan.type.style(11.5f, FontWeight.Normal),
-                            color = colors.textTertiary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(top = 1.dp),
-                        )
-                    }
-                }
-                when {
-                    isDownloading -> {
-                        CircularProgressIndicator(
-                            modifier = Modifier
-                                .size(18.dp)
-                                .testTag("edition_downloading_spinner"),
-                            strokeWidth = 2.dp,
-                            color = colors.text,
-                        )
-                        Text(
-                            text = strings.localizeDigits("$progressPercent%"),
-                            style = Bayaan.type.style(11f, FontWeight.Medium),
-                            color = colors.textTertiary,
-                            modifier = Modifier.padding(start = 6.dp),
-                        )
-                    }
-                    isInstalled -> if (onDelete != null) {
-                        Icon(
-                            imageVector = FeatherMinusCircleVector,
-                            contentDescription = strings.get("common:actions.delete"),
-                            tint = colors.text(0.25f),
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .clickable(role = Role.Button, onClick = onDelete)
-                                .padding(8.dp)
-                                .size(14.dp),
-                        )
-                    }
-                    // Tapping the row resumes the paused download.
-                    isPaused -> Icon(
-                        imageVector = Icons.Outlined.PlayArrow,
-                        contentDescription = strings.get("common:actions.play"),
-                        tint = colors.text(0.35f),
-                        modifier = Modifier.size(16.dp),
-                    )
-                    else -> Icon(
-                        imageVector = BayaanMushafIcons.ArrowDown,
-                        contentDescription = strings.get("common:actions.download"),
-                        tint = colors.text(0.35f),
-                        modifier = Modifier.size(16.dp),
-                    )
-                }
+                        .size(18.dp)
+                        .testTag("edition_downloading_spinner"),
+                    strokeWidth = 2.dp,
+                    color = colors.text,
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = strings.localizeDigits("$progressPercent%"),
+                    style = Bayaan.type.style(11f, FontWeight.Medium),
+                    color = colors.textTertiary,
+                )
             }
-            if (!isLast) {
-                GroupedDivider(insetStart = 14.dp, insetEnd = 14.dp)
-            }
+            isInstalled -> if (onDelete != null) DeleteEditionButton(onDelete)
+            // Tapping the row resumes the paused download.
+            isPaused -> Icon(
+                imageVector = Icons.Outlined.PlayArrow,
+                contentDescription = strings.get("common:actions.play"),
+                tint = colors.text(0.55f),
+                modifier = Modifier.size(19.dp),
+            )
+            else -> Icon(
+                imageVector = BayaanMushafIcons.ArrowDown,
+                contentDescription = strings.get("common:actions.download"),
+                tint = colors.text(0.35f),
+                modifier = Modifier.size(16.dp),
+            )
         }
     }
 }
@@ -701,7 +851,6 @@ private data class LoadedContentCatalog(
     val translations: List<FfiTranslationCatalogEntry>,
     val tafaseer: List<FfiTafseerCatalogEntry>,
     val translationLanguages: List<String>,
-    val tafseerLanguages: List<String>,
     val languageNames: Map<String, String>,
     val deletableTranslationIds: Set<String>,
 )

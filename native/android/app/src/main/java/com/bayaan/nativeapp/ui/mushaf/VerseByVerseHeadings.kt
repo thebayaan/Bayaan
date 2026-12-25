@@ -40,6 +40,8 @@ import com.bayaan.core.ffi.FfiSurahBannerDescriptor
 import com.bayaan.nativeapp.core.RustQuranMetadata
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.ui.theme.ReadingThemeSpec
+import com.bayaan.nativeapp.ui.theme.RealDensity
+import com.bayaan.nativeapp.ui.theme.verticalDp
 
 /** The surahs a page is named after: those that open on it, else the one it continues. */
 internal fun List<VerseByVerseDisplayEntry>.pageLabelSurahs(): List<Int> =
@@ -56,27 +58,30 @@ internal fun ReadingListPageLabels(
     themeSpec: ReadingThemeSpec,
 ) {
     val strings = LocalBayaanStrings.current
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = 4.dp, end = 4.dp, bottom = 8.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = entries.pageLabelSurahs().joinToString(" \u00B7 ") { localizedSurahName(strings, it) },
-            fontSize = 12.sp,
-            color = themeSpec.textSecondary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f, fill = false),
-        )
-        Text(
-            text = strings.juzLabel(RustQuranMetadata.juzForPage(pageNumber)),
-            fontSize = 12.sp,
-            color = themeSpec.textSecondary,
-            maxLines = 1,
-        )
+    // RN writes this line in true sizes; in the reader its bar covers it.
+    RealDensity {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 4.dp, end = 4.dp, bottom = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = entries.pageLabelSurahs().joinToString(" \u00B7 ") { localizedSurahName(strings, it) },
+                fontSize = 12.sp,
+                color = themeSpec.textSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            Text(
+                text = strings.juzLabel(RustQuranMetadata.juzForPage(pageNumber)),
+                fontSize = 12.sp,
+                color = themeSpec.textSecondary,
+                maxLines = 1,
+            )
+        }
     }
 }
 
@@ -118,44 +123,33 @@ internal fun ReadingListSurahDivider(
     val scratchFontMetrics = remember { Paint.FontMetrics() }
 
     val defaultTextArgb = themeSpec.text.toArgb()
-    val dividerArgb = themeSpec.text.copy(alpha = 0.68f).toArgb()
+    val dividerArgb = themeSpec.textSecondary.toArgb()
     val calligraphyColorFilter = remember(defaultTextArgb) {
         PorterDuffColorFilter(defaultTextArgb, PorterDuff.Mode.SRC_IN)
     }
 
+    val hasBasmala = basmala != null && basmala.text.isNotBlank()
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 6.dp, bottom = 10.dp),
+            .padding(top = verticalDp(4f), bottom = if (hasBasmala) 0.dp else verticalDp(4f)),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         val dividerChar = banner.dividerFrameChar.takeIf { it.isNotEmpty() } ?: "\uE000"
-        BoxWithConstraints(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 4.dp),
-        ) {
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            // As high as the ornament's font at the size that fills the width (`SurahDivider.tsx`).
             val canvasHeightDp = remember(ornamentTypeface, maxWidth, dividerChar, density) {
-                if (ornamentTypeface == null) {
+                val measurePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    typeface = ornamentTypeface
+                    textSize = 100f
+                }
+                val refWidth = measurePaint.measureText(dividerChar)
+                if (ornamentTypeface == null || refWidth <= 0f) {
                     66.dp
                 } else {
-                    val measurePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                        typeface = ornamentTypeface
-                        textSize = 100f
-                    }
-                    val refWidth = measurePaint.measureText(dividerChar)
-                    val targetWidth = (maxWidth.value * density) * 0.96f
-                    if (refWidth > 0f && targetWidth > 0f) {
-                        val fitSize = 100f * (targetWidth / refWidth)
-                        measurePaint.textSize = fitSize
-                        val bounds = Rect()
-                        measurePaint.getTextBounds(dividerChar, 0, dividerChar.length, bounds)
-                        val visualH = (bounds.height().toFloat() * 0.85f)
-                            .coerceIn(54f * density, 96f * density)
-                        ((visualH + 6f * density) / density).dp
-                    } else {
-                        66.dp
-                    }
+                    measurePaint.textSize = 100f * (maxWidth.value * density) / refWidth
+                    val metrics = measurePaint.fontMetrics
+                    ((metrics.descent - metrics.ascent) / density).dp
                 }
             }
 
@@ -164,12 +158,14 @@ internal fun ReadingListSurahDivider(
                     .fillMaxWidth()
                     .height(canvasHeightDp)
                     .drawWithCache {
+                        // This fit leaves 4% free, RN's frame fills the width.
+                        val fitWidth = size.width / 0.96f
                         val preparedBanner = prepareSurahHeaderBanner(
                             banner = banner,
                             yTopPx = 0f,
                             lineHeightPx = size.height,
-                            xOriginPx = 0f,
-                            pageWidthPx = size.width,
+                            xOriginPx = (size.width - fitWidth) / 2f,
+                            pageWidthPx = fitWidth,
                             hasLineAbove = false,
                             density = density,
                             ornamentTypeface = ornamentTypeface,
@@ -200,7 +196,7 @@ internal fun ReadingListSurahDivider(
         }
 
         if (basmala != null && basmala.text.isNotBlank()) {
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(verticalDp(4f)))
             MushafBasmalaText(
                 text = basmala.text,
                 fontFamily = arabicFont,
@@ -215,7 +211,7 @@ internal fun ReadingListSurahDivider(
                     )
                     .semantics { if (isBasmalaRecited) selected = true }
                     .testTag("reading_list_basmala_${banner.surahNumber}")
-                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                    .padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 8.dp),
             )
         }
     }

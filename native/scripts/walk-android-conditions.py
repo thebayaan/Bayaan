@@ -205,7 +205,7 @@ def saves_with_full_disk():
     tap("Create New Playlist")
     tap("Playlist Name")
     type_text("Full disk")
-    tap("Create")
+    tap("Save")
     save("full-disk-playlist")
     open_tab("Collection")
     tap("Playlists")

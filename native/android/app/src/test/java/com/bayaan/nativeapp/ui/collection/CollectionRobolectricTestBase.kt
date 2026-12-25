@@ -193,7 +193,7 @@ abstract class CollectionRobolectricTestBase {
         composeRule.waitForIdle()
         composeRule.onNode(hasSetTextAction()).performTextInput(name)
         composeRule.waitForIdle()
-        composeRule.onNode(hasClickAction() and hasText("Create", substring = true) and !hasText("Playlist", substring = true))
+        composeRule.onNode(hasClickAction() and hasText("Save"))
             .performClick()
         composeRule.waitForIdle()
     }

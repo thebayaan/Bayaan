@@ -27,6 +27,9 @@ internal val SpreadGap = 12.dp
 /** Height of the reader's top and bottom bars, without the system insets. */
 private val ChromeBarHeight = 60.dp
 
+/** Height of the toolbar over the page, without the status bar. */
+internal val TopBarHeight = 67.dp
+
 /** Height of the bottom bar with its hairline, without the system inset. */
 internal val ToolbarHeight = 1.dp + BottomBarRowHeight + BottomBarFootHeight
 
@@ -59,8 +62,13 @@ internal data class MushafPageMetrics(
     /** The page number stands above the bottom bar wherever there is room, not only where the bar cuts it. */
     val showsNumberAboveBar: Boolean = false,
 ) {
-    /** The surah and juz stay clear of the toolbar, which would cut them in half (RN's covers them). */
-    val labelTop: Dp get() = max(padTop - 30.dp, min(toolbarBottom, padTop - LabelHeight))
+    /** The toolbar covers the surah and juz, as in RN; where it would cut them in half they move below it. */
+    val labelTop: Dp
+        get() {
+            val own = padTop - 30.dp
+            val isCut = toolbarBottom > own && toolbarBottom < own + LabelHeight
+            return if (isCut) min(toolbarBottom, padTop - LabelHeight) else own
+        }
 
     /**
      * `getPageLabelOffsets`: centred below the text of a book page. RN's bar covers the number whole or in
@@ -86,6 +94,7 @@ internal fun isPhoneLandscapeWindow(windowWidthDp: Int, windowHeightDp: Int, isT
  * @param width room for the page; for a spread, one half of it
  * @param height height of the window's reader, not of a scrolled page
  * @param isLandscape the window is wider than tall
+ * @param barScale how much larger than the page's the dp of the bars over it are
  * @param continuousLines lines of a page of the vertical scroll, which has no gutters; else null
  */
 internal fun mushafPageMetrics(
@@ -97,6 +106,7 @@ internal fun mushafPageMetrics(
     insetTop: Dp,
     insetBottom: Dp,
     continuousLines: Int? = null,
+    barScale: Float = 1f,
 ): MushafPageMetrics {
     if (continuousLines != null) {
         val page = mushafPageMetrics(width, height, isTablet, isLandscape, isSpreadPane, insetTop, insetBottom)
@@ -119,7 +129,7 @@ internal fun mushafPageMetrics(
             padBottom = ChromeBarHeight + max(insetBottom, 8.dp) + 24.dp,
             sideGutters = 48.dp,
             bookInset = insetTop,
-            bottomBarTop = insetBottom + ToolbarHeight,
+            bottomBarTop = insetBottom + ToolbarHeight * barScale,
         )
     }
     if (isLandscape) {
@@ -134,7 +144,7 @@ internal fun mushafPageMetrics(
             padBottom = padBottom,
             sideGutters = 8.dp,
             bookInset = insetTop,
-            bottomBarTop = insetBottom + ToolbarHeight,
+            bottomBarTop = insetBottom + ToolbarHeight * barScale,
         )
     }
     val isCompact = height < 700.dp
@@ -146,8 +156,8 @@ internal fun mushafPageMetrics(
         padBottom = (if (isCompact) 70.dp else 100.dp) + (insetBottom - GestureBarHeight).coerceAtLeast(0.dp),
         sideGutters = if (isCompact) 8.dp else 16.dp,
         bookInset = insetTop,
-        bottomBarTop = insetBottom + ToolbarHeight,
-        toolbarBottom = insetTop + ChromeBarHeight,
+        bottomBarTop = insetBottom + ToolbarHeight * barScale,
+        toolbarBottom = insetTop + TopBarHeight * barScale,
         showsNumberAboveBar = true,
     )
 }

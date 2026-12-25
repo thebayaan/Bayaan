@@ -100,11 +100,11 @@ class SimilarAndThemesTabsTest {
                 )
             }
         }
-        composeRule.onAllNodesWithText(" · 2:", substring = true).assertCountEquals(20)
+        composeRule.onAllNodesWithText(" · Al-Baqarah", substring = true).assertCountEquals(20)
         composeRule.onNodeWithText("+5 more").performScrollTo().performClick()
-        composeRule.onAllNodesWithText(" · 2:", substring = true).assertCountEquals(25)
+        composeRule.onAllNodesWithText(" · Al-Baqarah", substring = true).assertCountEquals(25)
         composeRule.onNodeWithText("Show less").performScrollTo().performClick()
-        composeRule.onAllNodesWithText(" · 2:", substring = true).assertCountEquals(20)
+        composeRule.onAllNodesWithText(" · Al-Baqarah", substring = true).assertCountEquals(20)
     }
 
     @Test

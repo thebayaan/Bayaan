@@ -125,7 +125,7 @@ object AdaptiveSheetMetrics {
     val CornerRadius: Dp = 20.dp
 
     /** Scrim alpha for centered cards and phone modal bottom sheets. */
-    const val CardScrimAlpha: Float = 0.45f
+    const val CardScrimAlpha: Float = 0.30f
 
     /** Lighter scrim alpha for tablet compact menu cards (`MENU_OVERLAY_OPACITY`). */
     const val MenuScrimAlpha: Float = 0.12f
@@ -260,7 +260,7 @@ fun AdaptiveActionSheet(
                     .fillMaxSize()
                     .semantics { paneTitle = resolvedPaneTitle },
             ) {
-                // Scrim layer explicitly honors `effectiveScrimAlpha` (`0.45f` CARD, `0.12f` MENU).
+                // Scrim layer explicitly honors `effectiveScrimAlpha` (`0.30f` CARD, `0.12f` MENU).
                 Box(
                     modifier = Modifier
                         .fillMaxSize()

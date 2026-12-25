@@ -118,6 +118,8 @@ fun InlineShareCardStudio(
     engine: BayaanEngine? = null,
     onBitmapRendered: ((Bitmap) -> Unit)? = null,
     renderDispatcher: CoroutineDispatcher = Dispatchers.Default,
+    /** Off where the host has a header of its own, as the verse sheet's Share page. */
+    showsHeader: Boolean = true,
 ) {
     val context = LocalContext.current
     val bayaanStrings = LocalBayaanStrings.current
@@ -420,48 +422,50 @@ fun InlineShareCardStudio(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         // Header Row (Title + Localized Verse Ref + Close)
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = resolvedStrings.title,
-                    style = type.style(18f, FontWeight.Bold),
-                    color = colors.text,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = localizedHeaderRef,
-                    style = type.style(13f, FontWeight.Medium),
-                    color = colors.textSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            if (onClose != null) {
-                Box(
-                    modifier = Modifier
-                        .size(34.dp)
-                        .clip(CircleShape)
-                        .background(colors.text(0.06f))
-                        .clickable(
-                            role = Role.Button,
-                            onClick = onClose,
-                        )
-                        .semantics {
-                            contentDescription = bayaanStrings.get("common:actions.close", "Close")
-                        },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    BayaanIconImage(
-                        icon = BayaanIcon.Close,
-                        contentDescription = null,
-                        tint = colors.text,
-                        modifier = Modifier.size(16.dp),
+        if (showsHeader) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = resolvedStrings.title,
+                        style = type.style(18f, FontWeight.Bold),
+                        color = colors.text,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
+                    Text(
+                        text = localizedHeaderRef,
+                        style = type.style(13f, FontWeight.Medium),
+                        color = colors.textSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (onClose != null) {
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(colors.text(0.06f))
+                            .clickable(
+                                role = Role.Button,
+                                onClick = onClose,
+                            )
+                            .semantics {
+                                contentDescription = bayaanStrings.get("common:actions.close", "Close")
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        BayaanIconImage(
+                            icon = BayaanIcon.Close,
+                            contentDescription = null,
+                            tint = colors.text,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
                 }
             }
         }

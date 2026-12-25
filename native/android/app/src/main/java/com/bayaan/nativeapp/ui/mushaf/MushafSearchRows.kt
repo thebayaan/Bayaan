@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -18,7 +19,6 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -35,7 +35,12 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -115,23 +120,23 @@ internal fun SearchCommandRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .defaultMinSize(minHeight = 48.dp)
+            .defaultMinSize(minHeight = 52.dp)
             .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 10.dp)
+            .padding(horizontal = 16.dp, vertical = 6.dp)
             .testTag("mushaf_search_smart_jump"),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Icon(
             imageVector = BayaanMushafIcons.Search,
             contentDescription = null,
-            tint = themeSpec.textSecondary.copy(alpha = 0.55f),
+            tint = themeSpec.textSecondary.copy(alpha = 0.30f),
             modifier = Modifier.size(16.dp),
         )
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 text = primary,
-                style = Bayaan.type.style(14.5f, FontWeight.SemiBold),
+                style = Bayaan.type.style(15f, FontWeight.Medium),
                 color = themeSpec.text,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -139,8 +144,8 @@ internal fun SearchCommandRow(
             if (secondary.isNotBlank()) {
                 Text(
                     text = secondary,
-                    style = Bayaan.type.style(12f, FontWeight.Medium),
-                    color = themeSpec.textSecondary,
+                    style = Bayaan.type.style(12f, FontWeight.Normal),
+                    color = themeSpec.textSecondary.copy(alpha = 0.45f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -270,59 +275,91 @@ internal fun SearchHistoryList(
     val strings = LocalBayaanStrings.current
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = 44.dp),
+        contentPadding = PaddingValues(top = 8.dp, bottom = 40.dp),
     ) {
         if (entries.isEmpty()) {
             item(key = "search_hint") {
-                SearchEmptyStateView(
-                    title = strings.get("reader:search.emptyTitle", fallback = "Search the Mushaf"),
-                    subtitle = strings.get(
-                        "reader:search.emptySubtitle",
-                        fallback = "Find words of the Quran, surahs, pages, or juz",
-                    ),
-                    testTag = "mushaf_search_hint",
-                )
+                BoxWithConstraints {
+                    SearchEmptyStateView(
+                        title = strings.get("reader:search.emptyTitle", fallback = "Search the Mushaf"),
+                        subtitle = strings.get(
+                            "reader:search.emptySubtitle",
+                            fallback = "Find words of the Quran, surahs, pages, or juz",
+                        ),
+                        testTag = "mushaf_search_hint",
+                        // RN starts it 35% of the width down; the shared view has 120dp of its own.
+                        modifier = Modifier.padding(top = (maxWidth * 0.35f - 120.dp).coerceAtLeast(0.dp)),
+                    )
+                }
             }
             return@LazyColumn
         }
         item(key = "recent_hdr") {
-            SectionTitleRow(
-                title = strings.get("reader:search.recentSearches", fallback = "Recent searches"),
-                themeSpec = themeSpec,
-                onClear = onClear,
-            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = strings.get("reader:search.recentSearches", fallback = "Recent searches"),
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = themeSpec.text,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    text = strings.get("common:actions.clear", fallback = "Clear"),
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = themeSpec.textSecondary,
+                    modifier = Modifier.clickable(role = Role.Button, onClick = onClear),
+                )
+            }
         }
         itemsIndexed(entries, key = { index, _ -> index }) { _, entry ->
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
                     .clickable(role = Role.Button) { onOpen(entry) }
-                    .padding(horizontal = 16.dp, vertical = 11.dp)
+                    .padding(horizontal = 16.dp, vertical = 6.dp)
                     .testTag("mushaf_search_history_row"),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 Icon(
-                    imageVector = BayaanMushafIcons.Search,
+                    imageVector = ClockIcon,
                     contentDescription = null,
-                    tint = themeSpec.textSecondary,
-                    modifier = Modifier.size(15.dp),
+                    tint = themeSpec.textSecondary.copy(alpha = 0.35f),
+                    modifier = Modifier.size(16.dp),
                 )
                 Text(
                     text = entry.labelIn(shownRewayah, strings),
-                    fontSize = 14.sp,
-                    color = themeSpec.text,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = themeSpec.text.copy(alpha = 0.85f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
             }
-            HorizontalDivider(
-                color = themeSpec.hairlineDivider,
-                modifier = Modifier.padding(horizontal = 16.dp),
-            )
         }
     }
+}
+
+/** Feather `clock`, of a place opened before. */
+private val ClockIcon: ImageVector by lazy {
+    ImageVector.Builder("MushafSearch.Clock", 24.dp, 24.dp, 24f, 24f)
+        .addPath(
+            pathData = addPathNodes("M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0M12 6v6l4 2"),
+            stroke = SolidColor(Color.Black),
+            strokeLineWidth = 2f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round,
+        )
+        .build()
 }
 
 @Composable
@@ -331,26 +368,29 @@ private fun SectionTitleRow(title: String, themeSpec: ReadingThemeSpec, onClear:
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
+            .padding(start = 16.dp, end = if (onClear != null) 16.dp else 0.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             text = title.uppercase(),
             fontSize = 10.5.sp,
             fontWeight = FontWeight.SemiBold,
-            letterSpacing = if (strings.allowsLetterSpacing) 0.8.sp else 0.sp,
-            color = themeSpec.textSecondary.copy(alpha = 0.72f),
+            letterSpacing = if (strings.allowsLetterSpacing) 1.sp else 0.sp,
+            // `RecentReadChips` is fainter than `BookmarkChips`.
+            color = themeSpec.textSecondary.copy(alpha = if (onClear != null) 0.50f else 0.72f),
+            modifier = Modifier
+                .weight(1f)
+                .padding(top = if (onClear != null) 4.dp else 0.dp),
         )
         if (onClear != null) {
             Text(
                 text = strings.get("common:actions.clear", fallback = "Clear"),
                 fontSize = 12.sp,
-                fontWeight = FontWeight.Medium,
-                color = themeSpec.textSecondary,
+                fontWeight = FontWeight.SemiBold,
+                color = themeSpec.textSecondary.copy(alpha = 0.45f),
                 modifier = Modifier
                     .clickable(role = Role.Button, onClick = onClear)
-                    .padding(vertical = 10.dp),
+                    .padding(4.dp),
             )
         }
     }
@@ -367,7 +407,7 @@ internal fun ChipSection(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 4.dp, bottom = 12.dp),
+            .padding(top = if (onClear != null) 4.dp else 12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         SectionTitleRow(title = title, themeSpec = themeSpec, onClear = onClear)
@@ -402,5 +442,5 @@ internal fun SearchChip(
 
 @Composable
 internal fun ChipText(text: String, color: Color) {
-    Text(text = text, fontSize = 12.5.sp, fontWeight = FontWeight.Medium, color = color, maxLines = 1)
+    Text(text = text, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = color, maxLines = 1)
 }

@@ -212,7 +212,8 @@ internal fun combineTafseerPassages(
     return first.copy(toAyah = first.fromAyah, sections = sections)
 }
 
-private fun RichVerseTafseer.textSections(): List<TafseerSectionNode> =
+/** The passage's sections from its HTML, for one that came without them. */
+internal fun RichVerseTafseer.textSections(): List<TafseerSectionNode> =
     TafseerTextFormatter.parseBlocks(rawHtml.ifBlank { plainText }).map { block ->
         when (block) {
             is TafseerTextBlock.Heading -> TafseerSectionNode.Heading(level = 4, text = block.text)

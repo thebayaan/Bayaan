@@ -59,6 +59,7 @@ import com.bayaan.nativeapp.ui.components.LoadingIndicator
 import com.bayaan.nativeapp.ui.hifz.MushafRecitationOverlayState
 import com.bayaan.nativeapp.ui.hifz.MushafRecitationWordMark
 import com.bayaan.nativeapp.ui.theme.ReadingThemeSpec
+import com.bayaan.nativeapp.ui.theme.scaleAroundRealDensity
 
 /** Page chrome framing style matching `origin/develop` `PageEdgeDecoration.tsx`. */
 enum class MushafPageDesign(val id: String) {
@@ -256,6 +257,7 @@ fun MushafPageFrame(
             insetTop = statusInsets.calculateTopPadding(),
             insetBottom = navigationInsets.calculateBottomPadding(),
             continuousLines = if (continuous) mushafLineCount(pageNumber) else null,
+            barScale = scaleAroundRealDensity,
         )
         val centersOpeningPages = centerOpeningPages && metrics.pageHeight == null
         // A page as wide as the window keeps its open spine side.
@@ -555,7 +557,7 @@ private fun darkenPaper(color: Color, factor: Float): Color = Color(
  * allocations or path rebuilds.
  */
 @Composable
-private fun BookEdgeDecorationLayer(
+internal fun BookEdgeDecorationLayer(
     roundLeft: Boolean,
     roundRight: Boolean,
     cornerRadiusDp: Float,
@@ -611,7 +613,7 @@ private fun BookEdgeDecorationLayer(
  * Caches its [Path] and [Stroke] via [Modifier.drawWithCache] for strictly zero per-frame allocations.
  */
 @Composable
-private fun BookInnerBorderOverlay(
+internal fun BookInnerBorderOverlay(
     roundLeft: Boolean,
     roundRight: Boolean,
     cornerRadiusDp: Float,

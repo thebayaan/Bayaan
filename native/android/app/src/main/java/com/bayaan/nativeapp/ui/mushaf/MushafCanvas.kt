@@ -69,9 +69,8 @@ internal fun highlightBand(
     return (yTopPx + inset)..(yTopPx + heightPx - inset)
 }
 
-/** Space between the canvas and the page's lines: at each side, and above and below. */
-internal const val MUSHAF_CANVAS_PAD_H_DP = 6f
-internal const val MUSHAF_CANVAS_PAD_V_DP = 4f
+/** Space between the canvas and the page's lines at each side: `MARGIN` of `PAGE_WIDTH` in `QuranTextService.ts`. */
+internal fun mushafLineMarginDp(canvasWidthDp: Float): Float = canvasWidthDp * 400f / 17000f
 
 /** O(1) hit-test result produced from a long-press on a rendered Digital Khatt Mushaf page. */
 @Immutable
@@ -197,7 +196,7 @@ fun MushafCanvas(
 
     val tajweedAllowed = tajweedEnabled && rewayah == RewayahId.HAFS
     val defaultTextArgb = themeSpec.text.toArgb()
-    val dividerArgb = themeSpec.text.copy(alpha = 0.68f).toArgb()
+    val dividerArgb = themeSpec.textSecondary.toArgb()
     val calligraphyColorFilter = remember(defaultTextArgb) {
         PorterDuffColorFilter(defaultTextArgb, PorterDuff.Mode.SRC_IN)
     }
@@ -251,12 +250,10 @@ fun MushafCanvas(
         val widthPx = constraints.maxWidth.toFloat().coerceAtLeast(1f)
         val heightPx = constraints.maxHeight.toFloat().coerceAtLeast(1f)
 
-        val padHDp = MUSHAF_CANVAS_PAD_H_DP
-        val padTopDp = if (continuous) 0f else MUSHAF_CANVAS_PAD_V_DP
-        val padBottomDp = if (continuous) 0f else MUSHAF_CANVAS_PAD_V_DP
+        val padHDp = mushafLineMarginDp(widthDp)
         val lineSlots = if (continuous) mushafLineCount(pageNumber) else LINES_PER_PAGE
         val innerWidthDp = (widthDp - padHDp * 2f).coerceAtLeast(1f)
-        val innerHeightDp = (heightDp - padTopDp - padBottomDp).coerceAtLeast(1f)
+        val innerHeightDp = heightDp
 
         // Quantize to whole dp to prevent sub-pixel thrashing during resize animations
         val qWidthDp = innerWidthDp.toInt().coerceAtLeast(120).toFloat()
@@ -298,8 +295,8 @@ fun MushafCanvas(
                     widthPx = widthPx,
                     heightPx = heightPx,
                     padHPx = padHDp * density,
-                    padTopPx = padTopDp * density,
-                    padBottomPx = padBottomDp * density,
+                    padTopPx = 0f,
+                    padBottomPx = 0f,
                     density = density,
                     fontHandle = fontHandle,
                     hasMarkFont = markHandle != null,

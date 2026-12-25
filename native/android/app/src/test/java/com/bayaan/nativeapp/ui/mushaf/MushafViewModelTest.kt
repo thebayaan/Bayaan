@@ -882,6 +882,14 @@ class MushafViewModelTest {
         assertNull(viewModel.uiState.value.pendingPlaybackStart)
     }
 
+    // @ai-start
+    @Test
+    fun optionsOpenedToPlayAVerseOfferToEndWithItsPage() =
+        withPlayback("pending_page_end", chooseRecording = false) { _, viewModel, _ ->
+            assertEquals(VerseKey(2, 16), viewModel.offeredRangeEnd(VerseKey(2, 10)))
+        }
+    // @ai-end
+
     @Test
     fun theVerseChosenInARewayahIsKeptWhileAReciterIsPicked() = withPlayback("no_recording_unit", chooseRecording = false) { _, viewModel, _ ->
         viewModel.setRewayah(RewayahId.WARSH)

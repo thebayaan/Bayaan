@@ -445,7 +445,7 @@ def own_shelves():
     tap("Playlist Name")
     type_text("Green walk")
     tap("Green")
-    tap("Create")
+    tap("Save")
     restart()
     open_section("Playlists")
     tap("Green walk")

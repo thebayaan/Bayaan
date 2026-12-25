@@ -7,7 +7,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -48,6 +50,7 @@ import com.bayaan.nativeapp.core.model.TafseerEdition
 import com.bayaan.nativeapp.core.model.TextDirection
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.ui.mushaf.rememberScheherazadeFontFamily
+import com.bayaan.nativeapp.ui.theme.verticalDp
 
 /**
  * Multi-Tafseer Reader matching `origin/develop`
@@ -252,133 +255,63 @@ fun TafseerStudyTab(
                 color = palette.textTertiary,
             )
         } else {
-            val isRtl = tafseer.direction == TextDirection.RTL
-            val dir = if (isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
-            val bodySizeSp = ((if (isRtl) 18f else 15.5f) * fontScale.coerceIn(0.8f, 1.6f)).sp
+            TafseerPassage(tafseer = tafseer, fontScale = fontScale, palette = palette, arabicFontFamily = arabicFontFamily)
+        }
+    }
+}
 
-            StudyCard(palette = palette) {
-                CompositionLocalProvider(LocalLayoutDirection provides dir) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(2.dp),
-                            ) {
-                                Text(
-                                    text = tafseerDisplayName(
-                                        strings,
-                                        tafseer.editionId,
-                                        tafseer.editionName,
-                                        tafseer.editionName,
-                                    ),
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    letterSpacing = if (isRtl) 0.sp else 0.2.sp,
-                                    color = palette.accent,
-                                )
-                                if (tafseer.authorName.isNotBlank()) {
-                                    Text(
-                                        text = tafseer.authorName,
-                                        fontSize = 12.sp,
-                                        letterSpacing = if (isRtl) 0.sp else 0.1.sp,
-                                        color = palette.textSecondary.copy(alpha = 0.72f),
-                                    )
-                                }
-                            }
-                            if (tafseer.isGroupedRange) {
-                                Surface(
-                                    shape = RoundedCornerShape(6.dp),
-                                    color = palette.pillBackground,
-                                ) {
-                                    Text(
-                                        text = strings.format(
-                                            "sheets:tafseerContent.versesRange",
-                                            mapOf("range" to strings.localizeDigits(tafseer.groupedRangeLabel)),
-                                            fallback = "VERSES ${tafseer.groupedRangeLabel}",
-                                        ),
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        letterSpacing = 0.sp,
-                                        color = palette.textSecondary,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                                    )
-                                }
-                            }
-                        }
+/** The tafsir's name and text, plain under a rule. */
+@Composable
+private fun TafseerPassage(
+    tafseer: RichVerseTafseer,
+    fontScale: Float,
+    palette: StudyPalette,
+    arabicFontFamily: FontFamily,
+) {
+    val strings = LocalBayaanStrings.current
+    val isRtl = tafseer.direction == TextDirection.RTL
+    val dir = if (isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
+    val sections = remember(tafseer) { tafseer.sections.ifEmpty { tafseer.textSections() } }
 
-                        HorizontalDivider(color = palette.rowDivider)
-
-                        if (tafseer.sections.isNotEmpty()) {
-                            TafseerAstRenderer(
-                                sections = tafseer.sections,
-                                isRtl = isRtl,
-                                bodySizeSp = bodySizeSp.value,
-                                palette = palette,
-                                arabicFontFamily = arabicFontFamily,
-                            )
-                        } else {
-                            val blocks = remember(tafseer.rawHtml, tafseer.plainText) {
-                                TafseerTextFormatter.parseBlocks(
-                                    tafseer.rawHtml.ifBlank { tafseer.plainText },
-                                )
-                            }
-                            blocks.forEach { block ->
-                                when (block) {
-                                    is TafseerTextBlock.Heading -> Text(
-                                        text = block.text,
-                                        style = tafseerTextStyle(isRtl),
-                                        fontFamily = if (isRtl) arabicFontFamily else null,
-                                        fontSize = (bodySizeSp.value * 1.10f).sp,
-                                        fontWeight = FontWeight.Bold,
-                                        letterSpacing = if (isRtl || startsRightToLeft(block.text)) 0.sp else 0.15.sp,
-                                        color = palette.text,
-                                        modifier = Modifier.fillMaxWidth(),
-                                    )
-
-                                    is TafseerTextBlock.QuranQuote -> Surface(
-                                        shape = RoundedCornerShape(10.dp),
-                                        color = palette.accent.copy(alpha = 0.10f),
-                                        modifier = Modifier.fillMaxWidth(),
-                                    ) {
-                                        Text(
-                                            text = block.text,
-                                            style = tafseerTextStyle(isRtl),
-                                            fontFamily = if (isRtl) arabicFontFamily else null,
-                                            fontSize = (bodySizeSp.value * 1.12f).sp,
-                                            lineHeight = (bodySizeSp.value * 1.72f).sp,
-                                            fontStyle = if (isRtl) FontStyle.Normal else FontStyle.Italic,
-                                            letterSpacing = 0.sp,
-                                            color = palette.text,
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(10.dp),
-                                        )
-                                    }
-
-                                    is TafseerTextBlock.Paragraph -> Text(
-                                        text = block.text,
-                                        style = tafseerTextStyle(isRtl),
-                                        fontFamily = if (isRtl) arabicFontFamily else null,
-                                        fontSize = bodySizeSp,
-                                        lineHeight = (bodySizeSp.value * 1.66f).sp,
-                                        letterSpacing = if (isRtl || startsRightToLeft(block.text)) 0.sp else 0.2.sp,
-                                        color = palette.textSecondary,
-                                        modifier = Modifier.fillMaxWidth(),
-                                    )
-                                }
-                            }
-                        }
-                    }
+    Column(modifier = Modifier.fillMaxWidth()) {
+        StudySectionDivider(palette)
+        CompositionLocalProvider(LocalLayoutDirection provides dir) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                StudySectionLabel(
+                    name = tafseerDisplayName(strings, tafseer.editionId, tafseer.editionName, tafseer.editionName),
+                    palette = palette,
+                )
+                if (tafseer.authorName.isNotBlank()) {
+                    Text(
+                        text = tafseer.authorName,
+                        fontSize = 12.sp,
+                        letterSpacing = 0.sp,
+                        color = palette.textSecondary.copy(alpha = 0.72f),
+                        modifier = Modifier.padding(top = 2.dp),
+                    )
                 }
+                Spacer(modifier = Modifier.height(verticalDp(6f)))
+                if (tafseer.isGroupedRange) {
+                    Text(
+                        text = strings.format(
+                            "sheets:tafseerContent.versesRange",
+                            mapOf("range" to strings.localizeDigits(tafseer.groupedRangeLabel)),
+                            fallback = "VERSES ${tafseer.groupedRangeLabel}",
+                        ),
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = if (strings.allowsLetterSpacing) 1.1.sp else 0.sp,
+                        color = palette.textTertiary,
+                        modifier = Modifier.padding(bottom = verticalDp(8f)),
+                    )
+                }
+                TafseerAstRenderer(
+                    sections = sections,
+                    isRtl = isRtl,
+                    scale = fontScale.coerceIn(0.8f, 1.6f),
+                    palette = palette,
+                    arabicFontFamily = arabicFontFamily,
+                )
             }
         }
     }
@@ -440,31 +373,31 @@ private fun NoTafaseerNotice(
 private fun TafseerAstRenderer(
     sections: List<TafseerSectionNode>,
     isRtl: Boolean,
-    bodySizeSp: Float,
+    scale: Float,
     palette: StudyPalette,
     arabicFontFamily: FontFamily,
 ) {
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
+    // The sizes of `TafseerHtmlRenderer.tsx`.
+    val bodySizeSp = (if (isRtl) 18f else 15f) * scale
+    val quoteSizeSp = 20f * scale
+    Column(modifier = Modifier.fillMaxWidth()) {
         sections.forEach { node ->
             when (node) {
                 is TafseerSectionNode.Heading -> Text(
                     text = node.text,
                     style = tafseerTextStyle(isRtl),
                     fontFamily = if (isRtl) arabicFontFamily else null,
-                    fontSize = (bodySizeSp * 1.12f).sp,
+                    fontSize = ((if (isRtl) 20f else 17f) * scale).sp,
                     fontWeight = FontWeight.SemiBold,
-                    letterSpacing = if (isRtl || startsRightToLeft(node.text)) 0.sp else 0.15.sp,
+                    letterSpacing = 0.sp,
                     color = palette.text,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 4.dp),
+                        .padding(top = verticalDp(16f), bottom = verticalDp(8f)),
                 )
 
                 is TafseerSectionNode.Paragraph -> {
-                    val annotated = remember(node.spans, isRtl, bodySizeSp, palette) {
+                    val annotated = remember(node.spans, isRtl, scale, palette) {
                         buildAnnotatedString {
                             node.spans.forEach { span ->
                                 val style = when (span.kind) {
@@ -474,27 +407,26 @@ private fun TafseerAstRenderer(
                                         fontSize = bodySizeSp.sp,
                                     )
                                     TafseerInlineKind.NARRATOR -> SpanStyle(
-                                        color = palette.text.copy(alpha = 0.72f),
+                                        color = palette.text.copy(alpha = 0.7f),
                                         fontWeight = FontWeight.Medium,
                                         fontFamily = if (isRtl) arabicFontFamily else null,
                                         fontSize = bodySizeSp.sp,
                                     )
                                     TafseerInlineKind.HADITH -> SpanStyle(
-                                        color = palette.text.copy(alpha = 0.62f),
+                                        color = palette.text.copy(alpha = 0.6f),
                                         fontStyle = if (isRtl) FontStyle.Normal else FontStyle.Italic,
                                         fontFamily = if (isRtl) arabicFontFamily else null,
                                         fontSize = bodySizeSp.sp,
                                     )
                                     TafseerInlineKind.QURAN_QUOTE -> SpanStyle(
                                         color = palette.text,
-                                        fontWeight = FontWeight.SemiBold,
                                         fontFamily = arabicFontFamily,
-                                        fontSize = (bodySizeSp * 1.12f).sp,
+                                        fontSize = quoteSizeSp.sp,
                                     )
                                     TafseerInlineKind.REFERENCE -> SpanStyle(
                                         color = palette.textTertiary,
                                         fontFamily = if (isRtl) arabicFontFamily else null,
-                                        fontSize = (bodySizeSp * 0.88f).sp,
+                                        fontSize = (13f * scale).sp,
                                     )
                                 }
                                 withStyle(style) {
@@ -503,13 +435,20 @@ private fun TafseerAstRenderer(
                             }
                         }
                     }
-                    val isRtlParagraph = isRtl || startsRightToLeft(annotated.text)
+                    val isQuote = node.spans.all { it.kind == TafseerInlineKind.QURAN_QUOTE }
+                    val lineHeightSp = when {
+                        isQuote -> 36f
+                        isRtl -> 34f
+                        else -> 26f
+                    } * scale
                     Text(
                         text = annotated,
                         style = tafseerTextStyle(isRtl),
-                        lineHeight = (bodySizeSp * (if (isRtlParagraph) 1.85f else 1.66f)).sp,
-                        letterSpacing = if (isRtlParagraph) 0.sp else 0.2.sp,
-                        modifier = Modifier.fillMaxWidth(),
+                        lineHeight = lineHeightSp.sp,
+                        letterSpacing = 0.sp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = verticalDp(10f)),
                     )
                 }
             }

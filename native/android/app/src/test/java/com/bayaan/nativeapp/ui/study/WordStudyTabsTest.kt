@@ -333,4 +333,31 @@ class WordStudyTabsTest {
         third.performTouchInput { longClick() }
         assertEquals(listOf(3), opened)
     }
+
+    // @ai-start
+    @Test
+    fun wordByWordShowsNoWordCardUntilAWordIsChosen() {
+        composeRule.setContent {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                WordByWordStudyTab(
+                    verseKey = verse,
+                    words = words,
+                    wordStudy = bundle,
+                    rewayah = RewayahId.HAFS,
+                    language = LanguageCode.EN,
+                    tajweedEnabled = false,
+                    fontScale = 1f,
+                    palette = palette,
+                    resolveWordAudioUrl = { "url" },
+                    onPlayWordAudio = { _, _ -> },
+                    onOpenWordDetail = {},
+                    wordClip = clip,
+                )
+            }
+        }
+        composeRule.onAllNodesWithText("Play the word").assertCountEquals(0)
+        composeRule.onAllNodesWithContentDescription(texts[2], substring = true).onFirst().performClick()
+        composeRule.onNodeWithText("Play the word").assertExists()
+    }
+    // @ai-end
 }
