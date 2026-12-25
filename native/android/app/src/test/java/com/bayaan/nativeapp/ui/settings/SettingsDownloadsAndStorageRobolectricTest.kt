@@ -15,6 +15,7 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -23,6 +24,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
+import com.bayaan.core.ffi.FfiDownloadedSurah
 import com.bayaan.core.ffi.FfiEditionInstallState
 import com.bayaan.core.models.LanguageCode as FfiLanguageCode
 import com.bayaan.nativeapp.core.StagedRustSession
@@ -86,6 +88,51 @@ class SettingsDownloadsAndStorageRobolectricTest : SettingsRobolectricTestBase()
             composeRule.waitForIdle()
             // Confirmation dialog opens cleanly
             composeRule.onNodeWithText("Cancel").assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun removingDownloadsSaysSoWhenAFileCouldNotBeDeleted() {
+        StagedRustTestHarness.openHydratedSession(
+            tempRoot = tempFolder.newFolder("storage_failed_delete"),
+            ioDispatcher = Dispatchers.Unconfined,
+        ).use { session ->
+            val engine = session.nativeEngine.engine
+            val i18n = BayaanLocalizationController(UniFfiRustI18nBridge { engine }, LanguageCode.EN)
+            val catalog = session.repository.getReadingThemeCatalog()
+            // A file that nobody may delete, not even root.
+            val undeletable = "../".repeat(session.documentsDir.canonicalFile.toPath().nameCount) + "proc/version"
+            engine.upsertDownloadedSurah(
+                FfiDownloadedSurah("reciter", "rewayat", 1.toUShort(), undeletable, 1uL, 1_700_000_000_000L),
+            )
+            val paths = SafeStorageManager.buildPaths(
+                filesDir = session.documentsDir,
+                cacheDir = tempFolder.newFolder("storage_failed_delete_cache"),
+            )
+            composeRule.setContent {
+                BayaanLocalizationProvider(controller = i18n) {
+                    BayaanTheme(readingTheme = catalog.defaultLight, themeCatalog = catalog) {
+                        StoragePage(
+                            downloads = null,
+                            onBack = {},
+                            engine = engine,
+                            storagePathsOverride = paths,
+                            initialSnapshot = SafeStorageManager.loadUsageSummary(paths, engine),
+                            onStopAndResetPlayer = {},
+                        )
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("storage_remove_downloads_row").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNode(hasText("Remove") and hasAnyAncestor(isDialog())).performClick()
+
+            composeRule.waitUntil(10_000L) {
+                composeRule.onAllNodesWithText("Failed to remove downloads.").fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onAllNodesWithText("All downloads have been removed.").assertCountEquals(0)
+            assertEquals(1, engine.listDownloadedSurahs().size)
         }
     }
 
