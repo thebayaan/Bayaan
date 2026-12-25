@@ -293,16 +293,29 @@ def collection():
     save("rn-collection")
 
 
+def restarted(action):
+    """A sheet that stayed open must not spoil the next step."""
+
+    def run():
+        time.sleep(2)
+        stop()
+        start_old()
+        time.sleep(9)
+        action()
+
+    return run
+
+
 def use_old_app(rn):
     install(rn, "-r", "-g")
     start_old()
     time.sleep(30)
     step("welcome", lambda: tap("Skip", 60))
     for action in (
-        favourite, love, playlist, download, bookmark, highlight, note, dhikr, upload, old_settings,
-        translation, listen, last_page, collection,
+        favourite, love, playlist, download, bookmark, highlight, note, dhikr, old_settings, translation,
+        listen, last_page, upload, collection,
     ):
-        step(action.__name__, action)
+        step(action.__name__, restarted(action))
     time.sleep(3)
     stop()
     pull_data("rn")
@@ -353,12 +366,18 @@ def main():
     adb("root")
     time.sleep(3)
     adb("wait-for-device")
-    for scale in ("window_animation_scale", "transition_animation_scale", "animator_duration_scale"):
-        shell(f"settings put global {scale} 0")
     shell("logcat -G 16M")
 
+    try:
+        run(rn, native)
+    finally:
+        (walk.out / "logcat.txt").write_text(adb("logcat", "-d", timeout=120), encoding="utf-8")
+        (walk.out / "steps.txt").write_text("\n".join(f"{n}: {r}" for n, r in results) + "\n", encoding="utf-8")
+    return 0
+
+
+def run(rn, native):
     use_old_app(rn)
-    adb("logcat", "-c")
     update(native)
     look_around()
     stop()
@@ -368,10 +387,6 @@ def main():
     save("new-second-start")
     stop()
     pull_data("new-second")
-
-    (walk.out / "logcat.txt").write_text(adb("logcat", "-d", timeout=120), encoding="utf-8")
-    (walk.out / "steps.txt").write_text("\n".join(f"{n}: {r}" for n, r in results) + "\n", encoding="utf-8")
-    return 0
 
 
 if __name__ == "__main__":
