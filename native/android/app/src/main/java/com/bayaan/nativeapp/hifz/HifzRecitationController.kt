@@ -23,6 +23,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
@@ -318,6 +319,8 @@ class HifzRecitationController(
      * the start fails before the microphone opens, or null when nothing was playing.
      */
     private val playbackToResume: (() -> (() -> Unit)?)? = null,
+    /** Whether Bayaan plays a recitation or adhkar. */
+    private val isAudioPlaying: () -> Boolean = { false },
     private val onAutoPageTurn: ((HifzAutoPageTurn) -> Unit)? = null,
     private val computeDispatcher: CoroutineDispatcher = Dispatchers.Default,
     private val judgeDispatcher: CoroutineDispatcher = Dispatchers.Default,
@@ -1175,6 +1178,16 @@ class HifzRecitationController(
 
     // ── Session Boot Internals ────────────────────────────────────────────────
 
+    /**
+     * Ends a start when audio was begun while its models downloaded: the reader chose to listen
+     * (`AudioCoordinator.ts`).
+     */
+    private suspend fun giveWayToPlayback(wasPlaying: Boolean) {
+        if (wasPlaying || !isAudioPlaying()) return
+        stopActiveSessionForSystemReason(HifzStopReason.SUPERSEDED)
+        awaitCancellation()
+    }
+
     private suspend fun bootFollowAlongSession() {
         clearDismissals()
         peekedThrough = null
@@ -1197,6 +1210,7 @@ class HifzRecitationController(
 
         var resumePlayback: (() -> Unit)? = null
         try {
+            val wasPlaying = isAudioPlaying()
             val paths = readyPaths(needsJudge = true) { progress ->
                 _uiState.update { it.copy(phase = HifzRecitationPhase.DOWNLOADING, downloadProgress = progress) }
             }
@@ -1205,6 +1219,7 @@ class HifzRecitationController(
                 return
             }
             _uiState.update { it.copy(phase = HifzRecitationPhase.LOADING_ENGINE) }
+            giveWayToPlayback(wasPlaying)
             // Bayaan's own audio stops before the models load, which takes a second or two.
             resumePlayback = playbackToResume?.invoke()
             acquireMicExclusion()
@@ -1313,6 +1328,7 @@ class HifzRecitationController(
     private suspend fun bootIdentifySession(hint: HifzVerseRef?) {
         var resumePlayback: (() -> Unit)? = null
         try {
+            val wasPlaying = isAudioPlaying()
             val paths = readyPaths(needsJudge = false) { progress ->
                 _identifyState.update { it.copy(downloadProgress = progress) }
             }
@@ -1321,6 +1337,7 @@ class HifzRecitationController(
                 return
             }
             _identifyState.update { it.copy(downloadProgress = null) }
+            giveWayToPlayback(wasPlaying)
             resumePlayback = playbackToResume?.invoke()
             acquireMicExclusion()
             if (!ensureModelsLoaded(paths, loadJudge = false)) {
@@ -1426,6 +1443,7 @@ class HifzRecitationController(
 
         var resumePlayback: (() -> Unit)? = null
         try {
+            val wasPlaying = isAudioPlaying()
             val paths = readyPaths(needsJudge = false) { progress ->
                 _practiceState.update { it.copy(downloadProgress = progress) }
             }
@@ -1434,6 +1452,7 @@ class HifzRecitationController(
                 return
             }
             _practiceState.update { it.copy(downloadProgress = null) }
+            giveWayToPlayback(wasPlaying)
             resumePlayback = playbackToResume?.invoke()
             acquireMicExclusion()
             if (!ensureModelsLoaded(paths, loadJudge = false)) {
@@ -1446,8 +1465,11 @@ class HifzRecitationController(
             val dismissedKeys = runCatchingNonCancellation {
                 recitationLog?.listDismissedRecitationFlags().orEmpty()
             }.orEmpty()
+            val placementTimeoutMs = if (target.timeoutMs <= 0L) PRACTICE_TIMEOUT_MS else target.timeoutMs
             val enrichedTarget = target.copy(
-                timeoutMs = if (target.timeoutMs <= 0L) PRACTICE_TIMEOUT_MS else target.timeoutMs,
+                // startPracticePlacementTimer() ends it: it starts over after an interruption, which the
+                // engine's own clock does not.
+                timeoutMs = Long.MAX_VALUE,
                 dismissedFlagKeys = (target.dismissedFlagKeys + dismissedKeys).distinct(),
             )
 
@@ -1474,11 +1496,11 @@ class HifzRecitationController(
                     currentCoroutineContext().ensureActive()
                     startWorkers(useJudge = false)
                     startPracticeMaxTimer()
-                    startPracticePlacementTimer(enrichedTarget.timeoutMs)
+                    startPracticePlacementTimer(placementTimeoutMs)
                     startWatchdog()
                     _practiceState.update {
                         it.copy(
-                            target = enrichedTarget,
+                            target = enrichedTarget.copy(timeoutMs = placementTimeoutMs),
                             words = words,
                             attempt = attempt,
                             isListening = true,
@@ -2267,7 +2289,12 @@ class HifzRecitationController(
      */
     private fun handleTransientInterruptionBegan() {
         val mode = _activeMode.value
-        if (mode == ActiveRecitationMode.NONE || stoppingSession.get()) return
+        if (stoppingSession.get()) return
+        if (mode == ActiveRecitationMode.NONE) {
+            // A call while the models load: the microphone must not open under it.
+            if (micExclusionHeld.get()) stopActiveSessionForSystemReason(HifzStopReason.INTERRUPTION)
+            return
+        }
         if (!isInterrupted.compareAndSet(false, true)) return
         audioCapture.stop()
         drainPcmChannel()
