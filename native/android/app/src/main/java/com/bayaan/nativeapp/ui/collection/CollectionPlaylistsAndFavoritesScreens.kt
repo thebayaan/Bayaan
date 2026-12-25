@@ -44,7 +44,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -55,14 +54,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -572,6 +575,7 @@ fun PlaylistDetailScreen(
     nowPlaying: CollectionNowPlaying = CollectionNowPlaying(),
     menu: CollectionTrackMenuCallbacks = CollectionTrackMenuCallbacks(),
     runningDownload: DownloadBatchOutcome.Pending? = null,
+    onRankSurahs: (suspend (query: String, candidates: List<FfiSurahMeta>) -> List<FfiSurahMeta>)? = null,
 ) {
     val colors = Bayaan.colors
     val strings = LocalBayaanStrings.current
@@ -585,14 +589,15 @@ fun PlaylistDetailScreen(
     val playlist = state.playlists.firstOrNull { it.id == playlistId }
     var isDeleting by remember(playlistId) { mutableStateOf(false) }
     // Keyed by isLoadingTracks: the first list frame needs the tracks, or its scroll position is lost.
-    var workingTracks by remember(playlistId, isLoadingTracks) { mutableStateOf(tracks) }
+    val workingState = remember(playlistId, isLoadingTracks) { mutableStateOf(tracks) }
+    var workingTracks by workingState
     var pendingReorderIds by remember(playlistId) { mutableStateOf<List<String>?>(null) }
-    var draggingIndex by remember { mutableIntStateOf(-1) }
-    var dragOffsetY by remember { mutableFloatStateOf(0f) }
-    val rowHeightPx = with(density) { 68.dp.toPx() }
+    val listState = rememberLazyListState()
+    val drag = remember(listState) { RowDragState<ResolvedPlaylistTrack>(listState) { it.id } }
+    var topBarHeightPx by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(tracks) {
-        if (draggingIndex >= 0) return@LaunchedEffect
+        if (drag.draggingKey != null) return@LaunchedEffect
         val pending = pendingReorderIds
         if (pending != null) {
             val incomingIds = tracks.map { it.id }
@@ -606,14 +611,39 @@ fun PlaylistDetailScreen(
     }
 
     val latestTracks by rememberUpdatedState(tracks)
-    val latestWorkingTracks by rememberUpdatedState(workingTracks)
+    // The state itself: several drag events can arrive before the next recomposition.
+    val latestWorking by rememberUpdatedState(workingState)
     val latestOnReorderTracks by rememberUpdatedState(onReorderTracks)
+
+    /** Keeps the order on screen and saves it, if the drag changed it. */
+    fun dropDraggedRow() {
+        drag.stop()
+        val finalIds = latestWorking.value.map { it.id }
+        if (finalIds == (pendingReorderIds ?: latestTracks.map { it.id })) {
+            if (pendingReorderIds == null) latestWorking.value = latestTracks
+        } else {
+            pendingReorderIds = finalIds
+            latestOnReorderTracks(finalIds)
+        }
+    }
+
+    fun onRowsMoved(moved: List<ResolvedPlaylistTrack>) {
+        latestWorking.value = moved
+        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+    }
 
     var showEditSheet by remember { mutableStateOf(false) }
     var showAddTrackSheet by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
 
-    val listState = rememberLazyListState()
+    RowDragAutoScroll(
+        drag = drag,
+        items = { latestWorking.value },
+        topInsetPx = topBarHeightPx.toFloat(),
+        bottomInsetPx = with(density) { bottomChrome.toPx() },
+        onReorder = ::onRowsMoved,
+    )
+
     val headerTitleAlpha by remember(workingTracks.isEmpty(), playlist == null) {
         derivedStateOf {
             if (playlist == null || workingTracks.isEmpty()) {
@@ -763,7 +793,8 @@ fun PlaylistDetailScreen(
                     }
                 } else {
                     itemsIndexed(workingTracks, key = { _, item -> item.id }) { index, track ->
-                        val isDragging = draggingIndex == index
+                        val isDragging = drag.draggingKey == track.id
+                        PinLazyItemWhile(isDragging)
                         val playable = !track.isMissingReciter
                         val reciterName = if (playable) {
                             track.reciterDisplayName
@@ -854,11 +885,12 @@ fun PlaylistDetailScreen(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .onSizeChanged { drag.measured(track.id, it.height) }
                                 .zIndex(if (isDragging) 2f else 0f)
                                 .padding(horizontal = rowTabletInset)
                                 .graphicsLayer {
                                     shape = rowShape
-                                    translationY = if (isDragging) dragOffsetY else 0f
+                                    translationY = if (isDragging) drag.offsetY else 0f
                                     shadowElevation = if (isDragging) 10f else 0f
                                 }
                                 .background(if (isDragging) colors.card else Color.Transparent, rowShape),
@@ -891,55 +923,29 @@ fun PlaylistDetailScreen(
                                         modifier = Modifier
                                             .size(32.dp)
                                             .clip(RoundedCornerShape(8.dp))
+                                            .testTag("playlist_drag_handle_${track.id}")
                                             .pointerInput(track.id) {
-                                                detectVerticalDragGestures(
-                                                    onDragStart = {
-                                                        val currentIdx = latestWorkingTracks.indexOfFirst { it.id == track.id }
-                                                        if (currentIdx >= 0) {
-                                                            draggingIndex = currentIdx
-                                                            dragOffsetY = 0f
+                                                try {
+                                                    detectVerticalDragGestures(
+                                                        onDragStart = {
+                                                            drag.start(track.id)
                                                             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                        }
-                                                    },
-                                                    onVerticalDrag = { change, dragAmount ->
-                                                        change.consume()
-                                                        val list = latestWorkingTracks
-                                                        val current = draggingIndex
-                                                        if (current !in list.indices) return@detectVerticalDragGestures
-                                                        dragOffsetY += dragAmount
-                                                        val threshold = rowHeightPx * 0.55f
-                                                        if (dragOffsetY > threshold && current < list.lastIndex) {
-                                                            val nextList = list.toMutableList()
-                                                            val item = nextList.removeAt(current)
-                                                            nextList.add(current + 1, item)
-                                                            workingTracks = nextList
-                                                            draggingIndex = current + 1
-                                                            dragOffsetY -= rowHeightPx
-                                                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                        } else if (dragOffsetY < -threshold && current > 0) {
-                                                            val nextList = list.toMutableList()
-                                                            val item = nextList.removeAt(current)
-                                                            nextList.add(current - 1, item)
-                                                            workingTracks = nextList
-                                                            draggingIndex = current - 1
-                                                            dragOffsetY += rowHeightPx
-                                                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                        }
-                                                    },
-                                                    onDragEnd = {
-                                                        val finalIds = latestWorkingTracks.map { it.id }
-                                                        pendingReorderIds = finalIds
-                                                        draggingIndex = -1
-                                                        dragOffsetY = 0f
-                                                        latestOnReorderTracks(finalIds)
-                                                    },
-                                                    onDragCancel = {
-                                                        pendingReorderIds = null
-                                                        draggingIndex = -1
-                                                        dragOffsetY = 0f
-                                                        workingTracks = latestTracks
-                                                    },
-                                                )
+                                                        },
+                                                        onVerticalDrag = { change, dragAmount ->
+                                                            change.consume()
+                                                            drag.drag(latestWorking.value, dragAmount)?.let(::onRowsMoved)
+                                                        },
+                                                        onDragEnd = { dropDraggedRow() },
+                                                        onDragCancel = {
+                                                            drag.stop()
+                                                            pendingReorderIds = null
+                                                            latestWorking.value = latestTracks
+                                                        },
+                                                    )
+                                                } finally {
+                                                    // Cancelled mid-drag: neither callback ran.
+                                                    if (drag.draggingKey == track.id) dropDraggedRow()
+                                                }
                                             },
                                         contentAlignment = Alignment.Center,
                                     ) {
@@ -964,7 +970,9 @@ fun PlaylistDetailScreen(
             onBack = onBack,
             titleAlpha = headerTitleAlpha,
             showDivider = workingTracks.isNotEmpty(),
-            modifier = Modifier.align(Alignment.TopCenter),
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .onSizeChanged { topBarHeightPx = it.height },
         )
     }
 
@@ -985,6 +993,7 @@ fun PlaylistDetailScreen(
             surahs = state.surahs,
             reciters = state.catalogReciters,
             onRankReciters = onRankReciters,
+            onRankSurahs = onRankSurahs,
             onDismiss = { showAddTrackSheet = false },
             onSelect = { surahNum, reciterId, rewayatId ->
                 onAddTrack(surahNum, reciterId, rewayatId)
@@ -1021,6 +1030,7 @@ private fun AddTrackToPlaylistSheet(
     surahs: List<FfiSurahMeta>,
     reciters: List<FfiCatalogReciter>,
     onRankReciters: (suspend (query: String, candidates: List<FfiCatalogReciter>) -> List<FfiCatalogReciter>)?,
+    onRankSurahs: (suspend (query: String, candidates: List<FfiSurahMeta>) -> List<FfiSurahMeta>)?,
     onDismiss: () -> Unit,
     onSelect: (surahNumber: Int, reciterId: String, rewayatId: String?) -> Unit,
 ) {
@@ -1046,17 +1056,16 @@ private fun AddTrackToPlaylistSheet(
     }
 
     val recordedSurahs = remember(surahs, selectedReciter) { surahsRecordedBy(surahs, selectedReciter) }
-    val filteredSurahs = remember(recordedSurahs, searchQuery, isArabic) {
-        val q = searchQuery.trim().lowercase()
-        if (q.isEmpty()) {
-            recordedSurahs
-        } else {
-            recordedSurahs.filter { s ->
-                s.name.lowercase().contains(q) ||
-                    s.nameArabic.contains(q) ||
-                    s.id.toString() == q
-            }
+    var filteredSurahs by remember(recordedSurahs) { mutableStateOf(recordedSurahs) }
+    val surahListState = rememberLazyListState()
+    LaunchedEffect(searchQuery, recordedSurahs) {
+        filteredSurahs = when {
+            searchQuery.isBlank() -> recordedSurahs
+            onRankSurahs != null -> onRankSurahs(searchQuery, recordedSurahs)
+            else -> filterNoteSurahs(recordedSurahs, searchQuery)
         }
+        // Ranked results start at the best match, not at the surah that was on top before.
+        if (searchQuery.isNotBlank()) surahListState.requestScrollToItem(0)
     }
 
     CollectionAdaptiveSheet(
@@ -1144,7 +1153,20 @@ private fun AddTrackToPlaylistSheet(
 
         Spacer(Modifier.height(10.dp))
 
+        if (filteredSurahs.isEmpty() && searchQuery.isNotBlank()) {
+            Text(
+                text = strings.get("common:status.noResults", "No results found"),
+                style = Bayaan.type.style(13.5f, FontWeight.Normal),
+                color = colors.textSecondary,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 28.dp),
+            )
+        }
+
         LazyColumn(
+            state = surahListState,
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(max = 260.dp),
@@ -1215,6 +1237,8 @@ fun FavoriteRecitersScreen(
     var showSearch by rememberSaveable { mutableStateOf(false) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var showPickerSheet by remember { mutableStateOf(false) }
+    // Set by the toggle only: a restored search field keeps the list where it was.
+    var focusSearch by remember { mutableStateOf(false) }
 
     val favoriteCatalogReciters = remember(state.favoriteReciters, state.catalogReciters) {
         val byId = state.catalogReciters.associateBy { it.id }
@@ -1278,6 +1302,13 @@ fun FavoriteRecitersScreen(
             ) {
                 if (showSearch) {
                     item(key = "fav_reciters_search") {
+                        val focusRequester = remember { FocusRequester() }
+                        LaunchedEffect(focusSearch) {
+                            if (focusSearch) {
+                                focusRequester.requestFocus()
+                                focusSearch = false
+                            }
+                        }
                         OutlinedTextField(
                             value = searchQuery,
                             onValueChange = { searchQuery = it },
@@ -1294,7 +1325,8 @@ fun FavoriteRecitersScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .statusBarsPadding()
-                                .padding(top = 56.dp, start = 16.dp, end = 16.dp, bottom = 8.dp),
+                                .padding(top = 56.dp, start = 16.dp, end = 16.dp, bottom = 8.dp)
+                                .focusRequester(focusRequester),
                         )
                     }
                 } else {
@@ -1385,7 +1417,13 @@ fun FavoriteRecitersScreen(
                             .clip(RoundedCornerShape(10.dp))
                             .clickable(role = Role.Button) {
                                 showSearch = !showSearch
-                                if (!showSearch) searchQuery = ""
+                                if (showSearch) {
+                                    // The field is the first item: show it, wherever the list was.
+                                    listState.requestScrollToItem(0)
+                                    focusSearch = true
+                                } else {
+                                    searchQuery = ""
+                                }
                             },
                         contentAlignment = Alignment.Center,
                     ) {

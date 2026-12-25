@@ -69,6 +69,7 @@ import com.bayaan.nativeapp.ui.components.LocalFloatingChromeBottomPadding
 import com.bayaan.nativeapp.ui.components.icons.BayaanIcon
 import com.bayaan.nativeapp.ui.components.icons.BayaanIconImage
 import com.bayaan.nativeapp.ui.mushaf.rememberSurahNamesGlyphFontFamily
+import com.bayaan.nativeapp.ui.mushaf.MushafSearchFlash
 import com.bayaan.nativeapp.ui.theme.Bayaan
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
@@ -110,7 +111,9 @@ fun BookmarksScreen(
     var selectedColorFilter by rememberSaveable { mutableStateOf<FfiHighlightColor?>(null) }
     var editingHighlight by remember { mutableStateOf<ResolvedHighlight?>(null) }
 
-    val openSavedVerse: (VerseKey, FfiRewayahId, Int?) -> Unit = { verseKey, rewayahId, pageNumber ->
+    val openSavedVerse: (String, VerseKey, FfiRewayahId, Int?) -> Unit = { anchor, verseKey, rewayahId, pageNumber ->
+        // The reader flashes the saved part of a verse that this rewayah divides.
+        MushafSearchFlash.offer(verseKey, emptyList(), anchor)
         if (onOpenSavedVerse != null) {
             onOpenSavedVerse(verseKey, rewayahId, pageNumber)
         } else {
@@ -231,7 +234,7 @@ fun BookmarksScreen(
                                         label = strings.get("collection:notesScreen.openVerse", "Open Verse"),
                                         vectorIcon = Icons.AutoMirrored.Filled.MenuBook,
                                         onClick = {
-                                            openSavedVerse(bm.domainVerseKey, bm.rewayahId, bm.pageNumber)
+                                            openSavedVerse(bm.verseKey, bm.domainVerseKey, bm.rewayahId, bm.pageNumber)
                                         },
                                     ),
                                     CollectionOptionAction(
@@ -254,7 +257,7 @@ fun BookmarksScreen(
                                     optionsSubtitle = ref,
                                     optionsActions = actions,
                                     onClick = {
-                                        openSavedVerse(bm.domainVerseKey, bm.rewayahId, bm.pageNumber)
+                                        openSavedVerse(bm.verseKey, bm.domainVerseKey, bm.rewayahId, bm.pageNumber)
                                     },
                                     surahGlyphFont = surahGlyphFont,
                                 )
@@ -301,7 +304,7 @@ fun BookmarksScreen(
                                         label = strings.get("collection:notesScreen.openVerse", "Open Verse"),
                                         vectorIcon = Icons.AutoMirrored.Filled.MenuBook,
                                         onClick = {
-                                            openSavedVerse(hl.domainVerseKey, hl.rewayahId, hl.pageNumber)
+                                            openSavedVerse(hl.verseKey, hl.domainVerseKey, hl.rewayahId, hl.pageNumber)
                                         },
                                     ),
                                     CollectionOptionAction(
@@ -327,7 +330,7 @@ fun BookmarksScreen(
                                     optionsActions = actions,
                                     highlightWashColor = washColor,
                                     onClick = {
-                                        openSavedVerse(hl.domainVerseKey, hl.rewayahId, hl.pageNumber)
+                                        openSavedVerse(hl.verseKey, hl.domainVerseKey, hl.rewayahId, hl.pageNumber)
                                     },
                                     surahGlyphFont = surahGlyphFont,
                                 )
@@ -652,6 +655,7 @@ fun NotesScreen(
                                 label = strings.get("collection:notesScreen.openVerse", "Open Verse"),
                                 vectorIcon = Icons.AutoMirrored.Filled.MenuBook,
                                 onClick = {
+                                    MushafSearchFlash.offer(note.domainVerseKey, emptyList(), note.verseKey)
                                     if (onOpenSavedVerse != null) {
                                         onOpenSavedVerse(note.domainVerseKey, note.rewayahId, null)
                                     } else {

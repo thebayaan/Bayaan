@@ -52,6 +52,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.ui.theme.Bayaan
+import com.bayaan.nativeapp.ui.theme.DialogSystemBars
 import com.bayaan.nativeapp.ui.theme.BayaanDimens
 
 /**
@@ -344,6 +345,7 @@ fun AdaptiveActionSheet(
             contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
             properties = ModalBottomSheetProperties(shouldDismissOnBackPress = dismissible && onBack == null),
         ) {
+            DialogSystemBars(isDark = colors.isDark)
             BackHandler(enabled = dismissible || onBack != null) {
                 (onBack ?: onDismiss)()
             }

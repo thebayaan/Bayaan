@@ -28,6 +28,9 @@ import com.bayaan.nativeapp.i18n.LocaleFontProvider
 import com.bayaan.nativeapp.i18n.UniFfiRustI18nBridge
 import com.bayaan.nativeapp.ui.components.LocalBayaanRepository
 import com.bayaan.nativeapp.ui.mushaf.MushafFontLoader
+// @ai-start
+import com.bayaan.nativeapp.ui.reciters.LocalReciterSyncImageLoad
+// @ai-end
 import com.bayaan.nativeapp.ui.reciters.ReciterPortraitAssets
 import com.bayaan.nativeapp.ui.theme.BayaanTheme
 import com.bayaan.nativeapp.ui.theme.ReadingThemeSpec
@@ -284,7 +287,12 @@ class CollectionVisualSnapshotTest {
         content: @Composable () -> Unit,
     ) {
         val catalog = session.repository.getReadingThemeCatalog()
-        CompositionLocalProvider(LocalBayaanRepository provides session.repository) {
+        // @ai-start
+        CompositionLocalProvider(
+            LocalBayaanRepository provides session.repository,
+            LocalReciterSyncImageLoad provides true,
+        ) {
+            // @ai-end
             BayaanLocalizationProvider(controller = i18n, fontProvider = fontProvider) {
                 BayaanTheme(
                     readingTheme = themeSpec,

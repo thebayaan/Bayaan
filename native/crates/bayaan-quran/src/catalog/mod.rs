@@ -65,6 +65,7 @@ pub struct PageBounds {
     pub total_pages: u16,
     pub first_verse: VerseKey,
     pub last_verse: VerseKey,
-    /// Juz (`1..=30`) at the start of this page.
+    /// Juz (`1..=30`) that this page names in its header: the last one that begins on it or before
+    /// it (`getJuzForPage`).
     pub juz: u8,
 }
