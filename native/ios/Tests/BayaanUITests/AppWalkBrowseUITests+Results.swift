@@ -364,26 +364,40 @@ extension AppWalkBrowseUITests {
 
     // MARK: - Bars below iOS 26
 
-    /// A touch beside the buttons of the floating bars must not reach the list behind them.
+    /// A touch beside the buttons of the floating bars must not reach the list behind them. iOS gives such a
+    /// touch to the button next to it, so the player or a tab may open, but no surah may start.
     func testP_BarsKeepTheirTouches() throws {
         if #available(iOS 26.0, *) { throw XCTSkip("The system draws the bars on iOS 26") }
         flow = "bars"
         openMishary()
         play(surah: 2)
-        let name = miniPlayer.label
-        for (bar, points) in [
-            ("bayaan_mini_player_container", [CGVector(dx: 0.012, dy: 0.5), CGVector(dx: 0.988, dy: 0.5)]),
-            ("bayaan_phone_tab_bar", [CGVector(dx: 0.012, dy: 0.5), CGVector(dx: 0.988, dy: 0.5)]),
-        ] {
-            for point in points {
-                element(bar).coordinate(withNormalizedOffset: point).tap()
-                waitUntil(2) { false }
-                require(element("reciter_detail_screen").exists, "the reciter's page still open after a touch on \(bar)")
-                require(!playPause.exists || !playPause.isHittable, "no other page after a touch on \(bar)")
-                require(miniPlayer.label == name, "\(name) still in the player, not \(miniPlayer.label)")
+        for bar in ["bayaan_mini_player_container", "bayaan_phone_tab_bar"] {
+            for (side, x) in [("left", 0.012), ("right", 0.988)] {
+                // After a start the player waits, so a surah that starts shows at once.
+                openMishary()
+                seeMiniPlayer("Al-Baqarah")
+                require(miniPlayerButton.label == "Play", "the player to wait, not '\(miniPlayerButton.label)'")
+                waitForStillScreen()
+                let frame = element(bar).frame
+                element(bar).coordinate(withNormalizedOffset: CGVector(dx: x, dy: 0.5)).tap()
+                waitUntil(4) { false }
+                shot("\(bar == "bayaan_phone_tab_bar" ? "tabs" : "player")-\(side)")
+                let close = element("player_close_button")
+                if close.exists, close.isHittable {
+                    close.tap()
+                    waitForStillScreen()
+                }
+                // The button at the right edge of the mini player is Play itself.
+                if bar == "bayaan_mini_player_container", side == "right" {
+                    require(miniPlayer.label.hasPrefix("Al-Baqarah"), "Al-Baqarah in the player, not \(miniPlayer.label)")
+                } else {
+                    require(
+                        miniPlayer.label.hasPrefix("Al-Baqarah") && miniPlayerButton.label == "Play",
+                        "nothing to start after a touch at the \(side) of \(bar) \(frame), not \(miniPlayer.label)"
+                    )
+                }
             }
         }
-        shot("untouched")
     }
 
     private func askToUnloveAll() {

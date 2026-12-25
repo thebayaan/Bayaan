@@ -19,6 +19,7 @@ public struct TranslationsSettingsView: View {
     }
 
     @Environment(\.bayaanTheme) private var theme
+    @Environment(\.bayaanCatalogRevision) private var catalogRevision
 
     @Bindable public var settingsStore: AppSettingsStore
     @Bindable public var downloadExecutor: BayaanDownloadExecutor
@@ -133,7 +134,7 @@ public struct TranslationsSettingsView: View {
             presentUnseenFailure()
         }
         .onDisappear { isOnScreen = false }
-        .task { await downloads.reloadCatalogs(language: settingsStore.language) }
+        .task(id: catalogRevision) { await downloads.reloadCatalogs(language: settingsStore.language) }
         .onChange(of: downloads.unseenFailure) { _, failure in
             if failure != nil, isOnScreen { presentUnseenFailure() }
         }

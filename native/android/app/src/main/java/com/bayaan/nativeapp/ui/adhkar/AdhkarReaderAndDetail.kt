@@ -501,6 +501,7 @@ fun DhikrReaderPage(
                     assetsRootDir = assetsRootDir,
                     textAlign = TextAlign.Right,
                     lineHeightMultiplier = 1.8f,
+                    labelsPassages = true,
                     modifier = Modifier
                         .padding(horizontal = 8.dp)
                         .padding(bottom = 16.dp),
