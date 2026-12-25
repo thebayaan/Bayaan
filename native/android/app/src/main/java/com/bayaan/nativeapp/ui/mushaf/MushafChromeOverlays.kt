@@ -208,6 +208,10 @@ fun MushafTopChromeBar(
     }
 }
 
+/** The bottom bar's buttons and the room below them; [MushafPageMetrics] keeps the page number clear of both. */
+internal val BottomBarRowHeight = 52.dp
+internal val BottomBarFootHeight = 6.dp
+
 /**
  * Exact Android flat 52dp bottom audio bar matching `origin/develop` `MushafPlayerBar.tsx:171-521`.
  *
@@ -288,11 +292,11 @@ fun MushafBottomChromeBar(
             } else if (!isAudioActive && !playbackError.isNullOrBlank()) {
                 PlaybackErrorBar(message = playbackError, themeSpec = themeSpec, onChangeReciter = onChangeReciter)
             } else if (!isAudioActive) {
-                // Idle Android 52dp MushafPlayerBar (`MushafPlayerBar.tsx:281-328,459-485`)
+                // Idle Android MushafPlayerBar (`MushafPlayerBar.tsx:281-328,459-485`)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(52.dp)
+                        .height(BottomBarRowHeight)
                         .padding(horizontal = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -529,7 +533,7 @@ fun MushafBottomChromeBar(
                 }
             }
 
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(BottomBarFootHeight))
         }
     }
 }
