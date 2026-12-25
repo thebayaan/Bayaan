@@ -558,12 +558,9 @@ final class AppWalkReadingUITests: AppWalkReadingCase {
         see(readerTitle, "the reader from a link that starts the app", timeout: 60)
         notePage(294, "after a link to 18:10")
         pageShot("link-18-10")
-        if let link = URL(string: "bayaan://mushaf/255") {
-            app.open(link)
-            _ = app.wait(for: .runningForeground, timeout: 30)
-            notePage(255, "after a link to page 255 while the reader is open")
-            pageShot("link-page-255")
-        }
+        openWhileRunning("bayaan://mushaf/255")
+        notePage(255, "after a link to page 255 while the reader is open")
+        pageShot("link-page-255")
         report()
     }
 }
