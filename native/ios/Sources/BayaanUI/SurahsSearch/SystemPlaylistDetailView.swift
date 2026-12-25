@@ -527,6 +527,7 @@ public struct SystemPlaylistDetailView: View {
                                 .foregroundStyle(theme.readableAccent())
                         }
                     }
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
             }

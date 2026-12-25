@@ -136,6 +136,7 @@ extension OrganizeRecitationSheetView {
                             .overlay(alignment: .bottom) {
                                 Rectangle().fill(theme.text.opacity(0.06)).frame(height: 1)
                             }
+                            .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                     }
@@ -329,6 +330,7 @@ extension OrganizeRecitationSheetView {
                             .overlay(alignment: .bottom) {
                                 Rectangle().fill(theme.text.opacity(0.06)).frame(height: 1)
                             }
+                            .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                     }
@@ -350,6 +352,7 @@ extension OrganizeRecitationSheetView {
                             .overlay(alignment: .bottom) {
                                 Rectangle().fill(theme.text.opacity(0.06)).frame(height: 1)
                             }
+                            .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                     }
@@ -379,6 +382,7 @@ extension OrganizeRecitationSheetView {
                             .overlay(alignment: .bottom) {
                                 Rectangle().fill(theme.text.opacity(0.06)).frame(height: 1)
                             }
+                            .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                     }
@@ -417,6 +421,7 @@ extension OrganizeRecitationSheetView {
                     .foregroundStyle(theme.textSecondary)
             }
             .padding(.vertical, BayaanScale.ms(10))
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
 
