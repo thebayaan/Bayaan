@@ -68,8 +68,8 @@ def arabic_text():
     return [e.text for e in sorted(lines, key=lambda e: e.box[1])]
 
 
-def reader_settings(page, rewayah="hafs"):
-    """The reader's playback settings, with the reciter who has verse timings chosen."""
+def reader_settings(page, rewayah="hafs", reciter=walk.RECITER):
+    """The reader's playback settings with one of the two reciters chosen whose verse timings this build knows."""
     open_link(f"bayaan://mushaf?page={page}&rewayah={rewayah}")
     find(re.compile(rf"^Page {page}\b"))
     tap("Play")
@@ -77,9 +77,10 @@ def reader_settings(page, rewayah="hafs"):
         wait_for_media(PLAYING)
         tap("Playback options")
     find("Playback Settings")
-    if shows("Select Reciter"):
-        tap("Select Reciter")
-        tap(re.compile(rf"^{walk.RECITER}"))
+    if not shows(re.compile(rf"^{reciter}")):
+        # The reciter is the last row: it names the one of last time.
+        tap_at(below("RECITER", re.compile("[a-z]{3}")))
+        tap(re.compile(rf"^{reciter}"))
 
 
 # ── Flows ────────────────────────────────────────────────────────────────────────────────────────
@@ -139,18 +140,21 @@ def reader_steps_and_verse_repeat():
 
 def reader_in_another_rewayah():
     """In the Mushaf of Warsh the verses have the numbers of Warsh, whoever recites."""
-    reader_settings(1, rewayah="warsh")
-    save("warsh-settings")
-    tap(re.compile("^Play$"))
-    wait_for_media(PLAYING)
-    heard = recited(75)
-    save("warsh-recited")
-    print(f"        recited: {heard}", flush=True)
-    # The basmala is no verse there, and the last verse of Hafs is two.
-    numbers = [v for v in heard if v]
-    expect(numbers[:1] == ["1:1"], f"the first verse is {numbers[:1]}")
-    last = [int(n) for n in re.findall(r"\d+", numbers[-1].split(":")[1])] if numbers else [0]
-    expect(max(last) == 7, f"the last verse is {numbers[-1:]}")
+    wrong = []
+    for reciter in ("Mahmoud Khalil Al-Hussary", walk.RECITER):
+        reader_settings(1, rewayah="warsh", reciter=reciter)
+        save("warsh-settings")
+        tap(re.compile("^Play$"))
+        wait_for_media(PLAYING)
+        heard = recited(90)
+        save("warsh-recited")
+        print(f"        {reciter}: {heard}", flush=True)
+        # The basmala is no verse there, and the last verse of Hafs is two.
+        numbers = [verse for verse in heard if verse]
+        counted = [int(n) for verse in numbers for n in re.findall(r"\d+", verse.split(":")[1])]
+        if numbers[:1] != ["1:1"] or counted != list(range(1, 8)):
+            wrong.append(f"{reciter}: {numbers}")
+    expect(not wrong, "; ".join(wrong))
 
 
 def player_range():
