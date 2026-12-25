@@ -14,22 +14,23 @@ extension ReciterDetailView {
         isSearching ? "player:reciterProfile.noSurahsFound" : "player:reciterProfile.noSurahsAvailable"
     }
 
-    private var surahEmptyText: String {
+    private func surahEmptyText(inSearch: Bool) -> String {
         BayaanLocalizedText.t(
             engine,
-            Self.surahEmptyTextKey(isSearching: isSearchActive),
+            Self.surahEmptyTextKey(isSearching: inSearch),
             language: language,
-            en: isSearchActive ? "No surahs found" : "No surahs available",
-            ar: isSearchActive ? "لم يُعثر على سور" : "لا توجد سور متاحة"
+            en: inSearch ? "No surahs found" : "No surahs available",
+            ar: inSearch ? "لم يُعثر على سور" : "لا توجد سور متاحة"
         )
     }
 
     @ViewBuilder
-    func surahContent(isTablet: Bool, tableColumns: Bool) -> some View {
-        let ids = cachedFilteredSurahIds
+    func surahContent(isTablet: Bool, tableColumns: Bool, inSearch: Bool) -> some View {
+        let list = inSearch ? searchList : pageList
+        let ids = list.ids
         let lookup = cachedSurahById
-        let built = cachedBuiltList
-        let orderedSurahs = cachedOrderedSurahs
+        let built = list.built
+        let orderedSurahs = list.orderedSurahs
         let activeTasks = ReciterSurahTasks.active(
             in: downloadExecutor.tasks,
             reciterId: resolvedReciter.id,
@@ -42,7 +43,7 @@ extension ReciterDetailView {
         )
 
         // The heart is hidden while searching, so it marks an empty list only outside search.
-        let showsLovedEmpty = lovedOnlyFilter && !isSearchActive
+        let showsLovedEmpty = lovedOnlyFilter && !inSearch
 
         if ids.isEmpty && !hasLoadedProfile {
             // The rewayat are still being read, so there is nothing to say about the list yet.
@@ -54,7 +55,7 @@ extension ReciterDetailView {
                     size: BayaanScale.ms(32),
                     color: theme.textSecondary.opacity(0.28)
                 )
-                Text(surahEmptyText)
+                Text(surahEmptyText(inSearch: inSearch))
                     .font(BayaanFont.ui(size: BayaanScale.ms(14), weight: .semibold, language: language))
                     .foregroundStyle(theme.textSecondary)
             }

@@ -38,6 +38,12 @@ enum ReciterTabs {
         return (0 ... rewayatCount).contains(target) ? target : nil
     }
 
+    /// Tab of the page that lies under the search. It follows a tab chosen in the search, but not the move
+    /// away from My Uploads that the search makes by itself.
+    static func tabUnderSearch(selected: Int, returnsToUploads: Bool) -> Int {
+        returnsToUploads ? 0 : selected
+    }
+
     /// Search covers the surahs of a rewayah, so it leaves My Uploads for the rewayah shown last.
     static func searchTab(selected: Int, lastRewayat: Int, rewayatCount: Int) -> Int {
         guard selected == 0, rewayatCount > 0 else { return selected }
