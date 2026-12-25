@@ -179,6 +179,9 @@ def main():
     # The end-call key would switch the screen off, and a pulled-down shade could switch the network on.
     shell("settings put system end_button_behavior 0; svc power stayon true")
     shell("cmd statusbar send-disable-flag statusbar-expansion")
+    # A swipe from a corner opens Google's assistant, which would then lie over the app.
+    shell("settings put secure assistant ''; settings put secure voice_interaction_service ''")
+    shell("pm disable-user --user 0 com.google.android.googlequicksearchbox")
     shell(f"am start -W -n {walk.ACTIVITY}")
     phone.skip_welcome()
     for flow in (phone.listening.download_and_play_offline, walk.bookmark, walk.note, walk.highlight, walk.playlist):

@@ -1,6 +1,7 @@
 // @ai-generated
 package com.bayaan.nativeapp.data.download
 
+import android.annotation.SuppressLint
 import android.app.Application
 import android.content.Context
 import android.net.ConnectivityManager
@@ -9,7 +10,13 @@ import android.net.NetworkInfo
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.NetworkType
+import androidx.work.impl.constraints.ConstraintsState
+import androidx.work.impl.constraints.NetworkRequestConstraintController
 import java.time.Duration
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -83,6 +90,27 @@ class DownloadNetworkTest {
         disconnect()
         assertEquals(NetworkType.CONNECTED, type(requireUnmetered = false))
         assertFalse(DownloadNetwork.mayStart(context, requireUnmetered = false))
+    }
+
+    /**
+     * WorkManager stops a download in the foreground when it hears of no network within a second. A
+     * download must not depend on being the first to ask.
+     */
+    @SuppressLint("RestrictedApi")
+    @Test
+    fun everyDownloadHearsOfTheNetworkAndNotOnlyTheFirst() = runBlocking {
+        connect(ConnectivityManager.TYPE_WIFI, isProven = true)
+        val capabilities = shadowOf(connectivity.getNetworkCapabilities(connectivity.activeNetwork))
+        // Every ordinary network has these, and every request asks for them.
+        capabilities.addCapability(NetworkCapabilities.NET_CAPABILITY_TRUSTED)
+        capabilities.addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_RESTRICTED)
+        capabilities.addCapability(28) // NOT_VCN_MANAGED, hidden from apps
+        val controller = NetworkRequestConstraintController(context)
+        val constraints = DownloadNetwork.constraints(context, requireUnmetered = false)
+        val first = launch { controller.track(constraints).collect {} }
+        yield()
+        assertEquals(ConstraintsState.ConstraintsMet, controller.track(constraints).first())
+        first.cancel()
     }
 
     private fun reportsOf(isProven: Boolean): List<Boolean> {
