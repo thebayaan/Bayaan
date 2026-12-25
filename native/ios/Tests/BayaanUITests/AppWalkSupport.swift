@@ -92,7 +92,9 @@ class AppWalkCase: XCTestCase {
     }
 
     /// Asks `walk-ios.sh` for something that only the Mac can do.
-    func askScript(_ name: String) -> Bool { scriptAnswer(name) != nil }
+    ///
+    /// It keeps the network on for a while before it takes it away again.
+    func askScript(_ name: String) -> Bool { scriptAnswer(name, timeout: 75) != nil }
 
     /// What `walk-ios.sh` answers, or nil when it does not in time.
     func scriptAnswer(_ name: String, timeout: TimeInterval = 30) -> String? {
