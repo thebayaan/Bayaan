@@ -272,7 +272,6 @@ internal fun FfiAyahTheme.toStudyModel(): AyahThemePassage = AyahThemePassage(
     ayahFrom = ayahFrom.toInt(),
     ayahTo = ayahTo.toInt(),
     keywords = keywords,
-    totalAyahs = totalAyahs.toInt(),
 )
 
 internal fun FfiQuranRoot.toStudyModel(): QuranRootSummary = QuranRootSummary(
