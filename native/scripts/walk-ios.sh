@@ -86,8 +86,32 @@ done
 export TEST_RUNNER_BAYAAN_WALK_CLEAN_INSTALL=1
 export TEST_RUNNER_BAYAAN_WALK_SCREENS="$OUT/live"
 
+# A walk only sees that the app does not answer. This keeps what it was doing then: when the app is busy
+# for half a minute, or nothing has been logged for that long, a few seconds of its threads are sampled.
+watch_for_hangs() {
+  local busy=0 taken=0 line pid cpu quiet
+  while sleep 10; do
+    [[ "$taken" -lt 6 ]] || return 0
+    line="$(ps -Ao pid=,pcpu=,comm= | grep '/Bayaan.app/Bayaan$' | head -1 || true)"
+    [[ -n "$line" ]] || { busy=0; continue; }
+    read -r pid cpu _ <<<"$line"
+    if [[ "${cpu%%[.,]*}" -ge 85 ]]; then busy=$((busy + 1)); else busy=0; fi
+    quiet=0
+    if [[ -f "$OUT/xcodebuild.log" ]]; then quiet=$(($(date +%s) - $(stat -f %m "$OUT/xcodebuild.log"))); fi
+    if [[ "$busy" -ge 3 || "$quiet" -ge 25 ]]; then
+      taken=$((taken + 1))
+      sample "$pid" 3 -mayDie -file "$OUT/busy-$taken.txt" >/dev/null 2>&1 || true
+      echo "sampled the app: ${cpu}% busy, ${quiet} s without a line in the log ($(date +%H:%M:%S), busy-$taken.txt)"
+      busy=0
+      sleep 20
+    fi
+  done
+}
+
 cd "$IOS"
 set +e
+watch_for_hangs &
+watcher=$!
 xcodebuild test-without-building \
   -project Bayaan.xcodeproj \
   -scheme Bayaan \
@@ -106,6 +130,8 @@ xcodebuild test-without-building \
   COMPILER_INDEX_STORE_ENABLE=NO \
   2>&1 | tee "$OUT/xcodebuild.log" | grep --line-buffered -E "^Test (Case|Suite) |: error: |TEST EXECUTE"
 status=${PIPESTATUS[0]}
+kill "$watcher" 2>/dev/null
+wait "$watcher" 2>/dev/null
 set -e
 
 if [[ -d "$work/walk.xcresult" ]]; then

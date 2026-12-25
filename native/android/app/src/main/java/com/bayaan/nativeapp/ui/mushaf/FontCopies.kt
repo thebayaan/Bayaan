@@ -85,7 +85,7 @@ internal object FontCopies {
         }
     }.onFailure { Log.w(TAG, "No copy $name", it) }.getOrNull()
 
-    private fun folder(context: Context): File = File(context.cacheDir, "font-copies").apply { mkdirs() }
+    private fun folder(context: Context): File = File(context.cacheDir, "font-copies-2").apply { mkdirs() }
 
     private fun write(file: File, bytes: ByteArray) {
         val partial = File.createTempFile("font", ".tmp", file.parentFile)
