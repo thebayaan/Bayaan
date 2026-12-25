@@ -49,6 +49,7 @@ import com.bayaan.nativeapp.core.PlayerActions
 import com.bayaan.nativeapp.core.PlayerUiState
 import com.bayaan.nativeapp.core.RustQuranMetadata
 import com.bayaan.nativeapp.core.model.LanguageCode
+import com.bayaan.nativeapp.core.model.RewayahId
 import com.bayaan.nativeapp.core.model.UserPreferences
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.ui.components.AdaptiveSheetMetrics
@@ -59,6 +60,7 @@ import com.bayaan.nativeapp.ui.components.BayaanMenuItem
 import com.bayaan.nativeapp.ui.components.LocalBayaanRepository
 import com.bayaan.nativeapp.ui.components.MenuTriggerKind
 import com.bayaan.nativeapp.ui.components.OptionsSurfaceKind
+import com.bayaan.nativeapp.ui.mushaf.shownIn
 import com.bayaan.nativeapp.ui.player.sheets.RepeatSeed
 import com.bayaan.nativeapp.ui.reciters.PlaylistPickerDialog
 import com.bayaan.nativeapp.ui.surahs.resolveDownloadExecutor
@@ -117,6 +119,7 @@ fun FullPlayerSheet(
     val view = LocalView.current
     val shell = LocalPlayerShell.current
     val engine = currentPlayerEngine()
+    val trackRewayah = rememberTrackRewayah(repository, track)
 
     val bookmarks = if (repository != null) {
         repository.observeBookmarks().collectAsStateWithLifecycle(initialValue = emptyList()).value
@@ -128,9 +131,15 @@ fun FullPlayerSheet(
     } else {
         emptyList()
     }
-    val bookmarkedVerseKeys = remember(bookmarks) { bookmarks.mapTo(HashSet()) { it.verseKey } }
-    val highlightedByVerse = remember(highlights) { highlights.associateBy { it.verseKey } }
-    val highlightedVerseColors = remember(highlights) { highlights.associate { it.verseKey to it.colorHex } }
+    // Hafs has no verse for a mark made on a part of one; other rewayat read theirs by unit in PlayerQuranView.
+    val textRewayah = trackRewayah ?: RewayahId.HAFS
+    val bookmarkedVerseKeys = remember(bookmarks, textRewayah) {
+        bookmarks.shownIn(textRewayah) { it.anchor }.mapTo(HashSet()) { it.verseKey }
+    }
+    val highlightedByVerse = remember(highlights, textRewayah) {
+        highlights.shownIn(textRewayah) { it.anchor }.associateBy { it.verseKey }
+    }
+    val highlightedVerseColors = remember(highlightedByVerse) { highlightedByVerse.mapValues { it.value.colorHex } }
     val verseAnnotations = remember(bookmarkedVerseKeys, highlightedVerseColors) {
         PlayerVerseAnnotations(
             bookmarkedVerseKeys = bookmarkedVerseKeys,
@@ -158,7 +167,6 @@ fun FullPlayerSheet(
     val uploadId = uploadIdOf(track.id)
     val details = rememberTrackDetails(track, detailsRevision)
     val trackText = rememberPlayerTrackText(track, details, strings)
-    val trackRewayah = rememberTrackRewayah(repository, track)
     val showsVerses = PlayerFormat.canFollowAlong(state) && repository != null
     val followAlongSupported = details?.recording?.hasTimestamps == true || state.isFollowAlongAvailable
     // Without timings the state keeps the verse the track started at, which is not one being recited.
