@@ -166,4 +166,36 @@ final class AppWalkPadUITests: AppWalkCase {
         see(element("reciter_detail_screen"), "the reciter's page after a link that starts the app", timeout: 45)
         shot("reciter")
     }
+
+    /// Pages pushed by a tap inside a tab: each stack of the iPad has to open its own.
+    func testI5_TabsOpenTheirPages() throws {
+        try begin("i-pages")
+        launch(["-BayaanStartTab", "adhkar", "-BayaanLanguage", "en"])
+        note(element("adhkar_hub_scroll").waitForExistence(timeout: 45), "a start on Adhkar did not show its hub")
+        shot("adhkar")
+
+        launch(["-BayaanStartTab", "search", "-BayaanLanguage", "en"])
+        let tile = element("explore_tile_all_surahs")
+        see(tile, "Browse All Surahs in Search", timeout: 45)
+        waitForStillScreen()
+        tile.tap()
+        note(element("browse_surahs_screen").waitForExistence(timeout: 20), "Search did not open Browse All Surahs")
+        shot("search")
+
+        launch(["-BayaanStartTab", "collection", "-BayaanLanguage", "en"])
+        let bookmarks = element("collection_category_bookmarks")
+        see(bookmarks, "Bookmarks in Collection", timeout: 45)
+        waitForStillScreen()
+        bookmarks.tap()
+        note(
+            element("collection_bookmarks_screen").waitForExistence(timeout: 20),
+            "Collection did not open Bookmarks"
+        )
+        shot("collection")
+
+        launch(["-BayaanStartTab", "home", "-BayaanLanguage", "en"])
+        openFirstReciter()
+        shot("home")
+        report()
+    }
 }

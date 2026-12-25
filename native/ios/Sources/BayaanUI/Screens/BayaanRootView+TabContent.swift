@@ -109,8 +109,30 @@ extension BayaanRootView {
                 ) { push in
                     reciterPage(push)
                 }
+        case .home:
+            tabScreen(for: tab, windowWidth: windowWidth, isTabletShell: isTabletShell)
+                .navigationDestination(item: $homeRoute) { route in
+                    homeDestinationView(for: route, windowWidth: windowWidth, isTabletShell: isTabletShell)
+                        .navigationDestination(item: $reciterAboveHomeRoute) { push in
+                            reciterPage(push)
+                        }
+                }
         default:
             tabScreen(for: tab, windowWidth: windowWidth, isTabletShell: isTabletShell)
+        }
+    }
+
+    /// Home with its own stack, for the shells without a `TabView`.
+    func homeStack(windowWidth: CGFloat, isTabletShell: Bool = false) -> some View {
+        RootHomeStack(route: $homeRoute, reciter: $reciterAboveHomeRoute) {
+            tabScreen(for: .home, windowWidth: windowWidth, isTabletShell: isTabletShell)
+        } page: { page in
+            switch page {
+            case let .route(route):
+                homeDestinationView(for: route, windowWidth: windowWidth, isTabletShell: isTabletShell)
+            case let .reciter(push):
+                reciterPage(push)
+            }
         }
     }
 
@@ -206,9 +228,6 @@ extension BayaanRootView {
                 #if os(iOS)
                 .toolbar(.hidden, for: .navigationBar)
                 #endif
-                .readyStackDestination(item: $homeRoute) { route in
-                    homeDestinationView(for: route, windowWidth: windowWidth, isTabletShell: isTabletShell)
-                }
             }
 
         case .mushaf:
@@ -397,9 +416,6 @@ extension BayaanRootView {
             .bayaanZoomDestination(sourceID: route.zoomSourceID, in: homeZoomNamespace)
             .onAppear { pageVisibility.homeRoutePages += 1 }
             .onDisappear { pageVisibility.homeRoutePages -= 1 }
-            .navigationDestination(item: $reciterAboveHomeRoute) { push in
-                reciterPage(push)
-            }
     }
 
     @ViewBuilder

@@ -180,14 +180,12 @@ extension BayaanRootView {
         ZStack(alignment: .bottom) {
             ZStack {
                 ForEach(activeTabs, id: \.self) { tab in
-                    NavigationStack {
-                        tabContent(for: tab, windowWidth: width)
-                    }
-                    .id(stackID(for: tab))
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .opacity(selectedTab == tab ? 1 : 0)
-                    .allowsHitTesting(selectedTab == tab)
-                    .accessibilityHidden(selectedTab != tab)
+                    phoneStack(for: tab, width: width)
+                        .id(stackID(for: tab))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .opacity(selectedTab == tab ? 1 : 0)
+                        .allowsHitTesting(selectedTab == tab)
+                        .accessibilityHidden(selectedTab != tab)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -218,6 +216,17 @@ extension BayaanRootView {
             }
             .padding(.bottom, 6)
             .pinnedBehindKeyboard()
+        }
+    }
+
+    @ViewBuilder
+    private func phoneStack(for tab: BayaanTab, width: CGFloat) -> some View {
+        if tab == .home {
+            homeStack(windowWidth: width)
+        } else {
+            NavigationStack {
+                tabContent(for: tab, windowWidth: width)
+            }
         }
     }
 
@@ -331,6 +340,9 @@ extension BayaanRootView {
     private func tabletStack(for tab: BayaanTab, width: CGFloat) -> some View {
         if tab == .settings {
             tabContent(for: tab, windowWidth: width, isTabletShell: true)
+        } else if tab == .home {
+            homeStack(windowWidth: width, isTabletShell: true)
+                .environment(\.collectionWindowWidth, width)
         } else {
             NavigationStack {
                 tabContent(for: tab, windowWidth: width, isTabletShell: true)

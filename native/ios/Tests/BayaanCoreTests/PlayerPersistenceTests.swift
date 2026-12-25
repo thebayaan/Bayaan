@@ -124,7 +124,8 @@ final class PlayerPersistenceTests: XCTestCase {
         let updated = FullPlayerView.DisplayOptionsSnapshot(
             showTranslation: false,
             showWordByWord: true,
-            arabicFontSize: 32
+            // One of the slider's steps: 10 to 46 by 4.
+            arabicFontSize: 34
         )
         FullPlayerView.savePersistedDisplayOptions(updated, to: engine1)
 

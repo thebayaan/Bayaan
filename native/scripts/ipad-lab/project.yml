@@ -1,0 +1,30 @@
+name: Lab
+options:
+  bundleIdPrefix: com.bayaan.lab
+packages:
+  BayaanKit:
+    path: ../../ios
+targets:
+  Lab:
+    type: application
+    platform: iOS
+    deploymentTarget: "18.0"
+    sources: [LabApp.swift]
+    dependencies:
+      - package: BayaanKit
+        product: BayaanUI
+      - package: BayaanKit
+        product: BayaanCoreModels
+    settings:
+      base:
+        SWIFT_VERSION: "5.0"
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations: "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight UIInterfaceOrientationPortraitUpsideDown"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        PRODUCT_BUNDLE_IDENTIFIER: com.bayaan.lab
+schemes:
+  Lab:
+    build:
+      targets:
+        Lab: all

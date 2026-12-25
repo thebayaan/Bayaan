@@ -17,13 +17,16 @@ final class HifzRecitationFlowTests: XCTestCase {
         let (manager, tempRoot) = try makeInstalledV1BundleModelManager(includeJudge: true)
         defer { try? FileManager.default.removeItem(atPath: tempRoot.path) }
 
-        let backend = try TestLiveRustHifzBackend(refBytes: Data(sampleCrossSurahRefJson.utf8))
+        let backend = try TestLiveRustHifzBackend(
+            refBytes: Data(sampleCrossSurahRefJson.utf8),
+            marksWithoutSecondLook: true
+        )
         let capture = MockAudioCaptureSource()
         let inference = DualMutexMockInferenceBackend(
             judgeDelayMs: 0,
             initiallyLoaded: false,
             tilawaLoadSucceeds: true,
-            judgeLoadSucceeds: false
+            judgeLoadSucceeds: true
         )
         let controller = IosRecitationController(
             modelManager: manager,

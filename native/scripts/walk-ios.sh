@@ -191,7 +191,9 @@ if manifest.is_file():
                 continue
             # The name ends in "_<number>_<UUID>".
             name = item.get("suggestedHumanReadableName") or exported.name
-            name = re.sub(r"_\d+_[0-9A-Fa-f-]{36}(?=\.|$)", "", name).replace("/", "-")
+            name = re.sub(r"_\d+_[0-9A-Fa-f-]{36}(?=\.|$)", "", name)
+            # GitHub refuses a whole upload for one of these in a file name.
+            name = re.sub(r'["/\\:<>|*?\r\n]', "-", name)
             stem, suffix = Path(name).stem, Path(name).suffix or exported.suffix
             target, copy = out / f"{stem}{suffix}", 1
             while target.exists():
@@ -202,6 +204,14 @@ if manifest.is_file():
 if pictures:
     shutil.rmtree(out / "live", ignore_errors=True)
 PY
+
+# What was on the screen when a flow failed, so that the log alone can explain it.
+for tree in "$OUT"/*-failure-elements*.txt; do
+  [[ -s "$tree" ]] || continue
+  echo "Elements at the failure, $(basename "$tree" .txt):"
+  grep -E "identifier: '|label: '|value: " "$tree" | sed -E 's/, 0x[0-9a-f]+//' | cut -c1-260 | head -150 || true
+  echo
+done
 
 # What the accessibility audit listed, also as notes on the run page. It never fails the walk.
 for list in "$OUT"/*-accessibility.txt; do

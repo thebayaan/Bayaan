@@ -373,6 +373,41 @@ jobs:
           path: ${{ runner.temp }}/screens
           retention-days: 7
 
+  # Temporary: finds out which page structure opens pages on an iPad.
+  ipad-lab:
+    name: iPad lab
+    if: github.event_name == 'push' && contains(github.event.head_commit.message, '[ipad-lab]')
+    concurrency:
+      group: native-ipad-lab-${{ github.ref }}
+      cancel-in-progress: true
+    runs-on: macos-26
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: native/scripts/ipad-lab
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          brew install xcodegen >/dev/null
+          xcodegen generate
+      - name: Build
+        run: |
+          set -o pipefail
+          xcodebuild build -project Lab.xcodeproj -scheme Lab -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath DD \
+            ARCHS=arm64 ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO \
+            2>&1 | tee build.log | grep -E "error:|BUILD" | sort -u
+      - name: Run
+        run: python3 run.py DD/Build/Products/Debug-iphonesimulator/Lab.app "$RUNNER_TEMP/lab" | tee "$RUNNER_TEMP/lab.txt"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ipad-lab
+          path: |
+            ${{ runner.temp }}/lab
+            ${{ runner.temp }}/lab.txt
+          retention-days: 3
+
   # One job for everything that needs macOS: GitHub cancels a job that finds no
   # free Mac within 15 minutes, so two jobs often meant only one of them ran.
   ios:
