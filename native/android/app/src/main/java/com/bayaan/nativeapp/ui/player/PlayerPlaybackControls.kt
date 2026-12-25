@@ -59,6 +59,7 @@ import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -453,7 +454,7 @@ fun PlayerScrubber(
     val seekDescription = strings.get("common:keyboard.menus.playback", fallback = "Playback")
     val enabled = durationMs > 0L
     val activeTrackColor = if (enabled) colors.text else colors.text(0.30f)
-    val inactiveTrackColor = if (enabled && isTablet) colors.text(0.30f) else colors.text(0.12f)
+    val inactiveTrackColor = colors.text(0.12f)
 
     val elapsed = remember(durationMs, numbering) {
         derivedStateOf { PlayerFormat.clock(shownPosition(), numbering) }
@@ -522,7 +523,7 @@ fun PlayerScrubber(
                     Canvas(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(if (isTablet) 4.dp else 1.8.dp),
+                            .height(1.8.dp),
                     ) {
                         val stroke = size.height
                         val centerY = size.height / 2f
@@ -550,7 +551,7 @@ fun PlayerScrubber(
                 modifier = Modifier
                     .fillMaxWidth()
                     // The padding and the thin line of Android's own SeekBar, which React Native shows.
-                    .padding(horizontal = if (isTablet) 0.dp else 15.dp)
+                    .padding(horizontal = 15.dp)
                     .height(40.dp)
                     .semantics { contentDescription = seekDescription },
             )
@@ -771,6 +772,7 @@ private fun Seek15TransportButton(
     val type = Bayaan.type
     val tint = if (enabled) colors.text else colors.textSecondary
     val rippleIndication = remember { ripple(bounded = false, radius = 22.dp) }
+    val badgeSize = with(LocalDensity.current) { 13.dp.toSp() }
     val arrowPath: Path = remember {
         PathParser().parsePathString(SEEK_ARROW_SVG_PATH).toPath()
     }
@@ -815,8 +817,10 @@ private fun Seek15TransportButton(
             // Align localized "15" snugly inside the open lower arc quadrant (`Controls.tsx:234-255`)
             Text(
                 text = badgeDigits,
+                // It stands in the gap of the arrow, so large text must not make it wider.
                 style = type.style(13f, FontWeight.Bold).copy(
-                    lineHeight = 13.sp,
+                    fontSize = badgeSize,
+                    lineHeight = badgeSize,
                     platformStyle = PlatformTextStyle(includeFontPadding = false),
                 ),
                 color = tint,

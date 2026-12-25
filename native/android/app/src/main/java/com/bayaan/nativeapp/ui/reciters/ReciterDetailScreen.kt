@@ -1138,7 +1138,6 @@ fun ReciterDetailScreen(
                         UploadsTabSection(
                             uploads = uploads,
                             surahsById = surahsById,
-                            palettesBySurah = palettesBySurah,
                             isListView = isListView,
                             cardColumns = cardColumns,
                             horizontalPadding = pageMargin,
