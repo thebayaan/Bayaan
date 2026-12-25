@@ -13,9 +13,13 @@ import com.bayaan.nativeapp.core.StagedRustTestHarness
 import com.bayaan.nativeapp.core.appSettingsPatch
 import com.bayaan.nativeapp.core.model.MushafRenderer
 import com.bayaan.nativeapp.core.model.RewayahId
+import com.bayaan.nativeapp.core.model.VerseKey
 import java.io.File
+import kotlin.math.abs
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -52,7 +56,7 @@ class GlyphFontTest {
         )
         for ((renderer, name) in fonts) {
             val file = File(session.assetsDir, "fonts/$name")
-            val glyphTypeface = checkNotNull(GlyphFont.load(context, name) { file.readBytes() }) { name }
+            val glyphTypeface = checkNotNull(GlyphFont.load(context, file)) { name }
             val shaped = runBlocking {
                 session.repository.shapeMushafPageForRenderer(
                     renderer = renderer,
@@ -102,12 +106,48 @@ class GlyphFontTest {
         }
     }
 
+    /** The text in a list is shaped from these copies, so they must shape and draw it as the font itself does. */
+    @Test
+    fun aStaticCopyLooksLikeTheVariableFont() = StagedRustTestHarness.openHydratedSession(
+        tempRoot = tempFolder.newFolder(),
+        seedSampleTranslationsAndTafseer = false,
+    ).use { session ->
+        val verses = runBlocking {
+            listOf(VerseKey(2, 255), VerseKey(3, 3), VerseKey(18, 1), VerseKey(114, 1))
+                .map { session.repository.getVerseArabicText(RewayahId.HAFS, it) }
+        }
+        for (name in listOf("DigitalKhattQuranicV1.otf", "DigitalKhattFont.otf", "DigitalKhattIndoPak.otf")) {
+            val file = File(session.assetsDir, "fonts/$name")
+            val copy = checkNotNull(FontCopies.copy(context, "static-$name", file, StaticFont::of)) { name }
+            fun draw(font: File) = Bitmap.createBitmap(WIDTH * 3, HEIGHT, Bitmap.Config.ARGB_8888).let { bitmap ->
+                val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
+                    typeface = Typeface.createFromFile(font)
+                    textSize = 40f
+                    textAlign = Paint.Align.RIGHT
+                }
+                val lines = verses.flatMap { it.split(' ').chunked(12) }
+                lines.forEachIndexed { index, words ->
+                    Canvas(bitmap).drawText(words.joinToString(" "), WIDTH * 3 - 40f, 100f * (index + 1), paint)
+                }
+                IntArray(WIDTH * 3 * HEIGHT).also { bitmap.getPixels(it, 0, WIDTH * 3, 0, 0, WIDTH * 3, HEIGHT) }
+            }
+            val variable = draw(file)
+            val static = draw(copy)
+            assertTrue("$name is drawn", variable.count { it != 0 } > 5_000)
+            val far = variable.indices.count { abs((variable[it] ushr 24) - (static[it] ushr 24)) > 40 }
+            assertEquals("$name: pixels that differ", 0, far)
+        }
+    }
+
     @Test
     fun whatIsNoFontIsLeftAlone() {
+        val text = "not a font at all".toByteArray()
         assertNull(GlyphFont.withGlyphCodes(ByteArray(0)))
-        assertNull(GlyphFont.withGlyphCodes("not a font at all".toByteArray()))
-        assertNull(GlyphFont.load(context, "broken.otf") { ByteArray(100) })
-        assertNull(GlyphFont.load(context, "missing.otf") { null })
+        assertNull(GlyphFont.withGlyphCodes(text))
+        assertArrayEquals(text, StaticFont.of(text))
+        val broken = tempFolder.newFile("broken.otf").apply { writeBytes(ByteArray(100)) }
+        assertNull(GlyphFont.load(context, broken))
+        assertNull(GlyphFont.load(context, File(broken.parentFile, "missing.otf")))
     }
 
     @Test
@@ -116,11 +156,26 @@ class GlyphFontTest {
         seedSampleTranslationsAndTafseer = false,
     ).use { session ->
         val file = File(session.assetsDir, "fonts/DigitalKhattFont.otf")
-        assertNotNull(GlyphFont.load(context, file.name) { file.readBytes() })
-        val copies = File(context.cacheDir, "glyph-fonts").listFiles().orEmpty()
-        assertEquals(listOf("${file.length()}-${file.name}"), copies.map { it.name })
-        copies.single().writeBytes(ByteArray(10))
-        assertNotNull(GlyphFont.load(context, file.name) { file.readBytes() })
+        assertNotNull(GlyphFont.load(context, file))
+        val copy = File(context.cacheDir, "font-copies").listFiles().orEmpty().single()
+        val whole = copy.length()
+        copy.writeBytes(copy.readBytes().copyOf(5_000))
+        assertNotNull(GlyphFont.load(context, file))
+        assertEquals(whole, copy.length())
+    }
+
+    /** Rust numbers the glyphs of the Digital Khatt font; another font has other letters at those numbers. */
+    @Test
+    fun anotherFontIsNeverDrawnByGlyphNumbers() = StagedRustTestHarness.openHydratedSession(
+        tempRoot = tempFolder.newFolder(),
+        seedSampleTranslationsAndTafseer = false,
+    ).use { session ->
+        val fonts = File(context.filesDir, "bayaan_data/fonts").apply { mkdirs() }
+        File(session.assetsDir, "fonts/UthmanicHafs1Ver18.ttf").copyTo(File(fonts, "UthmanicHafs1Ver18.ttf"), overwrite = true)
+        // No page of the app has this font name, so nothing is kept for it from other tests.
+        val handle = MushafFontLoader.loadDkNativeFont(context, MushafRenderer.DK_V1, RewayahId.HAFS, "v1-missing")
+        assertTrue(handle.sourceKey, "UthmanicHafs" in handle.sourceKey)
+        assertFalse(handle.drawsGlyphs)
     }
 
     private companion object {

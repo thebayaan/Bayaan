@@ -31,6 +31,7 @@ import com.bayaan.nativeapp.core.model.WordStudyBundle
 import com.bayaan.nativeapp.core.model.WordStudySource
 import com.bayaan.nativeapp.i18n.BayaanStrings
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
+import com.bayaan.nativeapp.ui.mushaf.QuranText
 
 // ═════════════════════════════════════════════════════════════════════════════
 // 2. RASM AL-UTHMANI (الرسم العثماني) — Orthography with UTF-16 [markFrom, markTo)
@@ -171,7 +172,6 @@ internal fun highlightRasmImlaei(unit: RasmUnit, accentColor: Color): AnnotatedS
         addStyle(
             SpanStyle(
                 color = accentColor,
-                fontWeight = FontWeight.Bold,
                 background = accentColor.copy(alpha = 0.16f),
             ),
             start,
@@ -247,10 +247,10 @@ private fun RasmSpellingRow(
             color = palette.textTertiary,
         )
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-            Text(
+            QuranText(
                 text = text,
                 fontFamily = fontFamily,
-                fontSize = fontSizeSp.sp,
+                fontSizeSp = fontSizeSp,
                 letterSpacing = 0.sp,
                 color = palette.text,
             )

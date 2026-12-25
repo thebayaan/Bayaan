@@ -41,6 +41,7 @@ import com.bayaan.nativeapp.migration.AndroidUpgradeResult
 import com.bayaan.nativeapp.share.StudioShareCardPresenter
 import com.bayaan.nativeapp.ui.adhkar.AdhkarAssets
 import com.bayaan.nativeapp.ui.home.localTimeContextOf
+import com.bayaan.nativeapp.ui.mushaf.FontCopies
 import com.bayaan.nativeapp.ui.mushaf.MushafFontLoader
 import com.bayaan.nativeapp.ui.settings.DownloadsController
 import com.bayaan.nativeapp.ui.settings.EngineLegacyMigrationRunner
@@ -112,10 +113,7 @@ open class BayaanApplication : Application() {
     val readingThemeCatalog: StateFlow<ReadingThemeCatalog> = _readingThemeCatalog.asStateFlow()
 
     val localeFontProvider: LocaleFontProvider by lazy {
-        LocaleFontProvider(
-            paths = assetBootstrapManager.paths,
-            assetManager = assets,
-        )
+        FontCopies.provider(this, assetBootstrapManager.paths.fontsDir)
     }
 
     val audioFocusCoordinator: AudioFocusCoordinator by lazy {
@@ -653,6 +651,7 @@ open class BayaanApplication : Application() {
         hydrationCancelToken = cancelToken
         analyticsCoordinator.coldBootWatchdog.updatePhase(ColdBootWatchdog.PHASE_ASSET_BOOTSTRAP)
         val state = assetBootstrapManager.bootstrap()
+        applicationScope.launch { FontCopies.prepare(this@BayaanApplication, assetBootstrapManager.paths.fontsDir) }
         analyticsCoordinator.coldBootWatchdog.updatePhase(ColdBootWatchdog.PHASE_RUST_HYDRATE)
         runCatching {
             when {

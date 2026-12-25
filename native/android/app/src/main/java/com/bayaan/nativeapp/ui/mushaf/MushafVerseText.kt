@@ -17,10 +17,8 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -194,42 +192,12 @@ internal fun Modifier.arabicTextWeight(
     }
 }
 
-private val MushafTextWeight.strokeEm: Float
+internal val MushafTextWeight.strokeEm: Float
     get() = when (this) {
         MushafTextWeight.NORMAL -> 0f
         MushafTextWeight.MEDIUM -> 0.015f
         MushafTextWeight.BOLD -> 0.028f
     }
-
-/**
- * Draws the characters of [range] in [color] by clipping the whole text to them. A span would shape them
- * apart from the rest and lose the wide forms of the basmala, which depend on the letters around them.
- */
-private fun Modifier.inkOver(
-    range: IntRange?,
-    color: Color?,
-    weight: MushafTextWeight,
-    fontSizeSp: Float,
-    layout: () -> TextLayoutResult?,
-): Modifier = if (range == null || color == null) {
-    this
-} else {
-    drawWithContent {
-        val text = layout()
-        if (text == null) {
-            drawContent()
-            return@drawWithContent
-        }
-        val place = text.getPathForRange(range.first, range.last + 1)
-        clipPath(place, ClipOp.Difference) { this@drawWithContent.drawContent() }
-        clipPath(place) {
-            drawText(text, color = color)
-            if (weight != MushafTextWeight.NORMAL) {
-                drawText(text, color = color, drawStyle = Stroke(width = (fontSizeSp * weight.strokeEm).sp.toPx()))
-            }
-        }
-    }
-}
 
 /**
  * A verse as one right-to-left paragraph of the mushaf's words. A tap on a word reports that word's own
@@ -259,15 +227,18 @@ internal fun MushafVerseText(
         buildMushafVerse(words, textColor, tajweedEnabled, allahNameColor, silahSpans, silahColor)
     }
     val marked = remember(ranges, markedWordIds) { markedRanges(ranges, markedWordIds) }
-    var layout by remember(text) { mutableStateOf<TextLayoutResult?>(null) }
+    var layout by remember(text.text) { mutableStateOf<TextLayoutResult?>(null) }
     val haptics = LocalHapticFeedback.current
     val latestOnWordTap by rememberUpdatedState(onWordTap)
     val latestOnTap by rememberUpdatedState(onTap)
     val latestOnLongPress by rememberUpdatedState(onLongPress)
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-        Text(
+        QuranText(
             text = text,
+            color = textColor,
+            fontSizeSp = fontSizeSp,
+            textWeight = textWeight,
             style = digitalKhattTightTextStyle(fontFamily, fontSizeSp, textColor)
                 .copy(lineHeight = (fontSizeSp * 1.65f).sp, textAlign = textAlign),
             onTextLayout = { layout = it },
@@ -288,8 +259,7 @@ internal fun MushafVerseText(
                         },
                     )
                 }
-                .tintBehind(marked, markedWordColor, fontSizeSp) { layout }
-                .arabicTextWeight(textWeight, fontSizeSp) { layout },
+                .tintBehind(marked, markedWordColor, fontSizeSp) { layout },
         )
     }
 }
@@ -317,16 +287,16 @@ internal fun MushafWordText(
     val text = remember(word, textColor, tajweedEnabled, allahNameColor) {
         annotateMushafWord(word, textColor, tajweedEnabled, allahNameColor)
     }
-    var layout by remember(text) { mutableStateOf<TextLayoutResult?>(null) }
-    Text(
+    QuranText(
         text = text,
+        color = textColor,
+        fontSizeSp = fontSizeSp,
+        textWeight = textWeight,
         style = digitalKhattTightTextStyle(fontFamily, fontSizeSp, textColor),
         maxLines = 1,
         softWrap = false,
-        onTextLayout = { layout = it },
         modifier = modifier
-            .trimDigitalKhattVerticalPadding(fontSizeSp = fontSizeSp, ascentEm = 1.20f, descentEm = 0.50f)
-            .arabicTextWeight(textWeight, fontSizeSp) { layout },
+            .trimDigitalKhattVerticalPadding(fontSizeSp = fontSizeSp, ascentEm = 1.20f, descentEm = 0.50f),
     )
 }
 
@@ -342,8 +312,9 @@ internal fun MushafBasmalaText(
     allahNameColor: Color? = null,
 ) {
     var layout by remember(text) { mutableStateOf<TextLayoutResult?>(null) }
-    val name = remember(text, allahNameColor != null) {
-        if (allahNameColor == null) null else allahNameRanges(text).firstOrNull()
+    val name = remember(text, allahNameColor) {
+        val range = allahNameColor?.let { allahNameRanges(text).firstOrNull() }
+        listOfNotNull(range?.let { InkRun(it.first, it.last + 1, allahNameColor) })
     }
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         Text(
@@ -354,8 +325,7 @@ internal fun MushafBasmalaText(
             modifier = modifier
                 .fillMaxWidth()
                 .trimDigitalKhattVerticalPadding(fontSizeSp = fontSizeSp, ascentEm = 1.20f, descentEm = 0.50f)
-                .inkOver(name, allahNameColor, textWeight, fontSizeSp) { layout }
-                .arabicTextWeight(textWeight, fontSizeSp) { layout },
+                .ink(name, tints = emptyList(), textColor, textWeight, fontSizeSp) { layout },
         )
     }
 }

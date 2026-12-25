@@ -1,0 +1,148 @@
+// @ai-generated
+package com.bayaan.nativeapp.ui.mushaf
+
+import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Typeface
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.bayaan.nativeapp.core.StagedRustTestHarness
+import com.bayaan.nativeapp.core.model.RewayahId
+import com.bayaan.nativeapp.core.model.VerseKey
+import com.bayaan.nativeapp.ui.study.RustTajweedFormatter
+import java.io.File
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [30, 34], application = Application::class, qualifiers = "w411dp-h915dp-xhdpi")
+class QuranTextTest {
+
+    @get:Rule
+    val compose = createAndroidComposeRule<ComponentActivity>()
+
+    @Rule
+    @JvmField
+    val tempFolder: TemporaryFolder = TemporaryFolder()
+
+    private var shown by mutableStateOf<@Composable () -> Unit>({})
+
+    @Test
+    fun coloursMoveNoMarkAndDropNone() = StagedRustTestHarness.openHydratedSession(
+        tempRoot = tempFolder.newFolder(),
+        seedSampleTranslationsAndTafseer = false,
+    ).use { session ->
+        compose.setContent {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                Box(Modifier.fillMaxSize().background(Color.White).padding(16.dp)) { shown() }
+            }
+        }
+        val verses = runBlocking {
+            (3..4).map { session.repository.getVerseArabicText(RewayahId.HAFS, VerseKey(3, it)) }.joinToString(" ")
+        }
+        for (font in listOf("DigitalKhattFont.otf", "DigitalKhattQuranicV1.otf")) {
+            val family = FontFamily(Typeface.createFromFile(File(session.assetsDir, "fonts/$font")))
+            val coloured = RustTajweedFormatter.formatText(
+                text = verses,
+                defaultColor = Color.Black,
+                isDarkMode = false,
+                tajweedEnabled = true,
+                rewayah = RewayahId.HAFS,
+            )
+            assertTrue("the verses have tajweed colours", inkRuns(coloured) { it.color }.size > 10)
+            for (weight in MushafTextWeight.entries) {
+                @Composable
+                fun Verses(text: AnnotatedString) = QuranText(
+                    text = text,
+                    color = Color.Black,
+                    fontSizeSp = 28f,
+                    textWeight = weight,
+                    fontFamily = family,
+                    lineHeight = 46.sp,
+                )
+                val plain = draw { Verses(AnnotatedString(verses)) }
+                val inColours = draw { Verses(coloured) }
+                assertTrue("$font is drawn", plain.count(::isInk) > 3_000)
+                assertTrue("$font has colours", inColours.toSet().size > 100)
+                assertEquals("$font $weight: ink that is lost or moved", 0, misplaced(plain, inColours))
+            }
+            val spans = draw { Text(coloured, fontSize = 28.sp, fontFamily = family, lineHeight = 46.sp, color = Color.Black) }
+            val plain = draw { Text(verses, fontSize = 28.sp, fontFamily = family, lineHeight = 46.sp, color = Color.Black) }
+            assertTrue("coloured by spans, $font moves its marks", misplaced(plain, spans) > 100)
+        }
+    }
+
+    @Test
+    fun aLaterSpanLiesOverAnEarlierOne() {
+        val text = buildAnnotatedString {
+            append("abcdef")
+            addStyle(SpanStyle(color = Color.Black), 0, 6)
+            addStyle(SpanStyle(color = Color.Red), 1, 4)
+            addStyle(SpanStyle(color = Color.Blue, fontWeight = FontWeight.Bold), 3, 5)
+        }
+        assertEquals(
+            listOf(
+                InkRun(0, 1, Color.Black),
+                InkRun(1, 3, Color.Red),
+                InkRun(3, 5, Color.Blue),
+                InkRun(5, 6, Color.Black),
+            ),
+            inkRuns(text) { it.color },
+        )
+        val rest = withoutInk(text)
+        assertEquals("abcdef", rest.text)
+        assertEquals(listOf(AnnotatedString.Range(SpanStyle(fontWeight = FontWeight.Bold), 3, 5)), rest.spanStyles)
+        assertEquals(emptyList<InkRun>(), inkRuns(AnnotatedString("")) { it.color })
+    }
+
+    private fun draw(content: @Composable () -> Unit): IntArray {
+        shown = content
+        compose.waitForIdle()
+        val view = compose.activity.window.decorView
+        val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+        compose.runOnUiThread { view.draw(Canvas(bitmap)) }
+        return IntArray(view.width * view.height).also {
+            bitmap.getPixels(it, 0, view.width, 0, 0, view.width, view.height)
+        }
+    }
+
+    private fun isInk(pixel: Int): Boolean = pixel and 0xFF < 100 && pixel shr 8 and 0xFF < 100
+
+    private fun isPaper(pixel: Int): Boolean = pixel == Color.White.toArgb()
+
+    /** Pixels full of ink in one picture and empty in the other. */
+    private fun misplaced(plain: IntArray, coloured: IntArray): Int =
+        plain.indices.count { (isInk(plain[it]) && isPaper(coloured[it])) || (isPaper(plain[it]) && !isPaper(coloured[it])) }
+}

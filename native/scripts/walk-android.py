@@ -28,6 +28,7 @@ PLAYING = 3
 PAUSED = 2
 
 out = Path(".")
+files = "walk"
 steps = 0
 
 
@@ -77,7 +78,7 @@ def elements():
 def save(name):
     global steps
     steps += 1
-    path = out / f"walk-{steps:02d}-{name}"
+    path = out / f"{files}-{steps:02d}-{name}"
     picture = subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True, check=False)
     path.with_suffix(".png").write_bytes(picture.stdout)
     path.with_suffix(".xml").write_text(read_tree(), encoding="utf-8")
@@ -347,29 +348,36 @@ FLOWS = [
 ]
 
 
-def main():
-    global out
-    if len(sys.argv) < 2:
-        print(__doc__, file=sys.stderr)
-        return 1
-    out = Path(sys.argv[1])
+def run(flows, after_each=lambda: None, prefix="walk"):
+    """Runs the flows named on the command line, or all, and tells how many failed as an exit code."""
+    global out, files
+    out, files = Path(sys.argv[1]), prefix
     out.mkdir(parents=True, exist_ok=True)
-    chosen = [flow for flow in FLOWS if not sys.argv[2:] or flow.__name__ in sys.argv[2:]]
+    chosen = [flow for flow in flows if not sys.argv[2:] or flow.__name__ in sys.argv[2:]]
 
     failed = 0
     for flow in chosen:
         adb("logcat", "-b", "crash", "-c")
+        started = time.monotonic()
         try:
             flow()
             crash = adb("logcat", "-d", "-b", "crash")
             expect(f"Process: {PACKAGE}" not in crash, "the app crashed")
-            print(f"ok      {flow.__name__}", flush=True)
+            print(f"ok      {flow.__name__} ({time.monotonic() - started:.0f} s)", flush=True)
         except (Failed, subprocess.TimeoutExpired) as problem:
             failed += 1
             print(f"::error::{flow.__name__}: {problem}", flush=True)
             save(f"FAILED-{flow.__name__}")
+        after_each()
     print(f"{len(chosen) - failed} of {len(chosen)} flows passed")
     return 1 if failed else 0
+
+
+def main():
+    if len(sys.argv) < 2:
+        print(__doc__, file=sys.stderr)
+        return 1
+    return run(FLOWS)
 
 
 if __name__ == "__main__":
