@@ -191,7 +191,9 @@ if manifest.is_file():
                 continue
             # The name ends in "_<number>_<UUID>".
             name = item.get("suggestedHumanReadableName") or exported.name
-            name = re.sub(r"_\d+_[0-9A-Fa-f-]{36}(?=\.|$)", "", name).replace("/", "-")
+            name = re.sub(r"_\d+_[0-9A-Fa-f-]{36}(?=\.|$)", "", name)
+            # GitHub refuses a whole upload for one of these in a file name.
+            name = re.sub(r'["/\\:<>|*?\r\n]', "-", name)
             stem, suffix = Path(name).stem, Path(name).suffix or exported.suffix
             target, copy = out / f"{stem}{suffix}", 1
             while target.exists():

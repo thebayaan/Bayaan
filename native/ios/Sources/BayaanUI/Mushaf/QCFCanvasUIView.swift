@@ -455,6 +455,8 @@ public final class QCFCanvasUIView: UIView, UIGestureRecognizerDelegate {
         batchPositions.reserveCapacity(line.words.count * 2)
 
         var currentFont: CTFont = primaryFont
+        // Kept beside the font: comparing fonts inside `flushBatch` does not compile in the store build.
+        var isPrimaryFont = true
         var currentColor: CGColor = defaultTextColor
 
         func flushBatch() {
@@ -462,7 +464,7 @@ public final class QCFCanvasUIView: UIView, UIGestureRecognizerDelegate {
             ctx.setFillColor(currentColor)
             // `QCFPage.tsx`: a colour glyph cannot be stroked, so it is thickened by a shifted copy under
             // it; the plain outlines of the mono font take a real stroke of the whole width.
-            let isColorFont = primaryIsColor && CFEqual(currentFont, primaryFont)
+            let isColorFont = primaryIsColor && isPrimaryFont
             if strokeWidth > 0 && isColorFont {
                 var shifted = batchPositions.map { CGPoint(x: $0.x + strokeWidth * 0.55, y: $0.y) }
                 CTFontDrawGlyphs(currentFont, &batchGlyphs, &shifted, batchGlyphs.count, ctx)
@@ -503,6 +505,7 @@ public final class QCFCanvasUIView: UIView, UIGestureRecognizerDelegate {
             if !CFEqual(wordFont, currentFont) || wordColor != currentColor {
                 flushBatch()
                 currentFont = wordFont
+                isPrimaryFont = CFEqual(wordFont, primaryFont)
                 currentColor = wordColor
             }
 
