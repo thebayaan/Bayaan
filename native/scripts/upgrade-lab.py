@@ -8,12 +8,15 @@ import, no network, ...) start from the same data without using the old app agai
 Prerequisites: `adb` on the PATH and one emulator that allows `adb root`.
 
 Usage:
-  ./scripts/upgrade-lab.py <rn.apk> <native.apk> <output-dir>
+  ./scripts/upgrade-lab.py <rn.apk> <native.apk> <output-dir> [rn.tar]
+
+With the rn.tar of an earlier run, the old app is not used again: only the cases with a full disk run.
 
 Output: screenshots, element trees, logs, and the data directories before and after the update.
 """
 
 import contextlib
+import hashlib
 import importlib.util
 import json
 import re
@@ -545,10 +548,22 @@ def files_are_there(root):
     return missing
 
 
+def old_files(root):
+    """The hashes of everything the old app has saved."""
+    kept = [root / "databases/RKStorage"]
+    for folder in ("SQLite", "mmkv", "user-recitations"):
+        kept += [f for f in (root / "files" / folder).glob("*") if f.is_file() and not f.name.endswith("-shm")]
+    kept += (root / "files").glob("*.mp3")
+    return {str(f.relative_to(root)): hashlib.sha256(f.read_bytes()).hexdigest() for f in kept if f.exists()}
+
+
 def compare(old, new, ignored=()):
-    updated = unpack(new)
+    updated, original = unpack(new), unpack(old)
+    now = old_files(updated)
+    changed = [name for name, content in old_files(original).items() if now.get(name) != content]
+    results.append((f"{new}: files of the old app", "unchanged" if not changed else f"CHANGED {changed}"))
     try:
-        before, after = old_facts(unpack(old)), new_facts(updated)
+        before, after = old_facts(original), new_facts(updated)
     except sqlite3.Error as problem:
         results.append((f"{old} -> {new}", f"LOST: the database cannot be read ({problem})"))
         print(f"LOST {new}: {problem}", flush=True)
@@ -671,7 +686,9 @@ def case(name, old, native, rn, start=start_new):
     pull_data(name)
     compare(old, name)
     # The whole copy is large, and the comparison has read it.
-    shutil.copy(walk.out / "files" / name / PACKAGE / "files/bayaan_user.db", walk.out / f"{name}.db")
+    database = walk.out / "files" / name / PACKAGE / "files/bayaan_user.db"
+    if database.exists():
+        shutil.copy(database, walk.out / f"{name}.db")
     (walk.out / f"{name}.tar").unlink()
     shutil.rmtree(walk.out / "files" / name)
     shell(f"rm -f /data/local/tmp/{name}.tar")
@@ -692,22 +709,92 @@ def killed_after(seconds):
     return start
 
 
-def with_full_disk():
-    """The first start has almost no room; then there is room again and the app is started anew."""
+def leave_free(megabytes):
+    """Fills the disk but for so much."""
     free = int(shell("df -k /data | tail -1 | awk '{print $4}'").strip() or 0)
-    shell(f"fallocate -l {max(free - 20_000, 0)}K /data/local/tmp/filler", timeout=300)
-    print("         " + shell("df -h /data | tail -1").strip(), flush=True)
-    start_new()
-    time.sleep(25)
-    save("disk-full-first-start")
-    print(f"         the screen says {[e.text for e in walk.elements() if e.text][:12]}", flush=True)
-    # As a person does it: makes room, comes back and presses Retry.
-    shell("rm -f /data/local/tmp/filler")
-    if walk.shows("Retry"):
-        tap("Retry")
-    else:
-        results.append(("full disk", "LOST: the app is not on the screen"))
-        start_new()
+    shell(f"fallocate -l {max(free - megabytes * 1000, 0)}K /data/local/tmp/filler", timeout=300)
+    left = shell("df -k /data | tail -1 | awk '{print $4}'").strip()
+    print(f"         {int(left or 0) // 1000} MB free", flush=True)
+
+
+def make_room():
+    shell("rm -f /data/local/tmp/filler*")
+
+
+def words():
+    return [e.text for e in walk.elements() if e.text]
+
+
+BUTTON = re.compile("^(Retry|Try again)$")
+
+
+def with_full_disk(name, megabytes, seconds=None, way="button"):
+    """The first start with `megabytes` free, or with the disk filled after `seconds`. Then there is
+    room again, and the person presses the button, starts the app anew or restarts the phone."""
+
+    def start():
+        if seconds is None:
+            leave_free(megabytes)
+            start_new()
+        else:
+            shell(f"am start -n {NATIVE_ACTIVITY} >/dev/null; sleep {seconds}")
+            leave_free(megabytes)
+        time.sleep(25)
+        save(f"{name}-while-full")
+        print(f"         while full: {words()[:6]}", flush=True)
+        if not shell(f"pidof {PACKAGE}").strip():
+            results.append((name, "CRASHED while the disk was full"))
+        make_room()
+        time.sleep(3)
+        if way == "restart":
+            adb("reboot")
+            time.sleep(20)
+            subprocess.run(
+                ["adb", "wait-for-device", "shell", 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'],
+                timeout=420, check=False,
+            )
+            adb("root")
+            time.sleep(5)
+            adb("wait-for-device")
+            shell("input keyevent 82")
+            time.sleep(15)
+        if way != "button":
+            stop()
+            start_new()
+            return
+        for attempt in range(1, 4):
+            if not walk.shows(BUTTON):
+                break
+            tap(BUTTON)
+            time.sleep(12)
+            print(f"         after pressing the button {attempt} times: {words()[:6]}", flush=True)
+        if not shell(f"pidof {PACKAGE}").strip():
+            start_new()
+
+    return start
+
+
+def fill_the_disk(rn, native):
+    """Every way to meet a full disk on the day of the update, from saved data of the old app."""
+    adb("push", str(walk.out / "rn.tar"), "/data/local/tmp/rn.tar", timeout=300)
+    for name, megabytes, seconds, way in (
+        ("full-0-button", 0, None, "button"),
+        ("full-0-new-start", 0, None, "new start"),
+        ("full-0-restart", 0, None, "restart"),
+        ("full-5-button", 5, None, "button"),
+        ("full-20-button", 20, None, "button"),
+        ("full-60-button", 60, None, "button"),
+        ("full-120-button", 120, None, "button"),
+        ("full-120-new-start", 120, None, "new start"),
+        ("full-200-button", 200, None, "button"),
+        ("full-300-button", 300, None, "button"),
+        ("import-filled-button", 0, 1.5, "button"),
+        ("import-filled-new-start", 0, 2.0, "new start"),
+        ("unpacking-filled-button", 0, 6, "button"),
+        ("unpacking-filled-new-start", 0, 6, "new start"),
+    ):
+        print(f"── {name}", flush=True)
+        case(name, "rn", native, rn, with_full_disk(name, megabytes, seconds, way))
 
 
 def without_network():
@@ -717,7 +804,7 @@ def without_network():
 
 
 def main():
-    if len(sys.argv) != 4:
+    if len(sys.argv) not in (4, 5):
         print(__doc__, file=sys.stderr)
         return 1
     rn, native = sys.argv[1:3]
@@ -729,7 +816,11 @@ def main():
     shell("logcat -G 16M")
 
     try:
-        run(rn, native)
+        if len(sys.argv) == 5:
+            shutil.copy(sys.argv[4], walk.out / "rn.tar")
+            fill_the_disk(rn, native)
+        else:
+            run(rn, native)
     finally:
         (walk.out / "logcat.txt").write_text(adb("logcat", "-d", timeout=120), encoding="utf-8")
         shutil.rmtree(walk.out / "files", ignore_errors=True)
@@ -768,7 +859,7 @@ def run(rn, native):
         case(f"killed-{seconds}", "rn", native, rn, killed_after(seconds))
     # Whether something fails before the app's own message is a matter of luck.
     for attempt in (1, 2, 3):
-        case(f"disk-full-{attempt}", "rn", native, rn, with_full_disk)
+        case(f"disk-full-{attempt}", "rn", native, rn, with_full_disk(f"disk-full-{attempt}", 20))
     case("offline", "rn", native, rn, without_network)
 
 
