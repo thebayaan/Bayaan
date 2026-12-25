@@ -7,7 +7,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.test.core.app.ApplicationProvider
 import com.bayaan.core.ffi.FfiCatalogReciter
 import com.bayaan.core.ffi.FfiListeningHistoryEntry
@@ -18,6 +17,7 @@ import com.bayaan.nativeapp.core.PlayerBridge
 import com.bayaan.nativeapp.core.PlayerUiState
 import com.bayaan.nativeapp.core.StagedRustSession
 import com.bayaan.nativeapp.core.StagedRustTestHarness
+import com.bayaan.nativeapp.core.createMainThreadComposeRule
 import com.bayaan.nativeapp.core.model.AudioSourceKind
 import com.bayaan.nativeapp.core.model.AudioTrack
 import com.bayaan.nativeapp.core.model.LanguageCode
@@ -108,7 +108,7 @@ abstract class HomeScreenTestBase {
 
     @Rule
     @JvmField
-    val composeRule = createComposeRule()
+    val composeRule = createMainThreadComposeRule()
 
     private var homeVisible by mutableStateOf(true)
 

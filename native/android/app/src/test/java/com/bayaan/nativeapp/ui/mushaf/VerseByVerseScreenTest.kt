@@ -22,7 +22,6 @@ import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.StateRestorationTester
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
@@ -43,6 +42,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.bayaan.core.ffi.FfiReadingEntry
 import com.bayaan.nativeapp.core.StagedRustSession
 import com.bayaan.nativeapp.core.StagedRustTestHarness
+import com.bayaan.nativeapp.core.createMainThreadComposeRule
 import com.bayaan.nativeapp.core.model.LanguageCode
 import com.bayaan.nativeapp.core.model.MushafScript
 import com.bayaan.nativeapp.core.model.NumberingSystem
@@ -79,7 +79,7 @@ class VerseByVerseScreenTest {
 
     @Rule
     @JvmField
-    val composeRule = createComposeRule()
+    val composeRule = createMainThreadComposeRule()
 
     private fun withSession(block: (StagedRustSession) -> Unit) {
         StagedRustTestHarness.openHydratedSession(

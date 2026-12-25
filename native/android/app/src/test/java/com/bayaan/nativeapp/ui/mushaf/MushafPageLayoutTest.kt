@@ -52,14 +52,16 @@ class MushafPageLayoutTest {
         isSpreadPane: Boolean = false,
         isLandscape: Boolean = width >= height,
         continuousLines: Int? = null,
+        insetTop: Dp = 24.dp,
+        insetBottom: Dp = 24.dp,
     ) = mushafPageMetrics(
         width = width,
         height = height,
         isTablet = isTablet,
         isLandscape = isLandscape,
         isSpreadPane = isSpreadPane,
-        insetTop = 24.dp,
-        insetBottom = 24.dp,
+        insetTop = insetTop,
+        insetBottom = insetBottom,
         continuousLines = continuousLines,
     )
 
@@ -311,6 +313,48 @@ class MushafPageLayoutTest {
         // A tablet's book page has it where RN has it: 24 + (108 - 24) / 2 - 8, behind the bar.
         assertEquals(58.dp, pages.last().pageNumberBottom(isBook = true))
     }
+
+    // @ai-start
+    @Test
+    fun gesturesAndThreeButtonsBothLeaveThePageNumberAndTheTextInView() {
+        for (insetBottom in listOf(0.dp, 16.dp, 24.dp, 48.dp)) for (insetTop in listOf(24.dp, 52.dp)) {
+            fun page(width: Dp, height: Dp, isTablet: Boolean = false, isSpreadPane: Boolean = false) = metrics(
+                width,
+                height,
+                isTablet = isTablet,
+                isSpreadPane = isSpreadPane,
+                isLandscape = isSpreadPane || width >= height,
+                insetTop = insetTop,
+                insetBottom = insetBottom,
+            )
+            val phone = page(412.dp, 915.dp)
+            val small = page(360.dp, 640.dp)
+            val tablet = page(800.dp, 1280.dp, isTablet = true)
+            val spread = page(634.dp, 800.dp, isTablet = true, isSpreadPane = true)
+            // The cutout is at its side then.
+            val sideways = metrics(915.dp, 412.dp, insetBottom = insetBottom)
+            val where = "insets $insetTop $insetBottom"
+            for (shown in listOf(phone, tablet, spread, sideways)) {
+                assertTrue("$where: the bar covers no line of $shown", shown.padBottom >= shown.bottomBarTop)
+                assertTrue("$where: the toolbar covers no line of $shown", shown.padTop >= shown.bookInset + 60.dp)
+            }
+            for (isBook in listOf(true, false)) {
+                assertTrue("$where: above the bar", phone.pageNumberBottom(isBook) >= phone.bottomBarTop)
+                // A small phone with a deep cutout has no room for the number beside the bar, as in RN.
+                for (shown in listOfNotNull(phone, small.takeIf { insetTop == 24.dp }, tablet, spread, sideways)) {
+                    val bottom = shown.pageNumberBottom(isBook)
+                    assertTrue("$where: with the bars hidden, over Android's own: $shown", bottom >= insetBottom)
+                    assertTrue("$where: not cut: $shown", bottom >= shown.bottomBarTop || bottom + 16.dp <= shown.bottomBarTop)
+                    assertTrue("$where: below the text: $shown", bottom + 16.dp <= shown.padBottom)
+                }
+            }
+        }
+        val gestures = metrics(412.dp, 915.dp)
+        val buttons = metrics(412.dp, 915.dp, insetBottom = 48.dp)
+        assertEquals("RN's gutter", 100.dp, gestures.padBottom)
+        assertEquals("as far above the bar as with gestures", 124.dp, buttons.padBottom)
+    }
+    // @ai-end
 
     @Test
     fun theVerticalScrollBringsTheRecitedVerseBackIntoView() {

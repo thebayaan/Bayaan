@@ -4,13 +4,13 @@ package com.bayaan.nativeapp.deeplink
 import android.content.Intent
 import android.net.Uri
 import android.os.Looper
-import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.test.core.app.ApplicationProvider
 import com.bayaan.nativeapp.MainActivity
 import com.bayaan.nativeapp.core.BayaanApplication
 import com.bayaan.nativeapp.core.InMemoryPlayerBridge
 import com.bayaan.nativeapp.core.StagedRustTestHarness
+import com.bayaan.nativeapp.core.createMainThreadEmptyComposeRule
 import java.io.File
 import java.time.Duration
 import org.junit.After
@@ -31,7 +31,7 @@ class AdhkarListLinkRobolectricTest {
 
     @Rule
     @JvmField
-    val composeRule = createEmptyComposeRule()
+    val composeRule = createMainThreadEmptyComposeRule()
 
     @After
     fun tearDown() {

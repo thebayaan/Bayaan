@@ -19,7 +19,6 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsSelected
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -32,6 +31,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import com.bayaan.nativeapp.core.WordClip
 import com.bayaan.nativeapp.core.WordClipStatus
+import com.bayaan.nativeapp.core.createMainThreadComposeRule
 import com.bayaan.nativeapp.core.model.IrabEntry
 import com.bayaan.nativeapp.core.model.IrabEntryKind
 import com.bayaan.nativeapp.core.model.IrabPassage
@@ -62,7 +62,7 @@ class WordStudyTabsTest {
 
     @Rule
     @JvmField
-    val composeRule = createComposeRule()
+    val composeRule = createMainThreadComposeRule()
 
     private val palette = studyPaletteFor(colors = BayaanColors.of(), readingTheme = null)
     private val verse = VerseKey(2, 2)

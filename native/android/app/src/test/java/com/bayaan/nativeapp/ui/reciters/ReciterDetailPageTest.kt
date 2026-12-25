@@ -23,6 +23,8 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
@@ -33,6 +35,7 @@ import com.bayaan.core.ffi.FfiEngineEvent
 import com.bayaan.core.models.DownloadSpec
 import com.bayaan.core.models.DownloadState
 import com.bayaan.nativeapp.core.AudioCommand
+import com.bayaan.nativeapp.core.createMainThreadComposeRule
 import com.bayaan.nativeapp.core.model.LanguageCode
 import com.bayaan.nativeapp.data.download.BayaanDownloadExecutor
 import com.bayaan.nativeapp.data.download.DownloadEnqueuePolicy
@@ -68,7 +71,7 @@ class ReciterDetailPageTest {
 
     @Rule
     @JvmField
-    val composeRule = createPageComposeRule()
+    val composeRule = createMainThreadComposeRule()
 
     private val context: Context get() = ApplicationProvider.getApplicationContext()
 
@@ -257,7 +260,7 @@ class ReciterDetailPageTest {
         }
         assertTrue(composeRule.onAllNodesWithTag("reciter_profile_top_title").fetchSemanticsNodes().isEmpty())
 
-        composeRule.scrollPageTo(60)
+        list().performScrollToIndex(60)
         composeRule.onNodeWithText(row).assertIsDisplayed()
         composeRule.onNodeWithTag("reciter_profile_search_button").assertIsDisplayed()
         composeRule.onNodeWithTag("surah_sort_desc").assertIsDisplayed()
@@ -282,7 +285,7 @@ class ReciterDetailPageTest {
         val target = target()
         composeRule.setContent { Content { Page(target) } }
         waitForText(rowText(1))
-        composeRule.scrollPageTo(60)
+        list().performScrollToIndex(60)
         composeRule.onNodeWithText(target.secondLabel).performClick()
         waitForText(rowText(1))
         composeRule.onNodeWithText(rowText(1)).assertIsDisplayed()
@@ -295,7 +298,7 @@ class ReciterDetailPageTest {
         val target = target()
         composeRule.setContent { Content { Page(target) } }
         waitForText(rowText(1))
-        composeRule.scrollPageTo(40)
+        list().performScrollToIndex(40)
         composeRule.onNodeWithTag("surah_sort_desc").assertIsDisplayed()
         composeRule.onNodeWithText(target.secondLabel).assertIsDisplayed()
         composeRule.onNodeWithTag("reciter_profile_search_button").performClick()
@@ -310,7 +313,7 @@ class ReciterDetailPageTest {
         val bridge = RecordingPlayerBridge()
         composeRule.setContent { Content { Page(target, bridge) } }
         waitForText(rowText(1))
-        composeRule.scrollPageTo(hasText(rowText(114)))
+        list().performScrollToNode(hasText(rowText(114)))
         composeRule.onNodeWithText(rowText(114)).performClick()
         waitFor { bridge.commands.isNotEmpty() }
 

@@ -6,7 +6,6 @@ import android.content.Context
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.junit4.StateRestorationTester
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -22,6 +21,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.bayaan.core.ffi.FfiBrowseRecitersFilter
 import com.bayaan.core.ffi.FfiReciterBrowseSortMode
 import com.bayaan.nativeapp.core.AudioCommand
+import com.bayaan.nativeapp.core.createMainThreadComposeRule
 import com.bayaan.nativeapp.core.model.LanguageCode
 import com.bayaan.nativeapp.ui.reciters.ReciterUiTestShell
 import com.bayaan.nativeapp.ui.reciters.RecordingPlayerBridge
@@ -47,7 +47,7 @@ class SystemPlaylistBehaviorTest {
 
     @Rule
     @JvmField
-    val composeRule = createComposeRule()
+    val composeRule = createMainThreadComposeRule()
 
     private class Fixture(
         val shell: ReciterUiTestShell,

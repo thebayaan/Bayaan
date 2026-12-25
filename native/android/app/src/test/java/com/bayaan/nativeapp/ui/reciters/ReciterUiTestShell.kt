@@ -4,13 +4,6 @@ package com.bayaan.nativeapp.ui.reciters
 import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.test.ExperimentalTestApi
-import androidx.compose.ui.test.SemanticsMatcher
-import androidx.compose.ui.test.hasScrollToIndexAction
-import androidx.compose.ui.test.isDisplayed
-import androidx.compose.ui.test.junit4.ComposeContentTestRule
-import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.performScrollToIndex
 import androidx.test.core.app.ApplicationProvider
 import com.bayaan.nativeapp.core.AudioCommand
 import com.bayaan.nativeapp.core.InMemoryPlayerBridge
@@ -27,7 +20,6 @@ import com.bayaan.nativeapp.ui.theme.BayaanTheme
 import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.test.StandardTestDispatcher
 
 /** Live Rust session plus the theme and i18n providers, for Compose behaviour tests. */
 internal class ReciterUiTestShell(
@@ -100,29 +92,3 @@ internal class RecordingPlayerBridge(
         delegate.dispatch(command)
     }
 }
-
-// @ai-start
-/**
- * A compose rule for pages that load in the background: what comes back is put in the test's queue and
- * runs on the main thread, as in the app. The default rule goes on in the background thread, where a
- * state change is now and then lost and the test waits for it in vain.
- */
-@OptIn(ExperimentalTestApi::class)
-internal fun createPageComposeRule(): ComposeContentTestRule = createComposeRule(StandardTestDispatcher())
-
-/** Scrolls the page's list to [index]. Queued work, scrolling included, runs when the clock moves on. */
-internal fun ComposeContentTestRule.scrollPageTo(index: Int) {
-    onNode(hasScrollToIndexAction()).performScrollToIndex(index)
-    repeat(3) { mainClock.advanceTimeByFrame() }
-    waitForIdle()
-}
-
-/** Scrolls the page's list until [matcher] shows; `performScrollToNode` never ends with [createPageComposeRule]. */
-internal fun ComposeContentTestRule.scrollPageTo(matcher: SemanticsMatcher) {
-    var index = 0
-    while (!onNode(matcher).isDisplayed()) {
-        scrollPageTo(index)
-        index += 3
-    }
-}
-// @ai-end

@@ -2,7 +2,6 @@
 package com.bayaan.nativeapp.ui.browse
 
 import android.app.Application
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import com.bayaan.core.ffi.BayaanEngine
 import com.bayaan.core.ffi.FfiCatalogReciter
@@ -10,6 +9,7 @@ import com.bayaan.core.ffi.FfiEngineEvent
 import com.bayaan.core.ffi.FfiFavoriteReciter
 import com.bayaan.core.ffi.FfiReciterCollectionKind
 import com.bayaan.core.ffi.NoHandle
+import com.bayaan.nativeapp.core.createMainThreadComposeRule
 import com.bayaan.nativeapp.ui.reciters.ReciterUiTestShell
 import com.bayaan.nativeapp.ui.reciters.reciterLocalizedName
 import org.junit.Rule
@@ -30,7 +30,7 @@ class BrowseAllCollectionRefreshTest {
 
     @Rule
     @JvmField
-    val composeRule = createComposeRule()
+    val composeRule = createMainThreadComposeRule()
 
     private fun waitForText(text: String) = composeRule.waitUntil(10_000L) {
         composeRule.waitForIdle()
