@@ -129,6 +129,27 @@ class UploadValidatorTest {
         assertEquals(FfiUploadCategoryPatch.Clear, other.category)
     }
 
+    // @ai-start
+    @Test
+    fun aRangeStoresOnlyTheVersesThatWereTyped() {
+        val onlyEnd = UploadOrganizeDraft(uploadType = UploadType.SURAH, surahNumber = 2, endVerse = 20).toFfiUpdate()
+        assertEquals(FfiU16Patch.Clear, onlyEnd.startVerse)
+        assertEquals(FfiU16Patch.Set(20.toUShort()), onlyEnd.endVerse)
+
+        val onlyStart = UploadOrganizeDraft(uploadType = UploadType.SURAH, surahNumber = 2, startVerse = 5).toFfiUpdate()
+        assertEquals(FfiU16Patch.Set(5.toUShort()), onlyStart.startVerse)
+        assertEquals(FfiU16Patch.Clear, onlyStart.endVerse)
+    }
+
+    @Test
+    fun headerTitleFadesBetween80And120DpNotPixels() {
+        assertEquals(0f, uploadsHeaderAlpha(0, 240, 3f), 0.001f)
+        assertEquals(0.5f, uploadsHeaderAlpha(0, 300, 3f), 0.001f)
+        assertEquals(1f, uploadsHeaderAlpha(0, 360, 3f), 0.001f)
+        assertEquals(1f, uploadsHeaderAlpha(1, 0, 3f), 0.001f)
+    }
+    // @ai-end
+
     @Test
     fun verseRangeIsNotShownAsTheCurrentVerseDuringPlayback() {
         val upload = UserUpload(

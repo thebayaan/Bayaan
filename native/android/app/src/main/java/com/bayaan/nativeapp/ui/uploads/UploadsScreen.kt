@@ -28,6 +28,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -35,6 +36,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.bayaan.core.ffi.FfiShareExtensionPostImportAction
@@ -104,6 +106,8 @@ fun UploadsScreen(
     val isArabic = strings.isRtl
 
     var rows by remember(resolvedRepository) { mutableStateOf<List<ResolvedUploadRow>>(emptyList()) }
+    // "No uploads yet" is only true once the list has been read.
+    var hasLoaded by remember(resolvedRepository) { mutableStateOf(resolvedRepository == null) }
     var isImporting by remember { mutableStateOf(false) }
     var newlyImported by remember { mutableStateOf<ImportResult.Success?>(null) }
     var organizingUpload by remember { mutableStateOf<UserUpload?>(null) }
@@ -168,6 +172,7 @@ fun UploadsScreen(
         val loaded = loadRowsOffMain(repo)
         withContext(Dispatchers.Main.immediate) {
             rows = loaded
+            hasLoaded = true
         }
     }
 
@@ -190,11 +195,10 @@ fun UploadsScreen(
         }
     }
 
-    // Background 7-day orphan check + initial Share-In organize handoff + full snapshot hydration
+    // Snapshot hydration + initial Share-In organize handoff, then the background 7-day orphan check
     LaunchedEffect(resolvedRepository, initialOrganizeUploadId, isArabic) {
         val repo = resolvedRepository ?: return@LaunchedEffect
         val (loadedRows, targetOrganize) = withContext(ioDispatcher) {
-            runCatching { repo.runOrphanCheckIfDue() }
             val loaded = loadRowsOffMain(repo)
             val target = initialOrganizeUploadId?.takeIf { it.isNotBlank() && it != handledOrganizeId }?.let { id ->
                 loaded.firstOrNull { it.upload.id == id }?.upload ?: runCatching { repo.getUpload(id) }.getOrNull()
@@ -203,11 +207,14 @@ fun UploadsScreen(
         }
         withContext(Dispatchers.Main.immediate) {
             rows = loadedRows
+            hasLoaded = true
             if (targetOrganize != null) {
                 handledOrganizeId = targetOrganize.id
                 organizingUpload = targetOrganize
             }
         }
+        // It only removes files without a row, so the list above does not need it first.
+        withContext(ioDispatcher) { runCatching { repo.runOrphanCheckIfDue() } }
     }
 
     // Multi-file SAF picker (`OpenMultipleDocuments`) routed strictly through Rust `postImportAction`
@@ -239,6 +246,7 @@ fun UploadsScreen(
             }
             withContext(Dispatchers.Main.immediate) {
                 rows = loadedRows
+                hasLoaded = true
                 isImporting = false
                 when (action) {
                     is FfiShareExtensionPostImportAction.OpenOrganizeSheet -> {
@@ -351,14 +359,33 @@ fun UploadsScreen(
     }
 
     val listState = rememberLazyListState()
-    val headerTitleAlpha by remember(rows.isEmpty()) {
+    val density = LocalDensity.current.density
+    val headerTitleAlpha by remember(rows.isEmpty(), density) {
         derivedStateOf {
             if (rows.isEmpty()) {
                 1f
-            } else if (listState.firstVisibleItemIndex > 0) {
-                1f
             } else {
-                ((listState.firstVisibleItemScrollOffset - 80f) / 40f).coerceIn(0f, 1f)
+                uploadsHeaderAlpha(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset, density)
+            }
+        }
+    }
+
+    // The bars of the playing row take the colors of its surah. Derived, so that the player's
+    // position updates do not recompose the whole screen.
+    val playingSurah by remember(resolvedRepository) {
+        derivedStateOf {
+            rows.firstOrNull { UserUpload.isTrackFor(playerState.currentTrack?.id, it.upload.id) }
+                ?.upload?.surahNumber
+        }
+    }
+    val playingPalette by produceState(emptyList<String>(), resolvedRepository, playingSurah) {
+        val engine = (resolvedRepository as? RustUploadsRepository)?.engine
+        val surah = playingSurah
+        value = if (engine == null || surah == null) {
+            emptyList()
+        } else {
+            withContext(ioDispatcher) {
+                runCatching { engine.meshPaletteForSurah(surah.toUShort()).colors }.getOrDefault(emptyList())
             }
         }
     }
@@ -398,7 +425,9 @@ fun UploadsScreen(
                 .padding(innerPadding),
         ) {
             CollectionMaxWidthWrapper(modifier = Modifier.fillMaxSize()) {
-                if (rows.isEmpty()) {
+                if (!hasLoaded) {
+                    // Only the top bar until the list has been read.
+                } else if (rows.isEmpty()) {
                     EmptyUploadsState(
                         isImporting = isImporting,
                         strings = strings,
@@ -548,6 +577,8 @@ fun UploadsScreen(
                                 formattedTitle = rowTitle,
                                 subtitle = rowSubtitle,
                                 isActiveTrack = isActiveTrack,
+                                isPlaying = isActiveTrack && playerState.isActivelyPlaying,
+                                paletteHexColors = playingPalette,
                                 strings = strings,
                                 optionsActions = rowActions,
                                 onClick = { playUploads(rows, index) },
@@ -809,3 +840,7 @@ fun UploadsScreen(
         )
     }
 }
+
+/** `CollectionStickyHeader.tsx`: the title fades in between 80 and 120 dp of scroll. */
+internal fun uploadsHeaderAlpha(firstVisibleIndex: Int, offsetPx: Int, density: Float): Float =
+    if (firstVisibleIndex > 0) 1f else ((offsetPx / density - 80f) / 40f).coerceIn(0f, 1f)

@@ -183,12 +183,8 @@ fun OrganizeRecitationContent(
     var selectedCustomReciterId by remember(initialDraft) { mutableStateOf(initialDraft.customReciterId) }
     var newCustomReciterName by remember(initialDraft) { mutableStateOf(initialDraft.newCustomReciterName) }
 
-    var selectedRewayah by remember(initialDraft) {
-        mutableStateOf<String?>(initialDraft.rewayah ?: DEFAULT_UPLOAD_REWAYAH)
-    }
-    var selectedStyle by remember(initialDraft) {
-        mutableStateOf<String?>(initialDraft.style ?: DEFAULT_UPLOAD_STYLE)
-    }
+    var selectedRewayah by remember(initialDraft) { mutableStateOf(initialDraft.rewayah) }
+    var selectedStyle by remember(initialDraft) { mutableStateOf(initialDraft.style) }
     var selectedRecordingType by remember(initialDraft) { mutableStateOf(initialDraft.recordingType) }
 
     var surahSearchQuery by remember(upload.id) { mutableStateOf("") }
@@ -244,10 +240,13 @@ fun OrganizeRecitationContent(
     val selectedCustomReciter: CustomReciter? = remember(selectedCustomReciterId, customReciters) {
         selectedCustomReciterId?.let { cid -> customReciters.firstOrNull { it.id == cid } }
     }
-    val hasSelectedReciter = !newCustomReciterName.isNullOrBlank() ||
-        selectedCustomReciter != null ||
-        selectedCatalogReciter != null ||
-        !selectedReciterId.isNullOrBlank()
+    // Null also for a stored id that no longer resolves, so that another reciter can be searched.
+    val resolvedReciterDisplay: String? = when {
+        !newCustomReciterName.isNullOrBlank() -> newCustomReciterName
+        selectedCustomReciter != null -> selectedCustomReciter.name
+        else -> selectedCatalogReciter?.localizedName(isArabic)
+    }
+    val hasSelectedReciter = resolvedReciterDisplay != null
 
     LaunchedEffect(repository, hasSelectedReciter, reciterSearchQuery, isArabic) {
         catalogReciterResults = if (hasSelectedReciter || reciterSearchQuery.isBlank()) {
@@ -276,6 +275,10 @@ fun OrganizeRecitationContent(
     val endValid = endVerseText.isBlank() ||
         (parsedEnd != null && parsedEnd in 1..maxVerses && (parsedStart == null || parsedEnd >= parsedStart))
 
+    // A surah upload shows and saves the defaults; other uploads keep only what they already had.
+    val shownRewayah = selectedRewayah ?: DEFAULT_UPLOAD_REWAYAH.takeIf { uploadType == UploadType.SURAH }
+    val shownStyle = selectedStyle ?: DEFAULT_UPLOAD_STYLE.takeIf { uploadType == UploadType.SURAH }
+
     val currentDraft = UploadOrganizeDraft(
         uploadType = uploadType,
         surahNumber = if (uploadType == UploadType.SURAH) selectedSurahNumber else null,
@@ -286,8 +289,8 @@ fun OrganizeRecitationContent(
         reciterId = selectedReciterId,
         customReciterId = selectedCustomReciterId,
         newCustomReciterName = newCustomReciterName,
-        rewayah = if (uploadType == UploadType.SURAH) selectedRewayah else null,
-        style = if (uploadType == UploadType.SURAH) selectedStyle else null,
+        rewayah = shownRewayah,
+        style = shownStyle,
         recordingType = selectedRecordingType,
     )
     // As in React Native, partial tags can be saved and an upload can go back to untagged.
@@ -295,12 +298,12 @@ fun OrganizeRecitationContent(
     val canSave = hasChanges && (uploadType != UploadType.SURAH || (startValid && endValid))
 
     val rewayahRowState = rememberLazyListState()
-    LaunchedEffect(rewayatOptions, selectedRewayah, moreOptionsExpanded) {
-        if (moreOptionsExpanded && rewayatOptions.isNotEmpty() && !selectedRewayah.isNullOrBlank()) {
+    LaunchedEffect(rewayatOptions, shownRewayah, moreOptionsExpanded) {
+        if (moreOptionsExpanded && rewayatOptions.isNotEmpty() && !shownRewayah.isNullOrBlank()) {
             val targetIdx = rewayatOptions.indexOfFirst { opt ->
-                selectedRewayah.equals(opt.canonicalApiName, ignoreCase = true) ||
-                    selectedRewayah.equals(opt.displayNameEn, ignoreCase = true) ||
-                    selectedRewayah.equals(opt.id, ignoreCase = true)
+                shownRewayah.equals(opt.canonicalApiName, ignoreCase = true) ||
+                    shownRewayah.equals(opt.displayNameEn, ignoreCase = true) ||
+                    shownRewayah.equals(opt.id, ignoreCase = true)
             }
             if (targetIdx >= 0) {
                 rewayahRowState.scrollToItem(targetIdx)
@@ -636,13 +639,6 @@ fun OrganizeRecitationContent(
                         allowsLetterSpacing = strings.allowsLetterSpacing,
                     )
 
-                    val resolvedReciterDisplay = when {
-                        !newCustomReciterName.isNullOrBlank() -> newCustomReciterName!!
-                        selectedCustomReciter != null -> selectedCustomReciter.name
-                        selectedCatalogReciter != null -> selectedCatalogReciter!!.localizedName(isArabic)
-                        else -> null
-                    }
-
                     if (resolvedReciterDisplay != null) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -840,7 +836,9 @@ fun OrganizeRecitationContent(
 
             // Unboxed centered `More Options` toggle (`OrganizeRecitationSheet.tsx:887-962`)
             // directly below Reciter, housing normal-case `Rewayah` + `Style` picklists
-            if (uploadType == UploadType.SURAH) {
+            if (uploadType == UploadType.SURAH ||
+                (uploadType == UploadType.OTHER && resolvedReciterDisplay != null)
+            ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -880,9 +878,9 @@ fun OrganizeRecitationContent(
                                     contentPadding = PaddingValues(end = 4.dp),
                                 ) {
                                     items(rewayatOptions, key = { it.id }) { option ->
-                                        val isSelected = selectedRewayah.equals(option.canonicalApiName, ignoreCase = true) ||
-                                            selectedRewayah.equals(option.displayNameEn, ignoreCase = true) ||
-                                            selectedRewayah.equals(option.id, ignoreCase = true)
+                                        val isSelected = shownRewayah.equals(option.canonicalApiName, ignoreCase = true) ||
+                                            shownRewayah.equals(option.displayNameEn, ignoreCase = true) ||
+                                            shownRewayah.equals(option.id, ignoreCase = true)
                                         OrganizePillChip(
                                             label = option.localizedLabel(isArabic),
                                             selected = isSelected,
@@ -899,7 +897,7 @@ fun OrganizeRecitationContent(
                             )
                             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 items(UploadRecitationStyle.entries, key = { it.id }) { styleOption ->
-                                    val isSelected = selectedStyle.equals(styleOption.id, ignoreCase = true)
+                                    val isSelected = shownStyle.equals(styleOption.id, ignoreCase = true)
                                     OrganizePillChip(
                                         label = strings.get(styleOption.i18nKey, styleOption.id),
                                         selected = isSelected,
