@@ -17,7 +17,6 @@ extension MushafReaderView {
             totalPages: store.totalPages,
             isScrollEnabled: store.activeDragSelection == nil,
             isVerticalScroll: store.isVerticalScroll,
-            isRegularWidth: isRegularWidth,
             isCompactLandscape: isCompactLandscape,
             isRecitationListening: canHideRecitationText,
             recitationWordStatuses: recitationWordStatuses,
@@ -78,7 +77,6 @@ extension MushafReaderView {
             allahNameHighlightEnabled: store.allahNameHighlightEnabled,
             allahNamePalette: store.allahNamePalette,
             arabicTextWeight: store.arabicTextWeight,
-            symmetricEdges: isRegularWidth,
             enablePinchZoom: true,
             isCompactLandscape: isCompactLandscape,
             isCurrentPage: isRecitationPage,
@@ -128,7 +126,6 @@ extension MushafReaderView {
 @Observable
 private final class MushafPagerRenderState {
     var language: LanguageCode
-    var isRegularWidth: Bool
     var isCompactLandscape: Bool
     var isRecitationListening: Bool
     var recitationWordStatuses: [String: HifzWordStatus]
@@ -142,7 +139,6 @@ private final class MushafPagerRenderState {
 
     init(
         language: LanguageCode,
-        isRegularWidth: Bool,
         isCompactLandscape: Bool,
         isRecitationListening: Bool,
         recitationWordStatuses: [String: HifzWordStatus],
@@ -153,7 +149,6 @@ private final class MushafPagerRenderState {
         recitedVerse: VerseKey?
     ) {
         self.language = language
-        self.isRegularWidth = isRegularWidth
         self.isCompactLandscape = isCompactLandscape
         self.isRecitationListening = isRecitationListening
         self.recitationWordStatuses = recitationWordStatuses
@@ -253,7 +248,6 @@ private struct MushafPagedCellContentView: View {
             allahNameHighlightEnabled: store.allahNameHighlightEnabled,
             allahNamePalette: store.allahNamePalette,
             arabicTextWeight: store.arabicTextWeight,
-            symmetricEdges: renderState.isRegularWidth,
             enablePinchZoom: true,
             isCompactLandscape: renderState.isCompactLandscape,
             isCurrentPage: isRecitationPage,
@@ -536,7 +530,6 @@ private final class MushafPagedReaderController: UIViewController, UICollectionV
         jumpNonce: UInt64,
         isScrollEnabled: Bool,
         isVerticalScroll: Bool,
-        isRegularWidth: Bool,
         isCompactLandscape: Bool,
         isRecitationListening: Bool,
         recitationWordStatuses: [String: HifzWordStatus],
@@ -547,7 +540,6 @@ private final class MushafPagedReaderController: UIViewController, UICollectionV
         recitedVerse: VerseKey?
     ) {
         if renderState.language != language { renderState.language = language }
-        if renderState.isRegularWidth != isRegularWidth { renderState.isRegularWidth = isRegularWidth }
         if renderState.isCompactLandscape != isCompactLandscape { renderState.isCompactLandscape = isCompactLandscape }
         if renderState.isRecitationListening != isRecitationListening { renderState.isRecitationListening = isRecitationListening }
         if renderState.recitationWordStatuses != recitationWordStatuses { renderState.recitationWordStatuses = recitationWordStatuses }
@@ -725,7 +717,6 @@ private struct MushafPagedCollectionHost: UIViewControllerRepresentable {
     let totalPages: UInt16
     let isScrollEnabled: Bool
     let isVerticalScroll: Bool
-    let isRegularWidth: Bool
     let isCompactLandscape: Bool
     let isRecitationListening: Bool
     let recitationWordStatuses: [String: HifzWordStatus]
@@ -738,7 +729,6 @@ private struct MushafPagedCollectionHost: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> MushafPagedReaderController {
         let state = MushafPagerRenderState(
             language: language,
-            isRegularWidth: isRegularWidth,
             isCompactLandscape: isCompactLandscape,
             isRecitationListening: isRecitationListening,
             recitationWordStatuses: recitationWordStatuses,
@@ -765,7 +755,6 @@ private struct MushafPagedCollectionHost: UIViewControllerRepresentable {
             jumpNonce: jumpNonce,
             isScrollEnabled: isScrollEnabled,
             isVerticalScroll: isVerticalScroll,
-            isRegularWidth: isRegularWidth,
             isCompactLandscape: isCompactLandscape,
             isRecitationListening: isRecitationListening,
             recitationWordStatuses: recitationWordStatuses,
