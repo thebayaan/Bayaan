@@ -119,8 +119,7 @@ extension AppWalkBrowseUITests {
 
         launch(["-BayaanOpenURL", "bayaan://reciter/mishary-alafasi/36"] + english)
         seeMiniPlayer("Ya-Sin")
-        waitForStillScreen()
-        openPlayer()
+        openPlayerAfterLink()
         require(anything(containing: "Hafs").exists, "Hafs for a link without a rewayah")
         shot("hafs")
 
@@ -137,8 +136,7 @@ extension AppWalkBrowseUITests {
         open("bayaan://reciter/mishary-alafasi/12?rewayah=\(rewayah)")
         see(element("reciter_detail_screen"), "the reciter's page after the link", timeout: 30)
         seeMiniPlayer("Yusuf")
-        waitForStillScreen()
-        openPlayer()
+        openPlayerAfterLink()
         let switcher = element("player_reciter_switcher_button")
         require(waitUntil(15) { switcher.label.contains("Kisa") }, "the rewayah of the link, not '\(switcher.label)'")
         shot("second-rewayah")
@@ -195,6 +193,31 @@ extension AppWalkBrowseUITests {
         scrollTo(option, method)
         option.tap()
         require(waitUntil(10) { option.isSelected }, "\(method) to be selected")
+    }
+
+    /// Twice the first tap on the mini player did nothing after a link had started the app and a surah.
+    func testQ_MiniPlayerAnswersAfterALink() {
+        flow = "first-tap"
+        for surah in [36, 18, 12, 67, 55] {
+            launch(["-BayaanOpenURL", "bayaan://reciter/mishary-alafasi/\(surah)"] + english)
+            see(element("reciter_detail_screen"), "the reciter's page after the link", timeout: 45)
+            require(waitUntil(45) { miniPlayerButton.exists && miniPlayerButton.label == "Pause" }, "surah \(surah) to play")
+            openPlayerAfterLink()
+        }
+        report()
+    }
+
+    private func openPlayerAfterLink() {
+        waitForStillScreen()
+        // The black screen of the start is still as well.
+        waitUntil(4) { false }
+        for attempt in 1...3 {
+            tap(miniPlayer, "the mini player")
+            if playPause.waitForExistence(timeout: 8) { return }
+            note(false, "tap \(attempt) on '\(miniPlayer.exists ? miniPlayer.label : "no mini player")' did nothing")
+            shot("tap-\(attempt)-lost")
+        }
+        require(false, "the full player after three taps")
     }
 
     private func longPressSurah(_ number: Int) {
