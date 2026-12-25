@@ -6,6 +6,7 @@ import android.graphics.Typeface
 import com.bayaan.core.ffi.BayaanEngine
 import com.bayaan.nativeapp.core.model.MushafScript
 import com.bayaan.nativeapp.core.model.RewayahId
+import com.bayaan.nativeapp.ui.study.indoPakTypeface
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
@@ -16,6 +17,8 @@ import java.util.concurrent.ConcurrentHashMap
  * fallback so Canvas Share Cards never fall back to Roboto when staged assets are present.
  */
 object ShareCardTypefaces {
+    private const val INDO_PAK_FONT = "DigitalKhattIndoPak.otf"
+
     private val cache = ConcurrentHashMap<String, Typeface>()
 
     fun load(
@@ -86,7 +89,9 @@ object ShareCardTypefaces {
             val extracted = File(fontsDir, name)
             val loaded = when {
                 extracted.isFile && extracted.length() > 0L ->
-                    runCatching { Typeface.createFromFile(extracted) }.getOrNull()
+                    // With the marks this font lacks, as on the page.
+                    (if (name == INDO_PAK_FONT) indoPakTypeface(fontsDir) else null)
+                        ?: runCatching { Typeface.createFromFile(extracted) }.getOrNull()
                 else -> loadFromAssets(context.assets, name)
             }
             if (loaded != null) {
