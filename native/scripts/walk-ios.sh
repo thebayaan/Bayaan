@@ -214,21 +214,28 @@ PY
   echo "files $(sudo -n lsof -n -P -p "$pid" 2>/dev/null | awk '$4 ~ /^[0-9]/' | wc -l | tr -d ' ')"
 }
 
-# Where files are that were shared into the app: still in the shared folder, or in the app's own.
+# Where the traces of files that were shared into the app are: the note that the share extension leaves
+# (bayaanShareKey), the shared files and the app's own copies. Only paths below the simulator's containers.
 share_state() {
-  local data="$HOME/Library/Developer/CoreSimulator/Devices/$UDID/data/Containers" group app plist
-  group="$(xcrun simctl get_app_container "$UDID" "$BUNDLE_ID" groups | awk '/group.com.bayaan/ {print $2; exit}')"
-  app="$(xcrun simctl get_app_container "$UDID" "$BUNDLE_ID" data)"
-  echo "shared folder: ${group#"$data"}"
-  (cd "$group" && find . -path ./Library/Caches -prune -o -type f -print | head -20)
-  for plist in "$group"/Library/Preferences/*.plist; do
-    echo "keys: $(plutil -convert json -o - "$plist" 2>&1 | cut -c1-900)"
-    plutil -extract bayaanShareKey raw -o - "$plist" 2>&1 | cut -c1-900
+  local data="$HOME/Library/Developer/CoreSimulator/Devices/$UDID/data/Containers" db
+  [[ -d "$data" ]] || { echo "no containers"; return 0; }
+  cd "$data" || return 0
+  echo "groups:"
+  grep -la 'group.com.bayaan' Shared/AppGroup/*/.com.apple.mobile_container_manager.metadata.plist 2>/dev/null | cut -d/ -f3 | tr '\n' ' '
+  echo "| note in:"
+  grep -rla bayaanShareKey --include='*.plist' --include='*.db*' . 2>/dev/null | head -8 || true
+  echo "| ShareInbox:"
+  find . -path '*ShareInbox*' 2>/dev/null | head -8
+  echo "| own copies:"
+  find . -path '*user-recitations*' 2>/dev/null | head -8
+  echo "| handoffs:"
+  find Data -name '*.db' -path '*Application*' 2>/dev/null | while read -r db; do
+    sqlite3 -readonly "$db" "select '$(basename "$db")', id, processed_at_ms, files_json from share_extension_handoffs" 2>/dev/null | cut -c1-600
   done
-  echo "own folder:"
-  (cd "$app/Documents" && find . -path '*user-recitations*' | head -10)
-  xcrun simctl spawn "$UDID" log show --last 3m --style compact \
-    --predicate 'process == "ShareExtension" OR eventMessage CONTAINS "BayaanShareExtension"' | tail -8 | cut -c1-250
+  echo "| log:"
+  xcrun simctl spawn "$UDID" log show --last 4m --style compact \
+    --predicate 'eventMessage CONTAINS "BayaanShareExtension" OR (eventMessage CONTAINS "group.com.bayaan" AND messageType >= 16)' 2>/dev/null |
+    tail -8 | cut -c1-260
 }
 
 # Does what a flow asks for by an empty file, and answers with one. The network comes back by itself.
@@ -260,7 +267,7 @@ help_flows() {
     fi
     if [[ -e "$ask/share-state" ]]; then
       rm -f "$ask/share-state"
-      share_state 2>&1 | tr '\n' ' ' | cut -c1-3000 >"$ask/share-state-part" || true
+      (share_state) 2>&1 | tr '\n' ' ' | cut -c1-3000 >"$ask/share-state-part" || true
       mv "$ask/share-state-part" "$ask/share-state-done"
     fi
     if [[ -e "$ask/network-off" ]]; then
