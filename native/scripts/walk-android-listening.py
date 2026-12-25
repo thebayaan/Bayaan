@@ -105,13 +105,32 @@ def scroll_to(wanted, swipes=30):
     raise Failed(f"nothing in the list says '{getattr(wanted, 'pattern', wanted)}'")
 
 
+def tap_rewayah(name):
+    """Chooses a rewayah on the page of a reciter, whose row of tabs is wider than the screen."""
+    is_tab = re.compile(r"^[^\W\d][^·\d]* · \w+$")
+    find(is_tab, seconds=30)
+    for start, end in [(900, 250)] * 4 + [(250, 900)] * 6:
+        screen = elements()
+        width = max(e.box[2] for e in screen)
+        tabs = [e for e in screen if is_tab.match(e.text)]
+        whole = [e for e in tabs if e.text.startswith(name) and e.box[0] >= 20 and e.box[2] <= width - 20]
+        if whole:
+            shell("input tap {} {}".format(*whole[0].center))
+            time.sleep(1.5)
+            return
+        expect(tabs, "the page shows no rewayah")
+        shell(f"input swipe {start} {tabs[0].center[1]} {end} {tabs[0].center[1]} 500")
+        time.sleep(1)
+    raise Failed(f"no tab says '{name}'")
+
+
 def reciter_page(slug="mishary-alafasi", name=walk.RECITER, order="Desc"):
     """The page of a reciter. From the last surah on, the short ones are on the screen."""
     open_link(f"bayaan://reciter/{slug}")
     find(name)
     if slug == "mishary-alafasi":
         # The page opens on the rewayah of last time.
-        tap(re.compile("^Hafs"))
+        tap_rewayah("Hafs")
     tap(order)
 
 
@@ -129,7 +148,7 @@ def play_surah(surah, **page):
 def play_rewayah(name, rewayah, order="Desc"):
     """Plays a surah of a reciter who has it in several rewayat."""
     reciter_page(slug="mahmoud-khalil-al-hussary", name="Mahmoud Khalil Al-Hussary", order=order)
-    tap(re.compile(f"^{rewayah}"))
+    tap_rewayah(rewayah)
     time.sleep(2)
     x, y = surah_row(name).center
     shell(f"input tap {x} {y}")
