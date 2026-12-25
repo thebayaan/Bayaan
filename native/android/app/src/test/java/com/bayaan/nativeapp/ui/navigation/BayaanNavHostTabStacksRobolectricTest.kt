@@ -16,6 +16,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -121,7 +122,11 @@ class BayaanNavHostTabStacksRobolectricTest {
             Tagged("screen_home")
         },
         surahs = { Tagged("screen_surahs") },
-        search = { Tagged("screen_search") },
+        search = {
+            var typed by rememberSaveable { mutableIntStateOf(0) }
+            Tagged("screen_search")
+            Text("search_typed:$typed", modifier = Modifier.testTag("search_state").clickable { typed += 1 })
+        },
         collection = { scope ->
             key(scope.collectionNavNonce) {
                 remember { ++collectionMounts }
@@ -486,6 +491,18 @@ class BayaanNavHostTabStacksRobolectricTest {
         press("Home")
         open(DeepLinkTarget.Tab(BayaanRoutes.SEARCH))
         assertRoute(BayaanRoutes.SEARCH)
+    }
+    // @ai-end
+
+    // @ai-start
+    @Test
+    fun backFromATabsFirstPageGoesHomeAndKeepsWhatWasOnIt() = withHost {
+        press("Search")
+        composeRule.onNodeWithTag("search_state").performClick()
+        back()
+        assertRoute(BayaanRoutes.HOME)
+        press("Search")
+        composeRule.onNodeWithText("search_typed:1").assertExists()
     }
     // @ai-end
 
