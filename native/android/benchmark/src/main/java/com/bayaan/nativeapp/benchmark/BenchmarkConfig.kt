@@ -20,7 +20,7 @@ import org.junit.Assert.assertTrue
  * Targets the authoritative Play Store package identity (`com.bayaan.app`, `ANDROID_SPEC.md §2.1`)
  * and aligns selectors directly with production Compose semantics in:
  * - `HomeScreen.kt`: `testTag("home_screen_root")`, `testTag("home_shelf_list")`
- * - `MushafCanvas.kt` & `QcfPageCanvas.kt`: `semantics { contentDescription = "Mushaf page $page..." }`
+ * - `MushafCanvas.kt` & `QcfPageCanvas.kt`: `semantics { contentDescription = "Mushaf, Page $page..." }`
  * - `MushafScreen.kt`: physical-RTL `HorizontalPager(reverseLayout = true)`
  */
 internal object BenchmarkConfig {
@@ -102,7 +102,7 @@ internal object BenchmarkConfig {
     /**
      * Waits until the main Bayaan process window is foregrounded and either the hydrated
      * Home shelf list (`home_shelf_list` / scrollable root) or a restored Mushaf page canvas
-     * (`Mushaf page ...`) has rendered its first interactive content frame.
+     * (`Mushaf, Page ...`) has rendered its first interactive content frame.
      */
     fun waitForInitialContentReady(
         device: UiDevice,
@@ -122,7 +122,7 @@ internal object BenchmarkConfig {
                 device.hasObject(By.res("home_shelf_list")) ||
                 device.hasObject(By.res(pkg, "home_screen_root")) ||
                 device.hasObject(By.res("home_screen_root")) ||
-                device.hasObject(By.descContains("Mushaf page")) ||
+                device.hasObject(By.descContains("Mushaf, Page")) ||
                 device.hasObject(By.pkg(pkg).scrollable(true))
             ) {
                 device.waitForIdle(PAGE_SETTLE_IDLE_MS)
@@ -136,8 +136,8 @@ internal object BenchmarkConfig {
 
     /**
      * Waits until a Mushaf page (`MushafCanvas` or `QcfPageCanvas`) exposes the accessibility node
-     * `"Mushaf page <N>, <Surah>"`. The surah is only named once the page data is loaded; before that the
-     * node of the still empty page reads `"Mushaf page <N>"`. UiAutomator matches the whole description,
+     * `"Mushaf, Page <N>, <Surah>"`. The surah is only named once the page data is loaded; before that the
+     * node of the still empty page reads `"Mushaf, Page <N>"`. UiAutomator matches the whole description,
      * so the pattern has to cover the surah too.
      */
     fun waitForMushafPageRendered(
@@ -146,9 +146,9 @@ internal object BenchmarkConfig {
         timeoutMs: Long = CONTENT_READY_TIMEOUT_MS,
     ) {
         val selector = if (expectedPage != null) {
-            By.desc(Pattern.compile("Mushaf page $expectedPage, .+"))
+            By.desc(Pattern.compile("Mushaf, Page $expectedPage, .+"))
         } else {
-            By.desc(Pattern.compile("Mushaf page \\d+, .+"))
+            By.desc(Pattern.compile("Mushaf, Page \\d+, .+"))
         }
         val found = device.wait(Until.hasObject(selector), timeoutMs)
         assertTrue(

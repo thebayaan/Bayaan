@@ -49,7 +49,7 @@ non-rooted Android 10–16 devices.
   display readiness directly to `StartupTimingMetric()`.
 - **UiAutomator Selectors:** `HomeScreen` exposes `testTagsAsResourceId = true` for `home_screen_root` /
   `home_shelf_list`, and `BenchmarkConfig.waitForMushafPageRendered` matches the whole description
-  `Mushaf page <N>, <Surah>`, which a page only has once its data is loaded.
+  `Mushaf, Page <N>, <Surah>`, which a page only has once its data is loaded.
 - **Baseline Profile Resilience:** Suites configure
   `CompilationMode.Partial(baselineProfileMode = BaselineProfileMode.UseIfAvailable, warmupIterations = 3)`
   so physical-device runs work cleanly both before and after shipping custom `baseline-prof.txt` profiles.
