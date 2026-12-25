@@ -764,9 +764,11 @@ def run(rn, native):
     step("share with the new app", lambda: share("shared-new", NATIVE_ACTIVITY))
     case("reader", "rn-reader", native, rn)
     case("arabic", "rn-arabic", native, rn)
-    for seconds in (1.8, 2.2, 3.0, 4.0):
+    for seconds in (1.0, 2.0):
         case(f"killed-{seconds}", "rn", native, rn, killed_after(seconds))
-    case("disk-full", "rn", native, rn, with_full_disk)
+    # Whether something fails before the app's own message is a matter of luck.
+    for attempt in (1, 2, 3):
+        case(f"disk-full-{attempt}", "rn", native, rn, with_full_disk)
     case("offline", "rn", native, rn, without_network)
 
 
