@@ -443,7 +443,9 @@ jobs:
             contains(github.event.head_commit.message, '[android-walks-browse]') && '["browse"]' ||
             contains(github.event.head_commit.message, '[android-walks-listening]') && '["listening"]' ||
             contains(github.event.head_commit.message, '[android-walks-reading]') && '["reading"]' ||
-            '["browse", "listening", "reading"]') }}
+            contains(github.event.head_commit.message, '[android-walks-devotion]') && '["devotion"]' ||
+            contains(github.event.head_commit.message, '[android-walks-conditions]') && '["conditions"]' ||
+            '["browse", "listening", "reading", "devotion", "conditions"]') }}
     concurrency:
       group: native-android-walks-${{ matrix.part }}-${{ github.ref }}
       cancel-in-progress: true
