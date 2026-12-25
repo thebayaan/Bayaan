@@ -17,6 +17,7 @@ import com.bayaan.nativeapp.core.model.UserPreferences
 import com.bayaan.nativeapp.i18n.BayaanStrings
 import com.bayaan.nativeapp.ui.player.sheets.AmbientMixerSheet
 import com.bayaan.nativeapp.ui.player.sheets.FollowAlongInfoSheet
+import com.bayaan.nativeapp.ui.player.sheets.RepeatSeed
 import com.bayaan.nativeapp.ui.player.sheets.RepeatStudioSheet
 import com.bayaan.nativeapp.ui.player.sheets.SleepTimerOptions
 import com.bayaan.nativeapp.ui.player.sheets.SleepTimerSheet
@@ -31,7 +32,7 @@ internal fun PlayerControlSheets(
     actions: PlayerActions,
     language: LanguageCode,
     surahId: Int?,
-    repeatSeedAyahState: MutableState<Int?>,
+    repeatSeedState: MutableState<RepeatSeed?>,
     track: AudioTrack,
     prefs: UserPreferences,
     useTabletOptionsDropdown: Boolean,
@@ -49,7 +50,7 @@ internal fun PlayerControlSheets(
     onDismiss: () -> Unit,
 ) {
     var overlay by overlayState
-    var repeatSeedAyah by repeatSeedAyahState
+    var repeatSeed by repeatSeedState
     when (overlay.sheet) {
         PlayerSheet.SPEED -> {
             SpeedPickerSheet(
@@ -86,7 +87,7 @@ internal fun PlayerControlSheets(
             RepeatStudioSheet(
                 surahId = surahId ?: 1,
                 currentAyah = currentAyah,
-                seedAyah = repeatSeedAyah,
+                seed = repeatSeed,
                 currentRate = state.playbackRate,
                 repeatStudio = effectiveRepeatState,
                 activeSource = state.activeSource,
@@ -95,7 +96,7 @@ internal fun PlayerControlSheets(
                 onStart = { request, rate -> actions.onStartRepeatStudio(request, rate) },
                 onStop = actions.onStopRepeatStudio,
                 onDismiss = {
-                    repeatSeedAyah = null
+                    repeatSeed = null
                     overlay = overlay.reduce(PlayerOverlayEvent.CloseSheet)
                 },
                 language = language,

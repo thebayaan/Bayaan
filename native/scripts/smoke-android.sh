@@ -7,7 +7,7 @@
 # Usage:
 #   ./scripts/smoke-android.sh <path/to/app.apk> <output-dir>
 #
-# Output: one PNG for each screen, plus logcat.txt.
+# Output: a PNG and the element tree (XML) of each screen, plus logcat.txt.
 
 set -euo pipefail
 
@@ -32,6 +32,8 @@ check_screen() {
   local name="$1" running crashes
   sleep "$SETTLE_SECONDS"
   adb exec-out screencap -p >"$OUT/$name.png" || true
+  adb shell uiautomator dump /data/local/tmp/ui.xml >/dev/null 2>&1 &&
+    adb exec-out cat /data/local/tmp/ui.xml >"$OUT/$name.xml" || true
   running="$(adb shell pidof "$PACKAGE" | tr -d '\r' || true)"
   crashes="$(adb logcat -d -b crash || true)"
   if [[ -n "$running" && "$crashes" != *"Process: $PACKAGE"* ]]; then
@@ -49,6 +51,21 @@ open_link() {
   check_screen "$1"
 }
 
+# tap_text <text>: taps the first element that shows this text. Does nothing when there is none.
+tap_text() {
+  local bounds
+  adb shell uiautomator dump /data/local/tmp/ui.xml >/dev/null 2>&1 || true
+  bounds="$(adb shell cat /data/local/tmp/ui.xml 2>/dev/null | tr '>' '\n' | grep -m1 -F "text=\"$1\"" |
+    sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p' || true)"
+  if [[ -z "$bounds" ]]; then
+    echo "::warning::Nothing on the screen says '$1'"
+    return 0
+  fi
+  read -r left top right bottom <<<"$bounds"
+  adb shell input tap $(((left + right) / 2)) $(((top + bottom) / 2))
+  sleep 3
+}
+
 adb shell am start -W -n "$PACKAGE/com.bayaan.nativeapp.MainActivity" || failed=1
 # The first start unpacks the databases.
 SETTLE_SECONDS=30 check_screen 01-first-start
@@ -60,6 +77,9 @@ check_screen 02-second-start
 open_link 03-home 'bayaan://home'
 open_link 04-surahs 'bayaan://surahs'
 open_link 05-search 'bayaan://search'
+tap_text 'Search surahs, reciters or ayahs'
+adb shell input text mercy
+SETTLE_SECONDS=10 check_screen 05-search-results
 open_link 06-collection 'bayaan://collection'
 open_link 07-settings 'bayaan://settings'
 open_link 08-adhkar 'bayaan://adhkar'
@@ -73,12 +93,21 @@ adb shell input swipe 540 1000 540 1000 900
 SETTLE_SECONDS=4 check_screen 14-verse-sheet
 adb shell input keyevent KEYCODE_BACK
 
-# The play button of the reader, then a recitation in the main player. Both stream.
+# The play button of the reader asks for a reciter first. Then a recitation in the main player.
+# Both stream.
 open_link 15-mushaf-before-play 'bayaan://mushaf?page=1'
 adb shell input tap 540 2270
+SETTLE_SECONDS=4 check_screen 15-playback-settings
+tap_text 'Select Reciter'
+SETTLE_SECONDS=4 check_screen 15-select-reciter
+tap_text 'Mishary Alafasi'
+tap_text 'Play'
 SETTLE_SECONDS=15 check_screen 16-mushaf-playing
 open_link 17-reciter-link 'bayaan://reciter/mishary-alafasi/18'
 SETTLE_SECONDS=15 open_link 18-player 'bayaan://player'
+adb shell cmd statusbar expand-notifications
+SETTLE_SECONDS=5 check_screen 18-notification
+adb shell cmd statusbar collapse
 
 adb shell cmd uimode night yes
 open_link 19-home-dark 'bayaan://home'
@@ -95,6 +124,8 @@ adb shell cmd locale set-app-locales "$PACKAGE" --locales en
 adb shell wm size 2560x1600
 adb shell wm density 240
 open_link 24-home-tablet 'bayaan://home'
+open_link 24-surahs-tablet 'bayaan://surahs'
+open_link 24-reciter-tablet 'bayaan://reciter/mishary-alafasi'
 open_link 25-mushaf-tablet 'bayaan://mushaf?page=42'
 open_link 26-player-tablet 'bayaan://player'
 adb shell wm size reset

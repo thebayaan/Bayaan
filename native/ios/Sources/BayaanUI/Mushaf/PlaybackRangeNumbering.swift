@@ -52,6 +52,21 @@ final class PlaybackRangeNumbering {
         return (Self.firstHafsVerse(of: first), Self.lastHafsVerse(of: last))
     }
 
+    /// The picked verses of this mushaf, for the player; nil where the numbers are Hafs.
+    func targets(from start: VerseKey, to end: VerseKey) -> (first: AudioUnitTargetModel, last: AudioUnitTargetModel)? {
+        guard usesUnits,
+              let first = unit(start).flatMap(AudioUnitTargetModel.init(unit:)),
+              let last = unit(end).flatMap(AudioUnitTargetModel.init(unit:))
+        else { return nil }
+        return (first, last)
+    }
+
+    /// The number of a stored verse in this picker; nil when there is none or it is of another mushaf.
+    func verse(of target: AudioUnitTargetModel?) -> VerseKey? {
+        guard usesUnits, let target, target.rewayah == rewayah else { return nil }
+        return VerseKey(surah: target.surah, ayah: target.ayah)
+    }
+
     private func units(of surah: UInt16) -> [VerseUnitModel] {
         if let cached = unitsBySurah[surah] { return cached }
         let loaded = loadUnits(surah)

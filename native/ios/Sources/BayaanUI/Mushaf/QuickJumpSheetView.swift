@@ -40,7 +40,7 @@ public struct QuickJumpSheetView: View {
     }
 
     public var body: some View {
-        let theme = store.themeSpec
+        let theme = store.themeSpec.chrome
         let searchPlaceholder = t(
             "reader:search.placeholder",
             fallbackEn: "Search surahs, ayahs, pages, or juz…",
@@ -98,11 +98,11 @@ public struct QuickJumpSheetView: View {
                                 } label: {
                                     Text(localizedTabTitle(tab))
                                         .font(BayaanFont.ui(size: 12.5, weight: .semibold, language: activeLanguage))
-                                        .foregroundStyle(active ? theme.background : theme.text)
+                                        .foregroundStyle(theme.text)
                                         .padding(.horizontal, 13)
                                         .padding(.vertical, 7)
                                         .background(
-                                            active ? theme.accent : theme.sheetCardBackground,
+                                            active ? theme.text.opacity(0.10) : theme.sheetCardBackground,
                                             in: Capsule()
                                         )
                                         .overlay(

@@ -44,7 +44,7 @@ enum ReadingListRowBuilder {
         dataSource: any MushafStudyDataSource,
         canceller: MushafOperationCanceller,
         pageLayout: (UInt16) -> PageLayout? = { _ in nil },
-        verseUnits: (UInt16) -> [VerseUnitModel] = { _ in [] }
+        verseUnits: (UInt16) throws -> [VerseUnitModel] = { _ in [] }
     ) -> ReadingListPageContent? {
         if canceller.isCancelled { return nil }
         let ranged = dataSource.getVerseByVersePageRange(
@@ -73,11 +73,17 @@ enum ReadingListRowBuilder {
         var wordMushafTexts: [String: [VerseKey: [UInt16: String]]] = [:]
         var startedSurahs: Set<UInt16> = []
         var unitsBySurah: [UInt16: [VerseUnitModel]] = [:]
+        var unitsFailed = false
         // Hafs verses are never divided.
         func units(of surah: UInt16) -> [VerseUnitModel] {
             guard key.rewayah != .hafs else { return [] }
             if let read = unitsBySurah[surah] { return read }
-            let read = verseUnits(surah)
+            var read: [VerseUnitModel] = []
+            do {
+                read = try verseUnits(surah)
+            } catch {
+                unitsFailed = true
+            }
             unitsBySurah[surah] = read
             return read
         }
@@ -174,6 +180,11 @@ enum ReadingListRowBuilder {
             )
         }
         if canceller.isCancelled { return nil }
+        // Without its verse units a rewayah's rows would carry Hafs numbers under its name (RN
+        // `ReadingPageView.tsx`): no rows, which the loader takes as a failed page.
+        if unitsFailed {
+            return ReadingListPageContent(rows: [], shadedThemeVerses: [])
+        }
         return ReadingListPageContent(
             rows: rows,
             shadedThemeVerses: shaded,
@@ -280,6 +291,13 @@ enum ReadingListRowBuilder {
     }
 }
 
+/// What the reading list has of a page.
+enum ReadingListPageState: Equatable {
+    case loading
+    case failed
+    case ready
+}
+
 /// Loads the reading list's pages one at a time off the main thread, nearest to the reader first.
 @MainActor
 @Observable
@@ -287,8 +305,11 @@ final class ReadingListRowLoader {
     typealias Build = @Sendable (UInt16, ReadingListContentKey, MushafOperationCanceller) -> ReadingListPageContent?
 
     private(set) var pages: [UInt16: ReadingListPageContent] = [:]
-    /// Grows whenever `pages` changes.
+    /// Grows whenever `pages` or `failed` changes.
     private(set) var revision = 0
+    /// Pages that could not be read. They are not asked for again until `retry`, other settings, or a
+    /// return to them.
+    private(set) var failed: Set<UInt16> = []
 
     @ObservationIgnored private var key: ReadingListContentKey?
     @ObservationIgnored private var build: Build?
@@ -307,6 +328,12 @@ final class ReadingListRowLoader {
         pages[page]?.rows ?? []
     }
 
+    /// A page built from earlier settings stays ready while its new rows load.
+    func state(of page: UInt16) -> ReadingListPageState {
+        if pages[page] != nil { return .ready }
+        return failed.contains(page) ? .failed : .loading
+    }
+
     /// `true` once `page` has rows built from the current settings.
     func isCurrent(_ page: UInt16) -> Bool {
         pages[page] != nil && !stale.contains(page)
@@ -318,6 +345,10 @@ final class ReadingListRowLoader {
             self.key = key
             stop()
             stale = loadedPages
+            if !failed.isEmpty {
+                failed = []
+                revision += 1
+            }
         }
         self.build = build
     }
@@ -325,6 +356,16 @@ final class ReadingListRowLoader {
     /// Asks for the pages around `page`; pages asked for earlier and not yet begun are dropped.
     func focus(on page: UInt16, radius: Int, totalPages: UInt16) {
         wanted = ReadingListPaging.wantedPages(around: page, radius: radius, totalPages: totalPages)
+        if !failed.isSubset(of: wanted) {
+            failed.formIntersection(wanted)
+            revision += 1
+        }
+        loadNext()
+    }
+
+    func retry(_ page: UInt16) {
+        guard failed.remove(page) != nil else { return }
+        revision += 1
         loadNext()
     }
 
@@ -354,7 +395,7 @@ final class ReadingListRowLoader {
 
     private func loadNext() {
         guard worker == nil, let key, let build,
-              let page = wanted.first(where: { !isCurrent($0) })
+              let page = wanted.first(where: { !isCurrent($0) && !failed.contains($0) })
         else { return }
         let startedIn = generation
         let canceller = MushafOperationCanceller()
@@ -372,7 +413,14 @@ final class ReadingListRowLoader {
         worker = nil
         canceller = nil
         guard let content else { return }
-        pages[page] = content
+        // Every mushaf page holds a verse, so no rows means that it could not be read. The rows of
+        // earlier settings go too: they can be of another text.
+        if content.rows.isEmpty {
+            pages[page] = nil
+            failed.insert(page)
+        } else {
+            pages[page] = content
+        }
         stale.remove(page)
         revision += 1
         loadNext()

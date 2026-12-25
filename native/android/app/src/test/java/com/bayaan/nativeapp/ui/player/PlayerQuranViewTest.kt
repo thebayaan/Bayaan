@@ -15,6 +15,9 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -24,6 +27,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
@@ -49,6 +53,8 @@ import com.bayaan.nativeapp.i18n.BayaanLocalizationController
 import com.bayaan.nativeapp.i18n.BayaanLocalizationProvider
 import com.bayaan.nativeapp.i18n.UniFfiRustI18nBridge
 import com.bayaan.nativeapp.ui.components.LocalBayaanRepository
+import com.bayaan.nativeapp.ui.mushaf.EngineUnitMarksSource
+import com.bayaan.nativeapp.ui.mushaf.MushafUnitMarksSource
 import com.bayaan.nativeapp.ui.theme.BayaanTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
@@ -312,6 +318,7 @@ class PlayerQuranViewTest {
         locked: Boolean = true,
         rewayah: RewayahId? = RewayahId.HAFS,
         readingAids: PlayerReadingAids = english,
+        unitMarksSource: MushafUnitMarksSource = rememberEngineUnitMarksSource(),
         selection: PlayerVerseSelection? = null,
         isInBasmalaIntro: Boolean = false,
         trackingUnavailable: Boolean = false,
@@ -335,7 +342,29 @@ class PlayerQuranViewTest {
             onOpenVerseRow = onOpen,
             trackingUnavailable = trackingUnavailable,
             readingAids = readingAids,
+            unitMarksSource = unitMarksSource,
         )
+    }
+
+    @Test
+    fun aMarkOnOnePartOfADividedVerseShowsOnThatPartOnly() = withSession { session ->
+        val warshSeventh = runBlocking {
+            val unit = session.repository.rewayahVerseUnitsForSurah(RewayahId.WARSH, 1).single { it.key == "1:7" }
+            assertEquals("Hafs 1:7 is divided", 3, unit.anchorKey.split(':').size)
+            session.repository.addNote(listOf(VerseKey(1, 7)), "note", rewayah = RewayahId.WARSH, anchors = listOf(unit.anchorKey))
+            unit
+        }
+        val source = EngineUnitMarksSource(Dispatchers.Unconfined) { session.nativeEngine.engine }
+        composeRule.setContent {
+            Shell(session) { Player(session.repository, rewayah = RewayahId.WARSH, unitMarksSource = source) }
+        }
+        composeRule.waitForIdle()
+        val inRow = hasAnyAncestor(hasTestTag("player_verse_${warshSeventh.key}"))
+        composeRule.onNodeWithTag("player_quran_list").performScrollToNode(hasTestTag("player_verse_1:7"))
+        composeRule.waitForIdle()
+        val note = hasContentDescription("Notes")
+        assertEquals(1, composeRule.onAllNodes(note, useUnmergedTree = true).fetchSemanticsNodes().size)
+        assertEquals(1, composeRule.onAllNodes(note and inRow, useUnmergedTree = true).fetchSemanticsNodes().size)
     }
 
     @Test

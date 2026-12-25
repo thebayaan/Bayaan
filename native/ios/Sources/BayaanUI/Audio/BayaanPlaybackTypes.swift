@@ -63,6 +63,10 @@ public struct VerseRepeatStudioConfig: Hashable, Codable, Sendable {
     public var rangeRepeatCount: Int
     public var rate: Float
     public var isActive: Bool
+    /// The range as verses of another rewayah, which can begin or end inside a Hafs verse. Together they
+    /// replace `fromAyah` and `toAyah`, which then hold the Hafs verses around them.
+    public var startUnit: AudioUnitTargetModel?
+    public var endUnit: AudioUnitTargetModel?
 
     public init(
         surahNumber: UInt16 = 1,
@@ -71,7 +75,9 @@ public struct VerseRepeatStudioConfig: Hashable, Codable, Sendable {
         verseRepeatCount: Int = 2,
         rangeRepeatCount: Int = 1,
         rate: Float = 1.0,
-        isActive: Bool = false
+        isActive: Bool = false,
+        startUnit: AudioUnitTargetModel? = nil,
+        endUnit: AudioUnitTargetModel? = nil
     ) {
         let total = max(UInt16(1), QuranCatalog.verseCount(forSurah: surahNumber))
         let clampedFrom = min(total, max(1, fromAyah))
@@ -83,6 +89,8 @@ public struct VerseRepeatStudioConfig: Hashable, Codable, Sendable {
         self.rangeRepeatCount = max(0, rangeRepeatCount)
         self.rate = min(2.0, max(0.5, rate))
         self.isActive = isActive
+        self.startUnit = startUnit
+        self.endUnit = endUnit
     }
 
     public mutating func clampRange() {

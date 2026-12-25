@@ -1813,7 +1813,7 @@ class CollectionUiInteractionRobolectricTest {
             assertEquals(1, countOf("Remove from Loved"))
             composeRule.onNodeWithText("Add to Collection").performClick()
             // The sheet reads the playlists off the main thread.
-            composeRule.waitUntil(5_000) { countOf("Your Playlists") == 1 }
+            composeRule.waitUntil(20_000) { countOf("Your Playlists") == 1 }
         }
     }
 

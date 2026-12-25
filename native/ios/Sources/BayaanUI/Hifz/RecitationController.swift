@@ -42,6 +42,8 @@ public protocol HifzEngineBackend: AnyObject, Sendable {
     ) -> [HifzWordState]
     func isFollowLocked() -> Bool
     func followSnapshot() -> [HifzWordState]
+    /// The outcome of every word of the take, passages left behind included, once the take is finished.
+    func takeWordStates() -> [HifzWordState]
     func feedPcmChunkLe(_ pcmI16Le: Data) -> HifzPcmStepLe
     func feedPcmChunkLe(_ pcmI16Le: Data, nowMs: UInt64) -> HifzPcmStepLe
     func drainTailWindows() -> HifzTailWindows
@@ -84,6 +86,8 @@ public protocol HifzEngineBackend: AnyObject, Sendable {
     func dismissMistake(wordIndex: UInt32, added: Bool) -> HifzStepDiffLe
     func dismissedMistakes() -> [HifzMistakeEntry]
     func setCurrentMushafPage(_ page: UInt16)
+    /// The page a running free take is on now, with what `startFreeFollowSessionV1` takes for a page.
+    func setPageHint(hint: VerseKey?, pageAyat: [VerseKey])
     func checkAutoPageTurn(script: MushafScript) -> HifzAutoPageTurn?
     func identicalAyatOf(surah: UInt16, ayah: UInt16) -> [VerseKey]
     func markAtChar(spans: [HifzLineWordCharSpan], charIndex: UInt32, marks: [HifzWordMark]) -> HifzWordMark?
@@ -161,6 +165,15 @@ public extension HifzEngineBackend {
 
     func followSnapshot() -> [HifzWordState] {
         []
+    }
+
+    func takeWordStates() -> [HifzWordState] {
+        followSnapshot()
+    }
+
+    func setPageHint(hint: VerseKey?, pageAyat: [VerseKey]) {
+        _ = hint
+        _ = pageAyat
     }
 
     func feedPcmChunkLe(_ pcmI16Le: Data, nowMs: UInt64) -> HifzPcmStepLe {
@@ -1238,6 +1251,31 @@ public final class IosRecitationController {
         engine.setCurrentMushafPage(page)
     }
 
+    /// As above, for a page the reader shows. A free take that is loading or running also gets the
+    /// page's ayahs when the page changed, so that its next search for the reader's place starts there.
+    public func setCurrentMushafPage(_ page: UInt16, pageAyat: () -> [VerseKey]) {
+        let isNewPage = page != activeMushafPage
+        setCurrentMushafPage(page)
+        guard isNewPage, isFreeRecitationMode,
+              activeMode == .followAlong || uiState.phase == .loadingEngine
+        else { return }
+        let ayat = pageAyat()
+        guard !ayat.isEmpty else { return }
+        freeRecitationHint = ayat.first
+        freeRecitationPageAyat = ayat
+        // A take that is still loading starts with them.
+        if activeMode == .followAlong { sendPageHint() }
+    }
+
+    private func sendPageHint() {
+        let engineRef = engine
+        let hint = freeRecitationHint
+        let ayat = freeRecitationPageAyat
+        pipelineQueue.async {
+            engineRef.setPageHint(hint: hint, pageAyat: ayat)
+        }
+    }
+
     public func setCheckMistakesEnabled(_ enabled: Bool) {
         uiState.checkMistakesEnabled = enabled
     }
@@ -1447,6 +1485,8 @@ public final class IosRecitationController {
 
         do {
             activeMode = .followAlong
+            // The page changed while the session was starting.
+            if freeMode && freeRecitationPageAyat != freePageAyat { sendPageHint() }
             sessionStartedAtMs = Self.currentUnixMs()
             captureState.resetSessionClock()
             sessionMonotonicStartNs = DispatchTime.now().uptimeNanoseconds
@@ -1655,6 +1695,8 @@ public final class IosRecitationController {
                         marks = engineRef.activeMarks()
                     }
                     takeWordsRef.note(lastWords)
+                    let takeStates = engineRef.takeWordStates()
+                    takeWordsRef.settle(shownMistakes?.words(takeStates) ?? takeStates)
                     let dismissed = engineRef.dismissedMistakes()
                     let stats = engineRef.judgeStats()
                     continuation.resume(returning: (pending, marks, dismissed, stats))

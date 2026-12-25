@@ -24,6 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.bayaan.core.ffi.FfiAudioUnitTarget
 import com.bayaan.core.ffi.FfiRepeatStudioRequest
 import com.bayaan.nativeapp.core.RepeatStudioUiState
 import com.bayaan.nativeapp.core.RustQuranMetadata
@@ -59,6 +60,10 @@ data class RepeatStudioStrings(
 /** Canonical Repeat Studio pass presets: `1 time`, `2 times`, `3 times`, `0` (`Loop`). */
 private val RepeatStudioCountPresets: List<Int> = listOf(1, 2, 3, 0)
 
+/** Hafs verses to repeat; [unit] is the one verse of another rewayah they were chosen as. */
+@Immutable
+data class RepeatSeed(val from: Int, val to: Int, val unit: FfiAudioUnitTarget? = null)
+
 /**
  * Verse A–B Repeat Studio sheet matching `develop-ref/components/sheets/MushafRepeatOptionsSheet.tsx`
  * & `VISUAL_SPEC_M8_M9_ANDROID.json`:
@@ -89,8 +94,8 @@ fun RepeatStudioSheet(
     reciterRewayahName: String? = null,
     language: LanguageCode = LanguageCode.EN,
     strings: RepeatStudioStrings = RepeatStudioStrings(),
-    /** Verse the user asked to repeat; it wins over the range that is already repeating. */
-    seedAyah: Int? = null,
+    /** What the user asked to repeat; it wins over the range that is already repeating. */
+    seed: RepeatSeed? = null,
 ) {
     val colors = Bayaan.colors
     val i18n = LocalBayaanStrings.current
@@ -102,14 +107,14 @@ fun RepeatStudioSheet(
     val ayahCount = (surahMeta?.versesCount ?: 7).coerceAtLeast(1)
     val activeForSurah = repeatStudio.isActive && repeatStudio.surah == surahId
 
-    var fromAyah by remember(surahId, activeForSurah, seedAyah) {
+    var fromAyah by remember(surahId, activeForSurah, seed) {
         mutableIntStateOf(
-            (seedAyah ?: if (activeForSurah) repeatStudio.fromAyah else currentAyah).coerceIn(1, ayahCount),
+            (seed?.from ?: if (activeForSurah) repeatStudio.fromAyah else currentAyah).coerceIn(1, ayahCount),
         )
     }
-    var toAyah by remember(surahId, activeForSurah, seedAyah) {
+    var toAyah by remember(surahId, activeForSurah, seed) {
         mutableIntStateOf(
-            (seedAyah ?: if (activeForSurah) repeatStudio.toAyah else currentAyah).coerceIn(fromAyah, ayahCount),
+            (seed?.to ?: if (activeForSurah) repeatStudio.toAyah else currentAyah).coerceIn(fromAyah, ayahCount),
         )
     }
     var verseRepeatCount by remember(surahId, activeForSurah) {
@@ -265,6 +270,8 @@ fun RepeatStudioSheet(
                     AudioSourceKind.MUSHAF -> AudioSourceKind.MUSHAF
                     else -> AudioSourceKind.MAIN
                 }
+                // The verse asked for, unless the range was changed since.
+                val unit = seed?.unit?.takeIf { fromAyah == seed.from && toAyah == seed.to }
                 val request = FfiRepeatStudioRequest(
                     source = targetSource.toFfi(),
                     surah = surahId.coerceIn(1, 114).toUShort(),
@@ -277,6 +284,8 @@ fun RepeatStudioSheet(
                     mushafRewayah = mushafRewayah?.toFfi(),
                     rawTimings = emptyList(),
                     seekToStart = true,
+                    rangeStartUnit = unit,
+                    rangeEndUnit = unit,
                 )
                 onStart(request, selectedSpeed)
                 dismiss()

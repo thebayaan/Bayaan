@@ -163,9 +163,10 @@ fi
 if [[ "${DRY_RUN}" -eq 0 ]]; then
   # Earlier versions bundled this retired file. Its old timings would win over the corrected ones.
   rm -f "${ASSETS_OUT}/databases/timestamps.db"
+  # Nothing reads these: the IndoPak mushaf is drawn from the Digital Khatt words.
+  rm -rf "${ASSETS_OUT}/databases/mushaf/legacy"
   mkdir -p \
     "${ASSETS_OUT}/databases/mushaf/digitalkhatt" \
-    "${ASSETS_OUT}/databases/mushaf/legacy/indopak" \
     "${ASSETS_OUT}/databases/mushaf/qcf" \
     "${ASSETS_OUT}/databases/wbw" \
     "${ASSETS_OUT}/fonts" \
@@ -334,16 +335,6 @@ if [[ "${PROFILE}" == "phone" || "${PROFILE}" == "full" ]]; then
         "${GDRIVE_OFFLOAD}/databases/mushaf/digitalkhatt/${overlay}"
     done
   done
-
-  stage_file "databases/mushaf/legacy/indopak/qudratullah-indopak-15-lines.db" \
-    "${PRIMARY_SRC}/data/mushaf/legacy/indopak/qudratullah-indopak-15-lines.db" \
-    "${SECONDARY_SRC:+${SECONDARY_SRC}/data/mushaf/legacy/indopak/qudratullah-indopak-15-lines.db}" \
-    "${GDRIVE_OFFLOAD}/databases/mushaf/legacy/indopak/qudratullah-indopak-15-lines.db"
-
-  stage_file "databases/mushaf/legacy/indopak/indopak-nastaleeq.db" \
-    "${PRIMARY_SRC}/data/mushaf/legacy/indopak/indopak-nastaleeq.db" \
-    "${SECONDARY_SRC:+${SECONDARY_SRC}/data/mushaf/legacy/indopak/indopak-nastaleeq.db}" \
-    "${GDRIVE_OFFLOAD}/databases/mushaf/legacy/indopak/indopak-nastaleeq.db"
 
   for qdb in qpc-mushaf-layout.db qpc-quran-script.db; do
     stage_file "databases/mushaf/qcf/${qdb}" \
@@ -604,8 +595,6 @@ def classify(rel_path: str):
         name = os.path.basename(rel_path)
         if name in ("quran-search-v1.db", "digital-khatt-15-lines.db", "digital-khatt-v2.db", "dk_readings.db"):
             return category, "MUSHAF_HAFS", True
-        if name in ("qudratullah-indopak-15-lines.db", "indopak-nastaleeq.db", "dk_words_indopak.db"):
-            return category, "MUSHAF_INDOPAK", False
         if name.startswith("dk_words_") or name.endswith("-diff.json") or name.endswith("-basmala.json"):
             return category, "MUSHAF_REWAYAT_PACK", False
         if name.startswith("qpc-"):

@@ -249,7 +249,7 @@ extension LiveRustMushafStudyDataSource {
         let ffiKey = BayaanFFI.VerseKey(surah: verseKey.surah, ayah: verseKey.ayah)
         let ffiLang = language.map(Self.toFfiLanguage)
         guard let tab = try? rustEngine.rawEngine.getWordStudyWordsTab(verseKey: ffiKey, language: ffiLang) else {
-            return WordStudyWordsTabModel(verseKey: verseKey)
+            return WordStudyWordsTabModel(verseKey: verseKey, wordsLoadFailed: true, irabLoadFailed: true)
         }
         return WordStudyWordsTabModel(
             verseKey: verseKey,
@@ -327,18 +327,29 @@ extension LiveRustMushafStudyDataSource {
                 )
             },
             rewayahReadings: tab.rewayahReadings.map(Self.mapWordReadingSlot),
-            transliteration: tab.transliteration
+            transliteration: tab.transliteration,
+            wordsLoadFailed: tab.wbwWords.isEmpty && StudyRead.fails {
+                try rustEngine.rawEngine.wbwForVerse(verseKey: ffiKey, language: ffiLang)
+            },
+            irabLoadFailed: tab.irabWords.isEmpty && StudyRead.fails {
+                try rustEngine.rawEngine.irabForVerse(verseKey: ffiKey)
+            }
         )
     }
 
     public func getWordStudyBooksTab(verseKeys: [BayaanCoreModels.VerseKey]) -> WordStudyBooksTabModel {
         let ffiKeys = verseKeys.map { BayaanFFI.VerseKey(surah: $0.surah, ayah: $0.ayah) }
         guard let tab = try? rustEngine.rawEngine.getWordStudyBooksTab(verseKeys: ffiKeys) else {
-            return WordStudyBooksTabModel(verseKeys: verseKeys, books: [])
+            return WordStudyBooksTabModel(verseKeys: verseKeys, books: [], loadFailed: true)
+        }
+        // With no database at all the engine answers with no books; reading a verse's i'rab then fails.
+        let failed = tab.books.isEmpty && ffiKeys.prefix(1).contains { key in
+            StudyRead.fails { try rustEngine.rawEngine.irabForVerse(verseKey: key) }
         }
         return WordStudyBooksTabModel(
             verseKeys: tab.verseKeys.map { BayaanCoreModels.VerseKey(surah: $0.surah, ayah: $0.ayah) },
-            books: tab.books.map(Self.mapIrabBookPassages)
+            books: tab.books.map(Self.mapIrabBookPassages),
+            loadFailed: failed
         )
     }
 

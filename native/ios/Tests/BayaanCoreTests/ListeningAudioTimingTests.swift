@@ -336,6 +336,38 @@ final class ListeningAudioTimingTests: XCTestCase {
         }
     }
 
+    /// Warsh divides Hafs 106:4 into its verses 4 and 5.
+    @MainActor
+    func testRepeatingTheSecondHalfOfADividedVerseStartsAndLoopsThere() throws {
+        let engine = try makeEngine()
+        for surah in Self.warshSurahs {
+            try cache(engine, rewayatId: "warsh-t", surah: surah, json: warshFixture(surah))
+        }
+        let (player, backend) = try makePlayer(engine: engine)
+        player.playSurah(try engine.surah(number: 106), reciterId: "warsh-reciter", rewayahId: "warsh-t")
+        let entries = try engine.timestampsRawForSurah(rewayatId: "warsh-t", surah: 106)
+        let first = try XCTUnwrap(entries.first { $0.ayah == 4 })
+        let second = try XCTUnwrap(entries.first { $0.ayah == 5 })
+
+        var config = VerseRepeatStudioConfig(surahNumber: 106, fromAyah: 4, toAyah: 4, verseRepeatCount: 2)
+        player.startVerseRepeatStudio(config)
+        XCTAssertEqual(player.playbackState.positionMs, first.timestampFromMs, "The whole Hafs verse")
+        player.stopVerseRepeatStudio()
+
+        let half = AudioUnitTargetModel(rewayah: .warsh, surah: 106, ayah: 5, hafsFirstAyah: 4, hafsLastAyah: 4)
+        config.startUnit = half
+        config.endUnit = half
+        player.startVerseRepeatStudio(config)
+        XCTAssertEqual(player.playbackState.positionMs, second.timestampFromMs)
+        backend.recordedEffects.removeAll()
+
+        // Rust ignores positions until the start seek has settled there.
+        for ms in stride(from: second.timestampFromMs, through: second.timestampToMs + 400, by: 200) {
+            tick(player, ms)
+        }
+        XCTAssertEqual(backend.seeks.first, second.timestampFromMs, "The second pass starts at the half, not at the verse")
+    }
+
     @MainActor
     private func playFatihaFromVerse5BeforeTheNumberingIsKnown(
         engine: UniFfiBayaanEngine,

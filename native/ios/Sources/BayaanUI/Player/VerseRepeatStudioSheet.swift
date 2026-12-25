@@ -59,7 +59,11 @@ public struct VerseRepeatStudioSheet: View {
         let numbering = PlaybackRangeNumbering(rewayah: shown, engine: engine)
         let mapped = player.currentMappedAyah
         let isRecited = mapped?.surah == surah && mapped?.primaryHafsAyah == range.from
-        let picked = Self.pickerRange(
+        // A running repeat reopens on the verses it was started with.
+        let studio = player.repeatStudio
+        let isRunning = initialFromAyah == nil && studio.isActive && studio.surahNumber == surah
+        let running = isRunning ? Self.unitRange(of: studio, numbering: numbering) : nil
+        let picked = running ?? Self.pickerRange(
             surah: surah,
             hafs: range,
             recitedEntry: isRecited ? mapped?.entryAyah : nil,
@@ -68,6 +72,18 @@ public struct VerseRepeatStudioSheet: View {
         self._fromAyah = State(initialValue: picked.from)
         self._toAyah = State(initialValue: picked.to)
         self._numbering = State(initialValue: numbering)
+    }
+
+    /// The picker's numbers of a range given in verses of the shown mushaf.
+    @MainActor
+    static func unitRange(
+        of studio: VerseRepeatStudioConfig,
+        numbering: PlaybackRangeNumbering
+    ) -> (from: UInt16, to: UInt16)? {
+        guard let from = numbering.verse(of: studio.startUnit),
+              let to = numbering.verse(of: studio.endUnit)
+        else { return nil }
+        return (from.ayah, to.ayah)
     }
 
     /// The verses of the shown mushaf that hold a Hafs range. Some begin or end inside a Hafs verse, so
@@ -100,7 +116,7 @@ public struct VerseRepeatStudioSheet: View {
         return (one, one)
     }
 
-    /// `config` with the Hafs verses of the picked range, which is what the player repeats.
+    /// `config` with the picked range: its Hafs verses, and the verses of the shown mushaf when it is not Hafs.
     @MainActor
     static func startConfig(
         _ config: VerseRepeatStudioConfig,
@@ -115,6 +131,9 @@ public struct VerseRepeatStudioSheet: View {
             resolved.fromAyah = range.start.ayah
             resolved.toAyah = range.end.ayah
         }
+        let units = numbering.targets(from: start, to: end)
+        resolved.startUnit = units?.first
+        resolved.endUnit = units?.last
         return resolved
     }
 

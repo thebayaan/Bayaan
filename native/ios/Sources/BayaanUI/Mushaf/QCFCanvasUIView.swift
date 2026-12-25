@@ -345,39 +345,7 @@ public final class QCFCanvasUIView: UIView, UIGestureRecognizerDelegate {
         let radius: CGFloat = 4
         let sortedWords = line.words.sorted { $0.x < $1.x }
 
-        // Layer 0: Theme zebra stripe
-        if !model.themeZebraVerses.isEmpty {
-            let zebra = UIColor(model.themeSpec.themeZebraFill).cgColor
-            drawMergedQcfBands(ctx: ctx, line: line, sortedWords: sortedWords) { pw in
-                model.themeZebraVerses.contains(pw.word.verseKey) ? ("zebra", zebra) : nil
-            }
-        }
-
-        // Layer 0.5 & 1: Persistent highlight (`0.30`) over Bookmark Teal (`0.34`)
-        let bands = model.verseBands
-        if !bands.highlighted.isEmpty || !bands.bookmarked.isEmpty {
-            let bm = UIColor(model.themeSpec.bookmarkHighlightFill).cgColor
-            drawMergedQcfBands(ctx: ctx, line: line, sortedWords: sortedWords) { pw in
-                if let color = bands.highlightColor(wordId: pw.word.id, verseKey: pw.word.verseKey) {
-                    let c = BayaanHighlightPalette.resolveCanvasColor(hexOrKey: color, isDark: model.themeSpec.isDark)
-                    return ("hl:\(color.lowercased())", UIColor(c).cgColor)
-                }
-                if bands.bookmarked.contains(wordId: pw.word.id, verseKey: pw.word.verseKey) {
-                    return ("bm", bm)
-                }
-                return nil
-            }
-        }
-
-        // Layer 2a: Active playback verse band
-        if !bands.playing.isEmpty {
-            let play = UIColor(model.themeSpec.activeVerseFill).cgColor
-            drawMergedQcfBands(ctx: ctx, line: line, sortedWords: sortedWords) { pw in
-                bands.playing.contains(wordId: pw.word.id, verseKey: pw.word.verseKey) ? ("play", play) : nil
-            }
-        }
-
-        // Layer 2b: Flashed verse, in the selection tint as RN flashes it (the matched words go over it in 2c)
+        // The verse's one tint: selection or search flash, playback, colour highlight, bookmark, theme zebra.
         // Mushaf 1440 glyph pages are Hafs, so the flashed verse needs no word ids.
         let searchFlash = MushafSearchFlash(
             verse: model.searchHighlightedVerse,
@@ -385,11 +353,13 @@ public final class QCFCanvasUIView: UIView, UIGestureRecognizerDelegate {
             words: model.searchHighlightedWords,
             wordIds: nil
         )
-        if searchFlash.verse != nil {
-            let flash = UIColor(model.themeSpec.selectedVerseFill).cgColor
-            drawMergedQcfBands(ctx: ctx, line: line, sortedWords: sortedWords) { pw in
-                searchFlash.holds(wordId: pw.word.id, verseKey: pw.word.verseKey) ? ("flash", flash) : nil
-            }
+        drawMergedQcfBands(ctx: ctx, line: line, sortedWords: sortedWords) { pw in
+            model.verseBands.tint(
+                wordId: pw.word.id,
+                verseKey: pw.word.verseKey,
+                flashed: searchFlash.holds(wordId: pw.word.id, verseKey: pw.word.verseKey),
+                zebra: model.themeZebraVerses.contains(pw.word.verseKey)
+            ).map { ($0.mergeKey, UIColor(model.themeSpec.pageFill($0)).cgColor) }
         }
 
         // Layer 2b.5: Recitation whole-ayah flags (`skippedAyah` / `similarAyah`, `useRecitationLineHighlights.ts:44-55`)
@@ -435,14 +405,6 @@ public final class QCFCanvasUIView: UIView, UIGestureRecognizerDelegate {
                 fillRoundedRect(ctx: ctx, rect: pillRect, radius: radius, color: UIColor(model.themeSpec.activeWordFill).cgColor)
             } else if isWordSearchFlash {
                 fillRoundedRect(ctx: ctx, rect: pillRect, radius: radius, color: UIColor(model.themeSpec.searchFlashFill).cgColor)
-            }
-        }
-
-        // Layer 3: Multi-verse drag selection (merged seamlessly)
-        if !bands.selected.isEmpty {
-            let sel = UIColor(model.themeSpec.selectedVerseFill).cgColor
-            drawMergedQcfBands(ctx: ctx, line: line, sortedWords: sortedWords) { pw in
-                bands.selected.contains(wordId: pw.word.id, verseKey: pw.word.verseKey) ? ("sel", sel) : nil
             }
         }
     }

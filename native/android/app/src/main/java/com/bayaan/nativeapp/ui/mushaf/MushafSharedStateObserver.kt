@@ -54,9 +54,16 @@ internal fun MushafViewModel.observeSharedState() {
             val settings = observed.settings
             val audio = observed.audio
 
-            val nextRenderer = MushafRenderer.fromScript(prefs.mushafScript)
+            if (prefs.rewayah != lastSavedRewayah) {
+                lastSavedRewayah = prefs.rewayah
+                linkRewayah = null
+            }
             if (prefs.rewayah != fallbackFrom) fallbackFrom = null
-            val nextRewayah = if (fallbackFrom != null) RewayahId.HAFS else prefs.rewayah
+            val linked = linkRewayah
+            val savedRenderer = MushafRenderer.fromScript(prefs.mushafScript)
+            // IndoPak has Hafs only, and a link does not change the saved font either.
+            val nextRenderer = if (linked != null) savedRenderer.effectiveFor(linked) else savedRenderer
+            val nextRewayah = linked ?: if (fallbackFrom != null) RewayahId.HAFS else prefs.rewayah
             val playingUnits = playingUnits(audio, nextRewayah)
             // Read after every suspension: the reader can change things meanwhile.
             val previous = _uiState.value

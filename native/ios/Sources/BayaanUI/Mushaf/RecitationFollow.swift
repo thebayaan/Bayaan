@@ -69,7 +69,10 @@ enum RecitationFollow {
             case .revealed:
                 if word.surah == recitedVerse?.surah && word.ayah == recitedVerse?.ayah { continue }
             }
-            statuses[key(of: word)] = word.status
+            // Two words the recogniser hears can share one mushaf position: the one marked keeps its tint.
+            let wordKey = key(of: word)
+            if word.status == .revealed, statuses[wordKey] == .mistake || statuses[wordKey] == .skipped { continue }
+            statuses[wordKey] = word.status
         }
         if let heard = lastHeardWord(in: words) {
             statuses[key(of: heard)] = .current

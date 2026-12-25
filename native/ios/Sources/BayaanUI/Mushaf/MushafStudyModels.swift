@@ -395,6 +395,9 @@ public struct WordStudyWordsTabModel: Hashable, Sendable {
     public let rasmNotes: [RasmNoteModel]
     public let rewayahReadings: [WordReadingSlotModel]
     public let transliteration: String
+    /// The words, or their i'rab, could not be read; a verse that has none is not a failure.
+    public let wordsLoadFailed: Bool
+    public let irabLoadFailed: Bool
 
     public init(
         verseKey: VerseKey,
@@ -403,7 +406,9 @@ public struct WordStudyWordsTabModel: Hashable, Sendable {
         gharibEntries: [GharibEntryModel] = [],
         rasmNotes: [RasmNoteModel] = [],
         rewayahReadings: [WordReadingSlotModel] = [],
-        transliteration: String = ""
+        transliteration: String = "",
+        wordsLoadFailed: Bool = false,
+        irabLoadFailed: Bool = false
     ) {
         self.verseKey = verseKey
         self.wbwWords = wbwWords
@@ -412,6 +417,8 @@ public struct WordStudyWordsTabModel: Hashable, Sendable {
         self.rasmNotes = rasmNotes
         self.rewayahReadings = rewayahReadings
         self.transliteration = transliteration
+        self.wordsLoadFailed = wordsLoadFailed
+        self.irabLoadFailed = irabLoadFailed
     }
 }
 
@@ -419,9 +426,12 @@ public struct WordStudyWordsTabModel: Hashable, Sendable {
 public struct WordStudyBooksTabModel: Hashable, Sendable {
     public let verseKeys: [VerseKey]
     public let books: [IrabBookPassagesModel]
+    /// The books could not be read; verses that no book discusses are not a failure.
+    public let loadFailed: Bool
 
-    public init(verseKeys: [VerseKey] = [], books: [IrabBookPassagesModel] = []) {
+    public init(verseKeys: [VerseKey] = [], books: [IrabBookPassagesModel] = [], loadFailed: Bool = false) {
         self.verseKeys = verseKeys
         self.books = books
+        self.loadFailed = loadFailed
     }
 }

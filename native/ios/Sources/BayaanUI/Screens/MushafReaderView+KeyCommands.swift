@@ -63,7 +63,7 @@ extension MushafReaderView {
         let total = max(1, Int(store.totalPages))
         let next = min(total, max(1, Int(store.currentPage) + delta))
         guard UInt16(next) != store.currentPage else { return }
-        store.onPageSettled(UInt16(next))
+        store.turnToPage(UInt16(next))
     }
 
     enum PlaybackKeyAction: Equatable {

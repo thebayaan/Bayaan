@@ -8,7 +8,6 @@ import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
 import com.bayaan.core.ffi.BayaanEngine
-import com.bayaan.core.ffi.FfiAdhkarPlaybackMode
 import com.bayaan.core.ffi.FfiAdhkarPlaybackStatus
 import com.bayaan.core.ffi.FfiAudioChannel
 import com.bayaan.core.ffi.FfiListeningHistoryEntry
@@ -38,6 +37,7 @@ import com.bayaan.nativeapp.ui.adhkar.AdhkarSessionRuntime
 import com.bayaan.nativeapp.ui.adhkar.RustAdhkarBackend
 import com.bayaan.nativeapp.ui.adhkar.localizedAdhkarListTitle
 import com.bayaan.nativeapp.ui.adhkar.stripAdhkarTrackPrefix
+import com.bayaan.nativeapp.ui.reciters.resolveUploadRewayahId
 import com.bayaan.nativeapp.ui.uploads.UserUpload
 import com.bayaan.nativeapp.ui.uploads.resolveUploadAudioFile
 import com.bayaan.nativeapp.widget.continuelistening.ContinueListeningWidget
@@ -202,7 +202,7 @@ object NativeBayaanWidgetCommandDispatcher : WidgetCommandDispatcher {
     private const val HYDRATION_TIMEOUT_MS = 5_000L
     private const val SESSION_RESTORE_TIMEOUT_MS = 3_000L
     private const val TIMINGS_TIMEOUT_MS = 5_000L
-    private const val HISTORY_LIMIT = 50u
+    private const val HISTORY_LIMIT = 500u
 
     /** A place this close to the end starts the surah over, like the Home cards. */
     private const val END_OF_TRACK_MS = 5_000L
@@ -450,7 +450,7 @@ object NativeBayaanWidgetCommandDispatcher : WidgetCommandDispatcher {
         val targetId = queue.items.drop(requested).firstOrNull { it.playable }?.dhikrId ?: return true
 
         val coordinator = adhkarCoordinator(controller, engine)
-        val session = coordinator.hydrateSessionIfNeeded()
+        coordinator.hydrateSessionIfNeeded()
         val title = localizedAdhkarListTitle(
             listId = queue.listId,
             fallbackTitle = queue.listTitle,
@@ -458,24 +458,9 @@ object NativeBayaanWidgetCommandDispatcher : WidgetCommandDispatcher {
             isRtl = repository?.observePreferences()?.value?.language?.textDirection == TextDirection.RTL,
             savedLabel = queue.listTitle,
         )
-        val currentId = if (session?.mode == FfiAdhkarPlaybackMode.ALL && session.listId == queue.listId) {
-            // Play All would toggle a session of this list, so resume it instead.
-            if (session.status == FfiAdhkarPlaybackStatus.PAUSED) {
-                coordinator.toggleSessionPlayback(artistLabel = "", localizedListTitle = title)
-            }
-            session.items.getOrNull(session.index.toInt())?.dhikrId
-        } else {
-            val firstId = queue.items.first { it.playable }.dhikrId
-            val seqBefore = controller.uiState.value.transitionSeq
-            coordinator.pressPlayAll(queue.listId, isSaved = false, artistLabel = "", localizedListTitle = title)
-            // It starts in the background: moving on before that would be undone by it.
-            awaitAdhkarStart(controller, firstId, afterSeq = seqBefore)
-            firstId
+        if (coordinator.playFromWidget(queue.listId, dhikrId, localizedListTitle = title)) {
+            awaitAdhkarStart(controller, targetId)
         }
-        if (currentId != targetId) {
-            coordinator.onSwipedTo(queue.listId, targetId, artistLabel = "", localizedListTitle = title)
-        }
-        awaitAdhkarStart(controller, targetId)
         return true
     }
 
@@ -483,12 +468,10 @@ object NativeBayaanWidgetCommandDispatcher : WidgetCommandDispatcher {
     private suspend fun awaitAdhkarStart(
         controller: BayaanPlaybackController,
         dhikrId: String,
-        afterSeq: Long = -1L,
     ) {
         withTimeoutOrNull(ADHKAR_START_TIMEOUT_MS) {
             controller.uiState.first {
-                it.transitionSeq > afterSeq &&
-                    it.activeSource == AudioSourceKind.ADHKAR &&
+                it.activeSource == AudioSourceKind.ADHKAR &&
                     stripAdhkarTrackPrefix(it.currentTrack?.id) == dhikrId &&
                     (it.isActivelyPlaying || it.isLoadingTrack)
             }
@@ -786,7 +769,7 @@ object NativeBayaanWidgetCommandDispatcher : WidgetCommandDispatcher {
             durationMs = upload.durationMs?.toLong(),
             surah = surahId,
             reciterId = upload.reciterId ?: upload.customReciterId,
-            rewayahId = upload.rewayah,
+            rewayahId = resolveUploadRewayahId(upload, reciter?.rewayat.orEmpty()),
         )
     }
 

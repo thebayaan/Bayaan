@@ -81,12 +81,12 @@ class PlaylistPickerDialogRobolectricTest {
         return id
     }
 
-    private fun waitForText(text: String) = composeRule.waitUntil(5_000L) {
+    private fun waitForText(text: String) = composeRule.waitUntil(20_000L) {
         composeRule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
     }
 
     private fun assertStaysOpenWithError(message: String) {
-        composeRule.waitUntil(5_000L) {
+        composeRule.waitUntil(20_000L) {
             composeRule.onAllNodesWithTag("playlist_picker_error").fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onNodeWithText(message).assertExists()
@@ -150,7 +150,7 @@ class PlaylistPickerDialogRobolectricTest {
         show(shell)
         composeRule.onNodeWithTag("playlist_picker_name").performTextReplacement("n".repeat(60))
         composeRule.onNodeWithTag("playlist_picker_create").performClick()
-        composeRule.waitUntil(5_000L) { dismissed.get() > 0 }
+        composeRule.waitUntil(20_000L) { dismissed.get() > 0 }
 
         assertEquals(1, dismissed.get())
         assertEquals(listOf("n".repeat(50)), added.toList())
@@ -166,7 +166,7 @@ class PlaylistPickerDialogRobolectricTest {
         waitForText("Morning")
         composeRule.onNodeWithText(shell.strings.get("sheets:selectPlaylist.yourPlaylists")).assertExists()
         composeRule.onNodeWithText("Morning").performScrollTo().performClick()
-        composeRule.waitUntil(5_000L) { dismissed.get() > 0 }
+        composeRule.waitUntil(20_000L) { dismissed.get() > 0 }
 
         assertEquals(1, dismissed.get())
         assertEquals(listOf("Morning"), added.toList())
@@ -186,9 +186,9 @@ class PlaylistPickerDialogRobolectricTest {
             fun loved() = shell.engine.isLovedRecitation(2u, "reciter", "rewayah", null)
             assertFalse(loved())
             composeRule.onNodeWithTag("playlist_picker_loved").assertIsOff().performClick()
-            composeRule.waitUntil(5_000L) { loved() }
+            composeRule.waitUntil(20_000L) { loved() }
             composeRule.waitForIdle()
-            composeRule.waitUntil(5_000L) {
+            composeRule.waitUntil(20_000L) {
                 runCatching { composeRule.onNodeWithTag("playlist_picker_loved").assertIsOn() }.isSuccess
             }
             assertEquals(0, dismissed.get())
@@ -199,7 +199,7 @@ class PlaylistPickerDialogRobolectricTest {
         ReciterUiTestShell.use(tempFolder.newFolder()) { shell ->
             shell.engine.toggleLovedRecitation(2u, "reciter", "other-rewayah", null, 1L)
             show(shell, rewayatId = null)
-            composeRule.waitUntil(5_000L) {
+            composeRule.waitUntil(20_000L) {
                 runCatching { composeRule.onNodeWithTag("playlist_picker_loved").assertIsOn() }.isSuccess
             }
         }

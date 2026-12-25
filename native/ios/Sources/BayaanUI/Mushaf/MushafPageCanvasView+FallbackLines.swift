@@ -148,15 +148,16 @@ extension MushafPageCanvasView {
         medallionSize: CGFloat,
         mushafFont: Font
     ) -> some View {
-        let isPlaying = verseBands.playing.contains(wordId: word.id, verseKey: word.verseKey)
         let isKaraoke = word.verseKey == activePlayingVerse && activeWordPosition == word.position && !word.isAyahEnd
-        let isSelected = verseBands.selected.contains(wordId: word.id, verseKey: word.verseKey)
         let flash = searchFlash
-        let isSearchFlash = flash.holds(wordId: word.id, verseKey: word.verseKey)
         let isSearchMatch = flash.matches(verseKey: word.verseKey, position: word.position, isAyahEnd: word.isAyahEnd)
-        let highlightColor = verseBands.highlightColor(wordId: word.id, verseKey: word.verseKey)
         let isBookmarked = verseBands.bookmarked.contains(wordId: word.id, verseKey: word.verseKey)
-        let isThemeZebra = themeZebraVerses.contains(word.verseKey)
+        let verseTint = verseBands.tint(
+            wordId: word.id,
+            verseKey: word.verseKey,
+            flashed: flash.holds(wordId: word.id, verseKey: word.verseKey),
+            zebra: themeZebraVerses.contains(word.verseKey)
+        )
         let isRewayahDiff = showRewayahDiffs && rewayah != .hafs
             && (rewayahDiffs?.wordDiffs.contains(where: { $0.wordId == word.id }) ?? false)
         let isFlaggedAyah = recitationFlaggedAyahs.contains(word.verseKey)
@@ -186,33 +187,20 @@ extension MushafPageCanvasView {
             wordStatus: recStatus
         )
 
-        let bgColor: Color = {
-            if isSelected {
-                return themeSpec.selectedVerseFill
-            } else if !word.isAyahEnd && recStatus == .current && !isHidden {
+        let wordFill: Color = {
+            if !word.isAyahEnd && recStatus == .current && !isHidden {
                 return themeSpec.text.opacity(themeSpec.isDark ? 0.22 : 0.25)
             } else if !word.isAyahEnd && recStatus == .revealed {
                 return themeSpec.text.opacity(themeSpec.isDark ? 0.05 : 0.06)
             } else if isKaraoke {
                 return themeSpec.activeWordFill
-            } else if isFlaggedAyah {
-                return flaggedAyahColor
-            } else if isPlaying {
-                return themeSpec.activeVerseFill
-            } else if isSearchFlash || isSearchMatch {
-                return isSearchMatch ? themeSpec.searchMatchFill : themeSpec.selectedVerseFill
-            } else if let highlightColor {
-                return BayaanHighlightPalette.resolveCanvasColor(hexOrKey: highlightColor, isDark: themeSpec.isDark)
-            } else if isBookmarked {
-                return themeSpec.bookmarkHighlightFill
-            } else if isThemeZebra {
-                return themeSpec.themeZebraFill
-            } else if isRewayahDiff {
-                return themeSpec.rewayahDiffFill
+            } else if isSearchMatch {
+                return themeSpec.searchFlashFill
             } else {
                 return .clear
             }
         }()
+        let bandShape = RoundedRectangle(cornerRadius: 6, style: .continuous)
 
         Group {
             if word.isAyahEnd {
@@ -254,10 +242,11 @@ extension MushafPageCanvasView {
         }
         .padding(.horizontal, 2)
         .padding(.vertical, max(1, lineHeight * 0.04))
-        .background(
-            RoundedRectangle(cornerRadius: 6, style: .continuous)
-                .fill(bgColor)
-        )
+        // Each background goes behind the one before: the word, the ayah flag, the verse's tint, the difference.
+        .background(wordFill, in: bandShape)
+        .background(isFlaggedAyah ? flaggedAyahColor : .clear, in: bandShape)
+        .background(verseTint.map(themeSpec.pageFill) ?? .clear, in: bandShape)
+        .background(isRewayahDiff ? themeSpec.rewayahDiffFill : .clear, in: bandShape)
         .overlay {
             if wordMark != nil || hasAddedMark {
                 Canvas { context, size in

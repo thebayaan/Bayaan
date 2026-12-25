@@ -97,6 +97,14 @@ final class ListeningRootTests: XCTestCase {
         XCTAssertNil(target.surahId)
     }
 
+    func testRepeatInThePlayerAsksTheReaderForItsOptions() {
+        let verse = BayaanCoreModels.VerseKey(surah: 106, ayah: 4)
+        let options = MushafPlayerOptionsRequest(reciterId: "rec", rewayahId: "rw", unitKey: "106:5")
+        let target = RootLinks.readerTarget(verse, page: 602, readingMode: .classicPage, playerOptions: options)
+        XCTAssertEqual(target.verseKey, verse)
+        XCTAssertEqual(target.playerOptions, options)
+    }
+
     func testASurahOpenedByNameIsNamedToTheReader() {
         let start = BayaanCoreModels.VerseKey(surah: 113, ayah: 1)
         let paged = RootLinks.readerTarget(start, page: 604, readingMode: .classicPage, asSurahStart: true)

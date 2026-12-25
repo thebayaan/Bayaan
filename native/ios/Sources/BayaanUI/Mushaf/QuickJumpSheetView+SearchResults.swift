@@ -198,7 +198,7 @@ extension QuickJumpSheetView {
         } label: {
             Text(showMoreLabel(count))
                 .font(BayaanFont.ui(size: 13.5, weight: .semibold, language: activeLanguage))
-                .foregroundStyle(store.themeSpec.accent)
+                .foregroundStyle(store.themeSpec.chrome.accent)
                 .frame(maxWidth: .infinity, minHeight: 44)
                 .contentShape(Rectangle())
         }

@@ -36,6 +36,7 @@ import com.bayaan.nativeapp.share.toShareCardContent
 import com.bayaan.nativeapp.ui.components.AdaptiveSheetMetrics
 import com.bayaan.nativeapp.ui.components.BayaanModalSheet
 import com.bayaan.nativeapp.ui.theme.Bayaan
+import com.bayaan.nativeapp.ui.theme.DialogSystemBars
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 
@@ -125,6 +126,7 @@ fun ShareCardSheet(
             onDismissRequest = onDismiss,
             properties = DialogProperties(usePlatformDefaultWidth = false),
         ) {
+            DialogSystemBars(isDark = colors.isDark)
             Surface(
                 modifier = modifier
                     .widthIn(max = 560.dp)

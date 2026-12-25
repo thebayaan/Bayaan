@@ -287,51 +287,55 @@ public struct ExploreBentoView: View {
         }
     }
 
+    /// Large tiles put their text at the top, single-height ones in the middle.
+    static func usesLargeText(heightMultiplier: Int, isTablet: Bool) -> Bool {
+        isTablet || heightMultiplier >= 2
+    }
+
+    /// Only the iPad grid is tinted, because its tiles all have one size. A phone tile is plain glass, or
+    /// before iOS 26 just the coloured outline.
+    static func tintOpacity(isTablet: Bool, onGlass: Bool) -> Double? {
+        guard isTablet else { return nil }
+        return onGlass ? 0.32 : 0.14
+    }
+
     private func bentoTileCard(tile: BentoTile, height: CGFloat?, isTablet: Bool) -> some View {
         let baseColor = Color(bayaanHex: tile.colorHex)
-        let tintAlpha = theme.isDarkMode ? 0.32 : 0.14
-        let borderAlpha = theme.isDarkMode ? 0.55 : 0.45
-        let radius = BayaanScale.ms(20)
+        let isLarge = Self.usesLargeText(heightMultiplier: tile.heightMultiplier, isTablet: isTablet)
 
         return VStack(alignment: .leading, spacing: BayaanScale.ms(2)) {
             Text(tile.title)
                 .font(BayaanFont.ui(
-                    size: isTablet ? BayaanScale.ms(16) : BayaanScale.ms(14),
+                    size: BayaanScale.ms(isLarge ? 16 : 14),
                     weight: .bold,
                     language: language
                 ))
+                .tracking(language == .ar ? 0 : 0.2)
                 .foregroundStyle(theme.text)
                 .multilineTextAlignment(.leading)
                 .lineLimit(2)
 
             if let subtitle = tile.subtitle, !subtitle.isEmpty {
                 Text(subtitle)
-                    .font(BayaanFont.ui(
-                        size: isTablet ? BayaanScale.ms(12) : BayaanScale.ms(11),
-                        weight: .regular,
-                        language: language
-                    ))
-                    .foregroundStyle(theme.text.opacity(0.68))
-                    .multilineTextAlignment(.leading)
-                    .lineLimit(2)
+                    .font(BayaanFont.ui(size: BayaanScale.ms(12), weight: .medium, language: language))
+                    .tracking(language == .ar ? 0 : 0.1)
+                    .foregroundStyle(theme.textSecondary.opacity(0.9))
+                    .lineLimit(1)
             }
-
-            Spacer(minLength: 0)
         }
-        .padding(.horizontal, BayaanScale.ms(14))
-        .padding(.top, BayaanScale.ms(14))
-        .padding(.bottom, BayaanScale.ms(10))
-        .frame(maxWidth: .infinity, minHeight: height, maxHeight: height ?? .infinity, alignment: .topLeading)
-        .m5GlassCard(
-            cornerRadius: radius,
-            fallbackFill: baseColor.opacity(tintAlpha),
-            fallbackBorder: baseColor.opacity(borderAlpha),
-            fallbackBorderWidth: 1.5,
-            tintOverlay: baseColor.opacity(tintAlpha)
+        .padding(BayaanScale.ms(16))
+        .frame(
+            maxWidth: .infinity,
+            minHeight: height,
+            maxHeight: height ?? .infinity,
+            alignment: isLarge ? .topLeading : .leading
         )
-        .overlay(
-            RoundedRectangle(cornerRadius: radius, style: .continuous)
-                .stroke(baseColor.opacity(borderAlpha), lineWidth: 1.5)
+        .m5GlassCard(
+            cornerRadius: BayaanScale.ms(20),
+            fallbackFill: Self.tintOpacity(isTablet: isTablet, onGlass: false).map { baseColor.opacity($0) } ?? .clear,
+            fallbackBorder: baseColor.opacity(0.55),
+            fallbackBorderWidth: 1.5,
+            tintOverlay: Self.tintOpacity(isTablet: isTablet, onGlass: true).map { baseColor.opacity($0) }
         )
     }
 

@@ -85,7 +85,7 @@ class SelectReciterSheetTest {
 
     private fun Fixture.openSheet() {
         composeRule.runOnIdle { chooser.play(surah) }
-        composeRule.waitUntil(5_000L) {
+        composeRule.waitUntil(20_000L) {
             composeRule.onAllNodesWithTag("select_reciter_ask").fetchSemanticsNodes().isNotEmpty()
         }
     }

@@ -10,6 +10,7 @@ import com.bayaan.nativeapp.core.model.AudioTrack
 import com.bayaan.nativeapp.core.model.Reciter
 import com.bayaan.nativeapp.core.model.RepeatMode
 import com.bayaan.nativeapp.core.uploadId
+import com.bayaan.nativeapp.ui.reciters.resolveUploadRewayahId
 import com.bayaan.nativeapp.ui.uploads.UserUpload
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
@@ -50,6 +51,9 @@ interface PlaybackHistorySource {
 
     /** `null` when the uploads could not be read, which says nothing about a deleted upload. */
     suspend fun userUploads(): List<FfiUserUpload>?
+
+    /** The catalogue id of the rewayah [upload] is tagged with by name; its verse timings use the id. */
+    suspend fun uploadRewayahId(upload: FfiUserUpload): String? = upload.rewayah
 }
 
 /** [PlaybackHistorySource] over the live Rust engine. */
@@ -63,6 +67,11 @@ class EnginePlaybackHistorySource(
 
     override suspend fun userUploads(): List<FfiUserUpload>? = withContext(ioDispatcher) {
         runCatching { engineProvider()?.listUserUploads() }.getOrNull()
+    }
+
+    override suspend fun uploadRewayahId(upload: FfiUserUpload): String? = withContext(ioDispatcher) {
+        val reciter = runCatching { upload.reciterId?.let { engineProvider()?.getReciter(it) } }.getOrNull()
+        resolveUploadRewayahId(upload, reciter?.rewayat.orEmpty())
     }
 }
 
@@ -369,7 +378,7 @@ class PlaybackSessionStore(
             (volume ?: AmbientSound.DEFAULT_VOLUME).coerceIn(0f, 1f)
     }
 
-    private fun uploadTrack(upload: FfiUserUpload, title: String?, artist: String?): AudioTrack = AudioTrack(
+    private suspend fun uploadTrack(upload: FfiUserUpload, title: String?, artist: String?): AudioTrack = AudioTrack(
         id = UserUpload.trackIdFor(upload.id),
         source = AudioSourceKind.MAIN,
         title = title?.takeIf { it.isNotBlank() }
@@ -382,7 +391,7 @@ class PlaybackSessionStore(
         durationMs = upload.durationMs?.toLong(),
         surah = upload.surahNumber?.toInt(),
         reciterId = upload.reciterId,
-        rewayahId = upload.rewayah,
+        rewayahId = history?.uploadRewayahId(upload) ?: upload.rewayah,
     )
 
     private inline fun <T> attempt(block: () -> T): T? = try {
