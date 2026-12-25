@@ -495,12 +495,6 @@ jobs:
           tools="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
           # Android accepts an update only with the signature of the installed app.
           "$tools/apksigner" sign --ks ../android/app/debug.keystore --ks-pass pass:android "$RUNNER_TEMP/apps/native.apk"
-          # [old-apk]: starts from the published 2.3.0 in place of today's React Native code.
-          if [[ "$CHECKS" == *'[old-apk]'* ]]; then
-            id=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/v2.3.0-1809-test" --jq '.assets[] | select(.name | endswith("arm64.apk")) | .id')
-            gh api -H 'Accept: application/octet-stream' "repos/$GITHUB_REPOSITORY/releases/assets/$id" > "$RUNNER_TEMP/apps/rn.apk"
-            "$tools/apksigner" sign --ks ../android/app/debug.keystore --ks-pass pass:android "$RUNNER_TEMP/apps/rn.apk"
-          fi
           saved=()
           # [disk]: only the cases with a full disk, with what an earlier run did in the old app.
           if [[ "$CHECKS" == *'[disk]'* ]]; then
