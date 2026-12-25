@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import com.bayaan.nativeapp.ui.components.icons.BayaanIcon
+import com.bayaan.nativeapp.ui.reciters.LocalPlaylistPickerDispatcher
 import com.bayaan.nativeapp.ui.reciters.ReciterPortraitAssets
 // @ai-end
 import android.net.ConnectivityManager
@@ -234,7 +235,11 @@ class CollectionUiInteractionRobolectricTest {
         content: @Composable () -> Unit,
     ) {
         val catalog = session.repository.getReadingThemeCatalog()
-        CompositionLocalProvider(LocalBayaanRepository provides session.repository) {
+        CompositionLocalProvider(
+            LocalBayaanRepository provides session.repository,
+            // Compose tests resume background work on its own thread.
+            LocalPlaylistPickerDispatcher provides Dispatchers.Unconfined,
+        ) {
             BayaanLocalizationProvider(controller = i18n, fontProvider = fontProvider) {
                 BayaanTheme(readingTheme = theme, language = language, themeCatalog = catalog) {
                     content()

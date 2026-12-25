@@ -43,6 +43,7 @@ import com.bayaan.nativeapp.i18n.LocaleFontProvider
 import com.bayaan.nativeapp.i18n.UniFfiRustI18nBridge
 import com.bayaan.nativeapp.ui.components.LocalBayaanRepository
 import com.bayaan.nativeapp.ui.mushaf.MushafFontLoader
+import com.bayaan.nativeapp.ui.reciters.LocalPlaylistPickerDispatcher
 import com.bayaan.nativeapp.ui.theme.BayaanTheme
 import com.bayaan.nativeapp.ui.theme.ReadingThemeSpec
 import java.io.File
@@ -150,7 +151,11 @@ class UploadsUiInteractionRobolectricTest {
         content: @Composable () -> Unit,
     ) {
         val catalog = session.repository.getReadingThemeCatalog()
-        CompositionLocalProvider(LocalBayaanRepository provides session.repository) {
+        CompositionLocalProvider(
+            LocalBayaanRepository provides session.repository,
+            // Compose tests resume background work on its own thread.
+            LocalPlaylistPickerDispatcher provides Dispatchers.Unconfined,
+        ) {
             BayaanLocalizationProvider(controller = i18n, fontProvider = fontProvider) {
                 BayaanTheme(readingTheme = theme, language = language, themeCatalog = catalog) {
                     content()
