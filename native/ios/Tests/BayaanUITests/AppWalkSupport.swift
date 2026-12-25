@@ -141,7 +141,7 @@ class AppWalkCase: XCTestCase {
 
     /// Follows a link while the app runs, as from another app. `XCUIApplication.open` ends the app and starts
     /// it anew, which only checks a start by a link.
-    func openInRunningApp(_ link: String, file: StaticString = #filePath, line: UInt = #line) {
+    func openWhileRunning(_ link: String, file: StaticString = #filePath, line: UInt = #line) {
         guard let url = URL(string: link) else { return require(false, "\(link) to be a link", file: file, line: line) }
         require(app.state != .notRunning, "the app to run before the link", file: file, line: line)
         XCUIDevice.shared.system.open(url)

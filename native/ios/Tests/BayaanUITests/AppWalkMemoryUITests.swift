@@ -120,7 +120,7 @@ final class AppWalkMemoryUITests: AppWalkMemoryCase {
         see(element("home_scroll_view"), "Home", timeout: 30)
         let page = element("reciter_detail_screen")
         repeatAndMeasure("reciters", warmUp: 10, each: 10) { number in
-            openInRunningApp("bayaan://reciter/\(reciters[number % reciters.count].id)")
+            openWhileRunning("bayaan://reciter/\(reciters[number % reciters.count].id)")
             see(page, "the page of reciter \(number + 1)")
         }
         report()
