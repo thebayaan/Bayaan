@@ -34,7 +34,9 @@ import com.bayaan.nativeapp.core.model.PageLayout
 import com.bayaan.nativeapp.core.model.PlaybackStatus
 import com.bayaan.nativeapp.core.model.Reciter
 import com.bayaan.nativeapp.core.model.RewayahId
+import com.bayaan.nativeapp.core.model.TextDirection
 import com.bayaan.nativeapp.core.model.VerseKey
+import com.bayaan.nativeapp.core.model.VerseTranslation
 import com.bayaan.nativeapp.ui.settings.AppearanceMode
 import com.bayaan.nativeapp.ui.settings.RustSettingsBridge
 import com.bayaan.nativeapp.ui.settings.translationLevelToScale
@@ -818,6 +820,29 @@ class MushafReaderStateTest {
         viewModel.openWordStudy(VerseKey(2, 255), second.readingVerse.words.first().qulPosition.toInt())
         assertEquals(listOf(second.readingVerse.unitKey), viewModel.uiState.value.selectedUnitKeys)
     }
+
+    // @ai-start
+    @Test
+    fun aTranslationThatArrivesAfterTheTextFillsTheOpenList() = withReader("late_translation") { reader ->
+        val events = MutableSharedFlow<FfiEngineEvent>()
+        var isThere = false
+        val repository = object : BayaanRepository by reader.session.repository {
+            override val engineEvents: SharedFlow<FfiEngineEvent> = events
+            override suspend fun getVerseTranslation(verseKey: VerseKey, editionId: String) =
+                VerseTranslation(verseKey, editionId, "Saheeh", if (isThere) "text" else "", TextDirection.LTR)
+        }
+        val viewModel = reader.open(page = 42, repository = repository)
+        viewModel.setReadingMode(MushafReadingMode.VERSE_BY_VERSE)
+        advanceUntilIdle()
+        fun rows() = viewModel.uiState.value.verseByVerseEntries.filterIsInstance<VerseByVerseDisplayEntry.VerseRow>()
+        assertTrue(rows().isNotEmpty() && rows().all { it.translations.isEmpty() })
+
+        isThere = true
+        events.emit(FfiEngineEvent.AssetsHydrated(reader.session.nativeEngine.engine.assetStatus()))
+        advanceUntilIdle()
+        assertTrue(rows().isNotEmpty() && rows().all { it.translations.isNotEmpty() })
+    }
+    // @ai-end
 
     @Test
     fun theVersesOfWarshAreSelectedAndPlayedAsWarshDividesThem() = withReader("warsh") { reader ->
