@@ -214,7 +214,6 @@ public struct HomeRecentReciterCardView: View {
                 .tracking(BayaanTypographyRegistry.safeTracking(-0.3, for: language))
                 .foregroundStyle(theme.text)
                 .lineLimit(1)
-                .minimumScaleFactor(0.80)
                 .padding(.top, BayaanScale.ms(4))
                 .padding(.bottom, BayaanScale.ms(4))
 
@@ -225,7 +224,6 @@ public struct HomeRecentReciterCardView: View {
                     .tracking(BayaanTypographyRegistry.safeTracking(-0.2, for: language))
                     .foregroundStyle(theme.text.opacity(0.70))
                     .lineLimit(1)
-                    .minimumScaleFactor(0.80)
 
                 HStack(spacing: BayaanScale.ms(4)) {
                     Group {

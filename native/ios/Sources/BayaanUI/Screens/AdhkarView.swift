@@ -278,7 +278,7 @@ public struct AdhkarView: View {
                             activeDestination = .saved(initialDhikrId: nil)
                         }
                         .padding(.horizontal, horizontalPadding)
-                        .padding(.bottom, isTablet ? 20 : BayaanScale.ms(14))
+                        .padding(.bottom, isTablet ? 20 : BayaanScale.ms(8))
                     }
 
                     // 3. Main 13 Super-Categories (Uniform 3:2 Grid — No Section Header)
