@@ -634,6 +634,16 @@ class BayaanNavHostTabStacksRobolectricTest {
 
     // @ai-start
     @Test
+    fun aSearchHitOpensThePageOfItsVerse() {
+        withHost {
+            ui { navScope.actions.openQuranHit(VerseKey(2, 45), listOf(2)) }
+            composeRule.waitUntil(10_000) { mushafShown.isNotEmpty() }
+            assertEquals(7, mushafShown.last().page)
+            assertEquals(VerseKey(2, 45), mushafShown.last().highlightedVerse)
+        }
+    }
+
+    @Test
     fun theFullPlayerComesBackAsItWasLeft() {
         bridge = loadedBridge()
         fun queueShown() = composeRule.onAllNodesWithTag("player_queue_row_0").fetchSemanticsNodes().isNotEmpty()
