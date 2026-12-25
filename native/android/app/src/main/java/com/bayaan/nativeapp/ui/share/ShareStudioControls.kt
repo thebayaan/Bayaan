@@ -34,6 +34,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.bayaan.nativeapp.ui.theme.Bayaan
+import com.bayaan.nativeapp.ui.theme.verticalDp
 
 @Composable
 internal fun ShareActionButton(
@@ -55,7 +56,6 @@ internal fun ShareActionButton(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 46.dp)
             .alpha(if (enabled) 1f else 0.45f)
             .clip(shape)
             .background(bgColor, shape)
@@ -64,7 +64,8 @@ internal fun ShareActionButton(
                 view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
                 onClick()
             }
-            .padding(horizontal = 16.dp, vertical = 13.dp),
+            .padding(horizontal = 16.dp, vertical = verticalDp(13f))
+            .heightIn(min = 22.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -133,7 +134,8 @@ internal fun ShareToggleRow(
         modifier = Modifier
             .fillMaxWidth()
             .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange)
-            .heightIn(min = 48.dp)
+            // RN's switch row, a 48 dp switch between its own margins.
+            .heightIn(min = 72.dp)
             .padding(horizontal = 2.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,

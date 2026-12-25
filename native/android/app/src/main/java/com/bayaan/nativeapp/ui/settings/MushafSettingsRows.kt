@@ -47,6 +47,7 @@ import com.bayaan.core.ffi.FfiAllahNameHighlightOption
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.ui.components.BayaanMushafIcons
 import com.bayaan.nativeapp.ui.theme.Bayaan
+import com.bayaan.nativeapp.ui.theme.verticalDp
 import kotlin.math.roundToInt
 
 /**
@@ -69,7 +70,7 @@ internal fun MushafSectionHeader(title: String) {
         title = title,
         useTertiaryColor = true,
         topPadding = 0.dp,
-        bottomPadding = 4.dp,
+        bottomPadding = verticalDp(4f),
         horizontalPadding = 20.dp,
     )
 }
@@ -83,7 +84,7 @@ internal fun MushafSection(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(bottom = 16.dp),
+            .padding(bottom = verticalDp(16f)),
     ) {
         MushafSectionHeader(title)
         SettingsGroupedCard(content = content)
@@ -114,7 +115,7 @@ internal fun MushafRadioCheckIconRow(
         modifier = modifier
             .fillMaxWidth()
             .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .padding(horizontal = 14.dp, vertical = verticalDp(12f)),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
@@ -158,7 +159,7 @@ internal fun MushafCheckRow(
         modifier = modifier
             .fillMaxWidth()
             .toggleable(value = checked, role = Role.Checkbox, onValueChange = { onClick() })
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .padding(horizontal = 14.dp, vertical = verticalDp(12f)),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
@@ -188,35 +189,38 @@ internal fun MushafSwitchRow(
     modifier: Modifier = Modifier,
 ) {
     val colors = Bayaan.colors
-    Row(
+    Column(
         modifier = modifier
             .fillMaxWidth()
-            .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange)
-            .padding(horizontal = 14.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
+            .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange),
     ) {
-        Column(modifier = Modifier.weight(1f)) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = verticalDp(8f)),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
             Text(
                 text = title,
                 style = Bayaan.type.style(13.5f, FontWeight.Medium),
                 color = colors.text(0.85f),
+                modifier = Modifier.weight(1f),
             )
-            if (!subtitle.isNullOrBlank()) {
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = subtitle,
-                    style = Bayaan.type.style(11.5f, FontWeight.Normal, lineHeight = 16f),
-                    color = colors.textTertiary,
-                )
-            }
+            BayaanSwitch(
+                checked = checked,
+                onCheckedChange = null,
+                scale = 0.8f,
+            )
         }
-        Spacer(Modifier.width(12.dp))
-        BayaanSwitch(
-            checked = checked,
-            onCheckedChange = null,
-            scale = 0.8f,
-        )
+        if (!subtitle.isNullOrBlank()) {
+            Text(
+                text = subtitle,
+                style = Bayaan.type.style(11.5f, FontWeight.Normal, lineHeight = 16f),
+                color = colors.textTertiary,
+                modifier = Modifier.padding(start = 30.dp, end = 30.dp, top = verticalDp(4f), bottom = verticalDp(8f)),
+            )
+        }
     }
 }
 
@@ -235,7 +239,7 @@ internal fun MushafRadioCircleRow(
             .fillMaxWidth()
             .alpha(if (enabled) 1f else 0.45f)
             .selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .padding(horizontal = 14.dp, vertical = verticalDp(12f)),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -270,7 +274,7 @@ internal fun MushafRadioCircleRow(
                 },
             )
             if (!subtitle.isNullOrBlank()) {
-                Spacer(Modifier.height(1.dp))
+                Spacer(Modifier.height(verticalDp(1f)))
                 Text(
                     text = subtitle,
                     style = Bayaan.type.style(11f, FontWeight.Normal, lineHeight = 15f),
@@ -305,7 +309,7 @@ internal fun MushafFontStepperRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 11.dp),
+            .padding(horizontal = 14.dp, vertical = verticalDp(8f)),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
@@ -418,7 +422,7 @@ internal fun MushafAllahSwatchesRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .padding(horizontal = 14.dp, vertical = verticalDp(12f)),
         horizontalArrangement = Arrangement.spacedBy(14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

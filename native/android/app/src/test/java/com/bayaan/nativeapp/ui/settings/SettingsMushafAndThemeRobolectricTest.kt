@@ -373,7 +373,7 @@ class SettingsMushafAndThemeRobolectricTest : SettingsRobolectricTestBase() {
     }
 
     @Test
-    @Config(sdk = [34], application = Application::class, qualifiers = "w411dp-h400dp-xxhdpi")
+    @Config(sdk = [34], application = Application::class, qualifiers = "w411dp-h340dp-xxhdpi")
     fun comingBackFromReadingThemeKeepsTheMushafSettingsScroll() = withSettingsHarness("mushaf_scroll") {
         val row = "mushaf_open_reading_theme_row"
         show { Screen() }

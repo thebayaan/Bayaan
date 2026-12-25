@@ -1,14 +1,15 @@
 package com.bayaan.nativeapp.ui.mushaf
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -17,6 +18,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -25,13 +27,17 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bayaan.nativeapp.core.model.TextDirection
 import com.bayaan.nativeapp.core.model.VerseTranslation
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
+import com.bayaan.nativeapp.ui.components.BayaanMushafIcons
 import com.bayaan.nativeapp.ui.theme.ReadingThemeSpec
+import com.bayaan.nativeapp.ui.theme.verticalDp
+import com.bayaan.nativeapp.ui.theme.windowDp
 
 /**
  * Exact `develop-ref` `VerseItem.tsx` translation block:
@@ -64,13 +70,12 @@ internal fun ReadingListTranslationBlock(
     CompositionLocalProvider(LocalLayoutDirection provides dir) {
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Text(
                 text = annotatedBody,
                 fontSize = bodySizeSp.sp,
-                lineHeight = (bodySizeSp * 1.50f).sp,
-                color = themeSpec.text.copy(alpha = 0.90f),
+                lineHeight = (bodySizeSp * 1.4f).sp,
+                color = themeSpec.text,
                 onTextLayout = { textLayout = it },
                 modifier = Modifier
                     .fillMaxWidth()
@@ -94,7 +99,16 @@ internal fun ReadingListTranslationBlock(
                     },
             )
 
-            // Expandable inline footnote card shown only when a superscript marker is tapped
+            if (translation.editionName.isNotBlank()) {
+                Text(
+                    text = translation.editionName,
+                    fontSize = 11.sp,
+                    fontStyle = FontStyle.Italic,
+                    color = themeSpec.text.copy(alpha = 0.60f),
+                    modifier = Modifier.padding(top = verticalDp(2f), bottom = verticalDp(4f)),
+                )
+            }
+
             val expandedKey = activeFootnoteKey
             if (expandedKey != null) {
                 val expandedBody = translation.footnotes[expandedKey]?.takeIf { it.isNotBlank() }
@@ -102,33 +116,43 @@ internal fun ReadingListTranslationBlock(
                         "player:verse.footnoteContentUnavailable",
                         fallback = "Footnote content not available",
                     )
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 4.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(themeSpec.text.copy(alpha = 0.05f))
-                        .clickable { activeFootnoteKey = null }
-                        .padding(horizontal = 10.dp, vertical = 8.dp),
-                ) {
-                    Text(
-                        text = "$expandedKey. $expandedBody",
-                        fontSize = 13.sp,
-                        lineHeight = 19.sp,
-                        color = themeSpec.textSecondary,
-                    )
-                }
+                FootnoteCard(body = expandedBody, themeSpec = themeSpec, onClose = { activeFootnoteKey = null })
             }
+        }
+    }
+}
 
-            if (translation.editionName.isNotBlank()) {
-                Text(
-                    text = translation.editionName,
-                    fontSize = 11.sp,
-                    fontStyle = FontStyle.Italic,
-                    color = themeSpec.text.copy(alpha = 0.60f),
-                    modifier = Modifier.padding(top = 2.dp),
+@Composable
+private fun FootnoteCard(body: String, themeSpec: ReadingThemeSpec, onClose: () -> Unit) {
+    val strings = LocalBayaanStrings.current
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = verticalDp(8f))
+            .clip(RoundedCornerShape(8.dp))
+            .background(themeSpec.text.copy(alpha = 0.10f))
+            .padding(12.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(bottom = verticalDp(8f)),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = strings.get("player:verse.footnote", fallback = "Footnote"),
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold,
+                color = themeSpec.text,
+                modifier = Modifier.weight(1f),
+            )
+            IconButton(onClick = onClose, modifier = Modifier.size(28.dp)) {
+                Icon(
+                    imageVector = BayaanMushafIcons.Close,
+                    contentDescription = strings.get("common:actions.close", fallback = "Close"),
+                    tint = themeSpec.text,
+                    modifier = Modifier.size(windowDp(20f)),
                 )
             }
         }
+        Text(text = body, fontSize = 14.sp, lineHeight = 20.sp, color = themeSpec.text)
     }
 }

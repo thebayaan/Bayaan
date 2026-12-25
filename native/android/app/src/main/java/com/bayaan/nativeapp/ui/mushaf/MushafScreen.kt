@@ -746,12 +746,14 @@ fun MushafScreen(
         val pageVerses by produceState<Pair<VerseKey, VerseKey>?>(initialValue = null) {
             value = viewModel.currentPageVerses()
         }
+        val pendingEnd by produceState<VerseKey?>(initialValue = null, pendingStart) {
+            value = pendingStart?.let { viewModel.offeredRangeEnd(it) }
+        }
         val rangeStart = uiState.repeatRangeStart
         val rangeEnd = uiState.repeatRangeEnd
         // "Play from here" has an end but no start: its options open on the page.
         val defaultRange = when {
-            // Up to the end of the page (`pickerDefaults`).
-            pendingStart != null -> pendingStart to maxOf(pageVerses?.second ?: pendingStart, pendingStart)
+            pendingStart != null -> pendingStart to (pendingEnd ?: pendingStart)
             rangeStart != null && rangeEnd != null -> rangeStart to rangeEnd
             else -> pageVerses
         }
