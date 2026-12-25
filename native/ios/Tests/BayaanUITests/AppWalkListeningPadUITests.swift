@@ -23,8 +23,8 @@ final class AppWalkListeningPadUITests: AppWalkCase {
         shot("docked")
         tap(smallPlayerButton, "Pause in the sidebar")
         require(waitUntil(15) { smallPlayerButton.label == "Play" }, "the sidebar's player to be paused")
-        for tab in ["surahs", "collection", "settings", "home"] {
-            tap(element("bayaan_tab_\(tab)"), "\(tab) in the sidebar")
+        for tab in ["bayaan_tab_surahs", "bayaan_sidebar_section_loved", "bayaan_tab_settings", "bayaan_tab_home"] {
+            tap(element(tab), "\(tab) in the sidebar")
             note(waitUntil(10) { smallPlayer.exists && smallPlayer.label.hasPrefix(name) }, "no player in the sidebar on \(tab)")
         }
         turn(.landscapeLeft)
@@ -81,6 +81,28 @@ final class AppWalkListeningPadUITests: AppWalkCase {
         note(mode.isHittable, "the repeat button cannot be hit")
         shot("end")
         report()
+    }
+
+    func testE_ChangeReciter() throws {
+        try begin("lpe")
+        openMishary()
+        showShortSurahs()
+        let name = play(surah: 87)
+        openPlayer()
+        scrub(to: 0.4)
+        tap(element("tablet_pane_reciters"), "the Reciters pane")
+        tap(element("tablet_reciter_switch_button"), "Change Reciter")
+        enter("Sudaes", into: app.textFields["reciter_switcher_search"], "the reciter search")
+        let choice = element(identifierStartsWith: "reciter_switcher_stream_")
+        see(choice, "Abdulrahman Alsudaes")
+        shot("choose-reciter")
+        choice.tap()
+        let artist = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'udaes'")).firstMatch
+        require(artist.waitForExistence(timeout: 45), "the new reciter in the player")
+        requirePlaying("with the new reciter")
+        tap(element("player_close_button"), "the button that closes the player")
+        require(waitUntil(20) { smallPlayer.label.hasPrefix(name) && smallPlayer.label.contains("udaes") }, "\(name) by the new reciter, not \(smallPlayer.label)")
+        shot("new-reciter")
     }
 
     func testD_LinksThatPlay() throws {

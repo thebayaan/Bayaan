@@ -269,6 +269,7 @@ public struct TabletPlayerLayout: View {
             .padding(.top, 6)
             .contentShape(Rectangle())
             .highPriorityGesture(dismissDrag())
+            .accessibilityElement(children: .contain)
 
             // Pane Body capped to 680pt reading column (`READING_COLUMN_MAX`)
             Group {
@@ -475,6 +476,8 @@ public struct TabletPlayerLayout: View {
             .padding(.top, 6)
             .contentShape(Rectangle())
             .highPriorityGesture(dismissDrag())
+            // Without it the bar's gesture gives the button the bar's whole width for VoiceOver.
+            .accessibilityElement(children: .contain)
 
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 0) {
