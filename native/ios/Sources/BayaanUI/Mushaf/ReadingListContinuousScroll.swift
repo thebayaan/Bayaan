@@ -31,6 +31,10 @@ struct ReadingListContinuousScroll<RowContent: View>: View {
     /// Page this list itself has told the reader about.
     @State private var reportedPage: UInt16?
     @State private var positioningUntil = Date.distantPast
+    /// The row of the last jump while it must keep its place.
+    @State private var pin: ReadingListPin?
+    /// Asks the list to scroll to the pinned row again.
+    @State private var pinRequest = 0
 
     init(
         store: MushafReaderStore,
@@ -91,7 +95,19 @@ struct ReadingListContinuousScroll<RowContent: View>: View {
         return high + 1
     }
 
+    private static var scrollSpace: String { "reading_list_scroll" }
+
     private var list: some View {
+        ScrollViewReader { proxy in
+            scroll
+                .onChange(of: pinRequest) { _, _ in
+                    guard let pin else { return }
+                    proxy.scrollTo(pin.rowID, anchor: .top)
+                }
+        }
+    }
+
+    private var scroll: some View {
         ScrollView(.vertical, showsIndicators: false) {
             // The margin is inside each row: a jump to a row that starts beside the edge also moves the
             // list sideways by that much.
@@ -103,6 +119,7 @@ struct ReadingListContinuousScroll<RowContent: View>: View {
                 ForEach(flowRows) { item in
                     rowContent(item.page, item.row)
                         .padding(.horizontal, horizontalPad)
+                        .background { pinProbe(for: item.id) }
                 }
                 if let page = failedPageAfter {
                     ReadingListPendingView(store: store, loader: loader, page: page)
@@ -111,13 +128,28 @@ struct ReadingListContinuousScroll<RowContent: View>: View {
             }
             .scrollTargetLayout()
         }
+        .coordinateSpace(.named(Self.scrollSpace))
         .scrollPosition(id: $topRowID, anchor: .top)
         .contentMargins(.top, topPad, for: .scrollContent)
         .contentMargins(.bottom, bottomPad, for: .scrollContent)
+        .modifier(ReaderScrollObserver { pin = nil })
         .accessibilityIdentifier("reading_list_scroll")
         .contentShape(Rectangle())
         .onTapGesture {
             store.toggleImmersive()
+        }
+    }
+
+    /// Watches where the pinned row is drawn.
+    @ViewBuilder
+    private func pinProbe(for rowID: String) -> some View {
+        if pin?.rowID == rowID {
+            GeometryReader { geo in
+                let offset = geo.frame(in: .named(Self.scrollSpace)).minY - topPad
+                Color.clear.onChange(of: offset, initial: true) { _, offset in
+                    if pin?.shouldCorrect(offset: offset, at: Date()) == true { pinRequest += 1 }
+                }
+            }
         }
     }
 
@@ -211,6 +243,9 @@ struct ReadingListContinuousScroll<RowContent: View>: View {
 
     private func moveToRow(_ rowID: ReadingListFlowRow.ID, animated: Bool) {
         positioningUntil = Date().addingTimeInterval(0.6)
+        pin = animated
+            ? nil
+            : ReadingListPin(rowID: rowID, until: Date().addingTimeInterval(ReaderScrollObserver.pinDuration))
         if animated {
             withAnimation(.easeInOut(duration: 0.25)) { topRowID = rowID }
         } else {
@@ -236,6 +271,8 @@ struct ReadingListContinuousScroll<RowContent: View>: View {
             finishJumpIfLoaded()
             return
         }
+        // Pages have joined above the pinned row, which may now lie far off the screen.
+        if let pin, pin.isActive(at: Date()) { pinRequest += 1 }
         // After a change of riwayah the row being read may no longer exist.
         guard let topRowID, !flowRows.contains(where: { $0.id == topRowID }) else { return }
         jump(to: store.currentPage)
@@ -248,7 +285,7 @@ struct ReadingListContinuousScroll<RowContent: View>: View {
         let page = ReadingListPaging.pageToReport(
             topRowPage: rowID.flatMap { id in flowRows.first { $0.id == id }?.page },
             currentPage: store.currentPage,
-            isPositioning: Date() < positioningUntil
+            isPositioning: Date() < positioningUntil || pin?.isActive(at: Date()) == true
         )
         guard let page else { return }
         settle(on: page)
@@ -264,5 +301,28 @@ struct ReadingListContinuousScroll<RowContent: View>: View {
 
     private func loadPages(around page: UInt16) {
         loader.focus(on: page, radius: ReadingListSurfaceView.continuousPageRadius, totalPages: store.totalPages)
+    }
+}
+
+/// Tells when the reader takes hold of the list. iOS 17 cannot say so; the pin is short there instead.
+private struct ReaderScrollObserver: ViewModifier {
+    let onTouch: () -> Void
+
+    static var pinDuration: TimeInterval {
+        if #available(iOS 18.0, macOS 15.0, *) { 5 } else { 1.5 }
+    }
+
+    init(_ onTouch: @escaping () -> Void) {
+        self.onTouch = onTouch
+    }
+
+    func body(content: Content) -> some View {
+        if #available(iOS 18.0, macOS 15.0, *) {
+            content.onScrollPhaseChange { _, phase in
+                if phase == .tracking || phase == .interacting { onTouch() }
+            }
+        } else {
+            content
+        }
     }
 }
