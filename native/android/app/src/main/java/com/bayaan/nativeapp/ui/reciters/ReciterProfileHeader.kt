@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
@@ -250,12 +252,13 @@ private fun OutlinedActionButton(
         ) {
             leading()
             Spacer(modifier = Modifier.width(5.dp))
-            Text(
+            // Large text on a narrow phone: smaller before it is cut (`ActionButtons`, `adjustsFontSizeToFit`).
+            BasicText(
                 text = label,
-                style = type.style(13f, FontWeight.Bold),
-                color = colors.text,
+                style = type.style(13f, FontWeight.Bold).copy(color = colors.text),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                autoSize = TextAutoSize.StepBased(minFontSize = (13f * 0.7f).sp, maxFontSize = 13.sp, stepSize = 0.2.sp),
             )
         }
     }
