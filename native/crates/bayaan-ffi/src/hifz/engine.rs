@@ -117,9 +117,9 @@ pub(super) struct HifzEngineState {
     pub(super) current_page: Option<u16>,
     /// Whether this take has looked for a page turn. A page set before that is the one it starts on.
     pub(super) page_checked: bool,
-    /// Set while a page the reader opened by hand stays open: the ayah last recited before that,
+    /// Set while a page the reader opened by hand stays open: the word last recited before that,
     /// if any.
-    pub(super) page_hold: Option<Option<(u16, u16)>>,
+    pub(super) page_hold: Option<Option<WordLocation>>,
     /// Last word recited in this take. The pipeline starts over with no word recited when a free
     /// recitation loses its place or rolls on to its next window.
     pub(super) last_recited: Option<WordLocation>,

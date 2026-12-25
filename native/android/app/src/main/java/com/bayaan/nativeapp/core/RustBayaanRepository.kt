@@ -1562,6 +1562,13 @@ class RustBayaanRepository(
         nativeEngine.mushafPlayerProvideTimestampsJson(rewayatId, surah, json)
     }
 
+    override suspend fun mushafPlayerProvideCachedTimestamps(
+        rewayatId: String,
+        surah: Int,
+    ): FfiUnifiedAudioTransition? = withContext(ioDispatcher) {
+        nativeEngine.mushafPlayerProvideCachedTimestamps(rewayatId, surah)
+    }
+
     override suspend fun mushafPlayerCompleteTimingVote(
         rewayatId: String,
         timedOut: Boolean,

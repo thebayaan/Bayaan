@@ -206,7 +206,7 @@ extension BayaanRootView {
                 #if os(iOS)
                 .toolbar(.hidden, for: .navigationBar)
                 #endif
-                .navigationDestination(item: $homeRoute) { route in
+                .readyStackDestination(item: $homeRoute) { route in
                     homeDestinationView(for: route, windowWidth: windowWidth, isTabletShell: isTabletShell)
                 }
             }

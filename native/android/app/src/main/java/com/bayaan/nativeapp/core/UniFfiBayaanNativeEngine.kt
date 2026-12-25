@@ -1482,6 +1482,9 @@ class UniFfiBayaanNativeEngine(
         json = json,
     )
 
+    override fun mushafPlayerProvideCachedTimestamps(rewayatId: String, surah: Int): FfiUnifiedAudioTransition? =
+        engine.mushafPlayerProvideCachedTimestamps(rewayatId, surah.coerceIn(1, TOTAL_SURAHS).toUShort())
+
     override fun mushafPlayerCompleteTimingVote(
         rewayatId: String,
         timedOut: Boolean,

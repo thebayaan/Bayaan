@@ -36,6 +36,8 @@ private final class ListeningAudioRecordingBackend: AudioExecutionBackend {
 /// Answers every timings request with `body`, or with 404 when it is `nil`.
 private final class ListeningAudioTimingsProtocol: URLProtocol, @unchecked Sendable {
     nonisolated(unsafe) static var body: String?
+    /// The answer when there is no body.
+    nonisolated(unsafe) static var failureStatus = 404
 
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
@@ -45,7 +47,7 @@ private final class ListeningAudioTimingsProtocol: URLProtocol, @unchecked Senda
         guard let url = request.url,
               let response = HTTPURLResponse(
                   url: url,
-                  statusCode: Self.body == nil ? 404 : 200,
+                  statusCode: Self.body == nil ? Self.failureStatus : 200,
                   httpVersion: nil,
                   headerFields: nil
               )
@@ -870,10 +872,12 @@ final class ListeningAudioTests: XCTestCase {
 
     @MainActor
     private func makePlayerWithTimingsServer(
-        body: String?
+        body: String?,
+        failureStatus: Int = 404
     ) throws -> (player: BayaanAudioPlayer, backend: ListeningAudioRecordingBackend) {
         let engine = try makeEngineWithTimings()
         ListeningAudioTimingsProtocol.body = body
+        ListeningAudioTimingsProtocol.failureStatus = failureStatus
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [ListeningAudioTimingsProtocol.self]
         let executor = BayaanDownloadExecutor(
@@ -924,17 +928,23 @@ final class ListeningAudioTests: XCTestCase {
 
     @MainActor
     func testMushafAudioWithoutTimingsIsRefusedWithANotice() async throws {
-        let (player, backend) = try makePlayerWithTimingsServer(body: nil)
+        // A server without the file has no timings to give; one that fails may have them later.
+        for (status, code) in [(404, MushafPlaybackErrorCode.timestampsUnavailable), (500, .timestampsLoadFailed)] {
+            try await checkRefusal(status: status, code: code)
+        }
+    }
+
+    @MainActor
+    private func checkRefusal(status: Int, code: MushafPlaybackErrorCode) async throws {
+        let (player, backend) = try makePlayerWithTimingsServer(body: nil, failureStatus: status)
         player.loadQueue(source: .main, tracks: [mainTrack()], autoPlay: true)
         backend.recordedEffects.removeAll()
         playIkhlasFromVerse3(player)
 
         try await waitUntil { player.lastMushafErrorMessage != nil }
-        XCTAssertEqual(
-            player.lastMushafErrorMessage.flatMap(MushafPlaybackErrorCode.init(rawValue:)), .timestampsLoadFailed
-        )
+        XCTAssertEqual(player.lastMushafErrorMessage, code.rawValue)
         XCTAssertEqual(player.activeNotice?.preset, .error, "Started outside the reader, nothing else says it")
-        XCTAssertEqual(player.activeNotice?.message, MushafPlaybackErrorCode.timestampsLoadFailed.message)
+        XCTAssertEqual(player.activeNotice?.message, code.message)
         XCTAssertFalse(backend.playerEffects.contains { effect in
             if case .loadAndPlay(.mushaf, _, _, _) = effect { return true }
             return false

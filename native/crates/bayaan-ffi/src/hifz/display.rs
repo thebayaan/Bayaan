@@ -63,11 +63,11 @@ impl FfiHifzEngine {
     ///
     /// Once a take has looked for a page turn, a page other than the one last set or turned to is
     /// one the reader opened by hand: [`check_auto_page_turn`] leaves it open until the recited
-    /// ayah changes.
+    /// ayah changes, or until the next word when that ayah is on this page.
     pub fn set_current_mushaf_page(&self, page: u16) -> Result<(), BayaanError> {
         let mut guard = self.lock_state()?;
         if guard.page_checked && guard.current_page.is_some_and(|open| open != page) {
-            guard.page_hold = Some(guard.recited_word().map(ayah_of));
+            guard.page_hold = Some(guard.recited_word());
         }
         guard.current_page = Some(page);
         Ok(())
@@ -117,7 +117,8 @@ impl FfiHifzEngine {
         let to_page = page_of((surah, ayah, word_in_ayah))?;
         if let Some(held) = guard.page_hold {
             let recited_page = recited.map(page_of).transpose()?;
-            if held == recited.map(ayah_of) && guard.current_page != recited_page {
+            let is_same_ayah = held.map(ayah_of) == recited.map(ayah_of);
+            if held == recited || (is_same_ayah && guard.current_page != recited_page) {
                 return Ok(None);
             }
             guard.page_hold = None;
