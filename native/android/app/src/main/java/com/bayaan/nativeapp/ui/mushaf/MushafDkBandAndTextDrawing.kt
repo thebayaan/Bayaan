@@ -115,10 +115,23 @@ internal fun drawTextWords(
     }
 
     if (slot.words.isEmpty()) {
-        if (slot.lineText.isEmpty()) return
-        paint.color = defaultTextArgb
+        val text = slot.lineText
+        if (text.isEmpty()) return
+        val center = page.contentLeftPx + page.contentWidthPx * 0.5f
+        if (slot.lineRuns.size > 1) {
+            paint.textAlign = Paint.Align.LEFT
+            fun advanceTo(offset: Int) = paint.getRunAdvance(text, 0, text.length, 0, text.length, true, offset)
+            val right = center + advanceTo(text.length) * 0.5f
+            for (run in slot.lineRuns) {
+                paint.color = run.colorArgb
+                val left = right - advanceTo(run.clusterEnd)
+                canvas.drawTextRun(text, run.start, run.end, 0, text.length, left, slot.baselineYPx, true, paint)
+            }
+            return
+        }
+        paint.color = slot.lineRuns.singleOrNull()?.colorArgb ?: defaultTextArgb
         paint.textAlign = Paint.Align.CENTER
-        canvas.drawText(slot.lineText, page.contentLeftPx + page.contentWidthPx * 0.5f, slot.baselineYPx, paint)
+        canvas.drawText(text, center, slot.baselineYPx, paint)
         paint.textAlign = Paint.Align.LEFT
         return
     }

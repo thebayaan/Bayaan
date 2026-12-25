@@ -130,6 +130,8 @@ internal fun MushafViewModel.observeSharedState() {
             val activeVerse = audio.activeVerses.firstOrNull()
             val isPlaying = audio.isPlaying
             val isActive = audio.isActive
+            // The speed can be changed outside the reader too, and the next start uses the last one.
+            audio.rate?.let { savedPlaybackRate = it }
 
             _uiState.update { state ->
                 state.copy(

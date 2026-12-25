@@ -171,6 +171,9 @@ fun MushafScreen(
             initialRewayah = initialRewayah.takeUnless { isLinkRewayahLeft },
             initialSurah = initialSurah.takeUnless { isResumed },
             analytics = { (application as? BayaanApplication)?.analyticsCoordinator?.events },
+            lastReadSurah = { page ->
+                (application as? BayaanApplication)?.nativeEngine?.engine?.let { lastReadSurahStartingOn(it, page) }
+            },
         ),
     )
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()

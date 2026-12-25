@@ -58,6 +58,8 @@ class MushafViewModel(
     initialRewayah: RewayahId? = null,
     initialSurah: Int? = initialHighlightedVerse?.surah,
     analytics: () -> BayaanAnalyticsEvents? = { null },
+    /** The surah saved with a page, when that page is the last one read. */
+    lastReadSurah: (page: Int) -> Int? = { null },
 ) : ViewModel() {
 
     internal val initialPrefs = repository.observePreferences().value
@@ -100,7 +102,8 @@ class MushafViewModel(
     internal val _uiState = MutableStateFlow(
         MushafUiState(
             currentPage = initialPage.coerceIn(1, TOTAL_MUSHAF_PAGES),
-            askedSurah = initialSurah?.let {
+            // Reopened at the last-read page with nothing else asked: the surah that was being read there.
+            askedSurah = (initialSurah ?: lastReadSurah(initialPage).takeIf { initialHighlightedVerse == null })?.let {
                 MushafPagePlace(page = initialPage.coerceIn(1, TOTAL_MUSHAF_PAGES), surah = it)
             },
             recentReads = parseRecentReads(repository.getPreferenceSync(KEY_RECENT_READS)),
@@ -273,6 +276,7 @@ class MushafViewModel(
             initialRewayah: RewayahId? = null,
             initialSurah: Int? = initialHighlightedVerse?.surah,
             analytics: () -> BayaanAnalyticsEvents? = { null },
+            lastReadSurah: (page: Int) -> Int? = { null },
         ): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T =
@@ -288,6 +292,7 @@ class MushafViewModel(
                     initialRewayah = initialRewayah,
                     initialSurah = initialSurah,
                     analytics = analytics,
+                    lastReadSurah = lastReadSurah,
                 ) as T
         }
     }

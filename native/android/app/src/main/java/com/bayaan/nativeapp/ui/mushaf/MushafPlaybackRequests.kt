@@ -6,6 +6,7 @@ import com.bayaan.nativeapp.core.model.RecitationStyle
 import com.bayaan.nativeapp.core.model.Reciter
 import com.bayaan.nativeapp.core.model.ReciterRewayah
 import com.bayaan.nativeapp.core.model.RewayahId
+import com.bayaan.nativeapp.media.MushafPlayerPreferences
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -13,14 +14,6 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.floatOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
-
-internal const val KEY_MUSHAF_REWAYAT_ID = "android.mushaf.player_rewayat_id"
-internal const val KEY_MUSHAF_PLAYBACK_RATE = "android.mushaf.playback_rate"
-internal const val KEY_MUSHAF_VERSE_REPEAT = "android.mushaf.verse_repeat_count"
-internal const val KEY_MUSHAF_RANGE_REPEAT = "android.mushaf.range_repeat_count"
-
-/** The React Native `mushafPlayerStore` state, imported verbatim by the Rust user-data migration. */
-private const val KEY_MIGRATED_MUSHAF_PLAYER_STORE = "mushaf-player-store"
 
 /** Mushaf player choices kept across launches (`mushafPlayerStore.ts` `partialize`). */
 @Immutable
@@ -31,28 +24,17 @@ internal data class SavedMushafPlayback(
     val rangeRepeatCount: Int,
 )
 
+/** Read from the one place [MushafPlayerPreferences] writes to, which the migration from React Native fills too. */
 internal fun readSavedMushafPlayback(repository: BayaanRepository): SavedMushafPlayback {
-    val migrated: JsonObject? = repository.getPreferenceSync(KEY_MIGRATED_MUSHAF_PLAYER_STORE)?.let { raw ->
+    val state: JsonObject? = repository.getPreferenceSync(MushafPlayerPreferences.KEY)?.let { raw ->
         runCatching { Json.parseToJsonElement(raw).jsonObject["state"]?.jsonObject }.getOrNull()
     }
-    fun migratedValue(key: String): JsonPrimitive? = migrated?.get(key) as? JsonPrimitive
-
-    val rate = repository.getPreferenceSync(KEY_MUSHAF_PLAYBACK_RATE)?.toFloatOrNull()
-        ?: migratedValue("rate")?.floatOrNull
+    fun value(key: String): JsonPrimitive? = state?.get(key) as? JsonPrimitive
     return SavedMushafPlayback(
-        rewayatId = (
-            repository.getPreferenceSync(KEY_MUSHAF_REWAYAT_ID)
-                ?: migratedValue("rewayatId")?.contentOrNull
-            )?.takeIf { it.isNotBlank() },
-        rate = rate?.takeIf { it.isFinite() }?.coerceIn(0.5f, 2.0f) ?: 1.0f,
-        verseRepeatCount = (
-            repository.getPreferenceSync(KEY_MUSHAF_VERSE_REPEAT)?.toIntOrNull()
-                ?: migratedValue("savedVerseRepeatCount")?.intOrNull
-            )?.takeIf { it >= 0 } ?: 1,
-        rangeRepeatCount = (
-            repository.getPreferenceSync(KEY_MUSHAF_RANGE_REPEAT)?.toIntOrNull()
-                ?: migratedValue("savedRangeRepeatCount")?.intOrNull
-            )?.takeIf { it >= 0 } ?: 1,
+        rewayatId = value("rewayatId")?.contentOrNull?.takeIf { it.isNotBlank() },
+        rate = value("rate")?.floatOrNull?.takeIf { it.isFinite() }?.coerceIn(0.5f, 2.0f) ?: 1.0f,
+        verseRepeatCount = value("savedVerseRepeatCount")?.intOrNull?.takeIf { it >= 0 } ?: 1,
+        rangeRepeatCount = value("savedRangeRepeatCount")?.intOrNull?.takeIf { it >= 0 } ?: 1,
     )
 }
 

@@ -1,6 +1,8 @@
 package com.bayaan.nativeapp.ui.mushaf
 
 import androidx.compose.runtime.Immutable
+import com.bayaan.core.ffi.BayaanEngine
+import com.bayaan.nativeapp.core.RustQuranMetadata
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -64,3 +66,14 @@ internal fun List<MushafRecentRead>.withResumed(index: Int, now: Long): List<Mus
     val read = getOrNull(index) ?: return this
     return listOf(read.copy(timestamp = now)) + filterIndexed { at, _ -> at != index }
 }
+
+/**
+ * The surah saved with the last-read page, when that is [page] and the surah starts there. A page on which
+ * several surahs start would otherwise name the last of them (`main.tsx` `askedSurah`).
+ */
+internal fun lastReadSurahStartingOn(engine: BayaanEngine, page: Int): Int? = runCatching {
+    engine.getMushafSessionState()
+        ?.takeIf { it.page.toInt() == page }
+        ?.lastVerseKey?.surah?.toInt()
+        ?.takeIf { surah -> RustQuranMetadata.surahs.any { it.id == surah && it.startPage == page } }
+}.getOrNull()

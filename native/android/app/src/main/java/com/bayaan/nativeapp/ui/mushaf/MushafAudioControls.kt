@@ -168,7 +168,6 @@ fun MushafViewModel.setPlaybackRate(rate: Float) {
     savedPlaybackRate = clamped
     _uiState.update { it.copy(playbackRate = clamped) }
     viewModelScope.launch {
-        repository.setPreference(KEY_MUSHAF_PLAYBACK_RATE, clamped.toString())
         saveMushafChoice { it.copy(rate = clamped) }
     }
     if (_uiState.value.isAudioActive) {
@@ -182,7 +181,6 @@ fun MushafViewModel.selectReciter(rewayatId: String) {
     savedRewayatId = rewayatId
     _uiState.update { it.copy(mushafRewayatId = rewayatId) }
     viewModelScope.launch {
-        repository.setPreference(KEY_MUSHAF_REWAYAT_ID, rewayatId)
         val reciterName = _uiState.value.availableReciters
             .firstOrNull { reciter -> reciter.rewayat.any { it.id == rewayatId } }
             ?.name
@@ -229,8 +227,6 @@ fun MushafViewModel.playSelectedRange(
         it.copy(savedVerseRepeatCount = verseRepeatCount, savedRangeRepeatCount = rangeRepeatCount)
     }
     viewModelScope.launch {
-        repository.setPreference(KEY_MUSHAF_VERSE_REPEAT, verseRepeatCount.toString())
-        repository.setPreference(KEY_MUSHAF_RANGE_REPEAT, rangeRepeatCount.toString())
         saveMushafChoice {
             it.copy(verseRepeatCount = verseRepeatCount, rangeRepeatCount = rangeRepeatCount)
         }

@@ -12,15 +12,17 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
@@ -183,10 +185,13 @@ fun MushafSearchView(
                 color = themeSpec.sheetBackground,
                 border = BorderStroke(1.dp, themeSpec.text.copy(alpha = 0.08f)),
                 shadowElevation = 12.dp,
+                // `TabletDialog.tsx`: 560 by 740, or what the window leaves.
                 modifier = Modifier
-                    .width(560.dp)
-                    .height(740.dp)
-                    .padding(16.dp),
+                    .padding(24.dp)
+                    .widthIn(max = 560.dp)
+                    .fillMaxWidth()
+                    .heightIn(max = 740.dp)
+                    .fillMaxHeight(),
             ) {
                 content(true)
             }

@@ -622,7 +622,7 @@ class MushafAndroidGestureRobolectricTest {
                 }
 
                 // R2-MAJOR-1: Under Arabic RTL (`LayoutDirection.Rtl`), Book page geometry MUST remain
-                // strictly physical: odd Page 1 spine flush at physical left (0dp) & stepped outer edge at right (10dp).
+                // strictly physical: odd Page 1 spine flush at physical left (0dp) & stepped outer edge at right (12dp).
                 composeRule.waitForIdle()
                 val rootBounds = composeRule.onRoot().getUnclippedBoundsInRoot()
                 val oddBounds = composeRule.onNodeWithTag("mushaf_paper_sheet_1").getUnclippedBoundsInRoot()
@@ -631,17 +631,17 @@ class MushafAndroidGestureRobolectricTest {
                     oddBounds.left.value < 1.5f,
                 )
                 assertTrue(
-                    "Arabic RTL odd Page 1 must reserve ~10dp stepped edge on physical right, got gap=${rootBounds.right - oddBounds.right}",
-                    (rootBounds.right - oddBounds.right).value in 8.5f..11.5f,
+                    "Arabic RTL odd Page 1 must reserve ~12dp stepped edge on physical right, got gap=${rootBounds.right - oddBounds.right}",
+                    (rootBounds.right - oddBounds.right).value in 10.5f..13.5f,
                 )
 
-                // Even Page 2: stepped outer edge at physical left (10dp) & spine flush at physical right (0dp)
+                // Even Page 2: stepped outer edge at physical left (12dp) & spine flush at physical right (0dp)
                 activeBookPage = 2
                 composeRule.waitForIdle()
                 val evenBounds = composeRule.onNodeWithTag("mushaf_paper_sheet_2").getUnclippedBoundsInRoot()
                 assertTrue(
-                    "Arabic RTL even Page 2 must reserve ~10dp stepped edge on physical left, got left=${evenBounds.left}",
-                    evenBounds.left.value in 8.5f..11.5f,
+                    "Arabic RTL even Page 2 must reserve ~12dp stepped edge on physical left, got left=${evenBounds.left}",
+                    evenBounds.left.value in 10.5f..13.5f,
                 )
                 assertTrue(
                     "Arabic RTL even Page 2 must keep spine flush at physical right (~0dp), got gap=${rootBounds.right - evenBounds.right}",

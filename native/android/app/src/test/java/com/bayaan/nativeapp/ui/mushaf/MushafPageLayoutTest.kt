@@ -282,6 +282,37 @@ class MushafPageLayoutTest {
     }
 
     @Test
+    fun theTextLeavesTheSameRoomAsInReactNative() {
+        fun text(page: MushafPageMetrics, edges: Int) =
+            page.pageWidth - BookEdgeOffsets.last() * edges - page.textPadding(edges) * 2
+        val phone = metrics(412.dp, 915.dp)
+        assertEquals(396.dp, text(phone, edges = 0))
+        assertEquals(396.dp, text(phone, edges = 1))
+        val tablet = metrics(1024.dp, 1366.dp, isTablet = true)
+        assertEquals(672.dp, text(tablet, edges = 2))
+        val spread = metrics(640.dp, 1024.dp, isTablet = true, isSpreadPane = true)
+        assertEquals(592.dp, text(spread, edges = 1))
+    }
+
+    @Test
+    fun theBottomBarNeverCutsThePageNumber() {
+        val pages = listOf(
+            metrics(412.dp, 915.dp),
+            metrics(360.dp, 640.dp),
+            metrics(634.dp, 800.dp, isTablet = true, isSpreadPane = true, isLandscape = true),
+            metrics(800.dp, 1280.dp, isTablet = true),
+        )
+        for (page in pages) for (isBook in listOf(true, false)) {
+            val bottom = page.pageNumberBottom(isBook)
+            assertTrue("$page $bottom", bottom >= page.bottomBarTop || bottom + 16.dp <= page.bottomBarTop)
+            assertTrue("$page $bottom", bottom + 16.dp <= page.padBottom)
+            if (isBook) assertTrue("in the card", bottom >= page.bookInset)
+        }
+        // A tablet's book page has it where RN has it: 24 + (108 - 24) / 2 - 8, behind the bar.
+        assertEquals(58.dp, pages.last().pageNumberBottom(isBook = true))
+    }
+
+    @Test
     fun theToolbarNeverCutsThePagesLabels() {
         for (statusBar in 24..54) {
             val metrics = mushafPageMetrics(

@@ -130,6 +130,8 @@ internal class PreparedDkLine(
     val textRightPx: Float,
     val words: List<PreparedDkWord>,
     val hasTextWords: Boolean,
+    /** The colours of a line without words, the basmala, for where it is drawn as text. */
+    val lineRuns: List<FallbackTextRun>,
     val glyphBatches: List<PreparedGlyphBatch>,
     /** Marks the line font lacks, drawn with the Madani font. */
     val markBatches: List<PreparedGlyphBatch>,
@@ -314,6 +316,11 @@ internal fun prepareDkPage(
                 textRightPx = xShiftPx + (line.xOffset + line.width) * density,
                 words = preparedWords,
                 hasTextWords = preparedWords.any { it.fallback != null },
+                lineRuns = if (drawsWithText && line.words.isEmpty()) {
+                    fallbackTextRuns(line.text) { clusterColorMap[it] ?: defaultTextArgb }
+                } else {
+                    emptyList()
+                },
                 glyphBatches = glyphBatches,
                 markBatches = markBatches,
             ),
