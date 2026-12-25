@@ -67,7 +67,7 @@ final class AppWalkStudyUITests: AppWalkReadingCase {
 
     // MARK: - a) Words of every rewayah
 
-    func testA1_WordsOfNafiAndAsim() throws { try walkWords("sa1", ["hafs", "shubah", "warsh", "qalun"]) }
+    func testA1_WordsOfNafiAndAsim() throws { try walkWords("sa1", ["qalun", "hafs", "shubah", "warsh"]) }
 
     func testA2_WordsOfIbnKathirAndAbuAmr() throws { try walkWords("sa2", ["duri", "susi", "bazzi", "qunbul"]) }
 
