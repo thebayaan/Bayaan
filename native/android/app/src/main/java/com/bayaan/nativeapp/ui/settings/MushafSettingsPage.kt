@@ -39,6 +39,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -62,6 +63,10 @@ import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.ui.components.BayaanMushafIcons
 import com.bayaan.nativeapp.ui.hifz.RecitationAvailability
 import com.bayaan.nativeapp.ui.mushaf.rememberMushafFontFamily
+import com.bayaan.nativeapp.ui.mushaf.MushafTextWeight
+import com.bayaan.nativeapp.ui.mushaf.arabicTextWeight
+import com.bayaan.nativeapp.ui.study.RustTajweedFormatter
+import com.bayaan.nativeapp.ui.study.withAllahNames
 import com.bayaan.nativeapp.ui.theme.Bayaan
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -360,6 +365,31 @@ fun MushafSettingsPage(
             // Card 1: Arabic Font Size + live right-aligned Quran typeface 1:1 preview
             val arabicLevel = arabicScaleToLevel(settings.fontScale)
             val arabicPreviewSp = mushafActualFontSizeSp(arabicLevel)
+            // The sample shows the text as the verse list draws it (`SkiaVersePreview.tsx`).
+            val showPreviewTajweed = settings.tajweed && isHafs
+            val highlightColor = allahHighlightColor(settings.allahHighlight, allahOptions, colors.isDark)
+            val preview = remember(
+                previewArabic,
+                showPreviewTajweed,
+                highlightColor,
+                colors.text,
+                colors.isDark,
+                repository,
+            ) {
+                val verse = RustTajweedFormatter.formatText(
+                    text = previewArabic,
+                    defaultColor = colors.text,
+                    isDarkMode = colors.isDark,
+                    tajweedEnabled = showPreviewTajweed,
+                    rewayah = activeRewayah,
+                )
+                withAllahNames(verse, highlightColor) { text ->
+                    runCatching { repository.findTextAllahNameSpans(text) }
+                        .getOrDefault(emptyList())
+                        .map { it.startChar.toInt() until it.endChar.toInt() }
+                }
+            }
+            var previewLayout by remember(preview) { mutableStateOf<TextLayoutResult?>(null) }
             SettingsGroupedCard(modifier = Modifier.padding(bottom = 16.dp)) {
                 MushafFontStepperRow(
                     label = strings.get("settings:mushafSettings.arabicFontSize"),
@@ -369,7 +399,8 @@ fun MushafSettingsPage(
                 )
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                     Text(
-                        text = previewArabic,
+                        text = preview,
+                        onTextLayout = { previewLayout = it },
                         style = TextStyle(
                             fontFamily = previewArabicFont,
                             fontSize = arabicPreviewSp.sp,
@@ -382,7 +413,11 @@ fun MushafSettingsPage(
                             .fillMaxWidth()
                             .alpha(0.80f)
                             .padding(start = 22.dp, end = 22.dp, top = 15.dp, bottom = 10.dp)
-                            .testTag("arabic_font_preview"),
+                            .testTag("arabic_font_preview")
+                            .arabicTextWeight(
+                                MushafTextWeight.fromId(settings.mushafTextWeight),
+                                arabicPreviewSp.toFloat(),
+                            ) { previewLayout },
                     )
                 }
             }

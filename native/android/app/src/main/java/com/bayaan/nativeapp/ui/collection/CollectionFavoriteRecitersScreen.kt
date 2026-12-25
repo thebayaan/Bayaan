@@ -26,7 +26,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -106,17 +105,10 @@ fun FavoriteRecitersScreen(
     }
 
     val listState = rememberLazyListState()
-    val headerTitleAlpha by remember(state.favoriteReciters.isEmpty(), showSearch) {
-        derivedStateOf {
-            if (state.favoriteReciters.isEmpty() || showSearch) {
-                1f
-            } else if (listState.firstVisibleItemIndex > 0) {
-                1f
-            } else {
-                ((listState.firstVisibleItemScrollOffset - 80f) / 40f).coerceIn(0f, 1f)
-            }
-        }
-    }
+    val headerTitleAlpha by rememberCollectionTitleAlpha(
+        listState,
+        alwaysShown = state.favoriteReciters.isEmpty() || showSearch,
+    )
 
     val title = strings.get("collection:favoriteRecitersScreen.title", "Favorite Reciters")
     val subtitle = strings.plural(

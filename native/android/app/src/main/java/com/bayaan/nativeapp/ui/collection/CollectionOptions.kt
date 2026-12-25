@@ -40,6 +40,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -47,6 +49,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.ui.components.BayaanModalSheet
 import com.bayaan.nativeapp.ui.components.icons.BayaanIcon
 import com.bayaan.nativeapp.ui.components.icons.BayaanIconImage
@@ -185,6 +188,12 @@ fun CollectionOptionsTrigger(
 ) {
     val isTablet = isCollectionTablet()
     val colors = Bayaan.colors
+    val label = contentDescription
+        ?: LocalBayaanStrings.current.format(
+            key = "player:queue.moreFor",
+            params = mapOf("title" to title),
+            fallback = "More options for $title",
+        )
     var showDropdown by remember { mutableStateOf(false) }
     var showSheet by remember { mutableStateOf(false) }
 
@@ -194,6 +203,7 @@ fun CollectionOptionsTrigger(
                 .width(buttonWidth)
                 .height(buttonHeight)
                 .clip(RoundedCornerShape(10.dp))
+                .semantics { this.contentDescription = label }
                 .clickable(role = Role.Button) {
                     if (isTablet) showDropdown = true else showSheet = true
                 },
@@ -204,7 +214,7 @@ fun CollectionOptionsTrigger(
             } else {
                 BayaanIconImage(
                     icon = BayaanIcon.MoreHorizontal,
-                    contentDescription = contentDescription,
+                    contentDescription = null,
                     tint = iconTint,
                     modifier = Modifier.size(iconSize),
                 )

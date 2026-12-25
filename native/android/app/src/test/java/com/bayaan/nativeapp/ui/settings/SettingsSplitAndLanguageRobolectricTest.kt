@@ -2370,4 +2370,331 @@ class SettingsSplitAndLanguageRobolectricTest {
             repo.close()
         }
     }
+
+    // @ai-start
+    @Test
+    @Config(sdk = [34], application = Application::class, qualifiers = "w360dp-h640dp-xhdpi")
+    fun theTourIsACardOverTheDimmedAppAndItsButtonsStayOnIt() = withSettingsHarness("tour_card") {
+        val pages = engine.settingsWhatsNewAllPages()
+        show { WhatsNewModalContent(pages = pages, appName = "Bayaan", onDismiss = {}) }
+
+        val window = composeRule.onNodeWithTag("whats_new_modal").getUnclippedBoundsInRoot()
+        val card = composeRule.onNodeWithTag("whats_new_card").getUnclippedBoundsInRoot()
+        assertTrue("narrower than the window: $card in $window", card.width < window.width - 40.dp)
+        assertTrue("no taller than 72% of it: $card", card.bottom - card.top <= (window.bottom - window.top) * 0.72f + 1.dp)
+        assertTrue("centred: $card", card.left > window.left && card.top > window.top && card.bottom < window.bottom)
+        listOf("whats_new_skip_button", "whats_new_dot_indicator", "whats_new_cta_button").forEach { tag ->
+            val part = composeRule.onNodeWithTag(tag).assertIsDisplayed().getUnclippedBoundsInRoot()
+            assertTrue(
+                "$tag is on the card: $part in $card",
+                part.left >= card.left && part.right <= card.right && part.top >= card.top && part.bottom <= card.bottom,
+            )
+        }
+
+        composeRule.onNodeWithTag("whats_new_page_title_0").assertIsDisplayed()
+        composeRule.onNodeWithTag("whats_new_cta_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("whats_new_page_title_1").assertIsDisplayed()
+        composeRule.onNodeWithTag("whats_new_page_title_0").assertIsNotDisplayed()
+    }
+
+    @Test
+    fun theTourCardAndItsDotsFitTheWindow() {
+        assertEquals(312.dp, whatsNewCardSize(360.dp, 640.dp, 1f).width)
+        assertEquals(420.dp, whatsNewCardSize(900.dp, 1200.dp, 1f).width)
+        assertEquals(461f, whatsNewCardSize(360.dp, 640.dp, 1f).height.value, 1f)
+        assertEquals(1f, whatsNewDotFit(5, 240.dp), 0f)
+        // 20 gaps of 8 + 6 and the wide dot: 300dp for 21 pages.
+        assertEquals(0.8f, whatsNewDotFit(21, 240.dp), 0.001f)
+    }
+
+    @Test
+    fun theTourDialogDimsOnlyOnceAndSettles() = withSettingsHarness("tour_dialog") {
+        val pages = engine.settingsWhatsNewAllPages()
+        show { WhatsNewModal(pages = pages, appName = "Bayaan", onDismiss = {}) }
+
+        composeRule.onNodeWithTag("whats_new_card").assertIsDisplayed()
+        val window = org.robolectric.shadows.ShadowDialog.getLatestDialog().window!!
+        assertEquals("the content draws the scrim", 0f, window.attributes.dimAmount, 0f)
+        val bars = androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
+        assertFalse("light icons over the scrim", bars.isAppearanceLightStatusBars)
+    }
+
+    @Test
+    fun theLanguagePageDoesNotAskForARestart() = withSettingsHarness("no_restart_note") {
+        show { LanguageSettingsPage(bridge = bridge, onLanguageChanged = {}, onBack = {}, engine = engine) }
+        composeRule.onNodeWithTag("language_option_en").assertIsDisplayed()
+        composeRule.onNodeWithText(text("common:language.restartNote")).assertDoesNotExist()
+    }
+
+    @Test
+    fun theAboutPageShowsTheVersionWithoutTheBuildNumber() = withSettingsHarness("about_version") {
+        show { AboutPage(onBack = {}, engine = engine) }
+        val label = i18n.strings.value.format(
+            "settings:version.label",
+            mapOf("version" to com.bayaan.nativeapp.BuildConfig.VERSION_NAME),
+        )
+        composeRule.onNodeWithText(label).assertExists()
+    }
+
+    @Test
+    fun aReadingThemeChipIsReadAsItsNameOnly() = withSettingsHarness("chip_semantics") {
+        show {
+            ReadingThemePage(
+                repository = repo,
+                bridge = bridge,
+                onBack = {},
+                engine = engine,
+                ioDispatcher = Dispatchers.Unconfined,
+            )
+        }
+        composeRule.onNodeWithTag("reading_theme_chip_${catalog.lightThemes[0].id}").assertExists()
+        composeRule.onAllNodesWithText("ب", useUnmergedTree = true).assertCountEquals(0)
+    }
+
+    @Test
+    fun theArabicSampleShowsTajweedAndTheDivineNameColour() = withSettingsHarness("arabic_sample") {
+        show { Mushaf() }
+        fun colours() = composeRule.onNodeWithTag("arabic_font_preview").fetchSemanticsNode()
+            .config[SemanticsProperties.Text].single().spanStyles.map { it.item.color }.toSet()
+        assertEquals(emptySet<androidx.compose.ui.graphics.Color>(), colours())
+
+        val gold = allahHighlightColor(AllahHighlight.GOLD, engine.allahNameHighlightOptions(), isDark = false)!!
+        bridge.update { it.copy(allahHighlight = AllahHighlight.GOLD) }
+        composeRule.waitForIdle()
+        assertTrue("the divine name is coloured: ${colours()}", gold in colours())
+
+        bridge.update { it.copy(allahHighlight = AllahHighlight.OFF, tajweed = true) }
+        composeRule.waitForIdle()
+        assertTrue("tajweed adds rule colours: ${colours()}", colours().size > 1)
+        assertFalse(gold in colours())
+    }
+
+    @Test
+    @Config(sdk = [34], application = Application::class, qualifiers = "w411dp-h4000dp-xhdpi")
+    fun aTapThatNothingAnswersStopsSpinning() {
+        StagedRustTestHarness.openHydratedSession(
+            tempRoot = tempFolder.newFolder("download_unanswered"),
+            ioDispatcher = Dispatchers.Unconfined,
+        ).use { session ->
+            val downloads = RecordingDownloads()
+            showContentManager(session, downloads, LanguageCode.EN)
+            val row = composeRule.onAllNodes(hasTestTagPrefix("remote_edition_"))[0]
+            val tag = row.fetchSemanticsNode().config[SemanticsProperties.TestTag]
+            val spinner = hasTestTag("edition_downloading_spinner")
+
+            row.performClick()
+            composeRule.waitForIdle()
+            assertEquals(1, countInRow(tag, spinner))
+
+            composeRule.mainClock.advanceTimeBy(DOWNLOAD_ANSWER_TIMEOUT_MS + 500)
+            composeRule.waitForIdle()
+            assertEquals(0, countInRow(tag, spinner))
+            composeRule.onNodeWithText("Download Failed").assertDoesNotExist()
+        }
+    }
+
+    @Test
+    @Config(sdk = [34], application = Application::class, qualifiers = "w411dp-h4000dp-xhdpi")
+    fun aDownloadThatFailedWhileThePageWasClosedIsReportedWhenItOpensAgain() {
+        StagedRustTestHarness.openHydratedSession(
+            tempRoot = tempFolder.newFolder("download_failed_closed"),
+            ioDispatcher = Dispatchers.Unconfined,
+        ).use { session ->
+            val engine = session.nativeEngine.engine
+            val downloads = RecordingDownloads()
+            val i18n = BayaanLocalizationController(UniFfiRustI18nBridge { engine }, LanguageCode.EN)
+            val bridge = RustSettingsBridge(session.repository, { engine }, Dispatchers.Unconfined)
+            val catalog = session.repository.getReadingThemeCatalog()
+            val open = mutableStateOf(true)
+            composeRule.setContent {
+                CompositionLocalProvider(LocalBayaanRepository provides session.repository) {
+                    BayaanLocalizationProvider(controller = i18n) {
+                        BayaanTheme(readingTheme = catalog.defaultLight, themeCatalog = catalog) {
+                            if (open.value) {
+                                ContentManagerPage(
+                                    repository = session.repository,
+                                    bridge = bridge,
+                                    downloads = downloads,
+                                    onBack = {},
+                                    engine = engine,
+                                    ioDispatcher = Dispatchers.Unconfined,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+            val row = composeRule.onAllNodes(hasTestTagPrefix("remote_edition_"))[0]
+            val id = row.fetchSemanticsNode().config[SemanticsProperties.TestTag].removePrefix("remote_edition_")
+            row.performClick()
+            composeRule.waitForIdle()
+            downloads.emit("translation:$id", DownloadState.RUNNING)
+            composeRule.waitForIdle()
+
+            open.value = false
+            composeRule.waitForIdle()
+            downloads.emit("translation:$id", DownloadState.FAILED)
+            open.value = true
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithText("Download Failed").assertExists()
+            composeRule.onNodeWithText("OK").performClick()
+            // Reported once: the next visit says nothing.
+            open.value = false
+            composeRule.waitForIdle()
+            open.value = true
+            composeRule.waitForIdle()
+            composeRule.onNodeWithText("Download Failed").assertDoesNotExist()
+            bridge.close()
+        }
+    }
+    // @ai-end
+
+    // @ai-start
+    @Test
+    @Config(sdk = [34], application = Application::class, qualifiers = "w411dp-h4000dp-xhdpi")
+    fun thePhoneToggleRowIsOneSwitchWithItsNameAndState() = withSettingsHarness("phone_toggle") {
+        show { Screen() }
+        composeRule.onAllNodes(isToggleable(), useUnmergedTree = true).assertCountEquals(1)
+        val row = composeRule.onNodeWithTag("settings_analytics_toggle")
+        row.assert(hasText(text("settings:index.analytics.title")))
+        row.assertIsOn().performClick()
+        composeRule.waitForIdle()
+        row.assertIsOff()
+        // The hub's appearance buttons say the option's name once.
+        composeRule.onNodeWithTag("theme_picker_light")
+            .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.ContentDescription))
+    }
+
+    @Test
+    @Config(sdk = [34], application = Application::class, qualifiers = "w411dp-h4000dp-xhdpi")
+    fun theTabletListSaysThePageOnShowItsHeadingsAndTheAnalyticsState() = withSettingsHarness("tablet_list") {
+        var split by mutableStateOf(true)
+        val consentChanges = mutableListOf<Boolean>()
+        show {
+            TabletSettingsListColumn(
+                isSplitMode = split,
+                selectedRoute = SettingsRoutes.STORAGE,
+                appearanceMode = AppearanceMode.SYSTEM,
+                analyticsConsent = true,
+                appName = "Bayaan",
+                canRateApp = true,
+                showMigrationRow = false,
+                onSelectAppearanceMode = {},
+                onSelectRoute = {},
+                onOpenExternalLink = {},
+                onToggleAnalyticsConsent = { consentChanges += it },
+            )
+        }
+        composeRule.onNodeWithTag("split_row_${SettingsRoutes.STORAGE}").assertIsSelected()
+        composeRule.onNodeWithTag("split_row_${SettingsRoutes.MUSHAF_SETTINGS}").assertIsNotSelected()
+        val heading = SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)
+        composeRule.onNodeWithText(text("common:tabs.settings")).assert(heading)
+        composeRule.onNodeWithText(text("settings:index.sections.audio").uppercase()).assert(heading)
+
+        composeRule.onAllNodes(isToggleable(), useUnmergedTree = true).assertCountEquals(1)
+        val analytics = composeRule.onNodeWithTag("settings_analytics_toggle")
+        analytics.assert(hasText(text("settings:index.analytics.title")))
+        analytics.assertIsOn().performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(false), consentChanges)
+
+        // The stacked list has no page on show.
+        split = false
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("hub_row_${SettingsRoutes.STORAGE}")
+            .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.Selected))
+    }
+
+    @Test
+    @Config(sdk = [34], application = Application::class, qualifiers = "w411dp-h4000dp-xhdpi")
+    fun theReleaseStripSaysWhichReleaseIsShownAndArabicDatesStartWithTheDay() =
+        withSettingsHarness("release_pills") {
+            val releases = engine.settingsChangelogReleases()
+            show { WhatsNewPage(onBack = {}, engine = engine) }
+            fun pill(index: Int) = composeRule.onNodeWithTag("whats_new_release_${releases[index].version}")
+            pill(0).assertIsSelected()
+            pill(1).assertIsNotSelected().performClick()
+            composeRule.waitForIdle()
+            pill(1).assertIsSelected()
+            pill(0).assertIsNotSelected()
+
+            assertEquals("October 18, 2026", formatUtcReleaseDate("2026-10-18", LanguageCode.EN, null))
+            assertEquals(
+                "\u0661\u0668 \u0623\u0643\u062a\u0648\u0628\u0631 \u0662\u0660\u0662\u0666",
+                formatUtcReleaseDate("2026-10-18", LanguageCode.AR, engine),
+            )
+        }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(sdk = [34], application = Application::class, qualifiers = "w411dp-h915dp-xhdpi")
+    fun theReadingThemeMiniatureIgnoresTheSystemFontSize() = withSettingsHarness("preview_font_scale") {
+        show {
+            CompositionLocalProvider(
+                LocalDensity provides Density(LocalDensity.current.density, fontScale = 2f),
+            ) {
+                ReadingThemePage(
+                    repository = repo,
+                    bridge = bridge,
+                    onBack = {},
+                    engine = engine,
+                    ioDispatcher = Dispatchers.Unconfined,
+                )
+            }
+        }
+        val texts = composeRule.onAllNodes(
+            SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult) and
+                hasAnyAncestor(hasTestTag("reading_theme_preview_card")),
+            useUnmergedTree = true,
+        ).fetchSemanticsNodes()
+        assertTrue("The basmala and the verses must be shown", texts.size >= 2)
+        texts.forEach { assertEquals(1f, textLayout(it).layoutInput.density.fontScale, 0f) }
+        val card = composeRule.onNodeWithTag("reading_theme_preview_card").getUnclippedBoundsInRoot()
+        val verses = composeRule.onNodeWithTag("reading_theme_surah_verses", useUnmergedTree = true)
+            .getUnclippedBoundsInRoot()
+        assertTrue("Verses end at ${verses.bottom}, the card at ${card.bottom}", verses.bottom <= card.bottom)
+    }
+
+    @Test
+    @Config(sdk = [34], application = Application::class, qualifiers = "w411dp-h4000dp-xhdpi")
+    fun aFailedOrUnsizedDownloadSaysSoOnTheStoragePage() = withSettingsHarness("storage_row_states") {
+        fun task(id: String, state: DownloadState, done: Long, total: Long) =
+            DownloadTask(id, id, "", StorageCategory.AUDIO, done, total, state)
+        val strings = i18n.strings.value
+        show {
+            StoragePageContent(
+                snapshot = null,
+                isLoading = false,
+                isClearingDownloads = false,
+                isClearingCache = false,
+                feedbackBanner = null,
+                activeDownloads = listOf(
+                    task("failed", DownloadState.FAILED, 1, 2),
+                    task("waiting", DownloadState.QUEUED, 0, 0),
+                ),
+                downloads = RecordingDownloads(),
+                engine = engine,
+                hideBackButton = false,
+                onBack = {},
+                onRequestRemoveDownloads = {},
+                onRequestClearCache = {},
+            )
+        }
+        composeRule.onNodeWithText("Download Failed").assertExists()
+        composeRule.onNodeWithContentDescription(text("common:actions.retry")).assertExists()
+        // Only the waiting row has a bar, and it names no size.
+        composeRule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo))
+            .assertCountEquals(1)
+        composeRule.onAllNodesWithText("/", substring = true).assertCountEquals(0)
+
+        val unsized = downloadTaskByteLabel(task("a", DownloadState.RUNNING, 1_258_291, 0), engine, strings)
+        assertTrue(unsized.isNotEmpty())
+        assertFalse(unsized, "/" in unsized)
+        assertEquals("", downloadTaskByteLabel(task("b", DownloadState.QUEUED, 0, 0), engine, strings))
+        assertTrue("/" in downloadTaskByteLabel(task("c", DownloadState.RUNNING, 1, 2), engine, strings))
+    }
+    // @ai-end
 }

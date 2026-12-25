@@ -2,6 +2,7 @@ package com.bayaan.nativeapp.ui.collection
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -32,16 +33,25 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.bayaan.core.models.RewayahId as FfiRewayahId
 import com.bayaan.core.models.SurahMeta as FfiSurahMeta
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.ui.theme.Bayaan
 
+private const val NOTE_PREVIEW_LINES = 3
+
+/** Line height of [CollectionArabicPreview]. */
+private val NOTE_PREVIEW_LINE_HEIGHT = 38.sp
+
 /**
  * Multi-verse note create/edit sheet supporting single verses (`2:255`) and verse ranges (`2:255-257`).
  * [ayahCountForSurah] gives the verse count of a surah in the rewayah named by [rewayahLabel]. Without
- * it, or when it returns null, the Hafs counts of [surahs] are used.
+ * it, or when it returns null, the Hafs counts of [surahs] are used. [newNoteVerseText] gives the text
+ * of a new note's verses, numbered and drawn in [newNoteRewayah].
  */
 @Composable
 fun VerseNoteEditorSheet(
@@ -54,6 +64,8 @@ fun VerseNoteEditorSheet(
     isSaving: Boolean = false,
     rewayahLabel: String? = null,
     ayahCountForSurah: (suspend (surah: Int) -> Int?)? = null,
+    newNoteRewayah: FfiRewayahId = FfiRewayahId.HAFS,
+    newNoteVerseText: (suspend (surah: Int, fromAyah: Int, toAyah: Int) -> String)? = null,
 ) {
     val colors = Bayaan.colors
     val strings = LocalBayaanStrings.current
@@ -97,6 +109,14 @@ fun VerseNoteEditorSheet(
             params = mapOf("ref" to ref),
             fallback = strings.get("sheets:note.titleWithoutRef", "Note"),
         )
+    }
+
+    // Kept while another verse of the surah loads, so the text does not blink on each step.
+    var newVerseText by remember(selectedSurah, rewayahLabel) { mutableStateOf("") }
+    if (existingNote == null && newNoteVerseText != null) {
+        LaunchedEffect(selectedSurah, clampedFrom, clampedTo, rewayahLabel) {
+            newVerseText = newNoteVerseText(selectedSurah, clampedFrom, clampedTo)
+        }
     }
 
     val focusRequester = remember { FocusRequester() }
@@ -166,15 +186,29 @@ fun VerseNoteEditorSheet(
                 Spacer(Modifier.height(12.dp))
             }
 
-            if (existingNote != null && existingNote.arabicPreview.isNotBlank()) {
-                CollectionArabicPreview(
-                    text = existingNote.arabicPreview,
-                    font = rememberCollectionPreviewFont(existingNote.rewayahId),
+            val verseText = existingNote?.arabicPreview ?: newVerseText
+            if (verseText.isNotBlank() || (existingNote == null && newNoteVerseText != null)) {
+                // A new note keeps room for all the lines: the sheet must not move under the steppers.
+                val reservedHeight = if (existingNote == null) {
+                    with(LocalDensity.current) { (NOTE_PREVIEW_LINE_HEIGHT * NOTE_PREVIEW_LINES).toDp() } + 32.dp
+                } else {
+                    0.dp
+                }
+                Box(
                     modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = reservedHeight)
                         .clip(RoundedCornerShape(12.dp))
                         .background(colors.text(0.04f))
                         .padding(16.dp),
-                )
+                    contentAlignment = Alignment.Center,
+                ) {
+                    CollectionArabicPreview(
+                        text = verseText,
+                        font = rememberCollectionPreviewFont(existingNote?.rewayahId ?: newNoteRewayah),
+                        maxLines = NOTE_PREVIEW_LINES,
+                    )
+                }
                 Spacer(Modifier.height(16.dp))
             }
 

@@ -20,7 +20,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -84,17 +83,7 @@ fun DownloadsScreen(
     val isCompletelyEmpty = state.groupedDownloads.isEmpty() && state.activeDownloads.isEmpty()
 
     val listState = rememberLazyListState()
-    val headerTitleAlpha by remember(isCompletelyEmpty) {
-        derivedStateOf {
-            if (isCompletelyEmpty) {
-                1f
-            } else if (listState.firstVisibleItemIndex > 0) {
-                1f
-            } else {
-                ((listState.firstVisibleItemScrollOffset - 80f) / 40f).coerceIn(0f, 1f)
-            }
-        }
-    }
+    val headerTitleAlpha by rememberCollectionTitleAlpha(listState, alwaysShown = isCompletelyEmpty)
 
     val title = strings.get("common:terms.downloads", "Downloads")
     val subtitle = strings.plural(
@@ -124,6 +113,27 @@ fun DownloadsScreen(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(bottom = bottomChrome + 32.dp),
             ) {
+                if (isCompletelyEmpty) {
+                    collectionEmptyItem(key = "downloads_empty") {
+                        CollectionEmptyState(
+                            title = strings.get("collection:collectionScreen.empty.downloads", "No downloads yet"),
+                            subtitle = strings.get(
+                                "collection:downloadsScreen.emptySubtitle",
+                                "Download surahs to see them here",
+                            ),
+                            icon = {
+                                BayaanIconImage(
+                                    icon = BayaanIcon.Download,
+                                    contentDescription = null,
+                                    tint = colors.textSecondary,
+                                    modifier = Modifier.size(48.dp),
+                                )
+                            },
+                        )
+                    }
+                    return@LazyColumn
+                }
+
                 item(key = "downloads_hero") {
                     CollectionHeroHeader(
                         title = title,
@@ -163,98 +173,78 @@ fun DownloadsScreen(
                     }
                 }
 
-                if (isCompletelyEmpty) {
-                    item(key = "downloads_empty") {
-                        CollectionEmptyState(
-                            title = strings.get("collection:collectionScreen.empty.downloads", "No downloads yet"),
-                            subtitle = strings.get(
-                                "collection:downloadsScreen.emptySubtitle",
-                                "Download surahs to see them here",
-                            ),
-                            icon = {
-                                BayaanIconImage(
-                                    icon = BayaanIcon.Download,
-                                    contentDescription = null,
-                                    tint = colors.textSecondary,
-                                    modifier = Modifier.size(48.dp),
-                                )
-                            },
-                        )
-                    }
-                } else {
-                    items(
-                        items = state.groupedDownloads,
-                        key = { row ->
-                            when (row) {
-                                is ResolvedDownloadsRow.ReciterGroup -> "group:${row.reciterId}"
-                                is ResolvedDownloadsRow.SingleTrack -> "single:${row.track.uniqueKey}"
-                            }
-                        },
-                    ) { row ->
+                items(
+                    items = state.groupedDownloads,
+                    key = { row ->
                         when (row) {
-                            is ResolvedDownloadsRow.ReciterGroup -> {
-                                ReciterDownloadsGroupRow(
-                                    group = row,
-                                    onClick = { onOpenReciterDownloads(row.reciterId) },
-                                    onPlayAll = { onPlayReciterAll(row.reciterId) },
-                                    onGoToReciter = { onOpenReciter(row.reciterId) },
-                                    onDeleteGroup = { deletingReciter = row },
-                                )
-                            }
+                            is ResolvedDownloadsRow.ReciterGroup -> "group:${row.reciterId}"
+                            is ResolvedDownloadsRow.SingleTrack -> "single:${row.track.uniqueKey}"
+                        }
+                    },
+                ) { row ->
+                    when (row) {
+                        is ResolvedDownloadsRow.ReciterGroup -> {
+                            ReciterDownloadsGroupRow(
+                                group = row,
+                                onClick = { onOpenReciterDownloads(row.reciterId) },
+                                onPlayAll = { onPlayReciterAll(row.reciterId) },
+                                onGoToReciter = { onOpenReciter(row.reciterId) },
+                                onDeleteGroup = { deletingReciter = row },
+                            )
+                        }
 
-                            is ResolvedDownloadsRow.SingleTrack -> {
-                                val track = row.track
-                                val rewayahAndStyle =
-                                    rewayahStyleLabel(strings, track.rewayahDisplayName, track.styleKey)
-                                val ref = track.toTrackRef()
-                                val isCurrent = nowPlaying.isCurrent(
-                                    null, track.reciterId, track.surahNumber, track.rewayatId,
+                        is ResolvedDownloadsRow.SingleTrack -> {
+                            val track = row.track
+                            val rewayahAndStyle =
+                                rewayahStyleLabel(strings, track.rewayahDisplayName, track.styleKey)
+                            val ref = track.toTrackRef()
+                            val isCurrent = nowPlaying.isCurrent(
+                                null, track.reciterId, track.surahNumber, track.rewayatId,
+                            )
+                            val actions = buildList {
+                                add(
+                                    CollectionOptionAction(
+                                        label = strings.get("sheets:options.playNow", "Play Now"),
+                                        icon = BayaanIcon.Play,
+                                        onClick = { onPlaySingleDownload(track) },
+                                    ),
                                 )
-                                val actions = buildList {
-                                    add(
-                                        CollectionOptionAction(
-                                            label = strings.get("sheets:options.playNow", "Play Now"),
-                                            icon = BayaanIcon.Play,
-                                            onClick = { onPlaySingleDownload(track) },
-                                        ),
-                                    )
-                                    addAll(
-                                        collectionTrackActions(
-                                            strings = strings,
-                                            ref = ref,
-                                            menu = menu,
-                                            isLoved = isLovedCollectionTrack(lovedTracks, ref),
-                                            onQueue = { onQueueDownload(track) },
-                                            onGoToReciter = { onOpenReciter(track.reciterId) },
-                                        ),
-                                    )
-                                    add(
-                                        CollectionOptionAction(
-                                            label = strings.get("sheets:downloadOptions.removeTitle", "Remove Download"),
-                                            icon = BayaanIcon.Trash,
-                                            destructive = true,
-                                            onClick = { deletingSingle = track },
-                                        ),
-                                    )
-                                }
-                                CollectionTrackRow(
-                                    surahNumber = track.surahNumber,
-                                    title = track.surahName,
-                                    reciterName = track.reciterDisplayName,
-                                    artworkUrl = track.reciterImageUrl,
-                                    rewayahLabel = rewayahAndStyle,
-                                    isDownloaded = true,
-                                    optionsTitle = track.surahName,
-                                    optionsSubtitle = track.reciterDisplayName,
-                                    optionsActions = actions,
-                                    onClick = { onPlaySingleDownload(track) },
-                                    surahGlyphFont = surahGlyphFont,
-                                    reciterLookupName = track.reciterLookupName,
-                                    isCurrent = isCurrent,
-                                    isPlaying = isCurrent && nowPlaying.isPlaying,
-                                    nowPlayingPalette = nowPlaying.palette,
+                                addAll(
+                                    collectionTrackActions(
+                                        strings = strings,
+                                        ref = ref,
+                                        menu = menu,
+                                        isLoved = isLovedCollectionTrack(lovedTracks, ref),
+                                        onQueue = { onQueueDownload(track) },
+                                        onGoToReciter = { onOpenReciter(track.reciterId) },
+                                    ),
+                                )
+                                add(
+                                    CollectionOptionAction(
+                                        label = strings.get("sheets:downloadOptions.removeTitle", "Remove Download"),
+                                        icon = BayaanIcon.Trash,
+                                        destructive = true,
+                                        onClick = { deletingSingle = track },
+                                    ),
                                 )
                             }
+                            CollectionTrackRow(
+                                surahNumber = track.surahNumber,
+                                title = track.surahName,
+                                reciterName = track.reciterDisplayName,
+                                artworkUrl = track.reciterImageUrl,
+                                rewayahLabel = rewayahAndStyle,
+                                isDownloaded = true,
+                                optionsTitle = track.surahName,
+                                optionsSubtitle = track.reciterDisplayName,
+                                optionsActions = actions,
+                                onClick = { onPlaySingleDownload(track) },
+                                surahGlyphFont = surahGlyphFont,
+                                reciterLookupName = track.reciterLookupName,
+                                isCurrent = isCurrent,
+                                isPlaying = isCurrent && nowPlaying.isPlaying,
+                                nowPlayingPalette = nowPlaying.palette,
+                            )
                         }
                     }
                 }

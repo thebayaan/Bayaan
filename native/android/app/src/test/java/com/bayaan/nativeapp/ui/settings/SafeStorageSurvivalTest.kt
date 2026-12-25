@@ -1,5 +1,16 @@
 package com.bayaan.nativeapp.ui.settings
 
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.CoroutineScope
+import com.bayaan.nativeapp.media.PlaybackSessionStore
+import com.bayaan.nativeapp.media.BayaanPlaybackController
+import com.bayaan.nativeapp.media.AmbientAudioMixer
+import com.bayaan.nativeapp.core.StagedRustSession
+import com.bayaan.nativeapp.core.NoOpAudioFocusCoordinator
+import com.bayaan.nativeapp.core.model.AudioTrack
+import com.bayaan.nativeapp.core.BayaanRepository
+import com.bayaan.nativeapp.core.model.UserPreferences
 import android.app.Application
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
@@ -393,17 +404,22 @@ class SafeStorageSurvivalTest {
         }
     }
 
+    private fun withSession(name: String, block: suspend (StagedRustSession) -> Unit) {
+        StagedRustTestHarness.openHydratedSession(
+            tempRoot = tempFolder.newFolder(name),
+            ioDispatcher = Dispatchers.Unconfined,
+        ).use { session -> runBlocking { block(session) } }
+    }
+
     @Test
-    fun clearCacheResetsTimerSpeedAndRepeatBeforeStopping() = runBlocking {
+    fun clearCacheResetsTimerSpeedAndRepeatBeforeStopping() = withSession("reset_order") { session ->
         val player = RecordingPlayer()
-        resetPlayerForClearCache(player)
+        resetPlayerForClearCache(player, session.nativeEngine.engine, session.repository, NoOpAudioFocusCoordinator())
         stopPlayerSequentially(player)
+        // Speed and repeat are reset in the engine: an empty player ignores the commands for them.
         assertEquals(
             listOf(
                 AudioCommand.SetSleepTimer(durationMs = null),
-                AudioCommand.ActivateSource(AudioSourceKind.MAIN),
-                AudioCommand.SetRate(1f),
-                AudioCommand.SetRepeatMode(RepeatMode.OFF),
                 AudioCommand.Stop,
                 AudioCommand.MushafStop,
                 AudioCommand.ClearQueue(),
@@ -414,16 +430,96 @@ class SafeStorageSurvivalTest {
     }
 
     @Test
-    fun clearCacheLeavesTheSpeedOfAMushafPlayerAloneWhenTheMainPlayerIsEmpty() = runBlocking {
-        val player = RecordingPlayer(PlayerUiState(activeChannel = FfiAudioChannel.MUSHAF))
-        resetPlayerForClearCache(player)
-        assertEquals(
-            listOf(
-                AudioCommand.SetSleepTimer(durationMs = null),
-                AudioCommand.ActivateSource(AudioSourceKind.MAIN),
+    fun clearCacheLeavesTheSpeedOfAMushafPlayerAloneWhenTheMainPlayerIsEmpty() =
+        withSession("reset_mushaf") { session ->
+            val player = RecordingPlayer(PlayerUiState(activeChannel = FfiAudioChannel.MUSHAF))
+            resetPlayerForClearCache(player, session.nativeEngine.engine, session.repository, NoOpAudioFocusCoordinator())
+            // No speed command reaches the player, which would set the Mushaf's own speed.
+            assertEquals(listOf<AudioCommand>(AudioCommand.SetSleepTimer(durationMs = null)), player.dispatched)
+        }
+
+    // @ai-start
+    @Test
+    fun clearCacheResetsAndStopsThePlayerWhenThePreferencesCannotBeSaved() =
+        withSession("reset_full_disk") { session ->
+            val fullDisk = object : BayaanRepository by session.repository {
+                override suspend fun updatePreferences(transform: (UserPreferences) -> UserPreferences) =
+                    throw java.io.IOException("No space left on device")
+            }
+            val focus = NoOpAudioFocusCoordinator()
+            var transitions = 0
+            focus.registerTransitionListener { transitions += 1 }
+            val player = RecordingPlayer()
+
+            resetPlayerForClearCache(player, session.nativeEngine.engine, fullDisk, focus)
+            stopPlayerSequentially(player)
+
+            assertEquals("the engine is reset", 1, transitions)
+            assertEquals(AudioCommand.ClearQueue(), player.dispatched[3])
+        }
+    // @ai-end
+
+    @Test
+    fun clearCacheResetsAnEmptyPlayerAndTheScreenFollows() = withSession("reset_empty") { session ->
+        val focus = NoOpAudioFocusCoordinator()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val controller = BayaanPlaybackController(
+            repository = session.repository,
+            ambientMixer = AmbientAudioMixer(
+                context = ApplicationProvider.getApplicationContext(),
+                dispatcher = Dispatchers.Unconfined,
+                assetsRootDir = session.assetsDir,
             ),
-            player.dispatched,
+            scope = scope,
+            audioFocusCoordinator = focus,
+            ioDispatcher = Dispatchers.Unconfined,
         )
+        try {
+            val track = AudioTrack(
+                id = "main-surah-1",
+                source = AudioSourceKind.MAIN,
+                title = "Surah 1",
+                subtitle = "",
+                artist = "Reciter",
+                url = "https://example.invalid/001.mp3",
+                durationMs = 45_000L,
+                surah = 1,
+                ayah = 1,
+                reciterId = "alafasy",
+                rewayahId = "alafasy-hafs",
+            )
+            val load = AudioCommand.LoadQueue(AudioSourceKind.MAIN, listOf(track))
+            suspend fun choose() {
+                controller.dispatchSuspending(load)
+                controller.dispatchSuspending(AudioCommand.SetRate(1.5f))
+                controller.dispatchSuspending(AudioCommand.SetRepeatMode(RepeatMode.ALL))
+                assertEquals(1.5f, controller.uiState.value.playbackRate, 0f)
+                assertEquals(RepeatMode.ALL, controller.uiState.value.repeatMode)
+            }
+            fun assertDefaults() {
+                assertEquals(1f, controller.uiState.value.playbackRate, 0f)
+                assertEquals(RepeatMode.OFF, controller.uiState.value.repeatMode)
+            }
+            suspend fun reset() =
+                resetPlayerForClearCache(controller, session.nativeEngine.engine, session.repository, focus)
+
+            // With a queue loaded the screen follows at once.
+            choose()
+            reset()
+            assertDefaults()
+
+            // An empty player ignores speed and repeat commands: the next queue must not get the old ones.
+            choose()
+            controller.dispatchSuspending(AudioCommand.Dismiss)
+            reset()
+            controller.dispatchSuspending(load)
+            assertDefaults()
+            assertEquals(1f, session.repository.observeAppSettings().value.playbackSpeed, 0f)
+            assertEquals(RepeatMode.OFF, PlaybackSessionStore(session.repository, Dispatchers.Unconfined).repeatMode())
+        } finally {
+            controller.release()
+            scope.cancel()
+        }
     }
 
     @Test

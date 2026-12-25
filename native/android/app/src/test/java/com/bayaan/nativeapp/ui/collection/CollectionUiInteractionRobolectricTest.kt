@@ -84,6 +84,8 @@ import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
@@ -793,7 +795,7 @@ class CollectionUiInteractionRobolectricTest {
             composeRule.waitForIdle()
 
             assertEquals(0, countOf("No downloads for this reciter"))
-            composeRule.onNodeWithText("Al-Fatihah").assertIsDisplayed()
+            composeRule.onNodeWithText("1. Al-Fatihah").assertIsDisplayed()
             slow.close()
         }
     }
@@ -1864,7 +1866,7 @@ class CollectionUiInteractionRobolectricTest {
                 }
             }
             composeRule.waitForIdle()
-            composeRule.onNodeWithText("Al-Fatihah").performTouchInput { longClick() }
+            composeRule.onNodeWithText("1. Al-Fatihah").performTouchInput { longClick() }
             composeRule.waitForIdle()
 
             listOf("Add to Loved", "Add to Queue", "Add to Collection", "Learn About Surah", "Remove Download")
@@ -2151,6 +2153,186 @@ class CollectionUiInteractionRobolectricTest {
 
             assertTrue(countOf("Pushed") > 0)
             assertEquals(0, countOf("Bookmarks"))
+        }
+    }
+    // @ai-end
+
+    // @ai-start
+    @Test
+    fun thePinnedTitleFadesByDpNotByPixels() {
+        // Density 3: 80 dp is 240 px and 120 dp is 360 px.
+        assertEquals(0f, collectionTitleAlpha(0, 120, 3f), 0f)
+        assertEquals(0f, collectionTitleAlpha(0, 240, 3f), 0f)
+        assertEquals(0.5f, collectionTitleAlpha(0, 300, 3f), 0.001f)
+        assertEquals(1f, collectionTitleAlpha(0, 360, 3f), 0f)
+        assertEquals(1f, collectionTitleAlpha(1, 0, 3f), 0f)
+    }
+
+    @Test
+    fun anOptionsButtonIsNamedAfterItsRow() {
+        withHarness("ui_options_label") { session, controller, i18n, fontProvider ->
+            runBlocking { controller.addFlatBookmark(2, 255) }
+            composeRule.setContent {
+                TestShell(session, i18n, fontProvider) {
+                    Screen(session, controller, CollectionDestination.Bookmarks)
+                }
+            }
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithContentDescription("More options for Al-Baqarah").performClick()
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithText("Remove Bookmark").assertExists()
+        }
+    }
+
+    private fun downloadFirstSurah(session: StagedRustSession, controller: RustCollectionController): String {
+        val reciter = controller.uiState.value.catalogReciters.first { it.rewayat.isNotEmpty() }
+        File(session.documentsDir, "row.mp3").writeBytes(ByteArray(16) { 1 })
+        session.nativeEngine.engine.upsertDownloadedSurah(
+            FfiDownloadedSurah(reciter.id, reciter.rewayat.first().id, 1u, "row.mp3", 16uL, 1L),
+        )
+        runBlocking { controller.refreshAll() }
+        return reciter.id
+    }
+
+    @Test
+    fun aReciterDownloadRowShowsTheMeaningAndTheBadge() {
+        withHarness("ui_reciter_row_meaning") { session, controller, i18n, fontProvider ->
+            val reciterId = downloadFirstSurah(session, controller)
+            val meaning = controller.uiState.value.surahs.first { it.id.toInt() == 1 }.translatedNameEnglish
+            composeRule.setContent {
+                TestShell(session, i18n, fontProvider) {
+                    Screen(session, controller, CollectionDestination.ReciterDownloads(reciterId))
+                }
+            }
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithText("1. Al-Fatihah").assertTextContains(meaning)
+            composeRule.onNodeWithTag("reciter_download_badge", useUnmergedTree = true).assertExists()
+        }
+    }
+
+    @Test
+    fun aReciterDownloadRowShowsTheVerseCountAndTheGlyphInArabic() {
+        withHarness("ui_reciter_row_arabic", LanguageCode.AR) { session, controller, i18n, fontProvider ->
+            val reciterId = downloadFirstSurah(session, controller)
+            lateinit var verses: String
+            composeRule.setContent {
+                TestShell(session, i18n, fontProvider, language = LanguageCode.AR) {
+                    val strings = LocalBayaanStrings.current
+                    verses = strings.plural("home:surahItem.verses", 7L, mapOf("count" to strings.formatNumber(7)))
+                    Screen(session, controller, CollectionDestination.ReciterDownloads(reciterId))
+                }
+            }
+            composeRule.waitForIdle()
+
+            assertEquals(1, composeRule.onAllNodesWithText(verses, useUnmergedTree = true).fetchSemanticsNodes().size)
+            composeRule.onNodeWithTag("reciter_download_glyph", useUnmergedTree = true).assertExists()
+        }
+    }
+
+    @Test
+    fun emptyDownloadsShowNoLargeHeader() {
+        withHarness("ui_downloads_no_hero") { session, controller, i18n, fontProvider ->
+            composeRule.setContent {
+                TestShell(session, i18n, fontProvider) {
+                    Screen(session, controller, CollectionDestination.Downloads)
+                }
+            }
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithText("No downloads yet").assertIsDisplayed()
+            assertEquals(1, countOf("Downloads"))
+            assertEquals(0, composeRule.onAllNodesWithText("downloaded", substring = true).fetchSemanticsNodes().size)
+        }
+    }
+
+    @Test
+    fun aReciterWithNoDownloadsShowsNoLargeHeader() {
+        withHarness("ui_reciter_no_hero") { session, controller, i18n, fontProvider ->
+            val reciter = controller.uiState.value.catalogReciters.first()
+            composeRule.setContent {
+                TestShell(session, i18n, fontProvider) {
+                    Screen(session, controller, CollectionDestination.ReciterDownloads(reciter.id))
+                }
+            }
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithText("No downloads for this reciter").assertIsDisplayed()
+            assertEquals(1, countOf(reciter.name))
+            assertEquals(0, composeRule.onAllNodesWithText("downloaded", substring = true).fetchSemanticsNodes().size)
+        }
+    }
+
+    @Test
+    fun aNewNoteShowsTheVerseItIsAbout() {
+        withHarness("ui_new_note_verse") { session, controller, i18n, fontProvider ->
+            val first = runBlocking { controller.newNotePreview(1, 1, 1) }
+            val second = runBlocking { controller.newNotePreview(1, 2, 2) }
+            assertTrue(first.isNotBlank() && second.isNotBlank() && first != second)
+            assertEquals("$first $second", runBlocking { controller.newNotePreview(1, 1, 2) })
+            composeRule.setContent {
+                TestShell(session, i18n, fontProvider) {
+                    Screen(session, controller, CollectionDestination.Notes)
+                }
+            }
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithText("Add Note").performClick()
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithText(first).assertExists()
+        }
+    }
+    // @ai-end
+
+    // @ai-start
+    @Test
+    fun aLongPlaylistNameIsCutNotRefused() {
+        fun typed(text: String, cursor: Int = text.length) = TextFieldValue(text, TextRange(cursor))
+        fun limited(current: String, edited: TextFieldValue) = limitPlaylistName(typed(current), edited).text
+        val fifty = "a".repeat(50)
+        assertEquals(fifty, limited("", typed(fifty + "bcdefghij")))
+        // Only the inserted text is cut: what follows the cursor stays, and the cursor before it.
+        val head = "x".repeat(40)
+        val middle = limitPlaylistName(typed(head + "end.!", 40), typed(head + "p".repeat(20) + "end.!", 60))
+        assertEquals(typed(head + "p".repeat(5) + "end.!", 45), middle)
+        assertEquals(fifty, limited(fifty, typed(fifty + "b")))
+        // A paste over the whole name keeps nothing of it, though both end alike.
+        val pasted = "n".repeat(45) + "Recitations"
+        assertEquals(pasted.take(50), limited("Night Recitations", typed(pasted)))
+        // A name that is already too long can still be shortened, and takes nothing more.
+        assertEquals("a".repeat(59), limited("a".repeat(60), typed("a".repeat(59))))
+        assertEquals("a".repeat(60), limited("a".repeat(60), typed("a".repeat(61))))
+        // An emoji is never cut in half.
+        assertEquals("a".repeat(49), limited("", typed("a".repeat(49) + "\uD83D\uDE00")))
+    }
+
+    @Test
+    fun theCreateSheetTakesAPastedNameAndNamesItsColors() {
+        withHarness("ui_create_sheet") { session, _, i18n, fontProvider ->
+            composeRule.setContent {
+                TestShell(session, i18n, fontProvider) {
+                    CreateEditPlaylistSheet(
+                        editingPlaylist = null,
+                        initialColorHex = CANONICAL_PLAYLIST_COLORS.first(),
+                        onDismiss = {},
+                        onSave = { _, _ -> },
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+
+            composeRule.onNode(hasSetTextAction()).performTextInput("n".repeat(60))
+            composeRule.waitForIdle()
+            composeRule.onNodeWithText("50/50").assertExists()
+
+            composeRule.onNodeWithContentDescription("Indigo").assertIsSelected()
+            composeRule.onNodeWithContentDescription("Emerald").assertIsNotSelected().performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithContentDescription("Emerald").assertIsSelected()
+            composeRule.onNodeWithContentDescription("Indigo").assertIsNotSelected()
         }
     }
     // @ai-end

@@ -9,7 +9,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -62,17 +61,7 @@ fun LovedSurahsScreen(
     var showUnloveAllDialog by remember { mutableStateOf(false) }
 
     val listState = rememberLazyListState()
-    val headerTitleAlpha by remember(tracks.isEmpty()) {
-        derivedStateOf {
-            if (tracks.isEmpty()) {
-                1f
-            } else if (listState.firstVisibleItemIndex > 0) {
-                1f
-            } else {
-                ((listState.firstVisibleItemScrollOffset - 80f) / 40f).coerceIn(0f, 1f)
-            }
-        }
-    }
+    val headerTitleAlpha by rememberCollectionTitleAlpha(listState, alwaysShown = tracks.isEmpty())
 
     val title = strings.get("collection:collectionScreen.loved", "Loved")
     val subtitle = strings.plural(
