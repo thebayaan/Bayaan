@@ -755,7 +755,7 @@ object NativeBayaanWidgetCommandDispatcher : WidgetCommandDispatcher {
             ?: upload.customReciterId?.let { id ->
                 runCatching { engine.listCustomReciters() }.getOrNull()?.firstOrNull { it.id == id }?.name
             }
-            ?: runCatching { engine.translate("content:uploads.unknownReciter") }.getOrDefault("")
+            ?: runCatching { engine.translate("home:home.myRecitations") }.getOrDefault("")
         val resolvedFile = resolveUploadAudioFile(context.applicationContext.filesDir, upload.localPath)
         return AudioTrack(
             id = UserUpload.trackIdFor(upload.id),

@@ -507,7 +507,7 @@ class CarLiveJniPlaybackTest : CarLiveJniTestBase() {
             assertEquals("three", played.queue.first { it.id == UserUpload.trackIdFor("three") }.title)
             // @ai-start
             assertEquals(
-                port.translate("content:uploads.unknownReciter"),
+                port.translate("home:home.myRecitations"),
                 played.queue.first { it.id == UserUpload.trackIdFor("three") }.artist,
             )
             // @ai-end
