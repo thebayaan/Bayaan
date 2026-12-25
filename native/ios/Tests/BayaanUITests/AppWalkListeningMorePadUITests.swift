@@ -38,6 +38,8 @@ final class AppWalkListeningMorePadUITests: AppWalkCase {
         let current = element("queue_now_playing_row")
         require(waitUntil(30) { current.label.contains(target) }, "\(target) after a tap on it, not \(current.label)")
         requirePlaying("after the jump")
+        // Played comes last, below more than a hundred rows.
+        tap(element("queue_clear_up_next"), "Clear Up Next")
         tap(element("queue_played_disclosure"), "Played")
         shot("played")
         report()
