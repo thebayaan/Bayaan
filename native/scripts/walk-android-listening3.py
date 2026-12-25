@@ -62,7 +62,7 @@ def two_rewayat_offline():
     """The same surah downloaded in two rewayat plays as the one that was chosen, without a network."""
     for rewayah in ("Warsh", "Qalun"):
         reciter_page(slug="mahmoud-khalil-al-hussary", name="Mahmoud Khalil Al-Hussary")
-        tap(re.compile(f"^{rewayah}"))
+        listening.tap_rewayah(rewayah)
         time.sleep(2)
         surah_menu("Al-Falaq")
         tap("Download")
