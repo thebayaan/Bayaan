@@ -37,9 +37,10 @@ runs:
         path = "ios/BayaanApp/Resources/bayaan_data/data/reciters-fallback.json"
         with open(path, encoding="utf-8") as file:
             reciters = json.load(file)
-        mishary = next(r for r in reciters if r["name"] == "Mishary Alafasi")
-        hafs = next(r for r in mishary["rewayat"] if r["name"].startswith("Hafs"))
-        hafs["has_timestamps"] = True
+        # The server has the timings of both. Al-Husary counts 285 verses in surah 2, as Warsh does.
+        for name, rewayah in (("Mishary Alafasi", "Hafs"), ("Mahmoud Khalil Al-Hussary", "Warsh")):
+            reciter = next(r for r in reciters if r["name"] == name)
+            next(r for r in reciter["rewayat"] if r["name"].startswith(rewayah))["has_timestamps"] = True
         with open(path, "w", encoding="utf-8") as file:
             json.dump(reciters, file, ensure_ascii=False)
         EOF
