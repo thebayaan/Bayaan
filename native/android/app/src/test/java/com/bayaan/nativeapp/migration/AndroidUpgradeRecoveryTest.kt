@@ -357,7 +357,7 @@ class AndroidUpgradeRecoveryTest {
             ),
         )
         withEngine("prefs") { engine ->
-            engine.setPreference("reciter_pref:r2", "chosen-later", 1L)
+            engine.setPreference("reciterPreferences:r2", "chosen-later", 1L)
 
             val migrator = migrator(UniFfiAndroidMigrationBridge(engine))
             assertTrue(migrator.migrateIfNeeded() is AndroidUpgradeResult.Completed)
@@ -374,8 +374,11 @@ class AndroidUpgradeRecoveryTest {
             assertFalse(aids.showTranslation)
             assertTrue(aids.wbwShowTranslation)
             assertFalse(aids.wbwShowTransliteration)
-            assertEquals("rw1", engine.getPreference("reciter_pref:r1"))
-            assertEquals("chosen-later", engine.getPreference("reciter_pref:r2"))
+            assertEquals("rw1", engine.getPreference("reciterPreferences:r1"))
+            assertEquals("chosen-later", engine.getPreference("reciterPreferences:r2"))
+            // The reciter page would take this older key for a newer choice.
+            assertNull(engine.getPreference("reciter_pref:r1"))
+            assertNull(engine.getPreference("reciter_pref:r2"))
         }
     }
 

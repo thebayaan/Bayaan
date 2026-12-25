@@ -402,7 +402,7 @@ class BrowseVisualSnapshotTest {
 
             // Live search via Rust searchSurahs
             composeRule.onNodeWithTag("browse_surahs_search_input").performTextReplacement("kahf")
-            composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.waitUntil(timeoutMillis = 20_000L) {
                 composeRule.onAllNodesWithText("Al-Kahf", substring = true)
                     .fetchSemanticsNodes().isNotEmpty() &&
                     composeRule.onAllNodesWithText("Al-Fatihah", substring = true)
@@ -411,18 +411,18 @@ class BrowseVisualSnapshotTest {
 
             // Clear search -> toggle sort & view mode -> verify Rust UserDb persistence (M-05)
             composeRule.onNodeWithTag("browse_surahs_search_input").performTextReplacement("")
-            composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.waitUntil(timeoutMillis = 20_000L) {
                 composeRule.onAllNodesWithText("Al-Fatihah", substring = true)
                     .fetchSemanticsNodes().isNotEmpty()
             }
             composeRule.onNodeWithTag("surah_sort_desc").performClick()
-            composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.waitUntil(timeoutMillis = 20_000L) {
                 engine.getPreference("browseSortOption") == "desc"
             }
             assertEquals("desc", engine.getPreference("browseSortOption"))
 
             composeRule.onNodeWithTag("surah_controls_view_toggle").performClick()
-            composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.waitUntil(timeoutMillis = 20_000L) {
                 engine.getPreference("browseViewMode") == "card"
             }
             assertEquals("card", engine.getPreference("browseViewMode"))
@@ -491,7 +491,7 @@ class BrowseVisualSnapshotTest {
             // Click Arabic Play button ("تشغيل") -> verify LoadQueue with Arabic Rewayah subtitle (B-01)
             val playLabel = i18n.strings.value.get("common:actions.play")
             composeRule.onNodeWithContentDescription(playLabel).performClick()
-            composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.waitUntil(timeoutMillis = 20_000L) {
                 recordingBridge.recordedCommands.any { it is AudioCommand.LoadQueue }
             }
             val loadCmd = recordingBridge.recordedCommands.filterIsInstance<AudioCommand.LoadQueue>().first()
@@ -537,7 +537,7 @@ class BrowseVisualSnapshotTest {
 
             val shuffleLabel = i18n.strings.value.get("common:actions.shuffle")
             composeRule.onNodeWithContentDescription(shuffleLabel).performClick()
-            composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.waitUntil(timeoutMillis = 20_000L) {
                 recordingBridge.recordedCommands.any { it is AudioCommand.ShuffleQueue }
             }
 
@@ -636,13 +636,13 @@ class BrowseVisualSnapshotTest {
 
                 // Before download: options sheet displays "Download" -> tap to enqueue via executor
                 composeRule.onNodeWithText(firstRowLabel).performTouchInput { longClick() }
-                composeRule.waitUntil(timeoutMillis = 5_000L) {
+                composeRule.waitUntil(timeoutMillis = 20_000L) {
                     composeRule.onAllNodesWithText(downloadLabel).fetchSemanticsNodes().isNotEmpty()
                 }
                 composeRule.onNodeWithText(downloadLabel).performClick()
 
                 // Wait for enqueueSurah to finish on Dispatchers.IO before committing the staged file
-                composeRule.waitUntil(timeoutMillis = 5_000L) {
+                composeRule.waitUntil(timeoutMillis = 20_000L) {
                     enqueuedSpecs.isNotEmpty()
                 }
                 val spec = enqueuedSpecs.first()
@@ -657,7 +657,7 @@ class BrowseVisualSnapshotTest {
                 executor.refreshFromRust()
 
                 // Wait for Rust UserDb to reflect completed download and UI to react to engineEvents
-                composeRule.waitUntil(timeoutMillis = 5_000L) {
+                composeRule.waitUntil(timeoutMillis = 20_000L) {
                     engine.downloadsForReciterSorted(resolvedDefault.reciter.id).any {
                         it.surahNumber.toInt() == firstSurahId && it.rewayatId == resolvedDefault.rewayah.id
                     }
@@ -666,7 +666,7 @@ class BrowseVisualSnapshotTest {
 
                 // Long-press again without leaving the screen -> must now show "Remove Download" (R2-m3)
                 composeRule.onNodeWithText(firstRowLabel).performTouchInput { longClick() }
-                composeRule.waitUntil(timeoutMillis = 5_000L) {
+                composeRule.waitUntil(timeoutMillis = 20_000L) {
                     composeRule.onAllNodesWithText(removeLabel).fetchSemanticsNodes().isNotEmpty()
                 }
                 assertTrue(

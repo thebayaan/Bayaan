@@ -65,6 +65,7 @@ import com.bayaan.core.ffi.FfiWordStudyBooksTab
 import com.bayaan.core.ffi.FfiWordStudyWordsTab
 import com.bayaan.core.ffi.FfiWordTimingSegment
 import com.bayaan.core.models.AllahNameHighlightColor
+import com.bayaan.core.models.BayaanException
 import com.bayaan.core.models.DownloadPlan
 import com.bayaan.core.models.ReadingThemeDef
 import com.bayaan.nativeapp.core.model.AdhkarCategory
@@ -142,6 +143,8 @@ class RustBayaanRepository(
     private val onLastReadPageChanged: ((page: Int, totalPages: Int, scriptName: String) -> Unit)? = null,
     private val clockMs: () -> Long = System::currentTimeMillis,
     scope: CoroutineScope? = null,
+    /** A bundled Mushaf page could not be read: its database is missing or damaged. */
+    private val onMushafPageUnreadable: () -> Unit = {},
 ) : BayaanRepository, Closeable {
 
     private val repoJob = SupervisorJob(scope?.coroutineContext?.get(Job))
@@ -276,7 +279,14 @@ class RustBayaanRepository(
         rewayah: RewayahId,
     ): PageLayout = withContext(ioDispatcher) {
         val clamped = pageNumber.coerceIn(1, TOTAL_MUSHAF_PAGES)
-        nativeEngine.getMushafPage(clamped, script, rewayah) ?: PageLayout(
+        val page = try {
+            nativeEngine.getMushafPage(clamped, script, rewayah)
+        } catch (failure: BayaanException) {
+            onMushafPageUnreadable()
+            throw failure
+        }
+        if (page == null) onMushafPageUnreadable()
+        page ?: PageLayout(
             pageNumber = clamped,
             script = script,
             rewayah = rewayah,

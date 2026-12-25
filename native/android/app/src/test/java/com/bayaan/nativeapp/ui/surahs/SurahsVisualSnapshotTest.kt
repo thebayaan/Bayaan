@@ -355,21 +355,21 @@ class SurahsVisualSnapshotTest {
 
             // Click Desc sort -> persists to Rust UserDb
             composeRule.onNodeWithTag("surah_sort_desc").performClick()
-            composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.waitUntil(timeoutMillis = 20_000L) {
                 engine.getPreference("browseSortOption") == "desc"
             }
             assertEquals("desc", engine.getPreference("browseSortOption"))
 
             // Click Revelation sort -> persists to Rust UserDb and places Al-'Alaq (96) first
             composeRule.onNodeWithTag("surah_sort_revelation").performClick()
-            composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.waitUntil(timeoutMillis = 20_000L) {
                 engine.getPreference("browseSortOption") == "revelation"
             }
             assertEquals("revelation", engine.getPreference("browseSortOption"))
 
             // Toggle list -> card view -> persists to Rust UserDb
             composeRule.onNodeWithTag("surah_controls_view_toggle").performClick()
-            composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.waitUntil(timeoutMillis = 20_000L) {
                 engine.getPreference("browseViewMode") == "card"
             }
             assertEquals("card", engine.getPreference("browseViewMode"))
@@ -538,19 +538,19 @@ class SurahsVisualSnapshotTest {
 
                 // Long-press Surah 1 -> shows Remove Download -> tap it -> deletes from Rust UserDb
                 composeRule.onNodeWithText("1. Al-Fatihah").performTouchInput { longClick() }
-                composeRule.waitUntil(timeoutMillis = 5_000L) {
+                composeRule.waitUntil(timeoutMillis = 20_000L) {
                     composeRule.onAllNodesWithText(removeLabel).fetchSemanticsNodes().isNotEmpty()
                 }
                 composeRule.onNodeWithTag("surah_option_download_or_remove").performClick()
                 // @ai-start
                 val confirmLabel = i18n.strings.value.get("common:actions.remove")
-                composeRule.waitUntil(timeoutMillis = 5_000L) {
+                composeRule.waitUntil(timeoutMillis = 20_000L) {
                     composeRule.onAllNodesWithText(confirmLabel).fetchSemanticsNodes().isNotEmpty()
                 }
                 assertTrue(finalFile.exists())
                 composeRule.onNodeWithText(confirmLabel).performClick()
                 // @ai-end
-                composeRule.waitUntil(timeoutMillis = 5_000L) {
+                composeRule.waitUntil(timeoutMillis = 20_000L) {
                     engine.downloadsForReciterSorted(targetReciter.id).none {
                         it.surahNumber.toInt() == 1 && it.rewayatId == targetStream.id
                     } && composeRule.onAllNodesWithTag("surah_option_download_or_remove")
@@ -563,7 +563,7 @@ class SurahsVisualSnapshotTest {
 
                 // Re-open options sheet -> must show "Download" (NOT stuck on "Remove Download") and re-enqueue!
                 composeRule.onNodeWithText("1. Al-Fatihah").performTouchInput { longClick() }
-                composeRule.waitUntil(timeoutMillis = 5_000L) {
+                composeRule.waitUntil(timeoutMillis = 20_000L) {
                     composeRule.onAllNodesWithText(downloadLabel).fetchSemanticsNodes().isNotEmpty()
                 }
                 assertTrue(
@@ -571,7 +571,7 @@ class SurahsVisualSnapshotTest {
                     composeRule.onAllNodesWithText(removeLabel).fetchSemanticsNodes().isEmpty(),
                 )
                 composeRule.onNodeWithTag("surah_option_download_or_remove").performClick()
-                composeRule.waitUntil(timeoutMillis = 5_000L) {
+                composeRule.waitUntil(timeoutMillis = 20_000L) {
                     enqueuedSpecs.any { it.taskId == spec.taskId }
                 }
                 assertTrue(

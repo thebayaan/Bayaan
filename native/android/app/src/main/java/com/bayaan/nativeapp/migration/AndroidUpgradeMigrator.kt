@@ -34,9 +34,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
 
 /**
  * Strictly thin FFI bridge exposing Rust's `IR-AND-001` Android RN v2 migration & verification
@@ -938,24 +935,6 @@ class AndroidUpgradeMigrator(
                 }
             }
         }
-        runCatching { projectReciterRewayahPreferences(nowMs) }
-            .onFailure { err -> Log.w(TAG, "Reciter rewayah projection failed", err) }
-    }
-
-    private fun setPreferenceIfAbsent(key: String, value: String, nowMs: Long) {
-        if (engine.getPreference(key) == null) engine.setPreference(key, value, nowMs)
-    }
-
-    private fun projectReciterRewayahPreferences(nowMs: Long) {
-        val raw = engine.getPreference(PREF_LEGACY_SETTINGS_STORAGE) ?: return
-        val root = Json.parseToJsonElement(raw) as? JsonObject ?: return
-        val state = root["state"] as? JsonObject ?: root
-        val rewayahByReciter = state["reciterPreferences"] as? JsonObject ?: return
-        for ((reciterId, value) in rewayahByReciter) {
-            val rewayahId = (value as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim()
-            if (reciterId.isBlank() || rewayahId.isNullOrEmpty()) continue
-            setPreferenceIfAbsent("$PREF_RECITER_REWAYAH_PREFIX${reciterId.trim()}", rewayahId, nowMs)
-        }
     }
 
     /**
@@ -1069,8 +1048,6 @@ class AndroidUpgradeMigrator(
         const val VERIFICATION_STATE_VERIFIED: String = "verified"
         const val VERIFICATION_STATE_SKIPPED: String = "skipped"
         private const val UPLOAD_ORPHAN_CHECK_HELD_MS: Long = Long.MAX_VALUE
-        private const val PREF_LEGACY_SETTINGS_STORAGE: String = "settings-storage"
-        private const val PREF_RECITER_REWAYAH_PREFIX: String = "reciter_pref:"
         private const val PREF_WIDGETS_DRAINED_PENDING_EVENTS: String = "widgets.drained_pending_events"
         private const val PREF_APP_GROUP_SHARE_KEY: String = "app_group:bayaanShareKey"
 

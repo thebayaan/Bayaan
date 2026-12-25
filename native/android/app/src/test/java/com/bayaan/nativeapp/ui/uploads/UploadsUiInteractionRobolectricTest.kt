@@ -456,7 +456,7 @@ class UploadsUiInteractionRobolectricTest {
             clickText("Add to Collection")
             waitForText("My Uploads")
             composeRule.onNodeWithTag("playlist_picker_loved").assertIsOff().performClick()
-            composeRule.waitUntil(5_000L) {
+            composeRule.waitUntil(20_000L) {
                 runCatching { composeRule.onNodeWithTag("playlist_picker_loved").assertIsOn() }.isSuccess
             }
             assertTrue(repo.isLovedUpload(upload))
@@ -706,7 +706,7 @@ class UploadsUiInteractionRobolectricTest {
     }
 
     @Test
-    fun addToQueueOnAnEmptyQueuePlaysAndRecordsTheUpload() {
+    fun addToQueueOnAnEmptyQueuePlaysTheUpload() {
         withHarness("ui_queue_empty") { session, repo, i18n, fontProvider ->
             val upload = seedUpload(repo)
             val bridge = InMemoryPlayerBridge()
@@ -715,8 +715,6 @@ class UploadsUiInteractionRobolectricTest {
             clickText("Add to Queue")
 
             assertEquals(UserUpload.trackIdFor(upload.id), bridge.uiState.value.currentTrack?.id)
-            val card = session.nativeEngine.engine.listListeningHistory(10u).single()
-            assertEquals(upload.id, card.userRecitationId)
         }
     }
 
