@@ -246,13 +246,13 @@ final class AppWalkAdhkarUITests: AppWalkCase {
 
     // MARK: - Playing
 
-    func testG_PlayAllMovesOn() {
+    func testG_PlayAndSession() {
         flow = "adhkar-play"
         openAdhkar("/morning-adhkar")
         tap(element("adhkar_play_all_button"), "Play All of the morning adhkar", timeout: 45)
         launchedPlayerPlays()
         shot("playing")
-        // 78 is a short clip: its page must give way to 79 by itself.
+        // One dhikr by itself, paused and gone on with after a restart.
         openMorning("78")
         let play = element("dhikr_reader_play_button")
         see(play, "Play of the dhikr")
