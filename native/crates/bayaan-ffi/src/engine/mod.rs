@@ -70,6 +70,7 @@ mod reciters;
 mod rn_legacy;
 mod saved_verses;
 mod search;
+mod settings_import;
 mod settings_pages;
 mod settings_store;
 mod share_studio;
@@ -327,6 +328,7 @@ pub(super) fn build_ffi_surah_timing_mapping(
 
 pub(crate) use home_feed::*;
 pub(crate) use planner_inputs::*;
+pub(crate) use settings_import::*;
 pub(crate) use settings_store::*;
 pub(crate) use study::read_verse_words_with_script_fallback;
 pub(crate) use tafseer_json::*;

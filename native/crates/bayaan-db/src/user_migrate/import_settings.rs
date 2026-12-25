@@ -232,8 +232,13 @@ pub(super) fn import_mushaf_settings_json(
                 serde_json::to_string(val).unwrap_or_else(|_| "null".to_owned())
             };
             let pref_name = format!("mushaf.{key}");
-            let changed = insert_pref_if_absent(tx, &pref_name, &encoded, migrated_at_ms)?;
-            report.preferences_imported += changed;
+            report.preferences_imported += if key == "recentPages" {
+                insert_or_extend_list_pref(tx, &pref_name, val, migrated_at_ms, |read| {
+                    read.get("page").cloned().unwrap_or(Value::Null)
+                })?
+            } else {
+                insert_pref_if_absent(tx, &pref_name, &encoded, migrated_at_ms)?
+            };
         }
     }
 
@@ -394,8 +399,22 @@ pub(super) fn import_mushaf_search_history_json(
             .map_err(map_sqlite_err)?;
         report.search_history_imported += changed;
     }
-    report.preferences_imported +=
-        insert_pref_if_absent(tx, "mushaf-search-history", raw, migrated_at_ms)?;
+    report.preferences_imported += insert_or_extend_list_pref(
+        tx,
+        "mushaf-search-history",
+        &Value::Array(items),
+        migrated_at_ms,
+        |item| {
+            // The place it opens (`opensSamePlace`), whatever it was called then.
+            let mut place = item.clone();
+            if let Some(fields) = place.as_object_mut() {
+                fields.retain(|name, value| {
+                    !matches!(name.as_str(), "label" | "timestamp" | "flash") && !value.is_null()
+                });
+            }
+            place
+        },
+    )?;
     Ok(())
 }
 

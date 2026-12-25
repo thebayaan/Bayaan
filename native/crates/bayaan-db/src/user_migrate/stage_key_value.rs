@@ -436,6 +436,55 @@ pub(super) fn insert_pref_if_absent(
     .map_err(map_sqlite_err)
 }
 
+/// The apps keep this many recent reads and Mushaf searches.
+const HISTORY_LIMIT: usize = 10;
+
+/// Saves the list `imported`, newest first, under `key`. A list the native app has already saved
+/// there is newer: the entries whose `identity` it does not have follow it, up to its limit.
+pub(super) fn insert_or_extend_list_pref(
+    tx: &rusqlite::Transaction<'_>,
+    key: &str,
+    imported: &Value,
+    updated_at_ms: i64,
+    identity: impl Fn(&Value) -> Value,
+) -> BayaanResult<usize> {
+    let inserted = insert_pref_if_absent(tx, key, &imported.to_string(), updated_at_ms)?;
+    if inserted > 0 {
+        return Ok(inserted);
+    }
+    let saved: String = tx
+        .query_row(
+            "SELECT value_json FROM user_preferences WHERE key = ?1",
+            [key],
+            |row| row.get(0),
+        )
+        .map_err(map_sqlite_err)?;
+    let (Ok(mut entries), Some(imported)) = (
+        serde_json::from_str::<Vec<Value>>(&saved),
+        imported.as_array(),
+    ) else {
+        return Ok(0);
+    };
+    let before = entries.len();
+    for entry in imported {
+        if entries.len() >= HISTORY_LIMIT {
+            break;
+        }
+        let place = identity(entry);
+        if !entries.iter().any(|known| identity(known) == place) {
+            entries.push(entry.clone());
+        }
+    }
+    if entries.len() == before {
+        return Ok(0);
+    }
+    tx.execute(
+        "UPDATE user_preferences SET value_json = ?2, updated_at_ms = ?3 WHERE key = ?1",
+        params![key, Value::Array(entries).to_string(), updated_at_ms],
+    )
+    .map_err(map_sqlite_err)
+}
+
 // ── Store Normalizers & Language/Consent Resolvers ──────────────────────────
 
 fn resolve_authoritative_language_preference(
