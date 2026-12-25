@@ -5,6 +5,8 @@
 Both run on one emulator with one user's data: the old app gets the data of the update lab, and the
 native app is installed over it. Both share their texts, so one list of steps opens the screens in both.
 
+A push with "[compare-android]" in its message runs it on GitHub.
+
 Prerequisites: `adb` on the PATH, one emulator that allows `adb root`, and two apps signed with one key.
 
 Usage:
