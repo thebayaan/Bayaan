@@ -800,6 +800,16 @@ final class VerseListRegressionTests: XCTestCase {
         }
     }
 
+    /// The rows take the footnotes from the loader, so a list that opens with the app gets them too.
+    @MainActor
+    func testFootnotesLoadWithTheRows() async {
+        let loader = ReadingListRowLoader()
+        loader.configure(key: Self.key(), build: Self.build)
+        loader.focus(on: 1, radius: 0, totalPages: 604)
+        await loader.waitUntilIdle()
+        XCTAssertTrue(loader.footnotesReady)
+    }
+
     @MainActor
     func testStoppedLoadingStartsAgain() async {
         let loader = ReadingListRowLoader()
