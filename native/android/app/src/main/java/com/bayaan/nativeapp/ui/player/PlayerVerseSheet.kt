@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import com.bayaan.core.ffi.FfiAudioUnitTarget
 import com.bayaan.nativeapp.core.AudioCommand
@@ -32,6 +33,8 @@ internal fun PlayerVerseSheet(
     bookmarkedVerseKeys: Set<VerseKey>,
     highlightedByVerse: Map<VerseKey, VerseHighlight>,
     playFromVerse: (PlayerVerseSelection) -> Unit,
+    /** False, and said to the user, when the player has gone on to another surah. */
+    isOfPlayingSurah: (PlayerVerseSelection) -> Boolean,
     actions: PlayerActions,
     followAlongSupported: Boolean,
     shell: PlayerShell,
@@ -43,7 +46,8 @@ internal fun PlayerVerseSheet(
     val selected = verseSelection
     if (selected != null && repository != null) {
         val sheetVerse = selected.wordVerseKey ?: selected.verseKey
-        val sheetRewayah = trackRewayah ?: RewayahId.HAFS
+        // The next track may be in another rewayah.
+        val sheetRewayah = remember(selected) { trackRewayah ?: RewayahId.HAFS }
         val pageNumber by produceState(
             initialValue = surahMeta?.startPage ?: 1,
             sheetVerse,
@@ -87,7 +91,9 @@ internal fun PlayerVerseSheet(
             tajweedEnabled = prefs.tajweedEnabled && sheetRewayah == RewayahId.HAFS,
             onRepeatVerse = { repeatKey ->
                 verseSelection = null
-                if (followAlongSupported) {
+                if (!isOfPlayingSurah(selected)) {
+                    // Said already.
+                } else if (followAlongSupported) {
                     val verses = selected.hafsKeys.takeIf { repeatKey in it } ?: listOf(repeatKey)
                     repeatSeed = RepeatSeed(verses.first().ayah, verses.last().ayah, selectedUnit)
                     overlay = overlay.reduce(PlayerOverlayEvent.OpenSheet(PlayerSheet.REPEAT_STUDIO))

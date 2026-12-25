@@ -113,17 +113,29 @@ internal fun PlayerOrganizeUpload(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val strings = LocalBayaanStrings.current
     val uploads = remember(engine, context) { RustUploadsRepository(engine, context.filesDir) }
+    var hasFailed by remember { mutableStateOf(false) }
+    var isSaving by remember { mutableStateOf(false) }
     OrganizeRecitationSheet(
         upload = upload,
         repository = uploads,
         onDismiss = onDismiss,
         onSave = { draft ->
-            scope.launch {
-                withContext(Dispatchers.IO) { runCatching { uploads.organizeUpload(upload.id, draft) } }
-                onSaved()
+            if (!isSaving) {
+                isSaving = true
+                hasFailed = false
+                scope.launch {
+                    val isSaved = withContext(Dispatchers.IO) {
+                        runCatching { uploads.organizeUpload(upload.id, draft) }.isSuccess
+                    }
+                    isSaving = false
+                    // Left open when it was not saved, so that nothing typed is lost.
+                    if (isSaved) onSaved() else hasFailed = true
+                }
             }
         },
+        errorMessage = if (hasFailed) strings.get("content:errors.unexpected") else null,
     )
 }
 

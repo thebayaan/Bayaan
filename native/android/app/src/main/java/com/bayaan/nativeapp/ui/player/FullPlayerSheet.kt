@@ -66,6 +66,7 @@ import com.bayaan.nativeapp.ui.reciters.PlaylistPickerDialog
 import com.bayaan.nativeapp.ui.surahs.resolveDownloadExecutor
 import com.bayaan.nativeapp.ui.theme.Bayaan
 import com.bayaan.nativeapp.ui.theme.BayaanDimens
+import com.bayaan.nativeapp.ui.uploads.UserUpload
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -152,13 +153,13 @@ fun FullPlayerSheet(
         mutableStateOf(PlayerOverlayState(pane = if (startWithQueue) PlayerPane.QUEUE else PlayerPane.TEXT))
     }
     var overlay by overlayState
-    // A verse of the surah before must not be played or repeated in the next one.
-    val verseSelectionState = remember(track.surah) { mutableStateOf<PlayerVerseSelection?>(null) }
+    // What the user has open stays when the queue moves on: a note may be half written.
+    val verseSelectionState = remember { mutableStateOf<PlayerVerseSelection?>(null) }
     var verseSelection by verseSelectionState
     val repeatSeedState = remember(track.surah) { mutableStateOf<RepeatSeed?>(null) }
     var repeatSeed by repeatSeedState
-    var isPickingPlaylist by remember(track.id) { mutableStateOf(false) }
-    var isEditingUpload by remember(track.id) { mutableStateOf(false) }
+    var playlistPick by remember { mutableStateOf<PlaylistPick?>(null) }
+    var editedUpload by remember { mutableStateOf<UserUpload?>(null) }
     var detailsRevision by remember { mutableIntStateOf(0) }
 
     val surahId = track.surah
@@ -241,8 +242,17 @@ fun FullPlayerSheet(
     }
 
     val latestState by rememberUpdatedState(state)
+    // A verse of the surah before must not be played or repeated in the next one.
+    val isOfPlayingSurah: (PlayerVerseSelection) -> Boolean = { selection ->
+        (selection.verseKey.surah == surahId).also { isPlaying ->
+            if (!isPlaying) {
+                Toast.makeText(context, strings.get("native:playFromHere.otherSurah"), Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
     val playFromVerse: (PlayerVerseSelection) -> Unit = { selection ->
         when {
+            !isOfPlayingSurah(selection) -> Unit
             !followAlongSupported ->
                 overlay = overlay.reduce(PlayerOverlayEvent.OpenSheet(PlayerSheet.FOLLOW_ALONG_INFO))
             !state.isFollowAlongAvailable -> Toast.makeText(
@@ -374,9 +384,12 @@ fun FullPlayerSheet(
             overlay = overlay.reduce(PlayerOverlayEvent.CloseSheet)
         }
         when (option) {
-            PlayerOption.EDIT_DETAILS -> isEditingUpload = true
+            PlayerOption.EDIT_DETAILS -> editedUpload = details?.upload
             PlayerOption.DOWNLOAD -> handleDownload()
-            PlayerOption.ADD_TO_COLLECTION -> isPickingPlaylist = true
+            PlayerOption.ADD_TO_COLLECTION ->
+                if (surahId != null && reciterId != null) {
+                    playlistPick = PlaylistPick(surahId, reciterId, track.rewayahId, uploadId != null, details?.upload)
+                }
             PlayerOption.LOVE -> handleToggleLove()
             PlayerOption.SHARE -> shareRecording(context, strings, track, details, state.positionMs)
             PlayerOption.GO_TO_RECITER -> openReciter?.invoke()
@@ -501,6 +514,9 @@ fun FullPlayerSheet(
                     repository = repository,
                     contentPadding = listPadding,
                     onOpenProfile = openReciter,
+                    onOpenInMushaf = { surah ->
+                        shell.openSurahInMushaf?.invoke(surah) ?: actions.onJumpToMushaf(surah, 1)
+                    },
                 )
             }
             showsVerses && surahId != null && repository != null -> {
@@ -528,7 +544,7 @@ fun FullPlayerSheet(
             }
             uploadId != null -> {
                 PlayerUploadPlaceholder(
-                    onEditDetails = { isEditingUpload = true }.takeIf { details?.upload != null },
+                    onEditDetails = { editedUpload = details?.upload }.takeIf { details?.upload != null },
                     contentPadding = panePadding,
                 )
             }
@@ -729,33 +745,32 @@ fun FullPlayerSheet(
         onDismiss = onDismiss,
     )
 
-    val playingUpload = details?.upload
-    if (isPickingPlaylist && surahId != null && reciterId != null) {
-        if (uploadId == null) {
+    playlistPick?.let { pick ->
+        if (!pick.isUpload) {
             PlaylistPickerDialog(
-                surahId = surahId,
-                reciterId = reciterId,
-                rewayatId = track.rewayahId,
+                surahId = pick.surahId,
+                reciterId = pick.reciterId,
+                rewayatId = pick.rewayatId,
                 engine = engine,
-                onDismiss = { isPickingPlaylist = false },
+                onDismiss = { playlistPick = null },
             )
-        } else if (engine != null && playingUpload != null) {
+        } else if (engine != null && pick.upload != null) {
             PlayerUploadPlaylistSheet(
                 engine = engine,
-                upload = playingUpload,
-                onDismiss = { isPickingPlaylist = false },
+                upload = pick.upload,
+                onDismiss = { playlistPick = null },
             )
         }
     }
-    if (isEditingUpload && engine != null && playingUpload != null) {
+    editedUpload?.takeIf { engine != null }?.let { upload ->
         PlayerOrganizeUpload(
-            engine = engine,
-            upload = playingUpload,
+            engine = engine ?: return@let,
+            upload = upload,
             onSaved = {
-                isEditingUpload = false
+                editedUpload = null
                 detailsRevision += 1
             },
-            onDismiss = { isEditingUpload = false },
+            onDismiss = { editedUpload = null },
         )
     }
 
@@ -771,12 +786,22 @@ fun FullPlayerSheet(
         bookmarkedVerseKeys = bookmarkedVerseKeys,
         highlightedByVerse = highlightedByVerse,
         playFromVerse = playFromVerse,
+        isOfPlayingSurah = isOfPlayingSurah,
         actions = actions,
         followAlongSupported = followAlongSupported,
         shell = shell,
         onDismiss = onDismiss,
     )
 }
+
+/** The recording to add to a playlist, as it was when that was chosen. */
+private data class PlaylistPick(
+    val surahId: Int,
+    val reciterId: String,
+    val rewayatId: String?,
+    val isUpload: Boolean,
+    val upload: UserUpload?,
+)
 
 private tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this
