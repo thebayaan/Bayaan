@@ -180,7 +180,9 @@ watch_for_hangs() {
     if [[ -f "$OUT/xcodebuild.log" ]]; then quiet=$(($(date +%s) - $(stat -f %m "$OUT/xcodebuild.log"))); fi
     if [[ "$busy" -ge 3 || "$quiet" -ge 25 ]]; then
       taken=$((taken + 1))
-      sample "$pid" 3 -mayDie -file "$OUT/busy-$taken.txt" >/dev/null 2>&1 || true
+      # Without root, sample writes a call graph without a single call.
+      sudo -n sample "$pid" 3 -mayDie -file "$work/busy.txt" >/dev/null 2>&1 || true
+      sudo -n cat "$work/busy.txt" >"$OUT/busy-$taken.txt" 2>/dev/null || true
       echo "sampled the app: ${cpu}% busy, ${quiet} s without a line in the log ($(date +%H:%M:%S), busy-$taken.txt)"
       busy=0
       sleep 20
