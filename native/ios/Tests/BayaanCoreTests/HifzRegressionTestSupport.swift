@@ -496,8 +496,9 @@ class HifzRegressionTestCase: XCTestCase {
     }
 
     @MainActor
-    static func wait(attempts: Int = 200, until condition: () -> Bool) async {
-        for _ in 0..<attempts where !condition() {
+    static func wait(attempts: Int = 200, until condition: @escaping @MainActor () -> Bool) async {
+        for _ in 0..<attempts {
+            if condition() { return }
             try? await Task.sleep(nanoseconds: 10_000_000)
         }
     }
