@@ -238,6 +238,18 @@ final class ListeningAudioBackendTests: XCTestCase {
         player.ambientMixer.toggleTrack(.ocean)
         try await Task.sleep(nanoseconds: 100_000_000)
         XCTAssertEqual(coordinator.currentMode, .playback)
+
+        // Its sheet closes with nothing else playing: the sound is only paused, and no command says so.
+        player.ambientMixer.stopSamplingIfMainIdle(isMainActivelyPlaying: false)
+        try await Task.sleep(nanoseconds: 100_000_000)
+        XCTAssertEqual(coordinator.currentMode, .inactive)
+
+        let preset = try XCTUnwrap(AmbientPreset.allPresets.first)
+        player.ambientMixer.applyPreset(preset)
+        XCTAssertEqual(coordinator.currentMode, .playback)
+        player.ambientMixer.stopAll()
+        try await Task.sleep(nanoseconds: 100_000_000)
+        XCTAssertEqual(coordinator.currentMode, .inactive)
     }
 
     // MARK: - What to load

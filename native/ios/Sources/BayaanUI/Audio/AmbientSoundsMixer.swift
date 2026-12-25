@@ -407,21 +407,19 @@ public final class AmbientSoundsMixer {
     public func applyPreset(_ preset: AmbientPreset) {
         cancelFadeTask()
         for track in AmbientSoundTrack.allCases {
-            if let weight = preset.weights[track] {
-                let ch = AmbientTrackChannel(track: track, isEnabled: true, volume: weight)
-                channels[track] = ch
-                mirrorTrackToRust(ch)
-            } else {
-                var ch = channel(for: track)
-                ch.isEnabled = false
-                channels[track] = ch
-                mirrorTrackToRust(ch)
-            }
+            var ch = channel(for: track)
+            ch.isEnabled = preset.weights[track] != nil
+            ch.volume = preset.weights[track] ?? ch.volume
+            channels[track] = ch
         }
         preferredTrack = activeTracks.first
         activePresetId = preset.id
         clearPauses()
         isMasterEnabled = !isPausedForMic
+        // Last: the audio session is taken back only for a sound that is on.
+        for track in AmbientSoundTrack.allCases {
+            mirrorTrackToRust(channel(for: track))
+        }
         persistPreferenceToEngine()
         syncHardware()
     }
@@ -448,6 +446,7 @@ public final class AmbientSoundsMixer {
             }
             isPausedWithMain = true
             syncHardware()
+            audioSessionCoordinator?.releaseWhenIdle()
         }
     }
 
@@ -540,6 +539,7 @@ public final class AmbientSoundsMixer {
             }
             self.fadeMultiplier = 1.0
             self.syncHardware()
+            self.audioSessionCoordinator?.releaseWhenIdle()
         }
     }
 

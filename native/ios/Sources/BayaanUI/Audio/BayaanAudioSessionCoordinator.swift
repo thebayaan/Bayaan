@@ -258,6 +258,11 @@ public final class BayaanAudioSessionCoordinator {
         }
     }
 
+    /// For a player that falls silent by itself, which no transition reports.
+    func releaseWhenIdle() {
+        scheduleIdleRelease(expectsSound: false)
+    }
+
     private var isAnyPlayerBusy: Bool {
         observerBox.snapshotActivityProbes().contains { $0() }
             || WordPronunciationPlayer.shared.state.phase.isActive

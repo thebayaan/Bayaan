@@ -56,7 +56,7 @@ final class PlayerListeningAnalytics {
                 BayaanAnalytics.track(.rateChanged(from: oldRate, to: newRate))
             }
         case let .seekTo(positionMs):
-            guard ownsPlayback(player),
+            guard !player.isSeekingToStartVerse, ownsPlayback(player),
                   let listen = player.discretePlaybackState.currentTrack.flatMap({ listenTrack($0, player: player).listen })
             else { return }
             BayaanAnalytics.track(.playbackSeeked(
