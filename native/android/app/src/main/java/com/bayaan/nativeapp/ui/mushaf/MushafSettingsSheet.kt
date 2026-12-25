@@ -94,6 +94,7 @@ import com.bayaan.nativeapp.ui.theme.DialogSystemBars
 import com.bayaan.nativeapp.ui.theme.LocalBayaanColors
 import com.bayaan.nativeapp.ui.theme.ReadingThemeCatalog
 import com.bayaan.nativeapp.ui.theme.ReadingThemeSpec
+import com.bayaan.nativeapp.ui.theme.windowDp
 
 /**
  * Exact 7-color canonical Tajweed gradient (`develop-ref/components/MushafSettingsContent.tsx:407-419`
@@ -166,8 +167,7 @@ fun MushafSettingsSheet(
         widthDp = configuration.screenWidthDp,
         heightDp = configuration.screenHeightDp,
     )
-    val screenHeightDp = configuration.screenHeightDp.dp
-    val maxSheetHeight = (screenHeightDp * 0.82f).coerceAtLeast(420.dp)
+    val maxSheetHeight = windowDp(configuration.screenHeightDp * 0.82f).coerceAtLeast(420.dp)
     val sheetShape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
 
     val context = LocalContext.current
