@@ -67,6 +67,7 @@ import com.bayaan.nativeapp.ui.components.icons.BayaanIconImage
 import com.bayaan.nativeapp.ui.components.skipLayoutWithoutRoom
 import com.bayaan.nativeapp.ui.mushaf.rememberSurahNamesGlyphFontFamily
 import com.bayaan.nativeapp.ui.theme.Bayaan
+import com.bayaan.nativeapp.ui.theme.windowDp
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -102,7 +103,7 @@ fun OrganizeRecitationSheet(
         ) {
             Surface(
                 modifier = modifier
-                    .widthIn(max = 560.dp)
+                    .widthIn(max = windowDp(560f))
                     .fillMaxWidth(0.92f)
                     .padding(vertical = 24.dp)
                     .skipLayoutWithoutRoom(),
