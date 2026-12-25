@@ -349,11 +349,11 @@ class HifzPackedLeAdapterTest {
         val baqarah2 = listOf("ذAلiكa", "لكiتAبu", "لA", "رaيبa", "فIهi", "هuدa", "لiلمuتaقIن")
         val (logits, frames) = tilawaLogitsLeFor(baqarah2.flatMap { compactTokenIds(it).toList() })
         val dispatcher = StandardTestDispatcher(testScheduler)
-        val log = HifzRecitationControllerTest.FakeRecitationLogSink()
+        val log = HifzRecitationControllerTestBase.FakeRecitationLogSink()
         val controller = HifzRecitationController(
-            audioCapture = HifzRecitationControllerTest.FakeCapture(),
+            audioCapture = HifzRecitationControllerTestBase.FakeCapture(),
             engine = UniFfiHifzEngineAdapter(),
-            inference = HifzRecitationControllerTest.FakeInference(TilawaLogitsLe(logits, frames)),
+            inference = HifzRecitationControllerTestBase.FakeInference(TilawaLogitsLe(logits, frames)),
             assetPathsProvider = {
                 TilawaAssetPaths(File(dir, "ref-v3.json").path, model.path, judge.path)
             },
