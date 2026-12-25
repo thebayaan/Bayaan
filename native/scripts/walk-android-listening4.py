@@ -197,7 +197,7 @@ def adhkar_repeated():
 
 
 def paused_surah_returns():
-    """After adhkar or verses the paused surah is in the shade again and goes on from there at its place."""
+    """After adhkar or verses the paused surah stands in the shade again and goes on from there at its place."""
     listening.play_surah("Al-Mulk")
     listening.open_player()
     listening.seek_to(0.4)
