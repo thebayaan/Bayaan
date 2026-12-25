@@ -11,6 +11,12 @@ import UIKit
 struct DhikrReaderStart: Hashable {
     let index: Int
     let items: [DhikrItem]
+
+    /// The saved list for the reader. It is also empty once the reader has removed the last bookmark, and
+    /// then the list of the opening must not bring it back.
+    func shownItems(savedNow: [DhikrItem], savedIds: some Collection<String>) -> [DhikrItem] {
+        savedNow.isEmpty ? items.filter { savedIds.contains($0.id) } : savedNow
+    }
 }
 
 public struct DhikrReaderPagerScreen: View {

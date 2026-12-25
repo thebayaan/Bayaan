@@ -194,10 +194,10 @@ def rest_of_the_menu():
 
     open_menu()
     tap("Download")
-    time.sleep(8)
-    if not shows("Downloaded"):
+    time.sleep(2)
+    if not shows(re.compile("^Download")):
         open_menu()
-        find("Downloaded")
+    find("Downloaded", seconds=60)
     save("menu-downloaded")
     walk.back()
 
@@ -228,6 +228,8 @@ def rest_of_the_menu():
 
 def first_start_killed():
     """The process ends while the first start unpacks its data; the next start finishes and plays."""
+    # The log starts anew below; that of the flows before is kept.
+    (walk.out / "logcat-before.txt").write_text(walk.adb("logcat", "-d"))
     # Unpacking can be over in three seconds, so the phone itself waits for its beginning and ends it.
     shell(
         f"pm clear {PACKAGE}; logcat -c; am start -n {walk.ACTIVITY}; "

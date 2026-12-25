@@ -437,4 +437,13 @@ final class ParityBrowseTests: XCTestCase {
         XCTAssertEqual(tab("unknown", surah: 18), 1)
         XCTAssertEqual(tab(nil, surah: 12, selected: 0), 1, "Never My Uploads")
     }
+
+    // MARK: - Mini player
+
+    func testAMissedTapGoesToTheButtonUnderIt() {
+        XCTAssertFalse(MiniPlayerView.isOnPlayButton(fromLeading: 20, width: 332))
+        XCTAssertFalse(MiniPlayerView.isOnPlayButton(fromLeading: 270, width: 332))
+        XCTAssertTrue(MiniPlayerView.isOnPlayButton(fromLeading: 300, width: 332))
+        XCTAssertTrue(MiniPlayerView.isOnPlayButton(fromLeading: 330, width: 332))
+    }
 }

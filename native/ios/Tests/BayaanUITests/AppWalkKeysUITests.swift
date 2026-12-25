@@ -100,7 +100,11 @@ final class AppWalkKeysUITests: AppWalkCase {
             waitForStillScreen()
             note(anything(containing: name("renamed")).exists, "\(name("renamed")) is missing in the \(what)")
             note(!anything(containing: oldName).exists, "\(oldName) keeps the old name in the \(what)")
-            // The files stay, so they can be played and removed, but nothing knows the reciter's name.
+            // The app knows the names of all reciters it was shipped with.
+            let row = app.descendants(matching: .any).matching(NSPredicate(
+                format: "label CONTAINS %@ AND NOT (label BEGINSWITH 'Al-Baqarah')", name("removed")
+            )).firstMatch
+            note(row.exists, "\(name("removed")) is missing in the \(what)")
             if section == "downloads" { note(anything(containing: "2 surahs downloaded").exists, "a download is gone") }
             shot(what)
         }

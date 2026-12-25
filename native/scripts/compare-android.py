@@ -17,6 +17,7 @@ missed.txt with the steps that found nothing to tap.
 """
 
 import importlib.util
+import json
 import re
 import subprocess
 import sys
@@ -31,14 +32,37 @@ shell, elements, PACKAGE = walk.shell, walk.elements, walk.PACKAGE
 
 TABS = {"Home": 150, "Surahs": 345, "Search": 540, "Collection": 735, "Settings": 930}
 ICON = re.compile(r"^(?:[\ue000-\uf8ff]|&#\d+;|[\U000f0000-\U0010ffff])$")
+NASSER = lab.NASSER
 MISHARY = "b3bca7d8-b004-4511-b46e-f3527f6b1f67"
 
-# What a run without names takes: groups ("light", "dark", "large", "tablet", "new") or screens ("light-home").
+# What a run without names takes: groups ("light", "dark", "arabic", "large", "narrow", "tablet", "new") or
+# screens ("light-home").
 USUAL = ["light", "new"]
 
 only, missed = [], []
 app, group = "rn", "light"
 is_tablet = False
+
+
+def arabic_texts():
+    """Every English text of the old app with its Arabic ones, so that one list of steps serves both languages."""
+    texts, folder = {}, Path(__file__).parents[2] / "i18n" / "locales"
+
+    def pair(english, arabic):
+        if isinstance(english, dict) and isinstance(arabic, dict):
+            for key, value in english.items():
+                pair(value, arabic.get(key))
+        elif isinstance(english, str) and isinstance(arabic, str):
+            texts.setdefault(english, set()).add(arabic)
+
+    for file in sorted((folder / "en").glob("*.json")):
+        other = folder / "ar" / file.name
+        if other.exists():
+            pair(json.loads(file.read_text(encoding="utf-8")), json.loads(other.read_text(encoding="utf-8")))
+    return texts
+
+
+ARABIC = arabic_texts()
 
 
 # ── The phone ────────────────────────────────────────────────────────────────────────────────────
@@ -77,11 +101,13 @@ def names(element):
 def look(*wanted, last=False):
     """The first element with one of these names, or one whose name begins with it."""
     seen = elements()
+    if group == "arabic":
+        wanted = [*wanted, *(text for want in wanted if isinstance(want, str) for text in sorted(ARABIC.get(want, ())))]
     for want in wanted:
         for exact in (True, False):
             found = [
                 e for e in seen for name in names(e)
-                if (want.search(name) if isinstance(want, re.Pattern) else name == want or (not exact and name.startswith(want + ",")))
+                if (want.search(name) if isinstance(want, re.Pattern) else name == want or (not exact and name.startswith((want + ",", want + "،"))))
             ]
             if found:
                 return found[-1 if last else 0]
@@ -105,6 +131,7 @@ def tap(*wanted, last=False, seconds=12, pause=2.0):
 
 
 def tap_at(x, y, pause=2.0):
+    x = 1080 - x if group == "arabic" else x
     shell(f"input tap {x} {y}")
     time.sleep(pause)
 
@@ -148,7 +175,7 @@ def tab(name):
     if found:
         shell("input tap {} {}".format(*found.center))
     elif not is_tablet:
-        shell(f"input tap {TABS[name]} 2260")
+        tap_at(TABS[name], 2260, 0)
     time.sleep(3)
 
 
@@ -244,6 +271,8 @@ def collection():
     picture("collection")
     tap("Add to Collection")
     picture("collection-add")
+    if group != "light":
+        return
     tap("Create New Playlist")
     hide_keyboard()
     picture("playlist-new")
@@ -266,7 +295,7 @@ def settings():
     picture("settings-2")
     scroll()
     picture("settings-3")
-    for name in (
+    for name in ("Mushaf Settings", "Language") if group != "light" else (
         "Mushaf Settings", "Translations & Tafaseer", "Default Reciter", "Reciter Choice", "Language", "Storage",
         "What's New", "About Bayaan", "Credits",
     ):
@@ -278,7 +307,7 @@ def settings():
             scroll()
             picture(f"settings-{slug}-2")
         if name == "Mushaf Settings":
-            for number in (3, 4, 5):
+            for number in (3, 4, 5) if group == "light" else ():
                 scroll()
                 picture(f"settings-{slug}-{number}")
         if name.startswith("Translations"):
@@ -296,38 +325,47 @@ def adhkar():
     scroll()
     picture("adhkar-2")
     link("adhkar")
-    tap("Morning")
+    tap("Morning", re.compile("الصباح"))
     picture("adhkar-list")
     tap_at(540, 700, 4)
     picture("adhkar-reader")
-    tap("Layout settings")
-    picture("adhkar-layout")
     link("adhkar")
-    tap("After Salah")
+    tap("After Salah", re.compile("بعد الصلاة"))
     scroll()
     tap_at(540, 1100, 4)
     picture("adhkar-reader-2")
+    tap("Layout settings")
+    picture("adhkar-layout")
+
+
+MINI = re.compile("^(Al-Fatihah|الفاتحة), ")
 
 
 def player():
-    link(f"reciter/{MISHARY}/36")
+    # A downloaded surah, so that it also starts without the network.
+    link(f"reciter/{NASSER}")
+    tap("Surah Al-Fatihah", re.compile("الفاتحة"))
     time.sleep(6)
     shell("cmd media_session dispatch pause")
-    time.sleep(3)
+    time.sleep(2)
     if not look("Close player"):
-        tap(re.compile("^Ya-Sin, Mishary"), last=True)
+        tap(MINI, last=True, pause=4)
     picture("player")
     for name, labels in (
-        ("queue", ("Queue",)), ("speed", (re.compile("^Playback [Ss]peed"),)), ("sleep", (re.compile("^Sleep [Tt]imer"),)),
-        ("ambient", (re.compile("^Ambient [Ss]ounds"),)), ("display", ("Display options",)), ("options", ("More options",)),
+        ("queue", ("Queue",)), ("speed", (re.compile("^Playback [Ss]peed"), "Playback speed", "Playback Speed")),
+        ("sleep", (re.compile("^Sleep [Tt]imer"), "Sleep timer", "Sleep Timer")),
+        ("ambient", (re.compile("^Ambient [Ss]ounds"), "Ambient sounds", "Ambient Sounds")),
+        ("display", ("Display options",)), ("options", ("More options",)),
     ):
         start()
-        shell("cmd media_session dispatch pause")
-        tap(re.compile("^Ya-Sin, Mishary"), last=True)
-        tap(*labels)
+        tap(MINI, last=True, pause=4)
+        # The verses have buttons with the same name below the header's.
+        tap(*labels, pause=3)
         picture(f"player-{name}")
+        if group != "light" and name == "queue":
+            return
     start()
-    tap(re.compile("^Ya-Sin, Mishary"), last=True)
+    tap(MINI, last=True, pause=4)
     found = look("Repeat")
     if found:
         hold(*found.center)
@@ -353,7 +391,7 @@ def mushaf():
     to_page(293)
     picture("mushaf-surah-start")
     to_page()
-    tap("Search surahs", re.compile("^Page 3 ·"))
+    tap_at(540, 260, 4)
     hide_keyboard()
     picture("mushaf-jump")
     to_page()
@@ -414,7 +452,7 @@ def verse():
     to_page()
     hold(540, 1000)
     picture("verse-sheet")
-    for name in ("Repeat", "Highlight", "Add Note", "Translation", "Tafseer", "Theme", "Word by Word", "Word Study",
+    for name in ("Tafseer", "Word Study", "Share") if group != "light" else ("Repeat", "Highlight", "Add Note", "Translation", "Tafseer", "Theme", "Word by Word", "Word Study",
                  "Shared Phrases", "Copy", "Share"):
         to_page()
         hold(540, 1000)
@@ -426,13 +464,17 @@ def verse():
 
 
 def welcome():
+    # The old app's card zooms in, and with the animations off it never comes.
+    shell("settings put global animator_duration_scale 1")
     shell(f"pm clear {PACKAGE}")
     start()
-    time.sleep(25)
+    time.sleep(35)
     picture("welcome")
-    tap("Next")
+    if not tap("Next", seconds=5):
+        tap_at(540, 1700)
     picture("welcome-2")
-    tap("Skip")
+    if not tap("Skip", seconds=5):
+        tap_at(900, 670)
     picture("home-new-user")
 
 
@@ -484,15 +526,27 @@ def pictures():
         take("dark", MAIN)
         appearance("Light")
     if wants("large"):
-        shell("settings put system font_scale 1.5")
+        shell("settings put system font_scale 2.0")
         take("large", MAIN)
         shell("settings put system font_scale 1.0")
+    # 360 dp, where the old app draws nearly at plain size.
+    if wants("narrow"):
+        shell("wm density 480")
+        take("narrow", MAIN)
+        shell("wm density reset")
     if wants("tablet"):
-        shell("wm size 2560x1600; wm density 320; settings put system user_rotation 0")
+        shell("wm size 2560x1600; wm density 320")
         is_tablet = True
         take("tablet", MAIN)
         is_tablet = False
         shell("wm size reset; wm density reset")
+    if wants("arabic"):
+        at("Settings")
+        scroll_and_tap("Language")
+        tap("العربية")
+        tap("RESTART", "Restart", seconds=4)
+        time.sleep(8)
+        take("arabic", MAIN)
     if wants("new"):
         take("new", (welcome,))
 

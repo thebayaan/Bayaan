@@ -85,13 +85,12 @@ extension BayaanRootView {
         }
         .tint(theme.text)
         .tabBarMinimizeBehavior(.onScrollDown)
-        .tabViewSearchActivation(.searchTabSelection)
+        .modifier(SearchTabActivationModifier())
 
         // Keep `.tabViewBottomAccessory` mounted while FullPlayer covers the screen (`zIndex(2000)`)
         // so opening/closing FullPlayer never triggers a synchronous iOS 27 `UITabBarController`
         // accessory teardown/re-insert layout hitch mid-morph.
-        let hasMiniPlayer = player.mainPlayerTrack != nil || MiniPlayerExperiment.isAlwaysEnabled
-        let showPhoneMiniPlayer = hasMiniPlayer && selectedTab != .mushaf
+        let showPhoneMiniPlayer = player.mainPlayerTrack != nil && selectedTab != .mushaf
         if #available(iOS 26.1, *) {
             tabView
                 .tabViewBottomAccessory(isEnabled: showPhoneMiniPlayer) {
@@ -464,3 +463,18 @@ public struct TabletDockedPlayer: View {
         )
     }
 }
+
+#if os(iOS) && compiler(>=6.2)
+/// iOS 27 draws the Search tab as a button of its own only with this activation (`app/(tabs)/_layout.tsx`),
+/// and `SearchView` then keeps the keyboard down. iOS 26 draws it so anyway, and would raise the keyboard.
+@available(iOS 26.0, *)
+private struct SearchTabActivationModifier: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 27.0, *) {
+            content.tabViewSearchActivation(.searchTabSelection)
+        } else {
+            content
+        }
+    }
+}
+#endif

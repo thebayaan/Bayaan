@@ -9,6 +9,7 @@ import XCTest
 @MainActor
 class AppWalkMemoryCase: AppWalkReadingCase {
     private struct Sample {
+        let process: Int
         let megabytes: Int
         let threads: Int
         let files: Int
@@ -32,17 +33,19 @@ class AppWalkMemoryCase: AppWalkReadingCase {
             }
         }
         act(warmUp)
-        guard let first = sample("\(name)-0") else { return }
+        guard let first = sample("\(name)-0", objects: true) else { return }
         var samples = [first]
         let measuredFrom = done
         for round in 1...rounds {
             act(each)
-            guard let next = sample("\(name)-\(round)") else { return }
+            // What is left has to do for the search for leaks. The list of objects takes the longest.
+            let isLast = round == rounds || Date().timeIntervalSince(start) > 360
+            guard let next = sample("\(name)-\(round)", objects: isLast) else { return }
             samples.append(next)
-            // What is left has to do for the search for leaks.
-            if Date().timeIntervalSince(start) > 420 { break }
+            if isLast { break }
         }
         let last = samples[samples.count - 1]
+        require(last.process == first.process, "\(name): the same app until the end, not one that was started anew")
         let repetitions = done - measuredFrom
 
         let kept = last.objects.compactMap { type, count -> (type: String, gain: Int)? in
@@ -70,9 +73,9 @@ class AppWalkMemoryCase: AppWalkReadingCase {
 
     // MARK: - Answers of the script
 
-    private func sample(_ name: String) -> Sample? {
+    private func sample(_ name: String, objects listsObjects: Bool) -> Sample? {
         waitUntil(3) { false }
-        let answer = scriptAnswer("measure-\(name)", timeout: 90) ?? ""
+        let answer = scriptAnswer("\(listsObjects ? "measure" : "footprint")-\(name)", timeout: 200) ?? ""
         var numbers: [String: Int] = [:]
         var objects: [String: Int] = [:]
         for line in answer.split(separator: "\n") {
@@ -84,12 +87,12 @@ class AppWalkMemoryCase: AppWalkReadingCase {
             require(false, "the footprint of the app from walk-ios.sh, not '\(answer.prefix(200))'")
             return nil
         }
-        if objects.isEmpty { print("memory: \(name): no list of live objects") }
-        return Sample(megabytes: megabytes, threads: numbers["threads"] ?? 0, files: numbers["files"] ?? 0, objects: objects)
+        if listsObjects, objects.isEmpty { print("memory: \(name): no list of live objects") }
+        return Sample(process: numbers["process"] ?? 0, megabytes: megabytes, threads: numbers["threads"] ?? 0, files: numbers["files"] ?? 0, objects: objects)
     }
 
     private func leaks(_ name: String) -> (summary: String, own: [String]) {
-        let report = scriptAnswer("leaks-\(name)", timeout: 150) ?? ""
+        let report = scriptAnswer("leaks-\(name)", timeout: 200) ?? ""
         // "Process 4711: 12 leaks for 1024 total leaked bytes."
         guard let count = report.range(of: "[0-9]+ leaks? for", options: .regularExpression) else {
             return ("leaks not measured", [])

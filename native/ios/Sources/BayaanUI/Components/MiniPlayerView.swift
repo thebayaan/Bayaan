@@ -5,17 +5,6 @@ import SwiftUI
 import UIKit
 #endif
 
-/// For the walk that looks for the taps this player lost: what each launch argument leaves out or adds.
-enum MiniPlayerExperiment {
-    #if DEBUG
-    static let hasSwipe = !ProcessInfo.processInfo.arguments.contains("-BayaanMiniPlayerWithoutSwipe")
-    static let isAlwaysEnabled = ProcessInfo.processInfo.arguments.contains("-BayaanMiniPlayerAlwaysEnabled")
-    #else
-    static let hasSwipe = true
-    static let isAlwaysEnabled = false
-    #endif
-}
-
 /// Production capsule mini-player matching `develop-ref/components/player/v2/MiniPlayer/index.tsx`
 /// and `FloatingPlayer/index.tsx` (`VISUAL_SPEC_M2_M3_M4.json:1234-1260`):
 ///
@@ -43,6 +32,9 @@ public struct MiniPlayerView: View {
 
     @State private var isExpandDragActive = false
     @GestureState private var isDragging = false
+    #if os(iOS)
+    @State private var tapJournal = MiniPlayerTapRescue.Journal()
+    #endif
 
     public init(
         player: BayaanAudioPlayer,
@@ -126,7 +118,10 @@ public struct MiniPlayerView: View {
 
         return HStack(spacing: 10) {
                 // Separate VoiceOver hit target for expanding full player (`MiniPlayer/index.tsx:76-89`)
-                Button(action: onTapExpand) {
+                Button {
+                    noteAction()
+                    onTapExpand()
+                } label: {
                     HStack(spacing: 10) {
                         reciterAvatar(for: track)
 
@@ -154,12 +149,8 @@ public struct MiniPlayerView: View {
 
                 // Single Play/Pause button (`MiniPlayer/index.tsx:112-129`)
                 Button {
-                    guard !isLoading else { return }
-                    if isPlaying {
-                        player.dispatch(.pause)
-                    } else {
-                        player.playMainPlayer()
-                    }
+                    noteAction()
+                    togglePlayback()
                 } label: {
                     Group {
                         if showSpinner {
@@ -190,6 +181,7 @@ public struct MiniPlayerView: View {
             .padding(.vertical, hostedInBottomAccessory ? 4 : 7)
             .frame(maxWidth: .infinity)
             .frame(minHeight: 48, maxHeight: hostedInBottomAccessory ? 48 : nil)
+            .background { tapRescue }
             .modifier(
                 CapsuleSurfaceModifier(
                     enabled: !hostedInBottomAccessory,
@@ -198,7 +190,7 @@ public struct MiniPlayerView: View {
                 )
             )
             // High priority so that a swipe cancels the button it started on.
-            .highPriorityGesture(swipeGesture, including: MiniPlayerExperiment.hasSwipe ? .all : .subviews)
+            .highPriorityGesture(swipeGesture)
             .onChange(of: isDragging) { _, dragging in
                 // A gesture the system cancels never reaches `onEnded`.
                 if !dragging { cancelExpandDrag() }
@@ -206,6 +198,52 @@ public struct MiniPlayerView: View {
             // Nor does one whose mini player goes away, which would leave the player half open.
             .onDisappear { cancelExpandDrag() }
             .accessibilityElement(children: .contain)
+    }
+
+    private func noteAction() {
+        #if os(iOS)
+        tapJournal.buttonActed()
+        #endif
+    }
+
+    private func togglePlayback() {
+        let isMainActive = player.isMainPlayerActive
+        let isLoading = isMainActive && player.currentPlaybackStatus == .loading
+        guard !isLoading else { return }
+        if isMainActive, player.isActivelyPlaying {
+            player.dispatch(.pause)
+        } else {
+            player.playMainPlayer()
+        }
+    }
+
+    @ViewBuilder
+    private var tapRescue: some View {
+        #if os(iOS)
+        if hostedInBottomAccessory, Self.rescuesTaps {
+            MiniPlayerTapRescue(journal: tapJournal) { fromLeading, width in
+                if Self.isOnPlayButton(fromLeading: fromLeading, width: width) {
+                    togglePlayback()
+                } else {
+                    onTapExpand()
+                }
+            }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
+        #endif
+    }
+
+    #if DEBUG
+    /// The walk that counts lost taps also starts the app without the rescue.
+    private static let rescuesTaps = !ProcessInfo.processInfo.arguments.contains("-BayaanMiniPlayerWithoutRescue")
+    #else
+    private static let rescuesTaps = true
+    #endif
+
+    /// Play is 36 points wide with 14 beside it; half of the gap to its neighbour belongs to it.
+    nonisolated static func isOnPlayButton(fromLeading: CGFloat, width: CGFloat) -> Bool {
+        fromLeading >= width - 14 - 36 - 5
     }
 
     private func cancelExpandDrag() {

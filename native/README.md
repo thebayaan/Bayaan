@@ -142,8 +142,8 @@ too; write the names there without brackets.
 | `[old-android]`, `[ios-18]` | The screens and the first walk on Android 8 to 11, and on iOS 17 and 18. |
 | `[android-store]` | The bundle for Google Play: built, audited, and run with its code for phones. |
 | `[upgrade-lab]`, `[upgrade-lab-ios]` | The update from the React Native app. For iOS this only builds both apps. |
-| `[compare-android]` | Pictures of the same screens in both Android apps, to look at side by side. |
-| `[upgrade-lab] [disk]`, `[upgrade-lab] [old-apk]` | The same with a full disk only, or from the published 2.3.0. |
+| `[compare-android]`, `[compare-ios]` | Pictures of the same screens in both apps, to look at side by side. |
+| `[upgrade-lab] [disk]` | The same with a full disk only. The published APK holds arm64 code only and does not start on this emulator. |
 | `[upgrade-lab-ios-run]` | The update on an iPhone simulator, with the apps built last. |
 
 Every run keeps its pictures as an artifact. A walk can pass while the text in a picture is broken, so

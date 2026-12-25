@@ -786,7 +786,7 @@ final class ParityPlaylistsTests: XCTestCase {
     }
 
     @MainActor
-    func testFavoriteReciterRowsSkipUnknownIdsAndNameTheFirstRewayah() throws {
+    func testFavoriteReciterRowsKeepWhoLeftTheCatalogueAndNameTheFirstRewayah() throws {
         let (engine, tempDir) = try openEngine()
         defer { try? FileManager.default.removeItem(at: tempDir) }
         let reciters = try engine.listRecitersSortedByName(arabic: false)
@@ -798,7 +798,16 @@ final class ParityPlaylistsTests: XCTestCase {
             ids: ["left-the-catalogue", several.id],
             engine: engine
         )
-        XCTAssertEqual(shown.map(\.id), [several.id])
+        XCTAssertEqual(shown.map(\.id), ["left-the-catalogue", several.id], "As many as Collection counts, in their order")
+        XCTAssertEqual(shown.first?.name, "Reciter", "Never the id")
+        XCTAssertEqual(shown.first?.rewayat, [])
+        XCTAssertNil(shown.first.flatMap { CollectionFavoriteRecitersView.optionsSubtitle($0, engine: engine, language: .en) })
+        func found(_ query: String) -> [String] {
+            CollectionFavoriteRecitersView.matching(shown, query: query, engine: engine).map(\.id)
+        }
+        XCTAssertEqual(found(" "), shown.map(\.id))
+        XCTAssertEqual(found("recite"), ["left-the-catalogue"])
+        XCTAssertEqual(found(several.name).first, several.id)
 
         let names = M5Formatting.uniqueRewayatNames(in: several.rewayat, engine: engine, language: .en)
         XCTAssertEqual(

@@ -63,20 +63,24 @@ import com.bayaan.nativeapp.i18n.bayaanString
 import com.bayaan.nativeapp.ui.components.LoadingIndicator
 import com.bayaan.nativeapp.ui.components.LocalFloatingChromeBottomPadding
 import com.bayaan.nativeapp.ui.components.TabletLayout
+import com.bayaan.nativeapp.ui.components.exploreColumns
+import com.bayaan.nativeapp.ui.components.reciterCardColumns
+import com.bayaan.nativeapp.ui.components.tabletPageMarginDp
 import com.bayaan.nativeapp.ui.reciters.BrowseReciterCard
 import com.bayaan.nativeapp.ui.reciters.RecitersScreen
 import com.bayaan.nativeapp.ui.surahs.A5FeatherIcons
 import com.bayaan.nativeapp.ui.surahs.parseHexColor
 import com.bayaan.nativeapp.ui.surahs.resolveBayaanEngine
 import com.bayaan.nativeapp.ui.theme.Bayaan
+import com.bayaan.nativeapp.ui.theme.currentUiScale
 import com.bayaan.nativeapp.ui.theme.inWindowDp
+import com.bayaan.nativeapp.ui.theme.windowDp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 private const val BENTO_ROW_UNIT_DP = 80f
 private const val BENTO_CARD_GAP_DP = 8f
 private const val BENTO_TABLET_MIN_DP = 600f
-private const val BENTO_TABLET_MIN_TILE_DP = 180f
 private const val BENTO_TABLET_GAP_DP = 12f
 private const val BENTO_TABLET_FEATURE_HEIGHT_DP = 96f
 
@@ -170,13 +174,15 @@ fun BrowseAllScreen(
     ) {
         val paneWidthDp = maxWidth.inWindowDp.value
         val isTablet = paneWidthDp >= BENTO_TABLET_MIN_DP
-        val pageMargin = if (paneWidthDp >= 900f) 32.dp else if (isTablet) 24.dp else 10.dp
+        val margin = tabletPageMarginDp(LocalConfiguration.current.screenWidthDp)
+        // Plain numbers in RN on a tablet, scaled ones on a phone.
+        val pageMargin = if (isTablet) windowDp(margin) else 10.dp
         val numColumns = if (!isTablet) {
             3
         } else {
-            ((paneWidthDp - pageMargin.value * 2f + 16f) / 176f).toInt().coerceAtLeast(3)
+            reciterCardColumns(paneWidthDp, margin)
         }
-        val gap = if (isTablet) 16.dp else 10.dp
+        val gap = if (isTablet) windowDp(16f) else 10.dp
 
         Column(modifier = Modifier.fillMaxSize()) {
             // Android Header.tsx: 56dp bar, 44dp start=16dp auto-mirrored arrow-left, centered 18sp SemiBold title
@@ -226,7 +232,7 @@ fun BrowseAllScreen(
                         bottom = bottomChromePadding + 24.dp,
                     ),
                     horizontalArrangement = Arrangement.spacedBy(gap),
-                    verticalArrangement = Arrangement.spacedBy(if (isTablet) 20.dp else 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(if (isTablet) windowDp(20f) else 10.dp),
                     modifier = Modifier.fillMaxSize(),
                 ) {
                     items(reciters, key = { it.id }) { reciter ->
@@ -441,8 +447,7 @@ fun ExploreBentoGrid(
         }
 
         if (isTablet) {
-            val cols = ((paneWidthDp - horizontalPadding.value * 2f + BENTO_TABLET_GAP_DP) /
-                (BENTO_TABLET_MIN_TILE_DP + BENTO_TABLET_GAP_DP)).toInt().coerceAtLeast(3)
+            val cols = exploreColumns(paneWidthDp, padding = horizontalPadding.inWindowDp.value, scale = currentUiScale)
             val interleaved = remember(playlistTiles) {
                 playlistTiles.sortedWith(
                     compareBy<BentoTileModel> { it.order }
