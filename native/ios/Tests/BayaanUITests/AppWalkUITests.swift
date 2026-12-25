@@ -192,8 +192,9 @@ final class AppWalkUITests: AppWalkCase {
 
     func testD_Search() {
         flow = "d"
-        searchAndOpenAyah("mercy", name: "english")
-        searchAndOpenAyah("رحمة", name: "arabic")
+        // Ayahs are found by their Arabic text only, as in the old app.
+        searchAndOpenAyah("رحمة", name: "one-word")
+        searchAndOpenAyah("رب العالمين", name: "two-words")
     }
 
     private func searchAndOpenAyah(_ query: String, name: String) {
@@ -348,13 +349,20 @@ final class AppWalkUITests: AppWalkCase {
         tap(element("mushaf_audio_options_play_page"), "Play of the Playback Settings")
         gone(reciter, "the Playback Settings to close")
 
-        // The line above the transport names the verse being recited.
-        let playing = app.staticTexts.matching(NSPredicate(format: "label MATCHES %@", "Al-Baqarah 2:[0-9]+.*")).firstMatch
-        see(playing, "the recited verse above the toolbar", timeout: 60)
-        let first = playing.label
+        // The glass toolbar has no text; its Pause button tells VoiceOver the verse being recited.
+        let pause = element("mushaf_toolbar_play_pause")
+        see(pause, "the reader's player bar", timeout: 60)
+        func recited() -> String {
+            guard pause.exists, let value = pause.value as? String,
+                  let verse = value.range(of: "2:[0-9]+", options: .regularExpression)
+            else { return "" }
+            return String(value[verse])
+        }
+        require(waitUntil(60) { !recited().isEmpty }, "the recited verse; the button says '\(pause.value ?? "nothing")'")
+        let first = recited()
         shot("playing")
-        require(waitUntil(90) { playing.exists && playing.label != first }, "the recitation to move on from '\(first)'")
-        require(element("mushaf_toolbar_play_pause").label == "Pause", "the reader to be playing")
+        require(waitUntil(90) { !recited().isEmpty && recited() != first }, "the recitation to move on from \(first)")
+        require(pause.label == "Pause", "the reader to be playing")
         shot("moved-on")
         tap(element("mushaf_toolbar_stop"), "Stop in the reader's toolbar")
         see(element("mushaf_toolbar_play"), "the idle toolbar")
