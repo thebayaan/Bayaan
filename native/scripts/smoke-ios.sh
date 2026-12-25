@@ -48,13 +48,28 @@ for name in sys.argv[1].split(","):
 sys.exit("no simulator named " + sys.argv[1])
 ' "$DEVICE" "${IOS_VERSION:-}")"
 
-started_at="$(mktemp)"
+WORK="$(mktemp -d)"
+started_at="$WORK/started"
+touch "$started_at"
 xcrun simctl boot "$UDID" 2>/dev/null || true
 xcrun simctl bootstatus "$UDID" -b >/dev/null
-trap 'xcrun simctl shutdown "$UDID" >/dev/null 2>&1 || true; rm -f "$started_at"' EXIT
+trap 'xcrun simctl shutdown "$UDID" >/dev/null 2>&1 || true; rm -rf "$WORK"' EXIT
 xcrun simctl install "$UDID" "$APP"
 
 failed=0
+
+# is_black: whether the screen shows next to nothing. The app's darkest theme is brighter than this.
+is_black() {
+  xcrun simctl io "$UDID" screenshot --type=bmp "$WORK/now.bmp" >/dev/null 2>&1 || return 1
+  python3 - "$WORK/now.bmp" <<'EOF'
+import struct, sys
+data = open(sys.argv[1], "rb").read()
+pixels = data[struct.unpack_from("<I", data, 10)[0]:]
+size = struct.unpack_from("<H", data, 28)[0] // 8
+colors = [pixels[i + part] for i in range(0, len(pixels) - size, size * 397) for part in range(3)]
+sys.exit(0 if sum(colors) / len(colors) < 4 else 1)
+EOF
+}
 
 # open_screen <name> [launch argument...]
 open_screen() {
@@ -67,6 +82,17 @@ open_screen() {
     return
   fi
   sleep "$SETTLE_SECONDS"
+  if is_black; then
+    echo "black   $name after $SETTLE_SECONDS s, waiting"
+    xcrun simctl io "$UDID" screenshot "$OUT/$name-black.png" >/dev/null 2>&1 || true
+    sleep 12
+    if is_black; then
+      echo "::error::The screen stayed black on '$name'"
+      failed=1
+      xcrun simctl spawn "$UDID" log show --last 40s --style compact --predicate 'process == "Bayaan" OR eventMessage CONTAINS "com.bayaan"' \
+        >"$OUT/$name-black.log" 2>&1 || true
+    fi
+  fi
   xcrun simctl io "$UDID" screenshot "$OUT/$name.png" >/dev/null 2>&1 || true
   # A simulator app is a process of the Mac.
   if kill -0 "$pid" 2>/dev/null; then

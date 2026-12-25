@@ -77,6 +77,17 @@ tap_text() {
   sleep 3
 }
 
+# switch_tajweed: turns the tajweed colours on or off in the reader's settings, which it closes again.
+switch_tajweed() {
+  tap_text 'Mushaf settings'
+  adb shell input swipe 540 1900 540 700 400
+  adb shell input swipe 540 1900 540 700 400
+  sleep 1
+  tap_text 'Tajweed Coloring'
+  adb shell input keyevent KEYCODE_BACK
+  sleep 1
+}
+
 # system <command...>: Android's own switches. An old version lacks some of them: `uimode` came with
 # Android 10 and `locale` with Android 13, so its screens stay light and English.
 system() {
@@ -109,7 +120,24 @@ open_link 12-mushaf-warsh 'bayaan://mushaf?surah=2&ayah=255&rewayah=warsh'
 open_link 13-mushaf-page-3 'bayaan://mushaf?page=3'
 adb shell input swipe 540 1000 540 1000 900
 SETTLE_SECONDS=4 check_screen 14-verse-sheet
+tap_text 'Share'
+SETTLE_SECONDS=6 check_screen 14-share-card
 adb shell input keyevent KEYCODE_BACK
+
+# Colours inside words, on the page and in the list, whose text Android shapes itself.
+open_link 14-mushaf-before-tajweed 'bayaan://mushaf?page=50'
+switch_tajweed
+open_link 14-mushaf-tajweed 'bayaan://mushaf?page=50'
+tap_text 'Mushaf settings'
+tap_text 'List'
+adb shell input keyevent KEYCODE_BACK
+open_link 14-verse-list-tajweed 'bayaan://quran/3/3'
+# Back to what the later screens expect.
+tap_text 'Mushaf settings'
+tap_text 'Mushaf'
+adb shell input keyevent KEYCODE_BACK
+open_link 14-mushaf-again 'bayaan://mushaf?page=50'
+switch_tajweed
 
 # The play button of the reader asks for a reciter first. Then a recitation in the main player.
 # Both stream.

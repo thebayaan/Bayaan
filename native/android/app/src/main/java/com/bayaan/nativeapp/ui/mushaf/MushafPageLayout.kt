@@ -30,6 +30,9 @@ private val ChromeBarHeight = 60.dp
 /** Height of the bottom bar with its hairline, without the system inset. */
 internal val ToolbarHeight = 1.dp + BottomBarRowHeight + BottomBarFootHeight
 
+/** Height of Android's own navigation bar with gestures; with three buttons it has 48. */
+private val GestureBarHeight = 24.dp
+
 /** Height of the line that names a page's surah and juz, and of the page number. */
 private val LabelHeight = 16.dp
 
@@ -53,6 +56,8 @@ internal data class MushafPageMetrics(
     val bottomBarTop: Dp = 0.dp,
     /** Lower edge of the toolbar, where the status bar's height lets it reach the page's labels. */
     val toolbarBottom: Dp = 0.dp,
+    /** The page number stands above the bottom bar wherever there is room, not only where the bar cuts it. */
+    val showsNumberAboveBar: Boolean = false,
 ) {
     /** The surah and juz stay clear of the toolbar, which would cut them in half (RN's covers them). */
     val labelTop: Dp get() = max(padTop - 30.dp, min(toolbarBottom, padTop - LabelHeight))
@@ -63,7 +68,7 @@ internal data class MushafPageMetrics(
      */
     fun pageNumberBottom(isBook: Boolean): Dp {
         val own = if (isBook) bookInset + (padBottom - bookInset) / 2 - 8.dp else padBottom - 35.dp
-        val isCut = own < bottomBarTop && own + LabelHeight > bottomBarTop
+        val isCut = own < bottomBarTop && (showsNumberAboveBar || own + LabelHeight > bottomBarTop)
         val above = bottomBarTop + 1.dp
         return if (isCut && above + LabelHeight <= padBottom) above else own
     }
@@ -137,11 +142,13 @@ internal fun mushafPageMetrics(
         pageWidth = width,
         pageHeight = null,
         padTop = if (isCompact) 95.dp else 130.dp,
-        padBottom = if (isCompact) 70.dp else 100.dp,
+        // RN's gutter is for gestures. Three buttons are taller, and so is the bar over them.
+        padBottom = (if (isCompact) 70.dp else 100.dp) + (insetBottom - GestureBarHeight).coerceAtLeast(0.dp),
         sideGutters = if (isCompact) 8.dp else 16.dp,
         bookInset = insetTop,
         bottomBarTop = insetBottom + ToolbarHeight,
         toolbarBottom = insetTop + ChromeBarHeight,
+        showsNumberAboveBar = true,
     )
 }
 
