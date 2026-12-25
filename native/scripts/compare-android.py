@@ -493,20 +493,40 @@ MAIN = (home, surahs, reciter, search, collection, settings, adhkar, player, mus
 current = ""
 
 
-def take(name, screens):
-    """All screens in one look. A screen that goes wrong costs only itself."""
+def take(name, screens, prepare=""):
+    """All screens in one look, which the shell command [prepare] sets. A screen that goes wrong costs only
+    itself; when the emulator hangs, as it can after a change of the screen size, it is started again once."""
     global group, current
     group = name
-    for screen in screens:
-        if f"{name}-{screen.__name__}" not in only and name not in only:
-            continue
+    if prepare:
+        shell(prepare)
+    has_restarted = False
+    remaining = [s for s in screens if name in only or f"{name}-{s.__name__}" in only]
+    while remaining:
+        screen = remaining.pop(0)
         current, begun = screen.__name__, time.monotonic()
         try:
             screen()
-            print(f"ok      {app} {name} {current} ({time.monotonic() - begun:.0f} s)", flush=True)
-        except (walk.Failed, subprocess.TimeoutExpired, IndexError, AttributeError) as problem:
+            problem = ""
+        except (walk.Failed, subprocess.TimeoutExpired, IndexError, AttributeError) as found:
+            problem = str(found)
+        if not walk.answers():
+            missed.append(f"{app} {name} {current}: the emulator hangs")
+            if has_restarted or not walk.start_emulator_again():
+                print(f"::warning::{missed[-1]}", flush=True)
+                return
+            has_restarted = True
+            walk.adb("root")
+            walk.adb("wait-for-device")
+            calm_phone()
+            if prepare:
+                shell(prepare)
+            remaining.insert(0, screen)
+        elif problem:
             missed.append(f"{app} {name} {current}: {problem}")
             print(f"::warning::{missed[-1]}", flush=True)
+        else:
+            print(f"ok      {app} {name} {current} ({time.monotonic() - begun:.0f} s)", flush=True)
 
 
 def wants(name):
@@ -529,20 +549,17 @@ def pictures():
         take("dark", MAIN)
         appearance("Light")
     if wants("large"):
-        shell("settings put system font_scale 2.0")
-        take("large", MAIN)
+        take("large", MAIN, "settings put system font_scale 2.0")
         shell("settings put system font_scale 1.0")
     # 360 dp, where the old app draws nearly at plain size.
     if wants("narrow"):
-        shell("wm density 480")
-        take("narrow", MAIN)
+        take("narrow", MAIN, "wm density 480")
         shell("wm density reset")
     # 1280 x 800 dp and turned. Few pixels: at the size of a real tablet the emulator stopped answering.
     for name, size in (("tablet", "1920x1200"), ("portrait", "1200x1920")):
         if wants(name):
-            shell(f"wm size {size}; wm density 240")
             is_tablet = True
-            take(name, (*MAIN[:3], browse, *MAIN[3:]))
+            take(name, (*MAIN[:3], browse, *MAIN[3:]), f"wm size {size}; wm density 240")
             is_tablet = False
             shell("wm size reset; wm density reset")
     if wants("arabic"):
