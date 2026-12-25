@@ -433,6 +433,7 @@ class AdhkarLayoutAndAccessibilityTest : AdhkarUiTestBase() {
             val theme = session.repository.getReadingThemeCatalog().defaultLight
             val dhikr = store.loadSuperCategory("morning-adhkar")!!.categoryGroups.first().adhkar.first()
             val copy = mutableStateOf(true)
+            val layoutSettings = store.state.value.layoutSettings
             composeRule.setContent {
                 AdhkarSnapshotShell(session, i18n, fontProvider, theme) {
                     if (copy.value) {
@@ -444,7 +445,7 @@ class AdhkarLayoutAndAccessibilityTest : AdhkarUiTestBase() {
                         )
                     } else {
                         AdhkarLayoutSheet(
-                            settings = store.state.value.layoutSettings,
+                            settings = layoutSettings,
                             assetsRootDir = session.assetsDir,
                             onSettingsChange = {},
                             onDismiss = {},
