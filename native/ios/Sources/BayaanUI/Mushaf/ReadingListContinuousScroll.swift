@@ -1,5 +1,8 @@
 import BayaanCoreModels
 import SwiftUI
+#if os(iOS)
+import UIKit
+#endif
 
 struct ReadingListFlowRow: Identifiable {
     let page: UInt16
@@ -33,6 +36,7 @@ struct ReadingListContinuousScroll<RowContent: View>: View {
     @State private var positioningUntil = Date.distantPast
     /// The row of the last jump while it must keep its place.
     @State private var pin: ReadingListPin?
+    @State private var touch = ReadingListTouch()
     /// Asks the list to scroll to the pinned row again.
     @State private var pinRequest = 0
 
@@ -101,7 +105,7 @@ struct ReadingListContinuousScroll<RowContent: View>: View {
         ScrollViewReader { proxy in
             scroll
                 .onChange(of: pinRequest) { _, _ in
-                    guard let pin else { return }
+                    guard !letGoIfHeld(), let pin else { return }
                     proxy.scrollTo(pin.rowID, anchor: .top)
                 }
         }
@@ -127,6 +131,11 @@ struct ReadingListContinuousScroll<RowContent: View>: View {
                 }
             }
             .scrollTargetLayout()
+            #if os(iOS)
+            .background(alignment: .top) {
+                ReadingListTouchProbe(touch: touch).frame(width: 0, height: 0)
+            }
+            #endif
         }
         .coordinateSpace(.named(Self.scrollSpace))
         .scrollPosition(id: $topRowID, anchor: .top)
@@ -140,6 +149,13 @@ struct ReadingListContinuousScroll<RowContent: View>: View {
         }
     }
 
+    /// Ends the pin when it is the reader's finger that moves the list.
+    private func letGoIfHeld() -> Bool {
+        guard touch.isHeld else { return false }
+        pin = nil
+        return true
+    }
+
     /// Watches where the pinned row is drawn.
     @ViewBuilder
     private func pinProbe(for rowID: String) -> some View {
@@ -147,6 +163,7 @@ struct ReadingListContinuousScroll<RowContent: View>: View {
             GeometryReader { geo in
                 let offset = geo.frame(in: .named(Self.scrollSpace)).minY - topPad
                 Color.clear.onChange(of: offset, initial: true) { _, offset in
+                    guard !letGoIfHeld() else { return }
                     if pin?.shouldCorrect(offset: offset, at: Date()) == true { pinRequest += 1 }
                 }
             }
@@ -304,7 +321,54 @@ struct ReadingListContinuousScroll<RowContent: View>: View {
     }
 }
 
-/// Tells when the reader takes hold of the list. iOS 17 cannot say so; the pin is short there instead.
+/// Whether the reader is moving the list, asked of its scroll view. It adds no gesture, so it cannot get in
+/// the way of scrolling.
+@MainActor
+private final class ReadingListTouch {
+    #if os(iOS)
+    weak var scrollView: UIScrollView?
+
+    var isHeld: Bool {
+        guard let scrollView else { return false }
+        return scrollView.isTracking || scrollView.isDragging || scrollView.isDecelerating
+    }
+    #else
+    let isHeld = false
+    #endif
+}
+
+#if os(iOS)
+/// An empty view in the list's content that finds the scroll view around it.
+private struct ReadingListTouchProbe: UIViewRepresentable {
+    let touch: ReadingListTouch
+
+    func makeUIView(context: Context) -> ProbeView {
+        let view = ProbeView()
+        view.touch = touch
+        view.isUserInteractionEnabled = false
+        return view
+    }
+
+    func updateUIView(_ view: ProbeView, context: Context) {
+        view.touch = touch
+    }
+
+    final class ProbeView: UIView {
+        weak var touch: ReadingListTouch?
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            guard window != nil else { return }
+            var ancestor = superview
+            while let view = ancestor, !(view is UIScrollView) { ancestor = view.superview }
+            touch?.scrollView = ancestor as? UIScrollView
+        }
+    }
+}
+#endif
+
+/// Tells when the reader takes hold of the list, also while the pinned row is not drawn. iOS 17 cannot say
+/// so; the pin is short there.
 private struct ReaderScrollObserver: ViewModifier {
     let onTouch: () -> Void
 
