@@ -62,11 +62,11 @@ open_link() {
   check_screen "$1"
 }
 
-# tap_text <text>: taps the first element that shows this text. Does nothing when there is none.
+# tap_text <text>: taps the first element with this text or this name. Does nothing when there is none.
 tap_text() {
   local bounds
   adb shell uiautomator dump /data/local/tmp/ui.xml >/dev/null 2>&1 || true
-  bounds="$(adb shell cat /data/local/tmp/ui.xml 2>/dev/null | tr '>' '\n' | grep -m1 -F "text=\"$1\"" |
+  bounds="$(adb shell cat /data/local/tmp/ui.xml 2>/dev/null | tr '>' '\n' | grep -m1 -F -e "text=\"$1\"" -e "content-desc=\"$1\"" |
     sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p' || true)"
   if [[ -z "$bounds" ]]; then
     echo "::warning::Nothing on the screen says '$1'"
@@ -114,7 +114,7 @@ adb shell input keyevent KEYCODE_BACK
 # The play button of the reader asks for a reciter first. Then a recitation in the main player.
 # Both stream.
 open_link 15-mushaf-before-play 'bayaan://mushaf?page=1'
-adb shell input tap 540 2270
+tap_text 'Play'
 SETTLE_SECONDS=4 check_screen 15-playback-settings
 tap_text 'Select Reciter'
 SETTLE_SECONDS=4 check_screen 15-select-reciter
