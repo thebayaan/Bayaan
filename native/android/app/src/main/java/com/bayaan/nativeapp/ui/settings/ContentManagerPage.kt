@@ -595,13 +595,13 @@ fun ContentManagerPage(
                         if (target.isTafseer) {
                             runCatching { eng?.deleteDownloadedTafseer(target.identifier) }
                             val incompleteIds = incompleteTafseerIds(tafaseer.map { it.identifier }, tasks)
-                            val remaining = tafaseer
-                                .filter {
+                            val remaining = tafseerIdsNewestFirst(
+                                tafaseer.filter {
                                     it.identifier != target.identifier &&
                                         it.installState != FfiEditionInstallState.AVAILABLE &&
                                         it.identifier !in incompleteIds
-                                }
-                                .map { it.identifier }
+                                },
+                            )
                             val fallback = runCatching {
                                 eng?.resolveTafseerFallbackAfterDelete(activeTafseerId, target.identifier, remaining)
                             }.getOrNull()
@@ -931,6 +931,10 @@ internal fun incompleteTafseerIds(identifiers: List<String>, tasks: List<Downloa
         val task = editionTask(id, isTafseer = true, tasks = tasks)
         task != null && task.state != DownloadState.COMPLETED
     }.toSet()
+
+/** The order in which the next tafseer is picked after a delete: latest download first, as the RN app lists them. */
+internal fun tafseerIdsNewestFirst(installed: List<FfiTafseerCatalogEntry>): List<String> =
+    installed.sortedByDescending { it.downloadedAtMs ?: Long.MIN_VALUE }.map { it.identifier }
 
 /** An edition whose download was started on this page. */
 internal data class RequestedEdition(val identifier: String, val isTafseer: Boolean)
