@@ -364,12 +364,38 @@ def use_old_app(rn):
         listen, last_page, upload, share_old, collection,
     ):
         step(action.__name__, restarted(action))
+    step("widget", place_widget)
     time.sleep(3)
     stop()
     pull_data("rn")
     step("old app left in the reader", left_in_reader)
     restore_data("rn")
     step("old app in Arabic", in_arabic)
+    restore_data("rn")
+
+
+def place_widget():
+    """Puts one of the old app's widgets on the home screen."""
+    shell("input keyevent KEYCODE_HOME")
+    time.sleep(2)
+    shell("input swipe 540 1100 540 1100 1200")
+    tap("Widgets")
+    time.sleep(3)
+    save("widget-picker")
+    tap(re.compile("^Search"))
+    walk.type_text("Bayaan")
+    time.sleep(2)
+    if walk.shows(re.compile("^Bayaan")):
+        tap(re.compile("^Bayaan"), kind="TextView")
+    time.sleep(2)
+    save("widget-list")
+    tap(re.compile("Continue Listening"))
+    if walk.shows(re.compile("^Add")):
+        tap(re.compile("^Add"))
+    time.sleep(4)
+    save("widget-placed")
+    if PACKAGE not in shell("dumpsys appwidget | grep -A200 '^Widgets:'"):
+        raise Failed("no widget was placed")
 
 
 def left_in_reader():
@@ -550,6 +576,62 @@ def update(native):
     save("new-open")
 
 
+def plays(name):
+    """The media session plays `name` and moves on."""
+    first = walk.wait_for_media(walk.PLAYING, 30)
+    time.sleep(6)
+    second = walk.media()
+    print(f"         {first} -> {second}", flush=True)
+    if name not in first[2]:
+        raise Failed(f"it plays {first[2]}")
+    if second[1] <= first[1] and second[0] != walk.PLAYING:
+        raise Failed(f"it stands still at {second[1]}")
+
+
+def play_from(section, row, title):
+    def run():
+        walk.open_tab("Collection")
+        tap(re.compile(rf"^{section}"))
+        tap(re.compile(row))
+        save(f"plays-{section.lower()}")
+        plays(title)
+        shell("cmd media_session dispatch pause")
+
+    return run
+
+
+def goes_on():
+    """The mini player goes on where the old app stopped."""
+    walk.open_link("bayaan://settings")
+    tap("Play")
+    state = walk.wait_for_media(walk.PLAYING, 60)
+    save("goes-on")
+    print("        ", state, flush=True)
+    wanted = old_facts(unpack("rn"))["position"]
+    if not wanted - 2000 <= state[1] <= wanted + 60000:
+        raise Failed(f"it plays from {state[1]} ms, not from {wanted}")
+    shell("cmd media_session dispatch pause")
+
+
+def widget_is_there():
+    shell("input keyevent KEYCODE_HOME")
+    time.sleep(4)
+    save("widget-after")
+    (walk.out / "widgets.txt").write_text(shell("dumpsys appwidget"), encoding="utf-8")
+    if not walk.shows(re.compile("(?i)Al-Baqarah|Nasser")):
+        raise Failed("the widget shows no recitation")
+
+
+def saved_dhikr():
+    walk.open_link("bayaan://adhkar/saved")
+    time.sleep(3)
+    save("new-saved-adhkar")
+    walk.open_link("bayaan://adhkar")
+    tap("Istighfar")
+    time.sleep(3)
+    save("new-istighfar")
+
+
 def look_around():
     for name in ("home", "collection", "settings", "surahs"):
         walk.open_link(f"bayaan://{name}")
@@ -600,6 +682,20 @@ def killed_after(seconds):
     return start
 
 
+def with_full_disk():
+    """The first start has almost no room; then there is room again and the app is started anew."""
+    free = int(shell("df -k /data | tail -1 | awk '{print $4}'").strip() or 0)
+    shell(f"fallocate -l {max(free - 20_000, 0)}K /data/local/tmp/filler", timeout=300)
+    print("         " + shell("df -h /data | tail -1").strip(), flush=True)
+    start_new()
+    time.sleep(25)
+    save("disk-full-first-start")
+    print(f"         the screen says {[e.text for e in walk.elements() if e.text][:12]}", flush=True)
+    stop()
+    shell("rm -f /data/local/tmp/filler")
+    start_new()
+
+
 def without_network():
     shell("svc wifi disable; svc data disable")
     time.sleep(4)
@@ -630,7 +726,9 @@ def main():
 def run(rn, native):
     use_old_app(rn)
     update(native)
+    step("widget after the update", widget_is_there)
     look_around()
+    step("saved adhkar", saved_dhikr)
     stop()
     pull_data("new")
     start_new()
@@ -642,11 +740,19 @@ def run(rn, native):
     compare("rn", "new-second")
     start_new()
     time.sleep(8)
+    step("listening goes on", goes_on)
+    shell("svc wifi disable; svc data disable")
+    time.sleep(3)
+    step("the old download plays offline", play_from("Downloads", r"Al-Fatihah", "Al-Fatihah"))
+    step("the old upload plays offline", play_from("Uploads", r"lab-upload", "lab-upload"))
+    shell("svc wifi enable; svc data enable")
+    time.sleep(10)
     step("share with the new app", lambda: share("shared-new", NATIVE_ACTIVITY))
     case("reader", "rn-reader", native, rn)
     case("arabic", "rn-arabic", native, rn)
     for seconds in (0.4, 0.7, 1.0, 1.3, 1.6, 2.0, 2.5):
         case(f"killed-{seconds}", "rn", native, rn, killed_after(seconds))
+    case("disk-full", "rn", native, rn, with_full_disk)
     case("offline", "rn", native, rn, without_network)
 
 
