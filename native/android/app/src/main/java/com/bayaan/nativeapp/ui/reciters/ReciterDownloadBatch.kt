@@ -24,19 +24,31 @@ internal data class ReciterDownloadBatch(
     val cancelled: Boolean = false,
     /** Surahs that could not be queued at all; they count as failed. */
     val unqueued: Int = 0,
+    /** Those of [taskIds] that the user had started one by one before: stopping the batch leaves them. */
+    val joined: Set<String> = emptySet(),
 ) {
-    fun encode(): String =
-        listOf(rewayatId, cancelled.toString(), unqueued.toString(), taskIds.joinToString(",")).joinToString("\t")
+    /** What is left of the batch when it is stopped. */
+    fun stopped(): ReciterDownloadBatch =
+        copy(taskIds = taskIds.filterNot { it in joined }, cancelled = true, joined = emptySet())
+
+    fun encode(): String = listOf(
+        rewayatId,
+        cancelled.toString(),
+        unqueued.toString(),
+        taskIds.joinToString(","),
+        joined.joinToString(","),
+    ).joinToString("\t")
 
     companion object {
         fun decode(value: String): ReciterDownloadBatch? {
             val parts = value.split('\t')
-            if (parts.size != 4) return null
+            if (parts.size != 5) return null
             return ReciterDownloadBatch(
                 rewayatId = parts[0],
                 taskIds = parts[3].split(',').filter { it.isNotEmpty() },
                 cancelled = parts[1].toBoolean(),
                 unqueued = parts[2].toIntOrNull() ?: 0,
+                joined = parts[4].split(',').filterTo(LinkedHashSet()) { it.isNotEmpty() },
             )
         }
     }

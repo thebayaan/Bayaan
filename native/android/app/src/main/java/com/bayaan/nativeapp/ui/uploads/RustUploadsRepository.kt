@@ -64,6 +64,9 @@ interface UploadsRepository {
     fun deleteAllUploadsCascade(): UploadDeletionReport
 
     fun listCustomReciters(): List<CustomReciter>
+
+    /** Saved reciters whose name matches [query], best first, with the catalogue's matcher. */
+    fun searchCustomReciters(query: String, limit: Int): List<CustomReciter>
     fun createCustomReciter(
         name: String,
         imageUri: String? = null,
@@ -172,6 +175,9 @@ class RustUploadsRepository(
 
     override fun listCustomReciters(): List<CustomReciter> =
         engine.listCustomReciters().map(CustomReciter::fromFfi)
+
+    override fun searchCustomReciters(query: String, limit: Int): List<CustomReciter> =
+        engine.searchCustomReciters(query, limit.toUInt()).map(CustomReciter::fromFfi)
 
     override fun createCustomReciter(
         name: String,
