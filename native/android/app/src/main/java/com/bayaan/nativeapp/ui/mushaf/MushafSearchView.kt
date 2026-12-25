@@ -95,6 +95,7 @@ import com.bayaan.nativeapp.ui.search.SearchQuranOutcome
 import com.bayaan.nativeapp.ui.search.SearchRootInfo
 import com.bayaan.nativeapp.ui.search.SearchVerseHit
 import com.bayaan.nativeapp.ui.search.UniversalSearchGateway
+import com.bayaan.nativeapp.ui.search.effectiveLemmaId
 import com.bayaan.nativeapp.ui.search.rememberQuranSnippetFont
 import com.bayaan.nativeapp.ui.search.rememberUthmaniLemmaFont
 import com.bayaan.nativeapp.ui.search.rtlMirror
@@ -343,8 +344,10 @@ private fun MushafSearchContent(
 
     val outcome = textSearch.shown
     val rootResult = (outcome as? SearchQuranOutcome.Root)?.result
-    LaunchedEffect(rootResult, selectedLemmaId) {
-        val lemma = selectedLemmaId
+    // The chips of the last root stay up while the next one is searched, and a tap can still land on them.
+    val activeLemmaId = effectiveLemmaId(selectedLemmaId, rootResult)
+    LaunchedEffect(rootResult, activeLemmaId) {
+        val lemma = activeLemmaId
         visibleHitCount = QURAN_SEARCH_PAGE_SIZE
         lemmaHits = if (rootResult == null || lemma == null) {
             null
@@ -406,6 +409,15 @@ private fun MushafSearchContent(
         val label = verseTargetLabel(target, surahById[target.verseKey.surah], strings)
         record(MushafSearchHistoryEntry.ofVerse(target, label, System.currentTimeMillis()))
         openVerse(target)
+    }
+
+    fun openHit(target: MushafVerseTarget) {
+        if (target.rewayah == RewayahId.HAFS || target.unit != null) {
+            openFoundVerse(target)
+        } else {
+            // The basmala that Warsh and others do not count: no verse the search history could name.
+            openVerse(target)
+        }
     }
 
     fun openCommand(command: MushafSearchCommand) {
@@ -735,7 +747,7 @@ private fun MushafSearchContent(
                             QuranRootLemmaChipsRow(
                                 root = rootResult.root,
                                 lemmas = rootResult.lemmas,
-                                selectedLemmaId = selectedLemmaId,
+                                selectedLemmaId = activeLemmaId,
                                 uthmaniFont = lemmaFont,
                                 onSelectLemma = { selectedLemmaId = it },
                             )
@@ -749,7 +761,7 @@ private fun MushafSearchContent(
                         hit = hit,
                         snippet = snippets[hit.verseKey]?.snippet,
                         quranFont = quranFont,
-                        onClick = { openFoundVerse(hitTarget(hit)) },
+                        onClick = { openHit(hitTarget(hit)) },
                     )
                 }
                 if (hits.size > visibleHits.size) {
