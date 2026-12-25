@@ -35,9 +35,6 @@ import com.bayaan.nativeapp.core.model.PlaybackStatus
 import com.bayaan.nativeapp.core.model.Reciter
 import com.bayaan.nativeapp.core.model.RewayahId
 import com.bayaan.nativeapp.core.model.VerseKey
-import com.bayaan.nativeapp.i18n.BayaanLocalizationController
-import com.bayaan.nativeapp.i18n.UniFfiRustI18nBridge
-import com.bayaan.nativeapp.ui.navigation.restoreLinkRewayah
 import com.bayaan.nativeapp.ui.settings.AppearanceMode
 import com.bayaan.nativeapp.ui.settings.RustSettingsBridge
 import com.bayaan.nativeapp.ui.settings.translationLevelToScale
@@ -97,17 +94,18 @@ class MushafReaderStateTest {
         val session: StagedRustSession,
         val player: FakePlayer,
         private val store: ViewModelStore,
-        private val create: (BayaanRepository, Int, VerseKey?, Int?, () -> BayaanAnalyticsEvents?) -> MushafViewModel,
+        private val create: (BayaanRepository, Int, VerseKey?, RewayahId?, Int?, () -> BayaanAnalyticsEvents?) -> MushafViewModel,
     ) {
         fun open(
             page: Int = 1,
             verse: VerseKey? = null,
             repository: BayaanRepository = session.repository,
+            linkRewayah: RewayahId? = null,
             surah: Int? = verse?.surah,
             analytics: () -> BayaanAnalyticsEvents? = { null },
         ): MushafViewModel {
             store.clear()
-            return create(repository, page, verse, surah, analytics)
+            return create(repository, page, verse, linkRewayah, surah, analytics)
         }
     }
 
@@ -121,7 +119,7 @@ class MushafReaderStateTest {
             ).use { session ->
                 val store = ViewModelStore()
                 val player = FakePlayer()
-                val reader = Reader(session, player, store) { repository, page, verse, surah, analytics ->
+                val reader = Reader(session, player, store) { repository, page, verse, linkRewayah, surah, analytics ->
                     ViewModelProvider(
                         store,
                         MushafViewModel.factory(
@@ -131,6 +129,7 @@ class MushafReaderStateTest {
                             playerBridge = player,
                             readingAidsStore = EngineReadingAidsStore(testDispatcher) { session.nativeEngine.engine },
                             unitMarksSource = EngineUnitMarksSource(testDispatcher) { session.nativeEngine.engine },
+                            initialRewayah = linkRewayah,
                             initialSurah = surah,
                             analytics = analytics,
                             lastReadSurah = { page -> lastReadSurahStartingOn(session.nativeEngine.engine!!, page) },
@@ -610,43 +609,41 @@ class MushafReaderStateTest {
     }
 
     @Test
-    fun theRewayahOfALinkIsSavedWithAFontThatHasIt() = withReader("rewayah_link") { reader ->
-        val repository = reader.session.repository
-        val saved = repository.observePreferences()
-        val strings = BayaanLocalizationController(
-            UniFfiRustI18nBridge { reader.session.nativeEngine.engine },
-            LanguageCode.EN,
-        ).strings.value
-        repository.updatePreferences { it.copy(mushafScript = MushafRenderer.DK_INDOPAK.toMushafScript()) }
-
-        val message = restoreLinkRewayah(repository, strings, RewayahId.WARSH, page = 5)
-        assertEquals("Opening in Warsh\nIndoPak shows Hafs only, so the font is now Madani 1421.", message)
-        assertEquals(
-            RewayahId.WARSH to MushafRenderer.DK_V2.toMushafScript(),
-            saved.value.rewayah to saved.value.mushafScript,
-        )
-        val viewModel = reader.open(page = 5)
+    fun aLinksRewayahIsShownWithoutBeingSaved() = withReader("rewayah_link") { reader ->
+        val saved = reader.session.repository.observePreferences()
+        val indoPak = MushafRenderer.DK_INDOPAK.toMushafScript()
+        reader.session.repository.updatePreferences { it.copy(mushafScript = indoPak) }
+        val viewModel = reader.open(page = 5, linkRewayah = RewayahId.WARSH)
         advanceUntilIdle()
         assertEquals(RewayahId.WARSH, viewModel.uiState.value.rewayah)
         assertNotNull(viewModel.uiState.value.pageDataMap[5]?.shapedPage)
+        fun told() = reader.player.commands.filterIsInstance<AudioCommand.MushafShowRewayah>().map { it.rewayah }
+        assertEquals(listOf(RewayahId.WARSH), told())
 
-        assertNull("already active", restoreLinkRewayah(repository, strings, RewayahId.WARSH, page = 5))
-        assertNull("none named", restoreLinkRewayah(repository, strings, null, page = 5))
-    }
+        // Another setting that changes does not end it.
+        reader.session.repository.updatePreferences { it.copy(translationFontScale = 1.2f) }
+        advanceUntilIdle()
+        assertEquals(RewayahId.WARSH, viewModel.uiState.value.rewayah)
+        assertEquals(RewayahId.HAFS to indoPak, saved.value.rewayah to saved.value.mushafScript)
 
-    @Test
-    fun aLinkToARewayahThatCannotBeReadKeepsTheActiveOne() = withReader("rewayah_link_missing") { reader ->
-        val strings = BayaanLocalizationController(
-            UniFfiRustI18nBridge { reader.session.nativeEngine.engine },
-            LanguageCode.EN,
-        ).strings.value
-        val repository = object : BayaanRepository by reader.session.repository {
-            override suspend fun getMushafPage(pageNumber: Int, script: MushafScript, rewayah: RewayahId): PageLayout =
-                error("missing database")
-        }
-        val message = restoreLinkRewayah(repository, strings, RewayahId.WARSH, page = 5)
-        assertEquals("Couldn't open in Warsh\nShowing Hafs instead.", message)
-        assertEquals(RewayahId.HAFS, repository.observePreferences().value.rewayah)
+        // A choice made in the reader is saved as always.
+        viewModel.setRewayah(RewayahId.QALUN)
+        advanceUntilIdle()
+        assertEquals(RewayahId.QALUN, viewModel.uiState.value.rewayah)
+        assertEquals(RewayahId.QALUN, saved.value.rewayah)
+        assertNull("the player follows the saved one again", told().last())
+
+        // One made in Settings ends the link's too.
+        val again = reader.open(page = 5, linkRewayah = RewayahId.WARSH)
+        advanceUntilIdle()
+        reader.session.repository.updatePreferences { it.copy(rewayah = RewayahId.HAFS) }
+        advanceUntilIdle()
+        assertEquals(RewayahId.HAFS, again.uiState.value.rewayah)
+
+        reader.open(page = 5, linkRewayah = RewayahId.WARSH)
+        assertEquals(RewayahId.WARSH, told().last())
+        reader.open(page = 5)
+        assertNull("the reader that showed it closed", told().last())
     }
 
     @Test

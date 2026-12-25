@@ -73,6 +73,7 @@ import com.bayaan.nativeapp.core.BayaanApplication
 import com.bayaan.nativeapp.core.BayaanRepository
 import com.bayaan.nativeapp.core.PlayerBridge
 import com.bayaan.nativeapp.core.SystemTextShareCardPresenter
+import com.bayaan.nativeapp.core.model.RewayahId
 import com.bayaan.nativeapp.core.model.TOTAL_MUSHAF_PAGES
 import com.bayaan.nativeapp.core.model.VerseKey
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
@@ -131,6 +132,8 @@ fun MushafScreen(
     recitationActions: MushafRecitationOverlayActions = MushafRecitationOverlayActions.NoOp,
     /** Opens the page where translations and tafsirs are downloaded. */
     onOpenContentSettings: (() -> Unit)? = LocalOpenContentSettings.current,
+    /** The rewayah a link asked for: this reader shows it, the saved rewayah does not change. */
+    initialRewayah: RewayahId? = null,
     /** The surah the reader was opened for, when its page holds others too; nothing is highlighted. */
     initialSurah: Int? = initialHighlightedVerse?.surah,
 ) {
@@ -142,6 +145,8 @@ fun MushafScreen(
     // comes back to the page being read, without flashing the verse it once opened on.
     var resumePage by rememberSaveable { mutableIntStateOf(initialPage) }
     var isResumed by rememberSaveable { mutableStateOf(false) }
+    // Once another rewayah was shown, the reader must not come back to the link's one.
+    var isLinkRewayahLeft by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
     val readingAidsStore = remember(context) {
         EngineReadingAidsStore { (context.applicationContext as? BayaanApplication)?.nativeEngine?.engine }
@@ -153,7 +158,7 @@ fun MushafScreen(
 
     val application = context.applicationContext
     val viewModel: MushafViewModel = viewModel(
-        key = "mushaf_${initialPage}_${initialHighlightedVerse?.asKeyString() ?: "none"}_$initialSurah",
+        key = "mushaf_${initialPage}_${initialHighlightedVerse?.asKeyString() ?: "none"}_${initialRewayah?.name}_$initialSurah",
         factory = MushafViewModel.factory(
             initialPage = resumePage,
             initialHighlightedVerse = initialHighlightedVerse.takeUnless { isResumed },
@@ -163,6 +168,7 @@ fun MushafScreen(
             initialAppearanceMode = appearanceMode,
             readingAidsStore = readingAidsStore,
             unitMarksSource = unitMarksSource,
+            initialRewayah = initialRewayah.takeUnless { isLinkRewayahLeft },
             initialSurah = initialSurah.takeUnless { isResumed },
             analytics = { (application as? BayaanApplication)?.analyticsCoordinator?.events },
             lastReadSurah = { page ->
@@ -194,6 +200,10 @@ fun MushafScreen(
     LaunchedEffect(uiState.currentPage) {
         resumePage = uiState.currentPage
         isResumed = true
+    }
+
+    LaunchedEffect(uiState.rewayah) {
+        if (initialRewayah != null && uiState.rewayah != initialRewayah) isLinkRewayahLeft = true
     }
 
     // Settings and the translations page may have changed these while the reader was behind them.

@@ -1093,6 +1093,8 @@ class UniFfiBayaanNativeEngine(
             is AudioCommand.StartMushafPlayback -> mushafPlayerStart(command.request)
             // Resolved into a StartMushafPlayback request by the playback controller.
             is AudioCommand.PlayMushafFromVerse -> audioUnifiedSnapshot()
+            // Kept by the playback controller, which knows the saved rewayah.
+            is AudioCommand.MushafShowRewayah -> audioUnifiedSnapshot()
             AudioCommand.MushafNextVerse -> mushafPlayerNextVerse()
             AudioCommand.MushafPreviousVerse -> mushafPlayerPreviousVerse()
             AudioCommand.MushafPause -> mushafPlayerPause()
