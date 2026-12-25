@@ -8,12 +8,12 @@ import android.net.NetworkCapabilities
 import android.net.NetworkInfo
 import android.os.Looper
 import androidx.activity.ComponentActivity
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.core.app.ApplicationProvider
 import com.bayaan.core.ffi.BayaanEngine
 import com.bayaan.core.ffi.FfiMemoryTier
 import com.bayaan.core.models.LanguageCode as FfiLanguageCode
 import com.bayaan.nativeapp.core.UniFfiBayaanNativeEngine
+import com.bayaan.nativeapp.core.createMainThreadAndroidComposeRule
 import com.bayaan.nativeapp.core.model.LanguageCode
 import com.bayaan.nativeapp.i18n.BayaanLocalizationController
 import com.bayaan.nativeapp.i18n.BayaanLocalizationProvider
@@ -44,7 +44,7 @@ class NetworkStatusObserverTest {
 
     @Rule
     @JvmField
-    val composeRule = createAndroidComposeRule<ComponentActivity>()
+    val composeRule = createMainThreadAndroidComposeRule<ComponentActivity>()
 
     private val connectivity: ConnectivityManager
         get() = ApplicationProvider.getApplicationContext<Application>()

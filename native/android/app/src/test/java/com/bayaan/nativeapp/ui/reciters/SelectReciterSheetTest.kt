@@ -4,13 +4,13 @@ package com.bayaan.nativeapp.ui.reciters
 import android.app.Application
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.bayaan.nativeapp.core.BUILT_IN_DEFAULT_RECITER_ID
 import com.bayaan.nativeapp.core.AudioCommand
+import com.bayaan.nativeapp.core.createMainThreadComposeRule
 import com.bayaan.nativeapp.core.model.SurahMeta
 import com.bayaan.nativeapp.ui.settings.RustSettingsBridge
 import com.bayaan.nativeapp.ui.surahs.toAppSurahMeta
@@ -40,7 +40,7 @@ class SelectReciterSheetTest {
 
     @Rule
     @JvmField
-    val composeRule = createComposeRule()
+    val composeRule = createMainThreadComposeRule()
 
     private class Fixture(
         val shell: ReciterUiTestShell,

@@ -5,7 +5,6 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.os.Looper
-import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.test.core.app.ApplicationProvider
 import com.bayaan.core.ffi.FfiAdhkarPlayAllItem
 import com.bayaan.core.ffi.FfiAdhkarPlaybackMode
@@ -19,6 +18,7 @@ import com.bayaan.nativeapp.analytics.BayaanAnalyticsCoordinator
 import com.bayaan.nativeapp.core.BayaanApplication
 import com.bayaan.nativeapp.core.InMemoryPlayerBridge
 import com.bayaan.nativeapp.core.RustQuranMetadata
+import com.bayaan.nativeapp.core.createMainThreadEmptyComposeRule
 import com.bayaan.nativeapp.core.model.RewayahId
 import com.bayaan.nativeapp.core.model.VerseKey
 import com.bayaan.nativeapp.migration.AndroidMigrationRequirement
@@ -57,7 +57,7 @@ class MainActivityRestoreAndLinksRobolectricTest {
 
     @Rule
     @JvmField
-    val composeRule = createEmptyComposeRule()
+    val composeRule = createMainThreadEmptyComposeRule()
 
     @After
     fun tearDown() {
