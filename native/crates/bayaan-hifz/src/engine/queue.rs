@@ -267,8 +267,7 @@ impl HifzPipeline {
         let judge_now_ms = self.judge_clock_ms();
         let first_word_wait_ms =
             (self.v1_constants.first_word.wait_seconds * 1000.0).round() as u64;
-        let cursor = self.aligner.cursor();
-        // A held word stays `Current`, so the cursor alone does not show that later words were read.
+        // The cursor also passes a word held at a pause, with nothing read after it.
         let last_heard = (0..self.aligner.word_count())
             .rev()
             .find(|&w| self.aligner.status(w) == WordStatus::Revealed)
@@ -281,7 +280,7 @@ impl HifzPipeline {
             let audio_ready = force_now || written == 0 || written >= d.ready_at_sample;
             let basmala_ready = force_now
                 || !d.wait_past_word0
-                || cursor.max(last_heard) > d.event.index as usize
+                || last_heard > d.event.index as usize
                 || judge_now_ms.saturating_sub(d.created_at_ms) >= first_word_wait_ms;
             if audio_ready && basmala_ready {
                 let item = self.deferred_checks.remove(i);
