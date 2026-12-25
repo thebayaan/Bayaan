@@ -3,9 +3,14 @@ import Foundation
 import MetricKit
 #endif
 
-/// A crash of an earlier launch. The process that crashes cannot report it, so the system does at the
-/// next start, as the Sentry SDK of the React Native app did with its own handler.
+/// A crash or hang that the system recorded. The process that crashes cannot report it, so the system does
+/// at the next start, as the Sentry SDK of the React Native app did with its own handler.
 public struct CrashReport: Equatable, Codable, Sendable {
+    public enum Kind: String, Codable, Sendable {
+        case crash
+        case hang
+    }
+
     public struct Frame: Equatable, Codable, Sendable {
         public let address: UInt64
         public let imageAddress: UInt64
@@ -13,7 +18,8 @@ public struct CrashReport: Equatable, Codable, Sendable {
         public let imageUUID: String
     }
 
-    /// What kind of crash, such as "EXC_BREAKPOINT".
+    public let kind: Kind
+    /// What Sentry groups by, such as "EXC_BREAKPOINT".
     public let type: String
     public let details: String
     /// The version that crashed. The app can be a newer one by the time of the report.
@@ -21,13 +27,18 @@ public struct CrashReport: Equatable, Codable, Sendable {
     public let buildNumber: String
     public let osVersion: String
     public let deviceModel: String
-    /// The thread that crashed, from its first caller to where it stopped, as Sentry orders them.
+    /// The thread that crashed or hung, from its first caller to where it stopped, as Sentry orders them.
     public let frames: [Frame]
-    public let crashedAt: Date
+    public let happenedAt: Date
 }
 
 extension CrashReport {
-    /// The first names are those of `mach/exception_types.h`.
+    /// The React Native app's SDK reports a main thread that stands still for longer (`appHangTimeoutInterval`).
+    static let shortestHangSeconds = 2.0
+    /// The type that SDK gives to a hang.
+    static let hangType = "App Hang Fully Blocked"
+
+    /// The names of `mach/exception_types.h`.
     static func typeName(exceptionType: Int?, signal: Int?) -> String {
         let exceptions = [
             1: "EXC_BAD_ACCESS", 2: "EXC_BAD_INSTRUCTION", 3: "EXC_ARITHMETIC", 4: "EXC_EMULATION",
@@ -37,7 +48,12 @@ extension CrashReport {
         return signal.map { "Signal \($0)" } ?? "Crash"
     }
 
-    /// Reads the thread that crashed from the JSON of an `MXCallStackTree`.
+    static func hangDetails(seconds: Double) -> String {
+        String(format: "App hanging for %.1f seconds.", locale: Locale(identifier: "en_US_POSIX"), seconds)
+    }
+
+    /// Reads the thread that crashed, or the most frequent stack of a hang, from the JSON of an
+    /// `MXCallStackTree`.
     static func frames(callStackTree: Data) -> [Frame] {
         struct Tree: Decodable {
             struct Stack: Decodable {
@@ -50,18 +66,22 @@ extension CrashReport {
                 let binaryName: String?
                 let address: UInt64?
                 let offsetIntoBinaryTextSegment: UInt64?
+                let sampleCount: Int?
                 let subFrames: [Node]?
             }
 
             let callStacks: [Stack]
+            let callStackPerThread: Bool?
         }
         guard let tree = try? JSONDecoder().decode(Tree.self, from: callStackTree),
-              let crashed = tree.callStacks.first(where: { $0.threadAttributed == true }) ?? tree.callStacks.first
+              let stack = tree.callStacks.first(where: { $0.threadAttributed == true }) ?? tree.callStacks.first
         else { return [] }
 
-        // The outermost node is where the thread stopped, and each node holds its caller.
+        func mostSampled(_ nodes: [Tree.Node]?) -> Tree.Node? {
+            nodes?.max { ($0.sampleCount ?? 0) < ($1.sampleCount ?? 0) }
+        }
         var frames: [Frame] = []
-        var next = crashed.callStackRootFrames.first
+        var next = mostSampled(stack.callStackRootFrames)
         while let node = next, frames.count < maxFrames {
             if let address = node.address, let uuid = node.binaryUUID {
                 let offset = node.offsetIntoBinaryTextSegment ?? 0
@@ -72,15 +92,33 @@ extension CrashReport {
                     imageUUID: uuid.lowercased()
                 ))
             }
-            next = node.subFrames?.first
+            next = mostSampled(node.subFrames)
         }
-        return frames.reversed()
+
+        // Apple does not say which end comes first, and Sentry's own reader has changed its mind. A thread
+        // starts in one of these; without them, a tree of single threads begins where the thread stopped.
+        let starts = ["dyld", "libdyld.dylib", "libsystem_pthread.dylib"]
+        func isStart(_ frame: Frame?) -> Bool { frame.map { starts.contains($0.imageName) } ?? false }
+        let isReversed = isStart(frames.last) != isStart(frames.first)
+            ? isStart(frames.last)
+            : tree.callStackPerThread != false
+        return isReversed ? frames.reversed() : frames
     }
 
     private static let maxFrames = 200
 
-    /// What Sentry needs beside the message to name the functions and to group equal crashes.
-    var sentryFields: [String: Any] {
+    /// "iPhone OS 18.5 (22F76)" as Sentry's SDK sends it.
+    private var osContext: [String: Any] {
+        guard let match = osVersion.firstMatch(of: #/([0-9][0-9.]*)(?: \(([^)]+)\))?/#) else {
+            return ["raw_description": osVersion]
+        }
+        var context: [String: Any] = ["name": "iOS", "version": String(match.1)]
+        if let build = match.2 { context["build"] = String(build) }
+        return context
+    }
+
+    /// What Sentry needs beside the message to name the functions and to group equal reports.
+    func sentryFields(appBinary: String = Bundle.main.executableURL?.lastPathComponent ?? "Bayaan") -> [String: Any] {
         func hex(_ value: UInt64) -> String { "0x" + String(value, radix: 16) }
         var images: [String: [String: Any]] = [:]
         for frame in frames where images[frame.imageUUID] == nil {
@@ -91,28 +129,28 @@ extension CrashReport {
                 "code_file": frame.imageName,
             ]
         }
-        var exception: [String: Any] = [
-            "type": type,
-            "value": details,
-            "mechanism": ["type": "MetricKit", "handled": false],
-        ]
+        let mechanism: [String: Any] = switch kind {
+        case .crash: ["type": "mach", "handled": false]
+        case .hang: ["type": "AppHang"]
+        }
+        var exception: [String: Any] = ["type": type, "value": details, "mechanism": mechanism]
         if !frames.isEmpty {
-            exception["stacktrace"] = ["frames": frames.map { frame in
+            let list: [[String: Any]] = frames.map { frame in
                 [
                     "instruction_addr": hex(frame.address),
                     "image_addr": hex(frame.imageAddress),
                     "package": frame.imageName,
+                    // The system names the app's own binary only sometimes, and others always.
+                    "in_app": frame.imageName.isEmpty || frame.imageName == appBinary,
                 ]
-            }]
+            }
+            exception["stacktrace"] = ["frames": list, "snapshot": kind == .hang] as [String: Any]
         }
         return [
-            "level": "fatal",
+            "level": kind == .crash ? "fatal" : "error",
             "exception": ["values": [exception]],
             "debug_meta": ["images": images.keys.sorted().compactMap { images[$0] }],
-            "contexts": [
-                "os": ["raw_description": osVersion],
-                "device": ["model": deviceModel],
-            ],
+            "contexts": ["os": osContext, "device": ["model": deviceModel]],
         ]
     }
 }
@@ -127,6 +165,7 @@ extension CrashReport {
             crash.signal.map { "signal \($0)" },
         ]
         self.init(
+            kind: .crash,
             type: Self.typeName(exceptionType: crash.exceptionType?.intValue, signal: crash.signal?.intValue),
             details: details.compactMap { $0 }.joined(separator: ", "),
             appVersion: crash.applicationVersion,
@@ -134,17 +173,34 @@ extension CrashReport {
             osVersion: crash.metaData.osVersion,
             deviceModel: crash.metaData.deviceType,
             frames: Self.frames(callStackTree: crash.callStackTree.jsonRepresentation()),
-            crashedAt: date
+            happenedAt: date
+        )
+    }
+
+    /// Nil for a hang that is too short to report.
+    init?(_ hang: MXHangDiagnostic, at date: Date) {
+        let seconds = hang.hangDuration.converted(to: .seconds).value
+        guard seconds >= Self.shortestHangSeconds else { return nil }
+        self.init(
+            kind: .hang,
+            type: Self.hangType,
+            details: Self.hangDetails(seconds: seconds),
+            appVersion: hang.applicationVersion,
+            buildNumber: hang.metaData.applicationBuildVersion,
+            osVersion: hang.metaData.osVersion,
+            deviceModel: hang.metaData.deviceType,
+            frames: Self.frames(callStackTree: hang.callStackTree.jsonRepresentation()),
+            happenedAt: date
         )
     }
 }
 
-/// Hands on the crashes that the system reports, soon after the start that follows them.
+/// Hands on what the system reports: a crash soon after the next start, a hang soon after it.
 final class CrashReportReceiver: NSObject, MXMetricManagerSubscriber {
-    private let onCrash: @Sendable (CrashReport) -> Void
+    private let onReport: @Sendable (CrashReport) -> Void
 
-    init(onCrash: @escaping @Sendable (CrashReport) -> Void) {
-        self.onCrash = onCrash
+    init(onReport: @escaping @Sendable (CrashReport) -> Void) {
+        self.onReport = onReport
         super.init()
         MXMetricManager.shared.add(self)
     }
@@ -160,7 +216,10 @@ final class CrashReportReceiver: NSObject, MXMetricManagerSubscriber {
     func didReceive(_ payloads: [MXDiagnosticPayload]) {
         for payload in payloads {
             for crash in payload.crashDiagnostics ?? [] {
-                onCrash(CrashReport(crash, at: payload.timeStampEnd))
+                onReport(CrashReport(crash, at: payload.timeStampBegin))
+            }
+            for hang in payload.hangDiagnostics ?? [] {
+                if let report = CrashReport(hang, at: payload.timeStampBegin) { onReport(report) }
             }
         }
     }
