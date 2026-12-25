@@ -86,7 +86,7 @@ open_screen 09-player -BayaanStartTab player
 open_screen 10-mushaf-page-1 -BayaanStartMushafPage 1
 open_screen 11-mushaf-page-42 -BayaanStartMushafPage 42
 open_screen 12-mushaf-verse -BayaanOpenURL 'bayaan://quran/18/10'
-open_screen 13-mushaf-warsh -BayaanOpenURL 'bayaan://quran/2/255?rewayah=warsh'
+open_screen 13-mushaf-warsh -BayaanOpenURL 'bayaan://mushaf?surah=2&ayah=255&rewayah=warsh'
 open_screen 14-home-arabic -BayaanStartTab home -BayaanLanguage ar
 open_screen 15-settings-arabic -BayaanStartTab settings
 open_screen 16-mushaf-arabic -BayaanStartMushafPage 3
