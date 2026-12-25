@@ -3,8 +3,15 @@ APP, OUT = sys.argv[1], sys.argv[2]
 os.makedirs(OUT, exist_ok=True)
 FULL = "zstack+id+opacity+hits+a11y"
 RUNS = {
+<<<<<<< Updated upstream
     "iPad Pro 13": ["real", "real+cold", FULL + "+nested+deep", FULL + "+nested+deep+path"],
     "iPhone": ["real"],
+=======
+    "iPad Pro 13": [
+        "real", "real+cold", "real+old", "real+old+cold",
+        "plain+nested+push", FULL + "+path+nested+push", FULL + "+anypath+nested+push",
+    ],
+>>>>>>> Stashed changes
 }
 devices = json.loads(subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "-j"]))["devices"]
 key = lambda r: [int(p) for p in re.findall(r"\d+", r.split("SimRuntime.")[-1])]
@@ -22,7 +29,7 @@ for device, names in RUNS.items():
     subprocess.run(["xcrun", "simctl", "install", udid, APP], check=True)
     for name in names:
         process = subprocess.Popen(
-            ["xcrun", "simctl", "launch", "--console-pty", "--terminate-running-process", udid, "com.bayaan.lab", "-lab", name],
+            ["xcrun", "simctl", "launch", "--console-pty", "--terminate-running-process", udid, "com.bayaan.lab", "-lab", name] + (["oldstack"] if "old" in name else []),
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
         timer = threading.Timer(45, process.kill); timer.start()
         lines = []
@@ -38,9 +45,9 @@ for device, names in RUNS.items():
         timer.cancel(); late.cancel()
         if not any("LAB" in line for line in lines):
             print("LAB", device, name, "said nothing", flush=True)
-            log = subprocess.run(["xcrun", "simctl", "spawn", udid, "log", "show", "--last", "2m", "--style", "compact",
+            log = subprocess.run(["xcrun", "simctl", "spawn", udid, "log", "show", "--last", "1m", "--style", "compact",
                 "--predicate", 'process == "Lab" AND (messageType == error OR messageType == fault)'], capture_output=True, text=True, errors="replace")
-            print("\n".join(log.stdout.splitlines()[-40:])[:6000], flush=True)
+            print("\n".join(log.stdout.splitlines()[-12:])[:2500], flush=True)
             folder = os.path.expanduser("~/Library/Logs/DiagnosticReports")
             time.sleep(8)
             for report in sorted(f for f in (os.listdir(folder) if os.path.isdir(folder) else []) if f.startswith("Lab")):

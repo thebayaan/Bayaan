@@ -387,6 +387,8 @@ jobs:
         working-directory: native/scripts/ipad-lab
     steps:
       - uses: actions/checkout@v4
+      # Only in this job: the stack the iPad had before, behind a launch argument.
+      - run: python3 old_stack.py
       - run: |
           brew install xcodegen >/dev/null
           xcodegen generate
