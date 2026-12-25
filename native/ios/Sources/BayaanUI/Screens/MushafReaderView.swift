@@ -256,14 +256,6 @@ public struct MushafReaderView: View {
         readingMode == .dualSpread || (readingMode == .classicPage && isTabletLandscape && !isVerticalScroll)
     }
 
-    var isRegularWidth: Bool {
-        #if os(iOS)
-        return horizontalSizeClass == .regular
-        #else
-        return false
-        #endif
-    }
-
     var isCompactLandscape: Bool {
         #if os(iOS)
         return verticalSizeClass == .compact && horizontalSizeClass != .regular
@@ -435,6 +427,25 @@ public struct MushafReaderView: View {
         #endif
     }
 
+    /// An iPad book page fades into the backdrop at its bottom edge too; other pages only soften.
+    private func bottomVeilStops(
+        backdrop: Color?,
+        cardColor: Color,
+        cardAlpha: Double,
+        isDark: Bool
+    ) -> [Gradient.Stop] {
+        guard let backdrop else {
+            return [
+                .init(color: cardColor.opacity(0.0), location: 0.0),
+                .init(color: cardColor.opacity(cardAlpha), location: 0.35),
+                .init(color: cardColor.opacity(cardAlpha), location: 1.0),
+            ]
+        }
+        let alphas: [Double] = isDark ? [0.0, 0.10, 0.28, 0.50, 0.65] : [0.0, 0.12, 0.35, 0.60, 0.75]
+        let locations: [CGFloat] = [0.0, 0.22, 0.50, 0.78, 1.0]
+        return zip(alphas, locations).map { Gradient.Stop(color: backdrop.opacity($0), location: $1) }
+    }
+
     @ViewBuilder
     private func classicScrollEdgeVeil(theme: MushafReadingThemeSpec) -> some View {
         let isBook = store.pageDesign == .book
@@ -447,8 +458,14 @@ public struct MushafReaderView: View {
         let leadingInset: CGFloat = isBook ? (isRightPage ? 2 : 14) : 0
         let trailingInset: CGFloat = isBook ? (isRightPage ? 14 : 2) : 0
         let sideInset: CGFloat = isBook ? 14 : 0
-        let topH: CGFloat = BayaanScale.isTablet ? 98 : 72
-        let bottomH: CGFloat = BayaanScale.isTablet ? 44 : 36
+        let isPad = MushafReaderLayout.isPad
+        let heights = MushafReaderLayout.veilHeights(isPad: isPad, isTabletWindow: BayaanScale.isTablet)
+        let bottomStops = bottomVeilStops(
+            backdrop: isPad && isBook ? topVeilColor : nil,
+            cardColor: cardColor,
+            cardAlpha: veilAlpha,
+            isDark: theme.isDark
+        )
 
         VStack(spacing: 0) {
             // Smooth iOS 26 UINavigationBar top scroll-edge fade blending `theme.edgeBackground`
@@ -471,7 +488,7 @@ public struct MushafReaderView: View {
                 startPoint: .top,
                 endPoint: .bottom
             )
-            .frame(height: topH)
+            .frame(height: heights.top)
             .padding(.top, verticalAnchor)
             .padding(.leading, leadingInset)
             .padding(.trailing, trailingInset)
@@ -479,15 +496,11 @@ public struct MushafReaderView: View {
             Spacer(minLength: 0)
 
             LinearGradient(
-                stops: [
-                    .init(color: cardColor.opacity(0.0), location: 0.0),
-                    .init(color: cardColor.opacity(veilAlpha), location: 0.35),
-                    .init(color: cardColor.opacity(veilAlpha), location: 1.0),
-                ],
+                stops: bottomStops,
                 startPoint: .top,
                 endPoint: .bottom
             )
-            .frame(height: bottomH)
+            .frame(height: heights.bottom)
             .padding(.bottom, verticalAnchor)
             .padding(.horizontal, sideInset)
         }
