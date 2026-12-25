@@ -28,7 +28,7 @@ internal val SpreadGap = 12.dp
 private val ChromeBarHeight = 60.dp
 
 /** Height of the bottom bar with its hairline, without the system inset. */
-private val ToolbarHeight = 53.dp
+internal val ToolbarHeight = 1.dp + BottomBarRowHeight + BottomBarFootHeight
 
 /** Height of the line that names a page's surah and juz, and of the page number. */
 private val LabelHeight = 16.dp
@@ -64,7 +64,7 @@ internal data class MushafPageMetrics(
     fun pageNumberBottom(isBook: Boolean): Dp {
         val own = if (isBook) bookInset + (padBottom - bookInset) / 2 - 8.dp else padBottom - 35.dp
         val isCut = own < bottomBarTop && own + LabelHeight > bottomBarTop
-        val above = bottomBarTop + 2.dp
+        val above = bottomBarTop + 1.dp
         return if (isCut && above + LabelHeight <= padBottom) above else own
     }
 

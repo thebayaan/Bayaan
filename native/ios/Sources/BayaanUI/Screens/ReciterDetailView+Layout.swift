@@ -37,6 +37,7 @@ extension ReciterDetailView {
                 )
                 returnsToUploads = tab != selectedTabIndex
                 selectedTabIndex = tab
+                rebuildSearchList()
                 isSearchFieldFocused = true
             } else {
                 searchText = ""
@@ -164,7 +165,7 @@ extension ReciterDetailView {
     func pageLayout(_ page: GeometryProxy) -> some View {
         let width = max(320, page.size.width)
         let isTablet = BayaanScale.isTablet || sizeClass == .regular || width >= Self.tableColumnsMinWidth
-        let usesHeroColumn = width >= Self.pinnedHeroMinWidth && !isSearchActive
+        let usesHeroColumn = width >= Self.pinnedHeroMinWidth
 
         return Group {
             if usesHeroColumn {
@@ -192,13 +193,33 @@ extension ReciterDetailView {
                     page: page,
                     viewportWidth: width,
                     isTablet: isTablet,
-                    includeHero: !isSearchActive
+                    includeHero: true
                 )
                 .background(theme.background.ignoresSafeArea())
             }
         }
         .background(theme.background.ignoresSafeArea())
         .coordinateSpace(name: Self.pageSpace)
+    }
+
+    /// The search field over the tabs and the surahs or uploads found.
+    func searchLayout(_ page: GeometryProxy) -> some View {
+        let width = max(320, page.size.width)
+        let isTablet = BayaanScale.isTablet || sizeClass == .regular || width >= Self.tableColumnsMinWidth
+
+        return ScrollViewReader { scroll in
+            ScrollView(.vertical, showsIndicators: false) {
+                listColumn(page: page, isTablet: isTablet, inSearch: true)
+            }
+            .scrollDismissesKeyboard(.immediately)
+            .safeAreaInset(edge: .top, spacing: 0) {
+                inlineSearchBar
+            }
+            .onChange(of: selectedTabIndex) { _, _ in
+                scroll.scrollTo(Self.contentTopId, anchor: .top)
+            }
+        }
+        .background(theme.background.ignoresSafeArea())
     }
 
     private func contentScrollView(
@@ -217,16 +238,8 @@ extension ReciterDetailView {
                 )
             }
             .scrollDismissesKeyboard(.immediately)
-            .safeAreaInset(edge: .top, spacing: 0) {
-                if isSearchActive {
-                    inlineSearchBar
-                }
-            }
-            .onChange(of: selectedTabIndex) { _, _ in
-                if isHeaderPinned || isSearchActive { scroll.scrollTo(Self.contentTopId, anchor: .top) }
-            }
-            .onChange(of: isSearchActive) { _, isActive in
-                if isActive { scroll.scrollTo(Self.contentTopId, anchor: .top) }
+            .onChange(of: pageTabIndex) { _, _ in
+                if isHeaderPinned { scroll.scrollTo(Self.contentTopId, anchor: .top) }
             }
         }
     }
@@ -239,22 +252,29 @@ extension ReciterDetailView {
         isTablet: Bool,
         includeHero: Bool
     ) -> some View {
-        let tableColumns = page.size.width >= Self.tableColumnsMinWidth
-
-        return VStack(alignment: .leading, spacing: 0) {
+        VStack(alignment: .leading, spacing: 0) {
             if includeHero {
                 heroSection(viewportWidth: viewportWidth, isTablet: isTablet)
             }
+            listColumn(page: page, isTablet: isTablet, inSearch: false)
+        }
+    }
 
-            LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
-                Section {
-                    tabContent(page: page, isTablet: isTablet, tableColumns: tableColumns)
-                } header: {
+    private func listColumn(page: GeometryProxy, isTablet: Bool, inSearch: Bool) -> some View {
+        let tableColumns = page.size.width >= Self.tableColumnsMinWidth
+
+        return LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
+            Section {
+                tabContent(page: page, isTablet: isTablet, tableColumns: tableColumns, inSearch: inSearch)
+            } header: {
+                if inSearch {
+                    headerRows(tableColumns: tableColumns, inSearch: true)
+                } else {
                     pinnedHeader(tableColumns: tableColumns)
                 }
             }
-            .id(Self.contentTopId)
         }
+        .id(Self.contentTopId)
     }
 
     @ViewBuilder
@@ -273,26 +293,8 @@ extension ReciterDetailView {
     /// Tabs, controls and the table's column labels, which stay at the top while the list scrolls under them.
     private func pinnedHeader(tableColumns: Bool) -> some View {
         let space = Self.pageSpace
-        let showsTableHeader = tableColumns
-            && viewMode == .list
-            && !isUploadsTab
-            && !cachedFilteredSurahIds.isEmpty
 
-        return VStack(alignment: .leading, spacing: 0) {
-            // RewayatTabBar (`forceLTR`: Tab 0 = My Uploads, Tabs 1..N = Rust-sorted rewayat)
-            rewayatTabBar
-
-            // Controls Bar (Asc / Desc / Rev + Loved Heart Filter + Grid/List toggle)
-            if !isSearchActive {
-                controlsBar
-            }
-
-            if showsTableHeader {
-                SurahTableHeaderView(horizontalInset: 18)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(theme.background)
+        return headerRows(tableColumns: tableColumns, inSearch: false)
         .onGeometryChange(for: Bool.self) { geometry in
             geometry.frame(in: .named(space)).minY <= 1
         } action: { isPinned in
@@ -305,15 +307,41 @@ extension ReciterDetailView {
         }
     }
 
-    private func tabContent(page: GeometryProxy, isTablet: Bool, tableColumns: Bool) -> some View {
+    private func headerRows(tableColumns: Bool, inSearch: Bool) -> some View {
+        let list = inSearch ? searchList : pageList
+        let tab = inSearch ? selectedTabIndex : pageTabIndex
+
+        return VStack(alignment: .leading, spacing: 0) {
+            // RewayatTabBar (`forceLTR`: Tab 0 = My Uploads, Tabs 1..N = Rust-sorted rewayat)
+            rewayatTabBar(selected: tab, inSearch: inSearch)
+
+            // Controls Bar (Asc / Desc / Rev + Loved Heart Filter + Grid/List toggle)
+            if !inSearch {
+                controlsBar
+            }
+
+            if tableColumns, viewMode == .list, tab != 0, !list.ids.isEmpty {
+                SurahTableHeaderView(horizontalInset: 18)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(theme.background)
+    }
+
+    private func tabContent(
+        page: GeometryProxy,
+        isTablet: Bool,
+        tableColumns: Bool,
+        inSearch: Bool
+    ) -> some View {
         // Tall enough that a short tab leaves the header pinned, as in RN. Search has no hero to keep away.
-        let minHeight = isSearchActive ? page.size.height / 2 : max(0, page.size.height - pinnedHeaderHeight)
+        let minHeight = inSearch ? page.size.height / 2 : max(0, page.size.height - pinnedHeaderHeight)
 
         return Group {
-            if isUploadsTab {
-                uploadsTabContent(isTablet: isTablet)
+            if (inSearch ? selectedTabIndex : pageTabIndex) == 0 {
+                uploadsTabContent(isTablet: isTablet, inSearch: inSearch)
             } else {
-                surahContent(isTablet: isTablet, tableColumns: tableColumns)
+                surahContent(isTablet: isTablet, tableColumns: tableColumns, inSearch: inSearch)
             }
         }
         .padding(.bottom, 112)
@@ -327,6 +355,10 @@ extension ReciterDetailView {
                 onSelect: { selectTab($0) }
             )
         )
+    }
+
+    var pageTabIndex: Int {
+        ReciterTabs.tabUnderSearch(selected: selectedTabIndex, returnsToUploads: returnsToUploads)
     }
 
     func selectTab(_ index: Int) {
