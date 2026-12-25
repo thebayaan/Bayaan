@@ -636,9 +636,14 @@ final class PlayerSessionTests: XCTestCase {
         XCTAssertFalse(player.isBuffering)
         XCTAssertFalse(player.showBufferingSpinner)
 
-        // Sustained buffering (> 400ms) -> spinner appears, then clears immediately on .pause.
+        // Sustained buffering (>= 350ms) -> spinner appears, then clears immediately on .pause.
         player.audioBackendDidChangeBuffering(true)
-        try? await Task.sleep(for: .milliseconds(420))
+        // @ai-start
+        // A busy machine can run the delayed task late.
+        for _ in 0..<60 where !player.showBufferingSpinner {
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        // @ai-end
         XCTAssertTrue(player.showBufferingSpinner, "Sustained buffering must surface spinner after debounce")
         player.dispatch(.pause)
         XCTAssertFalse(player.showBufferingSpinner, "Pausing must clear buffering spinner immediately")

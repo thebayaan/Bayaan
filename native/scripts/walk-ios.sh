@@ -205,6 +205,14 @@ if pictures:
     shutil.rmtree(out / "live", ignore_errors=True)
 PY
 
+# What was on the screen when a flow failed, so that the log alone can explain it.
+for tree in "$OUT"/*-failure-elements*.txt; do
+  [[ -s "$tree" ]] || continue
+  echo "Elements at the failure, $(basename "$tree" .txt):"
+  grep -E "identifier: '|label: '|value: " "$tree" | sed -E 's/, 0x[0-9a-f]+//' | cut -c1-260 | head -150 || true
+  echo
+done
+
 # What the accessibility audit listed, also as notes on the run page. It never fails the walk.
 for list in "$OUT"/*-accessibility.txt; do
   [[ -s "$list" ]] || continue
