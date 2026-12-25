@@ -144,12 +144,13 @@ fun MushafCanvas(
     val strings = LocalBayaanStrings.current
     val pageRecitation = rememberPageRecitation(recitation, rewayah, themeSpec)
 
-    // Draws the marks the IndoPak font has no glyph for.
-    val markFont = remember(renderer, rewayah) {
+    // Draws the marks the IndoPak font has no glyph for. Not typed as a font: `remember` would cast to a class
+    // that Android 9 does not have, which ends the app there even when the value is null.
+    val markFont: Any? = remember<Any?>(renderer, rewayah) {
         if (renderer.effectiveFor(rewayah) != MushafRenderer.DK_INDOPAK || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
             null
         } else {
-            MushafFontLoader.loadDkNativeFont(context, MushafRenderer.DK_V2, RewayahId.HAFS).platformFont as? PlatformFont
+            MushafFontLoader.loadDkNativeFont(context, MushafRenderer.DK_V2, RewayahId.HAFS).platformFont
         }
     }
     val fontHandle = remember(renderer, rewayah, shapedPage?.lines?.firstOrNull()?.fontFamily) {
@@ -325,11 +326,7 @@ fun MushafCanvas(
             themeZebraVerses.isNotEmpty()
         val highlightRadiusPx = 4f * density
         val highlightPadXPx = 2f * density
-        val platformFont = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            fontHandle.platformFont as? PlatformFont
-        } else {
-            null
-        }
+        val platformFont: Any? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) fontHandle.platformFont else null
 
         val a11yDescription = remember(pageNumber, decorations, strings) {
             pageContentDescription(pageNumber, decorations, strings)
@@ -597,7 +594,7 @@ fun MushafCanvas(
                                 mushafStrokeWidthPx(arabicTextWeight, slot.fontSizePx, density)
                             val drawsGlyphs = platformFont != null && slot.glyphBatches.isNotEmpty()
                             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-                                platformFont != null &&
+                                platformFont is PlatformFont &&
                                 slot.glyphBatches.isNotEmpty()
                             ) {
                                 drawGlyphBatchesApi31(
@@ -608,7 +605,7 @@ fun MushafCanvas(
                                     platformFont = platformFont,
                                     paint = glyphPaint,
                                 )
-                                if (markFont != null && slot.markBatches.isNotEmpty()) {
+                                if (markFont is PlatformFont && slot.markBatches.isNotEmpty()) {
                                     drawGlyphBatchesApi31(
                                         canvas = canvas,
                                         batches = slot.markBatches,
