@@ -175,9 +175,10 @@ public struct MiniPlayerView: View {
                 .environment(\.layoutDirection, .leftToRight)
             }
             .padding(.horizontal, 14)
-            .padding(.vertical, 4)
+            // The system gives its accessory a fixed height; elsewhere the pill grows with the text, as in RN.
+            .padding(.vertical, hostedInBottomAccessory ? 4 : 7)
             .frame(maxWidth: .infinity)
-            .frame(height: 48)
+            .frame(minHeight: 48, maxHeight: hostedInBottomAccessory ? 48 : nil)
             .modifier(
                 CapsuleSurfaceModifier(
                     enabled: !hostedInBottomAccessory,
