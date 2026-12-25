@@ -77,6 +77,7 @@ import com.bayaan.nativeapp.ui.surahs.resolveBayaanEngine
 import com.bayaan.nativeapp.ui.surahs.surahDisplayName
 import com.bayaan.nativeapp.ui.surahs.toAppSurahMeta
 import com.bayaan.nativeapp.ui.theme.Bayaan
+import com.bayaan.nativeapp.ui.theme.inWindowDp
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -254,7 +255,8 @@ fun BrowseAllSurahsScreen(
             .fillMaxSize()
             .background(colors.background),
     ) {
-        val paneWidthDp = maxWidth.value
+        val paneWidth = maxWidth
+        val paneWidthDp = paneWidth.inWindowDp.value
         val isTablet = paneWidthDp >= BROWSE_SURAHS_TABLET_MIN_DP
         val numColumns = remember(isTablet, isListView, paneWidthDp) {
             if (!isTablet) {
@@ -513,7 +515,7 @@ fun BrowseAllSurahsScreen(
                                         }
                                     } else {
                                         val horizontalCardGap = if (!isTablet && numColumns == 2) {
-                                            ((paneWidthDp - 32f) * 0.04f).coerceAtLeast(12f).dp
+                                            ((paneWidth - 32.dp) * 0.04f).coerceAtLeast(12.dp)
                                         } else {
                                             12.dp
                                         }

@@ -33,6 +33,7 @@ import com.bayaan.nativeapp.core.model.VerseKey
 import com.bayaan.nativeapp.ui.hifz.MushafRecitationOverlayState
 import com.bayaan.nativeapp.ui.hifz.MushafRecitationWordMark
 import com.bayaan.nativeapp.ui.theme.ReadingThemeSpec
+import com.bayaan.nativeapp.ui.theme.RealDensity
 import kotlin.math.abs
 import kotlinx.coroutines.flow.distinctUntilChanged
 
@@ -298,34 +299,36 @@ private fun MushafFacingSpreadItem(
             val leftPage = pair.leftPage
             if (leftPage != null) {
                 CompositionLocalProvider(LocalLayoutDirection provides outerLayoutDirection) {
-                    MushafPageFrame(
-                        pageNumber = leftPage,
-                        pageData = leftData,
-                        repository = repository,
-                        renderer = renderer,
-                        rewayah = rewayah,
-                        pageDesign = pageDesign,
-                        themeSpec = themeSpec,
-                        tajweedEnabled = tajweedEnabled,
-                        showRewayahDiffs = showRewayahDiffs,
-                        allahNameHighlightEnabled = allahNameHighlightEnabled,
-                        allahNameColor = allahNameColor,
-                        activePlayingVerses = activePlayingVerses,
-                        userAnnotations = userAnnotations,
-                        searchHighlightedVerse = searchHighlightedVerse,
-                        searchHighlightedWordPositions = searchHighlightedWordPositions,
-                        arabicTextWeight = arabicTextWeight,
-                        onViewportMeasured = onViewportMeasured,
-                        onToggleImmersive = onToggleImmersive,
-                        onLongPressDk = { hit -> onLongPressDk(leftPage, hit) },
-                        onLongPressQcf = { x, y, fb -> onLongPressQcf(leftPage, x, y, fb) },
-                        onLongPressNotReady = onLongPressNotReady,
-                        symmetricEdges = false,
-                        isDualSpreadPane = true,
-                        playingBasmalaSurah = playingBasmalaSurah,
-                        recitation = recitation,
-                        onRecitationMarkTap = onRecitationMarkTap,
-                    )
+                    RealDensity {
+                        MushafPageFrame(
+                            pageNumber = leftPage,
+                            pageData = leftData,
+                            repository = repository,
+                            renderer = renderer,
+                            rewayah = rewayah,
+                            pageDesign = pageDesign,
+                            themeSpec = themeSpec,
+                            tajweedEnabled = tajweedEnabled,
+                            showRewayahDiffs = showRewayahDiffs,
+                            allahNameHighlightEnabled = allahNameHighlightEnabled,
+                            allahNameColor = allahNameColor,
+                            activePlayingVerses = activePlayingVerses,
+                            userAnnotations = userAnnotations,
+                            searchHighlightedVerse = searchHighlightedVerse,
+                            searchHighlightedWordPositions = searchHighlightedWordPositions,
+                            arabicTextWeight = arabicTextWeight,
+                            onViewportMeasured = onViewportMeasured,
+                            onToggleImmersive = onToggleImmersive,
+                            onLongPressDk = { hit -> onLongPressDk(leftPage, hit) },
+                            onLongPressQcf = { x, y, fb -> onLongPressQcf(leftPage, x, y, fb) },
+                            onLongPressNotReady = onLongPressNotReady,
+                            symmetricEdges = false,
+                            isDualSpreadPane = true,
+                            playingBasmalaSurah = playingBasmalaSurah,
+                            recitation = recitation,
+                            onRecitationMarkTap = onRecitationMarkTap,
+                        )
+                    }
                 }
             }
         }
@@ -346,34 +349,36 @@ private fun MushafFacingSpreadItem(
                 .fillMaxHeight(),
         ) {
             CompositionLocalProvider(LocalLayoutDirection provides outerLayoutDirection) {
-                MushafPageFrame(
-                    pageNumber = pair.rightPage,
-                    pageData = rightData,
-                    repository = repository,
-                    renderer = renderer,
-                    rewayah = rewayah,
-                    pageDesign = pageDesign,
-                    themeSpec = themeSpec,
-                    tajweedEnabled = tajweedEnabled,
-                    showRewayahDiffs = showRewayahDiffs,
-                    allahNameHighlightEnabled = allahNameHighlightEnabled,
-                    allahNameColor = allahNameColor,
-                    activePlayingVerses = activePlayingVerses,
-                    userAnnotations = userAnnotations,
-                    searchHighlightedVerse = searchHighlightedVerse,
-                    searchHighlightedWordPositions = searchHighlightedWordPositions,
-                    arabicTextWeight = arabicTextWeight,
-                    onViewportMeasured = onViewportMeasured,
-                    onToggleImmersive = onToggleImmersive,
-                    onLongPressDk = { hit -> onLongPressDk(pair.rightPage, hit) },
-                    onLongPressQcf = { x, y, fb -> onLongPressQcf(pair.rightPage, x, y, fb) },
-                    onLongPressNotReady = onLongPressNotReady,
-                    symmetricEdges = false,
-                    isDualSpreadPane = true,
-                    playingBasmalaSurah = playingBasmalaSurah,
-                    recitation = recitation,
-                    onRecitationMarkTap = onRecitationMarkTap,
-                )
+                RealDensity {
+                    MushafPageFrame(
+                        pageNumber = pair.rightPage,
+                        pageData = rightData,
+                        repository = repository,
+                        renderer = renderer,
+                        rewayah = rewayah,
+                        pageDesign = pageDesign,
+                        themeSpec = themeSpec,
+                        tajweedEnabled = tajweedEnabled,
+                        showRewayahDiffs = showRewayahDiffs,
+                        allahNameHighlightEnabled = allahNameHighlightEnabled,
+                        allahNameColor = allahNameColor,
+                        activePlayingVerses = activePlayingVerses,
+                        userAnnotations = userAnnotations,
+                        searchHighlightedVerse = searchHighlightedVerse,
+                        searchHighlightedWordPositions = searchHighlightedWordPositions,
+                        arabicTextWeight = arabicTextWeight,
+                        onViewportMeasured = onViewportMeasured,
+                        onToggleImmersive = onToggleImmersive,
+                        onLongPressDk = { hit -> onLongPressDk(pair.rightPage, hit) },
+                        onLongPressQcf = { x, y, fb -> onLongPressQcf(pair.rightPage, x, y, fb) },
+                        onLongPressNotReady = onLongPressNotReady,
+                        symmetricEdges = false,
+                        isDualSpreadPane = true,
+                        playingBasmalaSurah = playingBasmalaSurah,
+                        recitation = recitation,
+                        onRecitationMarkTap = onRecitationMarkTap,
+                    )
+                }
             }
         }
     }

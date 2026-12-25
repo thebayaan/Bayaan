@@ -52,6 +52,7 @@ import com.bayaan.nativeapp.ui.player.collectStateWithoutPlace
 import com.bayaan.nativeapp.ui.player.collectSteppedTiming
 import com.bayaan.nativeapp.ui.reciters.rememberSurahPlaybackChooser
 import com.bayaan.nativeapp.ui.theme.Bayaan
+import com.bayaan.nativeapp.ui.theme.inWindowDp
 import java.util.Locale
 import kotlin.math.floor
 import kotlinx.coroutines.Dispatchers
@@ -308,7 +309,8 @@ fun SurahsScreen(
     ) {
         // A tablet is a window whose shortest side is large; the pane beside the sidebar only
         // decides the number of columns.
-        val paneWidthDp = maxWidth.value
+        val paneWidth = maxWidth
+        val paneWidthDp = paneWidth.inWindowDp.value
         val configuration = LocalConfiguration.current
         val isTablet = TabletLayout.usesSidebar(configuration.screenWidthDp, configuration.screenHeightDp)
         val numColumns = surahGridColumns(isTablet, isListView, paneWidthDp)
@@ -491,7 +493,7 @@ fun SurahsScreen(
                                     // Transparent landscape SurahGradientMesh Card Grid (120dp height, NO ••• pill)
                                     // Phone 2-column matches SurahsView.tsx:401-409 width='48%' (~4% gap, 12dp row gap)
                                     val horizontalCardGap = if (!isTablet && numColumns == 2) {
-                                        ((paneWidthDp - 32f) * 0.04f).coerceAtLeast(12f).dp
+                                        ((paneWidth - 32.dp) * 0.04f).coerceAtLeast(12.dp)
                                     } else {
                                         12.dp
                                     }

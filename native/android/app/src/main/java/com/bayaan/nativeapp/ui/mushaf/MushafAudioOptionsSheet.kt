@@ -80,6 +80,7 @@ import com.bayaan.nativeapp.ui.reciters.localizedRecitationStyle
 import com.bayaan.nativeapp.ui.theme.DialogSystemBars
 import com.bayaan.nativeapp.ui.theme.LocalBayaanColors
 import com.bayaan.nativeapp.ui.theme.ReadingThemeSpec
+import com.bayaan.nativeapp.ui.theme.windowDp
 
 private val SPEED_PRESETS = listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f)
 
@@ -391,7 +392,7 @@ fun MushafAudioOptionsSheet(
                     showReciters = false
                 },
                 onBack = { showReciters = false },
-                modifier = Modifier.height((configuration.screenHeightDp * 0.8f).dp).imePadding(),
+                modifier = Modifier.height(windowDp(configuration.screenHeightDp * 0.8f)).imePadding(),
             )
         } else {
             playbackOptions()

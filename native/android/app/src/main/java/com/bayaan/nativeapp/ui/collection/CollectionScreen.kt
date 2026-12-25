@@ -31,6 +31,7 @@ import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.ui.navigation.LocalCollectionDestinationObserver
 import com.bayaan.nativeapp.ui.navigation.LocalCollectionSinglePane
 import com.bayaan.nativeapp.ui.settings.DownloadsController
+import com.bayaan.nativeapp.ui.theme.RealDensity
 import java.io.File
 import kotlinx.coroutines.launch
 
@@ -276,14 +277,16 @@ fun CollectionScreen(
 
     val hub: @Composable () -> Unit = {
         if (isTablet) {
-            TabletCollectionHome(
-                categories = categories,
-                playlists = state.playlists,
-                onAddClick = { showAddSheet = true },
-                onSelectCategory = { openCategory(it, replaceRoot = false) },
-                onSeeAllPlaylists = { pushDestination(CollectionDestination.Playlists) },
-                onSelectPlaylist = { id -> pushDestination(CollectionDestination.PlaylistDetail(id)) },
-            )
+            RealDensity {
+                TabletCollectionHome(
+                    categories = categories,
+                    playlists = state.playlists,
+                    onAddClick = { showAddSheet = true },
+                    onSelectCategory = { openCategory(it, replaceRoot = false) },
+                    onSeeAllPlaylists = { pushDestination(CollectionDestination.Playlists) },
+                    onSelectPlaylist = { id -> pushDestination(CollectionDestination.PlaylistDetail(id)) },
+                )
+            }
         } else {
             PhoneCollectionHub(
                 categories = categories,

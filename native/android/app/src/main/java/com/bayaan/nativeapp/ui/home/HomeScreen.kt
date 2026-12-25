@@ -64,6 +64,8 @@ import com.bayaan.nativeapp.ui.components.LocalFloatingChromeBottomPadding
 import com.bayaan.nativeapp.ui.components.TabletLayout
 import com.bayaan.nativeapp.ui.reciters.resolveUploadRewayahId
 import com.bayaan.nativeapp.ui.theme.Bayaan
+import com.bayaan.nativeapp.ui.theme.currentUiScale
+import com.bayaan.nativeapp.ui.theme.inWindowDp
 import com.bayaan.nativeapp.ui.uploads.UserUpload
 import java.time.LocalDateTime
 import java.util.UUID
@@ -893,11 +895,15 @@ fun HomeScreen(
             .semantics { testTagsAsResourceId = true }
             .testTag("home_screen_root"),
     ) {
-        val paneWidthDp = maxWidth.value.toInt().coerceAtLeast(320)
+        val paneWidthDp = maxWidth.inWindowDp.value.toInt().coerceAtLeast(320)
         val spacing = HomePageSpacing.forWidth(paneWidthDp)
-        val tabletLayout = remember(isTablet, paneWidthDp, engine) {
+        val uiScale = currentUiScale.toDouble()
+        val tabletLayout = remember(isTablet, paneWidthDp, engine, uiScale) {
             if (isTablet && engine != null) {
-                engine.computeIpadShelfLayout(paneWidthDp.toDouble())
+                engine.computeIpadShelfLayout(paneWidthDp.toDouble()).let {
+                    // The columns fill the window, so their widths must not grow with the rest.
+                    it.copy(cardWidth = it.cardWidth / uiScale, avatarWidth = it.avatarWidth / uiScale)
+                }
             } else {
                 null
             }

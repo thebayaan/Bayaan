@@ -27,7 +27,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
@@ -75,12 +74,11 @@ internal fun HomeRecentReciterCard(
 ) {
     val colors = Bayaan.colors
     val strings = LocalBayaanStrings.current
-    val screenWidthDp = LocalConfiguration.current.screenWidthDp
 
     val cardWidth = if (tabletLayout != null) {
         tabletLayout.cardWidth.toFloat().coerceAtLeast(120f).dp
     } else {
-        homeModerateScale(120f, screenWidthDp)
+        120.dp
     }
 
     val displayArtist = remember(entry, reciter, strings) {
@@ -267,12 +265,11 @@ internal fun HomeAdhkarSessionCard(
 ) {
     val colors = Bayaan.colors
     val strings = LocalBayaanStrings.current
-    val screenWidthDp = LocalConfiguration.current.screenWidthDp
 
     val cardWidth = if (tabletLayout != null) {
         tabletLayout.cardWidth.toFloat().coerceAtLeast(120f).dp
     } else {
-        homeModerateScale(120f, screenWidthDp)
+        120.dp
     }
 
     val total = totalItems.coerceAtLeast(1)

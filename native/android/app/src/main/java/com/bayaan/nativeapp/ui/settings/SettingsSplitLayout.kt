@@ -46,6 +46,7 @@ import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.ui.components.LocalFloatingChromeBottomPadding
 import com.bayaan.nativeapp.ui.components.TabletLayout
 import com.bayaan.nativeapp.ui.theme.Bayaan
+import com.bayaan.nativeapp.ui.theme.RealDensity
 
 /** Canonical route slugs aligned 1:1 with Rust `crates/bayaan-content/src/settings_metadata.rs`. */
 object SettingsRoutes {
@@ -154,23 +155,25 @@ fun SettingsSplitLayout(
             .testTag("settings_split_layout"),
     ) {
         // Leading 340dp Settings Master List
-        TabletSettingsListColumn(
-            isSplitMode = true,
-            selectedRoute = selectedRoute,
-            appearanceMode = appearanceMode,
-            analyticsConsent = analyticsConsent,
-            appName = appName,
-            canRateApp = canRateApp,
-            showMigrationRow = showMigrationRow,
-            onSelectAppearanceMode = onSelectAppearanceMode,
-            onSelectRoute = onSelectRoute,
-            onOpenExternalLink = onOpenExternalLink,
-            onToggleAnalyticsConsent = onToggleAnalyticsConsent,
-            modifier = Modifier
-                .width(listWidth)
-                .fillMaxHeight()
-                .testTag("settings_split_master_pane"),
-        )
+        RealDensity {
+            TabletSettingsListColumn(
+                isSplitMode = true,
+                selectedRoute = selectedRoute,
+                appearanceMode = appearanceMode,
+                analyticsConsent = analyticsConsent,
+                appName = appName,
+                canRateApp = canRateApp,
+                showMigrationRow = showMigrationRow,
+                onSelectAppearanceMode = onSelectAppearanceMode,
+                onSelectRoute = onSelectRoute,
+                onOpenExternalLink = onOpenExternalLink,
+                onToggleAnalyticsConsent = onToggleAnalyticsConsent,
+                modifier = Modifier
+                    .width(listWidth)
+                    .fillMaxHeight()
+                    .testTag("settings_split_master_pane"),
+            )
+        }
 
         // Vertical Hairline Split Divider (`0.5.dp`, `text@8%`, matching StyleSheet.hairlineWidth)
         Box(

@@ -90,6 +90,8 @@ import com.bayaan.nativeapp.ui.surahs.resolveBayaanEngine
 import com.bayaan.nativeapp.ui.surahs.resolveDownloadExecutor
 import com.bayaan.nativeapp.ui.surahs.surahDisplayName
 import com.bayaan.nativeapp.ui.theme.Bayaan
+import com.bayaan.nativeapp.ui.theme.RealDensity
+import com.bayaan.nativeapp.ui.theme.inWindowDp
 import com.bayaan.nativeapp.ui.uploads.ImportResult
 import com.bayaan.nativeapp.ui.uploads.RustUploadsRepository
 import com.bayaan.nativeapp.ui.uploads.UploadImporter
@@ -984,7 +986,7 @@ fun ReciterDetailScreen(
             .fillMaxSize()
             .background(colors.background),
     ) {
-        val paneWidthDp = maxWidth.value
+        val paneWidthDp = maxWidth.inWindowDp.value
         val isTablet = paneWidthDp >= PROFILE_TABLET_MIN_DP
         val useSplitLayout = paneWidthDp >= PROFILE_SPLIT_MIN_DP
         val listPaneWidthDp = if (useSplitLayout) paneWidthDp - PROFILE_PINNED_HERO_WIDTH_DP else paneWidthDp
@@ -1293,21 +1295,23 @@ fun ReciterDetailScreen(
                             .verticalScroll(rememberScrollState())
                             .padding(top = heroColumnTopInset, bottom = bottomChromePadding + 24.dp),
                     ) {
-                        TabletReciterHero(
-                            reciter = currentReciter,
-                            displayName = displayName,
-                            surahCount = totalSurahsForHeader,
-                            rewayatCount = sortedRewayat.size,
-                            avatarSizeDp = 240,
-                            horizontalMargin = pageMargin,
-                            isFavorite = isFavoriteReciter,
-                            allDownloaded = allShownDownloaded,
-                            downloadProgress = batchDownloadProgress,
-                            onPlayAll = { playAll(shuffle = false) },
-                            onShuffle = { playAll(shuffle = true) },
-                            onToggleFavorite = ::toggleFavorite,
-                            onDownloadAll = { activeRewayah?.let { downloadAllVisible(it) } },
-                        )
+                        RealDensity {
+                            TabletReciterHero(
+                                reciter = currentReciter,
+                                displayName = displayName,
+                                surahCount = totalSurahsForHeader,
+                                rewayatCount = sortedRewayat.size,
+                                avatarSizeDp = 240,
+                                horizontalMargin = pageMargin,
+                                isFavorite = isFavoriteReciter,
+                                allDownloaded = allShownDownloaded,
+                                downloadProgress = batchDownloadProgress,
+                                onPlayAll = { playAll(shuffle = false) },
+                                onShuffle = { playAll(shuffle = true) },
+                                onToggleFavorite = ::toggleFavorite,
+                                onDownloadAll = { activeRewayah?.let { downloadAllVisible(it) } },
+                            )
+                        }
                     }
                     if (isFirstListPending) {
                         Box(
@@ -1389,21 +1393,23 @@ fun ReciterDetailScreen(
                     ) {
                         item(key = "reciter_hero") {
                             if (isTablet) {
-                                TabletReciterHero(
-                                    reciter = currentReciter,
-                                    displayName = displayName,
-                                    surahCount = totalSurahsForHeader,
-                                    rewayatCount = sortedRewayat.size,
-                                    avatarSizeDp = if (paneWidthDp >= 900f) 240 else 200,
-                                    horizontalMargin = pageMargin,
-                                    isFavorite = isFavoriteReciter,
-                                    allDownloaded = allShownDownloaded,
-                                    downloadProgress = batchDownloadProgress,
-                                    onPlayAll = { playAll(shuffle = false) },
-                                    onShuffle = { playAll(shuffle = true) },
-                                    onToggleFavorite = ::toggleFavorite,
-                                    onDownloadAll = { activeRewayah?.let { downloadAllVisible(it) } },
-                                )
+                                RealDensity {
+                                    TabletReciterHero(
+                                        reciter = currentReciter,
+                                        displayName = displayName,
+                                        surahCount = totalSurahsForHeader,
+                                        rewayatCount = sortedRewayat.size,
+                                        avatarSizeDp = if (paneWidthDp >= 900f) 240 else 200,
+                                        horizontalMargin = pageMargin,
+                                        isFavorite = isFavoriteReciter,
+                                        allDownloaded = allShownDownloaded,
+                                        downloadProgress = batchDownloadProgress,
+                                        onPlayAll = { playAll(shuffle = false) },
+                                        onShuffle = { playAll(shuffle = true) },
+                                        onToggleFavorite = ::toggleFavorite,
+                                        onDownloadAll = { activeRewayah?.let { downloadAllVisible(it) } },
+                                    )
+                                }
                             } else {
                                 // Phone: flat solid ReciterHeader (A5B-V12)
                                 PhoneFlatReciterHeader(
