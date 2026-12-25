@@ -15,9 +15,9 @@ use bayaan_db::async_storage::{
 };
 use bayaan_db::{IosMigrationPaths, UserDb};
 use bayaan_ffi::{
-    BayaanEngine, BayaanEngineObserver, FfiAndroidMigrationPaths, FfiCancellationToken,
-    FfiEditionInstallState, FfiEngineEvent, FfiIosMigrationPaths, FfiMemoryTier,
-    FfiTafseerCatalogEntry,
+    BayaanEngine, BayaanEngineObserver, FfiAndroidMigrationPaths, FfiAppSettingsPatch,
+    FfiCancellationToken, FfiEditionInstallState, FfiEngineEvent, FfiIosMigrationPaths,
+    FfiMemoryTier, FfiTafseerCatalogEntry,
 };
 use bayaan_models::{BayaanError, LanguageCode, MushafScript, RewayahId};
 use rusqlite::Connection;
@@ -429,6 +429,43 @@ fn an_upgrade_cancelled_before_settings_are_applied_runs_again() {
         drop(engine);
 
         assert!(upgrade_completed(&device.launch()), "{platform:?}");
+    }
+}
+
+/// The first import failed and the user opened the app without the old data.
+#[test]
+fn a_later_import_fills_in_the_settings_the_user_has_not_chosen() {
+    for platform in [Platform::Ios, Platform::Android] {
+        let device = Device::new();
+        device.write_legacy_settings();
+        let engine = device.launch();
+        engine
+            .update_app_settings(FfiAppSettingsPatch {
+                mushaf_script: Some(MushafScript::IndoPak),
+                last_screen_was_mushaf: Some(true),
+                ..Default::default()
+            })
+            .expect("use the app");
+
+        device.upgrade(&engine, platform, None).expect("import");
+        let settings = engine.get_app_settings().expect("app settings");
+        assert_eq!(settings.rewayah, RewayahId::Warsh, "{platform:?}");
+        assert!(settings.translation_font_scale > 1.2, "{platform:?}");
+        assert_eq!(settings.mushaf_script, MushafScript::IndoPak);
+        assert!(settings.last_screen_was_mushaf);
+
+        // Back to the default is a choice too: importing again must not undo it.
+        engine
+            .update_app_settings(FfiAppSettingsPatch {
+                rewayah: Some(RewayahId::Hafs),
+                ..Default::default()
+            })
+            .expect("choose Hafs");
+        device
+            .upgrade(&engine, platform, None)
+            .expect("import again");
+        let settings = engine.get_app_settings().expect("app settings");
+        assert_eq!(settings.rewayah, RewayahId::Hafs, "{platform:?}");
     }
 }
 
