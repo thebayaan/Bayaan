@@ -3051,31 +3051,21 @@ public protocol BayaanEngineProtocol: AnyObject, Sendable {
      */
     func searchReciters(query: String?, rewayahFilter: String?, styleFilter: RecitationStyle?, favoritesOnly: Bool) throws  -> [FfiCatalogReciter]
     
+    /**
+     * Reads the verse timings that the React Native app has cached in `sqlite_dir`.
+     *
+     * Android calls this at every start, also before the import. The databases there may be the
+     * only copy of the user's data then, so none is opened for writing.
+     */
     func configureRnSqliteDir(sqliteDir: String) throws 
-    
-    func rnDeleteNote(verseKey: String) throws 
     
     func rnGetDownloadedTafseer(editionId: String?, verseKey: String)  -> FfiRnTafseerText?
     
     func rnGetDownloadedTranslation(editionId: String, verseKey: String)  -> FfiRnTranslationText?
     
-    func rnGetHighlightsForSurah(surah: UInt16) throws  -> [FfiRnHighlightEntry]
-    
-    func rnGetNote(verseKey: String) throws  -> FfiRnNote?
-    
-    func rnGetNoteKeysForSurah(surah: UInt16) throws  -> [String]
-    
-    func rnListBookmarks() throws  -> [FfiRnBookmark]
-    
     func rnListDownloadedTafaseer()  -> [FfiRnEditionMeta]
     
     func rnListDownloadedTranslations()  -> [FfiRnEditionMeta]
-    
-    func rnSaveNote(verseKey: String, verseKeys: [String], content: String, rewayahId: String) throws 
-    
-    func rnSetBookmarks(verseKeys: [String], bookmarked: Bool, rewayahId: String) throws 
-    
-    func rnSetHighlights(verseKeys: [String], color: String?, rewayahId: String) throws 
     
     /**
      * Describes a saved row in the rewayah it was saved in. `verse_keys` are the row's storage
@@ -10557,20 +10547,17 @@ open func searchReciters(query: String?, rewayahFilter: String?, styleFilter: Re
 })
 }
     
+    /**
+     * Reads the verse timings that the React Native app has cached in `sqlite_dir`.
+     *
+     * Android calls this at every start, also before the import. The databases there may be the
+     * only copy of the user's data then, so none is opened for writing.
+     */
 open func configureRnSqliteDir(sqliteDir: String)throws   {try rustCallWithError(FfiConverterTypeBayaanError_lift) {
         uniffiCallStatus in
     uniffi_bayaan_ffi_fn_method_bayaanengine_configure_rn_sqlite_dir(
             self.uniffiCloneHandle(),
         FfiConverterString.lower(sqliteDir),uniffiCallStatus
-    )
-}
-}
-    
-open func rnDeleteNote(verseKey: String)throws   {try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_rn_delete_note(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(verseKey),uniffiCallStatus
     )
 }
 }
@@ -10597,45 +10584,6 @@ open func rnGetDownloadedTranslation(editionId: String, verseKey: String) -> Ffi
 })
 }
     
-open func rnGetHighlightsForSurah(surah: UInt16)throws  -> [FfiRnHighlightEntry]  {
-    return try  FfiConverterSequenceTypeFfiRnHighlightEntry.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_rn_get_highlights_for_surah(
-            self.uniffiCloneHandle(),
-        FfiConverterUInt16.lower(surah),uniffiCallStatus
-    )
-})
-}
-    
-open func rnGetNote(verseKey: String)throws  -> FfiRnNote?  {
-    return try  FfiConverterOptionTypeFfiRnNote.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_rn_get_note(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(verseKey),uniffiCallStatus
-    )
-})
-}
-    
-open func rnGetNoteKeysForSurah(surah: UInt16)throws  -> [String]  {
-    return try  FfiConverterSequenceString.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_rn_get_note_keys_for_surah(
-            self.uniffiCloneHandle(),
-        FfiConverterUInt16.lower(surah),uniffiCallStatus
-    )
-})
-}
-    
-open func rnListBookmarks()throws  -> [FfiRnBookmark]  {
-    return try  FfiConverterSequenceTypeFfiRnBookmark.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_rn_list_bookmarks(
-            self.uniffiCloneHandle(),uniffiCallStatus
-    )
-})
-}
-    
 open func rnListDownloadedTafaseer() -> [FfiRnEditionMeta]  {
     return try!  FfiConverterSequenceTypeFfiRnEditionMeta.lift(try! rustCall() {
         uniffiCallStatus in
@@ -10652,40 +10600,6 @@ open func rnListDownloadedTranslations() -> [FfiRnEditionMeta]  {
             self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
-}
-    
-open func rnSaveNote(verseKey: String, verseKeys: [String], content: String, rewayahId: String)throws   {try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_rn_save_note(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(verseKey),
-        FfiConverterSequenceString.lower(verseKeys),
-        FfiConverterString.lower(content),
-        FfiConverterString.lower(rewayahId),uniffiCallStatus
-    )
-}
-}
-    
-open func rnSetBookmarks(verseKeys: [String], bookmarked: Bool, rewayahId: String)throws   {try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_rn_set_bookmarks(
-            self.uniffiCloneHandle(),
-        FfiConverterSequenceString.lower(verseKeys),
-        FfiConverterBool.lower(bookmarked),
-        FfiConverterString.lower(rewayahId),uniffiCallStatus
-    )
-}
-}
-    
-open func rnSetHighlights(verseKeys: [String], color: String?, rewayahId: String)throws   {try rustCallWithError(FfiConverterTypeBayaanError_lift) {
-        uniffiCallStatus in
-    uniffi_bayaan_ffi_fn_method_bayaanengine_rn_set_highlights(
-            self.uniffiCloneHandle(),
-        FfiConverterSequenceString.lower(verseKeys),
-        FfiConverterOptionString.lower(color),
-        FfiConverterString.lower(rewayahId),uniffiCallStatus
-    )
-}
 }
     
     /**
@@ -35030,76 +34944,6 @@ public func FfiConverterTypeFfiRewayahWordDiffSpan_lift(_ buf: RustBuffer) throw
 }
 
 
-public struct FfiRnBookmark: Equatable, Hashable {
-    public var id: String
-    public var verseKey: String
-    public var surahNumber: UInt16
-    public var ayahNumber: UInt16
-    public var createdAt: Int64
-    public var rewayahId: String
-
-    // Default memberwise initializers are never public by default, so we
-    // declare one manually.
-    public init(id: String, verseKey: String, surahNumber: UInt16, ayahNumber: UInt16, createdAt: Int64, rewayahId: String) {
-        self.id = id
-        self.verseKey = verseKey
-        self.surahNumber = surahNumber
-        self.ayahNumber = ayahNumber
-        self.createdAt = createdAt
-        self.rewayahId = rewayahId
-    }
-
-    
-
-    
-}
-
-#if compiler(>=6)
-extension FfiRnBookmark: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypeFfiRnBookmark: FfiConverterRustBuffer {
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FfiRnBookmark {
-        return
-            try FfiRnBookmark(
-                id: FfiConverterString.read(from: &buf), 
-                verseKey: FfiConverterString.read(from: &buf), 
-                surahNumber: FfiConverterUInt16.read(from: &buf), 
-                ayahNumber: FfiConverterUInt16.read(from: &buf), 
-                createdAt: FfiConverterInt64.read(from: &buf), 
-                rewayahId: FfiConverterString.read(from: &buf)
-        )
-    }
-
-    public static func write(_ value: FfiRnBookmark, into buf: inout [UInt8]) {
-        FfiConverterString.write(value.id, into: &buf)
-        FfiConverterString.write(value.verseKey, into: &buf)
-        FfiConverterUInt16.write(value.surahNumber, into: &buf)
-        FfiConverterUInt16.write(value.ayahNumber, into: &buf)
-        FfiConverterInt64.write(value.createdAt, into: &buf)
-        FfiConverterString.write(value.rewayahId, into: &buf)
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeFfiRnBookmark_lift(_ buf: RustBuffer) throws -> FfiRnBookmark {
-    return try FfiConverterTypeFfiRnBookmark.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-@Sendable public func FfiConverterTypeFfiRnBookmark_lower(_ value: FfiRnBookmark) -> RustBuffer {
-    return FfiConverterTypeFfiRnBookmark.lower(value)
-}
-
-
 public struct FfiRnEditionMeta: Equatable, Hashable {
     public var identifier: String
     public var name: String
@@ -35163,142 +35007,6 @@ public func FfiConverterTypeFfiRnEditionMeta_lift(_ buf: RustBuffer) throws -> F
 #endif
 @Sendable public func FfiConverterTypeFfiRnEditionMeta_lower(_ value: FfiRnEditionMeta) -> RustBuffer {
     return FfiConverterTypeFfiRnEditionMeta.lower(value)
-}
-
-
-public struct FfiRnHighlightEntry: Equatable, Hashable {
-    public var verseKey: String
-    public var color: String
-
-    // Default memberwise initializers are never public by default, so we
-    // declare one manually.
-    public init(verseKey: String, color: String) {
-        self.verseKey = verseKey
-        self.color = color
-    }
-
-    
-
-    
-}
-
-#if compiler(>=6)
-extension FfiRnHighlightEntry: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypeFfiRnHighlightEntry: FfiConverterRustBuffer {
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FfiRnHighlightEntry {
-        return
-            try FfiRnHighlightEntry(
-                verseKey: FfiConverterString.read(from: &buf), 
-                color: FfiConverterString.read(from: &buf)
-        )
-    }
-
-    public static func write(_ value: FfiRnHighlightEntry, into buf: inout [UInt8]) {
-        FfiConverterString.write(value.verseKey, into: &buf)
-        FfiConverterString.write(value.color, into: &buf)
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeFfiRnHighlightEntry_lift(_ buf: RustBuffer) throws -> FfiRnHighlightEntry {
-    return try FfiConverterTypeFfiRnHighlightEntry.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-@Sendable public func FfiConverterTypeFfiRnHighlightEntry_lower(_ value: FfiRnHighlightEntry) -> RustBuffer {
-    return FfiConverterTypeFfiRnHighlightEntry.lower(value)
-}
-
-
-public struct FfiRnNote: Equatable, Hashable {
-    public var id: String
-    public var verseKey: String
-    public var surahNumber: UInt16
-    public var ayahNumber: UInt16
-    public var content: String
-    public var verseKeys: [String]
-    public var createdAt: Int64
-    public var updatedAt: Int64
-    public var rewayahId: String
-
-    // Default memberwise initializers are never public by default, so we
-    // declare one manually.
-    public init(id: String, verseKey: String, surahNumber: UInt16, ayahNumber: UInt16, content: String, verseKeys: [String], createdAt: Int64, updatedAt: Int64, rewayahId: String) {
-        self.id = id
-        self.verseKey = verseKey
-        self.surahNumber = surahNumber
-        self.ayahNumber = ayahNumber
-        self.content = content
-        self.verseKeys = verseKeys
-        self.createdAt = createdAt
-        self.updatedAt = updatedAt
-        self.rewayahId = rewayahId
-    }
-
-    
-
-    
-}
-
-#if compiler(>=6)
-extension FfiRnNote: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypeFfiRnNote: FfiConverterRustBuffer {
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FfiRnNote {
-        return
-            try FfiRnNote(
-                id: FfiConverterString.read(from: &buf), 
-                verseKey: FfiConverterString.read(from: &buf), 
-                surahNumber: FfiConverterUInt16.read(from: &buf), 
-                ayahNumber: FfiConverterUInt16.read(from: &buf), 
-                content: FfiConverterString.read(from: &buf), 
-                verseKeys: FfiConverterSequenceString.read(from: &buf), 
-                createdAt: FfiConverterInt64.read(from: &buf), 
-                updatedAt: FfiConverterInt64.read(from: &buf), 
-                rewayahId: FfiConverterString.read(from: &buf)
-        )
-    }
-
-    public static func write(_ value: FfiRnNote, into buf: inout [UInt8]) {
-        FfiConverterString.write(value.id, into: &buf)
-        FfiConverterString.write(value.verseKey, into: &buf)
-        FfiConverterUInt16.write(value.surahNumber, into: &buf)
-        FfiConverterUInt16.write(value.ayahNumber, into: &buf)
-        FfiConverterString.write(value.content, into: &buf)
-        FfiConverterSequenceString.write(value.verseKeys, into: &buf)
-        FfiConverterInt64.write(value.createdAt, into: &buf)
-        FfiConverterInt64.write(value.updatedAt, into: &buf)
-        FfiConverterString.write(value.rewayahId, into: &buf)
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeFfiRnNote_lift(_ buf: RustBuffer) throws -> FfiRnNote {
-    return try FfiConverterTypeFfiRnNote.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-@Sendable public func FfiConverterTypeFfiRnNote_lower(_ value: FfiRnNote) -> RustBuffer {
-    return FfiConverterTypeFfiRnNote.lower(value)
 }
 
 
@@ -57159,30 +56867,6 @@ fileprivate struct FfiConverterOptionTypeFfiRewayahTaxonomyEntry: FfiConverterRu
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-fileprivate struct FfiConverterOptionTypeFfiRnNote: FfiConverterRustBuffer {
-    typealias SwiftType = FfiRnNote?
-
-    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
-        guard let value = value else {
-            writeInt(&buf, Int8(0))
-            return
-        }
-        writeInt(&buf, Int8(1))
-        FfiConverterTypeFfiRnNote.write(value, into: &buf)
-    }
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
-        switch try readInt(&buf) as Int8 {
-        case 0: return nil
-        case 1: return try FfiConverterTypeFfiRnNote.read(from: &buf)
-        default: throw UniffiInternalError.unexpectedOptionalTag
-        }
-    }
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
 fileprivate struct FfiConverterOptionTypeFfiRnTafseerText: FfiConverterRustBuffer {
     typealias SwiftType = FfiRnTafseerText?
 
@@ -61622,31 +61306,6 @@ fileprivate struct FfiConverterSequenceTypeFfiRewayahWordDiffSpan: FfiConverterR
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-fileprivate struct FfiConverterSequenceTypeFfiRnBookmark: FfiConverterRustBuffer {
-    typealias SwiftType = [FfiRnBookmark]
-
-    public static func write(_ value: [FfiRnBookmark], into buf: inout [UInt8]) {
-        let len = Int32(value.count)
-        writeInt(&buf, len)
-        for item in value {
-            FfiConverterTypeFfiRnBookmark.write(item, into: &buf)
-        }
-    }
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [FfiRnBookmark] {
-        let len: Int32 = try readInt(&buf)
-        var seq = [FfiRnBookmark]()
-        seq.reserveCapacity(Int(len))
-        for _ in 0 ..< len {
-            seq.append(try FfiConverterTypeFfiRnBookmark.read(from: &buf))
-        }
-        return seq
-    }
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
 fileprivate struct FfiConverterSequenceTypeFfiRnEditionMeta: FfiConverterRustBuffer {
     typealias SwiftType = [FfiRnEditionMeta]
 
@@ -61664,31 +61323,6 @@ fileprivate struct FfiConverterSequenceTypeFfiRnEditionMeta: FfiConverterRustBuf
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeFfiRnEditionMeta.read(from: &buf))
-        }
-        return seq
-    }
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-fileprivate struct FfiConverterSequenceTypeFfiRnHighlightEntry: FfiConverterRustBuffer {
-    typealias SwiftType = [FfiRnHighlightEntry]
-
-    public static func write(_ value: [FfiRnHighlightEntry], into buf: inout [UInt8]) {
-        let len = Int32(value.count)
-        writeInt(&buf, len)
-        for item in value {
-            FfiConverterTypeFfiRnHighlightEntry.write(item, into: &buf)
-        }
-    }
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [FfiRnHighlightEntry] {
-        let len: Int32 = try readInt(&buf)
-        var seq = [FfiRnHighlightEntry]()
-        seq.reserveCapacity(Int(len))
-        for _ in 0 ..< len {
-            seq.append(try FfiConverterTypeFfiRnHighlightEntry.read(from: &buf))
         }
         return seq
     }
@@ -65995,10 +65629,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_search_reciters() != 37471) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_configure_rn_sqlite_dir() != 50119) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_rn_delete_note() != 9850) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_configure_rn_sqlite_dir() != 26126) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_rn_get_downloaded_tafseer() != 5831) {
@@ -66007,31 +65638,10 @@ private let initializationResult: InitializationResult = {
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_rn_get_downloaded_translation() != 51476) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_rn_get_highlights_for_surah() != 22469) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_rn_get_note() != 14831) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_rn_get_note_keys_for_surah() != 55661) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_rn_list_bookmarks() != 27210) {
-        return InitializationResult.apiChecksumMismatch
-    }
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_rn_list_downloaded_tafaseer() != 3469) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_rn_list_downloaded_translations() != 30390) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_rn_save_note() != 55617) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_rn_set_bookmarks() != 20637) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_rn_set_highlights() != 49056) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_describe_saved_verse() != 49518) {
