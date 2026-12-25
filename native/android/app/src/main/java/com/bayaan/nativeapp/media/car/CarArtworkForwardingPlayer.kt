@@ -75,7 +75,10 @@ class CarArtworkForwardingPlayer(
     internal fun resolveMetadata(delegateMetadata: MediaMetadata): MediaMetadata {
         if (!isCarModeActive()) return delegateMetadata
         val existingUri = delegateMetadata.artworkUri
-        if (existingUri != null && existingUri.scheme.equals("content", ignoreCase = true)) {
+        if (existingUri != null && existingUri.scheme.equals("content", ignoreCase = true) &&
+            // The phone's picture: a car has its own.
+            !CarArtworkProvider.isSharedFileUri(existingUri)
+        ) {
             return delegateMetadata
         }
         val artwork = nowPlayingArtworkProvider() ?: return delegateMetadata

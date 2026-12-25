@@ -23,8 +23,10 @@ import com.bayaan.core.ffi.FfiCarSectionStyle
 import com.bayaan.core.ffi.FfiCarSnapshot
 import com.bayaan.core.ffi.FfiCarTabKind
 import com.bayaan.core.models.AdhkarTimeWindow
+import com.bayaan.nativeapp.media.RemoteCapabilitiesMapper
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.nio.file.Files
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -537,6 +539,39 @@ class CarArtworkKeysAndProviderTest {
         listOf("", "../x", "a/b", "a%2fb", "Mishary", "-a", "a-", "a.png", "a\u0000", "a".repeat(129)).forEach { slug ->
             assertNull("Expected slug '$slug' to be rejected", CarArtworkKeys.reciterKey(slug))
             assertNull("Expected key for '$slug' to be rejected", CarArtworkKeys.parseKey("reciter-$slug"))
+        }
+    }
+
+    @Test
+    fun otherProcessesReadOnlyThePicturesShippedWithTheApp() {
+        val data = File(context.filesDir, "bayaan_data")
+        val photo = File(data, "reciter-images/Shared Only Here (1).jpeg").apply { parentFile!!.mkdirs() }
+        val secret = File(context.filesDir, "bayaan_user.db")
+        val link = File(data, "reciter-images/link.png")
+        try {
+            photo.writeText("the picture as it is")
+            secret.writeText("private")
+            val uri = RemoteCapabilitiesMapper.sanitizeArtworkUri(photo.toURI().toString().replace("file:/", "file:///"))!!
+            assertEquals("content", uri.scheme)
+            assertTrue(CarArtworkProvider.isSharedFileUri(uri))
+            assertEquals("image/jpeg", provider.getType(uri))
+            val read = ParcelFileDescriptor.AutoCloseInputStream(provider.openFile(uri, "r")!!).use { it.readBytes() }
+            assertEquals("the picture as it is", read.decodeToString())
+            assertNull(provider.openFile(uri, "rw"))
+
+            assertNull(CarArtworkProvider.sharedUriFor(secret))
+            assertNull(CarArtworkProvider.sharedUriFor(File(data, "data/quran.db")))
+            for (path in listOf(
+                "../bayaan_user.db", "reciter-images/../../bayaan_user.db", "reciter-images/..png/../x.png",
+                "data/quran.db", "reciter-images/a.db", "uploads/a.png", "/etc/hosts.png", "reciter-images/",
+            )) {
+                assertNull(path, CarArtworkKeys.sharedFileKey(path))
+                assertNull(path, CarArtworkKeys.parseKey("file-" + CarArtworkKeys.encodeBase64Url(path)))
+            }
+            Files.createSymbolicLink(link.toPath(), secret.toPath())
+            assertNull(provider.openFile(CarArtworkProvider.sharedUriFor(link)!!, "r"))
+        } finally {
+            listOf(photo, secret, link).forEach { it.delete() }
         }
     }
 

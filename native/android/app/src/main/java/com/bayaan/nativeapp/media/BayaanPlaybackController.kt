@@ -40,6 +40,7 @@ import com.bayaan.nativeapp.core.model.PlaybackStatus
 import com.bayaan.nativeapp.core.model.ReciterRewayah
 import com.bayaan.nativeapp.core.model.RewayahId
 import com.bayaan.nativeapp.core.model.VerseKey
+import com.bayaan.nativeapp.media.car.CarArtworkKeys
 import com.bayaan.nativeapp.migration.AndroidUpgradeState
 import com.google.common.util.concurrent.ListenableFuture
 import java.io.File
@@ -1140,7 +1141,7 @@ class BayaanPlaybackController(
 
         /** The launcher icon as a file, which is what a media session can show. */
         private fun appIconFile(context: Context): File? = runCatching {
-            val file = File(context.cacheDir, "lock-screen-app-icon.png")
+            val file = File(context.cacheDir, CarArtworkKeys.APP_ICON_FILE)
             if (!file.isFile || file.length() == 0L) {
                 val icon = context.packageManager.getApplicationIcon(context.packageName)
                 file.outputStream().use { output ->
