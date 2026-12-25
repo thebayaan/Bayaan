@@ -154,7 +154,7 @@ internal fun MushafViewModel.hydrateRustCatalogs() {
 internal fun MushafViewModel.observeUnitMarks() {
     val source = unitMarksSource ?: return
     val places = _uiState
-        .map { Triple(it.rewayah, it.script, activeWindowFor(it.currentPage, it.readingMode)) }
+        .map { Triple(it.rewayah, it.script, activeWindowFor(it.currentPage, it.readingMode) + verseWindowFor(it.currentPage)) }
         .distinctUntilChanged()
     viewModelScope.launch {
         combine(

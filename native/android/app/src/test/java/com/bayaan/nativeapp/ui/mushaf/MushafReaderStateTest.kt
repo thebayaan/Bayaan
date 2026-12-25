@@ -84,7 +84,10 @@ class MushafReaderStateTest {
         override val uiState = MutableStateFlow(PlayerUiState())
         override val miniPlayerState = MutableStateFlow(MiniPlayerState())
         override val activeVerseKey = MutableStateFlow<VerseKey?>(null)
-        override fun dispatch(command: AudioCommand) = Unit
+        val commands = mutableListOf<AudioCommand>()
+        override fun dispatch(command: AudioCommand) {
+            commands += command
+        }
     }
 
     private class Reader(
@@ -513,6 +516,20 @@ class MushafReaderStateTest {
             viewModel.uiState.value.toast?.i18nKey,
         )
         assertEquals(RewayahId.HAFS, reader.session.repository.observePreferences().value.rewayah)
+    }
+
+    @Test
+    fun aVerseOfferedToPlayAsksForAReciterFirst() = withReader("offered_play") { reader ->
+        MushafSearchFlash.offer(VerseKey(2, 255), emptyList(), plays = true)
+        val viewModel = reader.open(page = 42, verse = VerseKey(2, 255))
+        advanceUntilIdle()
+        assertEquals(VerseKey(2, 255), viewModel.uiState.value.pendingPlaybackStart)
+        assertTrue(reader.player.commands.isEmpty())
+
+        // An offer counts once.
+        val again = reader.open(page = 42, verse = VerseKey(2, 255))
+        advanceUntilIdle()
+        assertNull(again.uiState.value.pendingPlaybackStart)
     }
 
     @Test

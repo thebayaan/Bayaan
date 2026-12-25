@@ -20,6 +20,7 @@ import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
@@ -27,7 +28,10 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.buildAnnotatedString
@@ -140,7 +144,10 @@ class VerseByVerseScreenTest {
         // @ai-start
         onWordTap: (VerseKey) -> Unit = {},
         pageDesign: MushafPageDesign? = null,
-        startsAtEnd: Boolean = false,
+        continuous: ContinuousVerseList? = null,
+        jumpPage: Int = page,
+        onShownPage: (Int) -> Unit = {},
+        followsToNextPage: Boolean = true,
         // @ai-end
     ) {
         val i18n = remember {
@@ -190,7 +197,10 @@ class VerseByVerseScreenTest {
                         isJumpTarget = isJumpTarget,
                         askedSurah = askedSurah,
                         pageDesign = pageDesign,
-                        startsAtEnd = startsAtEnd,
+                        continuous = continuous,
+                        jumpPage = jumpPage,
+                        onShownPage = onShownPage,
+                        followsToNextPage = followsToNextPage,
                     )
                 }
             }
@@ -290,32 +300,6 @@ class VerseByVerseScreenTest {
         composeRule.waitForIdle()
         row("2:16").assertIsDisplayed()
         row("2:6").assertDoesNotExist()
-    }
-
-    @Test
-    fun aPageWaitingAtItsEndMovesToItsTopOnlyForAJump() = withSession { session ->
-        val rows = entries(session, 3)
-        var startsAtEnd by mutableStateOf(true)
-        var jumps by mutableStateOf(1)
-        composeRule.setContent {
-            VerseList(session, 3, rows, jumpCount = jumps, isJumpTarget = false, startsAtEnd = startsAtEnd)
-        }
-        composeRule.waitForIdle()
-        row("2:16").assertIsDisplayed()
-
-        // The reader scrolls up into the page.
-        startsAtEnd = false
-        composeRule.waitForIdle()
-        row("2:16").assertIsDisplayed()
-
-        // It waits above the page being read again, then a jump goes to a page above it.
-        startsAtEnd = true
-        composeRule.waitForIdle()
-        startsAtEnd = false
-        jumps = 2
-        composeRule.waitForIdle()
-        row("2:6").assertIsDisplayed()
-        row("2:16").assertDoesNotExist()
     }
 
     @Test
@@ -501,18 +485,202 @@ class VerseByVerseScreenTest {
         assertEquals(listOf(112, 113, 114), entries(session, 604).pageLabelSurahs())
     }
 
-    @Test
-    fun aPageReachedFromBelowStartsAtItsEnd() = withSession { session ->
-        val rows = entries(session, 3)
-        var loaded by mutableStateOf(emptyList<VerseByVerseDisplayEntry>())
-        composeRule.setContent {
-            VerseList(session, 3, loaded, isLoading = loaded.isEmpty(), startsAtEnd = true)
+    // @ai-end
+
+    // @ai-start
+    /** The reader's side of the continuous list: the pages around the one being read are loaded. */
+    private inner class ContinuousReader(val session: StagedRustSession, page: Int, private val rewayah: RewayahId) {
+        var loaded by mutableStateOf(emptyMap<Int, List<VerseByVerseDisplayEntry>>())
+        var page by mutableStateOf(page)
+        var jumpPage by mutableStateOf(page)
+        var jumps by mutableStateOf(0)
+        var playing by mutableStateOf(emptySet<VerseKey>())
+        var failed by mutableStateOf(emptySet<Int>())
+        var followsToNextPage by mutableStateOf(true)
+
+        fun load(vararg pages: Int) {
+            loaded = pages.associateWith { entries(session, it, rewayah) }
+            composeRule.waitForIdle()
         }
+
+        fun jumpTo(target: Int) {
+            page = target
+            jumpPage = target
+            jumps++
+            composeRule.waitForIdle()
+        }
+
+        @Composable
+        fun Content() {
+            val list = remember(loaded, failed) { ContinuousVerseList(loaded, failed) }
+            VerseList(
+                session = session,
+                page = page,
+                entries = emptyList(),
+                rewayah = rewayah,
+                playing = playing,
+                isAudioPlaying = playing.isNotEmpty(),
+                jumpCount = jumps,
+                continuous = list,
+                jumpPage = jumpPage,
+                onShownPage = { page = it },
+                followsToNextPage = followsToNextPage,
+            )
+        }
+
+        fun top(key: String) = row(key).fetchSemanticsNode().positionInRoot.y
+    }
+
+    private fun withContinuous(page: Int, rewayah: RewayahId = RewayahId.HAFS, block: (ContinuousReader) -> Unit) =
+        withSession { session ->
+            val reader = ContinuousReader(session, page, rewayah)
+            composeRule.setContent { reader.Content() }
+            block(reader)
+        }
+
+    private fun list() = composeRule.onNode(hasScrollToIndexAction())
+
+    @Test
+    fun theContinuousListRunsFromOnePageIntoTheNext() = withContinuous(3) { reader ->
+        reader.load(2, 3, 4, 5)
+        row("2:6").assertIsDisplayed()
+        list().performScrollToNode(hasTestTag("reading_list_row_2:17"))
         composeRule.waitForIdle()
-        loaded = rows
+        row("2:16").assertExists()
+        row("2:17").assertExists()
+        list().performScrollToNode(hasTestTag("reading_list_row_2:24"))
+        composeRule.waitForIdle()
+        assertEquals("the page being read is reported", 4, reader.page)
+    }
+
+    @Test
+    fun pagesThatLoadAroundTheScreenDoNotMoveIt() = withContinuous(300) { reader ->
+        reader.load(300, 301)
+        val first = (reader.loaded.getValue(300).first { it is VerseByVerseDisplayEntry.VerseRow } as VerseByVerseDisplayEntry.VerseRow)
+            .readingVerse.rowKey
+        val top = reader.top(first)
+        reader.load(299, 300, 301, 302)
+        assertEquals(top, reader.top(first), 1f)
+        // Loading everything again, as for another rewayah or text size, comes back to the page.
+        reader.loaded = emptyMap()
+        composeRule.waitForIdle()
+        assertEquals(300, reader.page)
+        reader.load(299, 300, 301, 302)
+        row(first).assertIsDisplayed()
+        assertEquals(300, reader.page)
+    }
+
+    @Test
+    fun aJumpOfTheContinuousListWaitsForItsPage() = withContinuous(3) { reader ->
+        reader.load(2, 3, 4, 5)
+        reader.jumpTo(500)
+        assertEquals("the page that was left is not reported", 500, reader.page)
+        reader.load(499, 500, 501, 502)
+        val first = (reader.loaded.getValue(500).first { it is VerseByVerseDisplayEntry.VerseRow } as VerseByVerseDisplayEntry.VerseRow)
+            .readingVerse.rowKey
+        row(first).assertIsDisplayed()
+        assertEquals(500, reader.page)
+    }
+
+    @Test
+    fun theContinuousListFollowsTheRecitationAcrossPages() = withContinuous(3) { reader ->
+        reader.load(2, 3, 4, 5)
+        reader.playing = setOf(VerseKey(2, 17))
+        composeRule.waitForIdle()
+        row("2:17").assertIsDisplayed()
+        assertEquals(4, reader.page)
+    }
+
+    @Test
+    fun theRecitedVerseIsReachedAlsoWhenPagesChangeOnTheWay() = withContinuous(4) { reader ->
+        reader.load(2, 3, 4, 5)
+        composeRule.mainClock.autoAdvance = false
+        reader.playing = setOf(VerseKey(2, 25))
+        composeRule.mainClock.advanceTimeBy(100)
+        // The reader's page turns with the recitation: page 2 leaves, and every row gets a lower index.
+        reader.loaded = (4..7).associateWith { entries(reader.session, it) }
+        composeRule.mainClock.advanceTimeBy(3_000)
+        composeRule.mainClock.autoAdvance = true
+        composeRule.waitForIdle()
+        row("2:25").assertIsDisplayed()
+        assertEquals(5, reader.page)
+    }
+
+    @Test
+    fun withoutPageTurnsTheListFollowsTheRecitationOnItsPageOnly() = withContinuous(3) { reader ->
+        reader.followsToNextPage = false
+        reader.load(2, 3, 4, 5)
+        reader.playing = setOf(VerseKey(2, 16))
         composeRule.waitForIdle()
         row("2:16").assertIsDisplayed()
-        row("2:6").assertDoesNotExist()
+        reader.playing = setOf(VerseKey(2, 24))
+        composeRule.waitForIdle()
+        row("2:24").assertDoesNotExist()
+    }
+
+    @Test
+    fun aJumpDuringATouchStillLetsTheListReportItsPage() = withContinuous(3) { reader ->
+        reader.load(2, 3, 4, 5)
+        list().performTouchInput {
+            down(center)
+            moveBy(Offset(0f, -200f))
+        }
+        reader.jumpTo(5)
+        list().performTouchInput { up() }
+        composeRule.waitForIdle()
+        list().performScrollToNode(hasTestTag("reading_list_row_2:24"))
+        composeRule.waitForIdle()
+        assertEquals(4, reader.page)
+    }
+
+    @Test
+    fun aPageThatStartsInsideAVerseIsReportedAsItself() = withContinuous(355, RewayahId.WARSH) { reader ->
+        reader.load(354, 355, 356, 357)
+        assertEquals("the row began on page 354", 355, reader.page)
+        reader.jumpTo(356)
+        assertEquals(356, reader.page)
+    }
+
+    @Test
+    fun loadingEverythingAgainAfterScrollingUpKeepsThePagesTop() = withContinuous(300) { reader ->
+        reader.load(299, 300, 301, 302)
+        list().performTouchInput { swipeUp(startY = centerY, endY = centerY - 300f) }
+        composeRule.waitForIdle()
+        list().performTouchInput { swipeDown(startY = centerY, endY = centerY + 40f) }
+        composeRule.waitForIdle()
+        val page = reader.page
+        reader.loaded = emptyMap()
+        composeRule.waitForIdle()
+        reader.load(299, 300, 301, 302)
+        assertEquals(page, reader.page)
+        val first = (reader.loaded.getValue(page).first { it is VerseByVerseDisplayEntry.VerseRow } as VerseByVerseDisplayEntry.VerseRow)
+        row(first.readingVerse.rowKey).assertIsDisplayed()
+    }
+
+    @Test
+    fun aPageThatCannotBeReadDoesNotHoldTheList() = withContinuous(3) { reader ->
+        reader.failed = setOf(3)
+        reader.load(2, 4, 5)
+        composeRule.onNodeWithText("Couldn't load", substring = true).assertExists()
+        reader.jumpTo(5)
+        assertEquals(5, reader.page)
+        row("2:25").assertIsDisplayed()
+    }
+
+    @Test
+    fun aVerseThatCrossesAPageIsOneRowOfTheContinuousList() = withSession { session ->
+        // Warsh joins Hafs 24:36 and 24:37, on pages 354 and 355.
+        val pages = (353..356).associateWith { entries(session, it, RewayahId.WARSH) }
+        val list = ContinuousVerseList(pages)
+        fun words(entries: List<VerseByVerseDisplayEntry>) =
+            entries.filterIsInstance<VerseByVerseDisplayEntry.VerseRow>().flatMap { it.readingVerse.words }.map { it.wordId to it.isAyahEnd }
+        val shown = words(list.entries)
+        assertEquals("no word twice", shown.distinct(), shown)
+        assertEquals("and none missing", words(pages.values.flatten()).toSet(), shown.toSet())
+        val crossing = list.entries[list.startOf(355)] as VerseByVerseDisplayEntry.VerseRow
+        assertEquals("page 355 starts in the row of page 354", 354, crossing.readingVerse.pageNumber.toInt())
+        assertEquals(list.entries.indices.map(list::keyAt).distinct().size, list.entries.size)
+        assertEquals(604, ContinuousVerseList(emptyMap()).entries.size)
     }
     // @ai-end
 

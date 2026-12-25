@@ -40,10 +40,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.bayaan.nativeapp.core.AudioCommand
 import com.bayaan.nativeapp.core.BayaanRepository
 import com.bayaan.nativeapp.core.PlayerBridge
-import com.bayaan.nativeapp.core.RustQuranMetadata
 import com.bayaan.nativeapp.core.model.RewayahId
 import com.bayaan.nativeapp.core.model.VerseKey
 import com.bayaan.nativeapp.hifz.AppRecitation
@@ -56,6 +54,7 @@ import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.ui.components.AdaptiveActionSheet
 import com.bayaan.nativeapp.ui.components.icons.BayaanIcon
 import com.bayaan.nativeapp.ui.components.icons.BayaanIconImage
+import com.bayaan.nativeapp.ui.mushaf.MushafSearchFlash
 import com.bayaan.nativeapp.ui.theme.Bayaan
 import kotlinx.coroutines.launch
 
@@ -72,7 +71,7 @@ private const val AYAH_MAX_HEIGHT_SHARE = 0.35f
 @Composable
 fun WhichAyahSheet(
     repository: BayaanRepository,
-    playerBridge: PlayerBridge,
+    @Suppress("UNUSED_PARAMETER") playerBridge: PlayerBridge,
     onOpenVerse: (VerseKey) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -82,14 +81,13 @@ fun WhichAyahSheet(
         LaunchedEffect(Unit) { onDismiss() }
         return
     }
-    WhichAyahSheet(recitation, repository, playerBridge, onOpenVerse, onDismiss)
+    WhichAyahSheet(recitation, repository, onOpenVerse, onDismiss)
 }
 
 @Composable
 private fun WhichAyahSheet(
     recitation: AppRecitation,
     repository: BayaanRepository,
-    playerBridge: PlayerBridge,
     onOpenVerse: (VerseKey) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -114,17 +112,9 @@ private fun WhichAyahSheet(
             controller.closeWhichAyah().join()
             onDismiss()
             val verse = VerseKey(ayah.surah, ayah.ayah)
+            // The reader plays it: only there can it ask for a reciter when none was chosen.
+            if (isPlaying) MushafSearchFlash.offer(verse, emptyList(), plays = true)
             onOpenVerse(verse)
-            if (isPlaying) {
-                val lastAyah = RustQuranMetadata.maxAyahForSurah(ayah.surah) ?: ayah.ayah
-                playerBridge.dispatch(
-                    AudioCommand.PlayMushafFromVerse(
-                        start = verse,
-                        rangeStart = verse,
-                        rangeEnd = VerseKey(ayah.surah, lastAyah),
-                    ),
-                )
-            }
         }
     }
 
