@@ -32,9 +32,6 @@ public struct MiniPlayerView: View {
 
     @State private var isExpandDragActive = false
     @GestureState private var isDragging = false
-    #if os(iOS)
-    @State private var tapJournal = MiniPlayerTapRescue.Journal()
-    #endif
 
     public init(
         player: BayaanAudioPlayer,
@@ -119,7 +116,7 @@ public struct MiniPlayerView: View {
         return HStack(spacing: 10) {
                 // Separate VoiceOver hit target for expanding full player (`MiniPlayer/index.tsx:76-89`)
                 Button {
-                    noteAction()
+                    guard buttonMayAct() else { return }
                     onTapExpand()
                 } label: {
                     HStack(spacing: 10) {
@@ -149,7 +146,7 @@ public struct MiniPlayerView: View {
 
                 // Single Play/Pause button (`MiniPlayer/index.tsx:112-129`)
                 Button {
-                    noteAction()
+                    guard buttonMayAct() else { return }
                     togglePlayback()
                 } label: {
                     Group {
@@ -200,9 +197,11 @@ public struct MiniPlayerView: View {
             .accessibilityElement(children: .contain)
     }
 
-    private func noteAction() {
+    private func buttonMayAct() -> Bool {
         #if os(iOS)
-        tapJournal.buttonActed()
+        return MiniPlayerTapRescue.buttonMayAct()
+        #else
+        return true
         #endif
     }
 
@@ -221,7 +220,7 @@ public struct MiniPlayerView: View {
     private var tapRescue: some View {
         #if os(iOS)
         if hostedInBottomAccessory, Self.rescuesTaps {
-            MiniPlayerTapRescue(journal: tapJournal) { fromLeading, width in
+            MiniPlayerTapRescue { fromLeading, width in
                 if Self.isOnPlayButton(fromLeading: fromLeading, width: width) {
                     togglePlayback()
                 } else {

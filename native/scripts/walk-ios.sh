@@ -79,6 +79,7 @@ touch "$work/started"
 cleanup() {
   [[ -z "${helper:-}" ]] || kill "$helper" 2>/dev/null || true
   [[ -z "${services:-}" ]] || kill "$services" 2>/dev/null || true
+  [[ -z "${listener:-}" ]] || kill "$listener" 2>/dev/null || true
   [[ ! -e "$work/offline" ]] || network on
   xcrun simctl shutdown "$UDID" >/dev/null 2>&1 || true
   rm -rf "$work"
@@ -307,6 +308,11 @@ watch_for_hangs &
 watcher=$!
 help_flows &
 helper=$!
+# What the mini player says about each tap on it. Written while the walk runs, so that a walk that is cut
+# short has it too.
+xcrun simctl spawn "$UDID" log stream --level info --style compact \
+  --predicate 'subsystem == "com.bayaan.app" AND category == "MiniPlayer"' >"$OUT/mini-player.log" 2>/dev/null &
+listener=$!
 xcodebuild test-without-building \
   -project Bayaan.xcodeproj \
   -scheme Bayaan \
@@ -325,8 +331,8 @@ xcodebuild test-without-building \
   COMPILER_INDEX_STORE_ENABLE=NO \
   2>&1 | tee "$OUT/xcodebuild.log" | grep --line-buffered -E "^Test (Case|Suite) |: error: |TEST EXECUTE|^by hand: |^memory: "
 status=${PIPESTATUS[0]}
-kill "$watcher" "$helper" 2>/dev/null
-wait "$watcher" "$helper" 2>/dev/null
+kill "$watcher" "$helper" "$listener" 2>/dev/null
+wait "$watcher" "$helper" "$listener" 2>/dev/null
 set -e
 
 if [[ -d "$work/walk.xcresult" ]]; then
@@ -335,6 +341,10 @@ if [[ -d "$work/walk.xcresult" ]]; then
   xcrun xcresulttool get test-results tests --path "$work/walk.xcresult" >"$work/tests.json" ||
     echo "warning: the results could not be read"
 fi
+
+# How often the mini player missed a tap, and how often its rescue came too early or saw nothing to do.
+sed -nE 's/.*(The mini player.*|A touch over the mini player.*)/mini player: \1/p' "$OUT/mini-player.log" 2>/dev/null |
+  sort | uniq -c || true
 
 failed=0
 python3 -I - "$work/tests.json" "$OUT/xcodebuild.log" <<'PY' || failed=1
