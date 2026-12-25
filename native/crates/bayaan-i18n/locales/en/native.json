@@ -48,5 +48,8 @@
   "queue": {
     "sectionExpanded": "Expanded",
     "sectionCollapsed": "Collapsed"
+  },
+  "uploads": {
+    "diskFull": "There isn't enough free storage to import this file. Free up some space, then try again."
   }
 }

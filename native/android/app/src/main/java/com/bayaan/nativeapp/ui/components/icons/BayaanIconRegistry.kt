@@ -51,6 +51,8 @@ internal fun resolveBayaanIcon(icon: BayaanIcon, filled: Boolean): ImageVector =
         BayaanIcon.Hifz -> if (filled) HifzFilledVector else HifzOutlineVector
         BayaanIcon.Plus -> PlusOutlineVector
         BayaanIcon.Menu -> MenuOutlineVector
+        BayaanIcon.Sidebar -> SidebarOutlineVector
+        BayaanIcon.Logo -> LogoVector
     }
 
 /** Icons that ship a distinct filled variant in production `Icons.tsx`. */

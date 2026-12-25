@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -21,12 +22,18 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -36,10 +43,12 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.graphics.ColorUtils
 import com.bayaan.nativeapp.R
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.ui.components.icons.BayaanIcon
@@ -76,13 +85,18 @@ object TabletLayout {
     }
 }
 
-/**
- * Resolves the sidebar collapse/expand chevron direction for the active layout direction:
- * - LTR (sidebar docked on left edge): expanded -> [BayaanIcon.ChevronLeft], collapsed -> [BayaanIcon.ChevronRight]
- * - RTL (sidebar docked on right edge): expanded -> [BayaanIcon.ChevronRight], collapsed -> [BayaanIcon.ChevronLeft]
- */
-internal fun sidebarToggleIcon(labelled: Boolean, isRtl: Boolean): BayaanIcon =
-    if (labelled xor isRtl) BayaanIcon.ChevronLeft else BayaanIcon.ChevronRight
+/** Text here follows the system's font size only this far, so that labels still fit the width. */
+private const val MAX_FONT_SCALE = 1.3f
+
+private val LOGO_ON_LIGHT = Color(0xFF101820)
+
+/** The theme's background, slightly darker, or lighter in a dark theme (`TabletSidebar.tsx`). */
+private fun sidebarBackground(background: Color, isDark: Boolean): Color {
+    val hsl = FloatArray(3)
+    ColorUtils.colorToHSL(background.toArgb(), hsl)
+    hsl[2] *= if (isDark) 1.05f else 0.98f
+    return Color(ColorUtils.HSLToColor(hsl))
+}
 
 /**
  * Tablet & foldable leading sidebar (`components/tablet/TabletSidebar.tsx`): Home, Surahs, Search,
@@ -112,147 +126,197 @@ fun BayaanTabletSidebar(
     val colors = Bayaan.colors
     val strings = LocalBayaanStrings.current
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    val width = TabletLayout.railWidth(widthDp, labelled)
-    Column(
-        modifier = modifier
-            .width(width)
-            .fillMaxHeight()
-            .background(colors.backgroundSecondary)
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .padding(horizontal = 10.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+    val density = LocalDensity.current
+    val edge = colors.text(0.08f)
+    val iconSize = if (labelled) 22.dp else 24.dp
+    val tabItem: @Composable (TabBarItem) -> Unit = { item ->
+        val selected = item.key == selectedKey
+        SidebarEntry(
+            key = item.key,
+            label = item.label,
+            selected = selected,
+            labelled = labelled,
+            onClick = { onSelect(item) },
+        ) { tint ->
+            BayaanIconImage(
+                icon = item.icon,
+                contentDescription = null,
+                tint = tint,
+                filled = selected,
+                modifier = Modifier.requiredSize(if (item.icon == BayaanIcon.Quran) iconSize * 1.2f else iconSize),
+            )
+        }
+    }
+    CompositionLocalProvider(
+        LocalDensity provides Density(density.density, minOf(density.fontScale, MAX_FONT_SCALE)),
     ) {
-        val showToggle = canToggleCollapse && onToggleCollapsed != null
-        if (labelled || showToggle) {
-            Row(
+        Column(
+            modifier = modifier
+                .width(TabletLayout.railWidth(widthDp, labelled))
+                .fillMaxHeight()
+                .background(sidebarBackground(colors.background, colors.isDark))
+                .drawBehind {
+                    val x = if (isRtl) 0f else size.width
+                    drawLine(edge, Offset(x, 0f), Offset(x, size.height), BayaanDimens.HairlineThickness.toPx())
+                }
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(start = 8.dp, top = 12.dp, end = 8.dp, bottom = 8.dp),
+        ) {
+            SidebarHeader(
+                labelled = labelled,
+                isRtl = isRtl,
+                onToggleCollapsed = onToggleCollapsed.takeIf { canToggleCollapse },
+            )
+            // The last tab is Settings, pinned below the list; the one before it is Collection.
+            val collection = items[items.lastIndex - 1]
+            Column(
                 modifier = Modifier
+                    .weight(1f)
                     .fillMaxWidth()
-                    .padding(bottom = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = if (labelled) Arrangement.spacedBy(8.dp) else Arrangement.Center,
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                if (labelled) {
+                items.take(items.lastIndex - 1).forEach { tabItem(it) }
+                if (onOpenAdhkar != null && adhkarLabel != null) {
+                    SidebarEntry(
+                        key = "adhkar",
+                        label = adhkarLabel,
+                        selected = selectedKey == "adhkar",
+                        labelled = labelled,
+                        onClick = onOpenAdhkar,
+                    ) { tint ->
+                        BayaanIconImage(
+                            icon = BayaanIcon.Tasbih,
+                            contentDescription = null,
+                            tint = tint,
+                            modifier = Modifier.requiredSize(iconSize),
+                        )
+                    }
+                }
+                if (labelled && sections.isNotEmpty()) {
                     Text(
-                        text = stringResource(R.string.app_name),
-                        style = Bayaan.type.style(18f, FontWeight.SemiBold),
-                        color = colors.text,
+                        // Letter case and spacing would break up Arabic script.
+                        text = if (strings.isRtl) collection.label else collection.label.uppercase(),
+                        style = Bayaan.type.style(13f, FontWeight.Bold).copy(
+                            letterSpacing = if (strings.isRtl) 0.sp else 0.6.sp,
+                        ),
+                        color = colors.text(0.55f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier
-                            .weight(1f)
-                            .padding(start = 12.dp),
+                            .padding(start = 12.dp, end = 12.dp, top = 16.dp, bottom = 4.dp)
+                            .testTag("sidebar_collection_header")
+                            .semantics { heading() },
                     )
+                    sections.forEach { section ->
+                        val selected = section.key == selectedKey
+                        SidebarEntry(
+                            key = section.key,
+                            label = section.label,
+                            selected = selected,
+                            labelled = true,
+                            onClick = { onSelectSection(section.key) },
+                        ) { tint ->
+                            Icon(
+                                imageVector = if (selected) section.selectedIcon else section.icon,
+                                contentDescription = null,
+                                tint = tint,
+                                modifier = Modifier.requiredSize(iconSize),
+                            )
+                        }
+                    }
+                } else {
+                    tabItem(collection)
                 }
-                if (showToggle) {
-                    val toggleIcon = sidebarToggleIcon(labelled = labelled, isRtl = isRtl)
-                    val toggleDescription = if (labelled) {
+            }
+            Box(modifier = Modifier.padding(top = 8.dp)) { tabItem(items.last()) }
+            if (dockedPlayer != null) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 16.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    dockedPlayer()
+                }
+            }
+        }
+    }
+}
+
+/** The logo, the app's name when [labelled], and the button that folds the sidebar, if it can fold. */
+@Composable
+private fun SidebarHeader(
+    labelled: Boolean,
+    isRtl: Boolean,
+    onToggleCollapsed: (() -> Unit)?,
+) {
+    val colors = Bayaan.colors
+    val strings = LocalBayaanStrings.current
+    val logo: @Composable (Dp) -> Unit = { size ->
+        BayaanIconImage(
+            icon = BayaanIcon.Logo,
+            contentDescription = null,
+            tint = if (colors.isDark) Color.White else LOGO_ON_LIGHT,
+            modifier = Modifier.size(size),
+        )
+    }
+    val toggle: @Composable () -> Unit = {
+        if (onToggleCollapsed != null) {
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .testTag("tablet_sidebar_toggle_button")
+                    .clickable(role = Role.Button, onClick = onToggleCollapsed),
+                contentAlignment = Alignment.Center,
+            ) {
+                BayaanIconImage(
+                    icon = BayaanIcon.Sidebar,
+                    contentDescription = if (labelled) {
                         strings.get("common:actions.hideSidebar", fallback = "Hide sidebar")
                     } else {
                         strings.get("common:actions.showSidebar", fallback = "Show sidebar")
-                    }
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .testTag("tablet_sidebar_toggle_button")
-                            .clickable(role = Role.Button, onClick = { onToggleCollapsed?.invoke() }),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        BayaanIconImage(
-                            icon = toggleIcon,
-                            contentDescription = toggleDescription,
-                            tint = colors.text(0.65f),
-                            modifier = Modifier
-                                .size(18.dp)
-                                .testTag("tablet_sidebar_toggle_${toggleIcon.name.lowercase()}"),
-                        )
-                    }
-                }
-            }
-        }
-        val tabItem: @Composable (TabBarItem) -> Unit = { item ->
-            val selected = item.key == selectedKey
-            SidebarEntry(
-                key = item.key,
-                label = item.label,
-                selected = selected,
-                labelled = labelled,
-                onClick = { onSelect(item) },
-            ) { tint ->
-                BayaanIconImage(
-                    icon = item.icon,
-                    contentDescription = null,
-                    tint = tint,
-                    filled = selected,
-                    modifier = Modifier.requiredSize(tabIconSize(item.icon)),
+                    },
+                    tint = colors.text(0.55f),
+                    modifier = Modifier
+                        .size(20.dp)
+                        .scale(scaleX = if (isRtl) -1f else 1f, scaleY = 1f),
                 )
             }
         }
-        // The last tab is Settings, pinned below the list; the one before it is Collection.
-        val collection = items[items.lastIndex - 1]
+    }
+    if (labelled) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 12.dp, top = 4.dp, bottom = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            logo(32.dp)
+            Text(
+                text = stringResource(R.string.app_name),
+                style = Bayaan.type.style(18f, FontWeight.SemiBold),
+                color = colors.text,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            toggle()
+        }
+    } else {
         Column(
             modifier = Modifier
-                .weight(1f)
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+                .padding(top = 8.dp, bottom = 16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            items.take(items.lastIndex - 1).forEach { tabItem(it) }
-            if (onOpenAdhkar != null && adhkarLabel != null) {
-                SidebarEntry(
-                    key = "adhkar",
-                    label = adhkarLabel,
-                    selected = selectedKey == "adhkar",
-                    labelled = labelled,
-                    onClick = onOpenAdhkar,
-                ) { tint ->
-                    BayaanIconImage(
-                        icon = BayaanIcon.Tasbih,
-                        contentDescription = null,
-                        tint = tint,
-                        modifier = Modifier.requiredSize(BayaanDimens.TabIconBox),
-                    )
-                }
-            }
-            if (labelled && sections.isNotEmpty()) {
-                Text(
-                    // Letter case and spacing would break up Arabic script.
-                    text = if (strings.isRtl) collection.label else collection.label.uppercase(),
-                    style = Bayaan.type.style(13f, FontWeight.Bold).copy(
-                        letterSpacing = if (strings.isRtl) 0.sp else 0.6.sp,
-                    ),
-                    color = colors.text(0.55f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .padding(start = 12.dp, end = 12.dp, top = 16.dp, bottom = 4.dp)
-                        .testTag("sidebar_collection_header")
-                        .semantics { heading() },
-                )
-                sections.forEach { section ->
-                    val selected = section.key == selectedKey
-                    SidebarEntry(
-                        key = section.key,
-                        label = section.label,
-                        selected = selected,
-                        labelled = true,
-                        onClick = { onSelectSection(section.key) },
-                    ) { tint ->
-                        Icon(
-                            imageVector = if (selected) section.selectedIcon else section.icon,
-                            contentDescription = null,
-                            tint = tint,
-                            modifier = Modifier.requiredSize(BayaanDimens.TabIconBox),
-                        )
-                    }
-                }
-            } else {
-                tabItem(collection)
-            }
+            logo(40.dp)
+            toggle()
         }
-        tabItem(items.last())
-        dockedPlayer?.invoke()
     }
 }
 
@@ -276,7 +340,7 @@ private fun SidebarEntry(
     icon: @Composable (tint: Color) -> Unit,
 ) {
     val colors = Bayaan.colors
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(12.dp)
     val tint = if (selected) colors.text else colors.text(0.55f)
     val itemModifier = Modifier
         .fillMaxWidth()
@@ -288,15 +352,15 @@ private fun SidebarEntry(
     if (labelled) {
         Row(
             modifier = itemModifier
-                .heightIn(min = 48.dp)
+                .heightIn(min = 44.dp)
                 .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Box(modifier = Modifier.size(24.dp), contentAlignment = Alignment.Center) { icon(tint) }
+            Box(modifier = Modifier.width(28.dp), contentAlignment = Alignment.Center) { icon(tint) }
             Text(
                 text = label,
-                style = Bayaan.type.style(14f, if (selected) FontWeight.SemiBold else FontWeight.Medium),
+                style = Bayaan.type.style(17f, if (selected) FontWeight.SemiBold else FontWeight.Medium),
                 color = if (selected) colors.text(0.95f) else colors.text(0.8f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -305,15 +369,15 @@ private fun SidebarEntry(
     } else {
         Column(
             modifier = itemModifier
-                .heightIn(min = 48.dp)
+                .heightIn(min = 60.dp)
                 .padding(vertical = 8.dp, horizontal = 4.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
         ) {
-            Box(modifier = Modifier.size(24.dp), contentAlignment = Alignment.Center) { icon(tint) }
+            Box(modifier = Modifier.height(30.dp), contentAlignment = Alignment.Center) { icon(tint) }
             Text(
                 text = label,
-                style = Bayaan.type.tabLabel(selected),
+                style = Bayaan.type.style(11f, if (selected) FontWeight.SemiBold else FontWeight.Medium),
                 color = if (selected) colors.text(0.95f) else colors.text(0.65f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
