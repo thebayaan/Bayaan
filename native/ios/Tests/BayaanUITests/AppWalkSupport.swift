@@ -40,8 +40,29 @@ class AppWalkCase: XCTestCase {
         let application = XCUIApplication()
         application.launchArguments = arguments
         app = application
-        application.launch()
+        if ProcessInfo.processInfo.environment["BAYAAN_WALK_STORE_BUILD"] == "1" {
+            launchStoreBuild(application, like: arguments)
+        } else {
+            application.launch()
+        }
         require(application.wait(for: .runningForeground, timeout: 60), "the app to run after its launch")
+    }
+
+    /// The store build knows none of the `-Bayaan…` arguments, so a link opens the same screen there.
+    private func launchStoreBuild(_ application: XCUIApplication, like arguments: [String]) {
+        func value(_ name: String) -> String? {
+            guard let index = arguments.firstIndex(of: name), index + 1 < arguments.count else { return nil }
+            return arguments[index + 1]
+        }
+        application.launchArguments = ["-AppleLanguages", value("-AppleLanguages") ?? "(en)"]
+        let link = value("-BayaanOpenURL")
+            ?? value("-BayaanStartMushafPage").map { "bayaan://mushaf?page=\($0)" }
+            ?? value("-BayaanStartTab").map { $0 == "reciters" ? "bayaan://reciter/browse" : "bayaan://\($0)" }
+        if let url = link.flatMap(URL.init(string:)) {
+            application.open(url)
+        } else {
+            application.launch()
+        }
     }
 
     func require(_ condition: Bool, _ expected: @autoclosure () -> String, file: StaticString = #filePath, line: UInt = #line) {
