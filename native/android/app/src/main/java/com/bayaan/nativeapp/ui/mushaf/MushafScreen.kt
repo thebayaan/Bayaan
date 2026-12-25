@@ -473,7 +473,8 @@ fun MushafScreen(
 
                 // Continuous vertical Mushaf scroll: the lines of one page follow those of the page before.
                 // The room for the bars stays when they are hidden, so the text does not jump.
-                ReaderSurface.PAGE_SCROLL ->
+                ReaderSurface.PAGE_SCROLL -> {
+                    FollowRecitedVerse(verticalListState, uiState)
                     LazyColumn(
                         state = verticalListState,
                         contentPadding = PaddingValues(
@@ -494,6 +495,7 @@ fun MushafScreen(
                             )
                         }
                     }
+                }
 
                 // One list of the whole mushaf.
                 ReaderSurface.VERSE_SCROLL -> {
