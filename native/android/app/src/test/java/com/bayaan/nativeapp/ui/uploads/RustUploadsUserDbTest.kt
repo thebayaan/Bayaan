@@ -522,7 +522,7 @@ class RustUploadsUserDbTest {
 
         val result = importer.importUri(Uri.parse("content://${FakeAudioProvider.AUTHORITY}/huge"))
 
-        assertEquals("native:upgrade.diskFull", (result as ImportResult.Failure).reasonKey)
+        assertEquals("native:uploads.diskFull", (result as ImportResult.Failure).reasonKey)
         assertTrue(repo.listUploads().isEmpty())
         assertTrue(userRecitationsDir(repo.filesDir).list().orEmpty().isEmpty())
     }
