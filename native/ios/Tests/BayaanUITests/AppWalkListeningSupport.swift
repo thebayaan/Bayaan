@@ -61,6 +61,26 @@ extension AppWalkCase {
         app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.04)).tap()
     }
 
+    /// Starts the app three times from a link that plays a surah at once, and times how long it takes to
+    /// answer. Once, an iPad gave no answer for 30 s here; `walk-ios.sh` samples the app when it happens.
+    func walkColdLinks() {
+        for (round, surah) in [18, 36, 67].enumerated() {
+            launch(["-BayaanOpenURL", "bayaan://reciter/mishary-alafasi/\(surah)", "-BayaanLanguage", "en"])
+            see(element("reciter_detail_screen"), "the reciter's page after the link", timeout: 60)
+            var slowest = 0.0
+            for _ in 0..<12 {
+                let asked = Date()
+                _ = smallPlayerButton.exists
+                slowest = max(slowest, Date().timeIntervalSince(asked))
+                waitUntil(1) { false }
+            }
+            note(slowest < 8, "start \(round + 1): the app took \(Int(slowest)) s to answer")
+            require(waitUntil(45) { smallPlayerButton.exists && smallPlayerButton.label == "Pause" }, "surah \(surah) to play from the link")
+            shot("surah-\(surah)")
+        }
+        report()
+    }
+
     // MARK: - Player
 
     /// The mini player, or the one in the iPad's sidebar.

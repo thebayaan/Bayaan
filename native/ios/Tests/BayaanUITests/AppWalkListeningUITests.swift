@@ -1,4 +1,5 @@
 // @ai-generated
+import UIKit
 import XCTest
 
 /// Longer walks through listening on an iPhone: downloads, the queue, repeats, speed, the player's text,
@@ -455,5 +456,12 @@ final class AppWalkListeningUITests: AppWalkCase {
         requirePlaying("with the new reciter")
         shot("new-reciter")
         report()
+    }
+
+    // MARK: - Links
+
+    func testN_LinksThatPlay() {
+        flow = "ln"
+        walkColdLinks()
     }
 }

@@ -122,6 +122,10 @@ class GlyphFontTest {
         for (name in listOf("DigitalKhattQuranicV1.otf", "DigitalKhattFont.otf", "DigitalKhattIndoPak.otf")) {
             val file = File(session.assetsDir, "fonts/$name")
             val copy = checkNotNull(FontCopies.copy(context, "static-$name", file, StaticFont::of)) { name }
+            // Robolectric shapes as a new Android does. Android 8 and 9 misplace every mark when this says 1.3.
+            val definitions = checkNotNull(OpenTypeFile.tables(copy.readBytes())?.get("GDEF"))
+            assertEquals("$name: version of GDEF", 0x00010002, definitions.getInt(0))
+            assertEquals("the font itself has variations", 0x00010003, OpenTypeFile.tables(file.readBytes())!!["GDEF"]!!.getInt(0))
             fun draw(font: File) = Bitmap.createBitmap(WIDTH * 3, HEIGHT, Bitmap.Config.ARGB_8888).let { bitmap ->
                 val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
                     typeface = Typeface.createFromFile(font)
@@ -160,7 +164,7 @@ class GlyphFontTest {
     ).use { session ->
         val file = File(session.assetsDir, "fonts/DigitalKhattFont.otf")
         assertNotNull(GlyphFont.load(context, file))
-        val copy = File(context.cacheDir, "font-copies").listFiles().orEmpty().single()
+        val copy = File(context.cacheDir, "font-copies-2").listFiles().orEmpty().single()
         val whole = copy.length()
         copy.writeBytes(copy.readBytes().copyOf(5_000))
         assertNotNull(GlyphFont.load(context, file))
