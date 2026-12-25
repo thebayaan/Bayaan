@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModelStore
 import com.bayaan.nativeapp.core.AudioCommand
 import com.bayaan.nativeapp.core.AudioNotice
 import com.bayaan.core.ffi.FfiAudioChannel
+import com.bayaan.core.ffi.FfiAudioUnitTarget
 import com.bayaan.core.ffi.FfiAudioNoticeKind
 import com.bayaan.core.ffi.FfiAudioNoticePreset
 import com.bayaan.core.ffi.FfiMushafPlaybackSnapshot
@@ -940,6 +941,43 @@ class MushafViewModelTest {
         val range = bridge.singleStart()
         assertEquals(1, range.verseRepeat)
         assertEquals(0, range.rangeRepeat)
+    }
+
+    @Test
+    fun aVerseInsideAHafsVersePlaysAndRepeatsAlone() = withPlayback("verse_units") { _, viewModel, bridge ->
+        fun unit(ayah: Int) = FfiAudioUnitTarget(
+            rewayah = com.bayaan.core.models.RewayahId.WARSH,
+            surah = 1u,
+            ayah = ayah.toUShort(),
+            hafsFirstAyah = 7u,
+            hafsLastAyah = 7u,
+        )
+        // Hafs 1:7 is Warsh 1:6 and 1:7.
+        viewModel.setRewayah(RewayahId.WARSH)
+        advanceUntilIdle()
+        assertEquals(RewayahId.WARSH, viewModel.uiState.value.rewayah)
+        viewModel.playMushafFromVerse(VerseKey(1, 7), "1:7")
+        advanceUntilIdle()
+        val play = bridge.singleStart()
+        assertEquals(VerseKey(1, 7), play.start)
+        assertEquals(unit(7), play.startUnit)
+        assertNull(play.rangeStartUnit)
+
+        bridge.commands.clear()
+        viewModel.configureAbRepeat(VerseKey(1, 7), unitKeys = listOf("1:6"))
+        advanceUntilIdle()
+        val repeat = bridge.singleStart()
+        assertEquals(listOf(unit(6), unit(6), unit(6)), listOf(repeat.startUnit, repeat.rangeStartUnit, repeat.rangeEndUnit))
+        assertEquals(0, repeat.verseRepeat)
+
+        // Two verses in one Hafs verse are a range, not one verse to loop.
+        bridge.commands.clear()
+        viewModel.configureAbRepeat(VerseKey(1, 7), unitKeys = listOf("1:6", "1:7"))
+        advanceUntilIdle()
+        val both = bridge.singleStart()
+        assertEquals(unit(6) to unit(7), both.rangeStartUnit to both.rangeEndUnit)
+        assertEquals(1, both.verseRepeat)
+        assertEquals(0, both.rangeRepeat)
     }
 
     @Test

@@ -12,57 +12,58 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.bayaan.nativeapp.core.AudioCommand
 import com.bayaan.nativeapp.core.BayaanApplication
 import com.bayaan.nativeapp.core.PlayerBridge
-import com.bayaan.nativeapp.core.PlayerUiState
+import com.bayaan.nativeapp.core.WordClip
+import com.bayaan.nativeapp.core.WordClipStatus
 import com.bayaan.nativeapp.core.model.VerseKey
-import com.bayaan.nativeapp.core.toAppModel
+import com.bayaan.nativeapp.i18n.BayaanStrings
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
 /** The recording of a single word on the player's word channel, as the word screens show and stop it. */
 @Stable
 interface WordClipPlayer {
-    /** Verse and position of the word being played, or null. */
-    val playingWord: Pair<VerseKey, Int>?
+    /** The word asked for last and how far its recording got, or null once it ended. */
+    val clip: WordClip?
 
     fun stop()
 }
 
 private object SilentWordClipPlayer : WordClipPlayer {
-    override val playingWord: Pair<VerseKey, Int>? = null
+    override val clip: WordClip? = null
 
     override fun stop() = Unit
 }
 
 private class BridgeWordClipPlayer(
     private val bridge: PlayerBridge,
-    playing: State<Pair<VerseKey, Int>?>,
+    current: State<WordClip?>,
 ) : WordClipPlayer {
-    override val playingWord: Pair<VerseKey, Int>? by playing
+    override val clip: WordClip? by current
 
     override fun stop() = bridge.dispatch(AudioCommand.StopWord)
 }
-
-internal fun playingWordOf(state: PlayerUiState): Pair<VerseKey, Int>? =
-    state.wordState?.takeIf { it.isPlaying }?.let { it.verseKey.toAppModel() to it.position.toInt() }
 
 @Composable
 fun rememberWordClipPlayer(): WordClipPlayer {
     val context = LocalContext.current
     val bridge = remember(context) { (context.applicationContext as? BayaanApplication)?.playerBridge }
         ?: return SilentWordClipPlayer
-    val playing = remember(bridge) { bridge.uiState.map(::playingWordOf).distinctUntilChanged() }
-        .collectAsStateWithLifecycle(initialValue = playingWordOf(bridge.uiState.value))
-    return remember(bridge, playing) { BridgeWordClipPlayer(bridge, playing) }
+    val clip = remember(bridge) { bridge.uiState.map { it.wordClip }.distinctUntilChanged() }
+        .collectAsStateWithLifecycle(initialValue = remember(bridge) { bridge.uiState.value.wordClip })
+    return remember(bridge, clip) { BridgeWordClipPlayer(bridge, clip) }
 }
 
 /** Plays or stops a word, and stops what it played when it leaves the screen (`hooks/useWordAudio.ts`). */
 internal class WordClipControl(private val clip: () -> WordClipPlayer) {
     private var started = false
 
-    fun isPlaying(verseKey: VerseKey, position: Int): Boolean = clip().playingWord == (verseKey to position)
+    /** Null while the word is at rest; [WordClipStatus.FAILED] until it is tried again. */
+    fun statusOf(verseKey: VerseKey, position: Int): WordClipStatus? =
+        clip().clip?.takeIf { it.verseKey == verseKey && it.position == position }?.status
 
     fun toggle(verseKey: VerseKey, position: Int, startClip: () -> Unit) {
-        if (isPlaying(verseKey, position)) {
+        val status = statusOf(verseKey, position)
+        if (status == WordClipStatus.LOADING || status == WordClipStatus.PLAYING) {
             started = false
             clip().stop()
         } else {
@@ -91,4 +92,12 @@ internal fun rememberWordClipControl(clip: WordClipPlayer, key: Any?): WordClipC
         onDispose { control.stopIfStarted() }
     }
     return control
+}
+
+/** What the play button of a word says (`components/sheets/verse-actions/WordCard.tsx`); [idle] at rest. */
+internal fun wordClipLabel(status: WordClipStatus?, strings: BayaanStrings, idle: String): String = when (status) {
+    WordClipStatus.LOADING -> strings.get("common:status.loading", "Loading...")
+    WordClipStatus.PLAYING -> strings.get("common:actions.pause", "Pause")
+    WordClipStatus.FAILED -> strings.get("sheets:wordView.audioFailed", "Couldn't play")
+    null -> idle
 }

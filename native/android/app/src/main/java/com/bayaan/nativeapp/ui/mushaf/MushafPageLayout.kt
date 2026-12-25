@@ -27,6 +27,9 @@ internal val SpreadGap = 12.dp
 /** Height of the reader's top and bottom bars, without the system insets. */
 private val ChromeBarHeight = 60.dp
 
+/** Height of the line that names a page's surah and juz. */
+private val LabelHeight = 16.dp
+
 /** Size and gutters of one mushaf page (`components/mushaf/constants.ts:getMushafLayout`). */
 @Immutable
 internal data class MushafPageMetrics(
@@ -37,8 +40,11 @@ internal data class MushafPageMetrics(
     val padBottom: Dp,
     /** Side padding between the paper and the canvas. */
     val padSide: Dp,
+    /** Lower edge of the toolbar, where the status bar's height lets it reach the page's labels. */
+    val toolbarBottom: Dp = 0.dp,
 ) {
-    val labelTop: Dp get() = padTop - 30.dp
+    /** The surah and juz stay clear of the toolbar, which would cut them in half (RN's covers them). */
+    val labelTop: Dp get() = max(padTop - 30.dp, min(toolbarBottom, padTop - LabelHeight))
     val pageNumberBottom: Dp get() = padBottom - 36.dp
 }
 
@@ -104,6 +110,7 @@ internal fun mushafPageMetrics(
         padTop = if (isCompact) 95.dp else 130.dp,
         padBottom = if (isCompact) 70.dp else 100.dp,
         padSide = 6.dp,
+        toolbarBottom = insetTop + ChromeBarHeight,
     )
 }
 

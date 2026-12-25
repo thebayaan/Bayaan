@@ -94,6 +94,7 @@ import com.bayaan.nativeapp.ui.search.rememberQuranSnippetFont
 import com.bayaan.nativeapp.ui.search.rememberUthmaniLemmaFont
 import com.bayaan.nativeapp.ui.search.rtlMirror
 import com.bayaan.nativeapp.ui.theme.Bayaan
+import com.bayaan.nativeapp.ui.theme.DialogSystemBars
 import com.bayaan.nativeapp.ui.theme.LocalBayaanColors
 import com.bayaan.nativeapp.ui.theme.ReadingThemeSpec
 import kotlinx.coroutines.CoroutineStart
@@ -176,6 +177,7 @@ fun MushafSearchView(
                 dismissOnBackPress = false,
             ),
         ) {
+            DialogSystemBars(isDark = themeSpec.isDark)
             Surface(
                 shape = RoundedCornerShape(20.dp),
                 color = themeSpec.sheetBackground,

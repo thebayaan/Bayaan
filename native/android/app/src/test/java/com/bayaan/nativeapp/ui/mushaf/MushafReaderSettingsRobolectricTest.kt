@@ -311,7 +311,7 @@ class MushafReaderSettingsRobolectricTest {
                 onSelectReciter = { selected.add(it) },
                 onSetPlaybackRate = {},
                 onToggleAutoPageTurn = {},
-                onPlayRange = { _, _, _, _ -> },
+                onPlayRange = { _, _, _, _, _ -> },
                 onClearAbRepeat = {},
                 onDismiss = {},
                 isTablet = false,

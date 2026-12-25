@@ -62,6 +62,7 @@ import com.bayaan.nativeapp.i18n.BayaanLocalizationProvider
 import com.bayaan.nativeapp.i18n.UniFfiRustI18nBridge
 import com.bayaan.nativeapp.ui.components.LocalBayaanRepository
 import com.bayaan.nativeapp.ui.player.sheets.PlaybackSpeed
+import com.bayaan.nativeapp.ui.player.sheets.RepeatSeed
 import com.bayaan.nativeapp.ui.player.sheets.RepeatStudioSheet
 import com.bayaan.nativeapp.ui.player.sheets.SleepTimerSheet
 import com.bayaan.nativeapp.ui.theme.BayaanTheme
@@ -246,12 +247,12 @@ class FullPlayerParityTest {
                     onStart = { _, _ -> },
                     onStop = {},
                     onDismiss = {},
-                    seedAyah = 50,
+                    seed = RepeatSeed(50, 51),
                 )
             }
         }
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("2:50", substring = true).assertExists()
+        composeRule.onNodeWithText("2:50-51", substring = true).assertExists()
     }
 
     // ── Mini player and dock ─────────────────────────────────────────────────

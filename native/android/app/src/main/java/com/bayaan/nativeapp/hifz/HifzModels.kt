@@ -740,6 +740,9 @@ interface HifzEngineAdapter : AutoCloseable {
     fun dismissMistakeWithKind(wordIndex: Int, added: Boolean): HifzStepDiffLe
     fun dismissedMistakes(): List<HifzMistakeEntry>
     fun setCurrentMushafPage(page: Int)
+
+    /** The verses of a page opened during a free take: the next search for the reader starts there. */
+    fun setPageHint(hint: HifzVerseRef?, pageAyat: List<HifzVerseRef>)
     fun checkAutoPageTurn(script: MushafScript): HifzAutoPageTurn?
     fun identicalAyatOf(surah: Int, ayah: Int): List<HifzVerseRef>
     fun markAtChar(

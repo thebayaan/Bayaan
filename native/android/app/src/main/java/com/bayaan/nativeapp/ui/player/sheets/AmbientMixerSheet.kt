@@ -135,6 +135,8 @@ fun AmbientMixerSheet(
 
     fun updateVolume(raw: Float) {
         val stepped = ((raw.coerceIn(0f, 1f) * 20f).roundToInt() / 20f).coerceIn(0f, 1f)
+        // The slider reports a step more than once, and a repeat would start a sound that waits for the recitation.
+        if (stepped == volume) return
         volume = stepped
         val current = selectedSound ?: return
         actions.onSetAmbient(current, true, stepped)

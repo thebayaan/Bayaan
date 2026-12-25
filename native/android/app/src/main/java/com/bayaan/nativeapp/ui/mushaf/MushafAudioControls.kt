@@ -2,34 +2,46 @@ package com.bayaan.nativeapp.ui.mushaf
 
 import androidx.lifecycle.viewModelScope
 import com.bayaan.core.ffi.FfiAudioChannel
+import com.bayaan.core.ffi.FfiAudioUnitTarget
+import com.bayaan.core.ffi.FfiVerseUnit
 import com.bayaan.nativeapp.core.AudioCommand
 import com.bayaan.nativeapp.core.RustQuranMetadata
+import com.bayaan.nativeapp.core.model.RewayahId
 import com.bayaan.nativeapp.core.model.VerseKey
 import com.bayaan.nativeapp.core.toAppModel
+import com.bayaan.nativeapp.core.toFfi
 import com.bayaan.nativeapp.media.MushafPlayerPreferences
 import com.bayaan.nativeapp.ui.mushaf.MushafViewModel.Companion.KEY_AUTO_PAGE_TURN
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 
-/** Plays from [verseKey] to the end of its surah. */
-fun MushafViewModel.playMushafFromVerse(verseKey: VerseKey) {
+/** Plays from [verseKey], or from the shown rewayah's own verse [unitKey] in it, to the end of its surah. */
+fun MushafViewModel.playMushafFromVerse(verseKey: VerseKey, unitKey: String? = null) {
     val lastAyah = RustQuranMetadata.maxAyahForSurah(verseKey.surah)
     startMushafPlayback(
         start = verseKey,
         rangeEnd = lastAyah?.let { VerseKey(verseKey.surah, it) },
+        startUnitKey = unitKey,
     )
 }
 
-/** The only place that starts Mushaf audio. */
+/**
+ * The only place that starts Mushaf audio. The unit keys name verses of the shown rewayah, which can
+ * divide a Hafs verse; [rangeUnitKeys] are the first and last verse of the range.
+ */
 private fun MushafViewModel.startMushafPlayback(
     start: VerseKey,
     rangeStart: VerseKey? = null,
     rangeEnd: VerseKey? = null,
     verseRepeat: Int = 1,
     rangeRepeat: Int = 1,
+    startUnitKey: String? = null,
+    rangeUnitKeys: Pair<String, String>? = null,
 ) {
     restartOnResume = false
+    val rewayah = _uiState.value.rewayah
+    repeatedUnitKeys = rangeUnitKeys?.let { rewayah to it }
     playbackStartJob?.cancel()
     playbackStartJob = viewModelScope.launch {
         val recording = chosenMushafRecording(repository.getReciters(), savedRewayatId)
@@ -44,6 +56,9 @@ private fun MushafViewModel.startMushafPlayback(
             )
             return@launch
         }
+        val startUnit = startUnitKey?.let { audioUnit(rewayah, it) }
+        val firstUnit = rangeUnitKeys?.let { audioUnit(rewayah, it.first) }
+        val lastUnit = rangeUnitKeys?.let { audioUnit(rewayah, it.second) }
         // The verse playing must not go on, or run into its surah's end, while timings load.
         val player = playerBridge.uiState.value
         if (player.activeChannel == FfiAudioChannel.MUSHAF && player.mushafState?.let { it.active && !it.paused } == true) {
@@ -51,7 +66,7 @@ private fun MushafViewModel.startMushafPlayback(
         }
         playerBridge.dispatch(
             AudioCommand.PlayMushafFromVerse(
-                start = start,
+                start = startUnit?.let { VerseKey(it.surah.toInt(), it.hafsFirstAyah.toInt()) } ?: start,
                 rangeStart = rangeStart,
                 rangeEnd = rangeEnd,
                 verseRepeat = verseRepeat,
@@ -59,9 +74,30 @@ private fun MushafViewModel.startMushafPlayback(
                 reciterId = recording.reciterId,
                 rewayatId = recording.id,
                 rate = savedPlaybackRate,
+                startUnit = startUnit,
+                rangeStartUnit = firstUnit.takeIf { lastUnit != null },
+                rangeEndUnit = lastUnit.takeIf { firstUnit != null },
             ),
         )
     }
+}
+
+/** The verse [unitKey] of [rewayah] as the player takes it; null in Hafs, whose keys say it already. */
+private suspend fun MushafViewModel.audioUnit(rewayah: RewayahId, unitKey: String): FfiAudioUnitTarget? {
+    if (rewayah == RewayahId.HAFS) return null
+    val surah = VerseKey.parse(unitKey)?.surah ?: return null
+    return unitsFor(rewayah, surah).firstOrNull { it.key == unitKey }?.toAudioUnit(rewayah)
+}
+
+internal fun FfiVerseUnit.toAudioUnit(rewayah: RewayahId): FfiAudioUnitTarget? {
+    val hafsAyat = hafsKeys.mapNotNull { VerseKey.parse(it)?.ayah }
+    return FfiAudioUnitTarget(
+        rewayah = rewayah.toFfi(),
+        surah = surah,
+        ayah = ayah,
+        hafsFirstAyah = (hafsAyat.firstOrNull() ?: return null).toUShort(),
+        hafsLastAyah = hafsAyat.last().toUShort(),
+    )
 }
 
 /** The playback options were closed: the next one opens on the page again. */
@@ -174,11 +210,21 @@ private fun MushafViewModel.restartFromPlayingVerse() {
         rangeEnd = state.repeatRangeEnd,
         verseRepeat = state.verseRepeatCount,
         rangeRepeat = state.rangeRepeatCount,
+        startUnitKey = state.playingUnitKeys.singleOrNull(),
+        rangeUnitKeys = repeatedUnitKeys
+            ?.takeIf { (rewayah, _) -> rewayah == state.rewayah && state.repeatRangeStart != null }
+            ?.second,
     )
 }
 
 /** Plays the range chosen in the options sheet and remembers its repeat counts. */
-fun MushafViewModel.playSelectedRange(startVerse: VerseKey, endVerse: VerseKey, verseRepeatCount: Int, rangeRepeatCount: Int) {
+fun MushafViewModel.playSelectedRange(
+    startVerse: VerseKey,
+    endVerse: VerseKey,
+    verseRepeatCount: Int,
+    rangeRepeatCount: Int,
+    unitKeys: List<String> = emptyList(),
+) {
     _uiState.update {
         it.copy(savedVerseRepeatCount = verseRepeatCount, savedRangeRepeatCount = rangeRepeatCount)
     }
@@ -189,17 +235,25 @@ fun MushafViewModel.playSelectedRange(startVerse: VerseKey, endVerse: VerseKey, 
             it.copy(verseRepeatCount = verseRepeatCount, rangeRepeatCount = rangeRepeatCount)
         }
     }
-    configureAbRepeat(startVerse, endVerse, verseRepeatCount, rangeRepeatCount)
+    configureAbRepeat(
+        startVerse = startVerse,
+        endVerse = endVerse,
+        unitKeys = unitKeys,
+        verseRepeatCount = verseRepeatCount,
+        rangeRepeatCount = rangeRepeatCount,
+    )
 }
 
 /**
  * Starts playback of `startVerse..endVerse`. A count of 0 is endless: by default one verse loops
- * as a verse and several loop as a range.
+ * as a verse and several loop as a range. [unitKeys] are the chosen verses in the shown rewayah's own
+ * numbering, in order; they keep the range to those verses where the rewayah divides a Hafs verse.
  */
 fun MushafViewModel.configureAbRepeat(
     startVerse: VerseKey,
     endVerse: VerseKey = startVerse,
-    verseRepeatCount: Int = if (startVerse == endVerse) 0 else 1,
+    unitKeys: List<String> = emptyList(),
+    verseRepeatCount: Int = if (unitKeys.size == 1 || unitKeys.isEmpty() && startVerse == endVerse) 0 else 1,
     rangeRepeatCount: Int = 0,
 ) {
     val orderedStart = minOf(startVerse, endVerse)
@@ -209,11 +263,14 @@ fun MushafViewModel.configureAbRepeat(
         rangeEnd = maxOf(startVerse, endVerse),
         verseRepeat = verseRepeatCount,
         rangeRepeat = rangeRepeatCount,
+        startUnitKey = unitKeys.firstOrNull(),
+        rangeUnitKeys = if (unitKeys.isEmpty()) null else unitKeys.first() to unitKeys.last(),
     )
 }
 
 /** Drops the range and the repeat counts; playback goes on from the current verse. */
 fun MushafViewModel.clearAbRepeat() {
+    repeatedUnitKeys = null
     playerBridge.dispatch(AudioCommand.MushafSetRange(start = null, end = null))
     playerBridge.dispatch(AudioCommand.MushafSetRepeatCounts(verseRepeat = 1, rangeRepeat = 1))
 }
