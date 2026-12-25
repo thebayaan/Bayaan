@@ -17,23 +17,23 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.test.assertTextContains
-import androidx.compose.ui.test.hasClickAction
-import androidx.compose.ui.test.hasContentDescription
-import androidx.compose.ui.text.TextLayoutResult
-import androidx.compose.ui.text.style.ResolvedTextDirection
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
-import androidx.compose.ui.test.SemanticsMatcher
-import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.style.ResolvedTextDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.bayaan.nativeapp.core.PlayerUiState
@@ -43,6 +43,7 @@ import com.bayaan.nativeapp.core.model.RewayahId as AppRewayahId
 import com.bayaan.nativeapp.ui.components.LocalFloatingChromeBottomPadding
 import com.bayaan.nativeapp.ui.components.MenuAnchorPoint
 import com.bayaan.nativeapp.ui.mushaf.MushafFontLoader
+import com.bayaan.nativeapp.ui.mushaf.QuranInk
 import com.bayaan.nativeapp.ui.theme.BayaanSemantic
 import java.io.File
 import kotlin.math.abs
@@ -498,8 +499,7 @@ class AdhkarLayoutAndAccessibilityTest : AdhkarUiTestBase() {
             val texts = composeRule
                 .onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.Text), useUnmergedTree = true)
             val highlighted = texts.fetchSemanticsNodes().indices.map { texts[it] }.filter { node ->
-                node.fetchSemanticsNode().config[SemanticsProperties.Text]
-                    .any { text -> text.spanStyles.any { it.item.color == gold } }
+                node.fetchSemanticsNode().config.getOrNull(QuranInk)?.spanStyles.orEmpty().any { it.item.color == gold }
             }
             assertTrue("The passage highlights the name of Allah", highlighted.isNotEmpty())
             val layouts = mutableListOf<TextLayoutResult>()
