@@ -479,7 +479,9 @@ public struct PlayerQueueListView: View {
             .accessibilityAddTraits(.isHeader)
             .listRowBackground(Color.clear)
             .listRowSeparator(.hidden)
-            .listRowInsets(EdgeInsets(top: pt(20), leading: pt(28), bottom: pt(8), trailing: pt(28)))
+            .listRowInsets(
+                EdgeInsets(top: pt(20), leading: pt(28, pad: 16), bottom: pt(8), trailing: pt(28, pad: 16))
+            )
             content()
         }
     }
@@ -500,11 +502,11 @@ public struct PlayerQueueListView: View {
             .padding(.horizontal, pt(6))
             .padding(.vertical, pt(1))
             .background(theme.text.opacity(0.06), in: RoundedRectangle(cornerRadius: pt(6), style: .continuous))
-            .fixedSize()
     }
 
-    /// The line under a row's title. On the phone the current row has its tags on a line of their own, so that
-    /// the reciter's name is not cut short.
+    /// The line under a row's title. On the phone the current row has its tags on a line of their own, as RN has.
+    /// Other rows do so only where the line is too short: a long tag must not cut the reciter's name to a stub
+    /// or push the buttons out of the row.
     @ViewBuilder
     private func namesLine(for track: AudioTrack, isCurrent: Bool) -> some View {
         if isPane {
@@ -516,18 +518,28 @@ public struct PlayerQueueListView: View {
             let names = BayaanPlayerStudyL10n.queueRowNames(
                 track, upload: uploads[track.id], engine: localizationEngine, language: language
             )
-            HStack(spacing: pt(6)) {
-                Text(names.artist)
-                    .font(BayaanFont.ui(size: pt(13), weight: .regular, language: language))
-                    .foregroundStyle(theme.textSecondary)
-                    .lineLimit(1)
-                if !isCurrent {
-                    ForEach(names.tags, id: \.self) { tagPill($0) }
-                }
+            let artist = Text(names.artist)
+                .font(BayaanFont.ui(size: pt(13), weight: .regular, language: language))
+                .foregroundStyle(theme.textSecondary)
+                .lineLimit(1)
+            let tags = HStack(spacing: pt(6)) {
+                ForEach(names.tags, id: \.self) { tagPill($0) }
             }
-            if isCurrent, !names.tags.isEmpty {
-                HStack(spacing: pt(6)) {
-                    ForEach(names.tags, id: \.self) { tagPill($0) }
+            if names.tags.isEmpty {
+                artist
+            } else if isCurrent {
+                artist
+                tags
+            } else {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: pt(6)) {
+                        artist
+                        tags
+                    }
+                    VStack(alignment: .leading, spacing: pt(3)) {
+                        artist
+                        tags
+                    }
                 }
             }
         }
