@@ -1756,6 +1756,7 @@ public struct MushafSettingsSheetView: View {
                         )
                         .rotationEffect(.degrees(showDiffLegend ? 180 : 0))
                     }
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
 
