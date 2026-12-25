@@ -35,7 +35,7 @@ ICON = re.compile(r"^(?:[\ue000-\uf8ff]|&#\d+;|[\U000f0000-\U0010ffff])$")
 NASSER = lab.NASSER
 MISHARY = "b3bca7d8-b004-4511-b46e-f3527f6b1f67"
 
-# What a run without names takes: groups ("light", "dark", "arabic", "large", "narrow", "tablet", "new") or
+# What a run without names takes: groups ("light", "dark", "arabic", "large", "narrow", "tablet", "portrait", "new") or
 # screens ("light-home").
 USUAL = ["light", "new"]
 
@@ -139,7 +139,7 @@ def tap_at(x, y, pause=2.0):
 def scroll(times=1):
     """Slowly and with a rest at the end, so that both lists move by the finger's way and no further."""
     for _ in range(times):
-        shell("input swipe 540 1700 540 700 1500" if not is_tablet else "input swipe 1500 1200 1500 500 1500")
+        shell("input swipe 540 1700 540 700 1500" if not is_tablet else "input swipe 1000 900 1000 400 1500")
         time.sleep(1.5)
 
 
@@ -391,7 +391,10 @@ def mushaf():
     to_page(293)
     picture("mushaf-surah-start")
     to_page()
-    tap_at(540, 260, 4)
+    if is_tablet:
+        tap("Search surahs", pause=4)
+    else:
+        tap_at(540, 260, 4)
     hide_keyboard()
     picture("mushaf-jump")
     to_page()
@@ -534,12 +537,14 @@ def pictures():
         shell("wm density 480")
         take("narrow", MAIN)
         shell("wm density reset")
-    if wants("tablet"):
-        shell("wm size 2560x1600; wm density 320")
-        is_tablet = True
-        take("tablet", MAIN)
-        is_tablet = False
-        shell("wm size reset; wm density reset")
+    # 1280 x 800 dp and turned. Few pixels: at the size of a real tablet the emulator stopped answering.
+    for name, size in (("tablet", "1920x1200"), ("portrait", "1200x1920")):
+        if wants(name):
+            shell(f"wm size {size}; wm density 240")
+            is_tablet = True
+            take(name, (*MAIN[:3], browse, *MAIN[3:]))
+            is_tablet = False
+            shell("wm size reset; wm density reset")
     if wants("arabic"):
         at("Settings")
         scroll_and_tap("Language")

@@ -80,6 +80,7 @@ import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.i18n.bayaanNumber
 import com.bayaan.nativeapp.i18n.bayaanString
 import com.bayaan.nativeapp.ui.components.AdaptiveActionSheet
+import com.bayaan.nativeapp.ui.components.AdaptiveSheetMetrics
 import com.bayaan.nativeapp.ui.components.MenuAnchorPoint
 import com.bayaan.nativeapp.ui.components.SheetDragHandle
 import com.bayaan.nativeapp.ui.components.TabletLayout
@@ -233,7 +234,7 @@ private fun AdaptiveAdhkarSheet(
             containerColor = colors.background,
             contentColor = colors.text,
             shape = sheetShape,
-            scrimColor = Color.Black.copy(alpha = 0.45f),
+            scrimColor = Color.Black.copy(alpha = AdaptiveSheetMetrics.CardScrimAlpha),
             tonalElevation = 0.dp,
             dragHandle = null,
             contentWindowInsets = { WindowInsets(0, 0, 0, 0) },

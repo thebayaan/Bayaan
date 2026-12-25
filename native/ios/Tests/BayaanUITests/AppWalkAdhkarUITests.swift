@@ -277,6 +277,14 @@ final class AppWalkAdhkarUITests: AppWalkCase {
         tap(play, "Pause of the dhikr")
         require(waitUntil(10) { play.label != "Pause audio" }, "the dhikr to be paused")
 
+        // The card on Home goes on with the same dhikr, not with the first of its list.
+        launch(["-BayaanStartTab", "home", "-BayaanLanguage", "en"])
+        let card = element("home_adhkar_session_card")
+        scrollTo(card, "the session's card on Home")
+        card.tap()
+        see(page("78"), "the dhikr of the session's card", timeout: 30)
+        shot("from-the-card")
+
         openAdhkar()
         var session: XCUIElement { element("adhkar_session_player") }
         see(session, "the session on the Adhkar page after a restart", timeout: 45)
