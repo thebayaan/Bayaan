@@ -899,9 +899,9 @@ final class ListeningPanesTests: XCTestCase {
             startAyah: 1,
             reciterRewayahName: "Hafs",
             mushafRewayah: .hafs
-        ))
+        ), fromReader: false)
         player.audioBackendDidEncounterError("offline")
-        XCTAssertEqual(player.activeNotice?.kind, .playbackFailure)
+        XCTAssertEqual(player.activeNotice?.preset, .error)
 
         let notices = PlayerNoticesOverlayHost(player: player, engine: player.engine)
         XCTAssertFalse(notices.canRetryPlayback)

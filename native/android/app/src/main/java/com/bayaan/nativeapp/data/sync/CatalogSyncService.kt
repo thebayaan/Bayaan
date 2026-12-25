@@ -1,5 +1,6 @@
 package com.bayaan.nativeapp.data.sync
 
+import android.content.Context
 import android.util.Log
 import com.bayaan.core.ffi.BayaanEngineInterface
 import com.bayaan.core.ffi.FfiCatalogApiSyncPlan
@@ -522,6 +523,9 @@ class CatalogSyncService(
     companion object {
         /** The name Rust saves the list under, next to the user database. */
         const val CACHE_FILE_NAME = "reciters_cache.json"
+
+        /** The reciter list last downloaded; there is none before the first download. */
+        fun cacheFile(context: Context): File = File(context.filesDir, CACHE_FILE_NAME)
 
         private const val TAG = "CatalogSyncService"
         private val MAX_API_PAGES: UInt = 50u

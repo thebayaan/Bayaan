@@ -2981,6 +2981,49 @@ class BayaanPlaybackControllerTest {
         }
     }
 
+    // @ai-start
+    @Test
+    fun outdatedTimingsPlayWhenTheDownloadFailsButAreNotStoredAgain() = runTest {
+        TestBayaanRepository().use { repo ->
+            repo.configureTimestampsCacheDb(File(tempFolder.newFolder("outdated_timings"), "timestamps_v5.db").absolutePath)
+            var stored = 0
+            val outdated = object : BayaanRepository by repo {
+                override fun timestampsLocalSurahStatus(rewayatId: String, surah: Int) =
+                    repo.timestampsLocalSurahStatus(rewayatId, surah).copy(isFresh = false)
+
+                override suspend fun mushafPlayerProvideTimestampsJson(
+                    rewayatId: String,
+                    surah: Int,
+                    json: String,
+                ): FfiUnifiedAudioTransition {
+                    stored++
+                    return repo.mushafPlayerProvideTimestampsJson(rewayatId, surah, json)
+                }
+            }
+            var downloads = 0
+            val harness = createControllerHarness(
+                repo = outdated,
+                timestampsCdnFetcher = TimestampsCdnFetcher {
+                    downloads++
+                    null
+                },
+                ioDispatcher = StandardTestDispatcher(testScheduler),
+            )
+            harness.controller.dispatchSuspending(
+                AudioCommand.StartMushafPlayback(mushafRequest("outdated-rewayat", surah = 36, startAyah = 3)),
+            )
+            repo.timestampsCacheSurahJson("outdated-rewayat", 36, buildSurahTimestampsJson(83, 0L, 1_000L), "r2")
+            runCurrent()
+
+            assertEquals(1, downloads)
+            assertEquals(0, stored)
+            assertEquals(PlaybackStatus.PLAYING, harness.controller.uiState.value.status)
+            assertEquals(2_000L, harness.engine.currentPositionMs)
+            assertNull(harness.controller.uiState.value.mushafPlaybackError)
+        }
+    }
+    // @ai-end
+
     // ── 8d. R1-MAJOR-4: True Offline Cross-Surah Mushaf Transitions (0 CDN Calls) ─
 
     @Test

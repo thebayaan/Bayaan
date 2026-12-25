@@ -29,6 +29,7 @@ import com.bayaan.core.ffi.studioQcfSurahNameChar
 import com.bayaan.nativeapp.analytics.AnalyticsHttpTransport
 import com.bayaan.nativeapp.analytics.BayaanAnalyticsCoordinator
 import com.bayaan.nativeapp.core.StagedRustTestHarness
+import com.bayaan.nativeapp.data.sync.CatalogSyncService
 import com.bayaan.nativeapp.ui.reciters.ReciterPortraitAssets
 import com.bayaan.nativeapp.ui.uploads.UserUpload
 import com.bayaan.nativeapp.ui.uploads.userRecitationsDir
@@ -1192,8 +1193,7 @@ class BayaanWidgetsRustJniRobolectricTest {
             assertFalse("not-chosen" in reciterIds)
             assertTrue(reciterIds.size > 1)
 
-            val liveCatalogue = File(context.filesDir, "bayaan_data/data/reciters_cache.json")
-            liveCatalogue.parentFile!!.mkdirs()
+            val liveCatalogue = CatalogSyncService.cacheFile(context)
             liveCatalogue.writeText("[]")
             try {
                 assertEquals(PinnedReciterViewState.Unavailable, refreshedState())
