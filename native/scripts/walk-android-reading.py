@@ -406,7 +406,7 @@ def differences():
     tap("Mushaf settings")
     tap_at(scroll_to("Color legend"))
     scroll_to("Word variant")
-    find("Silah")
+    scroll_to("Silah")
     save("differences-legend")
     tap_at(scroll_to("Show Differences"))
     back()
@@ -553,7 +553,7 @@ def translations():
     """Editions are downloaded, ordered and deleted, and an interrupted download says so."""
     open_link("bayaan://settings")
     tap_at(scroll_to(re.compile("^Translations")))
-    find("Translations & Tafaseer")
+    find("Tafaseer")
     save("editions")
     network(False)
     try:
@@ -642,7 +642,7 @@ def tafseer():
     tap("Tafseer")
     if shows("No Tafaseer Downloaded"):
         tap(re.compile("^Tap here to download"))
-        find("Translations & Tafaseer")
+        find("Tafaseer")
         if not shows("ACTIVE TAFSEER"):
             tap("Tafaseer")
         row = scroll_to(re.compile("(?i)ibn kathir"))
@@ -790,16 +790,16 @@ def word_audio():
     tap_at(scroll_to("Word Study"))
     find(re.compile("^Word 1 of"))
     # The clip is shorter than a look at the screen takes, so a failure is what can be seen.
-    tap("Play the word")
+    tap_at(scroll_to("Play the word"))
     time.sleep(6)
     save("word-played")
     expect(not shows("Couldn't play"), "the word could not be played")
-    find("Play the word")
+    scroll_to("Play the word")
     network(False)
     try:
         for _ in range(5):
             tap("Next word")
-        tap("Play the word")
+        tap_at(scroll_to("Play the word"))
         find("Couldn't play", seconds=30)
         save("word-offline")
     finally:

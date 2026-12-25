@@ -353,7 +353,7 @@ def mushaf():
     to_page(293)
     picture("mushaf-surah-start")
     to_page()
-    tap("Search surahs", re.compile("(?i)^Al-Baqarah"))
+    tap("Search surahs", re.compile("^Page 3 ·"))
     hide_keyboard()
     picture("mushaf-jump")
     to_page()
