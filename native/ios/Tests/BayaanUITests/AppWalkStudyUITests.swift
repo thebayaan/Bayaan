@@ -126,15 +126,15 @@ final class AppWalkStudyUITests: AppWalkReadingCase {
         writeNote(token, on: "2:\(own.number)")
         shot("saved-in-warsh")
 
-        // The same words are Hafs 2:255, which must carry all three marks.
+        // These words are only a part of Hafs 2:255. As in the older app, that verse stays without marks.
         openSettings()
         pickRewayah("hafs")
         closeSettings()
         openVerseInList("2:255")
-        note(element("verse_action_bookmark").label.contains("Remove"), "Hafs 2:255 does not have the bookmark of Warsh 2:\(own.number)")
-        note(element("verse_action_highlight").label.contains("Remove"), "Hafs 2:255 does not have the highlight of Warsh 2:\(own.number)")
+        note(!element("verse_action_bookmark").label.contains("Remove"), "all of Hafs 2:255 has the bookmark of Warsh 2:\(own.number)")
+        note(!element("verse_action_highlight").label.contains("Remove"), "all of Hafs 2:255 has the highlight of Warsh 2:\(own.number)")
         tap(element("verse_action_note"), "Add Note")
-        note(savedNote(token).waitForExistence(timeout: 10), "Hafs 2:255 does not have the note of Warsh 2:\(own.number)")
+        note(!savedNote(token).waitForExistence(timeout: 5), "all of Hafs 2:255 has the note of Warsh 2:\(own.number)")
         shot("seen-in-hafs")
 
         openCollection("bookmarks")
@@ -490,7 +490,7 @@ final class AppWalkStudyUITests: AppWalkReadingCase {
         // The first translation of the Quran has two notes in Saheeh International.
         start(page: 1)
         note(shows(latin: try QuranFiles.transliteration(of: "1:1")), "1:1 does not have its transliteration")
-        let first = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH[c] %@ AND label CONTAINS %@", "In the name of All", "[1]")).firstMatch
+        let first = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH[c] %@ AND label CONTAINS %@", "In the name of All", "[1]")).firstMatch
         if first.waitForExistence(timeout: 10) {
             let open = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Footnote ")).firstMatch
             for step in 4..<19 where !open.exists {
@@ -686,7 +686,10 @@ final class AppWalkStudyUITests: AppWalkReadingCase {
         tap(button("Show the ayah"), "Show the ayah in Practice")
         shot("practice-ayah")
         let verse = (try? QuranFiles.verses(ofSurah: 1, in: "hafs")[1]?.text) ?? ""
-        note(!verse.isEmpty && shows(arabic: verse), "Practice does not show the words of 1:1")
+        let shown = element("recitation_practice_ayah_text")
+        see(shown, "the words in Practice")
+        note(!verse.isEmpty, "the file has no 1:1")
+        note(QuranFiles.letters(shown.label) == QuranFiles.letters(verse), "Practice shows '\(shown.label)', the file has '\(verse)'")
         report()
     }
 
