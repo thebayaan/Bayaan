@@ -315,6 +315,12 @@ public final class TilawaModelManager {
         _ = refresh()
     }
 
+    /// The intro sheet opens without the failure of an attempt made before; one going on keeps its own.
+    func forgetEarlierFailure() {
+        guard !state.isDownloading, state.lastError != nil else { return }
+        state.lastError = nil
+    }
+
     private func trackDownload(_ result: Result<Void, Error>, startedAt: Date) {
         var failure: String?
         if case let .failure(error) = result, !refresh().isCoreReady {

@@ -251,6 +251,7 @@ public struct RecitationIntroSheetView: View {
             }
             .frame(maxWidth: .infinity)
         }
+        .onAppear { controller.modelManager.forgetEarlierFailure() }
         .onDisappear { controller.cancelPendingAutoStart() }
         .alert(removeModelTitle, isPresented: $showRemoveModelConfirm) {
             removeModelActions
