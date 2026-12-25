@@ -247,13 +247,18 @@ def download_interrupted():
     reciter_page(order="Asc")
     surah_menu("Al-Baqarah")
     tap("Download")
+    # Without a network it cannot be complete before it is cancelled.
+    network(False)
     open_tab("Collection")
     tap("Downloads")
     find(re.compile("Al-Baqarah"), seconds=15)
     save("downloading")
     tap("Cancel")
-    wait_for(lambda: not shows(re.compile("Al-Baqarah")), 15, "the download goes on")
+    wait_for(lambda: not shows(re.compile("Al-Baqarah")), 15, "the cancelled download is still listed")
+    network(True)
+    time.sleep(15)
     save("download-cancelled")
+    find("1 surah downloaded")
 
     reciter_page()
     surah_menu("Al-Mulk")
@@ -515,9 +520,8 @@ def adhkar():
     save("dhikr")
     shell("input tap {} {}".format(*counter.center))
     find(re.compile(r"^Tasbeeh counter, 1 of 3$"))
-    for _ in range(3):
-        shell("input swipe 540 800 540 1700 300")
-    time.sleep(1)
+    # The buttons are under the text.
+    scroll_to("Add bookmark", swipes=5)
     tap("Add bookmark")
     find("Remove bookmark")
     tap("Play audio")
