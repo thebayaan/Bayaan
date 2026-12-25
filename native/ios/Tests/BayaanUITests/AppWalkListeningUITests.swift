@@ -117,13 +117,7 @@ final class AppWalkListeningUITests: AppWalkCase {
 
         // By the finger: the second row up to the first.
         let rows = app.buttons.matching(NSPredicate(format: "identifier MATCHES 'queue_row_[0-9]+'"))
-        // Slowly: at the usual speed the finger is gone a tenth of a second after the row has lifted.
-        rows.element(boundBy: 1).press(
-            forDuration: 1.2,
-            thenDragTo: rows.element(boundBy: 0),
-            withVelocity: .slow,
-            thenHoldForDuration: 0.5
-        )
+        dragToTopOfQueue(row: 1)
         note(waitUntil(10) { upNext() == names }, "dragging the second row to the top gave \(upNext()), not \(names)")
         shot("moved")
 
