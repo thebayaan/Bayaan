@@ -77,7 +77,7 @@ check_screen 02-second-start
 open_link 03-home 'bayaan://home'
 open_link 04-surahs 'bayaan://surahs'
 open_link 05-search 'bayaan://search'
-tap_text 'Search surahs, reciters or ayahs'
+adb shell input tap 540 220
 # Read as the Arabic letters on the same keys: "the Merciful".
 adb shell input text hgvplk
 SETTLE_SECONDS=10 check_screen 05-search-results
