@@ -128,10 +128,10 @@ def shuffle_of_a_reciter():
     wait_for_media(PLAYING)
     listening.open_queue()
     save("reciter-shuffled")
-    order = [int(title.split(".")[0]) for title in listening.upcoming()]
+    order = [int(title.split(".")[0]) for title in listening.upcoming_further()]
     print(f"        up next: {order}", flush=True)
     steps = {after - before for before, after in zip(order, order[1:])}
-    expect(len(order) > 2 and steps not in ({1}, {-1}), f"up next are {order}")
+    expect(len(order) >= 3 and steps not in ({1}, {-1}), f"up next are {order}")
 
 
 def several_recordings():
