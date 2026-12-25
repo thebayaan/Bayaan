@@ -201,7 +201,7 @@ class RustCollectionController(
         val savedVerses = SavedVerseReader(
             engine = engine,
             hafsVerseText = { rewayah, surah, ayah -> fetchVerseText(engine, rewayah, surah, ayah) },
-            sanitize = ::sanitizeVersePreviewText,
+            sanitize = ::singleSpaced,
         )
         val flatBookmarks = runCatching { engine.listFlatBookmarks() }.getOrDefault(emptyList()).map { bm ->
             val surahId = bm.surahNumber.toInt()
@@ -558,7 +558,7 @@ class RustCollectionController(
                 val reader = SavedVerseReader(
                     engine = engine,
                     hafsVerseText = { r, surah, ayah -> fetchVerseText(engine, r, surah, ayah) },
-                    sanitize = ::sanitizeVersePreviewText,
+                    sanitize = ::singleSpaced,
                 )
                 keys.firstOrNull()?.let(::parseSavedAnchor)
                     ?.let { reader.describe(rewayah, keys, it.surah, it.ayah).text }
@@ -1032,17 +1032,22 @@ class RustCollectionController(
     private fun fetchVerseText(engine: BayaanEngine, rewayah: FfiRewayahId, surah: Int, ayah: Int): String =
         runCatching {
             val raw = engine.getVerseArabicText(rewayah, FfiVerseKey(surah.toUShort(), ayah.toUShort()))
-            sanitizeVersePreviewText(raw)
+            withVerseEnd(raw, ayah)
         }.getOrDefault("")
 
-    private fun sanitizeVersePreviewText(raw: String): String =
-        raw.replace(INLINE_AYAH_MEDALLION_REGEX, " ")
-            .replace(MULTISPACE_REGEX, " ")
-            .trim()
+    /** [raw] with the verse's number in its ornament at the end, which some texts bring along (`SkiaVersePreview`). */
+    private fun withVerseEnd(raw: String, ayah: Int): String {
+        val text = singleSpaced(raw)
+        if (text.isEmpty() || END_OF_AYAH in text) return text
+        return "$text $END_OF_AYAH${ayah.toString().map { ARABIC_ZERO + (it - '0') }.joinToString("")}"
+    }
+
+    private fun singleSpaced(raw: String): String = raw.replace(MULTISPACE_REGEX, " ").trim()
 
     companion object {
         private const val NEW_NOTE_PREVIEW_VERSES = 10
-        private val INLINE_AYAH_MEDALLION_REGEX = Regex("\\s*\\u06DD[\\u0660-\\u0669\\u06F0-\\u06F90-9]*\\s*")
+        private const val END_OF_AYAH = '\u06DD'
+        private const val ARABIC_ZERO = '\u0660'
         private val MULTISPACE_REGEX = Regex("\\s+")
         internal fun parseSurahTaskId(taskId: String): Pair<String, Int>? {
             // Canonical Rust surah taskId: "surah:{reciterId}:{rewayatId}:{surah}" or "surah:{reciterId}:{surah}"
