@@ -124,6 +124,23 @@ fn a_word_read_before_left_out_words_is_not_marked() {
 }
 
 #[test]
+fn the_cursor_moves_past_a_word_held_for_the_judge() {
+    let r = reference();
+    let judged = AlignerConfig {
+        hold_for_judge: true,
+        ..AlignerConfig::default()
+    };
+    let (mut a, s) = passage(&r, (2, 1), (2, 5), judged);
+    // Another word in place of word 5.
+    let mut ids = speak(&r, s, 0..5);
+    ids.extend(speak(&r, s, 10..11));
+    ids.extend(speak(&r, s, 6..12));
+    recite(&mut a, &ids);
+    assert_eq!(a.held(), [(5, MistakeKind::Wrong)]);
+    assert_eq!(a.cursor(), 12);
+}
+
+#[test]
 fn every_word_of_skipped_whole_ayat_is_marked() {
     let r = reference();
     // 2:1 is one word; 2:2 to 2:4 hold 27.

@@ -774,6 +774,11 @@ impl Aligner {
                 }
                 if self.cfg.hold_for_judge {
                     let is_added = kind == MistakeKind::Added;
+                    // The reader is past a held word: it shows as passed until the judge
+                    // answers, or the cursor would stay on it.
+                    if !is_added && self.status[index] == WordStatus::Current {
+                        self.set_status(index, WordStatus::Revealed, out);
+                    }
                     if !self
                         .held
                         .iter()
