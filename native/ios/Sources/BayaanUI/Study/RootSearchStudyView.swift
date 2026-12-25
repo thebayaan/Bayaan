@@ -124,10 +124,10 @@ public struct RootSearchStudyView: View {
 
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
+                        let isAllSelected = store.selectedRootLemmaId == nil && store.selectedRootLemma == nil
                         Button {
                             store.filterRootByLemmaId(nil, lemmaText: nil)
                         } label: {
-                            let isAllSelected = store.selectedRootLemmaId == nil && store.selectedRootLemma == nil
                             Text(allFormsLabel)
                                 .font(BayaanFont.ui(size: 12, weight: .semibold, language: language))
                                 .foregroundStyle(isAllSelected ? themeSpec.text : themeSpec.textSecondary)
@@ -140,6 +140,7 @@ public struct RootSearchStudyView: View {
                                 .bayaanPointerHover(cornerRadius: 16)
                         }
                         .buttonStyle(.plain)
+                        .accessibilityAddTraits(isAllSelected ? .isSelected : [])
 
                         ForEach(store.rootLemmas) { item in
                             lemmaChip(item)
@@ -251,6 +252,7 @@ public struct RootSearchStudyView: View {
                 .bayaanPointerHover(cornerRadius: 16)
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     private var searchingRow: some View {

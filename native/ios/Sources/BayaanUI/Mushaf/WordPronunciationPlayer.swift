@@ -28,6 +28,8 @@ public final class WordPronunciationPlayer {
     @ObservationIgnored private var timeControlObservation: NSKeyValueObservation?
     /// Counts the clips, so that a late event of a replaced clip is ignored.
     @ObservationIgnored private var clip = 0
+    /// The clip has begun to load or play, so a pause from here on ends it.
+    @ObservationIgnored private var hasClipStarted = false
     @ObservationIgnored private weak var activeEngine: (any BayaanEngineProtocol)?
 
     public init() {}
@@ -107,12 +109,14 @@ public final class WordPronunciationPlayer {
         guard clip == self.clip, let player else { return }
         switch player.timeControlStatus {
         case .playing:
+            hasClipStarted = true
             state.phase = .playing
         case .waitingToPlayAtSpecifiedRate:
+            hasClipStarted = true
             state.phase = .loading
         case .paused:
-            // Paused or interrupted after it started. Before that, `play()` has not taken effect yet.
-            if state.phase == .playing {
+            // Paused or interrupted, also while it loads. Before it started, `play()` has not taken effect yet.
+            if hasClipStarted {
                 finishWordPlayback(clip: clip, failed: player.currentItem?.error != nil)
             }
         @unknown default:
@@ -173,6 +177,7 @@ public final class WordPronunciationPlayer {
         player?.pause()
         player = nil
         clip += 1
+        hasClipStarted = false
         state.phase = .idle
     }
 }
