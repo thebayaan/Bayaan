@@ -267,6 +267,17 @@ internal enum BayaanPlayerStudyL10n {
         engine: (any BayaanEngineProtocol)? = nil,
         language: LanguageCode
     ) -> String {
+        let row = queueRowNames(track, upload: upload, engine: engine, language: language)
+        return ([row.artist] + row.tags).joined(separator: " · ")
+    }
+
+    /// The reciter of a queue row and its tags, such as the rewayah (`useRowDisplay` in `QueueList.tsx`).
+    static func queueRowNames(
+        _ track: AudioTrack,
+        upload: UserUploadRecord? = nil,
+        engine: (any BayaanEngineProtocol)? = nil,
+        language: LanguageCode
+    ) -> (artist: String, tags: [String]) {
         let artist = localizedTrackArtist(track, engine: engine, language: language)
         let tags: [String]
         if track.source != .main {
@@ -281,7 +292,7 @@ internal enum BayaanPlayerStudyL10n {
         } else {
             tags = []
         }
-        return ([artist] + tags).joined(separator: " · ")
+        return (artist, tags)
     }
 
     /// Verse range, recording type and category of an upload.
