@@ -146,6 +146,25 @@ open_link 24-surahs-tablet 'bayaan://surahs'
 open_link 24-reciter-tablet 'bayaan://reciter/mishary-alafasi'
 open_link 25-mushaf-tablet 'bayaan://mushaf?page=42'
 open_link 26-player-tablet 'bayaan://player'
+# A small phone with larger text and the three buttons at the bottom. 2 stands for gestures.
+navigation="$(adb shell settings get secure navigation_mode | tr -d '\r' || true)"
+adb shell wm size 720x1280
+adb shell wm density 320
+adb shell settings put system font_scale 1.3
+[[ "$navigation" == 2 ]] && system overlay enable com.android.internal.systemui.navbar.threebutton
+open_link 27-home-small 'bayaan://home'
+open_link 27-surahs-small 'bayaan://surahs'
+open_link 27-collection-small 'bayaan://collection'
+open_link 27-settings-small 'bayaan://settings'
+open_link 27-adhkar-small 'bayaan://adhkar'
+open_link 27-reciter-small 'bayaan://reciter/mishary-alafasi'
+open_link 27-player-small 'bayaan://player'
+open_link 27-mushaf-small 'bayaan://mushaf?page=3'
+adb shell input swipe 360 600 360 600 900
+SETTLE_SECONDS=4 check_screen 27-verse-sheet-small
+adb shell input keyevent KEYCODE_BACK
+[[ "$navigation" == 2 ]] && system overlay enable com.android.internal.systemui.navbar.gestural
+adb shell settings put system font_scale 1.0
 adb shell wm size reset
 adb shell wm density reset
 
