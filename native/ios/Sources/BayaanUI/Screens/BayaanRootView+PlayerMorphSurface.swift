@@ -77,12 +77,13 @@ struct BayaanPlayerMorphOverlayHost<Content: View>: View {
                     content(fullSize, morphState.openOnQueue)
                         .id(morphState.generation)
                         .environment(\.bayaanPlayerIsParked, morphState.isParked)
+                        // Hiding only the container below left the controls in the accessibility tree.
+                        .accessibilityHidden(morphState.isParked)
                 }
             }
             .ignoresSafeArea()
             .zIndex(2000)
-            // Hiding the container alone left the controls of a parked player in the accessibility tree.
-            .accessibilityElement(children: morphState.isParked ? .ignore : .contain)
+            .accessibilityElement(children: .contain)
             .accessibilityIdentifier("bayaan_full_player_surface")
             .opacity(morphState.isParked ? 0 : 1)
             .allowsHitTesting(!morphState.isParked)
