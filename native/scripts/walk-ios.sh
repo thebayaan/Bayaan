@@ -169,22 +169,25 @@ if [[ "$CLASS" == *Keys* ]]; then
 fi
 
 # A walk only sees that the app does not answer. This keeps what it was doing then: when the app is busy
-# for half a minute, or nothing has been logged for that long, a few seconds of its threads are sampled.
+# for half a minute, or nothing has been logged for a while, a few seconds of its threads are recorded.
 watch_for_hangs() {
   local busy=0 taken=0 line pid cpu quiet
   while sleep 10; do
-    [[ "$taken" -lt 6 ]] || return 0
+    [[ "$taken" -lt 10 ]] || return 0
     line="$(ps -Ao pid=,pcpu=,comm= | grep '/Bayaan.app/Bayaan$' | head -1 || true)"
     [[ -n "$line" ]] || { busy=0; continue; }
     read -r pid cpu _ <<<"$line"
     if [[ "${cpu%%[.,]*}" -ge 85 ]]; then busy=$((busy + 1)); else busy=0; fi
     quiet=0
     if [[ -f "$OUT/xcodebuild.log" ]]; then quiet=$(($(date +%s) - $(stat -f %m "$OUT/xcodebuild.log"))); fi
-    if [[ "$busy" -ge 3 || "$quiet" -ge 25 ]]; then
+    if [[ "$busy" -ge 3 || "$quiet" -ge 15 ]]; then
       taken=$((taken + 1))
-      # Without root, sample writes a call graph without a single call.
-      sudo -n sample "$pid" 3 -mayDie -file "$work/busy.txt" >/dev/null 2>&1 || true
-      sudo -n cat "$work/busy.txt" >"$OUT/busy-$taken.txt" 2>/dev/null || true
+      # `sample` writes a call graph without a single call here, also as root. XCTest takes spindump too.
+      sudo -n spindump "$pid" 3 10 -file "$work/busy.txt" >/dev/null 2>&1 || true
+      # SpringBoard and backboardd tell a stalled simulator from a stalled app.
+      sudo -n cat "$work/busy.txt" 2>/dev/null |
+        awk '/^Process: /{keep = /^Process: +(Bayaan|SpringBoard|backboardd) /} NR < 40 || keep' >"$OUT/busy-$taken.txt" || true
+      sudo -n rm -f "$work/busy.txt"
       echo "sampled the app: ${cpu}% busy, ${quiet} s without a line in the log ($(date +%H:%M:%S), busy-$taken.txt)"
       busy=0
       sleep 20

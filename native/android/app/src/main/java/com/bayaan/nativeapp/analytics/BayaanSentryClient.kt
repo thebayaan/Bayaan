@@ -1,5 +1,6 @@
 package com.bayaan.nativeapp.analytics
 
+import android.os.Build
 import android.util.Log
 import com.bayaan.core.ffi.FfiTelemetryConfig
 import java.io.Closeable
@@ -179,24 +180,26 @@ class BayaanSentryClient(
      * Captures a throwable if and only if DSN is configured AND fail-closed [isEnabledProvider] is true.
      * Returns the Sentry `event_id` when accepted, or `null` when dropped by fail-closed `beforeSend`.
      * [sendImmediately] stores the event before returning; the request itself never runs on the
-     * calling thread.
+     * calling thread. [isCrash] marks an exception that ended the process, which Sentry otherwise
+     * lists as one the app handled.
      */
     fun captureException(
         throwable: Throwable,
         tags: Map<String, String> = emptyMap(),
         extra: Map<String, String> = emptyMap(),
         sendImmediately: Boolean = false,
+        isCrash: Boolean = false,
     ): String? {
         if (!isConfigured || !isEnabledProvider()) return null
         val eventId = newSentryEventId()
         val nowIso = BayaanPostHogClient.formatIso8601Utc(nowMsProvider())
 
-        val exceptionObj = JsonObject(mapOf("values" to exceptionValues(throwable)))
+        val exceptionObj = JsonObject(mapOf("values" to exceptionValues(throwable, isCrash)))
 
         val payload = buildEventJson(
             eventId = eventId,
             timestampIso = nowIso,
-            level = "error",
+            level = if (isCrash) "fatal" else "error",
             message = null,
             exception = exceptionObj,
             tags = tags,
@@ -294,6 +297,7 @@ class BayaanSentryClient(
                         throwable = throwable,
                         tags = mapOf("mechanism" to "uncaught_exception", "thread" to thread.name),
                         sendImmediately = true,
+                        isCrash = true,
                     )
                     endSession(status = "crashed", sendImmediately = true)
                     if (pendingCount() > 0) flushBeforeExit()
@@ -420,16 +424,16 @@ class BayaanSentryClient(
     }
 
     /** The throwable and its causes, root cause first, as Sentry expects them. */
-    private fun exceptionValues(throwable: Throwable): JsonArray {
+    private fun exceptionValues(throwable: Throwable, isCrash: Boolean): JsonArray {
         val seen = Collections.newSetFromMap(IdentityHashMap<Throwable, Boolean>())
         val chain = generateSequence(throwable) { it.cause }
             .takeWhile { seen.add(it) }
             .take(MAX_EXCEPTION_CHAIN)
             .toList()
-        return JsonArray(chain.asReversed().map(::exceptionValue))
+        return JsonArray(chain.asReversed().map { exceptionValue(it, isCrash) })
     }
 
-    private fun exceptionValue(throwable: Throwable): JsonObject {
+    private fun exceptionValue(throwable: Throwable, isCrash: Boolean): JsonObject {
         val className = throwable.javaClass.name
         // Sentry looks up "module.type" in the R8 mapping, so the two must be apart.
         val packageName = className.substringBeforeLast('.', missingDelimiterValue = "")
@@ -439,6 +443,17 @@ class BayaanSentryClient(
                 if (packageName.isNotEmpty()) put("module", JsonPrimitive(packageName))
                 put("value", JsonPrimitive(throwable.message ?: throwable.javaClass.simpleName))
                 put("stacktrace", JsonObject(mapOf("frames" to stackFrames(throwable))))
+                if (isCrash) {
+                    put(
+                        "mechanism",
+                        JsonObject(
+                            mapOf(
+                                "type" to JsonPrimitive("UncaughtExceptionHandler"),
+                                "handled" to JsonPrimitive(false),
+                            ),
+                        ),
+                    )
+                }
             },
         )
     }
@@ -496,6 +511,11 @@ class BayaanSentryClient(
                 put("dist", JsonPrimitive(dist))
                 put("environment", JsonPrimitive(environment))
                 put("traces_sample_rate", JsonPrimitive(tracesSampleRate))
+                // Sentry counts the affected users by it, as with the id its own SDK makes per installation.
+                distinctIdProvider()?.takeIf { it.isNotBlank() }?.let {
+                    put("user", JsonObject(mapOf("id" to JsonPrimitive(it))))
+                }
+                put("contexts", deviceContexts())
                 message?.let { put("message", JsonPrimitive(it)) }
                 exception?.let { put("exception", it) }
                 if (proguardUuid.isNotBlank()) {
@@ -519,6 +539,34 @@ class BayaanSentryClient(
             },
         )
     }
+
+    /** What Sentry groups by phone, Android version and app version; the names are those of its SDK. */
+    private fun deviceContexts(): JsonObject = JsonObject(
+        mapOf(
+            "os" to stringFields(
+                "name" to "Android",
+                "version" to Build.VERSION.RELEASE,
+                "build" to Build.DISPLAY,
+            ),
+            "device" to stringFields(
+                "manufacturer" to Build.MANUFACTURER,
+                "brand" to Build.BRAND,
+                "family" to Build.MODEL?.substringBefore(' '),
+                "model" to Build.MODEL,
+                "model_id" to Build.ID,
+            ),
+            // "<package>@<version>+<build>", as `sentry_release_tag` in Rust writes it.
+            "app" to stringFields(
+                "app_identifier" to releaseTag.substringBefore('@'),
+                "app_version" to releaseTag.substringAfter('@').substringBeforeLast('+'),
+                "app_build" to dist,
+            ),
+        ),
+    )
+
+    private fun stringFields(vararg fields: Pair<String, String?>): JsonObject = JsonObject(
+        fields.mapNotNull { (name, value) -> value?.takeIf { it.isNotBlank() }?.let { name to JsonPrimitive(it) } }.toMap(),
+    )
 
     private fun buildEnvelopeBytes(
         eventId: String?,

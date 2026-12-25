@@ -313,7 +313,7 @@ def main():
         lab.compare("rn", "new-second")
         look_around()
         case("reader", "rn-reader", rn, native)
-        for seconds in (0.5, 1.0, 1.5, 2.5):
+        for seconds in (0.5, 1.0, 1.5, 2.5, 4.0):
             case(f"killed-{seconds}", "rn", rn, native, seconds)
     finally:
         shutil.rmtree(out / "compared", ignore_errors=True)

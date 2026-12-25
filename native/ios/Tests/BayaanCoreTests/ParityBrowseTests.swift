@@ -415,4 +415,26 @@ final class ParityBrowseTests: XCTestCase {
         XCTAssertEqual(SystemPlaylistText.curatedBadge(engine: engine, language: .ar), "مختارات Bayaan")
         XCTAssertEqual(SystemPlaylistText.withReciter("مشاري", engine: engine, language: .ar), "بصوت مشاري")
     }
+
+    // MARK: - Links
+
+    func testALinkNeverSwapsTheRewayahItNames() throws {
+        let engine = try makeEngine()
+        let rewayat = [stream("full"), stream("few", rawName: Self.warsh, surahs: [12, 14])]
+        func tab(_ rewayah: String?, surah: UInt16, selected: Int = 1) -> Int? {
+            ReciterDetailView.linkedTabIndex(
+                selectedTab: selected,
+                sortedRewayat: rewayat,
+                initialRewayatId: rewayah,
+                surahId: surah,
+                engine: engine
+            )
+        }
+        XCTAssertEqual(tab("few", surah: 12), 2)
+        XCTAssertNil(tab("few", surah: 18), "It has no surah 18, and another recitation is not what the link names")
+        XCTAssertEqual(tab(nil, surah: 18, selected: 2), 1)
+        XCTAssertEqual(tab(nil, surah: 12, selected: 2), 2)
+        XCTAssertEqual(tab("unknown", surah: 18), 1)
+        XCTAssertEqual(tab(nil, surah: 12, selected: 0), 1, "Never My Uploads")
+    }
 }

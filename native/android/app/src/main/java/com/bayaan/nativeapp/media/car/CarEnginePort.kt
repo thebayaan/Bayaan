@@ -306,6 +306,7 @@ class CarPlaybackExecutor(
     private val playerBridgeProvider: () -> PlayerBridge?,
     private val clockMs: () -> Long = System::currentTimeMillis,
     private val uploadsFilesDir: File? = null,
+    private val onLoveToggled: (surah: Int, reciterId: String, isAdded: Boolean) -> Unit = { _, _, _ -> },
 ) {
     /**
      * Executes a typed [FfiCarPlayRequest] returned by [CarBrowseTree] or [CarSearch].
@@ -406,6 +407,7 @@ class CarPlaybackExecutor(
                 userRecitationId = uploadId,
                 nowMs = clockMs(),
             )
+            onLoveToggled(surahNumber.toInt(), track.reciterId.orEmpty(), loved)
             snapshotStore.scheduleRefresh()
             return loved
         }
@@ -417,6 +419,7 @@ class CarPlaybackExecutor(
             userRecitationId = null,
             nowMs = clockMs(),
         )
+        onLoveToggled(surahId.toInt(), track.reciterId.orEmpty(), loved)
         snapshotStore.scheduleRefresh()
         return loved
     }

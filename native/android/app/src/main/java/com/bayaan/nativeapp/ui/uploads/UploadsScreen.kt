@@ -40,6 +40,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.bayaan.core.ffi.FfiShareExtensionPostImportAction
+import com.bayaan.nativeapp.analytics.currentAnalyticsEvents
 import com.bayaan.nativeapp.core.AudioCommand
 import com.bayaan.nativeapp.core.BayaanApplication
 import com.bayaan.nativeapp.core.PlayerBridge
@@ -86,6 +87,7 @@ fun UploadsScreen(
     ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
     val context = LocalContext.current
+    val analyticsEvents = currentAnalyticsEvents()
     val resolvedRepository: UploadsRepository? = remember(context, repository) {
         repository ?: runCatching {
             val engine = (context.applicationContext as? BayaanApplication)?.nativeEngine?.engine
@@ -520,7 +522,12 @@ fun UploadsScreen(
                                             onClick = {
                                                 val repo = resolvedRepository ?: return@CollectionOptionAction
                                                 launchGuarded {
-                                                    withContext(ioDispatcher) { repo.toggleLovedUpload(upload) }
+                                                    val isLoved = withContext(ioDispatcher) { repo.toggleLovedUpload(upload) }
+                                                    analyticsEvents?.favoriteToggled(
+                                                        surahId = upload.surahNumber ?: 0,
+                                                        reciterId = upload.reciterId.orEmpty(),
+                                                        isAdded = isLoved,
+                                                    )
                                                     reloadRows()
                                                 }
                                             },

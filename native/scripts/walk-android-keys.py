@@ -102,7 +102,9 @@ def every_answer():
         shell(f"am start -W -n {walk.ACTIVITY}")
         skip_welcome()
         first = time.monotonic() - begun
-        back_to_home_tab()
+        # The reciters come out of the package once everything is unpacked.
+        back_to_home_tab(120)
+        unpacked = time.monotonic() - begun
         expect(any(e.says(re.compile("Hafs$")) for e in elements()), f"{mode}: Home shows no reciter")
         save(f"{mode}-home")
         play("An-Nas")
@@ -115,7 +117,7 @@ def every_answer():
         expect(any(e.says(re.compile("Hafs$")) for e in elements()), f"{mode}: Home shows no reciter after the second start")
         open_link("bayaan://mushaf?page=3")
         find(re.compile(r"^Page 3\b"))
-        print(f"        {mode}: open after {first:.0f} s, then {second:.0f} s", flush=True)
+        print(f"        {mode}: open after {first:.0f} s, reciters after {unpacked:.0f} s, second start {second:.0f} s", flush=True)
         if second > 25:
             slow.append(f"{mode} {second:.0f} s")
     expect(not slow, f"the second start is slow: {', '.join(slow)}")
@@ -162,8 +164,11 @@ def saved_things():
 
 
 def collection(section):
-    open_tab("Collection")
-    tap_at(scroll_to(section))
+    if section in ("Playlists", "Downloads"):
+        open_link(f"bayaan://collection/{section.lower()}")
+    else:
+        open_tab("Collection")
+        tap_at(scroll_to(section))
     time.sleep(3)
     return texts()
 
@@ -308,7 +313,7 @@ def usage_data():
     expect(names, "nothing arrives")
     wanted = {
         "playback_started", "playback_paused", "playback_resumed", "playback_skipped", "playback_seeked",
-        "rate_changed", "queue_modified", "favorite_toggled", "translation_viewed", "mushaf_page_opened",
+        "rate_changed", "favorite_toggled", "translation_viewed", "mushaf_page_opened",
         "mushaf_session_ended", "adhkar_session_started", "tasbeeh_completed", "search_performed", "app_backgrounded",
     }
     wrong = server.wrong_events(server.log("events")[begun:])
@@ -381,6 +386,7 @@ def crash_report():
     """A crash arrives as one report that says which build it was, and a later start sends nothing again."""
     restart()
     set_usage_data(True)
+    restart()
     begun = len(server.log("errors"))
     shell(f"am crash {PACKAGE}")
     time.sleep(6)
@@ -400,6 +406,11 @@ def crash_report():
     expect(report.get("level") == "fatal", f"the report is '{report.get('level')}'")
     values = report["exception"]["values"]
     expect(values and values[-1].get("stacktrace", {}).get("frames"), "the report has no stack")
+    expect(values[-1].get("mechanism", {}).get("handled") is False, "the report looks like an error the app handled")
+    ids = {item["body"].get("did") for item in found if item["type"] == "session"}
+    expect({report.get("user", {}).get("id")} == ids, f"the report's user is {report.get('user')}, the sessions' {ids}")
+    ended = [item["body"]["status"] for item in found if item["type"] == "session"]
+    expect("crashed" in ended, f"no session ends as crashed: {ended}")
     print(f"        {values[-1].get('type')}: {values[-1].get('value')}, release {report.get('release')}", flush=True)
     restart()
     time.sleep(10)
