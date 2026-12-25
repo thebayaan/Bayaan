@@ -362,7 +362,7 @@ fun BayaanNavHost(
         openSettingsPage,
     ) {
         BayaanNavActions(
-            back = { navController.popBackStack() },
+            back = tabStacks::leavePage,
             selectTab = selectTab,
             openMushafPage = navigateToMushafPage,
             openMushafSurah = { page, surah ->
@@ -774,6 +774,7 @@ fun BayaanNavHost(
                             screens = screens,
                             // Level 5 Back priority: a tab's first page returns to Home. The full player closes first.
                             onTabRootBack = if (fullPlayerVisible) null else ({ selectTab(BayaanRoutes.HOME) }),
+                            onPageBack = if (fullPlayerVisible) null else tabStacks::leavePage,
                         )
                     }
                 }

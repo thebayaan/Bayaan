@@ -39,12 +39,14 @@ internal fun BayaanNavGraph(
     settingsNavNonce: Long,
     screens: BayaanScreenSlots,
     onTabRootBack: (() -> Unit)?,
+    onPageBack: (() -> Unit)?,
 ) {
     // Read as state inside each destination, so a new nonce reaches the screen on show even
     // when the route stays the same.
     val scope by rememberUpdatedState(destinationScope)
     val currentSettingsNonce by rememberUpdatedState(settingsNavNonce)
     val currentTabRootBack by rememberUpdatedState(onTabRootBack)
+    val currentPageBack by rememberUpdatedState(onPageBack)
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val strings = LocalBayaanStrings.current
 
@@ -55,22 +57,23 @@ internal fun BayaanNavGraph(
     ) {
         composable(BayaanRoutes.HOME) { screens.home(scope) }
         composable(BayaanRoutes.SURAHS) {
-            TabRootBackHandler(currentTabRootBack)
+            DestinationBackHandler(currentTabRootBack)
             screens.surahs(scope)
         }
         composable(BayaanRoutes.SEARCH) {
-            TabRootBackHandler(currentTabRootBack)
+            DestinationBackHandler(currentTabRootBack)
             screens.search(scope)
         }
         composable(BayaanRoutes.COLLECTION) {
-            TabRootBackHandler(currentTabRootBack)
+            DestinationBackHandler(currentTabRootBack)
             screens.collection(scope)
         }
         composable(BayaanRoutes.SETTINGS) {
-            TabRootBackHandler(currentTabRootBack)
+            DestinationBackHandler(currentTabRootBack)
             key(currentSettingsNonce) { screens.settings(scope) }
         }
         composable(BayaanRoutes.RECITERS) {
+            DestinationBackHandler(currentPageBack)
             val slot = screens.reciters
             if (slot != null) {
                 slot(scope)
@@ -108,6 +111,7 @@ internal fun BayaanNavGraph(
                 },
             ),
         ) { entry ->
+            DestinationBackHandler(currentPageBack)
             val args = BayaanRoutes.parseBrowseRecitersArgs(
                 surahId = entry.arguments?.getInt(BayaanRoutes.ARG_SURAH)?.takeIf { it > 0 },
                 teacher = entry.arguments?.getString(BayaanRoutes.ARG_TEACHER),
@@ -124,6 +128,7 @@ internal fun BayaanNavGraph(
         }
 
         composable(BayaanRoutes.BROWSE_SURAHS) {
+            DestinationBackHandler(currentPageBack)
             val slot = screens.browseSurahs
             if (slot != null) {
                 slot(scope)
@@ -136,6 +141,7 @@ internal fun BayaanNavGraph(
             route = BayaanRoutes.SYSTEM_PLAYLIST_PATTERN,
             arguments = listOf(navArgument(BayaanRoutes.ARG_PLAYLIST_ID) { type = NavType.StringType }),
         ) { entry ->
+            DestinationBackHandler(currentPageBack)
             val playlistId = entry.arguments?.getString(BayaanRoutes.ARG_PLAYLIST_ID).orEmpty()
             val slot = screens.systemPlaylist
             if (slot != null && playlistId.isNotBlank()) {
@@ -149,6 +155,7 @@ internal fun BayaanNavGraph(
             route = BayaanRoutes.PLAYLIST_PATTERN,
             arguments = listOf(navArgument(BayaanRoutes.ARG_PLAYLIST_ID) { type = NavType.StringType }),
         ) { entry ->
+            DestinationBackHandler(currentPageBack)
             PlaylistPageDestination(
                 scope = scope,
                 playlistId = entry.arguments?.getString(BayaanRoutes.ARG_PLAYLIST_ID).orEmpty(),
@@ -175,6 +182,7 @@ internal fun BayaanNavGraph(
                 },
             ),
         ) { entry ->
+            DestinationBackHandler(currentPageBack)
             val args = BayaanRoutes.parseReciterDetailArgs(
                 reciterId = entry.arguments?.getString(BayaanRoutes.ARG_RECITER_ID),
                 rewayatId = entry.arguments?.getString(BayaanRoutes.ARG_REWAYAT_ID),
@@ -212,6 +220,7 @@ internal fun BayaanNavGraph(
                 },
             ),
         ) { entry ->
+            DestinationBackHandler(currentPageBack)
             val args = BayaanRoutes.parseAdhkarArgs(
                 categoryId = entry.arguments?.getString(BayaanRoutes.ARG_CATEGORY),
                 dhikrId = entry.arguments?.getString(BayaanRoutes.ARG_DHIKR_ID),
@@ -231,6 +240,7 @@ internal fun BayaanNavGraph(
                 },
             ),
         ) { entry ->
+            DestinationBackHandler(currentPageBack)
             val organizeUploadId = entry.arguments?.getString(BayaanRoutes.ARG_ORGANIZE_UPLOAD_ID)
                 ?.takeIf { it.isNotBlank() }
             val slot = screens.uploads
@@ -252,6 +262,7 @@ internal fun BayaanNavGraph(
                 },
             ),
         ) { entry ->
+            DestinationBackHandler(currentPageBack)
             val args = BayaanRoutes.parseShareCardArgs(
                 surah = entry.arguments?.getInt(BayaanRoutes.ARG_SURAH),
                 ayah = entry.arguments?.getInt(BayaanRoutes.ARG_AYAH),
@@ -269,6 +280,7 @@ internal fun BayaanNavGraph(
             route = BayaanRoutes.SETTINGS_PAGE_PATTERN,
             arguments = listOf(navArgument(BayaanRoutes.ARG_SETTINGS_ROUTE) { type = NavType.StringType }),
         ) { entry ->
+            DestinationBackHandler(currentPageBack)
             screens.settingsPage(scope, entry.arguments?.getString(BayaanRoutes.ARG_SETTINGS_ROUTE).orEmpty())
         }
 
@@ -310,6 +322,7 @@ internal fun BayaanNavGraph(
                 slideOutHorizontally(targetOffsetX = { fullWidth -> if (isRtl) -fullWidth else fullWidth })
             },
         ) { entry ->
+            DestinationBackHandler(currentPageBack)
             val args = BayaanRoutes.parseMushafArgs(
                 page = entry.arguments?.getInt(BayaanRoutes.ARG_PAGE),
                 surah = entry.arguments?.getInt(BayaanRoutes.ARG_SURAH),
@@ -362,10 +375,14 @@ private fun UnavailableDestination(
 }
 
 /**
- * Has to sit inside the destination, before its screen: outside it `NavHost`'s own handler comes
- * first and pops the tab without saving it, and after it the screen's handlers could not go first.
+ * Handles Back at once, on the stack as it is. `NavHost`'s own handler waits for the next turn of the main
+ * thread and still takes the page it saw last: when a tap has left that page in the meantime, which a slow
+ * phone delivers together with Back, it crashes ("Cannot transition entry that is not in the back stack").
+ *
+ * Has to sit inside the destination, before its screen: outside it `NavHost`'s handler comes first, and
+ * after it the screen's handlers could not go first.
  */
 @Composable
-private fun TabRootBackHandler(onBack: (() -> Unit)?) {
+private fun DestinationBackHandler(onBack: (() -> Unit)?) {
     BackHandler(enabled = onBack != null) { onBack?.invoke() }
 }
