@@ -765,7 +765,9 @@ jobs:
   # Temporary: the same update on an iPhone simulator. The builds are kept, as Macs are few.
   upgrade-ios-rn:
     name: iOS update lab (React Native build)
-    if: github.event_name == 'push' && contains(github.event.head_commit.message, '[upgrade-lab-ios]')
+    if: >-
+      github.event_name == 'push' && (contains(github.event.head_commit.message, '[upgrade-lab-ios]') ||
+      contains(github.event.head_commit.message, '[upgrade-lab-ios-rn]'))
     runs-on: macos-26
     timeout-minutes: 90
     env:
@@ -797,10 +799,30 @@ jobs:
       # Signed ad hoc: without a signature the app has no app group, where it keeps its settings.
       - name: React Native app
         if: steps.app.outputs.cache-hit != 'true'
+        env:
+          NUPKG_SHA256: e4ab3b236c1b803e1e7167fe9a75caa1b82a2fd4ae82abbd130937c07517bcdb
         run: |
           set -o pipefail
           npm ci --no-audit --no-fund
-          (cd ios && pod install)
+
+          # The host of the ONNX Runtime pod serves a certificate for another domain. CocoaPods gets
+          # the same version from Microsoft's NuGet package, pinned by its hash, in the pod's layout.
+          ort="$RUNNER_TEMP/ort" && mkdir -p "$ort/pod/Headers" "$ort/bin"
+          curl -fsSL --retry 3 -o "$ort/ort.nupkg" https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime/1.24.3/microsoft.ml.onnxruntime.1.24.3.nupkg
+          echo "$NUPKG_SHA256  $ort/ort.nupkg" | shasum -a 256 -c -
+          (cd "$ort" && unzip -q ort.nupkg runtimes/ios/native/onnxruntime.xcframework.zip LICENSE)
+          (cd "$ort/pod" && unzip -q ../runtimes/ios/native/onnxruntime.xcframework.zip && cp ../LICENSE . &&
+            cp onnxruntime.xcframework/ios-arm64_x86_64-simulator/onnxruntime.framework/Headers/*.h Headers/ &&
+            zip -qry ../pod.zip .)
+          cat > "$ort/bin/curl" <<EOF
+          #!/bin/bash
+          if [[ "\$*" == *pod-archive-onnxruntime-c-1.24.3.zip* ]]; then
+            while [[ \$# -gt 0 ]]; do [[ "\$1" == -o ]] && exec cp "$ort/pod.zip" "\$2"; shift; done
+          fi
+          exec /usr/bin/curl "\$@"
+          EOF
+          chmod +x "$ort/bin/curl"
+          (cd ios && PATH="$ort/bin:$PATH" pod install)
           xcodebuild \
             -workspace ios/Bayaan.xcworkspace \
             -scheme Bayaan \
