@@ -47,6 +47,7 @@ import com.bayaan.core.ffi.FfiHomeShelfVariant
 import com.bayaan.core.ffi.FfiListeningHistoryEntry
 import com.bayaan.core.ffi.FfiPlaylistTrack
 import com.bayaan.core.ffi.FfiUserPlaylist
+import com.bayaan.nativeapp.analytics.currentAnalyticsEvents
 import com.bayaan.nativeapp.core.AudioCommand
 import com.bayaan.nativeapp.core.BayaanRepository
 import com.bayaan.nativeapp.core.PlayerBridge
@@ -137,6 +138,7 @@ fun HomeScreen(
     ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
     val context = LocalContext.current
+    val analyticsEvents = currentAnalyticsEvents()
     val scope = rememberCoroutineScope()
     val colors = Bayaan.colors
     val strings = LocalBayaanStrings.current
@@ -723,7 +725,7 @@ fun HomeScreen(
                                 rewayatId = request.input.rewayatId,
                                 userRecitationId = request.input.userRecitationId,
                                 nowMs = System.currentTimeMillis(),
-                            )
+                            ).also { analyticsEvents?.favoriteToggled(surahNum.toInt(), effectiveReciterId, isAdded = it) }
                         }
                     }
                     refreshRevision += 1
@@ -1155,7 +1157,13 @@ fun HomeScreen(
                                         rewayatId = pendingPlaylistReq.rewayatId,
                                         userRecitationId = pendingPlaylistReq.userRecitationId,
                                         nowMs = System.currentTimeMillis(),
-                                    )
+                                    ).also {
+                                        analyticsEvents?.favoriteToggled(
+                                            surahId = pendingPlaylistReq.surahNumber.toInt(),
+                                            reciterId = pendingPlaylistReq.reciterId.orEmpty(),
+                                            isAdded = it,
+                                        )
+                                    }
                                     isHomeRecitationLoved(engine, pendingPlaylistReq)
                                 }.getOrDefault(isLoved)
                             }

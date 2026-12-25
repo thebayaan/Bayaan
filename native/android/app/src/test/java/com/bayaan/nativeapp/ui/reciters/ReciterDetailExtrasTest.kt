@@ -39,10 +39,13 @@ import com.bayaan.core.ffi.FfiCatalogReciter
 import com.bayaan.core.ffi.FfiUserUpload
 import com.bayaan.core.ffi.FfiUserUploadCategory
 import com.bayaan.core.ffi.FfiUserUploadType
+import com.bayaan.nativeapp.analytics.BayaanAnalyticsEvents
+import com.bayaan.nativeapp.analytics.LocalAnalyticsEvents
 import com.bayaan.nativeapp.core.createMainThreadComposeRule
 import com.bayaan.nativeapp.core.model.LanguageCode
 import com.bayaan.nativeapp.ui.uploads.userRecitationsDir
 import java.io.File
+import java.util.concurrent.CopyOnWriteArrayList
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -174,6 +177,38 @@ class ReciterDetailExtrasTest {
         waitFor { composeRule.onAllNodesWithText(row, substring = true).fetchSemanticsNodes().isNotEmpty() }
         composeRule.onNodeWithText(row, substring = true).performTouchInput { longClick() }
         waitForText(marker)
+    }
+
+    @Test
+    fun lovingASurahOrAnUploadIsReported() = withShell("love_reported") {
+        val reciter = anyReciter()
+        seedUpload(reciter, "up-36", "Yasin take", surah = 36)
+        val sent = CopyOnWriteArrayList<Pair<String, Map<String, Any?>>>()
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalAnalyticsEvents provides BayaanAnalyticsEvents { name, values -> sent += name to values },
+            ) {
+                Content { Page(reciter) }
+            }
+        }
+        val add = strings.get("sheets:options.addToLoved")
+        fun loves() = sent.filter { it.first == "favorite_toggled" }.map { it.second }
+        val menus = strings.get("home:surahItem.moreOptions")
+        waitFor { composeRule.onAllNodesWithContentDescription(menus).fetchSemanticsNodes().isNotEmpty() }
+        composeRule.onAllNodesWithContentDescription(menus).onFirst().performScrollTo().performClick()
+        waitForText(add)
+        composeRule.onNodeWithText(add).performClick()
+        waitFor { loves().size == 1 }
+        val surah = engine.listFavoriteSurahs().single().surahNumber.toInt()
+        tap(strings.get("player:reciterProfile.myUploads"))
+        waitForText(strings.get("player:uploads.addRecitation"))
+        openOptions("36. ", add)
+        composeRule.onNodeWithText(add).performClick()
+        waitFor { loves().size == 2 }
+        assertEquals(
+            listOf(surah, 36).map { mapOf("surah_id" to it, "reciter_id" to reciter.id, "action" to "add") },
+            loves(),
+        )
     }
 
     @Test

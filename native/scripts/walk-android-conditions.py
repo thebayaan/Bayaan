@@ -423,8 +423,10 @@ def another_day():
         clock(2, 23, 59)
         open_counter()
         time.sleep(75)
+        # As in the React Native app the open counter changes with the next tap.
+        count()
         save("after-midnight")
-        expect(counted() == 0, f"after midnight it shows {counted()}")
+        expect(counted() == 1, f"the first tap after midnight makes {counted()}")
 
         for hour in (6, 19):
             clock(3, hour)
@@ -485,7 +487,8 @@ def very_full_collection():
 
     def to_the_end(last):
         for _ in range(40):
-            shell("; ".join(["input swipe 540 1800 540 400 60"] * 8))
+            shell("; ".join(["input swipe 540 1700 540 500 120; sleep 0.2"] * 8))
+            time.sleep(1)
             if shows(last):
                 return
         raise Failed(f"forty times eight swipes do not reach '{last.pattern}'")
@@ -647,7 +650,6 @@ FLOWS = [
     first_start_without_network,
     first_start_with_full_disk,
     first_start_killed,
-    saves_with_full_disk,
     download_killed,
     editions_interrupted,
     printed_pages_interrupted,
@@ -656,6 +658,7 @@ FLOWS = [
     window_changes,
     very_full_collection,
     phone_restarted,
+    saves_with_full_disk,
 ]
 
 

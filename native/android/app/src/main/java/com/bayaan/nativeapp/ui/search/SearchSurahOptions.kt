@@ -13,6 +13,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.bayaan.core.ffi.BayaanEngine
 import com.bayaan.core.ffi.FfiDeepLinkRoute
 import com.bayaan.core.models.DownloadState
+import com.bayaan.nativeapp.analytics.currentAnalyticsEvents
 import com.bayaan.nativeapp.core.AudioCommand
 import com.bayaan.nativeapp.core.BayaanRepository
 import com.bayaan.nativeapp.core.model.AudioTrack
@@ -115,6 +116,7 @@ internal fun SearchSurahOptionsHost(
     recording: SurahPlaybackTarget.Play? = null,
 ) {
     val context = LocalContext.current
+    val analyticsEvents = currentAnalyticsEvents()
     val strings = LocalBayaanStrings.current
     val scope = rememberCoroutineScope()
     val downloads = remember(context, downloadExecutor) { resolveDownloadExecutor(context, downloadExecutor) }
@@ -197,7 +199,7 @@ internal fun SearchSurahOptionsHost(
                                 rewayatId = play.stream.id,
                                 userRecitationId = null,
                                 nowMs = System.currentTimeMillis(),
-                            )
+                            ).also { analyticsEvents?.favoriteToggled(surah.id, play.reciter.id, isAdded = it) }
                         }
                     }
                 }
