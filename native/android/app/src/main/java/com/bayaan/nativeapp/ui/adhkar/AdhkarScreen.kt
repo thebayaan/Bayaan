@@ -54,6 +54,7 @@ import com.bayaan.nativeapp.i18n.bayaanString
 import com.bayaan.nativeapp.ui.components.LoadingIndicator
 import com.bayaan.nativeapp.ui.components.LocalFloatingChromeBottomPadding
 import com.bayaan.nativeapp.ui.home.HomeSession
+import com.bayaan.nativeapp.ui.player.collectStateWithoutPlace
 import com.bayaan.nativeapp.ui.theme.Bayaan
 import com.bayaan.nativeapp.widget.WidgetUpdater
 import java.io.File
@@ -197,7 +198,10 @@ fun AdhkarScreen(
     }
 
     val uiState by store.state.collectAsStateWithLifecycle()
-    val playerState by playerBridge.uiState.collectAsStateWithLifecycle()
+    val playerState by playerBridge.collectStateWithoutPlace()
+    val livePlayerState = playerBridge.uiState.collectAsStateWithLifecycle()
+    // Read by the clip's progress line alone.
+    val positionMs = remember(livePlayerState) { { livePlayerState.value.positionMs } }
 
     var routeStack by rememberSaveable(stateSaver = AdhkarRouteStackSaver) {
         mutableStateOf<List<AdhkarRoute>>(listOf(AdhkarRoute.Hub))
@@ -484,6 +488,7 @@ fun AdhkarScreen(
                         isSavedList = activeRoute.isSaved,
                         uiState = uiState,
                         playerState = playerState,
+                        positionMs = positionMs,
                         store = store,
                         assetsRootDir = resolvedAssetsDir,
                         onBack = ::popRoute,

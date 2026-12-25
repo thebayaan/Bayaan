@@ -30,12 +30,15 @@ import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -84,8 +87,9 @@ import com.bayaan.nativeapp.ui.reciters.ReciterPortraitAssets
 import com.bayaan.nativeapp.ui.theme.Bayaan
 import kotlin.math.abs
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 private const val SEEK_INTERVAL_SECONDS = 15
 
@@ -407,11 +411,12 @@ fun PlayerTrackInfo(
  * - `40.dp` height Material 3 `Slider`, active track `colors.text`, inactive track `colors.text(0.30f)`,
  *   subtle thumb revealed cleanly while scrubbing. Commits [onSeekTo] on release and shows the chosen
  *   position until [positionMs] reaches it.
+ * - Only the times and the line follow [positionMs], and only when they would look different.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PlayerScrubber(
-    positionMs: Long,
+    positionMs: () -> Long,
     durationMs: Long,
     onSeekTo: (Long) -> Unit,
     numbering: NumberingSystem,
@@ -424,33 +429,38 @@ fun PlayerScrubber(
     val strings = LocalBayaanStrings.current
     var seeking by remember { mutableStateOf(false) }
     var seekFraction by remember { mutableFloatStateOf(0f) }
-    val liveFraction = PlayerFormat.progress(positionMs, durationMs)
+    val livePositionMs by rememberUpdatedState(positionMs)
     var pendingSeekMs by remember(durationMs) { mutableStateOf<Long?>(null) }
-    LaunchedEffect(pendingSeekMs, positionMs) {
-        val target = pendingSeekMs ?: return@LaunchedEffect
-        if (abs(positionMs - target) > SEEK_ARRIVED_MS) return@LaunchedEffect
-        pendingSeekMs = null
-    }
     LaunchedEffect(pendingSeekMs) {
-        if (pendingSeekMs == null) return@LaunchedEffect
-        delay(SEEK_PENDING_TIMEOUT_MS)
+        val target = pendingSeekMs ?: return@LaunchedEffect
+        withTimeoutOrNull(SEEK_PENDING_TIMEOUT_MS) {
+            snapshotFlow { livePositionMs() }.first { abs(it - target) <= SEEK_ARRIVED_MS }
+        }
         pendingSeekMs = null
     }
-    val heldPositionMs = pendingSeekMs
-    val shownPosition = when {
-        seeking -> PlayerFormat.positionForFraction(seekFraction, durationMs)
-        else -> heldPositionMs ?: positionMs
+    val shownPosition = remember(durationMs) {
+        {
+            if (seeking) {
+                PlayerFormat.positionForFraction(seekFraction, durationMs)
+            } else {
+                pendingSeekMs ?: livePositionMs()
+            }
+        }
     }
-    val shownFraction = when {
-        seeking -> seekFraction
-        heldPositionMs != null -> PlayerFormat.progress(heldPositionMs, durationMs)
-        else -> liveFraction
+    val shownFraction = remember(durationMs) {
+        derivedStateOf { if (seeking) seekFraction else steppedProgress(shownPosition(), durationMs) }
     }
     val seekDescription = strings.get("common:keyboard.menus.playback", fallback = "Playback")
     val enabled = durationMs > 0L
     val activeTrackColor = if (enabled) colors.text else colors.text(0.30f)
     val inactiveTrackColor = if (enabled) colors.text(0.30f) else colors.text(0.12f)
 
+    val elapsed = remember(durationMs, numbering) {
+        derivedStateOf { PlayerFormat.clock(shownPosition(), numbering) }
+    }
+    val remaining = remember(durationMs, numbering) {
+        derivedStateOf { PlayerFormat.remaining(shownPosition(), durationMs, numbering) }
+    }
     val times: @Composable () -> Unit = {
         val timeStyle = type.style(if (isTablet) 13f else 12f, FontWeight.Medium)
         Row(
@@ -460,12 +470,12 @@ fun PlayerScrubber(
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Text(
-                text = PlayerFormat.clock(shownPosition, numbering),
+                text = elapsed.value,
                 style = timeStyle,
                 color = colors.text,
             )
             Text(
-                text = PlayerFormat.remaining(shownPosition, durationMs, numbering),
+                text = remaining.value,
                 style = timeStyle,
                 color = colors.textSecondary,
             )
@@ -480,7 +490,7 @@ fun PlayerScrubber(
         ) {
             if (!isTablet) times()
             Slider(
-                value = shownFraction,
+                value = shownFraction.value,
                 onValueChange = { value ->
                     seeking = true
                     seekFraction = value
