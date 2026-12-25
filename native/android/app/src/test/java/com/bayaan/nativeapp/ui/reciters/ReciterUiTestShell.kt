@@ -5,8 +5,12 @@ import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.test.core.app.ApplicationProvider
 import com.bayaan.nativeapp.core.AudioCommand
 import com.bayaan.nativeapp.core.InMemoryPlayerBridge
@@ -105,4 +109,20 @@ internal class RecordingPlayerBridge(
  */
 @OptIn(ExperimentalTestApi::class)
 internal fun createPageComposeRule(): ComposeContentTestRule = createComposeRule(StandardTestDispatcher())
+
+/** Scrolls the page's list to [index]. Queued work, scrolling included, runs when the clock moves on. */
+internal fun ComposeContentTestRule.scrollPageTo(index: Int) {
+    onNode(hasScrollToIndexAction()).performScrollToIndex(index)
+    repeat(3) { mainClock.advanceTimeByFrame() }
+    waitForIdle()
+}
+
+/** Scrolls the page's list until [matcher] shows; `performScrollToNode` never ends with [createPageComposeRule]. */
+internal fun ComposeContentTestRule.scrollPageTo(matcher: SemanticsMatcher) {
+    var index = 0
+    while (!onNode(matcher).isDisplayed()) {
+        scrollPageTo(index)
+        index += 3
+    }
+}
 // @ai-end
