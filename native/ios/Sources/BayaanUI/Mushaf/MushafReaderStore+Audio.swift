@@ -628,9 +628,8 @@ extension MushafReaderStore {
 
         repeatRangeStart = start
         repeatRangeEnd = end
-        // Changing the range of a running playback reaches Rust as Hafs verses only.
-        repeatRangeStartUnit = startPlaybackNow ? rangeFirst : nil
-        repeatRangeEndUnit = startPlaybackNow ? rangeLast : nil
+        repeatRangeStartUnit = rangeFirst
+        repeatRangeEndUnit = rangeLast
         self.verseRepeatCount = effectiveVerseRepeat
         self.rangeRepeatCount = effectiveRangeRepeat
         isAbRepeatActive = true
@@ -644,13 +643,27 @@ extension MushafReaderStore {
                 rangeRepeat: effectiveRangeRepeat
             )
         } else {
-            _ = try? player.mushafSetRange(start: start, end: end)
+            if !setRunningUnitRange(first: rangeFirst, last: rangeLast) {
+                repeatRangeStartUnit = nil
+                repeatRangeEndUnit = nil
+                _ = try? player.mushafSetRange(start: start, end: end)
+            }
             _ = try? player.mushafSetRepeatCounts(
                 verseRepeat: UInt32(effectiveVerseRepeat),
                 rangeRepeat: UInt32(effectiveRangeRepeat)
             )
             rememberSessionRange()
         }
+    }
+
+    /// Gives a running session the range as verses of the shown rewayah, which can be parts of a Hafs verse.
+    /// False without both units, or when Rust refuses them: the range is then one of whole Hafs verses.
+    private func setRunningUnitRange(first: AudioUnitTargetModel?, last: AudioUnitTargetModel?) -> Bool {
+        guard let first, let last,
+              let transition = try? player.engine.mushafPlayerSetUnitRange(start: first, end: last)
+        else { return false }
+        player.applyOwnedUnifiedTransition(transition)
+        return true
     }
 
     public func clearAbRepeat() {
