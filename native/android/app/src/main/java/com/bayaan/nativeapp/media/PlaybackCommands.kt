@@ -211,10 +211,10 @@ internal suspend fun BayaanPlaybackController.handleCommand(command: AudioComman
                 applyUnifiedTransition(transition = rateTransition, owned = true)
             }
             val repeatsActivePlayer = current.activeSource == command.request.source.toAppModel()
-            // An ended track starts over when it is played, so that comes before the jump to the range.
+            // Play on an ended track goes on to the next one; a seek makes it a paused one again.
             if (repeatsActivePlayer && current.status == PlaybackStatus.ENDED) {
                 applyUnifiedTransition(
-                    transition = repository.audioUnifiedDispatch(AudioCommand.Play),
+                    transition = repository.audioUnifiedDispatch(AudioCommand.SeekTo(0L)),
                     owned = true,
                 )
             }

@@ -75,7 +75,6 @@ import com.bayaan.nativeapp.ui.browse.BrowseAllSurahsScreen
 import com.bayaan.nativeapp.ui.browse.SystemPlaylistDetailScreen
 import com.bayaan.nativeapp.ui.collection.CollectionScreen
 import com.bayaan.nativeapp.ui.components.TabletLayout
-import com.bayaan.nativeapp.ui.hifz.WhichAyahSheet
 import com.bayaan.nativeapp.ui.home.HomeScreen
 import com.bayaan.nativeapp.ui.mushaf.MushafScreen
 import com.bayaan.nativeapp.ui.navigation.BayaanBackStackPolicy
@@ -86,8 +85,6 @@ import com.bayaan.nativeapp.ui.navigation.BayaanScreenSlots
 import com.bayaan.nativeapp.ui.navigation.DeepLinkTarget
 import com.bayaan.nativeapp.ui.navigation.DeepLinkWordStudyOverlay
 import com.bayaan.nativeapp.ui.navigation.RootBackAction
-import com.bayaan.nativeapp.ui.player.FullPlayerSheet
-import com.bayaan.nativeapp.ui.player.MiniPlayerBar
 import com.bayaan.nativeapp.ui.reciters.ReciterDetailScreen
 import com.bayaan.nativeapp.ui.reciters.localizedRewayahShortName
 import com.bayaan.nativeapp.ui.reciters.reciterLocalizedName
@@ -95,7 +92,6 @@ import com.bayaan.nativeapp.ui.resilience.AppErrorBoundaryScreen
 import com.bayaan.nativeapp.ui.resilience.AppErrorBoundaryState
 import com.bayaan.nativeapp.ui.resilience.AppErrorScreen
 import com.bayaan.nativeapp.ui.resilience.NetworkStatusObserver
-import com.bayaan.nativeapp.ui.search.SearchScreen
 import com.bayaan.nativeapp.ui.settings.AppearanceMode
 import com.bayaan.nativeapp.ui.settings.SettingsScreen
 import com.bayaan.nativeapp.ui.settings.WhatsNewLaunchHost
@@ -475,34 +471,6 @@ class MainActivity : AppCompatActivity() {
                             },
                         )
                     },
-                    search = { scope ->
-                        var isWhichAyahOpen by rememberSaveable { mutableStateOf(false) }
-                        SearchScreen(
-                            repository = scope.repository,
-                            onOpenPage = { page -> scope.actions.openMushafPage(page, null) },
-                            onOpenVerse = scope.actions.openVerse,
-                            onOpenSurah = { surah -> openSurahInMushaf(scope, surah.id) },
-                            onOpenReciter = scope.actions.openReciter,
-                            onOpenAdhkar = { catId -> scope.actions.openAdhkarTarget(catId, null, false) },
-                            onOpenBrowseReciters = {
-                                scope.actions.openBrowseReciters(BayaanRoutes.BrowseRecitersArgs())
-                            },
-                            onOpenBrowseSurahs = scope.actions.openBrowseSurahs,
-                            onOpenSystemPlaylist = scope.actions.openSystemPlaylist,
-                            onReciteToSearch = { isWhichAyahOpen = true },
-                            onBrowseRecitersForSurah = { surah ->
-                                scope.actions.openBrowseReciters(BayaanRoutes.BrowseRecitersArgs(surahId = surah.id))
-                            },
-                            playerBridge = scope.playerBridge,
-                        )
-                        if (isWhichAyahOpen) {
-                            WhichAyahSheet(
-                                repository = scope.repository,
-                                onOpenVerse = scope.actions.openVerse,
-                                onDismiss = { isWhichAyahOpen = false },
-                            )
-                        }
-                    },
                     collection = { scope ->
                         key(scope.collectionNavNonce) {
                             CollectionScreen(
@@ -786,21 +754,6 @@ class MainActivity : AppCompatActivity() {
                                     }
                                 },
                                 screens = screenSlots,
-                                miniPlayerSlot = { state, actions, slotModifier ->
-                                    MiniPlayerBar(
-                                        state = state,
-                                        actions = actions,
-                                        modifier = slotModifier,
-                                    )
-                                },
-                                fullPlayerWithQueueSlot = { state, actions, startWithQueue, onDismiss ->
-                                    FullPlayerSheet(
-                                        state = state,
-                                        actions = actions,
-                                        onDismiss = onDismiss,
-                                        startWithQueue = startWithQueue,
-                                    )
-                                },
                                 enableColdMushafRestore = true,
                                 hasIncomingLaunchIntent = hasIncomingLaunchIntent,
                                 onRouteChanged = { route ->
