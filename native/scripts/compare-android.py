@@ -369,6 +369,20 @@ def mushaf():
     leave_page()
 
 
+def turned():
+    """The sizes stay the same after the phone was held sideways."""
+    shell("settings put system accelerometer_rotation 0")
+    to_page()
+    shell("settings put system user_rotation 1")
+    time.sleep(4)
+    picture("mushaf-sideways")
+    shell("settings put system user_rotation 0")
+    time.sleep(4)
+    leave_page()
+    tab("Settings")
+    picture("settings-after-turning")
+
+
 def fonts():
     for font in ("Madani 1405", "Madani 1421", "IndoPak", "Mushaf 1440"):
         at("Settings")
@@ -423,7 +437,7 @@ def welcome():
 
 
 LIGHT = (
-    home, surahs, reciter, surah_menu, browse, search, collection, settings, adhkar, player, mushaf, fonts, verse_list, verse,
+    home, surahs, reciter, surah_menu, browse, search, collection, settings, adhkar, player, mushaf, turned, fonts, verse_list, verse,
 )
 MAIN = (home, surahs, reciter, search, collection, settings, adhkar, player, mushaf, verse)
 
