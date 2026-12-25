@@ -444,7 +444,7 @@ jobs:
 
   upgrade-lab:
     name: Update lab (emulator)
-    needs: [upgrade-rn, upgrade-native]
+    needs: [asked, upgrade-rn, upgrade-native]
     runs-on: ubuntu-latest
     timeout-minutes: 90
     permissions:
