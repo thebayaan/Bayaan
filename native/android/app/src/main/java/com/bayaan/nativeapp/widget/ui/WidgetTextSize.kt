@@ -1,6 +1,7 @@
 package com.bayaan.nativeapp.widget.ui
 
 import android.content.Context
+import android.content.res.Configuration
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.TextUnit
@@ -35,5 +36,14 @@ val Int.boxedSp: TextUnit
 val Float.boxedSp: TextUnit
     @Composable get() = (this / fontScaleOf(LocalContext.current)).sp
 
-/** A widget is composed anew when the font size changes, and Glance has no `LocalConfiguration`. */
+/** Glance has no `LocalConfiguration`. See [WidgetFontSize] for a font size that changes later. */
 private fun fontScaleOf(context: Context): Float = context.resources.configuration.fontScale
+
+/** The font size the placed widgets were drawn for. Their texts are made for it, so a new one draws them again. */
+internal class WidgetFontSize(private var drawnFor: Float) {
+    fun hasChanged(newConfig: Configuration): Boolean {
+        if (newConfig.fontScale == drawnFor) return false
+        drawnFor = newConfig.fontScale
+        return true
+    }
+}

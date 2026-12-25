@@ -53,6 +53,7 @@ import com.bayaan.nativeapp.ui.settings.RustSettingsBridge
 import com.bayaan.nativeapp.ui.theme.ReadingThemeCatalog
 import com.bayaan.nativeapp.widget.BayaanWidgetSyncManager
 import com.bayaan.nativeapp.widget.WidgetUpdater
+import com.bayaan.nativeapp.widget.ui.WidgetFontSize
 import java.io.File
 import java.time.LocalDateTime
 import java.util.concurrent.Executor
@@ -198,6 +199,7 @@ open class BayaanApplication : Application(), Configuration.Provider {
     var startupError: Throwable? = null
         private set
 
+    private var widgetFontSize: WidgetFontSize? = null
     private var engineEventsJob: Job? = null
     private var listenTrackerJob: Job? = null
     private var surahListeningJob: Job? = null
@@ -530,6 +532,7 @@ open class BayaanApplication : Application(), Configuration.Provider {
     override fun onCreate() {
         super.onCreate()
         registerActivityLifecycleCallbacks(foregroundLifecycleCallbacks)
+        widgetFontSize = WidgetFontSize(resources.configuration.fontScale)
 
         // Arm the fail-closed 8-second cold-boot watchdog & chained crash handler before Phase 1.
         runCatching {
@@ -751,6 +754,11 @@ open class BayaanApplication : Application(), Configuration.Provider {
         (downloadsController as? BayaanDownloadsBridge)?.refreshInstalledFromRust()
         runCatching { BayaanWidgetSyncManager.syncAsync(this) }
         catalogSyncService.scheduleLaunchSync()
+    }
+
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (widgetFontSize?.hasChanged(newConfig) == true) WidgetUpdater.updateAll(this)
     }
 
     override fun onTrimMemory(level: Int) {

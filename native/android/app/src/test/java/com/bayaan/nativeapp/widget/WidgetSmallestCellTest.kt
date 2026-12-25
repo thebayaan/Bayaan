@@ -5,6 +5,7 @@ import android.app.Application
 import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.view.View
@@ -25,6 +26,7 @@ import com.bayaan.core.ffi.FfiListeningHistoryEntry
 import com.bayaan.core.ffi.FfiWidgetKind
 import com.bayaan.nativeapp.core.StagedRustSession
 import com.bayaan.nativeapp.core.StagedRustTestHarness
+import com.bayaan.nativeapp.widget.ui.WidgetFontSize
 import com.bayaan.nativeapp.widget.ui.WidgetSizes
 import java.io.File
 import java.util.TimeZone
@@ -34,6 +36,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import org.junit.After
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -208,6 +211,18 @@ class WidgetSmallestCellTest {
             }
         }
         assertTrue(problems.joinToString("\n", prefix = "\n"), problems.isEmpty())
+    }
+
+    @Test
+    fun aNewFontSizeDrawsTheWidgetsAgainOnce() {
+        val drawn = WidgetFontSize(1f)
+        val config = Configuration().apply { fontScale = 1f }
+        assertFalse(drawn.hasChanged(config))
+        config.fontScale = 2f
+        assertTrue(drawn.hasChanged(config))
+        assertFalse(drawn.hasChanged(config))
+        config.fontScale = 1f
+        assertTrue(drawn.hasChanged(config))
     }
 
     @Test
