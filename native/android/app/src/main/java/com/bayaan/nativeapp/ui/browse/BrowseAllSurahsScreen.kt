@@ -22,7 +22,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
@@ -57,6 +56,7 @@ import com.bayaan.nativeapp.core.model.AudioTrack
 import com.bayaan.nativeapp.core.model.SurahMeta
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.i18n.bayaanString
+import com.bayaan.nativeapp.ui.components.LoadingIndicator
 import com.bayaan.nativeapp.ui.components.LocalFloatingChromeBottomPadding
 import com.bayaan.nativeapp.ui.components.fieldPlaceholder
 import com.bayaan.nativeapp.ui.components.textFieldLabel
@@ -437,7 +437,7 @@ fun BrowseAllSurahsScreen(
             // restored scroll position and read as a search without results.
             if (surahsById.isEmpty() || (resolvedEngine != null && !listBuilt)) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = colors.readablePrimary)
+                    LoadingIndicator(color = colors.readablePrimary)
                 }
             } else if (rows.isEmpty() && searchQuery.isNotBlank()) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
