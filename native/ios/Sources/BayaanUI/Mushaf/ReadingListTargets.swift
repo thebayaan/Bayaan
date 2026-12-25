@@ -42,6 +42,13 @@ extension VerseByVerseRowItem {
         verse.map(hafsKeys.contains) ?? false
     }
 
+    /// Whether the row is the verse a search or a link flashes: `unitKey` in the numbering of the rewayah,
+    /// else every row with words of the Hafs verse.
+    func isFlashed(verse: VerseKey?, unitKey flashed: String?) -> Bool {
+        guard let flashed, let unitKey else { return holds(verse) }
+        return verse != nil && unitKey == flashed
+    }
+
     func holds(anyOf verses: Set<VerseKey>) -> Bool {
         hafsKeys.contains(where: verses.contains)
     }
@@ -159,12 +166,14 @@ enum ReadingListTargets {
         page: UInt16,
         rows: [VerseByVerseRowItem],
         searchVerse: VerseKey?,
+        searchUnitKey: String? = nil,
         surahJump: ReadingListSurahJump?,
         recitedBand: MushafVerseBand = .empty,
         followedVerse: VerseKey?
     ) -> String? {
         if let searchVerse {
-            return VerseByVerseView.targetRowId(for: searchVerse, in: rows) ?? rows.first?.rowKey
+            return VerseByVerseView.targetRowId(for: searchVerse, unitKey: searchUnitKey, in: rows)
+                ?? rows.first?.rowKey
         }
         if let surahJump, surahJump.page == page,
            let start = surahStartRowKey(surahJump.surah, in: rows) {

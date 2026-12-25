@@ -185,6 +185,7 @@ struct ReadingListContinuousScroll<RowContent: View>: View {
             page: page,
             rows: rows,
             searchVerse: store.searchHighlightedVerse,
+            searchUnitKey: store.searchHighlightedUnitKey,
             surahJump: surahJump,
             recitedBand: recitation.band(rows: rows, store: store),
             followedVerse: recitation.verse
