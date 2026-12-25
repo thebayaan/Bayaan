@@ -17,7 +17,9 @@ final class ShareViewController: UIViewController {
     private static let fallbackURLScheme = "bayaan"
     private static let sharedDefaultsKey = "bayaanShareKey"
     private static let maxSharedFiles = 10
+    /// The app reads the same names (`SharedFilesNote`).
     private static let inboxDirectoryName = "ShareInbox"
+    private static let noteFileName = "pending-share.json"
     private nonisolated static let staleInboxFileAge: TimeInterval = 24 * 60 * 60
 
     private static let audioContentType = UTType.audio.identifier
@@ -527,15 +529,23 @@ final class ShareViewController: UIViewController {
     // MARK: - App Group Persistence & Host App Handoff
 
     private func persistAndRedirect<T: Encodable>(payload: T, type: RedirectType) async {
-        guard let encoded = try? JSONEncoder().encode(payload),
-              let suite = UserDefaults(suiteName: appGroupIdentifier)
-        else {
+        guard let encoded = try? JSONEncoder().encode(payload) else {
             dismissWithError(message: String(localized: "Unable to save shared content for Bayaan."))
             return
         }
 
-        suite.set(encoded, forKey: Self.sharedDefaultsKey)
-        suite.synchronize()
+        let suite = UserDefaults(suiteName: appGroupIdentifier)
+        suite?.set(encoded, forKey: Self.sharedDefaultsKey)
+        suite?.synchronize()
+        // Once more as a file beside the shared ones: the settings can fail to reach the app.
+        let note = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroupIdentifier)?
+            .appendingPathComponent(Self.inboxDirectoryName, isDirectory: true)
+            .appendingPathComponent(Self.noteFileName)
+        let isWritten = note.map { (try? encoded.write(to: $0, options: .atomic)) != nil } ?? false
+        guard suite != nil || isWritten else {
+            dismissWithError(message: String(localized: "Unable to save shared content for Bayaan."))
+            return
+        }
 
         let scheme = urlScheme
         let nonce = UUID().uuidString
