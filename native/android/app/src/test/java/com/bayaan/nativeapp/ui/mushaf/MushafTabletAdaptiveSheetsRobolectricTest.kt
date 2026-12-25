@@ -6,6 +6,8 @@ import androidx.activity.ComponentDialog
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -541,6 +543,35 @@ class MushafTabletAdaptiveSheetsRobolectricTest {
             composeRule.onNodeWithText("البقرة · ٢:٢٥٥").assertIsDisplayed()
             composeRule.onNodeWithTag("mushaf_transport_play_pause").assertIsNotEnabled().performClick()
             assertEquals(0, toggles)
+        }
+    }
+
+    @Test
+    fun thePageCountsTheBottomBarAtItsRealHeight() {
+        openFastEngine("mushaf_bar_height").use { nativeEngine ->
+            val catalog = ReadingThemeCatalog.fromFfi(nativeEngine.getReadingThemes())
+            composeRule.setContent {
+                BayaanTheme(readingTheme = catalog.defaultLight, themeCatalog = catalog) {
+                    MushafBottomChromeBar(
+                        visible = true,
+                        activeSurahName = "",
+                        activePlayingVerse = null,
+                        isAudioPlaying = false,
+                        isAudioActive = false,
+                        themeSpec = catalog.defaultLight,
+                        onOpenSearch = {},
+                        onTogglePlayPause = {},
+                        onSkipPrevious = {},
+                        onSkipNext = {},
+                        onOpenAudioOptions = {},
+                        onStopAudio = {},
+                        modifier = Modifier.testTag("bar"),
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+            val bar = composeRule.onNodeWithTag("bar").getUnclippedBoundsInRoot()
+            assertEquals(ToolbarHeight.value, (bar.bottom - bar.top).value, 0.5f)
         }
     }
     // @ai-end
