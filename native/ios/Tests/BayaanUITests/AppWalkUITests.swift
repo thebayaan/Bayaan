@@ -317,6 +317,34 @@ final class AppWalkUITests: AppWalkCase {
 
     // MARK: - f) Playlist
 
+    /// "Auto" while iOS changes between light and dark, as every evening. Apple's Settings app tells
+    /// whether the simulator changed at all.
+    func testE2_AutoFollowsTheSystem() {
+        flow = "e2"
+        defer { XCUIDevice.shared.appearance = .light }
+        launch(["-BayaanStartTab", "settings", "-BayaanLanguage", "en"])
+        let auto = element("settings_theme_picker_system")
+        tap(auto, "Auto in Settings", timeout: 30)
+        require(waitUntil(10) { auto.isSelected }, "Auto to be selected")
+        let system = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
+        for (appearance, name) in [(XCUIDevice.Appearance.dark, "dark"), (.light, "light")] {
+            func isRight() -> Bool { (screenBrightness() < 0.4) == (appearance == .dark) }
+            XCUIDevice.shared.appearance = appearance
+            let whileOpen = waitUntil(12, isRight)
+            shot("\(name)-while-open")
+            system.activate()
+            let systemChanged = system.wait(for: .runningForeground, timeout: 20) && waitUntil(10, isRight)
+            shot("\(name)-in-ios")
+            require(systemChanged, "the Settings app of iOS to turn \(name), without which this says nothing about Bayaan")
+            note(whileOpen, "Bayaan did not turn \(name) while it was open, though iOS did")
+            app.activate()
+            require(app.wait(for: .runningForeground, timeout: 20), "Bayaan in front again")
+            note(waitUntil(10, isRight), "Bayaan is not \(name) after its return to the front either")
+            shot("\(name)-back-in-front")
+        }
+        report()
+    }
+
     func testF_PlaylistPlay() {
         flow = "f"
         let name = unique("Walk")

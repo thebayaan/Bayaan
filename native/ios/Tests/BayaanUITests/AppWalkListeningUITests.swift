@@ -88,6 +88,8 @@ final class AppWalkListeningUITests: AppWalkCase {
             XCUIDevice.shared.appearance = appearance
             waitForStillScreen()
             shot(appearance == .dark ? "head-dark" : "head-light")
+            let paper = color(x: 0.01, y: 0.4).reduce(0, +)
+            note((paper < 300) == (appearance == .dark), "the queue is not \(appearance == .dark ? "dark" : "light"): \(paper) of 765")
             let window = app.windows.firstMatch.frame.height
             let head = color(x: 0.01, y: element("queue_repeat_chip").frame.midY / window)
             let list = color(x: 0.01, y: element("queue_nothing_next").frame.midY / window)
