@@ -198,8 +198,8 @@ enum ReadingListArabicLayoutEngine {
         let ctFont = resolveFont(filename: model.fontFilename, size: model.fontSize)
         let ascent = CTFontGetAscent(ctFont)
         let descent = CTFontGetDescent(ctFont)
-        // Exact `SkiaVerseText.tsx:41` (`TextHeightBehavior.DisableAll`): lineHeight = ascent + descent, zero half-leading.
         let lineHeight = max(1, ascent + descent)
+        let gap = CTFontGetLeading(ctFont)
         let yOffset = ceil(model.strokeWidth)
 
         let (attr, wordRanges) = buildAttributedString(for: model, ctFont: ctFont)
@@ -241,13 +241,13 @@ enum ReadingListArabicLayoutEngine {
             let range = CFRangeMake(startIdx, safeCount)
             let line = CTTypesetterCreateLine(typesetter, range)
             let xOrigin = CGFloat(CTLineGetPenOffsetForFlush(line, model.isCentered ? 0.5 : 1.0, Double(model.availableWidth)))
-            let baselineY = yOffset + CGFloat(lineIndex) * lineHeight + ascent
+            let baselineY = yOffset + ReadingListLineSpacing.lineTop(lineIndex, height: lineHeight, gap: gap) + ascent
             lines.append((line: line, range: range, xOrigin: xOrigin, baselineY: baselineY))
             startIdx += safeCount
             lineIndex += 1
         }
 
-        let totalHeight = CGFloat(max(1, lines.count)) * lineHeight + yOffset * 2
+        let totalHeight = ReadingListLineSpacing.textHeight(lines: lines.count, height: lineHeight, gap: gap) + yOffset * 2
         return ReadingListArabicLayoutResult(
             ctFont: ctFont,
             ascent: ascent,

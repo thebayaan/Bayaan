@@ -506,7 +506,7 @@ public struct MushafPageFrameView: View {
             let effectiveLabelRight = effectiveOuterMargin + 8
 
             // `getPageLabelOffsets` (`constants.ts`). On a phone both are clamped: the page numeral stays
-            // above the 48pt floating toolbar (`22..70pt` from the bottom on Home-Indicator phones).
+            // above the 48pt floating toolbar (`28..76pt` from the bottom on Home-Indicator phones).
             let labelTop = MushafReaderLayout.labelTop(
                 isTablet: win.isTablet,
                 isPhoneLandscape: isPhoneLandscape,

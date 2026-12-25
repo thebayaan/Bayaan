@@ -115,14 +115,26 @@ final class IPadReaderLayoutRegressionTests: XCTestCase {
                 Layout.Toolbar(button: 44, side: 10, bottom: 20)
             )
         }
-        XCTAssertEqual(Layout.toolbar(isPad: false, safeBottom: 34), Layout.Toolbar(button: 48, side: 28, bottom: 22))
+        XCTAssertEqual(Layout.toolbar(isPad: false, safeBottom: 34), Layout.Toolbar(button: 48, side: 28, bottom: 28))
+        XCTAssertEqual(Layout.toolbar(isPad: false, safeBottom: 21), Layout.Toolbar(button: 48, side: 28, bottom: 22))
         XCTAssertEqual(Layout.toolbar(isPad: false, safeBottom: 0), Layout.Toolbar(button: 48, side: 28, bottom: 12))
     }
 
     func testTheFloatingHeader() {
-        XCTAssertEqual(Layout.header(isPad: true, isTabletWindow: true), Layout.Header(top: -6, side: 10))
-        XCTAssertEqual(Layout.header(isPad: false, isTabletWindow: true), Layout.Header(top: 5, side: 16))
-        XCTAssertEqual(Layout.header(isPad: false, isTabletWindow: false), Layout.Header(top: 0, side: 16))
+        XCTAssertEqual(Layout.header(isPad: true, isTabletWindow: true, safeTop: 24), Layout.Header(top: -6, side: 10))
+        XCTAssertEqual(Layout.header(isPad: false, isTabletWindow: true, safeTop: 0), Layout.Header(top: 5, side: 16))
+        XCTAssertEqual(Layout.header(isPad: false, isTabletWindow: false, safeTop: 62), Layout.Header(top: -5, side: 16))
+        XCTAssertEqual(Layout.header(isPad: false, isTabletWindow: false, safeTop: 0), Layout.Header(top: 0, side: 16))
+    }
+
+    func testTheLinesOfAVerseStandApartByTheFontsGap() {
+        typealias Spacing = ReadingListLineSpacing
+        XCTAssertEqual(Spacing.textHeight(lines: 1, height: 55, gap: 5), 55)
+        XCTAssertEqual(Spacing.textHeight(lines: 2, height: 55, gap: 5), 116)
+        XCTAssertEqual(Spacing.textHeight(lines: 3, height: 55, gap: 5), 176)
+        XCTAssertEqual(Spacing.lineTop(0, height: 55, gap: 5), 0)
+        XCTAssertEqual(Spacing.lineTop(1, height: 55, gap: 5), 60.5)
+        XCTAssertEqual(Spacing.lineTop(2, height: 55, gap: 5), 120.5)
     }
 
     func testAnIPadPageAsWideAsItsWindowKeepsTheOneSidedBookEdge() {
