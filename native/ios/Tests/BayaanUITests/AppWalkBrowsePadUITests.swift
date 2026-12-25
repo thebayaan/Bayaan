@@ -24,16 +24,6 @@ final class AppWalkBrowsePadUITests: AppWalkCase {
         waitForStillScreen()
     }
 
-    private func turn(_ orientation: UIDeviceOrientation) {
-        XCUIDevice.shared.orientation = orientation
-        let turned = waitUntil(20) {
-            let frame = app.windows.firstMatch.frame
-            return (frame.width > frame.height) == orientation.isLandscape
-        }
-        require(turned, "the window to turn")
-        waitForStillScreen()
-    }
-
     func testA_SidebarFolded() throws {
         try begin("pad-fold")
         start("home")

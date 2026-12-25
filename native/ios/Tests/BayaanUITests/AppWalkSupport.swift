@@ -12,6 +12,8 @@ class AppWalkCase: XCTestCase {
     /// The letter of the running flow, which starts the names of its screenshots.
     var flow = ""
     private var shots = 0
+    /// What a flow found wrong without stopping, for `report()`.
+    var findings: [String] = []
     var app: XCUIApplication!
 
     override func setUpWithError() throws {
@@ -63,6 +65,26 @@ class AppWalkCase: XCTestCase {
             if Date() >= end { return false }
             RunLoop.current.run(until: Date().addingTimeInterval(0.3))
         }
+    }
+
+    /// Keeps a finding for the end, so that the flow can go on.
+    func note(_ condition: Bool, _ finding: @autoclosure () -> String) {
+        if !condition { findings.append(finding()) }
+    }
+
+    func report(file: StaticString = #filePath, line: UInt = #line) {
+        require(findings.isEmpty, "none of these: \(findings.joined(separator: "; "))", file: file, line: line)
+    }
+
+    func turn(_ orientation: UIDeviceOrientation) {
+        XCUIDevice.shared.orientation = orientation
+        let wide = orientation.isLandscape
+        let turned = waitUntil(20) {
+            let frame = app.windows.firstMatch.frame
+            return (frame.width > frame.height) == wide
+        }
+        require(turned, "the window to turn to \(wide ? "landscape" : "portrait")")
+        waitForStillScreen()
     }
 
     // MARK: - Screenshots
