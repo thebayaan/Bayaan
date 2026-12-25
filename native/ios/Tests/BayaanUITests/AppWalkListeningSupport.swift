@@ -148,6 +148,27 @@ extension AppWalkCase {
         }
     }
 
+    /// The colour of one point of the screen, given in parts of its width and height, each part 0 to 255.
+    func color(x: CGFloat, y: CGFloat) -> [Int] {
+        guard let image = XCUIScreen.main.screenshot().image.cgImage else { return [] }
+        var pixel = [UInt8](repeating: 0, count: 4)
+        pixel.withUnsafeMutableBytes { bytes in
+            let context = CGContext(
+                data: bytes.baseAddress,
+                width: 1,
+                height: 1,
+                bitsPerComponent: 8,
+                bytesPerRow: 4,
+                space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            )
+            let width = CGFloat(image.width), height = CGFloat(image.height)
+            // The context's origin is at the bottom.
+            context?.draw(image, in: CGRect(x: -width * x, y: -height * (1 - y), width: width, height: height))
+        }
+        return pixel.prefix(3).map(Int.init)
+    }
+
     // MARK: - Queue
 
     /// The titles of Up Next, from the top.

@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.Typeface
@@ -37,10 +38,14 @@ internal object MarksFont {
     }
 
     /** The marks of [family]; null for another font, or when the copy cannot be made. */
-    fun of(context: Context, family: FontFamily): FontFamily? {
-        val file = File(context.filesDir, "bayaan_data/fonts/${fileNames[family] ?: return null}")
-        return if (file.isFile) of(context, file) else null
-    }
+    fun of(context: Context, family: FontFamily): FontFamily? =
+        fileOf(context, family)?.takeIf { it.isFile }?.let { of(context, it) }
+
+    /** The marks of [family] when an earlier text has already needed them. */
+    fun ready(context: Context, family: FontFamily): FontFamily? = fileOf(context, family)?.let(families::get)
+
+    private fun fileOf(context: Context, family: FontFamily): File? =
+        fileNames[family]?.let { File(context.filesDir, "bayaan_data/fonts/$it") }
 
     fun of(context: Context, font: File): FontFamily? = families[font] ?: run {
         val copy = FontCopies.copy(context, "marks-${font.name}", font, ::onlyMarks) ?: return null
@@ -122,11 +127,13 @@ internal object MarksFont {
     private const val EXTENSION = 7
 }
 
-/** The font that draws only the marks of [family]; null until it is there. */
+/** The font that draws only the marks of [family]; null until it is there, which is once in the app's life. */
 @Composable
 internal fun rememberMarksFont(family: FontFamily?, isNeeded: Boolean): FontFamily? {
     val context = LocalContext.current.applicationContext
-    val marks by produceState<FontFamily?>(null, family, isNeeded) {
+    // At once when it is there: a verse that scrolls into view must not change its colours before the eye.
+    val ready = remember(family, isNeeded) { if (family == null || !isNeeded) null else MarksFont.ready(context, family) }
+    val marks by produceState(ready, family, isNeeded) {
         value = if (family == null || !isNeeded) null else withContext(Dispatchers.IO) { MarksFont.of(context, family) }
     }
     return marks

@@ -109,6 +109,9 @@ def reciter_page(slug="mishary-alafasi", name=walk.RECITER, order="Desc"):
     """The page of a reciter. From the last surah on, the short ones are on the screen."""
     open_link(f"bayaan://reciter/{slug}")
     find(name)
+    if slug == "mishary-alafasi":
+        # The page opens on the rewayah of last time.
+        tap(re.compile("^Hafs"))
     tap(order)
 
 
@@ -415,7 +418,8 @@ def repeat_verses():
     for _ in range(20):
         time.sleep(1.5)
         state, at, _, title = playback()
-        expect(state == PLAYING and "Al-Ikhlas" in title, f"it went to state {state}, '{title}'")
+        # A jump back loads for a moment.
+        expect(state in (PLAYING, 6) and "Al-Ikhlas" in title, f"it went to state {state}, '{title}'")
         places.append(at)
     save("repeat-range")
     print(f"        positions: {places}", flush=True)
@@ -506,9 +510,7 @@ def adhkar():
     find("1 of 23")
     shell("input swipe 900 700 150 700 200")
     find("2 of 23")
-    badge = scroll_to(re.compile(r"^Recite 3 times$"), swipes=5)
-    shell("input tap {} {}".format(*badge.center))
-    time.sleep(2)
+    tap("Recite 3 times")
     counter = scroll_to(re.compile(r"^Tasbeeh counter, 0 of 3$"), swipes=3)
     save("dhikr")
     shell("input tap {} {}".format(*counter.center))
@@ -527,7 +529,7 @@ def adhkar():
     expect(any(len(e.text) > 25 for e in elements()), "the saved dhikr is not there")
 
     open_link("bayaan://adhkar/morning-adhkar")
-    tap(re.compile("(?i)^play all"))
+    tap(re.compile("(?i)^(play|resume) all$"))
     wait_for_media(PLAYING)
     first = playback()[3]
     headset("next")

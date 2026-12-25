@@ -2,6 +2,8 @@ package com.bayaan.nativeapp.ui.uploads
 
 import android.app.Application
 import android.content.Context
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -9,6 +11,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -31,6 +34,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.bayaan.core.ffi.FfiPlaylistTrack
 import com.bayaan.core.ffi.FfiUploadTypePatch
@@ -770,6 +774,35 @@ class UploadsUiInteractionRobolectricTest {
         }
         composeRule.waitForIdle()
     }
+
+    // @ai-start
+    @Test
+    fun aSearchMovesToTheTopSoThatItsResultsShowAboveTheKeyboard() {
+        withHarness("ui_search_room") { session, repo, i18n, fontProvider ->
+            val upload = seedUpload(repo).copy(reciterId = null, customReciterId = null)
+            composeRule.setContent {
+                TestShell(session, i18n, fontProvider) {
+                    // What the keyboard leaves of a phone.
+                    Box(Modifier.height(320.dp)) {
+                        OrganizeRecitationContent(
+                            upload = upload,
+                            repository = repo,
+                            onCancel = {},
+                            onSave = {},
+                            ioDispatcher = Dispatchers.Unconfined,
+                        )
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+            composeRule.onAllNodes(hasSetTextAction()).onLast().performScrollTo().performClick()
+            composeRule.waitForIdle()
+            composeRule.onAllNodes(hasSetTextAction()).onLast().performTextInput("Walk Imam")
+            composeRule.waitForIdle()
+            composeRule.onNodeWithText("Create \"Walk Imam\"").assertIsDisplayed()
+        }
+    }
+    // @ai-end
 
     private fun clickScrolled(text: String, index: Int = 0) {
         composeRule.onAllNodesWithText(text)[index].performScrollTo().performClick()

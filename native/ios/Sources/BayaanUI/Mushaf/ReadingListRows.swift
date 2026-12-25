@@ -311,6 +311,11 @@ final class ReadingListRowLoader {
     /// return to them.
     private(set) var failed: Set<UInt16> = []
 
+    /// The bundled Saheeh International footnotes are decoded. A page that waited for them on its own
+    /// could stay without them when the app opens straight on the list.
+    private(set) var footnotesReady = PlayerBundledTranslationLookup.shared.isLoaded
+
+    @ObservationIgnored private var footnotesTask: Task<Void, Never>?
     @ObservationIgnored private var key: ReadingListContentKey?
     @ObservationIgnored private var build: Build?
     @ObservationIgnored private var wanted: [UInt16] = []
@@ -351,6 +356,15 @@ final class ReadingListRowLoader {
             }
         }
         self.build = build
+        loadFootnotes()
+    }
+
+    private func loadFootnotes() {
+        guard !footnotesReady, footnotesTask == nil else { return }
+        footnotesTask = Task { [weak self] in
+            await PlayerBundledTranslationLookup.shared.preloadAsync()
+            self?.footnotesReady = true
+        }
     }
 
     /// Asks for the pages around `page`; pages asked for earlier and not yet begun are dropped.
@@ -391,6 +405,7 @@ final class ReadingListRowLoader {
         while let running = worker {
             await running.value
         }
+        await footnotesTask?.value
     }
 
     private func loadNext() {

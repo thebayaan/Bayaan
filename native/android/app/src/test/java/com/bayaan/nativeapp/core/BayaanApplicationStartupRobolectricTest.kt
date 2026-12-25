@@ -1,7 +1,11 @@
 // @ai-generated
 package com.bayaan.nativeapp.core
 
+import android.content.ComponentName
+import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Looper
 import androidx.compose.ui.test.assertIsDisplayed
@@ -9,10 +13,12 @@ import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
+import androidx.work.Configuration
 import androidx.work.Constraints
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
+import androidx.work.impl.WorkManagerImpl
 import androidx.work.testing.WorkManagerTestInitHelper
 import com.bayaan.core.ffi.FfiEngineEvent
 import com.bayaan.core.models.DownloadKind
@@ -201,6 +207,40 @@ class BayaanApplicationStartupRobolectricTest {
         val sent = app.postedPayloads.joinToString("\n")
         assertTrue(sent, sent.contains("\"event\":\"download_completed\""))
         assertTrue(sent, sent.contains("\"file_size_bytes\":16"))
+    }
+
+    @Test
+    fun workManagerThatCannotOpenItsDatabaseDoesNotEndTheProcess() {
+        val app = ApplicationProvider.getApplicationContext<BayaanApplication>()
+        val folder = File(app.cacheDir, "full-disk")
+        // A directory in place of the database fails like a full disk does. Were it empty, it would be deleted.
+        File(folder, "androidx.work.workdb/file").mkdirs()
+        val context = object : ContextWrapper(app) {
+            override fun getApplicationContext(): Context = this
+            override fun getNoBackupFilesDir(): File = folder
+        }
+        val handler = app.workManagerConfiguration.initializationExceptionHandler
+        assertNotNull("Without a handler WorkManager throws on its own thread and ends the process", handler)
+        val handled = CopyOnWriteArrayList<Throwable>()
+        WorkManagerImpl(
+            context,
+            Configuration.Builder()
+                .setInitializationExceptionHandler { err ->
+                    handler!!.accept(err)
+                    handled += err
+                }
+                .build(),
+        )
+        assertTrue(waitUntil(timeoutMs = 30_000L) { handled.isNotEmpty() })
+
+        val startup = app.packageManager.getProviderInfo(
+            ComponentName(app, "androidx.startup.InitializationProvider"),
+            PackageManager.GET_META_DATA,
+        )
+        assertFalse(
+            "The default start would ignore the app's configuration",
+            startup.metaData.containsKey("androidx.work.WorkManagerInitializer"),
+        )
     }
 
     @Test

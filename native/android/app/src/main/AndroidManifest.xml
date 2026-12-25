@@ -56,6 +56,18 @@
             android:foregroundServiceType="dataSync"
             tools:node="merge" />
 
+        <!-- WorkManager starts with BayaanApplication's configuration, not with the default one -->
+        <provider
+            android:name="androidx.startup.InitializationProvider"
+            android:authorities="${applicationId}.androidx-startup"
+            android:exported="false"
+            tools:node="merge">
+            <meta-data
+                android:name="androidx.work.WorkManagerInitializer"
+                android:value="androidx.startup"
+                tools:node="remove" />
+        </provider>
+
         <!-- Share Card FileProvider for sharing generated PNGs safely via ACTION_SEND -->
         <provider
             android:name="androidx.core.content.FileProvider"

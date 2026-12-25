@@ -6,8 +6,6 @@ import XCTest
 /// settings, What's New, links from outside and Arabic. Run by `scripts/walk-ios.sh`.
 @MainActor
 final class AppWalkBrowseUITests: AppWalkCase {
-    let english = ["-BayaanLanguage", "en"]
-
     // MARK: - What's New
 
     /// First by name, because only a new install shows the welcome by itself.
@@ -78,12 +76,6 @@ final class AppWalkBrowseUITests: AppWalkCase {
         shot("cleared")
     }
 
-    /// Opens the Search tab with the cursor in the field.
-    func openSearch() {
-        launch(["-BayaanStartTab", "search"] + english)
-        tap(searchField, "the search field", timeout: 30)
-    }
-
     // MARK: - Playlist
 
     func testC_PlaylistEdited() {
@@ -133,30 +125,6 @@ final class AppWalkBrowseUITests: AppWalkCase {
         openPlaylists()
         waitForStillScreen()
         require(!button(containing: name).exists, "the playlist to stay deleted")
-    }
-
-    /// Returns the surah's name.
-    func addToPlaylist(_ playlist: String, surah number: Int) -> String {
-        let row = element("reciter_surah_row_\(number)")
-        scrollTo(row, "surah \(number) of the reciter")
-        let surah = surahName(ofRow: row.label)
-        tap(element("reciter_surah_row_options_\(number)"), "the options of \(surah)")
-        tap(button(containing: "Add to Collection"), "Add to Collection in the menu")
-        let sheet = element("bayaan_sheet_select-playlist")
-        see(sheet, "the sheet of playlists")
-        let entry = sheet.buttons.matching(NSPredicate(format: "label CONTAINS %@", playlist)).firstMatch
-        scrollTo(entry, "the playlist \(playlist) in the sheet", bottomMargin: 30)
-        entry.tap()
-        gone(sheet, "the sheet of playlists to close")
-        return surah
-    }
-
-    func openPlaylist(_ name: String) {
-        openPlaylists()
-        let playlist = button(containing: name)
-        scrollTo(playlist, "the playlist \(name)")
-        playlist.tap()
-        see(element("collection_playlist_detail_screen"), "the page of \(name)")
     }
 
     private func removeFromPlaylist(_ surah: String) {
@@ -343,13 +311,7 @@ final class AppWalkBrowseUITests: AppWalkCase {
     private func downloadFirstSurah() {
         launch(["-BayaanStartTab", "home"] + english)
         openFirstReciter()
-        let row = element("reciter_surah_row_1")
-        scrollTo(row, "surah 1 of the reciter")
-        tap(element("reciter_surah_row_options_1"), "the options of surah 1")
-        let download = app.buttons.matching(NSPredicate(format: "label == %@", "Download")).allElementsBoundByIndex
-        // The page has a Download button too; the menu's lies last in the tree.
-        require(!download.isEmpty, "Download in the menu")
-        (download.last { $0.isHittable } ?? download[0]).tap()
+        choose("Download", forSurah: 1)
         waitForStillScreen()
         shot("download-started")
     }
@@ -404,17 +366,6 @@ final class AppWalkBrowseUITests: AppWalkCase {
         tap(element("settings_theme_picker_system"), "Auto in Settings")
     }
 
-    func openSettingsTab() {
-        launch(["-BayaanStartTab", "settings"] + english)
-        see(element("settings_theme_picker_light"), "Settings", timeout: 30)
-    }
-
-    func openSettingsPage(_ id: String) {
-        let row = element("settings_row_\(id)")
-        scrollTo(row, "\(id) in Settings")
-        row.tap()
-    }
-
     /// The label of the row belongs to the switch, whose middle is therefore not on the knob.
     private func flip(_ toggle: XCUIElement) {
         toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5)).tap()
@@ -457,12 +408,6 @@ final class AppWalkBrowseUITests: AppWalkCase {
         shot("closed")
     }
 
-    func open(_ link: String) {
-        guard let url = URL(string: link) else { return require(false, "\(link) to be a link") }
-        app.open(url)
-        require(app.wait(for: .runningForeground, timeout: 60), "the app in front after \(link)")
-    }
-
     // MARK: - Arabic
 
     func testI_ArabicPages() {
@@ -485,34 +430,6 @@ final class AppWalkBrowseUITests: AppWalkCase {
         see(element("collection_bookmarks_screen"), "the bookmarks in Arabic")
         require(back.waitForExistence(timeout: 10) && back.frame.midX > middle, "the button back on the right in Collection")
         shot("bookmarks")
-    }
-
-    // MARK: - Shared
-
-    /// The titles of Up Next, read in the full player's queue.
-    func upNextOfPlayer() -> [String] {
-        // A link's page answers before it is on the screen, and a tap then goes nowhere.
-        waitForStillScreen()
-        openPlayer()
-        tap(element("player_queue_button"), "Queue in the full player")
-        waitUntil(15) { !upNext().isEmpty }
-        // "2. Al-Baqarah" is the title of a row.
-        return upNext().map { $0.replacingOccurrences(of: "^[0-9]+\\. ", with: "", options: .regularExpression) }
-    }
-
-    func anything(containing text: String) -> XCUIElement {
-        app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
-    }
-
-    /// The button of a question asked by the system's action sheet or alert.
-    func confirmation(_ label: String) -> XCUIElement {
-        let named = NSPredicate(format: "label == %@", label)
-        let sheet = app.sheets.buttons.matching(named).firstMatch
-        if sheet.waitForExistence(timeout: 5) { return sheet }
-        let alert = app.alerts.buttons.matching(named).firstMatch
-        if alert.waitForExistence(timeout: 2) { return alert }
-        let popover = app.popovers.buttons.matching(named).firstMatch
-        return popover.exists ? popover : button(label)
     }
 
     /// The options button at the height of a row's text.

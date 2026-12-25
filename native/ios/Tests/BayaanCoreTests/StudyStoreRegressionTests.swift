@@ -229,6 +229,12 @@ final class StudyStoreRegressionTests: XCTestCase {
         // Hafs keeps its own path.
         let hafs = sheet(.hafs, [], opening)
         XCTAssertTrue(hafs.selectedRewayahVerses.isEmpty)
+        // The preview shows each verse with its number, in the pager too.
+        let marked = try whole(.hafs, 2, 1) + " " + whole(.hafs, 2, 2)
+        XCTAssertEqual(hafs.shownArabicText, marked)
+        XCTAssertEqual(marked.unicodeScalars.filter { $0 == "\u{06DD}" }.count, 2)
+        hafs.openScreen(.translation)
+        XCTAssertEqual(hafs.shownArabicText, try whole(.hafs, 2, 1))
         XCTAssertEqual(card(hafs).verses.map(\.text), [try whole(.hafs, 2, 1), try whole(.hafs, 2, 2)])
         XCTAssertEqual(card(hafs).anchorKey, "2:1")
     }
