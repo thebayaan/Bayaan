@@ -101,8 +101,23 @@ fn a_bookmark_still_in_the_write_ahead_log_is_imported() {
     )
     .expect("log");
     drop(db);
+    let saved = |name: &str| std::fs::read(install.sqlite(name)).expect("saved by the old app");
+    let before = [
+        saved("verse-annotations.db"),
+        saved("verse-annotations.db-wal"),
+    ];
 
     let engine = install.upgrade();
+    // Android calls this at every start, before the import.
+    #[expect(deprecated)]
+    engine
+        .configure_rn_sqlite_dir(install.0.join("Documents/SQLite").to_string_lossy().into())
+        .expect("timings of the old app");
+    let after = [
+        saved("verse-annotations.db"),
+        saved("verse-annotations.db-wal"),
+    ];
+    assert!(before == after, "the old app's files were written to");
     let bookmarks = engine.list_flat_bookmarks().expect("bookmarks");
     assert!(bookmarks.iter().any(|b| b.id == "new"));
     assert_eq!(bookmarks.len(), 16);

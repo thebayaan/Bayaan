@@ -1887,29 +1887,13 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_configure_rn_sqlite_dir(
     ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_rn_delete_note(
-    ): Int
     external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_rn_get_downloaded_tafseer(
     ): Int
     external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_rn_get_downloaded_translation(
     ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_rn_get_highlights_for_surah(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_rn_get_note(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_rn_get_note_keys_for_surah(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_rn_list_bookmarks(
-    ): Int
     external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_rn_list_downloaded_tafaseer(
     ): Int
     external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_rn_list_downloaded_translations(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_rn_save_note(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_rn_set_bookmarks(
-    ): Int
-    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_rn_set_highlights(
     ): Int
     external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_describe_saved_verse(
     ): Int
@@ -3428,30 +3412,14 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_bayaan_ffi_fn_method_bayaanengine_configure_rn_sqlite_dir(`ptr`: Long,`sqliteDir`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_rn_delete_note(`ptr`: Long,`verseKey`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): Unit
     external fun uniffi_bayaan_ffi_fn_method_bayaanengine_rn_get_downloaded_tafseer(`ptr`: Long,`editionId`: RustBuffer.ByValue,`verseKey`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_bayaan_ffi_fn_method_bayaanengine_rn_get_downloaded_translation(`ptr`: Long,`editionId`: RustBuffer.ByValue,`verseKey`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_rn_get_highlights_for_surah(`ptr`: Long,`surah`: Short,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_rn_get_note(`ptr`: Long,`verseKey`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_rn_get_note_keys_for_surah(`ptr`: Long,`surah`: Short,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_rn_list_bookmarks(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_bayaan_ffi_fn_method_bayaanengine_rn_list_downloaded_tafaseer(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_bayaan_ffi_fn_method_bayaanengine_rn_list_downloaded_translations(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_rn_save_note(`ptr`: Long,`verseKey`: RustBuffer.ByValue,`verseKeys`: RustBuffer.ByValue,`content`: RustBuffer.ByValue,`rewayahId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): Unit
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_rn_set_bookmarks(`ptr`: Long,`verseKeys`: RustBuffer.ByValue,`bookmarked`: Byte,`rewayahId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): Unit
-    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_rn_set_highlights(`ptr`: Long,`verseKeys`: RustBuffer.ByValue,`color`: RustBuffer.ByValue,`rewayahId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): Unit
     external fun uniffi_bayaan_ffi_fn_method_bayaanengine_describe_saved_verse(`ptr`: Long,`rewayah`: RustBufferRewayahId.ByValue,`verseKeys`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_bayaan_ffi_fn_method_bayaanengine_get_verse_unit_texts(`ptr`: Long,`rewayah`: RustBufferRewayahId.ByValue,`unitKeys`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -5695,10 +5663,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_search_reciters() and 0xFFFF) != 37471) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_configure_rn_sqlite_dir() and 0xFFFF) != 50119) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_rn_delete_note() and 0xFFFF) != 9850) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_configure_rn_sqlite_dir() and 0xFFFF) != 26126) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_rn_get_downloaded_tafseer() and 0xFFFF) != 5831) {
@@ -5707,31 +5672,10 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_rn_get_downloaded_translation() and 0xFFFF) != 51476) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_rn_get_highlights_for_surah() and 0xFFFF) != 22469) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_rn_get_note() and 0xFFFF) != 14831) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_rn_get_note_keys_for_surah() and 0xFFFF) != 55661) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_rn_list_bookmarks() and 0xFFFF) != 27210) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_rn_list_downloaded_tafaseer() and 0xFFFF) != 3469) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_rn_list_downloaded_translations() and 0xFFFF) != 30390) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_rn_save_note() and 0xFFFF) != 55617) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_rn_set_bookmarks() and 0xFFFF) != 20637) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_rn_set_highlights() and 0xFFFF) != 49056) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_describe_saved_verse() and 0xFFFF) != 49518) {
@@ -9519,31 +9463,21 @@ public interface BayaanEngineInterface {
      */
     fun `searchReciters`(`query`: kotlin.String?, `rewayahFilter`: kotlin.String?, `styleFilter`: RecitationStyle?, `favoritesOnly`: kotlin.Boolean): List<FfiCatalogReciter>
     
+    /**
+     * Reads the verse timings that the React Native app has cached in `sqlite_dir`.
+     *
+     * Android calls this at every start, also before the import. The databases there may be the
+     * only copy of the user's data then, so none is opened for writing.
+     */
     fun `configureRnSqliteDir`(`sqliteDir`: kotlin.String)
-    
-    fun `rnDeleteNote`(`verseKey`: kotlin.String)
     
     fun `rnGetDownloadedTafseer`(`editionId`: kotlin.String?, `verseKey`: kotlin.String): FfiRnTafseerText?
     
     fun `rnGetDownloadedTranslation`(`editionId`: kotlin.String, `verseKey`: kotlin.String): FfiRnTranslationText?
     
-    fun `rnGetHighlightsForSurah`(`surah`: kotlin.UShort): List<FfiRnHighlightEntry>
-    
-    fun `rnGetNote`(`verseKey`: kotlin.String): FfiRnNote?
-    
-    fun `rnGetNoteKeysForSurah`(`surah`: kotlin.UShort): List<kotlin.String>
-    
-    fun `rnListBookmarks`(): List<FfiRnBookmark>
-    
     fun `rnListDownloadedTafaseer`(): List<FfiRnEditionMeta>
     
     fun `rnListDownloadedTranslations`(): List<FfiRnEditionMeta>
-    
-    fun `rnSaveNote`(`verseKey`: kotlin.String, `verseKeys`: List<kotlin.String>, `content`: kotlin.String, `rewayahId`: kotlin.String)
-    
-    fun `rnSetBookmarks`(`verseKeys`: List<kotlin.String>, `bookmarked`: kotlin.Boolean, `rewayahId`: kotlin.String)
-    
-    fun `rnSetHighlights`(`verseKeys`: List<kotlin.String>, `color`: kotlin.String?, `rewayahId`: kotlin.String)
     
     /**
      * Describes a saved row in the rewayah it was saved in. `verse_keys` are the row's storage
@@ -19170,6 +19104,12 @@ open class BayaanEngine: Disposable, AutoCloseable, BayaanEngineInterface
     
 
     
+    /**
+     * Reads the verse timings that the React Native app has cached in `sqlite_dir`.
+     *
+     * Android calls this at every start, also before the import. The databases there may be the
+     * only copy of the user's data then, so none is opened for writing.
+     */
     @Throws(BayaanException::class)override fun `configureRnSqliteDir`(`sqliteDir`: kotlin.String)
         = 
     callWithHandle {
@@ -19178,20 +19118,6 @@ open class BayaanEngine: Disposable, AutoCloseable, BayaanEngineInterface
         it,
         
         FfiConverterString.lower(`sqliteDir`),_status)
-}
-    }
-    
-    
-
-    
-    @Throws(BayaanException::class)override fun `rnDeleteNote`(`verseKey`: kotlin.String)
-        = 
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_rn_delete_note(
-        it,
-        
-        FfiConverterString.lower(`verseKey`),_status)
 }
     }
     
@@ -19227,65 +19153,6 @@ open class BayaanEngine: Disposable, AutoCloseable, BayaanEngineInterface
     }
     
 
-    
-    @Throws(BayaanException::class)override fun `rnGetHighlightsForSurah`(`surah`: kotlin.UShort): List<FfiRnHighlightEntry> {
-            return FfiConverterSequenceTypeFfiRnHighlightEntry.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_rn_get_highlights_for_surah(
-        it,
-        
-        FfiConverterUShort.lower(`surah`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    @Throws(BayaanException::class)override fun `rnGetNote`(`verseKey`: kotlin.String): FfiRnNote? {
-            return FfiConverterOptionalTypeFfiRnNote.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_rn_get_note(
-        it,
-        
-        FfiConverterString.lower(`verseKey`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    @Throws(BayaanException::class)override fun `rnGetNoteKeysForSurah`(`surah`: kotlin.UShort): List<kotlin.String> {
-            return FfiConverterSequenceString.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_rn_get_note_keys_for_surah(
-        it,
-        
-        FfiConverterUShort.lower(`surah`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    @Throws(BayaanException::class)override fun `rnListBookmarks`(): List<FfiRnBookmark> {
-            return FfiConverterSequenceTypeFfiRnBookmark.lift(
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_rn_list_bookmarks(
-        it,
-        _status)
-}
-    }
-    )
-    }
-    
-
     override fun `rnListDownloadedTafaseer`(): List<FfiRnEditionMeta> {
             return FfiConverterSequenceTypeFfiRnEditionMeta.lift(
     callWithHandle {
@@ -19310,55 +19177,6 @@ open class BayaanEngine: Disposable, AutoCloseable, BayaanEngineInterface
     }
     )
     }
-    
-
-    
-    @Throws(BayaanException::class)override fun `rnSaveNote`(`verseKey`: kotlin.String, `verseKeys`: List<kotlin.String>, `content`: kotlin.String, `rewayahId`: kotlin.String)
-        = 
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_rn_save_note(
-        it,
-        
-        FfiConverterString.lower(`verseKey`),
-        FfiConverterSequenceString.lower(`verseKeys`),
-        FfiConverterString.lower(`content`),
-        FfiConverterString.lower(`rewayahId`),_status)
-}
-    }
-    
-    
-
-    
-    @Throws(BayaanException::class)override fun `rnSetBookmarks`(`verseKeys`: List<kotlin.String>, `bookmarked`: kotlin.Boolean, `rewayahId`: kotlin.String)
-        = 
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_rn_set_bookmarks(
-        it,
-        
-        FfiConverterSequenceString.lower(`verseKeys`),
-        FfiConverterBoolean.lower(`bookmarked`),
-        FfiConverterString.lower(`rewayahId`),_status)
-}
-    }
-    
-    
-
-    
-    @Throws(BayaanException::class)override fun `rnSetHighlights`(`verseKeys`: List<kotlin.String>, `color`: kotlin.String?, `rewayahId`: kotlin.String)
-        = 
-    callWithHandle {
-    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
-    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_rn_set_highlights(
-        it,
-        
-        FfiConverterSequenceString.lower(`verseKeys`),
-        FfiConverterOptionalString.lower(`color`),
-        FfiConverterString.lower(`rewayahId`),_status)
-}
-    }
-    
     
 
     
@@ -42288,64 +42106,6 @@ public object FfiConverterTypeFfiRewayahWordDiffSpan: FfiConverterRustBuffer<Ffi
 
 
 
-data class FfiRnBookmark (
-    var `id`: kotlin.String
-    , 
-    var `verseKey`: kotlin.String
-    , 
-    var `surahNumber`: kotlin.UShort
-    , 
-    var `ayahNumber`: kotlin.UShort
-    , 
-    var `createdAt`: kotlin.Long
-    , 
-    var `rewayahId`: kotlin.String
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeFfiRnBookmark: FfiConverterRustBuffer<FfiRnBookmark> {
-    override fun read(buf: ByteBuffer): FfiRnBookmark {
-        return FfiRnBookmark(
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterUShort.read(buf),
-            FfiConverterUShort.read(buf),
-            FfiConverterLong.read(buf),
-            FfiConverterString.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: FfiRnBookmark) = (
-            FfiConverterString.allocationSize(value.`id`) +
-            FfiConverterString.allocationSize(value.`verseKey`) +
-            FfiConverterUShort.allocationSize(value.`surahNumber`) +
-            FfiConverterUShort.allocationSize(value.`ayahNumber`) +
-            FfiConverterLong.allocationSize(value.`createdAt`) +
-            FfiConverterString.allocationSize(value.`rewayahId`)
-    )
-
-    override fun write(value: FfiRnBookmark, buf: ByteBuffer) {
-            FfiConverterString.write(value.`id`, buf)
-            FfiConverterString.write(value.`verseKey`, buf)
-            FfiConverterUShort.write(value.`surahNumber`, buf)
-            FfiConverterUShort.write(value.`ayahNumber`, buf)
-            FfiConverterLong.write(value.`createdAt`, buf)
-            FfiConverterString.write(value.`rewayahId`, buf)
-    }
-}
-
-
-
 data class FfiRnEditionMeta (
     var `identifier`: kotlin.String
     , 
@@ -42394,117 +42154,6 @@ public object FfiConverterTypeFfiRnEditionMeta: FfiConverterRustBuffer<FfiRnEdit
             FfiConverterString.write(value.`englishName`, buf)
             FfiConverterString.write(value.`language`, buf)
             FfiConverterString.write(value.`direction`, buf)
-    }
-}
-
-
-
-data class FfiRnHighlightEntry (
-    var `verseKey`: kotlin.String
-    , 
-    var `color`: kotlin.String
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeFfiRnHighlightEntry: FfiConverterRustBuffer<FfiRnHighlightEntry> {
-    override fun read(buf: ByteBuffer): FfiRnHighlightEntry {
-        return FfiRnHighlightEntry(
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: FfiRnHighlightEntry) = (
-            FfiConverterString.allocationSize(value.`verseKey`) +
-            FfiConverterString.allocationSize(value.`color`)
-    )
-
-    override fun write(value: FfiRnHighlightEntry, buf: ByteBuffer) {
-            FfiConverterString.write(value.`verseKey`, buf)
-            FfiConverterString.write(value.`color`, buf)
-    }
-}
-
-
-
-data class FfiRnNote (
-    var `id`: kotlin.String
-    , 
-    var `verseKey`: kotlin.String
-    , 
-    var `surahNumber`: kotlin.UShort
-    , 
-    var `ayahNumber`: kotlin.UShort
-    , 
-    var `content`: kotlin.String
-    , 
-    var `verseKeys`: List<kotlin.String>
-    , 
-    var `createdAt`: kotlin.Long
-    , 
-    var `updatedAt`: kotlin.Long
-    , 
-    var `rewayahId`: kotlin.String
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeFfiRnNote: FfiConverterRustBuffer<FfiRnNote> {
-    override fun read(buf: ByteBuffer): FfiRnNote {
-        return FfiRnNote(
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterUShort.read(buf),
-            FfiConverterUShort.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterSequenceString.read(buf),
-            FfiConverterLong.read(buf),
-            FfiConverterLong.read(buf),
-            FfiConverterString.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: FfiRnNote) = (
-            FfiConverterString.allocationSize(value.`id`) +
-            FfiConverterString.allocationSize(value.`verseKey`) +
-            FfiConverterUShort.allocationSize(value.`surahNumber`) +
-            FfiConverterUShort.allocationSize(value.`ayahNumber`) +
-            FfiConverterString.allocationSize(value.`content`) +
-            FfiConverterSequenceString.allocationSize(value.`verseKeys`) +
-            FfiConverterLong.allocationSize(value.`createdAt`) +
-            FfiConverterLong.allocationSize(value.`updatedAt`) +
-            FfiConverterString.allocationSize(value.`rewayahId`)
-    )
-
-    override fun write(value: FfiRnNote, buf: ByteBuffer) {
-            FfiConverterString.write(value.`id`, buf)
-            FfiConverterString.write(value.`verseKey`, buf)
-            FfiConverterUShort.write(value.`surahNumber`, buf)
-            FfiConverterUShort.write(value.`ayahNumber`, buf)
-            FfiConverterString.write(value.`content`, buf)
-            FfiConverterSequenceString.write(value.`verseKeys`, buf)
-            FfiConverterLong.write(value.`createdAt`, buf)
-            FfiConverterLong.write(value.`updatedAt`, buf)
-            FfiConverterString.write(value.`rewayahId`, buf)
     }
 }
 
@@ -60839,38 +60488,6 @@ public object FfiConverterOptionalTypeFfiRewayahTaxonomyEntry: FfiConverterRustB
 /**
  * @suppress
  */
-public object FfiConverterOptionalTypeFfiRnNote: FfiConverterRustBuffer<FfiRnNote?> {
-    override fun read(buf: ByteBuffer): FfiRnNote? {
-        if (buf.get().toInt() == 0) {
-            return null
-        }
-        return FfiConverterTypeFfiRnNote.read(buf)
-    }
-
-    override fun allocationSize(value: FfiRnNote?): ULong {
-        if (value == null) {
-            return 1UL
-        } else {
-            return 1UL + FfiConverterTypeFfiRnNote.allocationSize(value)
-        }
-    }
-
-    override fun write(value: FfiRnNote?, buf: ByteBuffer) {
-        if (value == null) {
-            buf.put(0)
-        } else {
-            buf.put(1)
-            FfiConverterTypeFfiRnNote.write(value, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
 public object FfiConverterOptionalTypeFfiRnTafseerText: FfiConverterRustBuffer<FfiRnTafseerText?> {
     override fun read(buf: ByteBuffer): FfiRnTafseerText? {
         if (buf.get().toInt() == 0) {
@@ -66155,34 +65772,6 @@ public object FfiConverterSequenceTypeFfiRewayahWordDiffSpan: FfiConverterRustBu
 /**
  * @suppress
  */
-public object FfiConverterSequenceTypeFfiRnBookmark: FfiConverterRustBuffer<List<FfiRnBookmark>> {
-    override fun read(buf: ByteBuffer): List<FfiRnBookmark> {
-        val len = buf.getInt()
-        return List<FfiRnBookmark>(len) {
-            FfiConverterTypeFfiRnBookmark.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<FfiRnBookmark>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeFfiRnBookmark.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<FfiRnBookmark>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeFfiRnBookmark.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
 public object FfiConverterSequenceTypeFfiRnEditionMeta: FfiConverterRustBuffer<List<FfiRnEditionMeta>> {
     override fun read(buf: ByteBuffer): List<FfiRnEditionMeta> {
         val len = buf.getInt()
@@ -66201,34 +65790,6 @@ public object FfiConverterSequenceTypeFfiRnEditionMeta: FfiConverterRustBuffer<L
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeFfiRnEditionMeta.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterSequenceTypeFfiRnHighlightEntry: FfiConverterRustBuffer<List<FfiRnHighlightEntry>> {
-    override fun read(buf: ByteBuffer): List<FfiRnHighlightEntry> {
-        val len = buf.getInt()
-        return List<FfiRnHighlightEntry>(len) {
-            FfiConverterTypeFfiRnHighlightEntry.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<FfiRnHighlightEntry>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeFfiRnHighlightEntry.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<FfiRnHighlightEntry>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeFfiRnHighlightEntry.write(it, buf)
         }
     }
 }
