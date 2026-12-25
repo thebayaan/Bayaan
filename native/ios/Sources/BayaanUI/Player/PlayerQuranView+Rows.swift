@@ -417,6 +417,8 @@ extension PlayerQuranView {
     func resolveTranslationRecords(for verseKeys: [VerseKey]) -> [PlayerVerseTranslationRecord] {
         // Trigger reactivity once bundled footnotes finish loading off `@MainActor`.
         _ = bundledTranslationReady
+        // On the first start the bundled editions are installed after the player can be open.
+        _ = catalogRevision
         guard !verseKeys.isEmpty else { return [] }
         let editions: [String] = {
             var seen: Set<String> = []

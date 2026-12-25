@@ -16,6 +16,8 @@ struct ReadingListContentKey: Equatable, Sendable {
     let showInlineWords: Bool
     /// 'Show differences', for a rewayah other than Hafs.
     var showRewayahDiffs = false
+    /// Goes up when data is installed that pages already built may lack (`bayaanCatalogRevision`).
+    var dataRevision = 0
 }
 
 struct ReadingListPageContent: Equatable, Sendable {

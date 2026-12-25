@@ -230,6 +230,7 @@ extension MushafReaderView {
             }
             .onChange(of: catalogRevision) { _, _ in
                 store.reloadReciterCatalogIfLoaded()
+                store.reloadEditions()
             }
             .modifier(micOffAlert)
             .modifier(MushafPlaybackNoticeObserver(store: store, isToolbarShown: isToolbarShown, language: language))
