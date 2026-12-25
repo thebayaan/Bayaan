@@ -203,7 +203,7 @@ extension UserCollectionStore {
             ?? "Surah \(surah)"
         let reciterName = reciter
             .map { M5Formatting.reciterDisplayName($0, engine: engine, language: language) }
-            ?? reciterId
+            ?? Self.absentReciterName(id: reciterId, engine: engine, language: language)
         // The player finds portraits by artist name, which only matches the English one.
         let bundledPortrait = reciter.flatMap {
             BayaanAssetResolver.shared.reciterPortraitURL(slug: $0.slug, id: $0.id, name: $0.name)

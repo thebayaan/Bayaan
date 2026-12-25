@@ -351,7 +351,12 @@ public final class UserCollectionStore {
                 return customName
             }
         }
-        return reciterId
+        return Self.absentReciterName(id: reciterId, engine: engine, language: language)
+    }
+
+    /// The name of a reciter who left the catalogue, never the id.
+    static func absentReciterName(id: String, engine: any BayaanEngineProtocol, language: LanguageCode) -> String {
+        id.isEmpty ? "" : DownloadRowText.reciterName(id: id, engine: engine, language: language)
     }
 
     /// The stream address of a saved row that has no upload record, or "" when it cannot play. A row
