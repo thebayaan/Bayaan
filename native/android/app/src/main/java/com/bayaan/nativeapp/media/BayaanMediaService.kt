@@ -255,6 +255,10 @@ class BayaanMediaService : MediaLibraryService() {
             snapshotStore = snapshotStore,
             playerBridgeProvider = { activeController },
             uploadsFilesDir = filesDir,
+            onLoveToggled = { surah, reciterId, isAdded ->
+                (application as? BayaanApplication)?.analyticsCoordinator?.events
+                    ?.favoriteToggled(surah, reciterId, isAdded)
+            },
         )
         val libraryCallback = CarMediaLibraryCallback(
             ownPackage = packageName,
