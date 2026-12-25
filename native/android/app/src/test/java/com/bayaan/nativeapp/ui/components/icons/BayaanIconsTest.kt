@@ -48,7 +48,7 @@ class BayaanIconsTest {
 
     @Test
     fun requiredIconsPresent() {
-        assertEquals(46, BayaanIcon.entries.size)
+        assertEquals(48, BayaanIcon.entries.size)
         assertTrue(BayaanIcon.Home in BayaanIconsWithFilledVariant)
         assertTrue(BayaanIcon.Heart in BayaanIconsWithFilledVariant)
     }
