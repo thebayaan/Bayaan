@@ -40,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -115,6 +116,7 @@ fun MushafTopChromeBar(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .keepsTouchesFromPage()
                 .background(themeSpec.background)
                 .statusBarsPadding()
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
@@ -268,6 +270,7 @@ fun MushafBottomChromeBar(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .keepsTouchesFromPage()
                 .background(themeSpec.background)
                 .navigationBarsPadding()
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
@@ -720,3 +723,6 @@ internal fun localizedSurahName(strings: BayaanStrings, surah: Int): String {
 /** A `surah:ayah` label with the app language's digits. */
 internal fun localizedVerseRef(strings: BayaanStrings, label: String): String =
     RustQuranMetadata.formatText(strings.language.numberingSystem, label)
+
+/** A touch between the buttons of a bar must not reach the page that scrolls under it. */
+private fun Modifier.keepsTouchesFromPage(): Modifier = pointerInput(Unit) {}

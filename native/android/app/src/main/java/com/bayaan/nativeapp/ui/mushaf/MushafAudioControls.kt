@@ -85,7 +85,7 @@ private fun MushafViewModel.startMushafPlayback(
 /** The verse [unitKey] of [rewayah] as the player takes it; null in Hafs, whose keys say it already. */
 private suspend fun MushafViewModel.audioUnit(rewayah: RewayahId, unitKey: String): FfiAudioUnitTarget? {
     if (rewayah == RewayahId.HAFS) return null
-    val surah = VerseKey.parse(unitKey)?.surah ?: return null
+    val surah = unitVerseKeyOrNull(unitKey)?.surah ?: return null
     return unitsFor(rewayah, surah).firstOrNull { it.key == unitKey }?.toAudioUnit(rewayah)
 }
 
