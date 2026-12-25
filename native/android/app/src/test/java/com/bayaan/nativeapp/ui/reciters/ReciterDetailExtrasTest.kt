@@ -11,6 +11,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
@@ -27,7 +28,9 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
@@ -218,6 +221,25 @@ class ReciterDetailExtrasTest {
         openOptions("Loose take", strings.get("common:actions.delete"))
         for (key in listOf("addToLoved", "removeFromLoved", "addToCollection", "learnAboutSurah")) {
             assertTrue(key, !shows(strings.get("sheets:options.$key")))
+        }
+    }
+
+    @Test
+    fun theButtonsShrinkTheirTextBeforeTheyCutIt() = withShell("small_buttons") {
+        val labels = listOf("common:actions.shuffle", "player:reciterProfile.favorite", "common:actions.download").map(strings::get)
+        composeRule.setContent {
+            Content {
+                CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale = 1.3f)) {
+                    Page(anyReciter())
+                }
+            }
+        }
+        for (label in labels) {
+            waitForText(label)
+            val results = mutableListOf<TextLayoutResult>()
+            composeRule.onNodeWithText(label, useUnmergedTree = true).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(results) }
+            val layout = results.single()
+            assertTrue("$label is cut", !layout.isLineEllipsized(0))
         }
     }
 
