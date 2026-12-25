@@ -7,6 +7,7 @@ import Foundation
 #if canImport(FoundationNetworking)
 import FoundationNetworking
 #endif
+import SQLite3
 import XCTest
 
 @MainActor
@@ -873,9 +874,11 @@ final class ListeningAudioTests: XCTestCase {
     @MainActor
     private func makePlayerWithTimingsServer(
         body: String?,
-        failureStatus: Int = 404
+        failureStatus: Int = 404,
+        prepare: (UniFfiBayaanEngine) throws -> Void = { _ in }
     ) throws -> (player: BayaanAudioPlayer, backend: ListeningAudioRecordingBackend) {
         let engine = try makeEngineWithTimings()
+        try prepare(engine)
         ListeningAudioTimingsProtocol.body = body
         ListeningAudioTimingsProtocol.failureStatus = failureStatus
         let configuration = URLSessionConfiguration.ephemeral
@@ -952,6 +955,35 @@ final class ListeningAudioTests: XCTestCase {
         XCTAssertEqual(player.playbackState.activeSource, .main)
         XCTAssertEqual(player.currentPlaybackStatus, .paused)
     }
+
+    // @ai-start
+    @MainActor
+    func testOlderStoredTimingsPlayWithoutAFailureNotice() async throws {
+        let cachePath = try makeTempDir().appendingPathComponent("timestamps-cache.db").path
+        let writer = try makeEngineWithTimings()
+        try writer.m4ConfigureTimestampsCacheDb(dbPath: cachePath)
+        _ = try writer.timestampsCacheSurahJson(
+            rewayatId: "rw-mushaf",
+            surah: 112,
+            json: timingsJson(surah: 112, ayahs: 4),
+            source: "r2"
+        )
+        var db: OpaquePointer?
+        XCTAssertEqual(sqlite3_open(cachePath, &db), SQLITE_OK)
+        XCTAssertEqual(sqlite3_exec(db, "UPDATE cached_surahs SET data_version = 0", nil, nil, nil), SQLITE_OK)
+        sqlite3_close(db)
+
+        let (player, backend) = try makePlayerWithTimingsServer(body: nil, failureStatus: 500) { engine in
+            try engine.m4ConfigureTimestampsCacheDb(dbPath: cachePath)
+        }
+        playIkhlasFromVerse3(player)
+
+        try await waitUntil { !backend.playerEffects.isEmpty }
+        XCTAssertTrue(player.mushafState.active)
+        XCTAssertNil(player.activeNotice)
+        XCTAssertNil(player.lastMushafErrorMessage)
+    }
+    // @ai-end
 
     @MainActor
     func testPausingWhileTheTimingsLoadKeepsTheMushafSilentUntilPlay() async throws {
