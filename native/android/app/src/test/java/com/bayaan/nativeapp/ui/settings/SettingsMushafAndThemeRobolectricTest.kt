@@ -1,6 +1,7 @@
 // @ai-generated
 package com.bayaan.nativeapp.ui.settings
 
+import androidx.compose.ui.test.assertTextContains
 import android.app.Application
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -373,7 +374,7 @@ class SettingsMushafAndThemeRobolectricTest : SettingsRobolectricTestBase() {
     }
 
     @Test
-    @Config(sdk = [34], application = Application::class, qualifiers = "w411dp-h400dp-xxhdpi")
+    @Config(sdk = [34], application = Application::class, qualifiers = "w411dp-h340dp-xxhdpi")
     fun comingBackFromReadingThemeKeepsTheMushafSettingsScroll() = withSettingsHarness("mushaf_scroll") {
         val row = "mushaf_open_reading_theme_row"
         show { Screen() }
@@ -384,6 +385,14 @@ class SettingsMushafAndThemeRobolectricTest : SettingsRobolectricTestBase() {
         goBack()
         composeRule.onNodeWithTag(row).assertIsDisplayed()
     }
+
+    // @ai-start
+    @Test
+    fun theSampleVerseEndsWithTheSignTheReaderDraws() = withSettingsHarness("mushaf_sample") {
+        show { Mushaf() }
+        composeRule.onNodeWithTag("arabic_font_preview").assertTextContains(" \u06DD\u0661", substring = true)
+    }
+    // @ai-end
 
     @Test
     fun talkBackCanReadAndChangeTheMushafSettings() = withSettingsHarness("mushaf_a11y") {

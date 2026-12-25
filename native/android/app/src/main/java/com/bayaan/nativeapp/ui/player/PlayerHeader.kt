@@ -233,7 +233,7 @@ fun PlayerHeaderOverlay(
         contentColor = colors.text,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
-        border = BorderStroke(1.dp, colors.text(0.10f)),
+        border = BorderStroke(Dp.Hairline, colors.text(0.10f)),
     ) {
         Box(
             modifier = Modifier
@@ -247,6 +247,8 @@ fun PlayerHeaderOverlay(
                 contentDescription = strings.get("player:a11y.closePlayer", fallback = "Close player"),
                 onClick = onClose,
                 modifier = Modifier.align(Alignment.CenterStart),
+                iconSize = 22.dp,
+                hasFill = false,
             )
 
             when {
@@ -254,9 +256,9 @@ fun PlayerHeaderOverlay(
                     SurahCalligraphyLabel(
                         surah = surah,
                         textColor = colors.text,
-                        height = 38.dp,
+                        height = 25.dp,
                         maxWidth = 200.dp,
-                        fallbackFontSizeSp = 22f,
+                        fallbackFontSizeSp = 18f,
                     )
                 }
                 else -> {
@@ -280,6 +282,7 @@ fun PlayerHeaderOverlay(
                     onSelectOption = onSelectOption,
                     onDismissMenu = onDismissOptionsMenu,
                     modifier = Modifier.align(Alignment.CenterEnd),
+                    hasFill = false,
                 )
             }
         }
@@ -295,6 +298,7 @@ internal fun PlayerMoreButton(
     onSelectOption: ((String) -> Unit)?,
     onDismissMenu: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    hasFill: Boolean = true,
 ) {
     val configuration = LocalConfiguration.current
     val isTablet = AdaptiveSheetMetrics.isTabletWindow(
@@ -317,7 +321,12 @@ internal fun PlayerMoreButton(
             isTabletOverride = true,
             modifier = modifier,
         ) {
-            HeaderCircleAction(icon = BayaanIcon.MoreHorizontal, contentDescription = label, onClick = onOptions)
+            HeaderCircleAction(
+                icon = BayaanIcon.MoreHorizontal,
+                contentDescription = label,
+                onClick = onOptions,
+                hasFill = hasFill,
+            )
         }
     } else {
         HeaderCircleAction(
@@ -325,6 +334,7 @@ internal fun PlayerMoreButton(
             contentDescription = label,
             onClick = onOptions,
             modifier = modifier,
+            hasFill = hasFill,
         )
     }
 }
@@ -335,6 +345,9 @@ internal fun HeaderCircleAction(
     contentDescription: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    iconSize: Dp = 18.dp,
+    /** On a card React Native's button has the card's own colour, so it shows no edge. */
+    hasFill: Boolean = true,
 ) {
     val colors = Bayaan.colors
     val rippleIndication = remember { ripple(bounded = true, radius = 22.dp) }
@@ -342,7 +355,7 @@ internal fun HeaderCircleAction(
         modifier = modifier
             .size(BayaanDimens.GlassButton)
             .clip(CircleShape)
-            .background(colors.text(0.06f), CircleShape)
+            .background(if (hasFill) colors.text(0.06f) else Color.Transparent, CircleShape)
             .semantics { this.contentDescription = contentDescription }
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
@@ -356,7 +369,7 @@ internal fun HeaderCircleAction(
             icon = icon,
             contentDescription = null,
             tint = colors.text,
-            modifier = Modifier.size(18.dp),
+            modifier = Modifier.size(iconSize),
         )
     }
 }

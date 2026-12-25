@@ -86,10 +86,10 @@ internal fun prepareSurahHeaderBanner(
         ornamentPaint.style = Paint.Style.FILL
         ornamentPaint.textSize = 100f
         val refWidth = ornamentPaint.measureText(dividerChar)
-        val targetWidth = pageWidthPx * 0.96f
+        // On a page the frame is as wide as the lines (`SkiaPage.tsx`).
+        val targetWidth = if (unclampedWidthFit) pageWidthPx * 0.96f else pageWidthPx
         val fitSize = if (refWidth > 0f) {
-            val widthFit = 100f * (targetWidth / refWidth)
-            if (unclampedWidthFit) widthFit else min(lineHeightPx * 1.45f, widthFit)
+            100f * (targetWidth / refWidth)
         } else {
             lineHeightPx * 0.95f
         }

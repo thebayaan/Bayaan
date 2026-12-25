@@ -132,6 +132,7 @@ internal fun ReciterDetailSheets(
 
         SurahOptionsModalSheet(
             surah = optSurah,
+            reciterName = displayName,
             onDismiss = { optionsTarget = null },
             onPlayNow = { playFromSurah(optSurah.id, optStream, shownIds) },
             onOpenInMushaf = { onOpenSurah(optSurah) },

@@ -7,7 +7,7 @@ final class AppWalkMonkeyUITests: AppWalkMonkeyCase {
     func testA_Home() { press("home", ["-BayaanStartTab", "home"]) }
     func testB_Reader() { press("reader", ["-BayaanStartMushafPage", "3"], turning: true) }
     func testC_Player() {
-        press("player", ["-BayaanOpenURL", "bayaan://reciter/mishary-alafasi/18"], online: true)
+        press("player", ["-BayaanOpenURL", "bayaan://reciter/mishary-alafasi/18"])
     }
 
     func testD_Collection() { press("collection", ["-BayaanStartTab", "collection"]) }

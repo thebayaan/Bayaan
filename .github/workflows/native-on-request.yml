@@ -537,6 +537,7 @@ jobs:
           - {name: large, screens: large}
           - {name: narrow, screens: narrow}
           - {name: tablet, screens: tablet}
+          - {name: portrait, screens: portrait}
     runs-on: ubuntu-latest
     timeout-minutes: 110
     permissions:

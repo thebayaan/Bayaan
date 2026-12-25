@@ -41,12 +41,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -622,26 +618,3 @@ fun parseHexColor(hex: String?, fallback: Color = Color(0xFF4CAF50)): Color {
     }
 }
 
-/**
- * Renders `<brand>...</brand>` tagged localization strings (e.g. `settings:whatsNew.title`)
- * highlighting the brand name with [brandColor].
- */
-fun parseBrandAnnotatedString(
-    raw: String,
-    brandColor: Color,
-): AnnotatedString {
-    val startTag = "<brand>"
-    val endTag = "</brand>"
-    val startIdx = raw.indexOf(startTag)
-    val endIdx = raw.indexOf(endTag)
-    if (startIdx < 0 || endIdx <= startIdx) {
-        return AnnotatedString(raw.replace(startTag, "").replace(endTag, ""))
-    }
-    return buildAnnotatedString {
-        append(raw.substring(0, startIdx))
-        withStyle(SpanStyle(color = brandColor, fontWeight = FontWeight.Bold)) {
-            append(raw.substring(startIdx + startTag.length, endIdx))
-        }
-        append(raw.substring(endIdx + endTag.length))
-    }
-}

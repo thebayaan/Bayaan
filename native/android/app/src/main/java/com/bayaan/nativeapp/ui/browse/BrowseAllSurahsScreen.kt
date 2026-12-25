@@ -52,7 +52,6 @@ import com.bayaan.nativeapp.core.AudioCommand
 import com.bayaan.nativeapp.core.BayaanRepository
 import com.bayaan.nativeapp.core.ChoiceWrites
 import com.bayaan.nativeapp.core.PlayerBridge
-import com.bayaan.nativeapp.core.model.AudioSourceKind
 import com.bayaan.nativeapp.core.model.AudioTrack
 import com.bayaan.nativeapp.core.model.SurahMeta
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
@@ -61,7 +60,6 @@ import com.bayaan.nativeapp.ui.components.LoadingIndicator
 import com.bayaan.nativeapp.ui.components.LocalFloatingChromeBottomPadding
 import com.bayaan.nativeapp.ui.components.fieldPlaceholder
 import com.bayaan.nativeapp.ui.components.textFieldLabel
-import com.bayaan.nativeapp.ui.player.collectStateWithoutPlace
 import com.bayaan.nativeapp.ui.reciters.rememberSurahPlaybackChooser
 import com.bayaan.nativeapp.ui.reciters.resolveDefaultReciterPlayback
 import com.bayaan.nativeapp.ui.search.surahShareUrl
@@ -131,7 +129,6 @@ fun BrowseAllSurahsScreen(
     )
 
     val prefs by repository.observePreferences().collectAsStateWithLifecycle()
-    val playerState by playerBridge.collectStateWithoutPlace()
     val isHydrated by repository.isHydrated.collectAsStateWithLifecycle()
 
     var surahsById by remember { mutableStateOf<Map<Int, SurahMeta>>(emptyMap()) }
@@ -307,8 +304,6 @@ fun BrowseAllSurahsScreen(
             if (shown != null && shown != built) listState.scrollToItem(0)
         }
 
-        // Only the main player's surah is marked, not one heard in the Mushaf or in adhkar.
-        val mainTrack = playerState.currentTrack?.takeIf { it.source == AudioSourceKind.MAIN }
 
         Column(modifier = Modifier.fillMaxSize()) {
             // Android Header.tsx: 56dp bar, 44dp start=16dp auto-mirrored 24dp arrow-left, centered 18sp SemiBold
@@ -460,14 +455,11 @@ fun BrowseAllSurahsScreen(
                                         val sid = row.surahIds.firstOrNull()?.toInt()
                                         val surah = sid?.let { surahsById[it] }
                                         if (surah != null) {
-                                            val isCurrent = mainTrack?.surah == surah.id
                                             SurahListRow(
                                                 surah = surah,
                                                 paletteHexColors = palettesBySurah[surah.id].orEmpty(),
                                                 onClick = { chooser.play(surah) },
                                                 onLongClick = { optionsTarget = surah },
-                                                isCurrentTrack = isCurrent,
-                                                isCurrentlyPlaying = isCurrent && playerState.isActivelyPlaying,
                                             )
                                             Spacer(modifier = Modifier.height(4.dp))
                                         }
@@ -485,7 +477,6 @@ fun BrowseAllSurahsScreen(
                                                     ?: row.surahIds.getOrNull(col)?.toInt()
                                                 val surah = sid?.let { surahsById[it] }
                                                 if (surah != null) {
-                                                    val isCurrent = mainTrack?.surah == surah.id
                                                     Column(modifier = Modifier.weight(1f)) {
                                                         if (row.hasJuzStarts) {
                                                             InlineTabletJuzLabel(juz = cell?.juzStart?.toInt())
@@ -495,8 +486,6 @@ fun BrowseAllSurahsScreen(
                                                             paletteHexColors = palettesBySurah[surah.id].orEmpty(),
                                                             onClick = { chooser.play(surah) },
                                                             onLongClick = { optionsTarget = surah },
-                                                            isCurrentTrack = isCurrent,
-                                                            isCurrentlyPlaying = isCurrent && playerState.isActivelyPlaying,
                                                         )
                                                     }
                                                 } else {
@@ -520,14 +509,11 @@ fun BrowseAllSurahsScreen(
                                                 val sid = row.surahIds.getOrNull(col)?.toInt()
                                                 val surah = sid?.let { surahsById[it] }
                                                 if (surah != null) {
-                                                    val isCurrent = mainTrack?.surah == surah.id
                                                     SurahCard(
                                                         surah = surah,
                                                         paletteHexColors = palettesBySurah[surah.id].orEmpty(),
                                                         onClick = { chooser.play(surah) },
                                                         onLongClick = { optionsTarget = surah },
-                                                        isCurrentTrack = isCurrent,
-                                                        isCurrentlyPlaying = isCurrent && playerState.isActivelyPlaying,
                                                         modifier = Modifier.weight(1f),
                                                     )
                                                 } else {

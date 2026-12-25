@@ -278,7 +278,7 @@ def playlist():
     tap("Playlist Name")
     type_text("Walk")
     save("playlist-new")
-    tap("Create")
+    tap("Save")
     open_link("bayaan://reciter/mishary-alafasi")
     find(re.compile("^Surah Al-Fatihah,"))
     tap("More options")
@@ -380,27 +380,73 @@ def with_real_names(trace):
     return result.stdout or trace
 
 
-def run(flows, after_each=lambda: None, prefix="walk"):
-    """Runs the flows named on the command line, or all, and tells how many failed as an exit code."""
+def answers():
+    try:
+        return "yes" in shell("echo yes", timeout=30)
+    except subprocess.TimeoutExpired:
+        return False
+
+
+def start_emulator_again():
+    """After a change of the screen size the emulator's own graphics can hang ("Failed to find ColorBuffer" in
+    its log). Starts it anew, with everything that was installed and saved. The CI action starts it like this."""
+    temp = os.environ.get("RUNNER_TEMP", "")
+    if not Path(temp, "avd").is_dir():
+        return False
+    print("        the emulator hangs; starting it again", flush=True)
+    subprocess.run(["pkill", "-9", "-f", "qemu-system"], check=False)
+    time.sleep(5)
+    with Path(temp, "emulator.log").open("ab") as log:
+        subprocess.Popen(
+            [
+                f"{os.environ['ANDROID_HOME']}/emulator/emulator", "-avd", "smoke", "-no-window", "-no-audio",
+                "-no-boot-anim", "-no-snapshot", "-gpu", "swiftshader_indirect", "-memory", "4096",
+                "-partition-size", "6144",
+            ],
+            env={**os.environ, "ANDROID_AVD_HOME": f"{temp}/avd"},
+            stdout=log, stderr=log, start_new_session=True,
+        )
+    adb("wait-for-device", timeout=300)
+    end = time.monotonic() + 300
+    while time.monotonic() < end:
+        if answers() and shell("getprop sys.boot_completed").strip() == "1":
+            time.sleep(20)
+            shell("input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard; wm size reset; wm density reset")
+            return True
+        time.sleep(5)
+    return False
+
+
+def run(flows, after_each=lambda: None, prefix="walk", prepare=lambda: None):
+    """Runs the flows named on the command line, or all, and tells how many failed as an exit code. When the
+    emulator hangs, it is started again, made ready by `prepare`, and the flow runs once more."""
     global out, files
     out, files = Path(sys.argv[1]), prefix
     out.mkdir(parents=True, exist_ok=True)
     chosen = [flow for flow in flows if not sys.argv[2:] or flow.__name__ in sys.argv[2:]]
 
     failed = 0
-    for flow in chosen:
-        adb("logcat", "-b", "crash", "-c")
+    hung = set()
+    remaining = list(chosen)
+    while remaining:
+        flow = remaining.pop(0)
         started = time.monotonic()
         problem = ""
         try:
+            adb("logcat", "-b", "crash", "-c")
             flow()
         except (Failed, subprocess.TimeoutExpired) as found:
             problem = str(found)
-        try:
-            crash = adb("logcat", "-d", "-b", "crash", "-v", "raw")
-        except subprocess.TimeoutExpired:
-            print(f"::error::{flow.__name__}: the emulator no longer answers", flush=True)
-            return 1
+        if problem and not answers():
+            if flow in hung or not start_emulator_again():
+                print(f"::error::{flow.__name__}: the emulator no longer answers", flush=True)
+                return 1
+            hung.add(flow)
+            prepare()
+            after_each()
+            remaining.insert(0, flow)
+            continue
+        crash = adb("logcat", "-d", "-b", "crash", "-v", "raw")
         if f"Process: {PACKAGE}" in crash:
             print("\n".join(f"        {line}" for line in with_real_names(crash).splitlines()[:60]), flush=True)
             problem = f"the app crashed; {problem}" if problem else "the app crashed"

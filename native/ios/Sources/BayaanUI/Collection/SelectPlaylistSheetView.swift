@@ -275,6 +275,7 @@ public struct SelectPlaylistSheetView: View {
                             }
                             .padding(.horizontal, BayaanScale.ms(16))
                             .padding(.vertical, BayaanScale.ms(8))
+                            .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
 

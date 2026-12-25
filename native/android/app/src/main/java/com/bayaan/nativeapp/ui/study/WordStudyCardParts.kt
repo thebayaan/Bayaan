@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.ui.components.BayaanMushafIcons
+import com.bayaan.nativeapp.ui.mushaf.rememberScheherazadeFontFamily
 
 /** Tappable root chip (`الجذر`) that opens Root Explorer (`VerseSheetScreen.ROOT_SEARCH`). */
 @Composable
@@ -35,14 +36,17 @@ internal fun RootExplorerChip(
     modifier: Modifier = Modifier,
 ) {
     val strings = LocalBayaanStrings.current
+    val arabicFontFamily = rememberScheherazadeFontFamily()
     Surface(
         shape = RoundedCornerShape(999.dp),
-        color = palette.accent.copy(alpha = 0.14f),
-        border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.35f)),
-        modifier = modifier.clickable(role = Role.Button, onClick = onClick),
+        color = palette.text.copy(alpha = 0.04f),
+        border = BorderStroke(1.dp, palette.text.copy(alpha = 0.12f)),
+        modifier = modifier
+            .heightIn(min = 32.dp)
+            .clickable(role = Role.Button, onClick = onClick),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
@@ -53,15 +57,17 @@ internal fun RootExplorerChip(
                     mapOf("root" to root),
                     fallback = "Search the root $root",
                 ),
-                tint = palette.accent,
-                modifier = Modifier.size(14.dp),
+                tint = palette.text.copy(alpha = 0.7f),
+                modifier = Modifier.size(13.dp),
             )
             Text(
                 text = root,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Bold,
+                fontFamily = arabicFontFamily,
+                fontSize = 15.5.sp,
+                lineHeight = 26.sp,
+                fontWeight = FontWeight.SemiBold,
                 letterSpacing = 0.sp,
-                color = palette.accent,
+                color = palette.text,
             )
         }
     }

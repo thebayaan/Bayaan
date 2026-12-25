@@ -86,9 +86,9 @@ fun ReciterChoicePage(
     ) {
         Text(
             text = strings.get("settings:reciterChoice.subtitle"),
-            style = Bayaan.type.style(14f, FontWeight.Normal, lineHeight = 20f),
-            color = colors.text(0.65f),
-            modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
+            style = Bayaan.type.style(11.5f, FontWeight.Normal, lineHeight = 18f),
+            color = colors.textTertiary,
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 6.dp),
         )
 
         SettingsSection(title = strings.get("settings:reciterChoice.preferenceHeader")) {

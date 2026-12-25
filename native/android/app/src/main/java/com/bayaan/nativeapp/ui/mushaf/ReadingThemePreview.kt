@@ -1,15 +1,18 @@
 package com.bayaan.nativeapp.ui.mushaf
 
+import android.content.Context
+import android.graphics.Canvas as AndroidCanvas
 import android.graphics.Paint
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffColorFilter
 import android.graphics.Rect
-import android.graphics.RectF
 import android.graphics.Typeface as AndroidTypeface
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -31,16 +34,20 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextGeometricTransform
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bayaan.core.ffi.FfiReadingThemePreviewContent
-import com.bayaan.core.ffi.FfiSurahBannerDescriptor
 import com.bayaan.core.ffi.studioQcfSurahNameChar
-import com.bayaan.core.models.RevelationPlace
 import com.bayaan.nativeapp.core.model.MushafScript
 import com.bayaan.nativeapp.core.model.RewayahId
 import com.bayaan.nativeapp.ui.settings.resolveUnicodePreviewScript
@@ -50,11 +57,22 @@ import kotlinx.coroutines.withContext
 
 private const val DIVIDER_FRAME = "\uE000"
 
-private class PreviewFonts(
+/** A line of the frame font at the size that spans a width: 1024 units high for 8240 wide. */
+private const val DIVIDER_HEIGHT_PER_WIDTH = 1024f / 8240f
+
+/** Ascender, descender and line gap of the DigitalKhatt fonts, the line React Native gives them. */
+private const val QURAN_LINE_EM = 2.4f
+
+internal class PreviewFonts(
     val surahName: String,
     val ornament: AndroidTypeface?,
     val calligraphy: AndroidTypeface?,
-    val basmala: AndroidTypeface?,
+)
+
+internal fun loadPreviewFonts(context: Context): PreviewFonts = PreviewFonts(
+    surahName = runCatching { studioQcfSurahNameChar(114u) }.getOrNull().orEmpty(),
+    ornament = runCatching { MushafFontLoader.loadSurahOrnamentTypeface(context) }.getOrNull(),
+    calligraphy = runCatching { MushafFontLoader.loadSurahCalligraphyTypeface(context) }.getOrNull(),
 )
 
 /**
@@ -71,24 +89,14 @@ internal fun ReadingThemePreview(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    val density = LocalDensity.current.density
     val fonts by produceState<PreviewFonts?>(initialValue = null, context) {
-        value = withContext(Dispatchers.IO) {
-            PreviewFonts(
-                surahName = runCatching { studioQcfSurahNameChar(114u) }.getOrNull().orEmpty(),
-                ornament = runCatching { MushafFontLoader.loadSurahOrnamentTypeface(context) }.getOrNull(),
-                calligraphy = runCatching { MushafFontLoader.loadSurahCalligraphyTypeface(context) }.getOrNull(),
-                basmala = runCatching { MushafFontLoader.loadBasmalaTypeface(context) }.getOrNull(),
-            )
-        }
+        value = withContext(Dispatchers.IO) { loadPreviewFonts(context) }
     }
     val quranFont = rememberMushafFontFamily(
         script = resolveUnicodePreviewScript(script),
         rewayah = rewayah,
         pageNumber = 604,
     )
-    val scheherazadeFont = rememberScheherazadeFontFamily()
-    val basmalaFont = remember(fonts, scheherazadeFont) { fonts?.basmala?.let { FontFamily(it) } ?: scheherazadeFont }
 
     Surface(
         shape = RoundedCornerShape(14.dp),
@@ -98,145 +106,131 @@ internal fun ReadingThemePreview(
             .fillMaxWidth()
             .testTag("reading_theme_preview"),
     ) {
-        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-            BoxWithConstraints(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = if (isTablet) 240.dp else 200.dp)
-                    .padding(horizontal = 12.dp, vertical = 14.dp),
-                contentAlignment = Alignment.Center,
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = if (isTablet) 240.dp else 200.dp)
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            SurahNasMiniature(content, fonts, themeSpec, quranFont)
+        }
+    }
+}
+
+/** A miniature of the page: sized from the width alone, not the system font size. */
+@Composable
+internal fun SurahNasMiniature(
+    content: FfiReadingThemePreviewContent?,
+    fonts: PreviewFonts?,
+    themeSpec: ReadingThemeSpec,
+    quranFont: FontFamily,
+) {
+    val density = LocalDensity.current.density
+    CompositionLocalProvider(
+        LocalLayoutDirection provides LayoutDirection.Rtl,
+        LocalDensity provides Density(density, fontScale = 1f),
+    ) {
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val innerWidth = maxWidth.value.coerceAtLeast(240f)
+            val scale = (innerWidth / 960f).coerceIn(0.24f, 0.70f)
+            val verseSp = 48f * scale
+            val basmalaSp = verseSp * 0.85f
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                val innerWidth = maxWidth.value.coerceAtLeast(240f)
-                val scale = (innerWidth / 960f).coerceIn(0.24f, 0.70f)
-                val verseSp = 48f * scale
-                val basmalaSp = verseSp * 0.85f
-                val bannerHeight = remember(fonts, innerWidth, density) {
-                    bannerHeightDp(fonts?.ornament, innerWidth, density).dp
-                }
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    SurahNasBanner(
-                        fonts = fonts,
-                        themeSpec = themeSpec,
-                        density = density,
-                        modifier = Modifier.fillMaxWidth().height(bannerHeight),
+                SurahNasBanner(
+                    fonts = fonts,
+                    themeSpec = themeSpec,
+                    modifier = Modifier.fillMaxWidth().height((innerWidth * DIVIDER_HEIGHT_PER_WIDTH).dp),
+                )
+                content?.basmala?.takeIf { it.isNotBlank() }?.let { basmala ->
+                    Spacer(Modifier.height((30f * scale).dp))
+                    Text(
+                        text = basmala,
+                        style = quranStyle(quranFont, basmalaSp, themeSpec).copy(fontFeatureSettings = "'basm' 1"),
+                        modifier = Modifier.fillMaxWidth(),
                     )
-                    content?.basmala?.takeIf { it.isNotBlank() }?.let { basmala ->
-                        Text(
-                            text = basmala,
-                            style = TextStyle(
-                                fontFamily = basmalaFont,
-                                fontSize = basmalaSp.sp,
-                                lineHeight = (basmalaSp * 1.65f).sp,
-                                color = themeSpec.text,
-                                textAlign = TextAlign.Center,
-                                fontFeatureSettings = if (fonts?.basmala != null) "'basm' 1" else null,
-                            ),
-                            modifier = Modifier.fillMaxWidth().padding(top = (30f * scale).dp),
-                        )
-                    }
-                    content?.joinedVersesText?.takeIf { it.isNotBlank() }?.let { verses ->
-                        Text(
-                            text = verses,
-                            style = TextStyle(
-                                fontFamily = quranFont,
-                                fontSize = verseSp.sp,
-                                lineHeight = (verseSp * 1.8f).sp,
-                                color = themeSpec.text,
-                                textAlign = TextAlign.Center,
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = (10f * scale).dp)
-                                .testTag("reading_theme_surah_verses"),
-                        )
-                    }
+                }
+                content?.joinedVersesText?.takeIf { it.isNotBlank() }?.let { verses ->
+                    Spacer(Modifier.height((10f * scale).dp))
+                    Text(
+                        text = ayahSpaced(verses),
+                        style = quranStyle(quranFont, verseSp, themeSpec),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("reading_theme_surah_verses"),
+                    )
                 }
             }
         }
     }
 }
 
-private fun bannerHeightDp(ornament: AndroidTypeface?, widthDp: Float, density: Float): Float {
-    if (ornament == null) return 44f
-    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        typeface = ornament
-        textSize = 100f
+private fun quranStyle(font: FontFamily, sizeSp: Float, themeSpec: ReadingThemeSpec): TextStyle = TextStyle(
+    fontFamily = font,
+    fontSize = sizeSp.sp,
+    lineHeight = (sizeSp * QURAN_LINE_EM).sp,
+    lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
+    color = themeSpec.text,
+    textAlign = TextAlign.Center,
+)
+
+/**
+ * Twice the space on both sides of each verse number, as React Native's preview sets them. Only the
+ * drawing is widened, the text is unchanged.
+ */
+private fun ayahSpaced(text: String): AnnotatedString = buildAnnotatedString {
+    append(text)
+    val digits = '\u0660'..'\u0669'
+    val wide = SpanStyle(textGeometricTransform = TextGeometricTransform(scaleX = 2f))
+    text.forEachIndexed { index, char ->
+        if (char != ' ') return@forEachIndexed
+        val before = text.getOrElse(index - 1) { ' ' }
+        val after = text.getOrElse(index + 1) { ' ' }
+        if (before in digits || after in digits || after == '\u06DD') addStyle(wide, index, index + 1)
     }
-    val referenceWidth = paint.measureText(DIVIDER_FRAME)
-    if (referenceWidth <= 0f) return 44f
-    paint.textSize = 100f * (widthDp * density / referenceWidth)
-    val bounds = Rect()
-    paint.getTextBounds(DIVIDER_FRAME, 0, DIVIDER_FRAME.length, bounds)
-    return (bounds.height() * 0.85f / density).coerceAtLeast(36f) + 4f
 }
 
 @Composable
 private fun SurahNasBanner(
     fonts: PreviewFonts?,
     themeSpec: ReadingThemeSpec,
-    density: Float,
     modifier: Modifier = Modifier,
 ) {
-    val banner = remember(fonts) {
-        FfiSurahBannerDescriptor(
-            surahNumber = 114u,
-            lineNumber = 1u,
-            nameArabic = "الناس",
-            nameArabicPrefixed = "سورة الناس",
-            nameEnglish = "An-Nas",
-            translatedNameEnglish = "Mankind",
-            revelationPlace = RevelationPlace.MAKKAH,
-            revelationLabelAr = "مكية",
-            revelationLabelEn = "Makki",
-            ayahCount = 6u,
-            ayahCountLocalized = "6",
-            bismillahPre = true,
-            dividerFrameChar = DIVIDER_FRAME,
-            qcfCalligraphyChar = fonts?.surahName.orEmpty(),
-            v4IconLigature = "surah114",
-            v4NameLigature = "surah114",
-            rect = null,
-        )
-    }
     val ornamentPaint = remember { bannerPaint() }
-    val calligraphyPaint = remember { bannerPaint() }
-    val scratchRectF = remember { RectF() }
-    val scratchRect = remember { Rect() }
-    val scratchFontMetrics = remember { Paint.FontMetrics() }
+    val namePaint = remember { bannerPaint() }
+    val bounds = remember { Rect() }
+    val frameArgb = themeSpec.textSecondary.toArgb()
     val nameArgb = themeSpec.text.toArgb()
     val nameFilter = remember(nameArgb) { PorterDuffColorFilter(nameArgb, PorterDuff.Mode.SRC_IN) }
 
+    // The frame keeps its own proportions here; a mushaf page squashes it to 0.85.
     Canvas(modifier = modifier.testTag("reading_theme_surah_banner")) {
         drawIntoCanvas { canvas ->
-            // The banner leaves a 4% margin of its page: widen the page so that it fills the card.
-            val pageWidth = size.width / 0.96f
-            drawSurahHeaderBanner(
-                canvas = canvas.nativeCanvas,
-                banner = banner,
-                yTopPx = 0f,
-                lineHeightPx = size.height,
-                xOriginPx = (size.width - pageWidth) * 0.5f,
-                pageWidthPx = pageWidth,
-                hasLineAbove = false,
-                dividerArgb = themeSpec.textSecondary.toArgb(),
-                nameArgb = nameArgb,
-                calligraphyColorFilter = nameFilter,
-                density = density,
-                ornamentTypeface = fonts?.ornament,
-                calligraphyTypeface = fonts?.calligraphy,
-                fallbackArabicTypeface = fonts?.basmala,
-                ornamentPaint = ornamentPaint,
-                calligraphyPaint = calligraphyPaint,
-                scratchRectF = scratchRectF,
-                scratchRect = scratchRect,
-                scratchFontMetrics = scratchFontMetrics,
-                unclampedWidthFit = true,
-            )
+            val loaded = fonts ?: return@drawIntoCanvas
+            ornamentPaint.typeface = loaded.ornament ?: return@drawIntoCanvas
+            ornamentPaint.textSize = 100f
+            val referenceWidth = ornamentPaint.measureText(DIVIDER_FRAME)
+            if (referenceWidth <= 0f) return@drawIntoCanvas
+            val frameSize = 100f * size.width / referenceWidth
+            ornamentPaint.textSize = frameSize
+            ornamentPaint.color = frameArgb
+            canvas.nativeCanvas.drawInkCentred(DIVIDER_FRAME, size.width / 2f, size.height / 2f, ornamentPaint, bounds)
+
+            namePaint.typeface = loaded.calligraphy ?: return@drawIntoCanvas
+            namePaint.textSize = frameSize * 0.4f
+            namePaint.color = nameArgb
+            namePaint.colorFilter = nameFilter
+            canvas.nativeCanvas.drawInkCentred(loaded.surahName, size.width / 2f, size.height / 2f, namePaint, bounds)
         }
     }
+}
+
+private fun AndroidCanvas.drawInkCentred(text: String, x: Float, y: Float, paint: Paint, bounds: Rect) {
+    paint.getTextBounds(text, 0, text.length, bounds)
+    drawText(text, x - bounds.exactCenterX(), y - bounds.exactCenterY(), paint)
 }
 
 private fun bannerPaint(): Paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {

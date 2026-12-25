@@ -75,13 +75,13 @@ internal fun WordStudyPinnedStepperFooter(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 12.dp, bottom = 14.dp),
+                    .padding(top = 15.dp, bottom = 12.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Row(
                     modifier = Modifier
-                        .heightIn(min = 44.dp)
+                        .heightIn(min = 40.dp)
                         .clip(RoundedCornerShape(10.dp))
                         .clickable(enabled = canNext, role = Role.Button, onClick = onNextWord)
                         .padding(horizontal = 10.dp),
@@ -119,7 +119,7 @@ internal fun WordStudyPinnedStepperFooter(
 
                 Row(
                     modifier = Modifier
-                        .heightIn(min = 44.dp)
+                        .heightIn(min = 40.dp)
                         .clip(RoundedCornerShape(10.dp))
                         .clickable(enabled = canPrevious, role = Role.Button, onClick = onPreviousWord)
                         .padding(horizontal = 10.dp),

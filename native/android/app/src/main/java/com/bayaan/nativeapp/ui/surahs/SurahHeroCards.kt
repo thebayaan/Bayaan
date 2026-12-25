@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -136,7 +137,8 @@ fun ContinueReadingHeroSection(
                 onLongPress = onLongPressReading,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(150.dp),
+                    // Taller when the font is large, so that no line is cut.
+                    .heightIn(min = 150.dp),
             )
         }
     }
@@ -220,7 +222,7 @@ private fun ReadingHeroCard(
         SurahGradientMesh(
             paletteHexColors = paletteHexColors,
             isDark = colors.isDark,
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.matchParentSize(),
         )
 
         Column(

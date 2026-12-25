@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -58,9 +57,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -103,6 +104,7 @@ import com.bayaan.nativeapp.ui.theme.Bayaan
 import com.bayaan.nativeapp.ui.theme.DialogSystemBars
 import com.bayaan.nativeapp.ui.theme.LocalBayaanColors
 import com.bayaan.nativeapp.ui.theme.ReadingThemeSpec
+import com.bayaan.nativeapp.ui.theme.windowDp
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
@@ -122,7 +124,7 @@ private const val TEXT_SEARCH_DEBOUNCE_MS = 250L
  * - Verses are typed, listed and opened in the numbering of [rewayah]; null reads the saved choice.
  * - [onOpenVerse] opens a verse with its words and rewayah; without it [onJumpToVerse] opens its Hafs verse.
  * - Browse header: LEFT flat chevron-left back (`text@60%`) + RIGHT subtle `42dp` `text@4%`
- *   search bar (`1dp text@6%` border, no white fill, no circular `×`).
+ *   search bar (`1dp text@6%` border, no white fill). While searching: the bar and Cancel, no back.
  * - Flat `BOOKMARKS` section header + neutral `10dp` `text@5%` chips with outline bookmark icon.
  * - Single sort row (`Asc | Desc | Rev`) — ZERO 4-tab bar.
  * - Sticky/grouped `JUZ 1`..`JUZ 30` headers derived from Rust `getPageForJuz(1..30, script)`.
@@ -510,55 +512,59 @@ private fun MushafSearchContent(
             .fillMaxSize()
             .testTag("mushaf_search_root"),
     ) {
-        // 1. Exact develop-ref header: LEFT flat chevron-left back + RIGHT subtle 42dp search input
+        // 1. RN's two headers: back and field while browsing, field and Cancel while searching.
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 10.dp),
+                .padding(
+                    start = if (isSearchEngaged) 16.dp else 12.dp,
+                    end = if (isSearchEngaged) 16.dp else 12.dp,
+                    top = if (isSearchEngaged) 4.dp else 10.dp,
+                    bottom = if (isSearchEngaged) 4.dp else 6.dp,
+                ),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(if (isSearchEngaged) 8.dp else 4.dp),
         ) {
-            IconButton(
-                onClick = { if (isSearchEngaged) exitSearch() else onDismiss() },
-                modifier = Modifier
-                    .size(44.dp)
-                    .testTag("mushaf_search_back_button"),
-            ) {
-                Icon(
-                    imageVector = if (isTabletCard && !isSearchEngaged) {
-                        BayaanMushafIcons.Close
-                    } else {
-                        BayaanMushafIcons.ChevronLeft
-                    },
-                    contentDescription = strings.get("common:actions.back", fallback = "Back"),
-                    tint = themeSpec.text.copy(alpha = 0.60f),
+            if (!isSearchEngaged) {
+                IconButton(
+                    onClick = onDismiss,
                     modifier = Modifier
-                        .size(22.dp)
-                        .rtlMirror(strings.isRtl),
-                )
+                        .size(windowDp(44f))
+                        .testTag("mushaf_search_back_button"),
+                ) {
+                    Icon(
+                        imageVector = if (isTabletCard) BayaanMushafIcons.Close else BayaanMushafIcons.ChevronLeft,
+                        contentDescription = strings.get("common:actions.back", fallback = "Back"),
+                        tint = themeSpec.text.copy(alpha = 0.60f),
+                        modifier = Modifier
+                            .size(20.dp)
+                            .rtlMirror(strings.isRtl),
+                    )
+                }
             }
 
-            // Subtle 42dp text@4% search bar (NO white fill, NO circular X)
+            // text@4% search bar (NO white fill); it grows with a large font
             Row(
                 modifier = Modifier
                     .weight(1f)
-                    .height(42.dp)
-                    .clip(RoundedCornerShape(10.dp))
+                    .heightIn(min = if (isSearchEngaged) 40.dp else 42.dp)
+                    .clip(RoundedCornerShape(12.dp))
                     .background(themeSpec.text.copy(alpha = 0.04f))
-                    .border(1.dp, themeSpec.text.copy(alpha = 0.06f), RoundedCornerShape(10.dp))
+                    .border(1.dp, themeSpec.text.copy(alpha = 0.06f), RoundedCornerShape(12.dp))
                     .clickable {
                         searchModeActive = true
                         runCatching { focusRequester.requestFocus() }
                     }
                     .padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Icon(
                     imageVector = BayaanMushafIcons.Search,
                     contentDescription = null,
-                    tint = themeSpec.textSecondary.copy(alpha = if (isSearchEngaged) 0.55f else 0.25f),
-                    modifier = Modifier.size(16.dp),
+                    tint = themeSpec.textSecondary.copy(alpha = if (isSearchEngaged) 0.80f else 0.25f),
+                    modifier = Modifier
+                        .padding(horizontal = 8.dp)
+                        .size(16.dp),
                 )
                 Box(
                     modifier = Modifier.weight(1f),
@@ -571,23 +577,28 @@ private fun MushafSearchContent(
                     if (query.isEmpty()) {
                         Text(
                             text = placeholder,
-                            fontSize = 13.5.sp,
-                            color = themeSpec.text.copy(alpha = if (isSearchEngaged) 0.45f else 0.35f),
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = themeSpec.text.copy(alpha = if (isSearchEngaged) 0.60f else 0.35f),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.fieldPlaceholder(),
                         )
                     }
+                    // A query that comes from outside, such as a root or a recent search, puts the cursor behind it.
+                    var field by remember { mutableStateOf(TextFieldValue(query, TextRange(query.length))) }
                     BasicTextField(
-                        value = query,
+                        value = if (field.text == query) field else TextFieldValue(query, TextRange(query.length)),
                         onValueChange = {
-                            query = it
-                            if (it.isNotEmpty()) searchModeActive = true
+                            field = it
+                            query = it.text
+                            if (it.text.isNotEmpty()) searchModeActive = true
                         },
                         singleLine = true,
                         textStyle = TextStyle(
                             fontFamily = Bayaan.type.family,
-                            fontSize = 14.sp,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Medium,
                             color = themeSpec.text,
                         ),
                         cursorBrush = SolidColor(themeSpec.text),
@@ -622,7 +633,7 @@ private fun MushafSearchContent(
                             imageVector = BayaanMushafIcons.Close,
                             contentDescription = strings.get("common:actions.clear", fallback = "Clear"),
                             tint = themeSpec.textSecondary,
-                            modifier = Modifier.size(15.dp),
+                            modifier = Modifier.size(16.dp),
                         )
                     }
                 }
@@ -631,13 +642,12 @@ private fun MushafSearchContent(
             if (isSearchEngaged) {
                 Text(
                     text = strings.get("common:actions.cancel", fallback = "Cancel"),
-                    fontSize = 13.5.sp,
+                    fontSize = 14.sp,
                     fontWeight = FontWeight.Medium,
-                    color = themeSpec.textSecondary,
+                    color = themeSpec.text.copy(alpha = 0.80f),
                     modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
                         .clickable(role = Role.Button, onClick = ::exitSearch)
-                        .padding(horizontal = 8.dp, vertical = 8.dp)
+                        .padding(vertical = 4.dp)
                         .testTag("mushaf_search_cancel"),
                 )
             }
@@ -703,7 +713,7 @@ private fun MushafSearchContent(
                 modifier = Modifier
                     .fillMaxSize()
                     .testTag("mushaf_search_results"),
-                contentPadding = PaddingValues(bottom = 44.dp),
+                contentPadding = PaddingValues(top = 8.dp, bottom = 40.dp),
             ) {
                 items(shownCommands, key = ::commandKey) { command ->
                     if (command is MushafSearchCommand.OpenSurah) {

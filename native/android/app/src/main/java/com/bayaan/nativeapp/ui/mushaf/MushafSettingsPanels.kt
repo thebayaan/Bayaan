@@ -121,9 +121,11 @@ internal fun rememberMushafSettingsData(
         value = try {
             fromEngine.copy(
                 sampleTransliteration = repository.getVerseTransliteration(sampleVerse),
-                sampleTranslation = translationId?.let { repository.getVerseTranslation(sampleVerse, it).text }
-                    ?.replace(FOOTNOTE_MARK, "")
-                    ?.replace(HTML_TAG, ""),
+                // The edition the line above the sample names, whichever one is read.
+                sampleTranslation = repository.getVerseTranslation(sampleVerse, FALLBACK_TRANSLATION_ID).text
+                    .replace(FOOTNOTE_MARK, "")
+                    .replace(HTML_TAG, "")
+                    .ifBlank { null },
             )
         } catch (cancelled: CancellationException) {
             throw cancelled

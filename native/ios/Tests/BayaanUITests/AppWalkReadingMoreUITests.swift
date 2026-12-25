@@ -331,7 +331,10 @@ final class AppWalkReadingMoreUITests: AppWalkReadingCase {
         flow = "mk"
         openList(page: 42)
         openVerseInList("2:255")
-        versePage("translation", "translation") { note(hasText("(?s).{100,}"), "2:255 has no translation") }
+        versePage("translation", "translation") {
+            note(hasText("(?s).{100,}"), "2:255 has no translation")
+            tapEmptyPartOfEdition()
+        }
         versePage("wbw", "word-by-word") {}
         versePage("word_study", "word-study") {
             scrollTo(element("word_study_play_word"), "the card of the first word", bottomMargin: 120)
@@ -346,5 +349,25 @@ final class AppWalkReadingMoreUITests: AppWalkReadingCase {
         dismissVerseSheet()
         choosing("settings_view_classic")
         report()
+    }
+
+    /// A row answers over its whole width, not only on its words.
+    private func tapEmptyPartOfEdition() {
+        func start(_ label: String) -> XCUIElement {
+            app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", label)).firstMatch
+        }
+        tap(start("Edit ("), "Edit above the translations")
+        let row = start("The Clear Quran")
+        see(row, "The Clear Quran among the editions")
+        shot("editions")
+        let gap = row.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.5))
+        gap.tap()
+        tap(start("Done"), "Done above the translations")
+        note(start("Edit (2)").waitForExistence(timeout: 5), "a tap beside the words of The Clear Quran does not choose it")
+        if start("Edit (2)").exists {
+            tap(start("Edit (2)"), "Edit again")
+            gap.tap()
+            tap(start("Done"), "Done again")
+        }
     }
 }

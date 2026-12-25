@@ -138,6 +138,20 @@ suspend fun MushafViewModel.currentPageVerses(): Pair<VerseKey, VerseKey>? {
     return bounds.firstVerse.toAppModel() to bounds.lastVerse.toAppModel()
 }
 
+/**
+ * The verse the options offer to end with when they open to play from [verse]: the last one of its page,
+ * or of its surah while the page data is unavailable.
+ */
+suspend fun MushafViewModel.offeredRangeEnd(verse: VerseKey): VerseKey {
+    val script = _uiState.value.script
+    val pageEnd = orNull {
+        val page = repository.getPageForVerse(verse, script)
+        repository.getPageBounds(script, page)?.lastVerse?.toAppModel()
+    }
+    val surahEnd = VerseKey(verse.surah, RustQuranMetadata.maxAyahForSurah(verse.surah) ?: verse.ayah)
+    return maxOf(verse, pageEnd ?: surahEnd)
+}
+
 /** Plays on from the first verse of the page on screen, with no range and no repeat. */
 fun MushafViewModel.playCurrentPage() {
     viewModelScope.launch {

@@ -15,7 +15,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /** The translation that ships with the app. */
-private const val FALLBACK_TRANSLATION_ID = "saheeh"
+internal const val FALLBACK_TRANSLATION_ID = "saheeh"
 
 /**
  * Loads the rows of [centerPage] and its neighbours, so the next page is there while it slides in.

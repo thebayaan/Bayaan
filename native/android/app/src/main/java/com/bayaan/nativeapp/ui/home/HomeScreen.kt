@@ -9,7 +9,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
@@ -892,7 +892,6 @@ fun HomeScreen(
         modifier = modifier
             .fillMaxSize()
             .background(colors.background)
-            .statusBarsPadding()
             .semantics { testTagsAsResourceId = true }
             .testTag("home_screen_root"),
     ) {
@@ -922,7 +921,8 @@ fun HomeScreen(
                 .fillMaxSize()
                 .testTag("home_shelf_list"),
             contentPadding = PaddingValues(
-                top = spacing.topPadding,
+                // The page runs under the status bar, as in RN.
+                top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + spacing.topPadding,
                 bottom = bottomClearance,
             ),
         ) {

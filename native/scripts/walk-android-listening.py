@@ -192,10 +192,10 @@ def pick_file(name):
 def upcoming():
     """The titles under "Up Next", from top to bottom."""
     found = sorted((e for e in elements() if e.text), key=lambda e: e.box[1])
-    names = [e.text for e in found]
-    if "Up Next" not in names:
+    names = [e.text.upper() for e in found]
+    if "UP NEXT" not in names:
         return []
-    rows = found[names.index("Up Next"):]
+    rows = found[names.index("UP NEXT"):]
     return [e.text for e in rows if re.match(r"^\d+\. ", e.text)]
 
 
@@ -450,7 +450,7 @@ def speed_is_kept():
 
 
 def text_follows():
-    """The full player's text moves with the recitation, and a tap on a verse goes there."""
+    """The full player's text moves with the recitation; a tap hides the controls, and a verse can be played from."""
     play_surah("Al-Mulk")
     open_player()
     at, before = playback()[1], first_verse()
@@ -464,22 +464,34 @@ def text_follows():
     save("text-followed")
     expect(playback()[1] > at + 60000, "the bar did not move the recitation")
 
-    # A verse further down than the one that plays.
-    before = playback()[1]
-    verses = sorted((e for e in elements() if re.match(r"^67:\d+$", e.text)), key=lambda e: e.box[1])
-    print(f"        on the screen: {[e.text for e in verses]}", flush=True)
-    target = verses[-1]
-    # The last one can be behind the controls.
-    shell("input swipe 540 1300 540 700 600")
+    # A tap on the text hides the controls, the next one shows them again.
+    shell("input tap 540 800")
     time.sleep(2)
-    target = find(target.text)
+    save("controls-hidden")
+    expect(not shows("Sleep Timer"), "the controls stay after a tap on the text")
+    shell("input tap 540 800")
+    find("Sleep Timer")
+
+    # "Play from Here" on a verse further up goes back to it.
+    for _ in range(3):
+        shell("input swipe 540 600 540 1300 300")
+    time.sleep(2)
+    screen = elements()
+    verses = sorted((e for e in screen if re.match(r"^67:\d+$", e.text) and 350 < e.box[1] < 1300), key=lambda e: e.box[1])
+    expect(verses, "no verse stands on the screen")
+    target = verses[0]
+    dots = [e for e in screen if e.says("More options")]
+    menu = min(dots, key=lambda e: abs(e.center[1] - target.center[1]))
     before = playback()[1]
-    shell(f"input tap 540 {target.center[1] + 150}")
-    time.sleep(4)
+    shell("input tap {} {}".format(*menu.center))
+    time.sleep(2)
+    save("verse-menu")
+    tap("Play from Here")
+    time.sleep(2)
     after = playback()[1]
-    save("verse-tapped")
+    save("played-from-a-verse")
     print(f"        {target.text}: from {before} to {after} ms", flush=True)
-    expect(abs(after - before - 4000) > 3000, f"the tap on {target.text} did not move the recitation")
+    expect(after < before - 10000, f"Play from Here on {target.text} went from {before} to {after} ms")
 
 
 def ambient():

@@ -87,7 +87,7 @@ fun SettingsSubPage(
             Text(
                 text = title,
                 style = Bayaan.type.style(
-                    size = if (hideBackButton) 20f else 18f,
+                    size = if (hideBackButton) 20f else 18.4f,
                     weight = FontWeight.SemiBold,
                 ),
                 color = colors.text,
@@ -95,7 +95,7 @@ fun SettingsSubPage(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
                     .weight(1f)
-                    .padding(horizontal = 4.dp)
+                    .padding(start = if (hideBackButton) 4.dp else 14.dp, end = 4.dp)
                     .testTag("settings_subpage_title"),
             )
 

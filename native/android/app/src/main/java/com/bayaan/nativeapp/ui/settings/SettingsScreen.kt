@@ -472,8 +472,8 @@ internal fun SettingsHubPhoneContent(
         modifier = modifier
             .fillMaxSize()
             .background(colors.background)
-            .statusBarsPadding()
             .verticalScroll(rememberScrollState())
+            .statusBarsPadding()
             .padding(top = 10.dp, bottom = bottomClearance + 28.dp)
             .testTag("settings_hub_phone"),
     ) {

@@ -82,7 +82,7 @@ internal class SavedVerseReader(
             )
         }
         return SavedVerseDescription(
-            // Each verse comes with its own marker, which the cards do not draw.
+            // Each verse comes with its own number at its end.
             text = sanitize(saved.text).ifBlank { textOfHafsVerses(rewayah, keys, surah, ayah) },
             displaySurah = first.surah,
             displayAyah = first.ayah,

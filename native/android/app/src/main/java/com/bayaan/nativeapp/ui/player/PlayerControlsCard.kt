@@ -14,6 +14,7 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.bayaan.nativeapp.core.BayaanRepository
 import com.bayaan.nativeapp.core.PlayerActions
@@ -58,7 +59,7 @@ internal fun PlayerControlsCard(
         contentColor = colors.text,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
-        border = BorderStroke(1.dp, colors.text(0.10f)),
+        border = BorderStroke(Dp.Hairline, colors.text(0.10f)),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Box(
@@ -85,12 +86,13 @@ internal fun PlayerControlsCard(
                 numbering = numbering,
             )
 
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(16.dp))
 
             PlayerTransportControls(
                 state = state,
                 actions = actions,
                 numbering = numbering,
+                modifier = Modifier.padding(bottom = 16.dp),
             )
 
             PlayerControlButtonsRow(

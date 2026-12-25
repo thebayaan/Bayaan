@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -44,6 +46,8 @@ internal fun ReciterProfileTopBar(
     modifier: Modifier = Modifier,
     title: String? = null,
     titleAlpha: () -> Float = { 0f },
+    /** RN's phone page: icons and title at the very top, and the tabs right below them once pinned. */
+    isPhone: Boolean = false,
 ) {
     val colors = Bayaan.colors
     val isTitleShown by remember(titleAlpha) { derivedStateOf { titleAlpha() > 0f } }
@@ -51,7 +55,13 @@ internal fun ReciterProfileTopBar(
         modifier = modifier
             .fillMaxWidth()
             .background(colors.background)
-            .padding(horizontal = 7.dp, vertical = 6.dp),
+            .then(
+                if (isPhone) {
+                    Modifier.height(PHONE_BAR_HEIGHT).padding(horizontal = 7.dp).offset(y = (-7).dp)
+                } else {
+                    Modifier.padding(horizontal = 7.dp, vertical = 6.dp)
+                },
+            ),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -66,7 +76,7 @@ internal fun ReciterProfileTopBar(
         if (title != null) {
             Text(
                 text = title,
-                style = Bayaan.type.style(16f, FontWeight.Bold),
+                style = Bayaan.type.style(if (isPhone) 18f else 16f, FontWeight.Bold),
                 color = colors.text,
                 textAlign = TextAlign.Center,
                 maxLines = 1,
@@ -130,3 +140,6 @@ internal fun ReciterProfileTopBar(
         }
     }
 }
+
+/** One line of the title and the 15 below it (`StickyHeader`). */
+private val PHONE_BAR_HEIGHT = 40.dp

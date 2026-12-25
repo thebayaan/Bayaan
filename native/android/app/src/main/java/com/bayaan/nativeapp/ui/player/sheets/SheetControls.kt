@@ -110,7 +110,7 @@ internal fun PlayerModalSheet(
             title = null,
             paneLabel = title,
             tabletPresentation = TabletSheetPresentation.CARD,
-            scrimAlpha = 0.50f,
+            scrimAlpha = AdaptiveSheetMetrics.CardScrimAlpha,
             sheetState = sheetState,
             isTabletOverride = true,
         ) {
@@ -168,7 +168,7 @@ internal fun PlayerModalSheet(
         shape = sheetShape,
         containerColor = colors.background,
         contentColor = colors.text,
-        scrimColor = Color.Black.copy(alpha = 0.50f),
+        scrimColor = Color.Black.copy(alpha = AdaptiveSheetMetrics.CardScrimAlpha),
         tonalElevation = 0.dp,
         dragHandle = null,
         contentWindowInsets = { WindowInsets(0, 0, 0, 0) },

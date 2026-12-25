@@ -57,6 +57,9 @@ import com.bayaan.nativeapp.ui.theme.Bayaan
  * - RTL Uthmanic/Digital Khatt Arabic snippet (`22sp`, `0.sp` letter spacing) with Rust-supplied
  *   matched word highlight tint (`text@0.22f` dark / `text@0.25f` light, NO font weight change!).
  */
+/** The Quran font's own line, about 2.4 times its size, which RN leaves as it is. */
+internal val SNIPPET_LINE_HEIGHT = 52.8.sp
+
 @Composable
 internal fun VerseHitRow(
     hit: SearchVerseHit,
@@ -150,7 +153,7 @@ internal fun VerseHitRow(
                         style = TextStyle(
                             fontFamily = quranFont,
                             fontSize = 22.sp,
-                            lineHeight = 42.sp,
+                            lineHeight = SNIPPET_LINE_HEIGHT,
                             lineHeightStyle = LineHeightStyle(
                                 alignment = LineHeightStyle.Alignment.Proportional,
                                 trim = LineHeightStyle.Trim.None,
@@ -220,7 +223,7 @@ internal fun VerseHitRow(
                         style = TextStyle(
                             fontFamily = quranFont,
                             fontSize = 22.sp,
-                            lineHeight = 42.sp,
+                            lineHeight = SNIPPET_LINE_HEIGHT,
                             lineHeightStyle = LineHeightStyle(
                                 alignment = LineHeightStyle.Alignment.Proportional,
                                 trim = LineHeightStyle.Trim.None,

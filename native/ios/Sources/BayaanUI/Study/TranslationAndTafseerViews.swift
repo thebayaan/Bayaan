@@ -357,6 +357,7 @@ public struct TranslationStudyView: View {
                             }
                         }
                         .padding(.vertical, BayaanScale.ms(5))
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                 }
@@ -706,6 +707,7 @@ public struct TafseerStudyView: View {
                                 }
                             }
                             .padding(.vertical, BayaanScale.ms(4))
+                            .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                     }
