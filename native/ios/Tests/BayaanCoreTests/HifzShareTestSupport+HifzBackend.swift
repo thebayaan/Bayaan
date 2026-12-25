@@ -23,7 +23,13 @@ final class TestLiveRustHifzBackend: HifzEngineBackend, @unchecked Sendable {
     private(set) var lastEnableSecondLook: Bool? = nil
     private(set) var lastCheckMistakes: Bool? = nil
 
-    init(refBytes: Data) throws {
+    // @ai-start
+    /// Marks at once what the second look would confirm, for a test that feeds text and has no audio for it.
+    private let marksWithoutSecondLook: Bool
+
+    init(refBytes: Data, marksWithoutSecondLook: Bool = false) throws {
+        self.marksWithoutSecondLook = marksWithoutSecondLook
+        // @ai-end
         self.engine = try BayaanFFI.FfiHifzEngine.newFromRefBytes(bytes: refBytes)
     }
 
@@ -96,7 +102,7 @@ final class TestLiveRustHifzBackend: HifzEngineBackend, @unchecked Sendable {
                 toSurah: last.surah,
                 toAyah: last.ayah,
                 hideText: hideText,
-                enableSecondLook: enableSecondLook,
+                enableSecondLook: enableSecondLook && !marksWithoutSecondLook,
                 checkMistakes: checkMistakes
             )) ?? []
             return states.map { mapWord($0) }
