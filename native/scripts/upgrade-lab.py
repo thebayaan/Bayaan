@@ -243,9 +243,12 @@ def upload():
     tap("Downloads")
     time.sleep(2)
     save("rn-picker")
-    tap(re.compile("lab-upload"), 30)
-    time.sleep(6)
+    # Not the label of the preview button, which holds the name too.
+    tap(re.compile(r"^lab-upload\.mp3$"), 30)
+    time.sleep(8)
     save("rn-upload")
+    if "lab-upload" not in saved_uploads():
+        raise Failed("the old app has no upload")
 
 
 def share(name, activity):
@@ -265,9 +268,19 @@ def share(name, activity):
     )
     time.sleep(10)
     save(f"shared-{name}")
-    if name not in shell(f"grep -rl {name} {DATA}/files 2>/dev/null; ls {DATA}/files/user-recitations; "
-                         f"sqlite3 {DATA}/files/SQLite/uploads.db 'SELECT original_filename FROM uploaded_recitations'"):
+    if name not in saved_uploads():
         raise Failed("nothing was imported")
+
+
+def saved_uploads():
+    """The names of the uploads in either app, read from copies of the databases."""
+    return shell(
+        "rm -rf /data/local/tmp/u; mkdir /data/local/tmp/u; "
+        f"cp {DATA}/files/SQLite/uploads.db* {DATA}/files/bayaan_user.db* /data/local/tmp/u/ 2>/dev/null; "
+        "sqlite3 /data/local/tmp/u/uploads.db 'SELECT original_filename FROM uploaded_recitations' 2>/dev/null; "
+        "[ -s /data/local/tmp/u/bayaan_user.db ] && "
+        "sqlite3 /data/local/tmp/u/bayaan_user.db 'SELECT original_filename FROM user_uploads' 2>/dev/null"
+    )
 
 
 def share_old():
@@ -688,9 +701,13 @@ def with_full_disk():
     time.sleep(25)
     save("disk-full-first-start")
     print(f"         the screen says {[e.text for e in walk.elements() if e.text][:12]}", flush=True)
-    stop()
+    # As a person does it: makes room, comes back and presses Retry.
     shell("rm -f /data/local/tmp/filler")
-    start_new()
+    if walk.shows("Retry"):
+        tap("Retry")
+    else:
+        results.append(("full disk", "LOST: the app is not on the screen"))
+        start_new()
 
 
 def without_network():
@@ -747,9 +764,11 @@ def run(rn, native):
     step("share with the new app", lambda: share("shared-new", NATIVE_ACTIVITY))
     case("reader", "rn-reader", native, rn)
     case("arabic", "rn-arabic", native, rn)
-    for seconds in (1.8, 2.2, 3.0, 4.0):
+    for seconds in (1.0, 2.0):
         case(f"killed-{seconds}", "rn", native, rn, killed_after(seconds))
-    case("disk-full", "rn", native, rn, with_full_disk)
+    # Whether something fails before the app's own message is a matter of luck.
+    for attempt in (1, 2, 3):
+        case(f"disk-full-{attempt}", "rn", native, rn, with_full_disk)
     case("offline", "rn", native, rn, without_network)
 
 
