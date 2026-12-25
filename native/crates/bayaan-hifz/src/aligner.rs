@@ -17,6 +17,7 @@
 use std::sync::Arc;
 
 use crate::ctc::DecodedToken;
+use crate::judge::MAX_SKIPPED_WORDS_MARKED;
 use crate::reference::ReferenceIndex;
 use crate::tokens::{GHUNNAH, WORD_BOUNDARY, confusable, is_soft_token, is_vowel};
 
@@ -699,17 +700,6 @@ impl Aligner {
             .retain(|m| !(m.index == index && (m.kind == MistakeKind::Added) == added));
     }
 
-    /// Removes a held suspect `(index, added)` without confirming or changing `self.status[index]`.
-    /// Used when excess words in a `SkippedPassage` exceed `MAX_SKIPPED_WORDS_MARKED` so
-    /// end-of-take `confirm_all_held` never unexpectedly marks beyond the cap.
-    pub fn drop_held_kind(&mut self, index: u32, added: bool) {
-        self.held
-            .retain(|&(i, k)| !(i == index && (k == MistakeKind::Added) == added));
-        if !added {
-            self.soft_held.retain(|&i| i != index);
-        }
-    }
-
     /// Words currently held for the judge.
     #[must_use]
     pub fn held(&self) -> &[(u32, MistakeKind)] {
@@ -784,6 +774,11 @@ impl Aligner {
                 }
                 if self.cfg.hold_for_judge {
                     let is_added = kind == MistakeKind::Added;
+                    // The reader is past a held word: it shows as passed until the judge
+                    // answers, or the cursor would stay on it.
+                    if !is_added && self.status[index] == WordStatus::Current {
+                        self.set_status(index, WordStatus::Revealed, out);
+                    }
                     if !self
                         .held
                         .iter()
@@ -835,8 +830,21 @@ impl Aligner {
     /// Core: align the pending hypothesis and publish changes.
     fn align(&mut self, out: &mut Vec<AlignEvent>, settle_all: bool) {
         let n = self.closing.unwrap_or(self.status.len());
-        if n == 0 || self.settled >= n {
+        if n == 0 {
             self.hyp.clear();
+            return;
+        }
+        if self.settled >= n {
+            // Every word is settled: only going back to an earlier place can still be followed.
+            let keep = self.cfg.resync_tokens;
+            if self.closing.is_none() && self.hyp.len() >= keep && self.try_restart(1.0, out) {
+                return;
+            }
+            if settle_all || self.closing.is_some() {
+                self.hyp.clear();
+            } else {
+                self.hyp.drain(..self.hyp.len().saturating_sub(keep));
+            }
             return;
         }
         // Bound the pending tail: force-drop the oldest tokens.
@@ -870,6 +878,10 @@ impl Aligner {
                 res = self.run_main(base);
                 avg_cost = res.cost / m as f32;
             }
+        }
+        if self.settle_words_read(base, &res, settle_all, out) {
+            self.align(out, settle_all);
+            return;
         }
         let aligned = self.dp.hyp_pos.iter().filter(|&&p| p != u32::MAX).count();
         let hyp_quality = aligned as f32 / m as f32;
@@ -906,7 +918,12 @@ impl Aligner {
         let reveal = self.cfg.reveal_fraction;
         let mut last_settle = first_word; // words < last_settle are passed
         let mut trailing_wrong_word: Option<(usize, u32, u32, f32)> = None;
-        if settle_all {
+        // The reader stopped inside a word: it is not judged, and its sounds stay for the rest
+        // of it (the reference decides a wrong word only once the next one has begun).
+        let unfinished = settle_all && self.broken_off(last_word, base, &res);
+        if unfinished {
+            last_settle = last_word;
+        } else if settle_all {
             last_settle = last_word + 1;
             if self.cfg.check_mistakes {
                 let trailing_unaligned = self
@@ -1076,7 +1093,7 @@ impl Aligner {
                 self.last_exact_fraction = 1.0;
             }
         }
-        if settle_all {
+        if settle_all && !unfinished {
             self.hyp.clear();
             self.last_avg_cost = 0.0;
             self.last_exact_fraction = 1.0;
@@ -1286,10 +1303,17 @@ impl Aligner {
         while f > 0 && self.dp.hyp_pos[f - 1] == u32::MAX {
             f -= 1;
         }
-        let owned = &self.hyp_ids[f..=l];
+        // A pausal form can end in a sound the connected form does not have (هُوَ as "huu"):
+        // the alignment leaves it over, so the tokens up to the next aligned one count too.
+        let trailing = self.dp.hyp_pos[l + 1..]
+            .iter()
+            .take_while(|&&p| p == u32::MAX)
+            .count();
         let mut best = 0.0f32;
         for form in self.reference.forms(self.first_global + w as u32) {
-            best = best.max(similarity(owned, form));
+            best = best
+                .max(similarity(&self.hyp_ids[f..=l], form))
+                .max(similarity(&self.hyp_ids[f..=l + trailing], form));
         }
         best
     }
@@ -1595,6 +1619,104 @@ impl Aligner {
         }
     }
 
+    /// How many tokens at the start of `spoken` (at its end with `at_end`) clearly say word `w`.
+    fn tokens_saying(&self, w: usize, spoken: &[u8], at_end: bool) -> Option<usize> {
+        let mut best: Option<(f32, usize)> = None;
+        for form in self.reference.forms(self.first_global + w as u32) {
+            for len in form.len().saturating_sub(2).max(1)..=(form.len() + 2).min(spoken.len()) {
+                let run = if at_end {
+                    &spoken[spoken.len() - len..]
+                } else {
+                    &spoken[..len]
+                };
+                let score = similarity(run, form);
+                if score >= self.cfg.reveal_fraction && best.is_none_or(|(s, _)| score >= s) {
+                    best = Some((score, len));
+                }
+            }
+        }
+        best.map(|(_, len)| len)
+    }
+
+    /// True when word `w` is failing only because the sounds end partway through it: all of
+    /// those at its place are its opening, and at least two of its sounds are still to come.
+    fn broken_off(&self, w: usize, base: usize, res: &DpResult) -> bool {
+        if w < self.settled || self.word_fraction(w, base, res) >= self.cfg.reveal_fraction {
+            return false;
+        }
+        let start = self.word_off[w] as usize;
+        let at = self
+            .dp
+            .hyp_pos
+            .iter()
+            .rposition(|&p| p != u32::MAX && base + (p as usize) < start)
+            .map_or(0, |i| i + 1);
+        let said = &self.hyp_ids[at..];
+        self.reference
+            .forms(self.first_global + w as u32)
+            .any(|form| {
+                said.len() + 2 <= form.len()
+                    && similarity(said, &form[..said.len()]) >= self.cfg.reveal_fraction
+            })
+    }
+
+    /// The alignment may give a word that was read to the words left out after it: when the
+    /// first word it fails from the settled boundary is clearly said by the tokens at that
+    /// place, settles up to it as recited and drops those tokens.
+    fn settle_words_read(
+        &mut self,
+        base: usize,
+        res: &DpResult,
+        settle_all: bool,
+        out: &mut Vec<AlignEvent>,
+    ) -> bool {
+        let n = self.closing.unwrap_or(self.status.len());
+        let Some(failing) = (self.settled..n)
+            .find(|&w| self.word_fraction(w, base, res) < self.cfg.reveal_fraction)
+        else {
+            return false;
+        };
+        let start = self.word_off[failing] as usize;
+        let at = self
+            .dp
+            .hyp_pos
+            .iter()
+            .rposition(|&p| p != u32::MAX && base + (p as usize) < start)
+            .map_or(0, |i| i + 1);
+        let Some(len) = self.tokens_saying(failing, &self.hyp_ids[at..], false) else {
+            return false;
+        };
+        // While streaming, wait until the reader is clearly past the word.
+        if !settle_all && self.hyp.len() < at + len + 3 {
+            return false;
+        }
+        // The word stays failed when the same sounds are an exact reading of a later place, as
+        // in a repeated phrase.
+        let said = &self.dp.hyp_pos[at..at + len];
+        let exact_later = said.windows(2).all(|p| p[1] == p[0].wrapping_add(1))
+            && said
+                .iter()
+                .all(|&p| p != u32::MAX && self.dp.marks.get(p as usize) == Some(&Mark::Exact));
+        if exact_later {
+            return false;
+        }
+        for w in self.settled..failing {
+            self.record_word_frames(w, base, res);
+        }
+        self.frames[failing] = (self.hyp[at].start, self.hyp[at + len - 1].end);
+        self.detect_added(base, at, out);
+        for w in self.settled..=failing {
+            self.settle_word(w, None, out);
+        }
+        self.hyp.drain(..at + len);
+        self.settled = failing + 1;
+        self.tentative_to = self.tentative_to.max(self.settled);
+        if self.settled < n && self.status[self.settled] == WordStatus::Pending {
+            self.set_status(self.settled, WordStatus::Current, out);
+        }
+        true
+    }
+
     /// Tries to explain the pending tail by an earlier position (the reader restarted).
     fn try_restart(&mut self, forward_avg: f32, out: &mut Vec<AlignEvent>) -> bool {
         if self.settled == 0 {
@@ -1652,6 +1774,25 @@ impl Aligner {
         usize::from(to_ref.ayah.saturating_sub(first_whole))
     }
 
+    /// The words of a skip from `from_w` to `to_w` that get a mark (`v1/marks.ts::shownV1`):
+    /// every word of an ayah left out whole, and at most `MAX_SKIPPED_WORDS_MARKED` of the others.
+    fn skipped_words_to_mark(&self, from_w: usize, to_w: usize) -> Vec<usize> {
+        let word = |w: usize| self.reference.word_ref(self.first_global + w as u32);
+        let resumed = word(to_w).map(|r| (r.surah, r.ayah));
+        let mut single = 0usize;
+        (from_w..to_w)
+            .filter(|&w| {
+                let whole = word(w).is_some_and(|r| {
+                    Some((r.surah, r.ayah)) != resumed && w - from_w >= usize::from(r.word_in_ayah)
+                });
+                if !whole {
+                    single += 1;
+                }
+                whole || single <= MAX_SKIPPED_WORDS_MARKED
+            })
+            .collect()
+    }
+
     /// Global re-sync over the whole passage (lost lock or far forward jump).
     fn try_resync(&mut self, forward_avg: f32, out: &mut Vec<AlignEvent>) -> bool {
         let tail = self
@@ -1674,19 +1815,49 @@ impl Aligner {
         let span_tokens = res.end.saturating_sub(res.start);
         let cand = res.cost / tail as f32;
         if cand <= 0.3 && span_tokens * 10 >= tail * 7 && cand + 0.15 < forward_avg {
-            let (target, from) = self.resync_landing(lo + res.start, lo, from);
+            let (mut target, mut from) = self.resync_landing(lo + res.start, lo, from);
+            // The tail has a fixed length: the words the reader went on with may start before it.
+            if target > self.settled {
+                self.hyp_ids.clear();
+                self.hyp_ids.extend(self.hyp.iter().map(|h| h.id));
+                while target > self.settled
+                    && let Some(len) = self.tokens_saying(target - 1, &self.hyp_ids[..from], true)
+                {
+                    target -= 1;
+                    from -= len;
+                }
+                if target == self.settled {
+                    return false;
+                }
+            }
             if target < self.settled {
                 self.restart_at(target, from, out);
                 return true;
             }
             if target > self.settled {
-                // Forward jump: settle genuine short/mid skips (`<= 3` whole ayahs & `<= 20` words)
-                // as `Wrong`/`Omitted` suspects instead of silently erasing them! Only jumps over
-                // `> 3` whole ayahs (reader moved elsewhere, matching `v1/marks.ts:251`) jump cleanly.
+                // Forward jump: a skip over at most 3 whole ayat is marked, however long; over
+                // more, the reader moved elsewhere (`v1/marks.ts::shownV1`). With checking off a
+                // long jump stays a jump, so the words are not shown as recited.
                 let skipped_words = target - self.settled;
                 let whole_ayat = self.whole_ayat_skipped(self.settled, target);
-                if whole_ayat <= 3 && skipped_words <= 20 {
+                if whole_ayat <= 3
+                    && (self.cfg.check_mistakes || skipped_words <= MAX_SKIPPED_WORDS_MARKED)
+                {
+                    // Words read before the gap may not be settled yet. One already shown
+                    // as recited may have its sounds in the tail too.
+                    while self.settled < target
+                        && let Some(len) = self.tokens_saying(self.settled, &self.hyp_ids, false)
+                        && (len <= from || self.status[self.settled] == WordStatus::Revealed)
+                    {
+                        self.frames[self.settled] = (self.hyp[0].start, self.hyp[len - 1].end);
+                        self.settle_word(self.settled, None, out);
+                        self.hyp.drain(..len);
+                        self.hyp_ids.drain(..len);
+                        self.settled += 1;
+                        from = from.saturating_sub(len);
+                    }
                     let old_settled = self.settled;
+                    let skipped_words = target - old_settled;
                     let prefix_span = if from > 0 {
                         Some((self.hyp[0].start, self.hyp[from - 1].end))
                     } else {
@@ -1702,7 +1873,7 @@ impl Aligner {
                     } else {
                         0
                     };
-                    for w in old_settled..target {
+                    for w in self.skipped_words_to_mark(old_settled, target) {
                         let (kind, span) = if skipped_words == 1 && from >= 2 {
                             (
                                 MistakeKind::Wrong,
@@ -1715,6 +1886,14 @@ impl Aligner {
                             self.frames[w] = span;
                         }
                         self.settle_word(w, Some((kind, 0.5)), out);
+                    }
+                    // Words past the cap are passed without a mark.
+                    for w in old_settled..target {
+                        if self.status[w] == WordStatus::Current
+                            && !self.held.iter().any(|&(i, _)| i as usize == w)
+                        {
+                            self.set_status(w, WordStatus::Pending, out);
+                        }
                     }
                     self.settled = target;
                     self.tentative_to = target;

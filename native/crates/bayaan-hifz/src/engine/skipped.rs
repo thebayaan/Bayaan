@@ -53,11 +53,8 @@ impl HifzPipeline {
         self.ev_scratch.clear();
         if gain >= self.v1_constants.skipped.keep_gain {
             self.judge_stats.shown += 1;
-            for &idx in word_indices.iter().take(MAX_SKIPPED_WORDS_MARKED) {
+            for &idx in word_indices {
                 self.aligner.confirm_kind(idx, false, &mut self.ev_scratch);
-            }
-            for &idx in word_indices.iter().skip(MAX_SKIPPED_WORDS_MARKED) {
-                self.aligner.drop_held_kind(idx, false);
             }
             JudgeStep {
                 diff: self.apply_answer_events(),
