@@ -150,7 +150,7 @@ final class PlayerSessionTests: XCTestCase {
         XCTAssertFalse(player.isActivelyPlaying)
         _ = try coord.setMicActive(false, engine: engine)
 
-        // 2. Local URL Resolution: Offline MP3s, ?v= override, User Uploads (incl. UUID re-anchor), Bundled Adhkar
+        // 2. Local URL Resolution: Offline MP3s, ?v= in the Mushaf, User Uploads (incl. UUID re-anchor), Bundled Adhkar
         let docs = try makeTempDir(prefix: "docs")
         let dataRoot = try makeTempDir(prefix: "bayaan_data")
         defer {
@@ -171,7 +171,7 @@ final class PlayerSessionTests: XCTestCase {
         let adhkarFile = adhkarDir.appendingPathComponent("adhkar_1.mp3")
         try Data("dhikr".utf8).write(to: adhkarFile)
 
-        // Catalog track prefers offline MP3 when no ?v= version override
+        // Catalog track prefers offline MP3
         let catalogTrack = BayaanCoreModels.AudioTrack(
             id: "cat-1", source: .main, title: "Al-Fatihah", subtitle: "Hafs", artist: "Reciter",
             url: "https://cdn.thebayaan.com/audio/001.mp3", surah: 1, ayah: 1,
@@ -182,16 +182,26 @@ final class PlayerSessionTests: XCTestCase {
             offlineFile.standardizedFileURL
         )
 
-        // ?v= versioned remote URL bypasses stale offline download
-        let versionedTrack = BayaanCoreModels.AudioTrack(
-            id: "cat-1v", source: .main, title: "Al-Fatihah", subtitle: "Hafs", artist: "Reciter",
-            url: "https://cdn.thebayaan.com/audio/001.mp3?v=2", surah: 1, ayah: 1,
-            localPath: offlineFile.path, reciterId: "rec1", rewayahId: "rew1"
-        )
-        XCTAssertEqual(
-            BayaanAudioURLResolver.resolvePlayableURL(for: versionedTrack, documentsDirectory: docs, bundledDataRoots: [dataRoot])?.absoluteString,
-            "https://cdn.thebayaan.com/audio/001.mp3?v=2"
-        )
+        // @ai-start
+        // A replaced recording (?v=) plays from its download, except in the Mushaf, whose timings need the new one
+        let versionedURL = "https://cdn.thebayaan.com/audio/001.mp3?v=2"
+        for source in [BayaanCoreModels.AudioSourceKind.main, .mushaf] {
+            for localPath in [nil, offlineFile.path] {
+                let versionedTrack = BayaanCoreModels.AudioTrack(
+                    id: "cat-1v", source: source, title: "Al-Fatihah", subtitle: "Hafs", artist: "Reciter",
+                    url: versionedURL, surah: 1, ayah: 1,
+                    localPath: localPath, reciterId: "rec1", rewayahId: "rew1"
+                )
+                let resolved = BayaanAudioURLResolver.resolvePlayableURL(
+                    for: versionedTrack, documentsDirectory: docs, bundledDataRoots: [dataRoot]
+                )
+                XCTAssertEqual(
+                    resolved?.absoluteString,
+                    source == .mushaf ? versionedURL : offlineFile.absoluteString
+                )
+            }
+        }
+        // @ai-end
 
         // Upload re-anchors moved container path cleanly
         let staleContainerPath = "/var/mobile/Containers/Data/Application/OLD-UUID/Documents/user-recitations/fajr-recitation.m4a"
