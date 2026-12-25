@@ -2,7 +2,6 @@ package com.bayaan.nativeapp.ui.collection
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -14,6 +13,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Text
@@ -28,10 +29,15 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.bayaan.core.ffi.FfiHighlightColor
+import com.bayaan.nativeapp.i18n.BayaanStrings
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.ui.components.icons.BayaanIcon
 import com.bayaan.nativeapp.ui.components.icons.BayaanIconImage
 import com.bayaan.nativeapp.ui.theme.Bayaan
+
+/** What a screen reader says for a swatch. The colour names are shared with the playlist colours. */
+private fun highlightColorName(strings: BayaanStrings, color: FfiHighlightColor): String =
+    strings.get("native:playlistColors.${color.name.lowercase()}")
 
 /** 5-color Highlights filter chip bar (`All` + exact 5 Rust palette colors). */
 @Composable
@@ -44,7 +50,7 @@ internal fun HighlightColorFilterRow(
     val strings = LocalBayaanStrings.current
 
     LazyRow(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().selectableGroup(),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -57,7 +63,7 @@ internal fun HighlightColorFilterRow(
                     .height(34.dp)
                     .clip(shape)
                     .background(if (isAll) colors.text else colors.text(0.06f), shape)
-                    .clickable(role = Role.Button) { onSelect(null) }
+                    .selectable(selected = isAll, role = Role.RadioButton) { onSelect(null) }
                     .padding(horizontal = 14.dp),
                 contentAlignment = Alignment.Center,
             ) {
@@ -71,6 +77,7 @@ internal fun HighlightColorFilterRow(
 
         items(palette, key = { it.id }) { choice ->
             val isSelected = selected == choice.color
+            val colorName = highlightColorName(strings, choice.color)
             val swatchColor = parseHexColor(choice.rgbHex, Color(choice.tintArgb))
             Box(
                 modifier = Modifier
@@ -82,10 +89,10 @@ internal fun HighlightColorFilterRow(
                         color = if (isSelected) colors.text else colors.text(0.18f),
                         shape = CircleShape,
                     )
-                    .semantics { contentDescription = choice.id }
-                    .clickable(role = Role.Button) {
+                    .selectable(selected = isSelected, role = Role.RadioButton) {
                         onSelect(if (isSelected) null else choice.color)
-                    },
+                    }
+                    .semantics { contentDescription = colorName },
                 contentAlignment = Alignment.Center,
             ) {
                 if (isSelected) {
@@ -126,12 +133,13 @@ internal fun HighlightColorPickerSheet(
         )
 
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().selectableGroup(),
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically,
         ) {
             palette.forEach { choice ->
                 val isSelected = choice.color == highlight.color
+                val colorName = highlightColorName(strings, choice.color)
                 val swatch = parseHexColor(choice.rgbHex, Color(choice.tintArgb))
                 Box(
                     modifier = Modifier
@@ -143,7 +151,8 @@ internal fun HighlightColorPickerSheet(
                             color = if (isSelected) colors.text else colors.text(0.18f),
                             shape = CircleShape,
                         )
-                        .clickable(role = Role.Button) { onSelectColor(choice.color) },
+                        .selectable(selected = isSelected, role = Role.RadioButton) { onSelectColor(choice.color) }
+                        .semantics { contentDescription = colorName },
                     contentAlignment = Alignment.Center,
                 ) {
                     if (isSelected) {

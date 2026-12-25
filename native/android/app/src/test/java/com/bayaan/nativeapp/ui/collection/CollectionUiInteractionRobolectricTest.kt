@@ -184,8 +184,6 @@ class CollectionUiInteractionRobolectricTest : CollectionRobolectricTestBase() {
                 controller.upsertHighlight(1, 2, FfiHighlightColor.GREEN, pageNumber = 1)
                 controller.upsertHighlight(112, 1, FfiHighlightColor.BLUE, pageNumber = 604)
             }
-            val greenSwatchId = controller.uiState.value.highlightPalette
-                .first { it.color == FfiHighlightColor.GREEN }.id
 
             composeRule.setContent {
                 TestShell(session, i18n, fontProvider) {
@@ -205,7 +203,7 @@ class CollectionUiInteractionRobolectricTest : CollectionRobolectricTestBase() {
             composeRule.onNodeWithText("112:1").assertIsDisplayed()
 
             // Tap Green swatch -> only 1:2 remains visible
-            composeRule.onNodeWithContentDescription(greenSwatchId).performClick()
+            composeRule.onNodeWithContentDescription("Green").performClick()
             composeRule.waitForIdle()
             composeRule.onNodeWithText("1:2").assertIsDisplayed()
             assertEquals(0, composeRule.onAllNodesWithText("1:1").fetchSemanticsNodes().size)
