@@ -134,20 +134,19 @@ public struct UserAudioUpload: Codable, Hashable, Sendable, Identifiable {
     /// Legacy English sentinel value that must be resolved via localized i18n at display time.
     public static let personalRecordingSentinel = "Personal Recording"
 
-    /// Resolves the localized label for an uploaded/personal recording without an assigned reciter.
-    /// Checks verified i18n key `sheets:uploads.uploadedAudio` first, with verified AR/EN fallbacks.
+    /// What stands in place of the reciter of an upload that names none (`utils/track.ts`).
     public static func localizedPersonalRecordingLabel(
         engine: (any BayaanEngineProtocol)?,
         language: LanguageCode
     ) -> String {
         if let engine, engine.currentLanguage() == language {
-            let key = "sheets:uploads.uploadedAudio"
+            let key = "home:home.myRecitations"
             let translated = engine.translateLocalized(key, localizeDigits: true)
-            if !translated.isEmpty && translated != key && !translated.hasPrefix("sheets:") {
+            if !translated.isEmpty && translated != key && !translated.hasPrefix("home:") {
                 return translated
             }
         }
-        return language == .ar ? "تسجيل شخصي" : "Personal Recording"
+        return language == .ar ? "تلاواتي" : "My Recitations"
     }
 
     public let id: String
