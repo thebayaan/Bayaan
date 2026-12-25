@@ -1,5 +1,6 @@
 package com.bayaan.nativeapp.analytics
 
+import android.os.Build
 import android.util.Log
 import com.bayaan.core.ffi.FfiTelemetryConfig
 import java.io.Closeable
@@ -510,6 +511,11 @@ class BayaanSentryClient(
                 put("dist", JsonPrimitive(dist))
                 put("environment", JsonPrimitive(environment))
                 put("traces_sample_rate", JsonPrimitive(tracesSampleRate))
+                // Sentry counts the affected users by it, as with the id its own SDK makes per installation.
+                distinctIdProvider()?.takeIf { it.isNotBlank() }?.let {
+                    put("user", JsonObject(mapOf("id" to JsonPrimitive(it))))
+                }
+                put("contexts", deviceContexts())
                 message?.let { put("message", JsonPrimitive(it)) }
                 exception?.let { put("exception", it) }
                 if (proguardUuid.isNotBlank()) {
@@ -533,6 +539,34 @@ class BayaanSentryClient(
             },
         )
     }
+
+    /** What Sentry groups by phone, Android version and app version; the names are those of its SDK. */
+    private fun deviceContexts(): JsonObject = JsonObject(
+        mapOf(
+            "os" to stringFields(
+                "name" to "Android",
+                "version" to Build.VERSION.RELEASE,
+                "build" to Build.DISPLAY,
+            ),
+            "device" to stringFields(
+                "manufacturer" to Build.MANUFACTURER,
+                "brand" to Build.BRAND,
+                "family" to Build.MODEL?.substringBefore(' '),
+                "model" to Build.MODEL,
+                "model_id" to Build.ID,
+            ),
+            // "<package>@<version>+<build>", as `sentry_release_tag` in Rust writes it.
+            "app" to stringFields(
+                "app_identifier" to releaseTag.substringBefore('@'),
+                "app_version" to releaseTag.substringAfter('@').substringBeforeLast('+'),
+                "app_build" to dist,
+            ),
+        ),
+    )
+
+    private fun stringFields(vararg fields: Pair<String, String?>): JsonObject = JsonObject(
+        fields.mapNotNull { (name, value) -> value?.takeIf { it.isNotBlank() }?.let { name to JsonPrimitive(it) } }.toMap(),
+    )
 
     private fun buildEnvelopeBytes(
         eventId: String?,

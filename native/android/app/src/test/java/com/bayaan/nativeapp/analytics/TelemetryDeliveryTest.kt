@@ -372,6 +372,14 @@ class TelemetryDeliveryTest {
                 val report = sentryEvents().single()
                 assertEquals(crashedAt, report.text("timestamp"))
                 assertEquals("fatal", report.text("level"))
+                assertEquals(engine.getPreference("analytics.device_id")?.trim('"'), report.getValue("user").jsonObject.text("id"))
+                val contexts = report.getValue("contexts").jsonObject
+                assertEquals("Android", contexts.getValue("os").jsonObject.text("name"))
+                val app = contexts.getValue("app").jsonObject
+                assertEquals(
+                    listOf("com.bayaan.app", "2.4.0"),
+                    listOf(app.text("app_identifier"), app.text("app_version")),
+                )
                 val mechanism = report.getValue("exception").jsonObject.getValue("values").jsonArray.last()
                     .jsonObject.getValue("mechanism").jsonObject
                 assertEquals("false", mechanism.text("handled"))

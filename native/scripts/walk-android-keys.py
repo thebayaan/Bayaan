@@ -407,6 +407,8 @@ def crash_report():
     values = report["exception"]["values"]
     expect(values and values[-1].get("stacktrace", {}).get("frames"), "the report has no stack")
     expect(values[-1].get("mechanism", {}).get("handled") is False, "the report looks like an error the app handled")
+    ids = {item["body"].get("did") for item in found if item["type"] == "session"}
+    expect({report.get("user", {}).get("id")} == ids, f"the report's user is {report.get('user')}, the sessions' {ids}")
     ended = [item["body"]["status"] for item in found if item["type"] == "session"]
     expect("crashed" in ended, f"no session ends as crashed: {ended}")
     print(f"        {values[-1].get('type')}: {values[-1].get('value')}, release {report.get('release')}", flush=True)
