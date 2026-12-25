@@ -73,6 +73,11 @@ internal class TabStackNavigator(
         }
     }
 
+    /** Leaves the page on show. Home stays, or no page would be left. */
+    fun leavePage() {
+        if (navController.previousBackStackEntry != null) navController.popBackStack()
+    }
+
     /** Forgets the pages kept for [route] while another tab is on show. */
     fun forgetTab(route: String) {
         if (ownerTab() != route) navController.clearBackStack(route)

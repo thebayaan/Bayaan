@@ -242,6 +242,52 @@ class BayaanNavHostTabStacksRobolectricTest {
         if (open) node.assertIsDisplayed() else node.assertDoesNotExist()
     }
 
+    // ── Back and something else in one moment, as a slow phone hands them over ──────────────
+
+    private fun systemBack() = composeRule.activity.onBackPressedDispatcher.onBackPressed()
+
+    @Test
+    fun backTogetherWithTheArrowOfThePageDoesNotCrash() = withHost {
+        openReciter("x")
+        openReciter("y")
+        openReciter("z")
+        ui {
+            systemBack()
+            navScope.actions.back()
+        }
+        assertReciter("x")
+        ui {
+            systemBack()
+            navScope.actions.back()
+        }
+        assertRoute(BayaanRoutes.HOME)
+        composeRule.onNodeWithTag("screen_home").assertIsDisplayed()
+    }
+
+    @Test
+    fun backTogetherWithATabShowsTheTab() = withHost {
+        openReciter("x")
+        ui {
+            systemBack()
+            navScope.actions.selectTab(BayaanRoutes.SEARCH)
+        }
+        assertRoute(BayaanRoutes.SEARCH)
+        composeRule.onNodeWithTag("screen_search").assertIsDisplayed()
+        back()
+        assertRoute(BayaanRoutes.HOME)
+    }
+
+    @Test
+    fun theArrowPressedTwiceLeavesHomeOnShow() = withHost {
+        openReciter("x")
+        ui {
+            navScope.actions.back()
+            navScope.actions.back()
+        }
+        assertRoute(BayaanRoutes.HOME)
+        composeRule.onNodeWithTag("screen_home").assertIsDisplayed()
+    }
+
     // ── Tab stacks ──────────────────────────────────────────────────────────────────────────
 
     @Test
