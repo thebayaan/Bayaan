@@ -43,10 +43,13 @@ Failed, elements, expect, find, open_link, open_tab, save, shell, shows, tap, ty
         "type_text", "wait_for_media",
     )
 )
-headset, hold, network, open_queue, playback, reciter_page, restart, surah_menu, surah_row, upcoming, wait_for = (
+(
+    headset, hold, network, open_queue, playback, reciter_page, restart, surah_menu, surah_row, upcoming_further,
+    wait_for,
+) = (
     getattr(listening, name) for name in (
         "headset", "hold", "network", "open_queue", "playback", "reciter_page", "restart", "surah_menu", "surah_row",
-        "upcoming", "wait_for",
+        "upcoming_further", "wait_for",
     )
 )
 clear_field, is_on, open_section, open_verse_sheet, scroll_to, tap_at, wait_gone = (
@@ -87,14 +90,14 @@ def wait_for_track(title, *parts, seconds=40):
 
 
 def numbers():
-    """The surah numbers under "Up Next", as far as they are on the screen.
+    """The surah numbers under "Up Next", with those that a swipe brings up.
 
     Paused: a short surah would end before the queue is read.
     """
     headset("pause")
     wait_for_media(PAUSED)
     open_queue()
-    found = [int(row.split(".")[0]) for row in upcoming()]
+    found = [int(row.split(".")[0]) for row in upcoming_further()]
     print(f"        up next: {found}", flush=True)
     return found
 
