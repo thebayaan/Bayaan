@@ -424,7 +424,9 @@ public final class BayaanCarSnapshotController {
         player: BayaanAudioPlayer
     ) {
         if isSystem {
-            let snapshot = latestSnapshot ?? refreshSnapshot(allowWhenDisconnected: true)
+            // Without a car nothing keeps the snapshot up to date, and Siri asks all the same.
+            let shown = isCarConnected ? latestSnapshot : nil
+            let snapshot = shown ?? refreshSnapshot(allowWhenDisconnected: true)
             guard let snapshot,
                   let spec = snapshot.systemPlaylists.first(where: { $0.id == playlistId })
             else { return }
