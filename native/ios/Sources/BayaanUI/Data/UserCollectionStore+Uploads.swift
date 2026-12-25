@@ -343,12 +343,19 @@ extension UserCollectionStore {
     /// Returns true if an unprocessed ShareExtension handoff is staged in the App Group mailbox
     /// or persisted in Rust `UserDb`.
     public func hasPendingShareExtensionHandoff() -> Bool {
-        if let suite = UserDefaults(suiteName: Self.shareExtensionAppGroup),
-           suite.object(forKey: Self.shareExtensionDefaultsKey) != nil {
+        if Self.sharedFilesNote(appGroup: Self.shareExtensionAppGroup, defaultsKey: Self.shareExtensionDefaultsKey).exists {
             return true
         }
         let pending = (try? engine.listPendingShareExtensionHandoffs()) ?? []
         return !pending.isEmpty
+    }
+
+    private nonisolated static func sharedFilesNote(appGroup: String, defaultsKey: String) -> SharedFilesNote {
+        SharedFilesNote(
+            defaults: UserDefaults(suiteName: appGroup),
+            defaultsKey: defaultsKey,
+            container: FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroup)
+        )
     }
 
     /// How many files the last share brought in, or nil. Reading it clears it, so the screen that
@@ -460,27 +467,11 @@ extension UserCollectionStore {
         defaultsKey: String,
         nowMs: Int64
     ) -> [ShareExtensionHandoffRecordModel] {
-        if let suite = UserDefaults(suiteName: appGroup) {
-            let rawPayload: String? = {
-                if let data = suite.data(forKey: defaultsKey) {
-                    return String(data: data, encoding: .utf8)
-                }
-                return suite.string(forKey: defaultsKey)
-            }()
-            if let rawPayload, !rawPayload.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                if let handoff = try? engine.parseShareExtensionHandoff(
-                    handoffUrl: handoffUrl,
-                    payloadJson: rawPayload
-                ) {
-                    let handoffId = handoff.nonce ?? "share-\(nowMs)-\(UUID().uuidString.prefix(8))"
-                    _ = try? engine.recordShareExtensionHandoff(
-                        id: handoffId,
-                        handoff: handoff,
-                        receivedAtMs: nowMs
-                    )
-                }
-                suite.removeObject(forKey: defaultsKey)
-            }
+        if let rawPayload = sharedFilesNote(appGroup: appGroup, defaultsKey: defaultsKey).take(),
+           let handoff = try? engine.parseShareExtensionHandoff(handoffUrl: handoffUrl, payloadJson: rawPayload)
+        {
+            let handoffId = handoff.nonce ?? "share-\(nowMs)-\(UUID().uuidString.prefix(8))"
+            _ = try? engine.recordShareExtensionHandoff(id: handoffId, handoff: handoff, receivedAtMs: nowMs)
         }
         return (try? engine.listPendingShareExtensionHandoffs()) ?? []
     }
