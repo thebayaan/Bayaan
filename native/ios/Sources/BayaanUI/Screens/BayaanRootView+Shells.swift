@@ -209,16 +209,14 @@ extension BayaanRootView {
                 floatingBottomTabBar(theme: theme)
                     .padding(.horizontal, BayaanLayoutMetrics.tabBarHorizontalMargin)
             }
-            .padding(.bottom, 6)
             .pinnedBehindKeyboard()
         }
     }
 
     /// The tabs of the shells that draw their own tab bar or sidebar.
     ///
-    /// `TabView` gives each tab a hosting controller of its own. In a `ZStack` all stacks shared the
-    /// window's, and there the app never pushed a page above Home, although it had been asked to.
-    /// A tab is built when it is first shown and then stays, as in RN's `TabletTabs`.
+    /// `TabView` gives each tab a hosting controller of its own, as on iOS 26. A tab is built when it is
+    /// first shown and then stays, as in RN's `TabletTabs`.
     private func hostedTabs<Stack: View>(@ViewBuilder _ stack: @escaping (BayaanTab) -> Stack) -> some View {
         // `.mushaf`, `.hifz` and `.adhkar` are values of `selectedTab` without a tab of their own.
         let shown = activeTabs.contains(selectedTab) ? selectedTab : .home
@@ -277,8 +275,7 @@ extension BayaanRootView {
         }
         .padding(.horizontal, 8)
         .frame(height: BayaanLayoutMetrics.tabBarHeight)
-        .background(theme.floatingPillColor, in: Capsule(style: .continuous))
-        .shadow(color: Color.black.opacity(0.10), radius: 8, y: 3)
+        .frostedCapsule(theme: theme)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("bayaan_phone_tab_bar")
     }

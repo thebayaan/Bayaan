@@ -50,7 +50,13 @@ data class DkNativeFontHandle(
     val typeface: AndroidTypeface,
     val platformFont: Any?,
     val sourceKey: String,
-)
+    /** The font with a character for each glyph, below Android 12. */
+    val glyphTypeface: AndroidTypeface? = null,
+) {
+    /** The glyphs Rust shaped can be drawn as they are; else the text is shaped again. */
+    val drawsGlyphs: Boolean
+        get() = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) platformFont is PlatformFont else glyphTypeface != null
+}
 
 /** Loaded QCF V4 per-page typeface handle ready for COLR/CPAL Canvas drawing. */
 @Immutable
@@ -763,26 +769,26 @@ object MushafFontLoader {
         for (rel in relativePaths) {
             val extractedFile = File(dataRoot, rel)
             if (extractedFile.isFile && extractedFile.length() > 0L) {
-                val tf = runCatching { AndroidTypeface.createFromFile(extractedFile) }.getOrNull()
+                val tf = readableTypeface(extractedFile)
                 if (tf != null) {
                     val pf = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                         buildPlatformFontFromFileApi29(extractedFile)
                     } else {
                         null
                     }
-                    return DkNativeFontHandle(tf, pf, "$sourceKey:$rel")
+                    return DkNativeFontHandle(tf, pf, "$sourceKey:$rel", glyphTypeface(context, rel) { extractedFile.readBytes() })
                 }
             }
             val directFile = File(context.filesDir, rel)
             if (directFile.isFile && directFile.length() > 0L) {
-                val tf = runCatching { AndroidTypeface.createFromFile(directFile) }.getOrNull()
+                val tf = readableTypeface(directFile)
                 if (tf != null) {
                     val pf = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                         buildPlatformFontFromFileApi29(directFile)
                     } else {
                         null
                     }
-                    return DkNativeFontHandle(tf, pf, "$sourceKey:$rel")
+                    return DkNativeFontHandle(tf, pf, "$sourceKey:$rel", glyphTypeface(context, rel) { directFile.readBytes() })
                 }
             }
             val assetTf = runCatching { AndroidTypeface.createFromAsset(context.assets, rel) }.getOrNull()
@@ -792,11 +798,27 @@ object MushafFontLoader {
                 } else {
                     null
                 }
-                return DkNativeFontHandle(assetTf, pf, "$sourceKey:asset:$rel")
+                return DkNativeFontHandle(
+                    assetTf,
+                    pf,
+                    "$sourceKey:asset:$rel",
+                    glyphTypeface(context, rel) { context.assets.open(rel).use { it.readBytes() } },
+                )
             }
         }
         return null
     }
+
+    private fun glyphTypeface(context: Context, path: String, bytes: () -> ByteArray?): AndroidTypeface? =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            null
+        } else {
+            GlyphFont.load(context, path.substringAfterLast('/'), bytes)
+        }
+
+    /** Android 7 cannot read every font and then answers with its own, so the next candidate is taken. */
+    private fun readableTypeface(file: File): AndroidTypeface? =
+        runCatching { AndroidTypeface.createFromFile(file) }.getOrNull()?.takeIf { it != AndroidTypeface.DEFAULT }
 
     @RequiresApi(Build.VERSION_CODES.Q)
     private fun buildPlatformFontFromFileApi29(file: File): PlatformFont? =

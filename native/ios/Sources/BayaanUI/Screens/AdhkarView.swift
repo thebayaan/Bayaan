@@ -140,6 +140,7 @@ public struct AdhkarView: View {
         .background(theme.background.ignoresSafeArea())
         .navigationDestination(item: $activeDestination) { destination in
             destinationView(destination)
+                .legacyNavigationBar(back: .chevron)
         }
         .onAppear {
             loadCatalogFromRust()

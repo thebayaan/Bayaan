@@ -152,6 +152,7 @@ public struct CollectionPlaylistsView: View {
         .background(theme.background.ignoresSafeArea())
         .navigationDestination(item: $openedPlaylistId) { playlistId in
             playlistPage(playlistId)
+                .legacyNavigationBar()
         }
         .collectionScrollTitleBar(titleText, hasContent: !collectionStore.playlists.isEmpty, state: scrollTitle)
         .sheet(isPresented: sheetCoordinator == nil ? $showCreateSheet : Binding<Bool>.constant(false)) {

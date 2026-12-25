@@ -199,7 +199,7 @@ final class AppWalkUITests: AppWalkCase {
 
     private func searchAndOpenAyah(_ query: String, name: String) {
         launch(["-BayaanStartTab", "search", "-BayaanLanguage", "en"])
-        let field = app.searchFields.firstMatch
+        let field = searchField
         see(field, "the search field", timeout: 30)
         enter(query, into: field, "the search field")
         let hit = element(identifierStartsWith: "search_verse_hit_")

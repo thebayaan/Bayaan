@@ -203,6 +203,7 @@ public struct DhikrReaderPagerScreen: View {
                 .transition(.opacity.combined(with: .move(edge: .top)))
             }
         }
+        .legacyNavigationBar(back: .chevron)
         .navigationTitle(headerCategoryTitle)
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)

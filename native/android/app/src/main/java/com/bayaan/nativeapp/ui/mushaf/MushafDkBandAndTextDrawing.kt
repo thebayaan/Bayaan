@@ -60,7 +60,55 @@ internal inline fun drawMergedDkBands(
     }
 }
 
-// ── API 31+ Batched Glyph Drawing & API 24-30 Fallback ────────────────────────
+// ── Glyphs, and text where a font's glyphs cannot be drawn ───────────────────
+
+/** Draws the glyphs Rust shaped with [font], whose [DkNativeFontHandle.drawsGlyphs] says that it can. */
+internal fun drawGlyphBatches(
+    canvas: AndroidCanvas,
+    batches: List<PreparedGlyphBatch>,
+    fontSizePx: Float,
+    strokeWidthPx: Float,
+    font: DkNativeFontHandle,
+    paint: Paint,
+) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        val platformFont = font.platformFont as? PlatformFont ?: return
+        drawGlyphBatchesApi31(canvas, batches, fontSizePx, strokeWidthPx, platformFont, paint)
+    } else {
+        drawGlyphBatchesAsCharacters(canvas, batches, fontSizePx, strokeWidthPx, font.glyphTypeface ?: return, paint)
+    }
+}
+
+private fun Paint.setUpGlyphs(fontSizePx: Float, strokeWidthPx: Float) {
+    textSize = fontSizePx
+    if (strokeWidthPx > 0f) {
+        style = Paint.Style.FILL_AND_STROKE
+        strokeWidth = strokeWidthPx
+        strokeJoin = Paint.Join.ROUND
+    } else {
+        style = Paint.Style.FILL
+    }
+}
+
+/** Each glyph by its character in a [GlyphFont]. */
+internal fun drawGlyphBatchesAsCharacters(
+    canvas: AndroidCanvas,
+    batches: List<PreparedGlyphBatch>,
+    fontSizePx: Float,
+    strokeWidthPx: Float,
+    glyphTypeface: AndroidTypeface,
+    paint: Paint,
+) {
+    paint.setUpGlyphs(fontSizePx, strokeWidthPx)
+    paint.typeface = glyphTypeface
+    for (i in batches.indices) {
+        val batch = batches[i]
+        paint.color = batch.colorArgb
+        for (k in 0 until batch.glyphCount) {
+            canvas.drawText(batch.characters, k, 1, batch.positions[k * 2], batch.positions[k * 2 + 1], paint)
+        }
+    }
+}
 
 @RequiresApi(Build.VERSION_CODES.S)
 internal fun drawGlyphBatchesApi31(
@@ -71,14 +119,7 @@ internal fun drawGlyphBatchesApi31(
     platformFont: PlatformFont,
     paint: Paint,
 ) {
-    paint.textSize = fontSizePx
-    if (strokeWidthPx > 0f) {
-        paint.style = Paint.Style.FILL_AND_STROKE
-        paint.strokeWidth = strokeWidthPx
-        paint.strokeJoin = Paint.Join.ROUND
-    } else {
-        paint.style = Paint.Style.FILL
-    }
+    paint.setUpGlyphs(fontSizePx, strokeWidthPx)
     for (i in batches.indices) {
         val batch = batches[i]
         paint.color = batch.colorArgb
@@ -94,6 +135,10 @@ internal fun drawGlyphBatchesApi31(
     }
 }
 
+/**
+ * Draws the line's words by shaping their text again. A word of several colours is drawn whole for each of
+ * them, showing only the letters that have it: drawn in pieces, its letters would come apart.
+ */
 internal fun drawTextWords(
     canvas: AndroidCanvas,
     slot: PreparedDkLine,
@@ -120,13 +165,14 @@ internal fun drawTextWords(
         val center = page.contentLeftPx + page.contentWidthPx * 0.5f
         if (slot.lineRuns.size > 1) {
             paint.textAlign = Paint.Align.LEFT
-            fun advanceTo(offset: Int) = paint.getRunAdvance(text, 0, text.length, 0, text.length, true, offset)
-            val right = center + advanceTo(text.length) * 0.5f
-            for (run in slot.lineRuns) {
-                paint.color = run.colorArgb
-                val left = right - advanceTo(run.clusterEnd)
-                canvas.drawTextRun(text, run.start, run.end, 0, text.length, left, slot.baselineYPx, true, paint)
-            }
+            val halfWidth = paint.getRunAdvance(text, 0, text.length, 0, text.length, true, text.length) * 0.5f
+            drawColouredWord(
+                canvas = canvas,
+                text = text,
+                word = prepareFallbackWord(text, slot.lineRuns, center - halfWidth, halfWidth * 2f, paint, stretches = false),
+                baselineYPx = slot.baselineYPx,
+                paint = paint,
+            )
             return
         }
         paint.color = slot.lineRuns.singleOrNull()?.colorArgb ?: defaultTextArgb
@@ -141,21 +187,36 @@ internal fun drawTextWords(
         val word = slot.words[i]
         val fallback = word.fallback ?: continue
         paint.textScaleX = fallback.textScaleX
-        for (r in fallback.runs.indices) {
-            val run = fallback.runs[r]
-            paint.color = run.colorArgb
-            canvas.drawTextRun(
-                word.text,
-                run.start,
-                run.end,
-                0,
-                word.text.length,
-                fallback.runLeftsPx[r],
-                slot.baselineYPx,
-                true,
-                paint,
-            )
-        }
+        drawColouredWord(canvas, word.text, fallback, slot.baselineYPx, paint)
     }
     paint.textScaleX = 1f
 }
+
+private fun drawColouredWord(
+    canvas: AndroidCanvas,
+    text: String,
+    word: PreparedFallbackWord,
+    baselineYPx: Float,
+    paint: Paint,
+) {
+    val runs = word.runs
+    val wordLeft = word.runLeftsPx.last()
+    for (r in runs.indices) {
+        val run = runs[r]
+        // The next run is the same letter in its own colour: marks cannot be coloured apart from it here.
+        if (runs.getOrNull(r + 1)?.start == run.start) continue
+        paint.color = run.colorArgb
+        canvas.save()
+        canvas.clipRect(
+            if (r == runs.lastIndex) -FAR_PX else word.runLeftsPx[r],
+            -FAR_PX,
+            if (run.start == 0) FAR_PX else word.runRightsPx[r],
+            FAR_PX,
+        )
+        canvas.drawTextRun(text, 0, text.length, 0, text.length, wordLeft, baselineYPx, true, paint)
+        canvas.restore()
+    }
+}
+
+/** Beyond any page: that side is not cut. */
+private const val FAR_PX = 1_000_000f
