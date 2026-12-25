@@ -260,6 +260,21 @@ class SystemPlaylistBehaviorTest {
         }
     }
 
+    // @ai-start
+    @Test
+    fun aSurahLovedElsewhereIsOfferedForRemoval() = withScreen {
+        val target = shell.engine.resolveReciterForSystemPlaylist(PLAYLIST)!!
+        val surah = playlist.surahIds.first().toInt().toUShort()
+        // The full player lies over this screen and writes while it stays composed.
+        shell.engine.toggleLovedRecitation(surah, target.reciter.id, target.rewayah.id, null, 1_000L)
+        composeRule.waitForIdle()
+
+        openOptions()
+
+        waitFor { hasNodeWithText(shell.strings.get("sheets:options.removeFromLoved")) }
+    }
+    // @ai-end
+
     private companion object {
         const val PLAYLIST = "juz-amma"
     }

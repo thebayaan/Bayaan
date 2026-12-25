@@ -10,7 +10,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
@@ -584,6 +587,55 @@ class ReciterDetailPageTest {
         val queue = bridge.commands.filterIsInstance<AudioCommand.LoadQueue>().last()
         assertEquals(listOf(warsh.first, warsh.first), queue.tracks.map { it.rewayahId })
         assertEquals(listOf(2, 1), queue.tracks.map { it.surah })
+    }
+    // @ai-end
+
+    // @ai-start
+    @Test
+    fun playAllAndShuffleDoNothingWhileNoSurahIsListed() = withShell("play_empty") {
+        val target = target()
+        val bridge = RecordingPlayerBridge()
+        composeRule.setContent { Content { Page(target, bridge) } }
+        waitForText(rowText(1))
+        composeRule.onNodeWithTag("surah_controls_loved_filter").performClick()
+        waitForText(strings.get("player:reciterProfile.noSurahsFound"))
+
+        tap(strings.get("player:reciterProfile.playAll"))
+        tap(strings.get("common:actions.shuffle"))
+        composeRule.waitForIdle()
+
+        assertTrue(bridge.commands.isEmpty())
+    }
+
+    @Test
+    fun theActiveRewayahTabIsAnnouncedAsSelected() = withShell("tab_selected") {
+        val target = target()
+        composeRule.setContent { Content { Page(target) } }
+        waitForText(rowText(1))
+
+        composeRule.onNodeWithText(target.secondLabel).assertIsNotSelected().performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText(target.secondLabel).assertIsSelected()
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h900dp-xhdpi")
+    fun theTabletDownloadButtonKeepsItsNameWhileABatchRuns() = withShell("hero_download_name") {
+        val target = target()
+        withExecutor { executor, _ ->
+            composeRule.setContent { Content { Page(target, executor = executor) } }
+            val download = strings.get("common:actions.download")
+            val cancel = "${strings.get("common:actions.cancel")} $download"
+            fun shown(label: String) =
+                composeRule.onAllNodesWithContentDescription(label).fetchSemanticsNodes().isNotEmpty()
+            waitFor { shown(download) }
+
+            composeRule.onNodeWithContentDescription(download).performClick()
+            waitFor { shown(cancel) }
+
+            composeRule.onNodeWithContentDescription(cancel).assertHasClickAction()
+        }
     }
     // @ai-end
 }

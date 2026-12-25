@@ -55,6 +55,7 @@ import com.bayaan.nativeapp.i18n.bayaanString
 import com.bayaan.nativeapp.ui.collection.CollectionDestructiveDialog
 import com.bayaan.nativeapp.ui.components.LocalFloatingChromeBottomPadding
 import com.bayaan.nativeapp.ui.components.TabletLayout
+import com.bayaan.nativeapp.ui.home.HomeSession
 import com.bayaan.nativeapp.ui.reciters.PlaylistPickerDialog
 import com.bayaan.nativeapp.ui.reciters.SurahPlaybackTarget
 import com.bayaan.nativeapp.ui.reciters.canonicalSurahTaskId
@@ -118,7 +119,7 @@ fun SurahsScreen(
     onOpenPage: (Int) -> Unit = {},
     engine: BayaanEngine? = null,
     downloadExecutor: BayaanDownloadExecutor? = null,
-    heroSeed: Long = 0L,
+    heroSeed: Long = HomeSession.seed,
     onBrowseRecitersForSurah: (SurahMeta) -> Unit = {},
 ) {
     val context = LocalContext.current
