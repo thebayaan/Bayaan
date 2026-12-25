@@ -7,7 +7,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.bayaan.nativeapp.core.MiniPlayerState
 import com.bayaan.nativeapp.core.PlayerBridge
 import com.bayaan.nativeapp.core.PlayerUiState
+import com.bayaan.nativeapp.ui.components.LocalPageCovered
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.map
 
 /*
@@ -71,7 +73,11 @@ internal fun steppedProgress(positionMs: Long, durationMs: Long): Float {
  */
 @Composable
 internal fun PlayerBridge.collectSteppedTiming(): State<Pair<Long, Long>> {
-    val timings = remember(this) { uiState.map { it.steppedTiming() }.distinctUntilChanged() }
+    val isCovered = LocalPageCovered.current
+    val timings = remember(this, isCovered) {
+        // Behind the full player nobody sees the line: it stands until the page is in front again.
+        if (isCovered) emptyFlow() else uiState.map { it.steppedTiming() }.distinctUntilChanged()
+    }
     return timings.collectAsStateWithLifecycle(initialValue = remember(this) { uiState.value.steppedTiming() })
 }
 
