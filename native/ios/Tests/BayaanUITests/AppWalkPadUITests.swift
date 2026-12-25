@@ -4,6 +4,7 @@ import XCTest
 
 /// Turns an iPad with the Mushaf and with the full player on screen. The pictures are compared by hand
 /// with `docs/design/listening/screenshots/ipad13-*-reader-bug1.png` and `ipad-pro-13-*-player.png`.
+/// Also opens pages from the sidebar and from a link that starts the app.
 ///
 /// A wrong page or a missing control is noted and reported at the end, so that every picture is taken.
 @MainActor
@@ -138,5 +139,31 @@ final class AppWalkPadUITests: AppWalkCase {
             note(control.isHittable, "\(identifier) cannot be hit \(when)")
         }
         note(app.staticTexts["Al-Baqarah"].firstMatch.exists, "the surah's name is missing \(when)")
+    }
+
+    // MARK: - i) Pages
+
+    func testI3_SidebarOpensAdhkar() throws {
+        try begin("i-adhkar")
+        // From another tab, the press also builds Home, whose stack must then still push the page.
+        for tab in ["home", "collection"] {
+            launch(["-BayaanStartTab", tab, "-BayaanLanguage", "en"])
+            turn(.portrait)
+            let adhkar = element("bayaan_tab_adhkar")
+            see(adhkar, "Adhkar in the sidebar", timeout: 45)
+            waitForStillScreen()
+            adhkar.tap()
+            note(element("adhkar_hub_scroll").waitForExistence(timeout: 20), "the sidebar did not open Adhkar from \(tab)")
+            shot("from-\(tab)")
+        }
+        report()
+    }
+
+    func testI4_LinkOpensReciter() throws {
+        try begin("i-link")
+        launch(["-BayaanOpenURL", "bayaan://reciter/mishary-alafasi/18", "-BayaanLanguage", "en"])
+        turn(.portrait)
+        see(element("reciter_detail_screen"), "the reciter's page after a link that starts the app", timeout: 45)
+        shot("reciter")
     }
 }
