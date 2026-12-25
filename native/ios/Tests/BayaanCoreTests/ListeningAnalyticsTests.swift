@@ -548,4 +548,42 @@ final class ListeningAnalyticsTests: XCTestCase {
     func testPlayerSendsNothingWithoutConsent() throws {
         XCTAssertEqual(try playTwoSurahs(consent: false), [])
     }
+
+    /// A widget or shortcut can ask for a verse. RN counts only the listener's own seeks.
+    @MainActor
+    func testStartingAtAVerseIsNotASeekOfTheListener() throws {
+        let engine = try makeEngine()
+        let entries = (1...4).map { ayah in
+            #"{"surah_number":112,"ayah_number":\#(ayah),"timestamp_from":\#(ayah * 4_000),"#
+                + #""timestamp_to":\#(ayah * 4_000 + 4_000),"duration":4000}"#
+        }
+        _ = try engine.timestampsCacheSurahJson(rewayatId: "rw", surah: 112, json: "[\(entries.joined(separator: ","))]")
+        let analytics = makeAnalytics(engine: engine, consent: true)
+        BayaanAnalytics.coordinator = analytics
+        defer { BayaanAnalytics.coordinator = nil }
+        let session = BayaanAudioSessionCoordinator(enableHardwareSession: false)
+        let player = BayaanAudioPlayer(
+            engine: engine,
+            backend: AnalyticsRecordingBackend(),
+            ambientMixer: AmbientSoundsMixer(enableAudioHardware: false, audioSessionCoordinator: session),
+            audioSessionCoordinator: session
+        )
+        func seeks() -> [BayaanPostHogClient.QueuedEvent] {
+            analytics.postHogClient.queuedEvents.filter { $0.event == "playback_seeked" }
+        }
+
+        player.playSurah(
+            try XCTUnwrap(engine.surah(number: 112)),
+            reciterId: "rec",
+            reciterName: "Reciter",
+            rewayahId: "rw",
+            audioBaseUrl: "https://example.com",
+            seekToAyah: 3
+        )
+        XCTAssertEqual(player.livePositionMs, 12_000)
+        XCTAssertTrue(seeks().isEmpty)
+
+        player.seekToAyah(2)
+        XCTAssertEqual(seeks().map { $0.properties["to_ms"] }, [.int(8_000)])
+    }
 }

@@ -668,6 +668,8 @@ extension BayaanAudioPlayer {
         let didSeekForRepeatStudio = applySurahTimestamps(mapped, fromRustCache: true)
         // A start verse is the Quran player's; the reader may have taken over since.
         if !didSeekForRepeatStudio, !readerOwnsPlayback, let targetAyah = seekToAyah, targetAyah > 1 {
+            isSeekingToStartVerse = true
+            defer { isSeekingToStartVerse = false }
             if let rewayatId = activeRewayatIdForTimings,
                let startEntry = (try? engine.timingStartEntryForHafsAyah(
                    rewayatId: rewayatId,
@@ -695,6 +697,8 @@ extension BayaanAudioPlayer {
         guard !repeatStudio.isActive, isMainPlayerActive, !readerOwnsPlayback,
               pending.trackId == playbackState.currentTrack?.id
         else { return }
+        isSeekingToStartVerse = true
+        defer { isSeekingToStartVerse = false }
         seekToAyah(pending.ayah)
     }
 
@@ -713,6 +717,8 @@ extension BayaanAudioPlayer {
         let didSeekForRepeatStudio = applySurahTimestamps(mapped, fromRustCache: true)
         // A start verse is the Quran player's; the reader may have taken over since.
         if !didSeekForRepeatStudio, !readerOwnsPlayback, let targetAyah = seekToAyah, targetAyah > 1 {
+            isSeekingToStartVerse = true
+            defer { isSeekingToStartVerse = false }
             self.seekToAyah(targetAyah, notify: false)
         }
     }
