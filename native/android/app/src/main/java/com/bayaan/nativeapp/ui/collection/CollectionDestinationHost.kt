@@ -625,7 +625,7 @@ internal fun CollectionDestinationHost(
             val reciterName = reciterGroup?.reciterDisplayName
                 ?: fallbackDownload?.reciterDisplayName
                 ?: catalogReciter?.name
-                ?: destination.reciterId
+                ?: strings.get("common:terms.reciter", "Reciter")
             val reciterImageUrl = reciterGroup?.reciterImageUrl
                 ?: fallbackDownload?.reciterImageUrl
                 ?: catalogReciter?.imageUrl
