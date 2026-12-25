@@ -50,8 +50,8 @@ def finds(name):
     tap(re.compile("^Search surahs, reciters or ayahs"), kind="EditText")
     type_text(name)
     time.sleep(4)
-    # Above the results the field repeats what was typed.
-    found = any(re.search(name, e.text) and e.box[1] > 300 for e in elements())
+    # Above the results the field repeats what was typed, and below them stands the small player.
+    found = any(re.search(name, e.text) and 300 < e.box[1] < 2000 for e in elements())
     back()
     return found
 
@@ -320,8 +320,8 @@ def usage_data():
     wrong = server.wrong_events(server.log("events")[begun:])
     if wanted - set(names):
         wrong.append(f"never sent: {', '.join(sorted(wanted - set(names)))}")
-    ids = {e["distinct_id"] for e in server.log("events")}
-    expect(len(ids) <= 2, f"one installation has {len(ids)} names")
+    ids = {e["distinct_id"] for e in server.log("events")[begun:]}
+    expect(len(ids) == 1, f"one installation has {len(ids)} names")
 
     shell(f"am start -W -n {walk.ACTIVITY}")
     set_usage_data(False)

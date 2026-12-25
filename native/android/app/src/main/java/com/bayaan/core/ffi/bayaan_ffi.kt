@@ -1351,6 +1351,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_hydrate_background(
     ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_import_bundled_editions(
+    ): Int
     external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_is_hydrated(
     ): Int
     external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_reload_assets_dir(
@@ -2876,6 +2878,8 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_bayaan_ffi_fn_method_bayaanengine_hydrate_background(`ptr`: Long,`cancel`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_import_bundled_editions(`ptr`: Long,`cancel`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Int
     external fun uniffi_bayaan_ffi_fn_method_bayaanengine_is_hydrated(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Byte
     external fun uniffi_bayaan_ffi_fn_method_bayaanengine_reload_assets_dir(`ptr`: Long,`assetsDir`: RustBuffer.ByValue,`cancel`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -4862,10 +4866,13 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_hydrate_background() and 0xFFFF) != 35137) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_import_bundled_editions() and 0xFFFF) != 28194) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_is_hydrated() and 0xFFFF) != 57246) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_reload_assets_dir() and 0xFFFF) != 44387) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_reload_assets_dir() and 0xFFFF) != 22987) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_set_observer() and 0xFFFF) != 27010) {
@@ -8100,14 +8107,25 @@ public interface BayaanEngineInterface {
     fun `hydrateBackground`(`cancel`: FfiCancellationToken? = null): FfiAssetLoadReport
     
     /**
+     * Copies the bundled translations and the bundled tafseer into the user's databases, unless
+     * these exact files are there already, and returns how many editions it copied. Emits
+     * [`FfiEngineEvent::AssetsHydrated`] once more after copying any.
+     *
+     * The first time this takes longer than everything else together, so call it last. Until then
+     * these editions are not installed; reading does not wait for them. Each edition is copied as a
+     * whole or not at all, and one that is missing after an interruption is copied by the next call.
+     */
+    fun `importBundledEditions`(`cancel`: FfiCancellationToken? = null): kotlin.UInt
+    
+    /**
      * Returns `true` once Phase 2 hydration (or eager initialization) has completed.
      */
     fun `isHydrated`(): kotlin.Boolean
     
     /**
      * Dynamically reloads all databases, Mushaf fonts, QPC Tajweed JSON, locales,
-     * Adhkar, Reciters, and bundled Translations/Tafaseer from `assets_dir` without
-     * restarting the app. Supports both `bayaan_data/` and `assets-linked/` layouts.
+     * Adhkar and Reciters from `assets_dir` without restarting the app. Follow it with
+     * [`Self::import_bundled_editions`]. Supports both `bayaan_data/` and `assets-linked/` layouts.
      */
     fun `reloadAssetsDir`(`assetsDir`: kotlin.String, `cancel`: FfiCancellationToken? = null): FfiAssetLoadReport
     
@@ -14107,6 +14125,30 @@ open class BayaanEngine: Disposable, AutoCloseable, BayaanEngineInterface
 
     
     /**
+     * Copies the bundled translations and the bundled tafseer into the user's databases, unless
+     * these exact files are there already, and returns how many editions it copied. Emits
+     * [`FfiEngineEvent::AssetsHydrated`] once more after copying any.
+     *
+     * The first time this takes longer than everything else together, so call it last. Until then
+     * these editions are not installed; reading does not wait for them. Each edition is copied as a
+     * whole or not at all, and one that is missing after an interruption is copied by the next call.
+     */
+    @Throws(BayaanException::class)override fun `importBundledEditions`(`cancel`: FfiCancellationToken?): kotlin.UInt {
+            return FfiConverterUInt.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_import_bundled_editions(
+        it,
+        
+        FfiConverterOptionalTypeFfiCancellationToken.lower(`cancel`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
      * Returns `true` once Phase 2 hydration (or eager initialization) has completed.
      */override fun `isHydrated`(): kotlin.Boolean {
             return FfiConverterBoolean.lift(
@@ -14124,8 +14166,8 @@ open class BayaanEngine: Disposable, AutoCloseable, BayaanEngineInterface
     
     /**
      * Dynamically reloads all databases, Mushaf fonts, QPC Tajweed JSON, locales,
-     * Adhkar, Reciters, and bundled Translations/Tafaseer from `assets_dir` without
-     * restarting the app. Supports both `bayaan_data/` and `assets-linked/` layouts.
+     * Adhkar and Reciters from `assets_dir` without restarting the app. Follow it with
+     * [`Self::import_bundled_editions`]. Supports both `bayaan_data/` and `assets-linked/` layouts.
      */
     @Throws(BayaanException::class)override fun `reloadAssetsDir`(`assetsDir`: kotlin.String, `cancel`: FfiCancellationToken?): FfiAssetLoadReport {
             return FfiConverterTypeFfiAssetLoadReport.lift(
