@@ -16,6 +16,8 @@ data class PlayerShell(
     val onSelectAppearanceMode: ((AppearanceMode) -> Unit)? = null,
     /** Shows the translations and tafaseer to choose from; null hides the links to it in the verse sheet. */
     val openContentSettings: (() -> Unit)? = null,
+    /** Closes the player and opens the Mushaf where the surah starts, lighting no verse. */
+    val openSurahInMushaf: ((surah: Int) -> Unit)? = null,
 )
 
 val LocalPlayerShell = staticCompositionLocalOf { PlayerShell() }

@@ -13,12 +13,15 @@ import androidx.compose.ui.semantics.SemanticsProperties
 // @ai-start
 import androidx.compose.ui.semantics.getOrNull
 // @ai-end
+import androidx.compose.ui.test.assertContentDescriptionEquals
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 // @ai-start
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onChildren
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 // @ai-end
@@ -986,10 +989,17 @@ class SearchScreenBehaviorTest {
     // ── The keyboard ─────────────────────────────────────────────────────────
 
     @Test
+    fun theEmptySearchFieldHasANameAndNothingInsideIt() = withSearch("") {
+        val field = composeRule.onNodeWithTag("search_input_field", useUnmergedTree = true)
+        field.assertContentDescriptionEquals("Search surahs, reciters or ayahs")
+        // Compose keeps the name from Android when the field has children.
+        field.onChildren().assertCountEquals(0)
+    }
+
+    @Test
     fun theSearchFieldKeepsItsNameOnceTyped() = withSearch("mulk") {
-        val texts = composeRule.onNodeWithTag("search_input_field").fetchSemanticsNode()
-            .config[SemanticsProperties.Text].map { it.text }
-        assertTrue("Field texts: $texts", "Search surahs, reciters or ayahs" in texts)
+        composeRule.onNodeWithTag("search_input_field")
+            .assertContentDescriptionEquals("mulk, Search surahs, reciters or ayahs")
     }
 
     private fun assertADragClosesTheKeyboard(listTag: String) {

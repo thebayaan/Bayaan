@@ -59,6 +59,8 @@ import com.bayaan.nativeapp.core.model.TOTAL_SURAHS
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.ui.components.BayaanMushafIcons
 import com.bayaan.nativeapp.ui.components.LocalFloatingChromeBottomPadding
+import com.bayaan.nativeapp.ui.components.fieldPlaceholder
+import com.bayaan.nativeapp.ui.components.textFieldLabel
 import com.bayaan.nativeapp.ui.reciters.ReciterPortrait
 import com.bayaan.nativeapp.ui.theme.Bayaan
 import kotlinx.coroutines.CoroutineDispatcher
@@ -259,6 +261,7 @@ fun DefaultReciterPage(
                                     text = strings.get("settings:defaultReciter.searchPlaceholder"),
                                     style = Bayaan.type.style(14.5f, FontWeight.Normal),
                                     color = colors.text(0.45f),
+                                    modifier = Modifier.fieldPlaceholder(),
                                 )
                             }
                             BasicTextField(
@@ -275,6 +278,7 @@ fun DefaultReciterPage(
                                 keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .textFieldLabel(strings.get("settings:defaultReciter.searchPlaceholder"), searchQuery)
                                     .testTag("default_reciter_search_input"),
                             )
                         }

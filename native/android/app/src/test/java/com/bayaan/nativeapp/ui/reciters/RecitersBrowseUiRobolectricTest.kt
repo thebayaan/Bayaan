@@ -36,6 +36,7 @@ import com.bayaan.core.ffi.FfiBrowseRecitersFilter
 import com.bayaan.core.ffi.FfiCatalogReciter
 import com.bayaan.core.ffi.FfiEngineEvent
 import com.bayaan.core.ffi.FfiReciterBrowseSortMode
+import com.bayaan.nativeapp.ui.components.assertIsNamed
 import java.util.concurrent.CopyOnWriteArrayList
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -219,7 +220,7 @@ class RecitersBrowseUiRobolectricTest {
         setBrowseContent(shell)
         waitForCard(all.first())
 
-        composeRule.onNodeWithTag("reciters_search_input").performTextReplacement("mishary")
+        composeRule.onNodeWithTag("reciters_search_input").assertIsNamed().performTextReplacement("mishary")
         composeRule.waitUntil(10_000L) {
             composeRule.onAllNodes(card(all.first())).fetchSemanticsNodes().isEmpty() &&
                 composeRule.onAllNodes(card(mishary)).fetchSemanticsNodes().isNotEmpty()

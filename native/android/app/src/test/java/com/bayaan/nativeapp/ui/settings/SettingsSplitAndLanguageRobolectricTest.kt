@@ -60,6 +60,7 @@ import com.bayaan.nativeapp.i18n.BayaanLocalizationProvider
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.i18n.UniFfiRustI18nBridge
 import com.bayaan.nativeapp.ui.components.LocalBayaanRepository
+import com.bayaan.nativeapp.ui.components.assertIsNamed
 import com.bayaan.nativeapp.ui.hifz.RecitationAvailability
 import com.bayaan.nativeapp.ui.theme.BayaanTheme
 import com.bayaan.nativeapp.ui.theme.ReadingThemeCatalog
@@ -439,7 +440,7 @@ class SettingsSplitAndLanguageRobolectricTest : SettingsRobolectricTestBase() {
             }
             composeRule.waitForIdle()
             composeRule.onNodeWithTag("settings_default_reciter_page").assertIsDisplayed()
-            composeRule.onNodeWithTag("default_reciter_search_input").assertIsDisplayed()
+            composeRule.onNodeWithTag("default_reciter_search_input").assertIsDisplayed().assertIsNamed()
             composeRule.onNodeWithTag("default_reciter_row_${targetReciter.id}").assertIsDisplayed().performClick()
             composeRule.waitForIdle()
             runBlocking { bridge.awaitPendingWrites() }

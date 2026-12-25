@@ -26,6 +26,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.bayaan.nativeapp.ui.components.fieldPlaceholder
+import com.bayaan.nativeapp.ui.components.textFieldLabel
 import com.bayaan.nativeapp.ui.theme.Bayaan
 
 @Composable
@@ -112,6 +114,7 @@ internal fun OrganizeFlatInput(
                 color = colors.textSecondary.copy(alpha = 0.65f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.fieldPlaceholder(),
             )
         }
         BasicTextField(
@@ -120,7 +123,7 @@ internal fun OrganizeFlatInput(
             singleLine = true,
             textStyle = type.style(14f, FontWeight.Normal).copy(color = colors.text),
             cursorBrush = SolidColor(colors.text),
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().textFieldLabel(placeholder, value),
         )
     }
 }
@@ -153,6 +156,7 @@ internal fun OrganizeVerseBoxInput(
                 color = colors.textSecondary.copy(alpha = 0.65f),
                 textAlign = TextAlign.Center,
                 maxLines = 1,
+                modifier = Modifier.fieldPlaceholder(),
             )
         }
         BasicTextField(
@@ -165,7 +169,7 @@ internal fun OrganizeVerseBoxInput(
                 textAlign = TextAlign.Center,
             ),
             cursorBrush = SolidColor(colors.text),
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().textFieldLabel(placeholder, value),
         )
     }
 }
