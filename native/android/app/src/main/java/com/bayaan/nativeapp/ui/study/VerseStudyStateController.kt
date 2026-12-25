@@ -492,7 +492,12 @@ class VerseStudyStateController(
                 handle = handle,
                 withMarkers = true,
             )
-            val tajweed = previewTajweedOf(previews, rewayah, handle)
+            // Similar Verses shares these texts and loads them without their colours.
+            val known = _state.value
+            val matched = groups.flatMap { it.matches }.mapTo(HashSet()) { it.matchedVerseKey }
+            val uncoloured = (known.similarArabicPreviews + previews)
+                .filterKeys { it in matched && it !in known.previewTajweed }
+            val tajweed = previewTajweedOf(uncoloured, rewayah, handle)
             if (handle.isCancelled) return
 
             _state.update { current ->
@@ -521,7 +526,10 @@ class VerseStudyStateController(
     /** Loads the text of matches beyond the first loaded ones, when their rows are opened. */
     suspend fun ensureSimilarPreviews(keys: List<VerseKey>) {
         val snapshot = _state.value
-        val missing = keys.distinct().filter { it !in snapshot.similarArabicPreviews }
+        val missing = keys.distinct().filter {
+            it !in snapshot.similarArabicPreviews ||
+                snapshot.rewayah == RewayahId.HAFS && it !in snapshot.previewTajweed
+        }
         if (missing.isEmpty()) return
         // One slot per row, so that opening a second row does not cancel the first.
         val slot = "$SLOT_SIMILAR_PREVIEW:${missing.first().asKeyString()}"
@@ -534,8 +542,9 @@ class VerseStudyStateController(
                 handle = handle,
                 withMarkers = true,
             )
-            val tajweed = previewTajweedOf(loaded, snapshot.rewayah, handle)
-            if (!handle.isCancelled && loaded.isNotEmpty()) {
+            val shown = snapshot.similarArabicPreviews.filterKeys { it in missing } + loaded
+            val tajweed = previewTajweedOf(shown, snapshot.rewayah, handle)
+            if (!handle.isCancelled && shown.isNotEmpty()) {
                 _state.update {
                     it.copy(
                         similarArabicPreviews = it.similarArabicPreviews + loaded,

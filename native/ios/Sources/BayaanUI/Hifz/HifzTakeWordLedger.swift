@@ -79,8 +79,15 @@ struct HifzTakeWordLedger: Sendable {
     }
 
     /// Takes the outcomes of the whole take that the engine gives at its end. They do not say whether
-    /// the text was hidden, so a word that was recorded keeps its setting and time.
+    /// the text was hidden, so a word that was recorded keeps its setting and time. A recorded word that
+    /// they do not list was only shown for a moment and never judged, so it goes. Without any outcomes
+    /// (mistakes are not checked, or the engine could not answer) the recorded words stay.
     mutating func settle(_ words: [HifzWordState], atMs: Int64) {
+        guard !words.isEmpty else { return }
+        let judged = Set(words.filter { $0.status != .pending && $0.status != .current }.map {
+            Key(surah: $0.surah, ayah: $0.ayah, word: $0.wordPosition1Based)
+        })
+        entries = entries.filter { judged.contains($0.key) }
         for word in words where word.status != .pending && word.status != .current {
             let key = Key(surah: word.surah, ayah: word.ayah, word: word.wordPosition1Based)
             if entries[key] == nil {

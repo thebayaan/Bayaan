@@ -3,6 +3,7 @@ package com.bayaan.nativeapp.ui.player
 
 import android.app.Application
 import android.content.Context
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -12,6 +13,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -21,6 +23,7 @@ import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.core.app.ApplicationProvider
+import com.bayaan.core.ffi.BayaanEngine
 import com.bayaan.core.ffi.FfiMappedAyahTiming
 import com.bayaan.core.ffi.FfiSurahTimingMapping
 import com.bayaan.core.ffi.FfiTimingNumberingMode
@@ -54,6 +57,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowToast
 
 /** The verse sheet and the display options of the full player, over the staged databases. */
 @RunWith(RobolectricTestRunner::class)
@@ -234,15 +238,52 @@ class PlayFromVerseTest {
     }
 
     @Test
-    fun theVerseSheetClosesWhenTheNextSurahStarts() = withSession { session ->
+    fun theVerseSheetStaysButDoesNotPlayAVerseOfTheSurahBefore() = withSession { session ->
         var current by mutableStateOf(state(112, "hafs", PlaybackStatus.PLAYING))
         show(session, session.repository) { FullPlayerSheet(current, actions, onDismiss = {}) }
         openVerse("112:2")
         composeRule.onNodeWithText("Play from Here").assertExists()
         current = state(113, "hafs", PlaybackStatus.PLAYING)
         composeRule.waitForIdle()
-        assertEquals(0, composeRule.onAllNodesWithText("Play from Here").fetchSemanticsNodes().size)
+        // A note may be half written in it.
+        choose("Play from Here")
+        assertEquals(emptyList<String>(), heard)
+        assertEquals("The player is now on another surah.", ShadowToast.getTextOfLatestToast())
     }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-xhdpi")
+    fun aSurahOfTheReciterPaneHasItsOptions() = withSession { session ->
+        val reciter = session.nativeEngine.engine.sortedPaneReciter()
+        val recording = reciter.rewayat.first { it.surahList.isNotEmpty() }
+        val sent = mutableListOf<AudioCommand>()
+        show(session, session.repository) {
+            TabletReciterPane(
+                reciterId = reciter.id,
+                playingRewayatId = recording.id,
+                state = PlayerUiState(),
+                actions = PlayerActions(onDispatch = { sent += it }),
+                repository = session.repository,
+                contentPadding = PaddingValues(),
+            )
+        }
+        composeRule.waitUntil(10_000L) {
+            composeRule.onAllNodesWithContentDescription("More", substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onAllNodesWithContentDescription("More", substring = true)[0].performClick()
+        composeRule.waitUntil(10_000L) {
+            composeRule.onAllNodesWithText("Add to Queue").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText("Add to Queue").performClick()
+        composeRule.waitUntil(10_000L) {
+            composeRule.waitForIdle()
+            sent.isNotEmpty()
+        }
+        val track = (sent.single() as AudioCommand.AddToQueue).tracks.single()
+        assertEquals(reciter.id to recording.id, track.reciterId to track.rewayahId)
+    }
+
+    private fun BayaanEngine.sortedPaneReciter() = searchReciters(null, null, null, false).first { it.rewayat.size == 1 }
 
     @Test
     fun theNameHighlightComesBackInItsLastColour() = withSession { session ->

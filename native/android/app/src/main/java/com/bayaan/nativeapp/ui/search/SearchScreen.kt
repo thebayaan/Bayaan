@@ -638,7 +638,7 @@ fun SearchScreen(
         surah = surahOptionsTarget,
         engine = resolvedEngine,
         repository = repository,
-        playerBridge = resolvedPlayerBridge,
+        dispatch = resolvedPlayerBridge?.let { bridge -> bridge::dispatch },
         onDismiss = { surahOptionsTarget = null },
         onPlay = effectivePlaySurah,
         onOpenInMushaf = ::handleSelectSurah,

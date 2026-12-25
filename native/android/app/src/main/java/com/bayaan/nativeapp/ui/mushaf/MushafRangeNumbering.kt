@@ -43,6 +43,10 @@ internal class RangeNumbering(
     fun ownVerse(verse: VerseKey?): VerseKey? =
         verse?.takeIf { unitsBySurah?.get(it.surah).orEmpty().any { unit -> unit.key == it } }
 
+    /** [units] when they are what [hafs] was started with, and not left over from another range. */
+    fun ownRange(units: Pair<VerseKey, VerseKey>?, hafs: Pair<VerseKey, VerseKey>?): Pair<VerseKey, VerseKey>? =
+        units?.takeIf { unitsBySurah != null && hafs != null && hafsRange(it.first, it.second) == hafs }
+
     /** The first verse that holds the Hafs verse [hafs], or the next one when none does. */
     fun startFor(hafs: VerseKey?): VerseKey? =
         if (hafs == null || unitsBySurah == null) {
@@ -85,6 +89,15 @@ internal class RangeNumbering(
         val Hafs = RangeNumbering(unitsBySurah = null, isHafsFallback = false)
         val HafsFallback = RangeNumbering(unitsBySurah = null, isHafsFallback = true)
     }
+}
+
+/**
+ * `"106:5"` of a rewayah that counts more verses than Hafs. `VerseKey.parse` checks against the Hafs
+ * counts and would refuse it.
+ */
+internal fun unitVerseKeyOrNull(unitKey: String): VerseKey? {
+    val parts = unitKey.split(':')
+    return VerseKey(parts.getOrNull(0)?.toIntOrNull() ?: return null, parts.getOrNull(1)?.toIntOrNull() ?: return null)
 }
 
 internal fun FfiVerseUnit.toRangeUnit(): RangeUnit? {

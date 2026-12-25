@@ -183,7 +183,10 @@ fun SharedPhrasesStudyTab(
                                         expandedVerses = if (isOpen) {
                                             expandedVerses - expandKey
                                         } else {
-                                            if (previewArabic.isBlank()) onRequestPreview(match.matchedVerseKey)
+                                            val isUncoloured = rewayah == RewayahId.HAFS && match.matchedVerseKey !in previewTajweed
+                                            if (previewArabic.isBlank() || isUncoloured) {
+                                                onRequestPreview(match.matchedVerseKey)
+                                            }
                                             expandedVerses + expandKey
                                         }
                                     }

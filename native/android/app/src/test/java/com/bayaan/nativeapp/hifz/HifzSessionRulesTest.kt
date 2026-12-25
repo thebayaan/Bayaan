@@ -67,6 +67,7 @@ class HifzSessionRulesTest {
         paths: () -> TilawaAssetPaths? = createReadyPaths(tempFolder.newFolder()).let { { it } },
         modelDownload: ((Boolean) -> Flow<RecitationDownloadState>)? = null,
         playbackToResume: (() -> (() -> Unit)?)? = null,
+        isAudioPlaying: () -> Boolean = { false },
     ): HifzRecitationController {
         val dispatcher = StandardTestDispatcher(testScheduler)
         return HifzRecitationController(
@@ -83,6 +84,7 @@ class HifzSessionRulesTest {
             isRecitationAvailable = { true },
             modelDownload = modelDownload,
             playbackToResume = playbackToResume,
+            isAudioPlaying = isAudioPlaying,
             computeDispatcher = dispatcher,
             judgeDispatcher = dispatcher,
             monotonicNowMs = { 1L + testScheduler.currentTime },
@@ -339,6 +341,33 @@ class HifzSessionRulesTest {
         download.send(RecitationDownloadState.Ready)
         runCurrent()
         assertEquals(HifzRecitationPhase.LISTENING, controller.uiState.value.phase)
+    }
+
+    @Test
+    fun audioStartedDuringTheDownloadPlaysOnAndTheTakeGivesWay() = sessionTest {
+        val download = Channel<RecitationDownloadState>(Channel.UNLIMITED)
+        var paths: TilawaAssetPaths? = null
+        var playing = false
+        val controller = controller(
+            paths = { paths },
+            modelDownload = { download.receiveAsFlow() },
+            isAudioPlaying = { playing },
+        )
+        assertTrue(controller.startRecitation(allowDownload = true))
+        download.send(RecitationDownloadState.Downloading(0.5f))
+        runCurrent()
+
+        playing = true
+        paths = createReadyPaths(tempFolder.newFolder())
+        download.send(RecitationDownloadState.Ready)
+        runCurrent()
+        assertFalse(capture.isCapturing)
+        assertTrue("the audio must not be paused", true !in micStates)
+        assertEquals(HifzRecitationPhase.IDLE, controller.uiState.value.phase)
+        assertNull(controller.uiState.value.errorCode)
+
+        // What already played when the reader asked for the microphone is paused for it.
+        listen(controller)
     }
 
     @Test
@@ -667,6 +696,17 @@ class HifzSessionRulesTest {
     }
 
     @Test
+    fun aRingingCallWhileTheModelsLoadKeepsTheMicrophoneClosed() = sessionTest {
+        inference.onLoadTilawa = { focus.emitTestEvent(AudioFocusEvent.FocusLostTransient) }
+        val controller = controller()
+        controller.startWhichAyah()
+        runCurrent()
+        assertFalse("the call must not be recorded", capture.isCapturing)
+        assertEquals(ActiveRecitationMode.NONE, controller.activeMode.value)
+        assertEquals(listOf(true, false), micStates)
+    }
+
+    @Test
     fun anInterruptionThatLastsEndsWhichAyahAndPractice() = sessionTest {
         val controller = controller()
         controller.startWhichAyah()
@@ -741,6 +781,26 @@ class HifzSessionRulesTest {
         runCurrent()
         assertFalse(controller.practiceState.value.isListening)
         assertNotNull(controller.practiceState.value.summary)
+    }
+
+    @Test
+    fun onlyTheAppCountsTheSecondsOfPractice() = sessionTest {
+        engine.pcmWindows = 0
+        val controller = controller()
+        controller.startPractice(ayah, fatiha1)
+        runCurrent()
+        // The engine's clock goes on over an interruption; the app gives a fresh 25 seconds after it.
+        assertEquals(Long.MAX_VALUE, engine.practiceTarget?.timeoutMs)
+        advanceTimeBy(20_000L)
+        focus.emitTestEvent(AudioFocusEvent.FocusLostTransient)
+        runCurrent()
+        focus.emitTestEvent(AudioFocusEvent.FocusGained)
+        runCurrent()
+        advanceTimeBy(24_900L)
+        assertTrue(controller.practiceState.value.isListening)
+        advanceTimeBy(200L)
+        runCurrent()
+        assertFalse(controller.practiceState.value.isListening)
     }
 
     @Test

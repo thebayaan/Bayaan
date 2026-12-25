@@ -161,39 +161,45 @@ internal fun WordVersePicker(
             studyState.rewayahVerses.singleOrNull()?.let { it.wholeHafsKey == it.key } == true
         )
     if (isPlainVerse) return
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        keys.forEach { key ->
-            val isActive = key == studyState.activeWordVerse
-            Surface(
-                shape = RoundedCornerShape(10.dp),
-                color = if (isActive) palette.text.copy(alpha = 0.10f) else palette.cardBackground,
-                border = BorderStroke(1.dp, palette.cardBorder),
-                modifier = if (keys.size > 1) {
-                    Modifier.selectable(
-                        selected = isActive,
-                        role = Role.Tab,
-                        onClick = { onSelect(key) },
-                    )
-                } else {
-                    Modifier
-                },
-            ) {
-                Text(
-                    text = hafsVerseRef(
-                        verseRef = strings.localizeDigits(key.asKeyString()),
-                        rewayah = studyState.rewayah,
-                        strings = strings,
-                    ),
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = palette.text,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                )
+    // Arabic order in both app languages, as the words: Next, on the left, leads to the next chip.
+    val textDirection = LocalLayoutDirection.current
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            keys.forEach { key ->
+                val isActive = key == studyState.activeWordVerse
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = if (isActive) palette.text.copy(alpha = 0.10f) else palette.cardBackground,
+                    border = BorderStroke(1.dp, palette.cardBorder),
+                    modifier = if (keys.size > 1) {
+                        Modifier.selectable(
+                            selected = isActive,
+                            role = Role.Tab,
+                            onClick = { onSelect(key) },
+                        )
+                    } else {
+                        Modifier
+                    },
+                ) {
+                    CompositionLocalProvider(LocalLayoutDirection provides textDirection) {
+                        Text(
+                            text = hafsVerseRef(
+                                verseRef = strings.localizeDigits(key.asKeyString()),
+                                rewayah = studyState.rewayah,
+                                strings = strings,
+                            ),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = palette.text,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                        )
+                    }
+                }
             }
         }
     }
