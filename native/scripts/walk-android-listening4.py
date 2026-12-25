@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # @ai-generated
-"""Listening by choice: the reciter of the settings, Loved as a whole, and the adhkar while they play.
+"""Listening by choice: the reciter of the settings, Loved as a whole, the adhkar while they play, the menu of
+the full player, and the player of a tablet.
 
 Prerequisites and usage: as for walk-android-listening.py.
 """
@@ -40,6 +41,8 @@ def play_from_the_list(name):
 def reciter_choice(method):
     open_tab("Settings")
     tap(re.compile("^Reciter Choice"))
+    find("Ask Every Time")
+    time.sleep(1.5)
     if not shows("Default Selection Method"):
         tap(re.compile("^Ask Every Time"))
     tap(method)
@@ -84,6 +87,8 @@ def ask_every_time():
     """With Ask Every Time nothing plays before the choice, and the choice is played."""
     open_tab("Settings")
     tap(re.compile("^Reciter Choice"))
+    find("Ask Every Time")
+    time.sleep(1.5)
     if shows("Default Selection Method"):
         tap(re.compile("^Ask Every Time"))
         time.sleep(1)
@@ -175,6 +180,95 @@ def adhkar_repeated():
         time.sleep(1)
     save("adhkar-repeated")
     expect(again == 2, f"'{title}' began again {again} times in 240 s, last at {last} ms")
+    # Its bar is above the buttons.
+    tap("Pause audio")
+    wait_for_media(PAUSED)
+    before = playback()[1]
+    button = find("Play audio")
+    shell(f"input tap 750 {button.center[1] - 120}")
+    time.sleep(2)
+    at = playback()[1]
+    print(f"        the bar went from {before} to {at} ms", flush=True)
+    save("adhkar-seeked")
+    expect(playback()[3] == title and at > before + 1000, f"a tap on the bar went from {before} to {at} ms")
+
+
+def options_of_the_player():
+    """The menu of the full player acts on the surah and the rewayah that play."""
+    listening.play_rewayah("Al-Kawthar", "Warsh")
+    headset("pause")
+    listening.open_player()
+
+    # The menu of the track is in the bar with the surah's name; those further down belong to the verses.
+    def open_menu():
+        bar = find("Close player")
+        dots = [e for e in listening.elements() if e.says("More options") and abs(e.center[1] - bar.center[1]) < 60]
+        expect(dots, "the player has no menu")
+        third.tap_at(dots[0])
+
+    open_menu()
+    save("options")
+    tap("Add to Collection")
+    tap("Create New Playlist")
+    tap("Playlist Name")
+    type_text("Warsh list")
+    tap("Create")
+    time.sleep(3)
+    save("options-playlist")
+    restart()
+    open_tab("Collection")
+    tap("Playlists")
+    tap("Warsh list")
+    save("playlist-of-the-option")
+    tap(re.compile("Al-Kawthar"))
+    wait_for(
+        lambda: "Al-Kawthar" in playback()[3] and "Warsh" in playback()[3], 30, f"the playlist plays '{playback()[3]}'"
+    )
+    headset("pause")
+    listening.open_player()
+    open_menu()
+    tap("Go to Reciter")
+    find(HUSSARY)
+    find("Play all")
+    save("options-reciter")
+
+
+def tablet_player():
+    """On a tablet the player names the surah, picks one beside it and goes on when the tablet turns."""
+    try:
+        shell("settings put system accelerometer_rotation 0; wm size 2560x1600; wm density 240")
+        restart()
+        open_link("bayaan://reciter/mishary-alafasi")
+        tap(re.compile("^Hafs"))
+        tap("Asc")
+        # Only what lies in the page, not in the player at the side.
+        third.tap_at(find(re.compile("^Surah Al-Fatihah,")))
+        wait_for(lambda: "Al-Fatihah" in playback()[3], 30, f"it plays '{playback()[3]}'")
+        time.sleep(3)
+        open_link("bayaan://player")
+        find("Close player")
+        save("tablet-player")
+        expect(shows("Al-Fatihah") and shows(walk.RECITER), "the player does not name the surah and the reciter")
+        tap("Next")
+        wait_for(lambda: "Al-Baqarah" in playback()[3], 20, f"next went to '{playback()[3]}'")
+        tap("Reciters")
+        time.sleep(3)
+        save("tablet-reciter-pane")
+        third.tap_at(find(re.compile("^Surah Al-Ma'idah,")))
+        wait_for(lambda: "Al-Ma'idah" in playback()[3], 30, f"the list beside the player plays '{playback()[3]}'")
+        wait_for_media(PLAYING)
+        before = playback()[1]
+        shell("wm size 1600x2560")
+        time.sleep(6)
+        save("tablet-turned")
+        state, at, _, title = playback()
+        expect(state == PLAYING and "Al-Ma'idah" in title and at > before, f"turned: state {state}, '{title}' at {at}")
+        find("Close player")
+        find("Al-Ma'idah")
+        tap("Pause")
+        wait_for_media(PAUSED)
+    finally:
+        shell("wm size reset; wm density reset")
 
 
 FLOWS = [
@@ -184,6 +278,8 @@ FLOWS = [
     loved_as_a_whole,
     adhkar_swiped,
     adhkar_repeated,
+    options_of_the_player,
+    tablet_player,
 ]
 
 

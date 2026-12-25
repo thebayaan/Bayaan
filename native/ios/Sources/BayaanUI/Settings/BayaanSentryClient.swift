@@ -140,21 +140,14 @@ public final class BayaanSentryClient {
     /// The app is in front.
     func resumeSession(at now: Date = Date()) {
         guard enableAutoSessionTracking, !dsn.isEmpty, isEnabledProvider() else { return }
-        if !hasReadSessionFile {
-            hasReadSessionFile = true
-            var stored = sessionFile?.load() ?? []
-            interruptedSession = stored.popLast()
-            // Of these no report came while the app was open.
-            for old in stored {
-                add(.init(session: old, status: .exited, at: old.leftAt ?? old.startedAt, isFirst: false))
-            }
-            if interruptedSession != nil {
-                interruptedSessionTask = Task { [weak self] in
-                    try? await Task.sleep(for: Self.waitForCrashReport)
-                    guard !Task.isCancelled, let self else { return }
-                    self.closeInterruptedSession(crashedAt: nil)
-                    await self.flush()
-                }
+        readSessionFile()
+        if interruptedSession != nil, interruptedSessionTask == nil {
+            interruptedSessionTask = Task { [weak self] in
+                try? await Task.sleep(for: Self.waitForCrashReport)
+                guard !Task.isCancelled, let self else { return }
+                self.closeInterruptedSession(crashedAt: nil)
+                // Closing it cancels this task, and a request in it would fail at once.
+                Task { await self.flush() }
             }
         }
         if var current = session {
@@ -174,6 +167,18 @@ public final class BayaanSentryClient {
         Task { await flush() }
     }
 
+    /// Either the app comes to the front first, or the report of the last crash.
+    private func readSessionFile() {
+        guard !hasReadSessionFile else { return }
+        hasReadSessionFile = true
+        var stored = sessionFile?.load() ?? []
+        interruptedSession = stored.popLast()
+        // Of these no report came while the app was open.
+        for old in stored {
+            add(.init(session: old, status: .exited, at: old.leftAt ?? old.startedAt, isFirst: false))
+        }
+    }
+
     /// The app has left the screen. The session ends if the user stays away.
     func pauseSession(at now: Date = Date()) {
         guard session != nil else { return }
@@ -181,16 +186,17 @@ public final class BayaanSentryClient {
         saveSession()
     }
 
-    /// A crash after the app had left the screen does not count for the session, as nobody was in it.
+    /// A crash behind a locked screen counts too: that is where people listen.
     func closeInterruptedSession(crashedAt: Date?) {
+        if crashedAt != nil { readSessionFile() }
         interruptedSessionTask?.cancel()
         interruptedSessionTask = nil
         guard let old = interruptedSession else { return }
         interruptedSession = nil
         saveSession()
         guard isEnabledProvider() else { return }
-        let status: SentrySession.Status = crashedAt != nil && old.leftAt == nil ? .crashed : .exited
-        let end = old.leftAt ?? crashedAt ?? old.startedAt
+        let status: SentrySession.Status = crashedAt == nil ? .exited : .crashed
+        let end = crashedAt ?? old.leftAt ?? old.startedAt
         add(.init(session: old, status: status, at: max(end, old.startedAt), isFirst: false))
     }
 
