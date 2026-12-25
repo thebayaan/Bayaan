@@ -71,8 +71,14 @@ extension QuickJumpSheetView {
             : localizedJuzLabel(juz)
         return Text(title)
             .font(BayaanFont.ui(size: 12, weight: .semibold, language: activeLanguage))
-            .textCase(nil)
+            .textCase(.uppercase)
+            .tracking(BayaanTypographyRegistry.safeTracking(0.8, for: activeLanguage))
             .foregroundStyle(theme.textSecondary)
+            .padding(EdgeInsets(top: 14, leading: 16, bottom: 6, trailing: 16))
+            .frame(maxWidth: .infinity, alignment: .leading)
+            // Pinned over the rows, which must not show through (RN `juzHeader`).
+            .background(theme.background)
+            .listRowInsets(EdgeInsets())
     }
 
     private func surahRow(_ surah: SurahMeta, theme: MushafReadingThemeSpec) -> some View {
