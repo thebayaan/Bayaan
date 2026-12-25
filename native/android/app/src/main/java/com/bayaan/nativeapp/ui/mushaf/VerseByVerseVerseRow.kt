@@ -34,6 +34,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -48,6 +49,7 @@ import com.bayaan.nativeapp.ui.settings.arabicScaleToLevel
 import com.bayaan.nativeapp.ui.settings.mushafActualFontSizeSp
 import com.bayaan.nativeapp.ui.theme.BayaanSemantic
 import com.bayaan.nativeapp.ui.theme.ReadingThemeSpec
+import com.bayaan.nativeapp.ui.theme.verticalDp
 import kotlinx.coroutines.CancellationException
 
 /**
@@ -91,9 +93,10 @@ internal fun FlatReadingListVerseRow(
 
     // Strictly monochrome active playback tint (`text@10%/12%`); bookmarks never fill card teal!
     val rowBgTint: Color = when {
-        isSelected -> themeSpec.selectedVerseFill
+        // RN lights a selected verse, and the one a search went to, at 6%.
+        isSelected -> themeSpec.text.copy(alpha = 0.06f)
         isPlayingVerse -> themeSpec.activeVerseFill
-        isSearchFlash -> themeSpec.searchFlashFill
+        isSearchFlash -> themeSpec.text.copy(alpha = 0.06f)
         highlight != null && highlight.colorHex.isNotBlank() ->
             MushafVisualTokens.resolveHighlightTint(highlight.colorHex)
         else -> Color.Transparent
@@ -120,7 +123,7 @@ internal fun FlatReadingListVerseRow(
                 )
                 .semantics { selected = isPlayingVerse }
                 .testTag("reading_list_row_${readingVerse.rowKey}")
-                .padding(horizontal = 8.dp, vertical = 12.dp),
+                .padding(horizontal = 8.dp, vertical = verticalDp(12f)),
         ) {
             // 1. Minimalist Verse Header Row (`VerseItem.tsx:582,940-952`):
             // 6dp pill badge (4dp horizontal pad, text@8% fill) + 4dp gap to 12dp indicators + `...` ONLY
@@ -144,7 +147,7 @@ internal fun FlatReadingListVerseRow(
                                 text = badgeLabel,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Medium,
-                                color = themeSpec.textSecondary,
+                                color = themeSpec.text,
                             )
                         }
                         if (isBookmarked) {
@@ -178,7 +181,7 @@ internal fun FlatReadingListVerseRow(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.height(verticalDp(6f)))
             }
 
             // 2. Arabic Verse OR Inline WBW Replacement (`WBWVerseView.tsx`: WBW REPLACES Arabic, never duplicates!)
@@ -251,7 +254,7 @@ internal fun FlatReadingListVerseRow(
                     Text(
                         text = note,
                         fontSize = 11.sp,
-                        color = themeSpec.textSecondary,
+                        color = themeSpec.text.copy(alpha = 0.60f),
                         modifier = Modifier.padding(top = 4.dp),
                     )
                 }
@@ -260,8 +263,10 @@ internal fun FlatReadingListVerseRow(
 
         // Hairline separator between flat verse rows
         HorizontalDivider(
-            thickness = 1.dp,
-            color = themeSpec.text.copy(alpha = 0.08f),
+            // RN's rounded row corners cut the line short.
+            modifier = Modifier.padding(horizontal = 7.dp),
+            thickness = Dp.Hairline,
+            color = themeSpec.edgeBorderColor,
         )
     }
 }
@@ -285,7 +290,7 @@ private fun VerseTransliteration(verseKey: VerseKey, themeSpec: ReadingThemeSpec
         Text(
             text = remember(transliteration) { transliterationText(transliteration) },
             fontSize = sizeSp.sp,
-            lineHeight = (sizeSp * 1.45f).sp,
+            lineHeight = (sizeSp * 1.4f).sp,
             color = themeSpec.text,
             modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
         )

@@ -4,12 +4,11 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -70,7 +69,7 @@ internal fun ColumnScope.MushafSearchBrowseList(
             .fillMaxWidth()
             .weight(1f)
             .testTag("mushaf_search_browse"),
-        contentPadding = PaddingValues(bottom = 44.dp),
+        contentPadding = PaddingValues(bottom = 40.dp),
     ) {
         if (recentReads.isNotEmpty()) {
             item(key = "recent_reads") {
@@ -81,14 +80,24 @@ internal fun ColumnScope.MushafSearchBrowseList(
                 ) {
                     itemsIndexed(recentReads) { index, read ->
                         SearchChip(themeSpec = themeSpec, onClick = { onResumeRead(index) }) {
-                            ChipText(
-                                text = surahById[read.surahId]?.let { localizedSurahName(it, strings.isRtl) }.orEmpty(),
-                                color = themeSpec.text,
-                            )
-                            ChipText(
-                                text = strings.pageLabel(read.page),
-                                color = themeSpec.textSecondary.copy(alpha = 0.72f),
-                            )
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = surahById[read.surahId]
+                                        ?.let { localizedSurahName(it, strings.isRtl) }
+                                        .orEmpty(),
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = themeSpec.text,
+                                    maxLines = 1,
+                                )
+                                Text(
+                                    text = strings.pageLabel(read.page),
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = themeSpec.textSecondary.copy(alpha = 0.50f),
+                                    maxLines = 1,
+                                )
+                            }
                         }
                     }
                 }
@@ -132,7 +141,7 @@ internal fun ColumnScope.MushafSearchBrowseList(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                    .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -158,7 +167,6 @@ internal fun ColumnScope.MushafSearchBrowseList(
                     onClick = { changeSort(QuickJumpSort.REV) },
                 )
             }
-            Spacer(modifier = Modifier.height(4.dp))
         }
 
         // Grouped by JUZ (Asc / Desc) or flat Revelation Order (Rev)

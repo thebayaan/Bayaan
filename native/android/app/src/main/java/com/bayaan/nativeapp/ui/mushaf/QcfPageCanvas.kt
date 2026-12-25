@@ -177,7 +177,7 @@ fun QcfPageCanvas(
     val scratchFontMetrics = remember { Paint.FontMetrics() }
 
     val defaultTextArgb = themeSpec.text.toArgb()
-    val dividerArgb = themeSpec.text.copy(alpha = 0.68f).toArgb()
+    val dividerArgb = themeSpec.textSecondary.toArgb()
     val calligraphyColorFilter = remember(defaultTextArgb) {
         PorterDuffColorFilter(defaultTextArgb, PorterDuff.Mode.SRC_IN)
     }
@@ -260,10 +260,9 @@ fun QcfPageCanvas(
         val heightDp = maxHeight.value.coerceAtLeast(1f)
         val box = qcfContentBox(widthDp)
         val padHDp = box.leftDp
-        val padTopDp = if (continuous) 0f else MUSHAF_CANVAS_PAD_V_DP
-        val padBottomDp = if (continuous) 0f else MUSHAF_CANVAS_PAD_V_DP
+        val padTopDp = 0f
         val contentWidthDp = box.widthDp
-        val contentHeightDp = (heightDp - padTopDp - padBottomDp).coerceAtLeast(1f)
+        val contentHeightDp = heightDp.coerceAtLeast(1f)
         val baseLineHeightDp = contentHeightDp / (if (continuous) mushafLineCount(pageNumber) else LINES_PER_PAGE)
 
         val qWidthDp = contentWidthDp.toInt().coerceAtLeast(120)
@@ -325,7 +324,7 @@ fun QcfPageCanvas(
                             prepareQcfPage(
                                 qcfPage = qcfPage,
                                 placedLines = placed,
-                                lineLeftPx = MUSHAF_CANVAS_PAD_H_DP * density,
+                                lineLeftPx = box.lineLeftDp * density,
                                 lineWidthPx = box.lineWidthDp * density,
                                 density = density,
                                 primaryTypeface = loadResult.primary.typeface,

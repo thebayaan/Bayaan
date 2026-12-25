@@ -593,8 +593,8 @@ class CollectionVisualSnapshotTest {
         withSeededCollectionHarness("snap_bookmarks_light", LanguageCode.EN) { session, controller, i18n, fontProvider ->
             val warshBm = controller.uiState.value.bookmarks.firstOrNull { it.rewayahId == FfiRewayahId.WARSH }
             assertTrue(
-                "Warsh bookmark preview must not contain stray inline U+06DD rosette",
-                warshBm != null && !warshBm.arabicPreview.contains('\u06DD'),
+                "Warsh bookmark preview must end with its verse's number",
+                warshBm != null && Regex(".*\u06DD[\u0660-\u0669]+").matches(warshBm.arabicPreview),
             )
             val theme = session.repository.getReadingThemeCatalog().defaultLight
             composeRule.setContent {

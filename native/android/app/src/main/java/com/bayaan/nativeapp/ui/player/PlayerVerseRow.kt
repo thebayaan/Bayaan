@@ -60,6 +60,7 @@ import com.bayaan.nativeapp.ui.mushaf.translationWithFootnotes
 import com.bayaan.nativeapp.ui.mushaf.transliterationText
 import com.bayaan.nativeapp.ui.theme.Bayaan
 import com.bayaan.nativeapp.ui.theme.BayaanSemantic
+import com.bayaan.nativeapp.ui.theme.verticalDp
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -123,8 +124,8 @@ internal fun PlayerVerseRow(
                 )
                 .semantics { selected = active }
                 .testTag("player_verse_${row.key}")
-                .padding(horizontal = 10.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+                .padding(horizontal = 10.dp, vertical = verticalDp(12f)),
+            verticalArrangement = Arrangement.spacedBy(verticalDp(8f)),
         ) {
             // Compact verse metadata row (`surah:ayah` text@8% pill + 12dp BookmarkOutline + `...` button)
             if (row.label != null) {
@@ -259,7 +260,6 @@ internal fun PlayerVerseRow(
                 ) {
                     Column(
                         modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
                         Text(
                             text = annotated,
@@ -306,7 +306,7 @@ internal fun PlayerVerseRow(
                                 textAlign = TextAlign.Start,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(top = 2.dp),
+                                    .padding(top = verticalDp(2f), bottom = verticalDp(4f)),
                             )
                         }
                     }
@@ -330,7 +330,7 @@ internal fun PlayerVerseRow(
                         .clip(RoundedCornerShape(8.dp))
                         .background(colors.text(0.10f), RoundedCornerShape(8.dp))
                         .padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(verticalDp(8f)),
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),

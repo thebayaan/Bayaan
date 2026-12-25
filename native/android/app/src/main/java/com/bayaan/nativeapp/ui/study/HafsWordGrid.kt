@@ -8,9 +8,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -26,8 +30,9 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -37,6 +42,9 @@ import com.bayaan.nativeapp.core.model.RewayahId
 import com.bayaan.nativeapp.core.model.WbwWord
 import com.bayaan.nativeapp.ui.mushaf.MushafTextWeight
 import com.bayaan.nativeapp.ui.mushaf.QuranText
+import com.bayaan.nativeapp.ui.settings.arabicScaleToLevel
+import com.bayaan.nativeapp.ui.settings.mushafActualFontSizeSp
+import com.bayaan.nativeapp.ui.theme.verticalDp
 
 /**
  * Shared Hafs word-by-word RTL interactive grid matching `origin/develop`
@@ -47,6 +55,7 @@ import com.bayaan.nativeapp.ui.mushaf.QuranText
  * - Colors Arabic glyphs strictly via Rust Tajweed spans (`analyzeTextTajweedSpans` /
  *   `getWordTajweedSpans`, strictly Hafs-only — zero Kotlin regex rules).
  * - Never triggers word audio for non-word stop / verse-end markers.
+ * - Sizes and gaps are those of `WBWVerseView.tsx`: a line under each word, 16dp between words.
  */
 @OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
@@ -73,13 +82,14 @@ fun HafsWordGrid(
     onWordLongPress: ((WbwWord) -> Unit)? = null,
 ) {
     val arabicFontFamily = rememberStudyArabicFontFamily(script)
-    val wordFontSp = 22f * fontScale.coerceIn(0.75f, 1.8f)
+    val wordFontSp = studyArabicFontSize(fontScale)
     val effectiveTajweed = tajweedEnabled && rewayah == RewayahId.HAFS
 
     // Arabic Quranic words always flow right-to-left regardless of UI app locale.
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         FlowRow(
             modifier = modifier.fillMaxWidth(),
+            // With each word's 4dp of highlight on both sides, 16dp apart.
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -148,27 +158,41 @@ fun HafsWordGrid(
                             onLongClick = onWordLongPress?.let { open -> { open(word) } },
                             onClick = { onWordPress(word) },
                         )
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                        .padding(4.dp),
                 ) {
                     Column(
+                        modifier = Modifier
+                            .widthIn(min = 36.dp)
+                            .width(IntrinsicSize.Max),
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(3.dp),
                     ) {
                         GridArabicText(
                             text = formattedWord,
                             fontFamily = arabicFontFamily,
                             fontSizeSp = wordFontSp,
                             color = palette.text,
-                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
                             textWeight = textWeight,
                         )
+
+                        if (!isMarker) {
+                            HorizontalDivider(
+                                thickness = Dp.Hairline,
+                                color = palette.text.copy(alpha = 0.06f),
+                                modifier = Modifier
+                                    .padding(vertical = verticalDp(4f))
+                                    .fillMaxWidth(0.8f),
+                            )
+                        }
 
                         if (showTransliteration && !isMarker && !word.transliteration.isNullOrBlank()) {
                             Text(
                                 text = word.transliteration,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = palette.textSecondary,
+                                fontSize = 10.5.sp,
+                                lineHeight = 14.sp,
+                                fontStyle = FontStyle.Italic,
+                                letterSpacing = 0.sp,
+                                color = palette.textSecondary.copy(alpha = 0.5f),
+                                textAlign = TextAlign.Center,
                             )
                         }
 
@@ -177,9 +201,10 @@ fun HafsWordGrid(
                             CompositionLocalProvider(LocalLayoutDirection provides glossDir) {
                                 Text(
                                     text = word.translation.trim(),
-                                    fontSize = 12.sp,
-                                    color = palette.textSecondary.copy(alpha = 0.85f),
-                                    letterSpacing = if (language.allowsLetterSpacing) 0.15.sp else 0.sp,
+                                    fontSize = 11.sp,
+                                    lineHeight = 14.sp,
+                                    letterSpacing = 0.sp,
+                                    color = palette.text.copy(alpha = 0.7f),
                                     textAlign = TextAlign.Center,
                                 )
                             }
@@ -188,13 +213,12 @@ fun HafsWordGrid(
                 }
             }
             if (!endMarker.isNullOrBlank()) {
-                Box(modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
+                Box(modifier = Modifier.padding(4.dp)) {
                     GridArabicText(
                         text = AnnotatedString(endMarker),
                         fontFamily = arabicFontFamily,
                         fontSizeSp = wordFontSp,
                         color = palette.text,
-                        fontWeight = FontWeight.Normal,
                         textWeight = textWeight,
                     )
                 }
@@ -203,13 +227,16 @@ fun HafsWordGrid(
     }
 }
 
+/** The reader's Arabic size as RN counts it: level 5 of 10, a scale of 1, is 26 (`getActualFontSize`). */
+internal fun studyArabicFontSize(scale: Float): Float = mushafActualFontSizeSp(arabicScaleToLevel(scale))
+
+/** A word on the font's whole line, as tall as Skia draws it in `WBWVerseView.tsx`. */
 @Composable
 private fun GridArabicText(
     text: AnnotatedString,
     fontFamily: FontFamily,
     fontSizeSp: Float,
     color: Color,
-    fontWeight: FontWeight,
     textWeight: MushafTextWeight,
 ) {
     QuranText(
@@ -221,9 +248,6 @@ private fun GridArabicText(
             fontFamily = fontFamily,
             fontSizeSp = fontSizeSp,
             color = color,
-            fontWeight = fontWeight,
         ),
-        modifier = Modifier
-            .trimDigitalKhattVerticalPadding(fontSizeSp = fontSizeSp, ascentEm = 0.86f, descentEm = 0.34f),
     )
 }

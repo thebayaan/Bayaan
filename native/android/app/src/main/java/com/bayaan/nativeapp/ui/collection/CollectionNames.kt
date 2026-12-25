@@ -182,7 +182,8 @@ internal class CollectionNames {
             reciterId = UserUpload.fromFfi(upload).effectiveReciterKey,
             name = custom?.name
                 ?: catalog?.let { resolveReciterName(engine, it.id, it, customReciters, isArabic) }
-                ?: unknownReciterName(engine),
+                // As in the player (`createUserUploadTrack`).
+                ?: translated(engine, "home:home.myRecitations", "My Recitations"),
             imageUrl = custom?.imageUri ?: catalog?.imageUrl,
             lookupName = catalog?.name,
         )

@@ -283,7 +283,7 @@ class VerseStudyStateController(
                         wbwWords = loadedWbw,
                         wordTajweed = loadedTajweed,
                         wordStudy = updatedBundle,
-                        selectedWordPosition = current.selectedWordPosition ?: loadedWbw.first().position,
+                        selectedWordPosition = current.selectedWordPosition,
                         wbwLoaded = true,
                         isLoadingWbw = false,
                     )
@@ -677,6 +677,8 @@ class VerseStudyStateController(
                 activeScreen = screen,
                 selectedWordPosition = when {
                     fromMenu -> current.ownWordRange(current.activeWordVerse).first
+                    // Word by Word starts with no word chosen.
+                    screen == VerseSheetScreen.WORD_BY_WORD && current.activeScreen == VerseSheetScreen.MENU -> wordPosition
                     else -> wordPosition ?: current.selectedWordPosition
                 },
                 wordStudyTab = if (screen == VerseSheetScreen.WORD_STUDY) {

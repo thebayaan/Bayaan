@@ -39,6 +39,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -52,6 +53,7 @@ import com.bayaan.core.ffi.BayaanEngine
 import com.bayaan.core.ffi.FfiAllahNameHighlightOption
 import com.bayaan.core.ffi.FfiReadingAidsPatch
 import com.bayaan.core.ffi.FfiRewayahTaxonomyEntry
+import com.bayaan.core.ffi.FfiVerseTranslation
 import com.bayaan.core.models.RewayahId as FfiRewayahId
 import com.bayaan.core.models.VerseKey as FfiVerseKey
 import com.bayaan.nativeapp.core.BayaanApplication
@@ -64,9 +66,11 @@ import com.bayaan.nativeapp.ui.hifz.RecitationAvailability
 import com.bayaan.nativeapp.ui.mushaf.MushafTextWeight
 import com.bayaan.nativeapp.ui.mushaf.QuranText
 import com.bayaan.nativeapp.ui.mushaf.rememberMushafFontFamily
+import com.bayaan.nativeapp.ui.mushaf.translationWithFootnotes
 import com.bayaan.nativeapp.ui.study.RustTajweedFormatter
 import com.bayaan.nativeapp.ui.study.withAllahNames
 import com.bayaan.nativeapp.ui.theme.Bayaan
+import com.bayaan.nativeapp.ui.theme.verticalDp
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -138,7 +142,7 @@ fun MushafSettingsPage(
     var rewayahTaxonomy by remember { mutableStateOf<List<FfiRewayahTaxonomyEntry>>(emptyList()) }
     var previewArabic by remember { mutableStateOf(DEFAULT_PREVIEW_ARABIC) }
     var previewTransliteration by remember { mutableStateOf(DEFAULT_PREVIEW_TRANSLITERATION) }
-    var previewTranslation by remember { mutableStateOf(DEFAULT_PREVIEW_TRANSLATION) }
+    var previewTranslation by remember { mutableStateOf<FfiVerseTranslation?>(null) }
 
     val activeRewayah = prefs.rewayah
     val isHafs = activeRewayah == RewayahId.HAFS
@@ -147,7 +151,7 @@ fun MushafSettingsPage(
     val isHorizontalMushaf = !isListMode &&
         settings.mushafScrollDirection == BayaanSettingsState.SCROLL_DIRECTION_HORIZONTAL
 
-    LaunchedEffect(resolvedEngine, activeRewayah, settings.activeTranslations) {
+    LaunchedEffect(resolvedEngine, activeRewayah) {
         val eng = resolvedEngine ?: return@LaunchedEffect
         val loaded = withContext(ioDispatcher) {
             val allah = runCatching { eng.allahNameHighlightOptions() }.getOrDefault(emptyList())
@@ -155,15 +159,16 @@ fun MushafSettingsPage(
             val arabic = runCatching {
                 eng.readingThemePreviewContent(activeRewayah.toFfiRewayah()).basmala
                     .takeIf { it.isNotBlank() }
+                    // The sample is the first verse; the mushaf's fonts draw its number as the verse's end sign.
+                    ?.let { if (activeRewayah.countsFatihahBasmala) "$it ١" else it }
             }.getOrNull()
             val translit = runCatching {
                 eng.getVerseTransliteration(FfiVerseKey(surah = 1u, ayah = 1u))
                     .takeIf { it.isNotBlank() }
             }.getOrNull()
-            val translationIds = settings.activeTranslations.ifEmpty { listOf("saheeh") }
+            // The edition the line above the sample names, whichever one is read.
             val trans = runCatching {
-                eng.getVerseTranslations(1u, 1u, translationIds)
-                    .firstOrNull()?.text?.takeIf { it.isNotBlank() }
+                eng.getVerseTranslations(1u, 1u, listOf("saheeh")).firstOrNull()?.takeIf { it.text.isNotBlank() }
             }.getOrNull()
             MushafLoadedMetadata(allah, tax, arabic, translit, trans)
         }
@@ -305,7 +310,7 @@ fun MushafSettingsPage(
                     .testTag("mushaf_open_reading_theme_row")
                     .fillMaxWidth()
                     .clickable(role = Role.Button, onClick = onOpenReadingTheme)
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                    .padding(horizontal = 14.dp, vertical = verticalDp(12f)),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
@@ -388,7 +393,7 @@ fun MushafSettingsPage(
                         .map { it.startChar.toInt() until it.endChar.toInt() }
                 }
             }
-            SettingsGroupedCard(modifier = Modifier.padding(bottom = 16.dp)) {
+            SettingsGroupedCard(modifier = Modifier.padding(bottom = verticalDp(16f))) {
                 MushafFontStepperRow(
                     label = strings.get("settings:mushafSettings.arabicFontSize"),
                     level = arabicLevel,
@@ -412,14 +417,14 @@ fun MushafSettingsPage(
                         modifier = Modifier
                             .fillMaxWidth()
                             .alpha(0.80f)
-                            .padding(start = 22.dp, end = 22.dp, top = 15.dp, bottom = 10.dp)
+                            .padding(start = 22.dp, end = 22.dp, top = verticalDp(15f), bottom = verticalDp(10f))
                             .testTag("arabic_font_preview"),
                     )
                 }
             }
 
             // Card 2: Transliteration toggle + conditional stepper & preview
-            SettingsGroupedCard(modifier = Modifier.padding(bottom = 16.dp)) {
+            SettingsGroupedCard(modifier = Modifier.padding(bottom = verticalDp(16f))) {
                 MushafSwitchRow(
                     title = strings.get("settings:mushafSettings.transliteration"),
                     subtitle = null,
@@ -450,13 +455,13 @@ fun MushafSettingsPage(
                         modifier = Modifier
                             .fillMaxWidth()
                             .alpha(0.80f)
-                            .padding(start = 22.dp, end = 22.dp, top = 15.dp, bottom = 10.dp),
+                            .padding(start = 22.dp, end = 22.dp, top = verticalDp(15f), bottom = verticalDp(10f)),
                     )
                 }
             }
 
             // Card 3: Translation toggle + helper + conditional stepper & preview
-            SettingsGroupedCard(modifier = Modifier.padding(bottom = 16.dp)) {
+            SettingsGroupedCard(modifier = Modifier.padding(bottom = verticalDp(16f))) {
                 MushafSwitchRow(
                     title = strings.get("settings:mushafSettings.translation"),
                     subtitle = strings.get("settings:mushafSettings.translationSource"),
@@ -476,8 +481,12 @@ fun MushafSettingsPage(
                         onLevelChange = { next -> bridge.update { it.copy(translationFontScale = translationLevelToScale(next)) } },
                         testTagPrefix = "translation_font",
                     )
+                    val sample = remember(previewTranslation, previewSp) {
+                        val shown = previewTranslation ?: return@remember AnnotatedString(DEFAULT_PREVIEW_TRANSLATION)
+                        translationWithFootnotes(shown.rawText, shown.text, shown.footnotes, previewSp.toFloat())
+                    }
                     Text(
-                        text = previewTranslation,
+                        text = sample,
                         style = Bayaan.type.style(
                             size = previewSp,
                             weight = FontWeight.Normal,
@@ -487,7 +496,7 @@ fun MushafSettingsPage(
                         modifier = Modifier
                             .fillMaxWidth()
                             .alpha(0.80f)
-                            .padding(start = 22.dp, end = 22.dp, top = 15.dp, bottom = 10.dp),
+                            .padding(start = 22.dp, end = 22.dp, top = verticalDp(15f), bottom = verticalDp(10f)),
                     )
                 }
             }
@@ -514,7 +523,7 @@ fun MushafSettingsPage(
 
         // 8. DIVINE NAMES (Card 1: Highlight Allah / Rabb + 4 circular swatches; Card 2: Thematic Highlighting)
         MushafSectionHeader(title = strings.get("settings:mushafSettings.divineNamesHeader"))
-        SettingsGroupedCard(modifier = Modifier.padding(bottom = 16.dp)) {
+        SettingsGroupedCard(modifier = Modifier.padding(bottom = verticalDp(16f))) {
             val allahEnabled = settings.allahHighlight != AllahHighlight.OFF
             MushafSwitchRow(
                 title = strings.get("settings:mushafSettings.highlightAllah"),
@@ -539,7 +548,7 @@ fun MushafSettingsPage(
                 )
             }
         }
-        SettingsGroupedCard(modifier = Modifier.padding(bottom = 16.dp)) {
+        SettingsGroupedCard(modifier = Modifier.padding(bottom = verticalDp(16f))) {
             MushafSwitchRow(
                 title = strings.get("settings:mushafSettings.thematicHighlighting"),
                 subtitle = strings.get("settings:mushafSettings.thematicHelper"),
@@ -551,7 +560,7 @@ fun MushafSettingsPage(
 
         // 9. FONT (Card 1: 7-color Tajweed capsule; Card 2: 4 canonical 604p styles with 20dp radio circles)
         MushafSectionHeader(title = strings.get("settings:mushafSettings.fontHeader"))
-        SettingsGroupedCard(modifier = Modifier.padding(bottom = 16.dp)) {
+        SettingsGroupedCard(modifier = Modifier.padding(bottom = verticalDp(16f))) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -562,7 +571,7 @@ fun MushafSettingsPage(
                         role = Role.Switch,
                         onValueChange = { bridge.update { it.copy(tajweed = !it.tajweed) } },
                     )
-                    .padding(horizontal = 14.dp, vertical = 12.dp)
+                    .padding(horizontal = 14.dp, vertical = verticalDp(12f))
                     .testTag("mushaf_tajweed_toggle"),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -595,7 +604,7 @@ fun MushafSettingsPage(
             }
         }
 
-        SettingsGroupedCard(modifier = Modifier.padding(bottom = 16.dp)) {
+        SettingsGroupedCard(modifier = Modifier.padding(bottom = verticalDp(16f))) {
             val renderers = listOf(
                 Triple(MushafRenderer.DK_V1, "settings:mushafSettings.fonts.dkV1.label", "settings:mushafSettings.fonts.dkV1.description"),
                 Triple(MushafRenderer.DK_V2, "settings:mushafSettings.fonts.dkV2.label", "settings:mushafSettings.fonts.dkV2.description"),
@@ -745,7 +754,7 @@ fun MushafSettingsPage(
             )
         }
 
-        SettingsGroupedCard(modifier = Modifier.padding(bottom = 16.dp)) {
+        SettingsGroupedCard(modifier = Modifier.padding(bottom = verticalDp(16f))) {
             val a11yLabel = if (rewayahExpanded) {
                 strings.format("settings:mushafSettings.rewayahCollapseLabel", mapOf("name" to rewayahLongName))
             } else {
@@ -874,7 +883,7 @@ private data class MushafLoadedMetadata(
     val taxonomy: List<FfiRewayahTaxonomyEntry>,
     val previewArabic: String?,
     val previewTransliteration: String?,
-    val previewTranslation: String?,
+    val previewTranslation: FfiVerseTranslation?,
 )
 
 private fun RewayahId.toFfiRewayah(): FfiRewayahId = when (this) {

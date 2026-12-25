@@ -47,7 +47,9 @@ import com.bayaan.nativeapp.core.model.WordStudyBundle
 import com.bayaan.nativeapp.i18n.BayaanStrings
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.ui.mushaf.rememberScheherazadeFontFamily
+import com.bayaan.nativeapp.ui.theme.RealDensity
 import java.io.File
+import kotlin.math.roundToInt
 
 private const val LRM = '\u200E'
 private val LATIN_CHAR_REGEX = Regex("[A-Za-z]")
@@ -97,14 +99,17 @@ internal fun WholeVerseIrabList(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(
-                                text = wbw?.textUthmani ?: wbw?.textIndoPak ?: wordNumberLabel(pos, strings),
-                                fontFamily = arabicFontFamily,
-                                fontSize = (22f * arabicScale).sp,
-                                fontWeight = FontWeight.SemiBold,
-                                letterSpacing = 0.sp,
-                                color = palette.text,
-                            )
+                            RealDensity {
+                                val size = (studyArabicFontSize(arabicScale) * 0.85f).roundToInt()
+                                Text(
+                                    text = wbw?.textUthmani ?: wbw?.textIndoPak ?: wordNumberLabel(pos, strings),
+                                    fontFamily = arabicFontFamily,
+                                    fontSize = size.sp,
+                                    lineHeight = (size * 2).sp,
+                                    letterSpacing = 0.sp,
+                                    color = palette.text,
+                                )
+                            }
                             Column(
                                 horizontalAlignment = Alignment.End,
                                 modifier = Modifier

@@ -56,8 +56,12 @@ internal fun StudioCardPreview(
     onRetry: () -> Unit,
 ) {
     // Live Crisp Rust-planned Card Preview
+    val isInline = mode == ShareCardStudioMode.INLINE
     Box(
-        modifier = Modifier.fillMaxWidth(),
+        // RN draws this card 6 dp in from the sheet's padding, so its ornament is that much smaller.
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = if (isInline) 6.dp else 0.dp),
         contentAlignment = Alignment.Center,
     ) {
         val previewContainerBg = if (mode == ShareCardStudioMode.INLINE) {
@@ -89,7 +93,7 @@ internal fun StudioCardPreview(
             modifier = containerModifier
                 .clip(previewShape)
                 .background(previewContainerBg, previewShape)
-                .border(1.dp, colors.text(0.08f), previewShape),
+                .border(1.dp, if (isInline) Color.Transparent else colors.text(0.08f), previewShape),
             contentAlignment = Alignment.Center,
         ) {
             if (shownReady) {

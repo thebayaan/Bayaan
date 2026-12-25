@@ -1,14 +1,13 @@
 package com.bayaan.nativeapp.ui.surahs
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -28,27 +27,26 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.bayaan.nativeapp.core.model.SurahMeta
 import com.bayaan.nativeapp.i18n.BayaanStrings
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
-import com.bayaan.nativeapp.i18n.bayaanNumber
-import com.bayaan.nativeapp.i18n.bayaanPlural
-import com.bayaan.nativeapp.i18n.bayaanString
 import com.bayaan.nativeapp.ui.components.AdaptiveActionSheet
 import com.bayaan.nativeapp.ui.components.BayaanDropdownMenu
 import com.bayaan.nativeapp.ui.components.BayaanMenuEntry
 import com.bayaan.nativeapp.ui.components.BayaanMenuGroup
 import com.bayaan.nativeapp.ui.components.BayaanMenuItem
+import com.bayaan.nativeapp.ui.components.BayaanMushafIcons
 import com.bayaan.nativeapp.ui.components.TabletSheetPresentation
 import com.bayaan.nativeapp.ui.components.icons.BayaanIcon
 import com.bayaan.nativeapp.ui.components.icons.BayaanIconImage
-import com.bayaan.nativeapp.ui.mushaf.rememberSurahNamesGlyphFontFamily
+import com.bayaan.nativeapp.ui.home.FeatherPlusCircleVector
 import com.bayaan.nativeapp.ui.theme.Bayaan
 import kotlin.math.roundToInt
 
@@ -88,18 +86,7 @@ fun buildSurahDropdownEntries(
     hasLearnAbout: Boolean = false,
     downloadProgress: Float? = null,
 ): List<BayaanMenuEntry> {
-    val primary = mutableListOf<BayaanMenuItem>()
-    primary += BayaanMenuItem(id = "play", title = strings.get("sheets:options.playNow"))
-    if (hasOpenInMushaf) {
-        primary += BayaanMenuItem(id = "mushaf", title = strings.get("sheets:whichAyah.openMushaf"))
-    }
-    if (hasPlayNext) {
-        primary += BayaanMenuItem(id = "play_next", title = strings.get("player:queue.playNext"))
-    }
-    if (hasAddToQueue) {
-        primary += BayaanMenuItem(id = "add_queue", title = strings.get("sheets:options.addToQueue"))
-    }
-
+    // RN's rows in RN's order (`options/surahOptions.tsx`), then what only this app offers.
     val library = mutableListOf<BayaanMenuItem>()
     if (hasToggleLove) {
         library += BayaanMenuItem(
@@ -110,9 +97,6 @@ fun buildSurahDropdownEntries(
             checked = isLoved,
         )
     }
-    if (hasAddToPlaylist) {
-        library += BayaanMenuItem(id = "playlist", title = strings.get("sheets:options.addToCollection"))
-    }
     if (hasDownloadOrRemove) {
         library += BayaanMenuItem(
             id = "download",
@@ -121,8 +105,11 @@ fun buildSurahDropdownEntries(
             enabled = isDownloaded || !isDownloading,
         )
     }
-    if (hasSwitchReciter) {
-        library += BayaanMenuItem(id = "switch_reciter", title = strings.get("home:reciterBrowse.title"))
+    if (hasAddToQueue) {
+        library += BayaanMenuItem(id = "add_queue", title = strings.get("sheets:options.addToQueue"))
+    }
+    if (hasAddToPlaylist) {
+        library += BayaanMenuItem(id = "playlist", title = strings.get("sheets:options.addToCollection"))
     }
     if (hasShare) {
         library += BayaanMenuItem(id = "share", title = strings.get("common:actions.share"))
@@ -131,9 +118,20 @@ fun buildSurahDropdownEntries(
         library += BayaanMenuItem(id = "info", title = strings.get("sheets:options.learnAboutSurah"))
     }
 
+    val playback = mutableListOf(BayaanMenuItem(id = "play", title = strings.get("sheets:options.playNow")))
+    if (hasOpenInMushaf) {
+        playback += BayaanMenuItem(id = "mushaf", title = strings.get("sheets:whichAyah.openMushaf"))
+    }
+    if (hasPlayNext) {
+        playback += BayaanMenuItem(id = "play_next", title = strings.get("player:queue.playNext"))
+    }
+    if (hasSwitchReciter) {
+        playback += BayaanMenuItem(id = "switch_reciter", title = strings.get("home:reciterBrowse.title"))
+    }
+
     return buildList {
-        if (primary.isNotEmpty()) add(BayaanMenuGroup(id = "primary", items = primary))
         if (library.isNotEmpty()) add(BayaanMenuGroup(id = "library", items = library))
+        add(BayaanMenuGroup(id = "playback", items = playback))
     }
 }
 
@@ -240,6 +238,8 @@ fun SurahOptionsModalSheet(
     onSwitchReciter: (() -> Unit)? = null,
     downloadProgress: Float? = null,
     onGoToReciter: (() -> Unit)? = null,
+    /** The line below the name; without a reciter it is the surah's meaning. */
+    reciterName: String? = null,
 ) {
     var showInfo by rememberSaveable(surah.id) { mutableStateOf(false) }
     if (showInfo) {
@@ -250,215 +250,200 @@ fun SurahOptionsModalSheet(
     val colors = Bayaan.colors
     val type = Bayaan.type
     val strings = LocalBayaanStrings.current
-    val glyphFont = rememberSurahNamesGlyphFontFamily()
     val displayName = surahDisplayName(surah, strings.isRtl)
+    val subtitle = reciterName?.takeIf { it.isNotBlank() } ?: surahMeaningOrNull(surah, strings.isRtl)
+    fun closing(action: () -> Unit): () -> Unit = {
+        onDismiss()
+        action()
+    }
 
     AdaptiveActionSheet(
         onDismiss = onDismiss,
         tabletPresentation = TabletSheetPresentation.MENU,
         paneLabel = displayName,
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(bottom = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                .padding(top = 4.dp, bottom = 14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            Box(
-                modifier = Modifier
-                    .size(width = 56.dp, height = 42.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(colors.sheetCard),
-                contentAlignment = Alignment.Center,
-            ) {
+            Text(
+                text = displayName,
+                style = type.style(18f, FontWeight.Bold),
+                color = colors.text,
+                textAlign = TextAlign.Center,
+            )
+            if (subtitle != null) {
                 Text(
-                    text = SurahGlyphMap.glyphFor(surah.id),
-                    fontFamily = glyphFont,
-                    fontSize = with(LocalDensity.current) { 20.dp.toSp() },
-                    color = colors.text,
-                )
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "${bayaanNumber(surah.id)}. $displayName",
-                    style = type.style(16f, FontWeight.Bold),
-                    color = colors.text,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = bayaanPlural("home:surahItem.verses", surah.versesCount.toLong()),
-                    style = type.style(12.5f, FontWeight.Normal),
-                    color = colors.textSecondary,
+                    text = subtitle,
+                    style = type.style(13f, FontWeight.Medium),
+                    color = colors.textTertiary,
+                    textAlign = TextAlign.Center,
                 )
             }
         }
-
-        HorizontalDivider(color = colors.hairline)
-        Spacer(modifier = Modifier.height(6.dp))
 
         // Scrolls so the last options stay reachable in landscape and at large font sizes.
         Column(
             modifier = Modifier
                 .weight(1f, fill = false)
                 .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            SurahOptionRow(
-                icon = BayaanIcon.Play,
-                label = bayaanString("sheets:options.playNow"),
-                onClick = {
-                    onDismiss()
-                    onPlayNow()
+            // RN's card, then what only this app offers.
+            SurahOptionsCard(
+                buildList {
+                    if (onToggleLove != null) {
+                        val label = if (isLoved) "sheets:options.removeFromLoved" else "sheets:options.addToLoved"
+                        add(SurahOption(strings.get(label), BayaanIcon.Heart, isFilled = isLoved, onClick = closing(onToggleLove)))
+                    }
+                    if (onDownloadOrRemove != null) {
+                        add(
+                            SurahOption(
+                                label = surahDownloadOptionLabel(strings, isDownloaded, isDownloading, downloadProgress),
+                                icon = if (isDownloaded) BayaanIcon.Trash else null,
+                                vector = BayaanMushafIcons.ArrowDown,
+                                isEnabled = isDownloaded || !isDownloading,
+                                tag = "surah_option_download_or_remove",
+                                onClick = closing(onDownloadOrRemove),
+                            ),
+                        )
+                    }
+                    if (onAddToQueue != null) {
+                        add(
+                            SurahOption(
+                                label = strings.get("sheets:options.addToQueue"),
+                                icon = BayaanIcon.Queue,
+                                isFilled = true,
+                                rotation = 180f,
+                                onClick = closing(onAddToQueue),
+                            ),
+                        )
+                    }
+                    if (onAddToPlaylist != null) {
+                        add(
+                            SurahOption(
+                                label = strings.get("sheets:options.addToCollection"),
+                                vector = FeatherPlusCircleVector,
+                                onClick = closing(onAddToPlaylist),
+                            ),
+                        )
+                    }
+                    if (onShare != null) {
+                        add(SurahOption(strings.get("common:actions.share"), BayaanIcon.Share, onClick = closing(onShare)))
+                    }
+                    if (onGoToReciter != null) {
+                        add(
+                            SurahOption(
+                                label = strings.get("sheets:options.goToReciter"),
+                                vector = A5FeatherIcons.ProfileOutline,
+                                onClick = closing(onGoToReciter),
+                            ),
+                        )
+                    }
+                    add(
+                        SurahOption(
+                            label = strings.get("sheets:options.learnAboutSurah"),
+                            vector = A5FeatherIcons.LearnAbout,
+                            tag = "surah_option_learn_about",
+                            onClick = { showInfo = true },
+                        ),
+                    )
                 },
             )
-            if (onOpenInMushaf != null) {
-                SurahOptionRow(
-                    icon = BayaanIcon.Quran,
-                    label = bayaanString("sheets:whichAyah.openMushaf"),
-                    onClick = {
-                        onDismiss()
-                        onOpenInMushaf()
-                    },
-                )
-            }
-            if (onPlayNext != null) {
-                SurahOptionRow(
-                    icon = BayaanIcon.Next,
-                    label = bayaanString("player:queue.playNext"),
-                    onClick = {
-                        onDismiss()
-                        onPlayNext()
-                    },
-                )
-            }
-            if (onAddToQueue != null) {
-                SurahOptionRow(
-                    icon = BayaanIcon.Queue,
-                    label = bayaanString("sheets:options.addToQueue"),
-                    onClick = {
-                        onDismiss()
-                        onAddToQueue()
-                    },
-                )
-            }
-            if (onToggleLove != null) {
-                SurahOptionRow(
-                    icon = BayaanIcon.Heart,
-                    filled = isLoved,
-                    label = bayaanString(
-                        if (isLoved) "sheets:options.removeFromLoved" else "sheets:options.addToLoved",
-                    ),
-                    onClick = {
-                        onDismiss()
-                        onToggleLove()
-                    },
-                )
-            }
-            if (onAddToPlaylist != null) {
-                SurahOptionRow(
-                    icon = BayaanIcon.Playlist,
-                    label = bayaanString("sheets:options.addToCollection"),
-                    onClick = {
-                        onDismiss()
-                        onAddToPlaylist()
-                    },
-                )
-            }
-            if (onDownloadOrRemove != null) {
-                SurahOptionRow(
-                    icon = if (isDownloaded) BayaanIcon.Trash else BayaanIcon.Download,
-                    label = surahDownloadOptionLabel(strings, isDownloaded, isDownloading, downloadProgress),
-                    enabled = isDownloaded || !isDownloading,
-                    onClick = {
-                        onDismiss()
-                        onDownloadOrRemove()
-                    },
-                    modifier = Modifier.testTag("surah_option_download_or_remove"),
-                )
-            }
-            if (onSwitchReciter != null) {
-                SurahOptionRow(
-                    imageVector = A5FeatherIcons.ProfileOutline,
-                    label = bayaanString("home:reciterBrowse.title"),
-                    onClick = {
-                        onDismiss()
-                        onSwitchReciter()
-                    },
-                )
-            }
-            if (onShare != null) {
-                SurahOptionRow(
-                    icon = BayaanIcon.Share,
-                    label = bayaanString("common:actions.share"),
-                    onClick = {
-                        onDismiss()
-                        onShare()
-                    },
-                )
-            }
-            if (onGoToReciter != null) {
-                SurahOptionRow(
-                    imageVector = A5FeatherIcons.ProfileOutline,
-                    label = bayaanString("sheets:options.goToReciter"),
-                    onClick = {
-                        onDismiss()
-                        onGoToReciter()
-                    },
-                )
-            }
-            SurahOptionRow(
-                imageVector = A5FeatherIcons.LearnAbout,
-                label = bayaanString("sheets:options.learnAboutSurah"),
-                onClick = { showInfo = true },
-                modifier = Modifier.testTag("surah_option_learn_about"),
+            SurahOptionsCard(
+                buildList {
+                    add(SurahOption(strings.get("sheets:options.playNow"), BayaanIcon.Play, onClick = closing(onPlayNow)))
+                    if (onOpenInMushaf != null) {
+                        add(
+                            SurahOption(
+                                label = strings.get("sheets:whichAyah.openMushaf"),
+                                icon = BayaanIcon.Quran,
+                                onClick = closing(onOpenInMushaf),
+                            ),
+                        )
+                    }
+                    if (onPlayNext != null) {
+                        add(SurahOption(strings.get("player:queue.playNext"), BayaanIcon.Next, onClick = closing(onPlayNext)))
+                    }
+                    if (onSwitchReciter != null) {
+                        add(
+                            SurahOption(
+                                label = strings.get("home:reciterBrowse.title"),
+                                vector = A5FeatherIcons.ProfileOutline,
+                                onClick = closing(onSwitchReciter),
+                            ),
+                        )
+                    }
+                },
             )
         }
     }
 }
 
+private class SurahOption(
+    val label: String,
+    val icon: BayaanIcon? = null,
+    val vector: ImageVector? = null,
+    val isFilled: Boolean = false,
+    val isEnabled: Boolean = true,
+    val rotation: Float = 0f,
+    val tag: String? = null,
+    val onClick: () -> Unit,
+)
+
+/** `card`, `option` and `divider` of `SurahOptionsSheet.tsx`. */
 @Composable
-private fun SurahOptionRow(
-    label: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    icon: BayaanIcon? = null,
-    imageVector: ImageVector? = null,
-    filled: Boolean = false,
-    enabled: Boolean = true,
-) {
+private fun SurahOptionsCard(options: List<SurahOption>) {
     val colors = Bayaan.colors
-    val type = Bayaan.type
-    Row(
-        modifier = modifier
+    val shape = RoundedCornerShape(12.dp)
+    Column(
+        modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .clickable(enabled = enabled, onClick = onClick)
-            .alpha(if (enabled) 1f else 0.4f)
-            .padding(horizontal = 8.dp, vertical = 13.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
+            .clip(shape)
+            .background(colors.text(0.04f), shape)
+            .border(1.dp, colors.text(0.06f), shape),
     ) {
-        if (icon != null) {
-            BayaanIconImage(
-                icon = icon,
-                contentDescription = null,
-                filled = filled,
-                tint = colors.text,
-                modifier = Modifier.size(20.dp),
-            )
-        } else if (imageVector != null) {
-            Icon(
-                imageVector = imageVector,
-                contentDescription = null,
-                tint = colors.text,
-                modifier = Modifier.size(20.dp),
-            )
+        options.forEachIndexed { index, option ->
+            if (index > 0) {
+                HorizontalDivider(
+                    modifier = Modifier.padding(horizontal = 14.dp),
+                    thickness = 1.dp,
+                    color = colors.text(0.06f),
+                )
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(option.tag?.let { Modifier.testTag(it) } ?: Modifier)
+                    .clickable(enabled = option.isEnabled, role = Role.Button, onClick = option.onClick)
+                    .alpha(if (option.isEnabled) 1f else 0.5f)
+                    .heightIn(min = 44.dp)
+                    .padding(horizontal = 14.dp, vertical = 11.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                val iconModifier = Modifier.size(18.dp).rotate(option.rotation)
+                if (option.icon != null) {
+                    BayaanIconImage(
+                        icon = option.icon,
+                        contentDescription = null,
+                        filled = option.isFilled,
+                        tint = colors.text,
+                        modifier = iconModifier,
+                    )
+                } else if (option.vector != null) {
+                    Icon(option.vector, contentDescription = null, tint = colors.text, modifier = iconModifier)
+                }
+                Text(
+                    text = option.label,
+                    style = Bayaan.type.style(14f, FontWeight.SemiBold),
+                    color = colors.text,
+                    modifier = Modifier.weight(1f),
+                )
+            }
         }
-        Text(
-            text = label,
-            style = type.style(15f, FontWeight.Medium),
-            color = colors.text,
-        )
     }
 }

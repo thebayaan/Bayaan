@@ -1371,6 +1371,7 @@ fun ReciterDetailScreen(
                     modifier = Modifier.statusBarsPadding(),
                     title = displayName,
                     titleAlpha = { titleAlpha },
+                    isPhone = !isTablet,
                 )
                 if (isFirstListPending) {
                     Box(

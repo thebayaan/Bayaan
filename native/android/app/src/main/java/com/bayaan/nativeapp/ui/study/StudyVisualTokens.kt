@@ -4,8 +4,11 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
@@ -25,10 +28,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bayaan.nativeapp.core.BayaanApplication
 import com.bayaan.nativeapp.core.model.MushafScript
+import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.ui.mushaf.FontCopies
 import com.bayaan.nativeapp.ui.mushaf.MarksFont
 import com.bayaan.nativeapp.ui.theme.BayaanColors
 import com.bayaan.nativeapp.ui.theme.ReadingThemeSpec
+import com.bayaan.nativeapp.ui.theme.verticalDp
 import java.io.File
 
 // ── Study Visual Tokens (100% derived from canonical A1 BayaanColors / ReadingThemeSpec) ──
@@ -118,6 +123,30 @@ internal fun StudyCard(
     ) {
         Column(modifier = Modifier.fillMaxWidth(), content = content)
     }
+}
+
+/** The rule above each translation and above the tafsir. */
+@Composable
+internal fun StudySectionDivider(palette: StudyPalette) {
+    HorizontalDivider(
+        thickness = 1.dp,
+        color = palette.rowDivider,
+        modifier = Modifier.padding(vertical = verticalDp(12f)),
+    )
+}
+
+/** The name over a translation or tafsir, in capitals where the script has them. */
+@Composable
+internal fun StudySectionLabel(name: String, palette: StudyPalette, modifier: Modifier = Modifier) {
+    val isLatin = LocalBayaanStrings.current.allowsLetterSpacing && !startsRightToLeft(name)
+    Text(
+        text = if (isLatin) name.uppercase() else name,
+        fontSize = 10.5.sp,
+        fontWeight = FontWeight.SemiBold,
+        letterSpacing = if (isLatin) 1.1.sp else 0.sp,
+        color = palette.textTertiary,
+        modifier = modifier,
+    )
 }
 
 /**

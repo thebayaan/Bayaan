@@ -60,11 +60,12 @@ fun CreditsPage(
     ) {
         Text(
             text = strings.format("settings:credits.intro", mapOf("appName" to appName)),
-            style = Bayaan.type.style(14f, FontWeight.Normal, lineHeight = 20f),
-            color = colors.text(0.68f),
+            style = Bayaan.type.style(13f, FontWeight.Normal, lineHeight = 20f),
+            color = colors.textTertiary,
+            textAlign = TextAlign.Center,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 18.dp, vertical = 14.dp),
+                .padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 10.dp),
         )
 
         sections.forEach { section ->

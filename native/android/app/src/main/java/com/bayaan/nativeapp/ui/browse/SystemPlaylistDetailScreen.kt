@@ -624,6 +624,7 @@ fun SystemPlaylistDetailScreen(
 
         SurahOptionsModalSheet(
             surah = optSurah,
+            reciterName = rec?.let { reciterLocalizedName(it, strings.isRtl) },
             onDismiss = { optionsTarget = null },
             onPlayNow = { playPlaylist(startIndex = idx, shuffle = false) },
             onOpenInMushaf = { onOpenSurahInMushaf(optSurah) },

@@ -252,7 +252,7 @@ def playlist():
     tap("Create New Playlist")
     tap("Playlist Name")
     type_text("First name")
-    tap("Create")
+    tap("Save")
     for name in names:
         open_link(RECITER_LINK)
         surah_options(name)

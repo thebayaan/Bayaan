@@ -83,7 +83,7 @@ internal fun PhoneFlatReciterHeader(
             .fillMaxWidth()
             .background(colors.background)
             .padding(horizontal = 20.dp)
-            .padding(top = 6.dp, bottom = 14.dp),
+            .padding(top = 10.dp, bottom = 14.dp),
     ) {
         // 48dp squircle portrait + inline 12sp SemiBold metadata (ReciterHeader/index.tsx:93-116, A5B-R2-V05)
         Row(
