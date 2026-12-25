@@ -138,6 +138,11 @@ public struct MushafReadingThemeSpec: Sendable, Equatable {
         text.opacity(0.08)
     }
 
+    /// Exact `styles/colorSchemes.ts` `textTertiary` (`#48646b` light / `#888888` dark).
+    public var textTertiary: Color {
+        Color(bayaanHex: isDark ? "#888888" : "#48646b")
+    }
+
     /// Bayaan section header muted label (`textSecondary @ 55%`).
     public var sectionLabelColor: Color {
         textSecondary.opacity(0.55)

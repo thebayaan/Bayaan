@@ -15,6 +15,8 @@ extension MushafReaderView {
             }
             .onChange(of: deepLinkTarget?.id) { _, _ in
                 if let target = deepLinkTarget {
+                    // The root closes the sheets of the coordinator; this one is the reader's own.
+                    showQuickJump = false
                     openDeepLink(target)
                 }
             }

@@ -83,11 +83,18 @@ final class AppWalkListeningUITests: AppWalkCase {
         tap(element("queue_clear_up_next"), "Clear Up Next")
         see(element("queue_nothing_next"), "an empty Up Next")
         shot("cleared")
-        // Once the list drew the system's white behind the head of the queue.
-        let window = app.windows.firstMatch.frame.height
-        let head = color(x: 0.01, y: element("queue_repeat_chip").frame.midY / window)
-        let list = color(x: 0.01, y: element("queue_nothing_next").frame.midY / window)
-        note(zip(head, list).allSatisfy { abs($0 - $1) <= 4 }, "the head of the queue is \(head), the list \(list)")
+        // Once the list drew the system's white or black behind the head of the queue.
+        for appearance in [XCUIDevice.Appearance.light, .dark] {
+            XCUIDevice.shared.appearance = appearance
+            waitForStillScreen()
+            shot(appearance == .dark ? "head-dark" : "head-light")
+            let window = app.windows.firstMatch.frame.height
+            let head = color(x: 0.01, y: element("queue_repeat_chip").frame.midY / window)
+            let list = color(x: 0.01, y: element("queue_nothing_next").frame.midY / window)
+            note(zip(head, list).allSatisfy { abs($0 - $1) <= 4 }, "the head of the queue is \(head), the list \(list)")
+        }
+        XCUIDevice.shared.appearance = .light
+        waitForStillScreen()
         tap(element("player_close_button"), "the button that minimises the player")
         waitForStillScreen()
 

@@ -236,12 +236,7 @@ extension WordStudyContentView {
                             Button {
                                 morphShowMore.toggle()
                             } label: {
-                                Text(toggleLabel)
-                                    .font(BayaanFont.ui(size: 12, weight: .semibold, language: language))
-                                    .foregroundStyle(themeSpec.text)
-                                    .padding(.horizontal, 6)
-                                    .padding(.vertical, 3)
-                                    .bayaanPointerHover(cornerRadius: 6)
+                                moreLabel(toggleLabel)
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
                         }
@@ -286,18 +281,16 @@ extension WordStudyContentView {
                                 .multilineTextAlignment(.leading)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                             if isLong {
-                                Button(
-                                    isOpen
-                                        ? tr("common:actions.showLess", en: "Show less", ar: "عرض أقل")
-                                        : tr("common:actions.showMore", en: "Show more", ar: "عرض المزيد")
-                                ) {
+                                Button {
                                     if isOpen { expandedGharibIds.remove(entry.id) } else { expandedGharibIds.insert(entry.id) }
+                                } label: {
+                                    moreLabel(
+                                        isOpen
+                                            ? tr("common:actions.showLess", en: "Show less", ar: "عرض أقل")
+                                            : tr("common:actions.showMore", en: "Show more", ar: "عرض المزيد")
+                                    )
                                 }
-                                .font(BayaanFont.ui(size: 12, weight: .semibold, language: language))
-                                .foregroundStyle(themeSpec.text)
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 3)
-                                .bayaanPointerHover(cornerRadius: 6)
+                                .buttonStyle(.plain)
                             }
                             if let src = gharibSourcesById[entry.sourceId] {
                                 Text("\(src.nameAr) — \(src.authorAr)")
@@ -493,6 +486,17 @@ extension WordStudyContentView {
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// "Show more" and "Show less", with room for a finger.
+    private func moreLabel(_ text: String) -> some View {
+        Text(text)
+            .font(BayaanFont.ui(size: 12, weight: .semibold, language: language))
+            .foregroundStyle(themeSpec.text)
+            .padding(.horizontal, 6)
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+            .bayaanPointerHover(cornerRadius: 6)
     }
 
     /// Both analyses read the word the same way.

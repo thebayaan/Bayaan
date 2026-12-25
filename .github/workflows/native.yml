@@ -1302,7 +1302,7 @@ jobs:
       group: native-ios-${{ github.ref }}
       cancel-in-progress: ${{ github.event_name == 'pull_request' }}
     runs-on: macos-26
-    timeout-minutes: 150
+    timeout-minutes: 180
     defaults:
       run:
         working-directory: native
@@ -1446,7 +1446,7 @@ jobs:
       - name: Open the app in simulators
         id: smoke
         if: always() && steps.build.outcome == 'success'
-        timeout-minutes: 25
+        timeout-minutes: 45
         run: |
           app=ios/DerivedData/Build/Products/Debug-iphonesimulator/Bayaan.app
           result=0

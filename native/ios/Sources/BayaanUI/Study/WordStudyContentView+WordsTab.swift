@@ -133,7 +133,7 @@ extension WordStudyContentView {
                 )
             )
             .font(BayaanFont.ui(size: 11, weight: .regular, language: language))
-            .foregroundStyle(themeSpec.textSecondary.opacity(0.60))
+            .foregroundStyle(themeSpec.text.opacity(0.80))
             .padding(.top, 4)
         }
     }

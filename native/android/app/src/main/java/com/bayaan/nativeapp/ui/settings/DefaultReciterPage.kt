@@ -139,8 +139,9 @@ fun DefaultReciterPage(
             filteredReciters = allCompleteReciters
         } else {
             filteredReciters = withContext(ioDispatcher) {
+                // Within these only: a better match without a complete Quran would keep out the rest.
                 val rankedIds = runCatching {
-                    resolvedEngine?.rankReciters(trimmed, 500u, null)?.map { it.reciterId }
+                    resolvedEngine?.rankRecitersWithin(trimmed, allCompleteReciters.map { it.id })
                 }.getOrNull()
                 if (rankedIds != null) {
                     val byId = allCompleteReciters.associateBy { it.id }
