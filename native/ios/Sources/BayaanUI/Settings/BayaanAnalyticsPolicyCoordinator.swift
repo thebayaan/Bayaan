@@ -409,6 +409,7 @@ public final class BayaanAnalyticsPolicyCoordinator {
     @ObservationIgnored private let now: () -> Date
     @ObservationIgnored private var sessionStartedAt: Date
     @ObservationIgnored private var listenedMsAtSessionStart = 0
+    @ObservationIgnored private var reportsBeforeConsent: [CrashReport] = []
     #if canImport(MetricKit)
     @ObservationIgnored private var crashReceiver: CrashReportReceiver?
     #endif
@@ -462,6 +463,7 @@ public final class BayaanAnalyticsPolicyCoordinator {
             releaseTag: releaseTag,
             dist: SettingsAppVersion.buildNumber,
             dsn: sentryDsn,
+            userId: postHogClient.distinctId,
             queueDirectory: queueDirectory,
             transport: sentryTransport
         )
@@ -514,6 +516,12 @@ public final class BayaanAnalyticsPolicyCoordinator {
         } else {
             sentryClient.discardPending()
         }
+        let waiting = reportsBeforeConsent
+        reportsBeforeConsent.removeAll()
+        guard isGranted, !waiting.isEmpty else { return }
+        Task {
+            for crash in waiting { await report(crash) }
+        }
     }
 
     public func captureEvent(_ event: String, properties: [String: String] = [:]) {
@@ -543,7 +551,7 @@ public final class BayaanAnalyticsPolicyCoordinator {
         return await sentryClient.flush()
     }
 
-    /// Reports the crashes of earlier launches from now on. A build without a DSN has nowhere to send them.
+    /// Reports the crashes of earlier launches, and hangs, from now on. A build without a DSN has nowhere to send them.
     public func startCrashReports() {
         #if canImport(MetricKit)
         guard crashReceiver == nil, !sentryClient.dsn.isEmpty else { return }
@@ -557,6 +565,11 @@ public final class BayaanAnalyticsPolicyCoordinator {
 
     @discardableResult
     func report(_ crash: CrashReport) async -> Bool {
+        guard settingsStore.hasHydratedAnalyticsConsent else {
+            // `syncConsentToSDK` decides about it.
+            reportsBeforeConsent.append(crash)
+            return false
+        }
         let engine = settingsStore.engine
         let releaseTag = engine.settingsSentryReleaseTag(
             appId: engine.settingsAboutMetadata().iosBundleId,
@@ -579,6 +592,11 @@ public final class BayaanAnalyticsPolicyCoordinator {
         }
         if let event = step.emittedEvent, policyStatus.canCapturePosthog {
             onCaptureLifecycleEvent?(event)
+        }
+        switch step.emittedEvent {
+        case .appOpened: sentryClient.resumeSession(at: now())
+        case .appBackgrounded: sentryClient.pauseSession(at: now())
+        case nil: break
         }
     }
 

@@ -18,11 +18,20 @@ public final class BayaanSentryClient {
         /// An error can be sent in a later session than it happened in.
         public let capturedAt: Date
         public var crash: CrashReport?
+        var session: SentrySession.Update?
     }
 
     public let dsn: String
     public let releaseTag: String
     public let dist: String
+    /// The names that the React Native app's SDK gives a debug and a release build.
+    #if DEBUG
+    public static let environment = "development"
+    #else
+    public static let environment = "production"
+    #endif
+    /// The anonymous ID of this installation, by which Sentry counts how many are affected.
+    let userId: String
     public let tracesSampleRate: Double
     public let enableAutoSessionTracking: Bool
 
@@ -41,16 +50,24 @@ public final class BayaanSentryClient {
     private var envelopesBeingSent: [CapturedEnvelope] = []
     /// Nothing may replace the stored errors before they are read.
     private var hasReadQueueFile = false
+    private var session: SentrySession?
+    /// The one that an earlier launch left open. It crashed if the system says so soon after the start.
+    private var interruptedSession: SentrySession?
+    private var interruptedSessionTask: Task<Void, Never>?
+    private let sessionFile: TelemetryQueueFile<SentrySession>?
+    private var hasReadSessionFile = false
 
     /// Default of the Sentry SDK (`maxCacheItems`). The oldest errors go first.
     static let maxPendingEnvelopes = 30
     private static let retryDelay: Duration = .seconds(30)
+    private static let waitForCrashReport: Duration = .seconds(20)
 
     public init(
         config: TelemetryConfigModel,
         releaseTag: String,
         dist: String = SettingsAppVersion.buildNumber,
         dsn: String? = nil,
+        userId: String = "",
         queueDirectory: URL? = nil,
         isEnabledProvider: @escaping () -> Bool = { false },
         transport: TelemetryHTTPTransport? = nil
@@ -62,6 +79,10 @@ public final class BayaanSentryClient {
         self.queueFile = self.dsn.isEmpty
             ? nil
             : queueDirectory.map { TelemetryQueueFile(directory: $0, name: "errors") }
+        self.sessionFile = self.dsn.isEmpty
+            ? nil
+            : queueDirectory.map { TelemetryQueueFile(directory: $0, name: "session") }
+        self.userId = userId
         self.releaseTag = releaseTag
         self.dist = dist
         self.tracesSampleRate = config.sentryTracesSampleRate
@@ -87,6 +108,8 @@ public final class BayaanSentryClient {
             context: context,
             capturedAt: Date()
         ))
+        session?.errors += 1
+        saveSession()
         return true
     }
 
@@ -103,10 +126,90 @@ public final class BayaanSentryClient {
             releaseTag: releaseTag,
             dist: crash.buildNumber,
             context: [:],
-            capturedAt: crash.crashedAt,
+            capturedAt: crash.happenedAt,
             crash: crash
         ))
+        if crash.kind == .crash {
+            closeInterruptedSession(crashedAt: crash.happenedAt)
+        }
         return true
+    }
+
+    // MARK: - Sessions
+
+    /// The app is in front.
+    func resumeSession(at now: Date = Date()) {
+        guard enableAutoSessionTracking, !dsn.isEmpty, isEnabledProvider() else { return }
+        if !hasReadSessionFile {
+            hasReadSessionFile = true
+            var stored = sessionFile?.load() ?? []
+            interruptedSession = stored.popLast()
+            // Of these no report came while the app was open.
+            for old in stored {
+                add(.init(session: old, status: .exited, at: old.leftAt ?? old.startedAt, isFirst: false))
+            }
+            if interruptedSession != nil {
+                interruptedSessionTask = Task { [weak self] in
+                    try? await Task.sleep(for: Self.waitForCrashReport)
+                    guard !Task.isCancelled, let self else { return }
+                    self.closeInterruptedSession(crashedAt: nil)
+                    await self.flush()
+                }
+            }
+        }
+        if var current = session {
+            guard let leftAt = current.leftAt else { return }
+            if now.timeIntervalSince(leftAt) < SentrySession.longestBreak {
+                current.leftAt = nil
+                session = current
+                saveSession()
+                return
+            }
+            add(.init(session: current, status: .exited, at: leftAt, isFirst: false))
+        }
+        let new = SentrySession(startedAt: now, releaseTag: releaseTag)
+        session = new
+        saveSession()
+        add(.init(session: new, status: .ok, at: now, isFirst: true))
+        Task { await flush() }
+    }
+
+    /// The app has left the screen. The session ends if the user stays away.
+    func pauseSession(at now: Date = Date()) {
+        guard session != nil else { return }
+        session?.leftAt = now
+        saveSession()
+    }
+
+    /// A crash after the app had left the screen does not count for the session, as nobody was in it.
+    func closeInterruptedSession(crashedAt: Date?) {
+        interruptedSessionTask?.cancel()
+        interruptedSessionTask = nil
+        guard let old = interruptedSession else { return }
+        interruptedSession = nil
+        saveSession()
+        guard isEnabledProvider() else { return }
+        let status: SentrySession.Status = crashedAt != nil && old.leftAt == nil ? .crashed : .exited
+        let end = old.leftAt ?? crashedAt ?? old.startedAt
+        add(.init(session: old, status: status, at: max(end, old.startedAt), isFirst: false))
+    }
+
+    private func saveSession() {
+        guard hasReadSessionFile else { return }
+        // The older one stays stored until it is known how it ended.
+        sessionFile?.save([interruptedSession, session].compactMap { $0 })
+    }
+
+    private func add(_ update: SentrySession.Update) {
+        add(CapturedEnvelope(
+            eventId: Self.newEventId(),
+            message: "",
+            releaseTag: update.session.releaseTag,
+            dist: dist,
+            context: [:],
+            capturedAt: update.at,
+            session: update
+        ))
     }
 
     private static func newEventId() -> String {
@@ -125,6 +228,12 @@ public final class BayaanSentryClient {
         droppedBeforeSendCount += pendingEnvelopes.count
         pendingEnvelopes.removeAll()
         envelopesBeingSent.removeAll()
+        session = nil
+        interruptedSession = nil
+        interruptedSessionTask?.cancel()
+        interruptedSessionTask = nil
+        hasReadSessionFile = true
+        saveSession()
         retryTask?.cancel()
         retryTask = nil
         hasReadQueueFile = true
@@ -172,7 +281,7 @@ public final class BayaanSentryClient {
 
         var allSucceeded = true
         for (index, item) in toSend.enumerated() {
-            guard let body = Self.encodeEnvelopeBody(item, dsn: dsn) else {
+            guard let body = Self.encodeEnvelopeBody(item, dsn: dsn, userId: userId) else {
                 allSucceeded = false
                 continue
             }
@@ -251,12 +360,14 @@ public final class BayaanSentryClient {
         return ParsedDSN(envelopeURL: envelopeURL, publicKey: publicKey)
     }
 
-    private static func encodeEnvelopeBody(_ item: CapturedEnvelope, dsn: String) -> Data? {
-        let headerObj: [String: Any] = [
-            "event_id": item.eventId,
-            "dsn": dsn,
-        ]
-        let itemHeaderObj: [String: Any] = ["type": "event"]
+    private static func encodeEnvelopeBody(_ item: CapturedEnvelope, dsn: String, userId: String) -> Data? {
+        if let session = item.session {
+            return lines([
+                ["dsn": dsn],
+                ["type": "session"],
+                session.sentryFields(environment: environment, userId: userId),
+            ])
+        }
         var eventPayloadObj: [String: Any] = [
             "event_id": item.eventId,
             "timestamp": item.capturedAt.timeIntervalSince1970,
@@ -264,27 +375,26 @@ public final class BayaanSentryClient {
             "platform": "cocoa",
             "release": item.releaseTag,
             "dist": item.dist,
+            "environment": environment,
             "message": item.message,
             "extra": item.context,
         ]
+        if !userId.isEmpty { eventPayloadObj["user"] = ["id": userId] }
         if let crash = item.crash {
             // The exception stands in for the message.
             eventPayloadObj["message"] = nil
-            eventPayloadObj.merge(crash.sentryFields) { _, new in new }
+            eventPayloadObj.merge(crash.sentryFields()) { _, new in new }
         }
-        guard let h1 = try? JSONSerialization.data(withJSONObject: headerObj),
-              let h2 = try? JSONSerialization.data(withJSONObject: itemHeaderObj),
-              let p = try? JSONSerialization.data(withJSONObject: eventPayloadObj)
-        else {
-            return nil
-        }
+        return lines([["event_id": item.eventId, "dsn": dsn], ["type": "event"], eventPayloadObj])
+    }
+
+    private static func lines(_ objects: [[String: Any]]) -> Data? {
         var out = Data()
-        out.append(h1)
-        out.append(0x0A)
-        out.append(h2)
-        out.append(0x0A)
-        out.append(p)
-        out.append(0x0A)
+        for object in objects {
+            guard let line = try? JSONSerialization.data(withJSONObject: object) else { return nil }
+            out.append(line)
+            out.append(0x0A)
+        }
         return out
     }
 }

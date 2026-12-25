@@ -315,7 +315,10 @@ fun VerseActionsSheet(
                             onToggleBookmark = {
                                 view.lightTap()
                                 scope.launch {
-                                    controller.toggleBookmark(pageNumber = pageNumber)
+                                    val wasBookmarked = controller.state.value.isBookmarked
+                                    if (controller.toggleBookmark(pageNumber = pageNumber) == wasBookmarked) {
+                                        context.showNothingSaved(strings)
+                                    }
                                     onDismiss()
                                 }
                             },

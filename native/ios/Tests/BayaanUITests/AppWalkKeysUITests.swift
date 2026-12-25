@@ -165,6 +165,7 @@ final class AppWalkKeysUITests: AppWalkCase {
         }
         note(properties["surah_id"] as? Int == 2, "playback_started names surah \(properties["surah_id"] ?? "nothing")")
         note(properties["platform"] as? String == "mobile", "the platform is \(properties["platform"] ?? "nothing")")
+        note(sessionCount() > 0, "no session for Sentry, which counts how many are free of crashes")
         note(Set(events().compactMap { $0["distinct_id"] as? String }).count == 1, "more than one person, or none")
         note(Set(events().compactMap { $0["uuid"] as? String }).count == events().count, "an event was sent twice")
 
@@ -179,7 +180,7 @@ final class AppWalkKeysUITests: AppWalkCase {
             waitUntil(35) { false }
         }
         note(events().isEmpty, "without consent \(eventNames()) arrived")
-        note(errorCount() == 0, "without consent an error report arrived")
+        note(reports().isEmpty, "without consent something for Sentry arrived")
         shot("refused")
 
         // Events of a time without the server arrive later, once.
@@ -219,7 +220,8 @@ final class AppWalkKeysUITests: AppWalkCase {
 
     private func events() -> [[String: Any]] { ask("GET", "/_log")["events"] as? [[String: Any]] ?? [] }
     private func eventNames() -> [String] { events().compactMap { $0["event"] as? String } }
-    private func errorCount() -> Int { (ask("GET", "/_log")["errors"] as? [Any])?.count ?? 0 }
+    private func reports() -> [[String: Any]] { ask("GET", "/_log")["errors"] as? [[String: Any]] ?? [] }
+    private func sessionCount() -> Int { reports().filter { $0["type"] as? String == "session" }.count }
     private func count(_ kind: String) -> Int { ask("GET", "/_log")[kind] as? Int ?? 0 }
     private func forget() { ask("DELETE", "/_log") }
 

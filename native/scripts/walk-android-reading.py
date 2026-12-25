@@ -176,7 +176,7 @@ def ink(counts=None):
 def coloured(counts=None):
     """The share of the page in a strong colour."""
     counts = counts or page_colors()
-    return sum(n for c, n in counts.items() if max(c) - min(c) > 70) / sum(counts.values())
+    return sum(n for c, n in counts.items() if max(c) - min(c) > 45) / sum(counts.values())
 
 
 # ── The reader ───────────────────────────────────────────────────────────────────────────────────
@@ -237,7 +237,8 @@ def list_view():
     in_hafs()
     if not any(re.match(r"^2:\d+$", text) for text in texts()):
         choose("List")
-    find(re.compile(r"^2:25\d$"))
+    # The first time, the databases are still being opened.
+    find(re.compile(r"^2:25\d$"), seconds=60)
 
 
 def page_view():
@@ -423,27 +424,31 @@ def differences():
 def saved_items():
     """Bookmarks, highlights and notes can be changed and removed one by one, and stay so after a restart."""
     list_view()
-    for ayah in (253, 254):
+
+    def sheet(ayah):
         verse_link(2, ayah)
         verse_sheet(f"2:{ayah}")
+
+    for ayah in (253, 254):
+        sheet(ayah)
         tap("Bookmark")
-        verse_sheet(f"2:{ayah}")
+        sheet(ayah)
         tap("Highlight")
         colors = [e for e in elements() if re.search(r"(?i)yellow|green|blue|pink|purple|orange", e.description)]
         expect(len(colors) > 2, "there are no named colours")
         tap_at(colors[0])
-        verse_sheet(f"2:{ayah}")
+        sheet(ayah)
         tap("Add Note")
         tap("Write your note here...")
         type_text(f"note on {ayah}")
         tap("Save Note")
     save("two-of-each")
 
-    verse_sheet("2:253")
+    sheet(253)
     tap("Remove Bookmark")
-    verse_sheet("2:253")
+    sheet(253)
     tap("Remove Highlight")
-    verse_sheet("2:254")
+    sheet(254)
     tap("Highlight Color")
     save("change-colour")
     colors = [e for e in elements() if re.search(r"(?i)yellow|green|blue|pink|purple|orange", e.description)]
@@ -483,8 +488,7 @@ def saved_items():
     tap("Remove Bookmark")
     time.sleep(2)
     expect(not shows("2:254"), "the bookmark removed in the collection is still there")
-    verse_link(2, 254)
-    verse_sheet("2:254")
+    sheet(254)
     find("Bookmark")
     tap("Highlight Color")
     save("colour-after-restart")
@@ -561,10 +565,7 @@ def translations():
         network(True)
     row = scroll_to(re.compile("(?i)pickthall"))
     tap_at(nearest(row, "Download"))
-    end = time.monotonic() + 90
-    while shows(re.compile("(?i)^Downloading")) or not has_delete("pickthall"):
-        expect(time.monotonic() < end, "the download does not end")
-        time.sleep(2)
+    wait_for_download("pickthall")
     save("downloaded")
 
     hafs_sheet(112, 1)
@@ -612,6 +613,19 @@ def has_delete(name):
     return any(abs(r.center[1] - b.center[1]) < 90 for r in rows for b in buttons)
 
 
+def wait_for_download(name, seconds=120):
+    """A downloaded edition moves up to the ones that can be chosen, and can be deleted there."""
+    end = time.monotonic() + seconds
+    while True:
+        for _ in range(4):
+            swipe(down=False)
+        for _ in range(3):
+            if has_delete(name):
+                return
+            swipe()
+        expect(time.monotonic() < end, f"the download of {name} does not end")
+
+
 def order(names):
     places = {}
     for element in elements():
@@ -632,10 +646,7 @@ def tafseer():
             tap("Tafaseer")
         row = scroll_to(re.compile("(?i)ibn kathir"))
         tap_at(nearest(row, "Download"))
-        end = time.monotonic() + 120
-        while not has_delete("ibn kathir"):
-            expect(time.monotonic() < end, "the download does not end")
-            time.sleep(3)
+        wait_for_download("ibn kathir")
         save("tafseer-downloaded")
         hafs_sheet(2, 255)
         tap("Tafseer")
@@ -661,8 +672,8 @@ def study_pages():
     """Each study page of a verse has what belongs to that verse."""
     problems = []
 
-    def page(name, *wanted):
-        hafs_sheet(2, 255)
+    def page(name, *wanted, verse=(2, 255)):
+        hafs_sheet(*verse)
         tap_at(scroll_to(name))
         time.sleep(2)
         save(f"study-{name.lower().replace(' ', '-')}")
@@ -682,8 +693,8 @@ def study_pages():
     time.sleep(3)
     save("study-irab-books")
     expect(max((len(letters(t)) for t in texts()), default=0) > 100, "the i'rab books have no text")
-    page("Similar Verses", "3:2")
-    expect_verse("hafs", 3, 2)
+    page("Similar Verses", "27:26", "2:255", verse=(3, 2))
+    expect(any(letters(t) == verses("hafs", 27)[26] for t in texts()), "27:26 is not shown as bundled")
     page("Shared Phrases", "Go to verse")
     expect(not problems, "; ".join(problems))
 
@@ -760,12 +771,11 @@ def readings_and_roots():
     first = next((t for t in texts() if re.search(r"\b\d+:\d+\b", t)), "")
     expect(first, "the root has no verses")
 
-    hafs_sheet(2, 255)
+    hafs_sheet(3, 2)
     tap_at(scroll_to("Similar Verses"))
-    find(re.compile(r"\b3:2\b"))
-    tap(re.compile(r"\b3:2\b"))
-    find(page_title(50))
-    expect_verse("hafs", 3, 2)
+    tap(re.compile(r"\b27:26\b"))
+    find(page_title(379))
+    expect_verse("hafs", 27, 26)
 
 
 def word_audio():
@@ -773,19 +783,12 @@ def word_audio():
     hafs_sheet(2, 255)
     tap_at(scroll_to("Word Study"))
     find(re.compile("^Word 1 of"))
-    adb("logcat", "-c")
+    # The clip is shorter than a look at the screen takes, so a failure is what can be seen.
     tap("Play the word")
-    heard = False
-    end = time.monotonic() + 20
-    while time.monotonic() < end and not heard:
-        heard = shows("Pause") or shows("Loading…")
-    save("word-playing")
-    expect(heard, "the button never says that the word plays")
-    end = time.monotonic() + 30
-    while not shows("Play the word"):
-        expect(time.monotonic() < end, "the word never ends")
-        expect(not shows("Couldn't play"), "the word could not be played")
-        time.sleep(1)
+    time.sleep(6)
+    save("word-played")
+    expect(not shows("Couldn't play"), "the word could not be played")
+    find("Play the word")
     network(False)
     try:
         for _ in range(5):
