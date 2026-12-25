@@ -241,6 +241,31 @@ def upload():
     save("rn-upload")
 
 
+def share(name, activity):
+    """Shares a file with the app. The uri is the data too: `am` grants access only to that."""
+    adb("push", str(walk.out / "lab-upload.wav"), f"/sdcard/Download/{name}.wav")
+    shell(f"content call --uri content://media --method scan_file --arg /sdcard/Download/{name}.wav")
+    time.sleep(3)
+    listed = shell("content query --uri content://media/external/audio/media --projection _id:_display_name")
+    found = re.search(rf"_id=(\d+), _display_name={name}", listed)
+    if not found:
+        raise Failed(f"the media store does not list {name}")
+    uri = f"content://media/external/audio/media/{found.group(1)}"
+    shell(
+        f"am start -W -a android.intent.action.SEND -d {uri} -t audio/x-wav --eu android.intent.extra.STREAM {uri} "
+        f"--grant-read-uri-permission -n {activity}"
+    )
+    time.sleep(10)
+    save(f"shared-{name}")
+    if name not in shell(f"grep -rl {name} {DATA}/files 2>/dev/null; ls {DATA}/files/user-recitations; "
+                         f"sqlite3 {DATA}/files/SQLite/uploads.db 'SELECT original_filename FROM uploaded_recitations'"):
+        raise Failed("nothing was imported")
+
+
+def share_old():
+    share("shared-old", f"{PACKAGE}/.MainActivity")
+
+
 def listen():
     """Plays on from the second surah, so that a queue, a place in it and a position are saved."""
     open_nasser()
@@ -336,7 +361,7 @@ def use_old_app(rn):
     for action in (
         favourite, love, playlist, playlist_second, download, bookmark, highlight, note, dhikr, tasbeeh, old_settings,
         translation,
-        listen, last_page, upload, collection,
+        listen, last_page, upload, share_old, collection,
     ):
         step(action.__name__, restarted(action))
     time.sleep(3)
@@ -615,6 +640,9 @@ def run(rn, native):
     pull_data("new-second")
     compare("rn", "new")
     compare("rn", "new-second")
+    start_new()
+    time.sleep(8)
+    step("share with the new app", lambda: share("shared-new", NATIVE_ACTIVITY))
     case("reader", "rn-reader", native, rn)
     case("arabic", "rn-arabic", native, rn)
     for seconds in (0.4, 0.7, 1.0, 1.3, 1.6, 2.0, 2.5):
