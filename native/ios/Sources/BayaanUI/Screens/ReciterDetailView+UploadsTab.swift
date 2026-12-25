@@ -16,6 +16,7 @@ extension ReciterDetailView {
         VStack(alignment: .leading, spacing: BayaanScale.ms(12)) {
             // `Add Recitation` Button
             Button {
+                guard swipeTapGuard.allowsTap() else { return }
                 showUploadFileImporter = true
             } label: {
                 HStack(spacing: BayaanScale.ms(8)) {
