@@ -28,7 +28,7 @@ from walk_android_phone import (  # noqa: E402
     PACKAGE, PLAYING, adb, back, back_to_home_tab, become_root, count, counted, elements, expect, find,
     go_home, headset, is_checked, keep_crash, listening, network, network_speed, open_counter, open_link, open_tab,
     open_verse_sheet, play, playback, put_database, restart, save, scroll_to, shell, shows, skip_welcome, start_app,
-    stop_app, tap, tap_at, texts, type_text, wait_for, walk,
+    stop_app, tap, tap_at, type_text, wait_for, walk,
 )
 
 ANALYTICS = "Share anonymous usage data"
@@ -171,6 +171,10 @@ def small_player():
     return bar[:2]
 
 
+def above_the_small_player():
+    return [e.text for e in elements() if e.text and e.box[1] < 2000]
+
+
 def collection(section):
     if section in ("Playlists", "Downloads"):
         open_link(f"bayaan://collection/{section.lower()}")
@@ -178,7 +182,7 @@ def collection(section):
         open_tab("Collection")
         tap_at(scroll_to(section))
     time.sleep(3)
-    return texts()
+    return above_the_small_player()
 
 
 def look_at_saved_things(when):
@@ -190,7 +194,7 @@ def look_at_saved_things(when):
     collection("Playlists")
     tap("Walk")
     time.sleep(2)
-    seen["Walk"] = [t for t in texts() if re.search(rf"^\d+\. |Alafasi|{GONE}|Salamah", t)]
+    seen["Walk"] = [t for t in above_the_small_player() if re.search(rf"^\d+\. |Alafasi|{GONE}|Salamah", t)]
     save(f"{when}-playlist")
     back_to_home_tab()
     save(f"{when}-home")

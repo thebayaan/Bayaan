@@ -27,6 +27,7 @@ import com.bayaan.nativeapp.ui.mushaf.QuranText
 import com.bayaan.nativeapp.ui.mushaf.rememberMushafFontFamily
 import com.bayaan.nativeapp.ui.theme.Bayaan
 import com.bayaan.nativeapp.ui.theme.BayaanSemantic
+import com.bayaan.nativeapp.ui.theme.RealDensity
 
 /**
  * Digital Khatt font of a saved verse (`mushafSettingsStore.ts:getDkFontFamily`): the one of the
@@ -60,7 +61,12 @@ internal fun rememberCollectionPreviewFont(rewayahId: FfiRewayahId): FontFamily 
     return rememberMushafFontFamily(script = collectionPreviewScript(script, rewayah), rewayah = rewayah)
 }
 
-/** Arabic text of a saved verse (`CollectionVersePreview.tsx`: 22sp, trimmed line height, right to left). */
+private const val PREVIEW_FONT_SIZE = 22f
+
+/** The line height the font itself asks for: `SkiaVerseText` sets none. */
+internal val PREVIEW_LINE_HEIGHT = (PREVIEW_FONT_SIZE * 2.415f).sp
+
+/** Arabic text of a saved verse (`SkiaVersePreview.tsx`: 22 without `moderateScale`, right to left). */
 @Composable
 internal fun CollectionArabicPreview(
     text: String,
@@ -80,24 +86,26 @@ internal fun CollectionArabicPreview(
             tintAllahNames(text, spans, highlight)
         }
     }
-    QuranText(
-        text = annotated,
-        color = colors.text,
-        fontSizeSp = 22f,
-        fontFamily = font,
-        lineHeight = 38.sp,
-        letterSpacing = 0.sp,
-        textAlign = TextAlign.Right,
-        maxLines = maxLines,
-        overflow = if (maxLines == Int.MAX_VALUE) TextOverflow.Clip else TextOverflow.Ellipsis,
-        style = MaterialTheme.typography.bodyLarge.copy(
-            textDirection = TextDirection.Rtl,
-            platformStyle = PlatformTextStyle(includeFontPadding = false),
-            lineHeightStyle = LineHeightStyle(
-                alignment = LineHeightStyle.Alignment.Center,
-                trim = LineHeightStyle.Trim.Both,
+    RealDensity {
+        QuranText(
+            text = annotated,
+            color = colors.text,
+            fontSizeSp = PREVIEW_FONT_SIZE,
+            fontFamily = font,
+            lineHeight = PREVIEW_LINE_HEIGHT,
+            letterSpacing = 0.sp,
+            textAlign = TextAlign.Right,
+            maxLines = maxLines,
+            overflow = if (maxLines == Int.MAX_VALUE) TextOverflow.Clip else TextOverflow.Ellipsis,
+            style = MaterialTheme.typography.bodyLarge.copy(
+                textDirection = TextDirection.Rtl,
+                platformStyle = PlatformTextStyle(includeFontPadding = false),
+                lineHeightStyle = LineHeightStyle(
+                    alignment = LineHeightStyle.Alignment.Center,
+                    trim = LineHeightStyle.Trim.None,
+                ),
             ),
-        ),
-        modifier = modifier.fillMaxWidth(),
-    )
+            modifier = modifier.fillMaxWidth(),
+        )
+    }
 }

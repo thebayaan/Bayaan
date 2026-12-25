@@ -89,7 +89,7 @@ def reader_settings(page, rewayah="hafs", reciter=walk.RECITER):
     find("Playback Settings")
     if not shows(re.compile(rf"^{reciter}")):
         # The reciter is the last row: it names the one of last time.
-        tap_at(below("RECITER", re.compile("[a-z]{3}")))
+        tap_at(below("Reciter", re.compile("[a-z]{3}")))
         tap(re.compile(rf"^{reciter}"))
 
 

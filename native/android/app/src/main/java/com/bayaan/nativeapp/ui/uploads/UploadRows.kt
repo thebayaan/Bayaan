@@ -232,7 +232,7 @@ internal fun UploadListRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(if (isActiveTrack) colors.text(0.04f) else colors.background)
+            .background(colors.background)
             // Only set on the playing row, or TalkBack reads every other row as "not selected".
             .then(if (isActiveTrack) Modifier.semantics { selected = true } else Modifier)
             .combinedClickable(

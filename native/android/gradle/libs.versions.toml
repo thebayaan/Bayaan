@@ -17,7 +17,8 @@ coil = "2.7.0"
 kotlinxSerialization = "1.8.1"
 # OkHttp >= 4.12.1 refuses compromised eMudhra intermediate CAs (develop-ref security floor).
 okhttp = "4.12.1"
-work = "2.10.1"
+# WorkManager < 2.10.3 stops a running download when another one asks for the same network.
+work = "2.10.5"
 # Opt-in ONNX Runtime Android (16 KB ELF aligned; gated behind -PbayaanEnableAndroidRecitation=true).
 onnxruntime = "1.24.3"
 # JVM, Robolectric (Android SDK 36 + AGP 8.9.1) & Roborazzi Native Graphics snapshot stack.
