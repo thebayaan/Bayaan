@@ -39,6 +39,7 @@ import com.bayaan.nativeapp.core.model.VerseKey
 import com.bayaan.nativeapp.i18n.BayaanLocalizationController
 import com.bayaan.nativeapp.i18n.BayaanLocalizationProvider
 import com.bayaan.nativeapp.i18n.UniFfiRustI18nBridge
+import com.bayaan.nativeapp.ui.components.assertIsNamed
 import com.bayaan.nativeapp.ui.hifz.MushafRecitationOverlayState
 import com.bayaan.nativeapp.ui.hifz.MushafRecitationStatus
 import com.bayaan.nativeapp.ui.settings.AppearanceMode
@@ -323,7 +324,7 @@ class MushafReaderSettingsRobolectricTest {
         // Only recordings with verse timings are offered (`mushafReciterOptions`), and the picker says so.
         composeRule.onNodeWithText("Reciters with verse-by-verse audio").assertIsDisplayed()
         // @ai-end
-        composeRule.onNodeWithTag("mushaf_reciter_search").performTextInput("ajmi")
+        composeRule.onNodeWithTag("mushaf_reciter_search").assertIsNamed().performTextInput("ajmi")
         composeRule.waitForIdle()
         assertTrue(composeRule.onAllNodesWithTag("mushaf_reciter_husary").fetchSemanticsNodes().isEmpty())
         composeRule.onNodeWithTag("mushaf_reciter_ajmi").performClick()

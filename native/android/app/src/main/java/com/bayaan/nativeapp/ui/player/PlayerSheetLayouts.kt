@@ -28,6 +28,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.semantics.isContainer
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.coerceAtLeast
@@ -130,7 +132,8 @@ internal fun BoxWithConstraintsScope.PlayerStackedLayout(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(topScrimTotalHeight)
-                .background(topScrimBrush),
+                .background(topScrimBrush)
+                .hidesWhatIsBehind(),
         )
     }
     AnimatedVisibility(
@@ -155,7 +158,8 @@ internal fun BoxWithConstraintsScope.PlayerStackedLayout(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(bottomScrimTotalHeight)
-                .background(bottomScrimBrush),
+                .background(bottomScrimBrush)
+                .hidesWhatIsBehind(),
         )
     }
 
@@ -216,3 +220,7 @@ internal fun BoxWithConstraintsScope.PlayerStackedLayout(
         }
     }
 }
+
+/** Keeps TalkBack off a verse that lies under a floating card: it would stop there with nothing to read. */
+@Suppress("DEPRECATION") // As Material's Surface does; `isTraversalGroup` does not cover what is behind.
+private fun Modifier.hidesWhatIsBehind(): Modifier = semantics { isContainer = true }

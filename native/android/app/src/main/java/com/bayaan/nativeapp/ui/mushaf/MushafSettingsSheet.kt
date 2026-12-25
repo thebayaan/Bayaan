@@ -56,6 +56,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -1176,6 +1177,7 @@ private fun ReadingThemeSubScreen(
                             fontSize = 18.sp,
                             color = spec.text,
                             textAlign = TextAlign.Center,
+                            modifier = Modifier.clearAndSetSemantics {},
                         )
                         Text(
                             text = chipName,

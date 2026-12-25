@@ -7,6 +7,7 @@ import androidx.activity.ComponentDialog
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -56,6 +57,7 @@ class VerseActionsSheetTest {
         name: String,
         isDark: Boolean = false,
         screen: VerseSheetScreen = VerseSheetScreen.WORD_STUDY,
+        language: LanguageCode = LanguageCode.EN,
         gateway: (VerseStudyGateway) -> VerseStudyGateway,
         block: () -> Unit,
     ) {
@@ -66,7 +68,7 @@ class VerseActionsSheetTest {
         ).use { session: StagedRustSession ->
             val i18n = BayaanLocalizationController(
                 rustBridge = UniFfiRustI18nBridge { session.nativeEngine.engine },
-                initialLanguage = LanguageCode.EN,
+                initialLanguage = language,
             )
             val catalog = session.repository.getReadingThemeCatalog()
             val theme = if (isDark) catalog.defaultDark else catalog.defaultLight
@@ -141,6 +143,18 @@ class VerseActionsSheetTest {
     }
 
     // @ai-start
+    @Test
+    fun theHighlightColoursHaveArabicNames() = withSheet(
+        name = "colours",
+        screen = VerseSheetScreen.HIGHLIGHT,
+        language = LanguageCode.AR,
+        gateway = { it },
+    ) {
+        for (name in listOf("أصفر", "أخضر", "أزرق", "برتقالي", "بنفسجي")) {
+            composeRule.onNodeWithContentDescription(name).assertExists()
+        }
+    }
+
     @Test
     @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
     fun theTabletNoteCardStaysAboveTheKeyboard() = withSheet(

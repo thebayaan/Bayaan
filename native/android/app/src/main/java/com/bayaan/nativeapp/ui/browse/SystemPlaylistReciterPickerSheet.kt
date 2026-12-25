@@ -42,8 +42,10 @@ import com.bayaan.core.ffi.FfiReciterBrowseSortMode
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.i18n.bayaanString
 import com.bayaan.nativeapp.ui.components.BayaanModalSheet
+import com.bayaan.nativeapp.ui.components.fieldPlaceholder
 import com.bayaan.nativeapp.ui.components.icons.BayaanIcon
 import com.bayaan.nativeapp.ui.components.icons.BayaanIconImage
+import com.bayaan.nativeapp.ui.components.textFieldLabel
 import com.bayaan.nativeapp.ui.reciters.ReciterPortrait
 import com.bayaan.nativeapp.ui.reciters.localizedRewayahShortName
 import com.bayaan.nativeapp.ui.reciters.reciterLocalizedName
@@ -139,6 +141,7 @@ internal fun SystemPlaylistReciterPickerSheet(
                             text = bayaanString("sheets:reciterPicker.searchPlaceholder"),
                             style = type.style(14f),
                             color = colors.textSecondary,
+                            modifier = Modifier.fieldPlaceholder(),
                         )
                     }
                     BasicTextField(
@@ -147,7 +150,9 @@ internal fun SystemPlaylistReciterPickerSheet(
                         singleLine = true,
                         textStyle = type.style(14f).copy(color = colors.text),
                         cursorBrush = SolidColor(colors.readablePrimary),
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .textFieldLabel(bayaanString("sheets:reciterPicker.searchPlaceholder"), pickerQuery),
                     )
                 }
             }

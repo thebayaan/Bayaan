@@ -383,7 +383,11 @@ fun FullPlayerSheet(
             PlayerOption.ABOUT_SURAH ->
                 overlay = overlay.reduce(PlayerOverlayEvent.OpenSheet(PlayerSheet.ABOUT_SURAH))
             PlayerOption.OPEN_MUSHAF ->
-                if (surahId != null) actions.onJumpToMushaf(surahId, state.activeVerseKey?.ayah ?: 1)
+                if (surahId != null) {
+                    val ayah = state.activeVerseKey?.ayah
+                    val openSurah = shell.openSurahInMushaf
+                    if (ayah == null && openSurah != null) openSurah(surahId) else actions.onJumpToMushaf(surahId, ayah ?: 1)
+                }
             PlayerOption.REPEAT -> {
                 repeatSeed = null
                 overlay = overlay.reduce(PlayerOverlayEvent.OpenSheet(PlayerSheet.REPEAT_STUDIO))
