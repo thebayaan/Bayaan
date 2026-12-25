@@ -362,6 +362,36 @@ class SurahDisplayComponentsTest {
         assertTrue(menuItems().single { it.id == "download" }.enabled)
     }
 
+    // @ai-start
+    @Test
+    fun goToReciterDismissesTheSheetAndOpensTheReciter() = withShell {
+        val events = mutableListOf<String>()
+        show {
+            SurahOptionsModalSheet(
+                surah = surah(18),
+                onDismiss = { events += "dismiss" },
+                onPlayNow = {},
+                onShare = {},
+                onGoToReciter = { events += "reciter" },
+            )
+        }
+        val label = strings.get("sheets:options.goToReciter")
+        fun top(text: String) = composeRule.onNodeWithText(text).fetchSemanticsNode().positionInRoot.y
+        // RN's order: Share, Go to Reciter, Learn About.
+        assertTrue(top(strings.get("common:actions.share")) < top(label))
+        assertTrue(top(label) < top(strings.get("sheets:options.learnAboutSurah")))
+
+        composeRule.onNodeWithText(label).performScrollTo().performClick()
+        composeRule.runOnIdle { assertEquals(listOf("dismiss", "reciter"), events) }
+    }
+
+    @Test
+    fun goToReciterIsNotOfferedWithoutAHandler() = withShell {
+        show { SurahOptionsModalSheet(surah = surah(18), onDismiss = {}, onPlayNow = {}) }
+        composeRule.onNodeWithText(strings.get("sheets:options.goToReciter")).assertDoesNotExist()
+    }
+    // @ai-end
+
     // --- Learn About Surah ---
 
     /** The text is loaded off the main thread, where the test clock does not publish state writes itself. */

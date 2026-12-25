@@ -33,6 +33,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -54,6 +55,7 @@ import com.bayaan.core.ffi.BayaanEngine
 import com.bayaan.core.ffi.FfiBentoColumn
 import com.bayaan.core.ffi.FfiCatalogReciter
 import com.bayaan.core.ffi.FfiCatalogRewayahStream
+import com.bayaan.core.ffi.FfiEngineEvent
 import com.bayaan.core.ffi.FfiReciterCollectionKind
 import com.bayaan.core.ffi.FfiSystemPlaylistLocalizedMeta
 import com.bayaan.nativeapp.core.BayaanRepository
@@ -129,8 +131,15 @@ fun BrowseAllScreen(
     var reciters by remember(collectionKind) { mutableStateOf<List<FfiCatalogReciter>>(emptyList()) }
     var favoriteIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var loaded by remember(collectionKind) { mutableStateOf(false) }
+    var catalogRevision by remember { mutableIntStateOf(0) }
 
-    LaunchedEffect(resolvedEngine, collectionKind, isHydrated) {
+    LaunchedEffect(repository) {
+        repository.engineEvents.collect { event ->
+            if (event is FfiEngineEvent.CatalogUpdated) catalogRevision += 1
+        }
+    }
+
+    LaunchedEffect(resolvedEngine, collectionKind, isHydrated, catalogRevision) {
         val eng = resolvedEngine
         if (eng == null) {
             loaded = true

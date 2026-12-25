@@ -47,7 +47,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.bayaan.core.ffi.BayaanEngine
 import com.bayaan.core.ffi.FfiBuiltSurahList
-import com.bayaan.core.ffi.FfiDeepLinkRoute
 import com.bayaan.core.ffi.FfiSurahListRow
 import com.bayaan.core.ffi.FfiSurahSortMode
 import com.bayaan.nativeapp.core.AudioCommand
@@ -60,6 +59,8 @@ import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.i18n.bayaanString
 import com.bayaan.nativeapp.ui.components.LocalFloatingChromeBottomPadding
 import com.bayaan.nativeapp.ui.reciters.rememberSurahPlaybackChooser
+import com.bayaan.nativeapp.ui.reciters.resolveDefaultReciterPlayback
+import com.bayaan.nativeapp.ui.search.surahShareUrl
 import com.bayaan.nativeapp.ui.surahs.A5FeatherIcons
 import com.bayaan.nativeapp.ui.surahs.InlineTabletJuzLabel
 import com.bayaan.nativeapp.ui.surahs.JuzStickyHeader
@@ -552,13 +553,14 @@ fun BrowseAllSurahsScreen(
             "sheets:options.shareListenSurah",
             mapOf("surah" to surahDisplayName(target, strings.isRtl), "appName" to "Bayaan"),
         )
-        val shareUrl = remember(target.id, resolvedEngine) {
-            resolvedEngine?.let { eng ->
-                runCatching {
-                    eng.buildUniversalLinkUrl(
-                        FfiDeepLinkRoute.QuranSurah(target.id.toUShort(), null, null, null),
-                    )
-                }.getOrNull()
+        // Share sends what Play would use, so it is not offered when the default reciter has not
+        // recorded the surah.
+        var shareUrl by remember(target.id) { mutableStateOf<String?>(null) }
+        LaunchedEffect(target.id, resolvedEngine, prefs.reciterId) {
+            shareUrl = resolvedEngine?.let { eng ->
+                withContext(Dispatchers.IO) {
+                    surahShareUrl(eng, resolveDefaultReciterPlayback(eng, prefs.reciterId, target.id), target.id)
+                }
             }
         }
         SurahOptionsModalSheet(
@@ -572,10 +574,7 @@ fun BrowseAllSurahsScreen(
             onAddToQueue = {
                 queueWithDefaultReciter(target) { track -> AudioCommand.AddToQueue(tracks = listOf(track)) }
             },
-            onShare = {
-                val payload = if (!shareUrl.isNullOrBlank()) "$shareText\n$shareUrl" else shareText
-                launchSystemShareText(context, payload)
-            },
+            onShare = shareUrl?.let { url -> { launchSystemShareText(context, "$shareText\n$url") } },
         )
     }
 }
