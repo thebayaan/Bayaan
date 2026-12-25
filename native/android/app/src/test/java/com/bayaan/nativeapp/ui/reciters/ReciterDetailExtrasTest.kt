@@ -8,6 +8,7 @@ import android.graphics.Bitmap
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalDensity
@@ -227,20 +228,29 @@ class ReciterDetailExtrasTest {
     @Test
     fun theButtonsShrinkTheirTextBeforeTheyCutIt() = withShell("small_buttons") {
         val labels = listOf("common:actions.shuffle", "player:reciterProfile.favorite", "common:actions.download").map(strings::get)
+        var fontScale by mutableFloatStateOf(1f)
+        val reciter = anyReciter()
         composeRule.setContent {
             Content {
-                CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale = 1.3f)) {
-                    Page(anyReciter())
+                CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
+                    Page(reciter)
                 }
             }
         }
-        for (label in labels) {
+        fun layoutOf(label: String): TextLayoutResult {
             waitForText(label)
             val results = mutableListOf<TextLayoutResult>()
-            composeRule.onNodeWithText(label, useUnmergedTree = true).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(results) }
-            val layout = results.single()
-            assertTrue("$label is cut", !layout.isLineEllipsized(0))
+            composeRule.onNodeWithText(label, useUnmergedTree = true)
+                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(results) }
+            return results.single()
         }
+        // Nothing shrinks that fits.
+        for (label in labels) assertEquals(label, 13f, layoutOf(label).layoutInput.style.fontSize.value, 0f)
+
+        fontScale = 1.3f
+        composeRule.waitForIdle()
+        for (label in labels) assertTrue("$label is cut", !layoutOf(label).isLineEllipsized(0))
+        assertEquals(13f, layoutOf(labels.first()).layoutInput.style.fontSize.value, 1f)
     }
 
     // ── Tablet ───────────────────────────────────────────────────────────────
