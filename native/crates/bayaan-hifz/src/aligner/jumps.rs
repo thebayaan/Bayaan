@@ -347,9 +347,25 @@ impl Aligner {
         // Words at/after the target become pending again; earlier mistakes may be resolved
         // when the reader re-recites them correctly.
         let upto = self.tentative_to.max(self.settled).min(n);
+        // Of the words not settled yet, those begun before the reader went back were read; the last
+        // may end in the kept tokens, whose number is fixed. The rest only showed on the sounds of
+        // the new reading.
+        self.hyp_ids.clear();
+        self.hyp_ids.extend(self.hyp.iter().map(|h| h.id));
+        let mut read_to = self.settled;
+        let mut from = 0;
+        while read_to < upto
+            && from < keep_from
+            && let Some(len) = self.tokens_saying(read_to, &self.hyp_ids[from..], false)
+        {
+            from += len;
+            read_to += 1;
+        }
         for w in target..upto {
-            if self.status[w] != WordStatus::Pending {
+            if w < read_to {
                 self.set_status(w, WordStatus::Pending, out);
+            } else {
+                self.withdraw(w, out);
             }
         }
         self.held.retain(|(i, _)| (*i as usize) < target);
