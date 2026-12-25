@@ -39,6 +39,8 @@ public struct BayaanActionSheetContainer<Content: View>: View {
     @State private var dragGestureRejected: Bool = false
     @State private var measuredCardHeight: CGFloat = 0
     @State private var maximumSheetHeight: CGFloat?
+    /// The height left over the keyboard, `nil` while there is none.
+    @State private var heightAboveKeyboard: CGFloat?
     @State private var presentTask: Task<Void, Never>?
     @State private var dismissTask: Task<Void, Never>?
 
@@ -235,6 +237,8 @@ public struct BayaanActionSheetContainer<Content: View>: View {
             }
             return maxAllowedHeight
         }()
+        // Over the keyboard a taller card would lose its header at the top, so its content scrolls instead.
+        let shownContentHeight = min(maxContentHeight, max(120, heightAboveKeyboard ?? .infinity))
 
         let cardBody = VStack(spacing: 0) {
             if showDragIndicator {
@@ -249,7 +253,7 @@ public struct BayaanActionSheetContainer<Content: View>: View {
                 cardBody
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             } else {
-                BayaanMaxHeightCapLayout(maxHeight: maxContentHeight) {
+                BayaanMaxHeightCapLayout(maxHeight: shownContentHeight) {
                     cardBody
                 }
                 .fixedSize(horizontal: false, vertical: true)
@@ -257,12 +261,20 @@ public struct BayaanActionSheetContainer<Content: View>: View {
                     geo.size.height
                 } action: { newHeight in
                     guard newHeight > 0 else { return }
+                    // Cut short for the keyboard, so not the height the sheet should have.
+                    if heightAboveKeyboard != nil, newHeight >= shownContentHeight - 0.5 { return }
                     let clamped = min(maxContentHeight, max(120, newHeight))
                     if abs(measuredCardHeight - clamped) > 0.5 {
                         measuredCardHeight = clamped
                     }
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .frame(maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .top)
+                .onGeometryChange(for: CGFloat?.self) { geo in
+                    // The home indicator alone takes far less.
+                    geo.safeAreaInsets.bottom > 100 ? geo.size.height : nil
+                } action: { height in
+                    heightAboveKeyboard = height
+                }
             }
         }
         .background(backgroundColor.ignoresSafeArea())
