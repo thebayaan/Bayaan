@@ -7,57 +7,34 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.interaction.DragInteraction
+import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.bayaan.core.ffi.BayaanEngine
@@ -72,9 +49,8 @@ import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.ui.components.LocalFloatingChromeBottomPadding
 import com.bayaan.nativeapp.ui.components.TabletLayout
 import com.bayaan.nativeapp.ui.hifz.RecitationAvailability
-import com.bayaan.nativeapp.ui.hifz.ReciteToSearchRow
+import com.bayaan.nativeapp.ui.mushaf.MushafTextWeight
 import com.bayaan.nativeapp.ui.reciters.rememberSurahPlaybackChooser
-import com.bayaan.nativeapp.ui.surahs.A5FeatherIcons
 import com.bayaan.nativeapp.ui.theme.Bayaan
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
@@ -88,7 +64,7 @@ const val UNIVERSAL_SEARCH_DEBOUNCE_MS: Long = 300L
 /** Longest wait for the first-launch assets before an empty answer is shown as "No results". */
 private const val SEARCH_ASSET_WAIT_MS: Long = 10_000L
 
-private val TABLET_READING_COLUMN_MAX_WIDTH = 720.dp
+internal val TABLET_READING_COLUMN_MAX_WIDTH = 720.dp
 private val TABLET_BOTTOM_CONTENT_INSET = 40.dp
 
 /**
@@ -143,6 +119,8 @@ fun SearchScreen(
 
     val prefs by repository.observePreferences().collectAsStateWithLifecycle()
     val showHafsNote = prefs.rewayah != RewayahId.HAFS
+    val appSettings by repository.observeAppSettings().collectAsStateWithLifecycle()
+    val textWeight = MushafTextWeight.fromId(appSettings.arabicTextWeight)
 
     val resolvedGateway = remember(searchGateway, repository, appContext) {
         searchGateway
@@ -171,7 +149,7 @@ fun SearchScreen(
     var surahOptionsTarget by remember { mutableStateOf<SurahMeta?>(null) }
 
     val surahGlyphFont = rememberSurahNamesGlyphFont()
-    val quranSnippetFont = rememberQuranSnippetFont()
+    val quranSnippetFont = rememberQuranSnippetFont(prefs.mushafScript)
     val uthmaniLemmaFont = rememberUthmaniLemmaFont()
 
     var query by rememberSaveable { mutableStateOf(initialQuery) }
@@ -322,6 +300,8 @@ fun SearchScreen(
         keyboardController?.hide()
         focusManager.clearFocus()
     }
+
+    OnDragStart(phoneListState.interactionSource, ::dismissKeyboard)
 
     fun cancelSearch() {
         query = ""
@@ -591,7 +571,9 @@ fun SearchScreen(
                             showHafsNote = showHafsNote,
                             surahGlyphFont = surahGlyphFont,
                             quranFont = quranSnippetFont,
+                            textWeight = textWeight,
                             bottomContentPadding = bottomPadding,
+                            onScrollStart = ::dismissKeyboard,
                             onSelectSurah = ::handleSelectSurah,
                             onSelectReciter = ::handleSelectReciter,
                             onSelectAdhkar = { adhkar ->
@@ -625,6 +607,7 @@ fun SearchScreen(
                             isTablet = isTablet,
                             surahGlyphFont = surahGlyphFont,
                             quranFont = quranSnippetFont,
+                            textWeight = textWeight,
                             uthmaniLemmaFont = uthmaniLemmaFont,
                             bottomContentPadding = bottomPadding,
                             onSelectSurah = ::handleSelectSurah,
@@ -658,6 +641,15 @@ fun SearchScreen(
     )
 }
 
+/** Runs [action] when a finger starts dragging what [source] scrolls (RN `onScrollBeginDrag`). */
+@Composable
+internal fun OnDragStart(source: InteractionSource, action: () -> Unit) {
+    val latestAction by rememberUpdatedState(action)
+    LaunchedEffect(source) {
+        source.interactions.collect { if (it is DragInteraction.Start) latestAction() }
+    }
+}
+
 /** [block]'s answer, or [default] when it fails. Cancellation is rethrown so a stale load stops. */
 private suspend fun <T> loadOrDefault(default: T, block: suspend () -> T): T = try {
     block()
@@ -665,463 +657,4 @@ private suspend fun <T> loadOrDefault(default: T, block: suspend () -> T): T = t
     throw cancelled
 } catch (_: Throwable) {
     default
-}
-
-/**
- * Exact `origin/develop` Android non-glass Search Bar (`app/(tabs)/(b.search)/index.tsx:161-266`):
- * `42dp` height, `12dp` corner radius, `text @ 0.06` fill, `18dp` Search icon (`0.40`),
- * `15sp` regular input, `16dp` clear `×`, and `14sp` medium Cancel button when active.
- */
-@Composable
-private fun AndroidUniversalSearchBar(
-    query: String,
-    isSearchActive: Boolean,
-    onQueryChange: (String) -> Unit,
-    onFocus: () -> Unit,
-    onClear: () -> Unit,
-    onCancel: () -> Unit,
-    onSubmit: () -> Unit,
-) {
-    val colors = Bayaan.colors
-    val strings = LocalBayaanStrings.current
-    val placeholder = strings.get(
-        "home:search.placeholder",
-        fallback = "Search surahs, reciters or ayahs",
-    )
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Row(
-            modifier = Modifier
-                .weight(1f)
-                .height(42.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(colors.text(0.06f))
-                .padding(horizontal = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Icon(
-                imageVector = A5FeatherIcons.Search,
-                contentDescription = null,
-                modifier = Modifier.size(18.dp),
-                tint = colors.text(0.40f),
-            )
-            Box(
-                modifier = Modifier.weight(1f),
-                contentAlignment = Alignment.CenterStart,
-            ) {
-                if (query.isEmpty()) {
-                    Text(
-                        text = placeholder,
-                        style = Bayaan.type.style(15f, FontWeight.Normal),
-                        color = colors.text(0.35f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                BasicTextField(
-                    value = query,
-                    onValueChange = onQueryChange,
-                    singleLine = true,
-                    textStyle = Bayaan.type.style(15f, FontWeight.Normal).copy(color = colors.text),
-                    cursorBrush = SolidColor(colors.text),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = { onSubmit() }),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .onFocusChanged { state ->
-                            if (state.isFocused) onFocus()
-                        }
-                        .testTag("search_input_field"),
-                )
-            }
-            if (query.isNotEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .size(28.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .clickable(role = Role.Button, onClick = onClear)
-                        .testTag("search_clear_query_button"),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = A5FeatherIcons.Close,
-                        contentDescription = strings.get("common:actions.clear", fallback = "Clear"),
-                        modifier = Modifier.size(16.dp),
-                        tint = colors.text(0.40f),
-                    )
-                }
-            }
-        }
-
-        if (isSearchActive) {
-            Text(
-                text = strings.get("common:actions.cancel", fallback = "Cancel"),
-                style = Bayaan.type.style(14f, FontWeight.Medium),
-                color = colors.text,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable(role = Role.Button, onClick = onCancel)
-                    .padding(vertical = 6.dp)
-                    .testTag("search_cancel_button"),
-            )
-        }
-    }
-}
-
-@Composable
-private fun SearchIdleContent(
-    isTablet: Boolean,
-    recentItems: List<SearchRecentItem>,
-    recentsLoaded: Boolean,
-    surahsById: Map<Int, SurahMeta>,
-    recitersById: Map<String, SearchReciterItem>,
-    surahGlyphFont: androidx.compose.ui.text.font.FontFamily,
-    recitationAvailable: Boolean,
-    bottomContentPadding: Dp,
-    rewayah: RewayahId,
-    verseUnitAyahs: Map<String, Int>,
-    onReciteToSearch: () -> Unit,
-    onSelectSurah: (SurahMeta) -> Unit,
-    onSelectReciter: (SearchReciterItem) -> Unit,
-    onSelectRecentVerse: (SearchRecentItem) -> Unit,
-    onClearAllRecents: () -> Unit,
-) {
-    val colors = Bayaan.colors
-    val strings = LocalBayaanStrings.current
-
-    Box(
-        modifier = Modifier.fillMaxSize(),
-        contentAlignment = Alignment.TopCenter,
-    ) {
-        val columnModifier = if (isTablet) {
-            Modifier.widthIn(max = TABLET_READING_COLUMN_MAX_WIDTH).fillMaxWidth()
-        } else {
-            Modifier.fillMaxWidth()
-        }
-
-        LazyColumn(
-            modifier = columnModifier.testTag("search_idle_list"),
-            contentPadding = PaddingValues(top = 4.dp, bottom = bottomContentPadding),
-        ) {
-            // Entry point 2 (`ReciteToSearchRow.tsx:25`): emits ZERO nodes when RECITATION_AVAILABLE == false.
-            if (RecitationAvailability.isReciteToSearchVisible(recitationAvailable)) {
-                item(key = "recite_to_search") {
-                    ReciteToSearchRow(
-                        onClick = onReciteToSearch,
-                        recitationAvailable = recitationAvailable,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                    )
-                }
-            }
-
-            if (recentItems.isNotEmpty()) {
-                item(key = "recent_header") {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 12.dp)
-                            .testTag("search_recent_section"),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = strings.get("home:search.recentSearches", fallback = "Recent searches").uppercase(),
-                            style = Bayaan.type.style(10.5f, FontWeight.SemiBold, letterSpacing = 1.0.sp),
-                            color = colors.textSecondary.copy(alpha = 0.50f),
-                        )
-                        Text(
-                            text = strings.get("common:actions.clear", fallback = "Clear"),
-                            style = Bayaan.type.style(11f, FontWeight.Medium),
-                            color = colors.textSecondary.copy(alpha = 0.50f),
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .clickable(role = Role.Button, onClick = onClearAllRecents)
-                                .padding(vertical = 4.dp)
-                                .testTag("search_clear_recents_button"),
-                        )
-                    }
-                }
-
-                items(
-                    items = recentItems,
-                    key = { "${it.kind.name}_${it.targetId}" },
-                ) { recent ->
-                    when (recent.kind) {
-                        SearchRecentKind.SURAH -> {
-                            val sid = recent.targetId.toIntOrNull()
-                            val surah = sid?.let { surahsById[it] }
-                            if (surah != null) {
-                                SurahSearchRow(
-                                    surah = surah,
-                                    surahGlyphFont = surahGlyphFont,
-                                    onClick = { onSelectSurah(surah) },
-                                    testTagPrefix = "search_recent_surah",
-                                )
-                            }
-                        }
-                        SearchRecentKind.RECITER -> {
-                            val reciter = recitersById[recent.targetId]
-                                ?: recent.displayLabel?.takeIf { it.isNotBlank() }?.let { label ->
-                                    SearchReciterItem(
-                                        id = recent.targetId,
-                                        name = label,
-                                        nameArabic = label,
-                                        displayNameEn = label,
-                                        displayNameAr = label,
-                                        imageUrl = null,
-                                        rewayatCount = 0,
-                                        primaryRewayahName = null,
-                                        hasFollowAlong = false,
-                                    )
-                                }
-                            if (reciter != null) {
-                                ReciterSearchRow(
-                                    reciter = reciter,
-                                    onClick = { onSelectReciter(reciter) },
-                                    testTagPrefix = "search_recent_reciter",
-                                )
-                            }
-                        }
-                        SearchRecentKind.VERSE -> {
-                            RecentVerseRow(
-                                item = recent,
-                                surahById = surahsById,
-                                onClick = { onSelectRecentVerse(recent) },
-                                rewayah = rewayah,
-                                unitAyah = verseUnitAyahs[recent.targetId],
-                            )
-                        }
-                    }
-                }
-            } else if (recentsLoaded) {
-                item(key = "empty_recents") {
-                    SearchEmptyStateView(
-                        title = strings.get("home:search.noRecent", fallback = "No recent searches"),
-                        subtitle = strings.get(
-                            "home:search.noRecentHint",
-                            fallback = "Your search history will appear here",
-                        ),
-                        testTag = "search_empty_recents_state",
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun PhoneUniversalResultsList(
-    payload: UniversalSearchPayload,
-    listState: LazyListState,
-    awaitingAssets: Boolean,
-    hydratedSnippets: Map<SnippetKey, SearchHydratedVerseData>,
-    surahById: Map<Int, SurahMeta>,
-    visibleQuranCount: Int,
-    selectedLemmaId: Int?,
-    lemmaFilteredHits: List<SearchVerseHit>?,
-    showHafsNote: Boolean,
-    isTablet: Boolean,
-    surahGlyphFont: androidx.compose.ui.text.font.FontFamily,
-    quranFont: androidx.compose.ui.text.font.FontFamily,
-    uthmaniLemmaFont: androidx.compose.ui.text.font.FontFamily,
-    bottomContentPadding: Dp,
-    onSelectSurah: (SurahMeta) -> Unit,
-    onLongPressSurah: ((SurahMeta) -> Unit)?,
-    onSelectReciter: (SearchReciterItem) -> Unit,
-    onSelectAdhkar: (SearchAdhkarItem) -> Unit,
-    onSelectVerse: (SearchVerseHit) -> Unit,
-    onSelectRoot: (SearchRootInfo) -> Unit,
-    onSelectLemma: (Int?) -> Unit,
-    onShowMoreVerses: () -> Unit,
-) {
-    val strings = LocalBayaanStrings.current
-
-    Box(
-        modifier = Modifier.fillMaxSize(),
-        contentAlignment = Alignment.TopCenter,
-    ) {
-        val listModifier = if (isTablet) {
-            Modifier.widthIn(max = TABLET_READING_COLUMN_MAX_WIDTH).fillMaxWidth()
-        } else {
-            Modifier.fillMaxWidth()
-        }
-
-        LazyColumn(
-            state = listState,
-            modifier = listModifier.testTag("search_results_list"),
-            contentPadding = PaddingValues(top = 8.dp, bottom = bottomContentPadding),
-        ) {
-            // 1. Unified Ranked Catalog Rows (Surahs + Reciters — hidden on Root outcome per SearchView.tsx:311-314)
-            if (!payload.isRootOutcome && payload.catalogHits.isNotEmpty()) {
-                items(
-                    items = payload.catalogHits,
-                    key = { hit ->
-                        when (hit) {
-                            is UniversalCatalogHitItem.Surah -> "cat_surah_${hit.surah.id}"
-                            is UniversalCatalogHitItem.Reciter -> "cat_reciter_${hit.reciter.id}"
-                        }
-                    },
-                ) { hit ->
-                    when (hit) {
-                        is UniversalCatalogHitItem.Surah -> SurahSearchRow(
-                            surah = hit.surah,
-                            surahGlyphFont = surahGlyphFont,
-                            onClick = { onSelectSurah(hit.surah) },
-                            onLongClick = onLongPressSurah?.let { fn -> { fn(hit.surah) } },
-                        )
-                        is UniversalCatalogHitItem.Reciter -> ReciterSearchRow(
-                            reciter = hit.reciter,
-                            onClick = { onSelectReciter(hit.reciter) },
-                        )
-                    }
-                }
-            }
-
-            // 2. Adhkar Catalog Results from Rust `searchAdhkarLimited` (hidden on Root outcome)
-            if (!payload.isRootOutcome && payload.adhkarMatches.isNotEmpty()) {
-                item(key = "adhkar_section_header") {
-                    SearchCatalogSectionHeader(
-                        title = strings.get("common:terms.adhkar", fallback = "Adhkar"),
-                    )
-                }
-                items(
-                    items = payload.adhkarMatches,
-                    key = { "adhkar_${it.id}" },
-                ) { adhkar ->
-                    AdhkarSearchRow(
-                        adhkar = adhkar,
-                        onClick = { onSelectAdhkar(adhkar) },
-                    )
-                }
-            }
-
-            if (payload.quranFailed) {
-                item(key = "quran_error") {
-                    QuranSearchFailureRow(awaitingAssets = awaitingAssets)
-                }
-            }
-
-            // 3. Offline Quran Text / Root Outcome (`QuranResultRowView.tsx` 1:1)
-            when (val outcome = payload.quranOutcome) {
-                SearchQuranOutcome.None -> Unit
-
-                is SearchQuranOutcome.Text -> {
-                    if (outcome.hits.isNotEmpty()) {
-                        item(key = "quran_header") {
-                            QuranSectionHeaderRow(
-                                ayahCount = outcome.ayahCount,
-                                occurrenceCount = outcome.occurrenceCount,
-                                matchKind = outcome.kind,
-                                showHafsNote = showHafsNote,
-                            )
-                        }
-                    }
-                    items(
-                        items = outcome.rootSuggestions,
-                        key = { "root_sugg_${it.id}" },
-                    ) { root ->
-                        QuranRootSuggestionRow(
-                            root = root,
-                            onClick = { onSelectRoot(root) },
-                        )
-                    }
-                    val displayed = outcome.hits.take(visibleQuranCount)
-                    items(
-                        items = displayed,
-                        key = { "verse_${it.verseKey.asKeyString()}_${it.verseIndex}" },
-                    ) { hit ->
-                        VerseHitRow(
-                            hit = hit,
-                            hydrated = hydratedSnippets[hit.snippetKey()],
-                            surah = surahById[hit.verseKey.surah],
-                            quranFont = quranFont,
-                            onClick = { onSelectVerse(hit) },
-                        )
-                    }
-                    val remaining = (outcome.hits.size - displayed.size).coerceAtLeast(0)
-                    if (remaining > 0) {
-                        item(key = "quran_show_more") {
-                            QuranShowMoreRow(
-                                remainingCount = remaining,
-                                onClick = onShowMoreVerses,
-                            )
-                        }
-                    }
-                }
-
-                is SearchQuranOutcome.Root -> {
-                    val primaryResult = outcome.result
-                    val otherCandidates = if (primaryResult != null) {
-                        outcome.candidates.filter { it.id != primaryResult.root.id }
-                    } else {
-                        outcome.candidates
-                    }
-
-                    if (primaryResult != null) {
-                        item(key = "root_header_${primaryResult.root.id}") {
-                            QuranRootHeaderRow(
-                                root = primaryResult.root,
-                                showHafsNote = showHafsNote,
-                            )
-                        }
-                        if (primaryResult.lemmas.isNotEmpty()) {
-                            item(key = "root_lemmas_${primaryResult.root.id}") {
-                                QuranRootLemmaChipsRow(
-                                    root = primaryResult.root,
-                                    lemmas = primaryResult.lemmas,
-                                    selectedLemmaId = selectedLemmaId,
-                                    uthmaniFont = uthmaniLemmaFont,
-                                    onSelectLemma = onSelectLemma,
-                                )
-                            }
-                        }
-                        val activeHits = lemmaFilteredHits ?: primaryResult.hits
-                        val displayed = activeHits.take(visibleQuranCount)
-                        items(
-                            items = displayed,
-                            key = { "root_verse_${it.verseKey.asKeyString()}_${it.verseIndex}" },
-                        ) { hit ->
-                            VerseHitRow(
-                                hit = hit,
-                                hydrated = hydratedSnippets[hit.snippetKey()],
-                                surah = surahById[hit.verseKey.surah],
-                                quranFont = quranFont,
-                                onClick = { onSelectVerse(hit) },
-                            )
-                        }
-                        val remaining = (activeHits.size - displayed.size).coerceAtLeast(0)
-                        if (remaining > 0) {
-                            item(key = "root_show_more") {
-                                QuranShowMoreRow(
-                                    remainingCount = remaining,
-                                    onClick = onShowMoreVerses,
-                                )
-                            }
-                        }
-                    }
-
-                    items(
-                        items = otherCandidates,
-                        key = { "root_cand_${it.id}" },
-                    ) { candidate ->
-                        QuranRootSuggestionRow(
-                            root = candidate,
-                            onClick = { onSelectRoot(candidate) },
-                        )
-                    }
-                }
-            }
-
-            item(key = "results_footer") {
-                Spacer(Modifier.height(20.dp))
-            }
-        }
-    }
 }

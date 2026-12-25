@@ -10,7 +10,18 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+// @ai-start
+import androidx.compose.ui.semantics.getOrNull
+// @ai-end
 import androidx.compose.ui.test.assertIsDisplayed
+// @ai-start
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
+// @ai-end
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasTestTag
@@ -24,6 +35,9 @@ import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
+// @ai-start
+import androidx.compose.ui.text.TextLayoutResult
+// @ai-end
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.width
@@ -41,6 +55,9 @@ import com.bayaan.nativeapp.core.BayaanRepository
 import com.bayaan.nativeapp.core.StagedRustSession
 import com.bayaan.nativeapp.core.StagedRustTestHarness
 import com.bayaan.nativeapp.core.model.LanguageCode
+// @ai-start
+import com.bayaan.nativeapp.core.model.MushafScript
+// @ai-end
 import com.bayaan.nativeapp.core.model.RewayahId
 import com.bayaan.nativeapp.core.model.SearchMatchSpan
 import com.bayaan.nativeapp.core.model.VerseKey
@@ -52,6 +69,9 @@ import com.bayaan.nativeapp.i18n.BayaanLocalizationProvider
 import com.bayaan.nativeapp.i18n.LocaleFontProvider
 import com.bayaan.nativeapp.i18n.UniFfiRustI18nBridge
 import com.bayaan.nativeapp.ui.components.LocalBayaanRepository
+// @ai-start
+import com.bayaan.nativeapp.ui.mushaf.MushafFontLoader
+// @ai-end
 import com.bayaan.nativeapp.ui.reciters.resolveDefaultReciterPlayback
 import com.bayaan.nativeapp.ui.reciters.LocalReciterSyncImageLoad
 import com.bayaan.nativeapp.ui.reciters.RecordingPlayerBridge
@@ -151,6 +171,9 @@ class SearchScreenBehaviorTest {
         engineBacked: Boolean = false,
         takesQuranHits: Boolean = false,
         // @ai-end
+        // @ai-start
+        language: LanguageCode = LanguageCode.EN,
+        // @ai-end
         block: (RecordingGateway) -> Unit,
     ) {
         val context = ApplicationProvider.getApplicationContext<Context>()
@@ -172,7 +195,9 @@ class SearchScreenBehaviorTest {
             val repository = repositoryOf(session.repository)
             val i18n = BayaanLocalizationController(
                 rustBridge = UniFfiRustI18nBridge { session.nativeEngine.engine },
-                initialLanguage = LanguageCode.EN,
+                // @ai-start
+                initialLanguage = language,
+                // @ai-end
             )
             val fonts = LocaleFontProvider(File(context.filesDir, "bayaan_data/fonts"), context.assets)
             val catalog = session.repository.getReadingThemeCatalog()
@@ -195,7 +220,9 @@ class SearchScreenBehaviorTest {
                     BayaanLocalizationProvider(controller = i18n, fontProvider = fonts) {
                         BayaanTheme(
                             readingTheme = catalog.defaultLight,
-                            language = LanguageCode.EN,
+                            // @ai-start
+                            language = language,
+                            // @ai-end
                             themeCatalog = catalog,
                         ) {
                             Box(if (paneWidth != null) Modifier.width(paneWidth) else Modifier) {
@@ -901,5 +928,89 @@ class SearchScreenBehaviorTest {
         assertEquals(top, topOf(tile), 1f)
     }
     // @ai-end
-}
 
+    // @ai-start
+    // ── What the rows show and say ───────────────────────────────────────────
+
+    private fun surah(gateway: UniversalSearchGateway, id: Int) =
+        runBlocking { gateway.loadSurahs() }.first { it.id == id }
+
+    @Test
+    fun aLemmaNumberIsInTheAppsDigits() = withSearch("root:عود", language = LanguageCode.AR) { gateway ->
+        val lemma = root(gateway, "root:عود").lemmas.first { it.lemma.orEmpty().contains('2') }
+        val chip = "search_lemma_chip_${lemma.id}"
+        composeRule.onNodeWithTag("search_root_lemma_chips").performScrollToNode(hasTestTag(chip))
+        val label = composeRule.onNodeWithTag(chip).fetchSemanticsNode().config[SemanticsProperties.Text].first().text
+        assertEquals(lemma.lemma!!.replace('2', '٢'), label)
+    }
+
+    @Test
+    fun ayahResultsAreDrawnInTheMushafsFont() = withSearch(
+        "الله",
+        prepare = {
+            MushafFontLoader.clearCache()
+            session.repository.updatePreferences { it.copy(mushafScript = MushafScript.INDO_PAK) }
+        },
+    ) { gateway ->
+        val tag = hitTag(hits(gateway, "الله").first())
+        scrollListTo(tag)
+        val layouts = mutableListOf<TextLayoutResult>()
+        composeRule.onAllNodes(hasAnyAncestor(hasTestTag(tag)), useUnmergedTree = true).fetchSemanticsNodes()
+            .forEach { it.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(layouts) }
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val indoPak = MushafFontLoader.loadMushafFontFamily(context, MushafScript.INDO_PAK, RewayahId.HAFS)
+        assertTrue(layouts.any { it.layoutInput.style.fontFamily == indoPak })
+    }
+
+    @Test
+    fun aSurahRowSaysItsSurahAndWhatAPressDoes() = withSearch("mulk") { gateway ->
+        val mulk = surah(gateway, 67)
+        val row = composeRule.onNodeWithTag("search_surah_row_67").fetchSemanticsNode().config
+        assertEquals(
+            listOf("Surah ${mulk.name}, ${mulk.translatedNameEnglish}, 30 verses"),
+            row[SemanticsProperties.ContentDescription],
+        )
+        assertEquals("Opens the surah in the reader", row[SemanticsActions.OnClick].label)
+        assertEquals("Play", row[SemanticsActions.OnLongClick].label)
+    }
+
+    @Test
+    @Config(sdk = [34], application = Application::class, qualifiers = "w1280dp-h800dp-xhdpi")
+    fun theTabletButtonsNameTheirSurah() = withSearch("mulk") { gateway ->
+        val name = surah(gateway, 67).name
+        listOf("Play, $name", "More options, $name").forEach { label ->
+            assertEquals(label, 1, composeRule.onAllNodesWithContentDescription(label).fetchSemanticsNodes().size)
+        }
+    }
+
+    // ── The keyboard ─────────────────────────────────────────────────────────
+
+    @Test
+    fun theSearchFieldKeepsItsNameOnceTyped() = withSearch("mulk") {
+        val texts = composeRule.onNodeWithTag("search_input_field").fetchSemanticsNode()
+            .config[SemanticsProperties.Text].map { it.text }
+        assertTrue("Field texts: $texts", "Search surahs, reciters or ayahs" in texts)
+    }
+
+    private fun assertADragClosesTheKeyboard(listTag: String) {
+        val field = composeRule.onNodeWithTag("search_input_field")
+        field.performSemanticsAction(SemanticsActions.RequestFocus)
+        composeRule.waitForIdle()
+        field.assertIsFocused()
+        composeRule.onNodeWithTag(listTag).performTouchInput { swipeUp() }
+        composeRule.waitForIdle()
+        field.assertIsNotFocused()
+    }
+
+    @Test
+    fun draggingThePhoneResultsClosesTheKeyboard() =
+        withSearch("الله") { assertADragClosesTheKeyboard("search_results_list") }
+
+    @Test
+    @Config(sdk = [34], application = Application::class, qualifiers = "w1280dp-h800dp-xhdpi")
+    fun draggingTheTabletResultsClosesTheKeyboard() = withSearch("الرحمن") {
+        click("tablet_search_scope_ayahs")
+        assertADragClosesTheKeyboard("tablet_search_results")
+    }
+    // @ai-end
+}
