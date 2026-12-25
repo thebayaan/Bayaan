@@ -14,6 +14,7 @@ Usage:
 Output: a screenshot and the element tree of every checked screen. Exits with 1 when a flow failed.
 """
 
+import os
 import re
 import subprocess
 import sys
@@ -357,6 +358,16 @@ FLOWS = [
 ]
 
 
+def with_real_names(trace):
+    """A stack trace of the shrunk app with the names of the sources, if this machine built the app."""
+    mapping = Path(__file__).resolve().parent.parent / "android/app/build/outputs/mapping/benchmark/mapping.txt"
+    tool = Path(os.environ.get("ANDROID_HOME", "")) / "cmdline-tools/latest/bin/retrace"
+    if not (mapping.is_file() and tool.is_file()):
+        return trace
+    result = subprocess.run([tool, mapping], input=trace, capture_output=True, text=True, timeout=300, check=False)
+    return result.stdout or trace
+
+
 def run(flows, after_each=lambda: None, prefix="walk"):
     """Runs the flows named on the command line, or all, and tells how many failed as an exit code."""
     global out, files
@@ -368,12 +379,18 @@ def run(flows, after_each=lambda: None, prefix="walk"):
     for flow in chosen:
         adb("logcat", "-b", "crash", "-c")
         started = time.monotonic()
+        problem = ""
         try:
             flow()
-            crash = adb("logcat", "-d", "-b", "crash")
-            expect(f"Process: {PACKAGE}" not in crash, "the app crashed")
+        except (Failed, subprocess.TimeoutExpired) as found:
+            problem = str(found)
+        crash = adb("logcat", "-d", "-b", "crash", "-v", "raw")
+        if f"Process: {PACKAGE}" in crash:
+            print("\n".join(f"        {line}" for line in with_real_names(crash).splitlines()[:60]), flush=True)
+            problem = f"the app crashed; {problem}" if problem else "the app crashed"
+        if not problem:
             print(f"ok      {flow.__name__} ({time.monotonic() - started:.0f} s)", flush=True)
-        except (Failed, subprocess.TimeoutExpired) as problem:
+        else:
             failed += 1
             print(f"::error::{flow.__name__}: {problem}", flush=True)
             save(f"FAILED-{flow.__name__}")

@@ -27,6 +27,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.bayaan.nativeapp.ui.components.SheetDragHandle
 import com.bayaan.nativeapp.ui.components.clearOfStatusBar
+import com.bayaan.nativeapp.ui.components.skipLayoutWithoutRoom
 import com.bayaan.nativeapp.ui.theme.Bayaan
 import com.bayaan.nativeapp.ui.theme.DialogSystemBars
 import com.bayaan.nativeapp.ui.theme.BayaanDimens
@@ -100,7 +101,8 @@ internal fun HomeAdaptiveSheetContainer(
                     .padding(24.dp)
                     .widthIn(min = 320.dp, max = 560.dp)
                     .heightIn(max = 760.dp)
-                    .border(1.dp, colors.text(0.08f), shape),
+                    .border(1.dp, colors.text(0.08f), shape)
+                    .skipLayoutWithoutRoom(),
                 shape = shape,
                 color = colors.background,
                 tonalElevation = 0.dp,
@@ -122,7 +124,7 @@ internal fun HomeAdaptiveSheetContainer(
         ModalBottomSheet(
             onDismissRequest = onDismiss,
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            modifier = modifier,
+            modifier = modifier.skipLayoutWithoutRoom(),
             containerColor = colors.background,
             contentColor = colors.text,
             shape = sheetShape,

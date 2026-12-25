@@ -78,6 +78,7 @@ import com.bayaan.nativeapp.core.model.VerseKey
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.ui.components.BayaanMushafIcons
 import com.bayaan.nativeapp.ui.components.fieldPlaceholder
+import com.bayaan.nativeapp.ui.components.skipLayoutWithoutRoom
 import com.bayaan.nativeapp.ui.components.textFieldLabel
 import com.bayaan.nativeapp.ui.search.QURAN_SEARCH_PAGE_SIZE
 import com.bayaan.nativeapp.ui.search.QuranRootHeaderRow
@@ -193,7 +194,8 @@ fun MushafSearchView(
                     .widthIn(max = 560.dp)
                     .fillMaxWidth()
                     .heightIn(max = 740.dp)
-                    .fillMaxHeight(),
+                    .fillMaxHeight()
+                    .skipLayoutWithoutRoom(),
             ) {
                 content(true)
             }
