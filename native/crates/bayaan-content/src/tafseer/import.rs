@@ -1,7 +1,7 @@
 //! Saving and importing tafseer editions: full saves, Quran.com chapter pages and the bundled
 //! compact Ibn Kathir dataset.
 
-use std::collections::HashSet;
+use std::collections::HashMap;
 use std::path::Path;
 
 use bayaan_models::{BayaanError, BayaanResult, TextDirection, VerseKey};
@@ -14,6 +14,25 @@ use super::{
     BUNDLED_IBN_KATHIR_ID, SURAH_COUNT, TafseerEngine, bundled_ibn_kathir_meta, lock_conn, map_db,
 };
 use crate::downloads::sha256_hex_file;
+
+/// The text to store with verse `v`: empty when the first verse of its group holds the same one.
+///
+/// A commentary on several verses comes with each of them. Stored every time, Ibn Kathir's 11 MB
+/// became 44 MB, all of it written during the first start of the app.
+fn stored_text<'a>(
+    v: &'a TafseerVerseInput,
+    group_key: &str,
+    groups: &HashMap<String, &TafseerVerseInput>,
+) -> &'a str {
+    match groups.get(group_key) {
+        Some(first)
+            if first.verse_key.as_key_string() == group_key && first.text_html == v.text_html =>
+        {
+            ""
+        }
+        _ => &v.text_html,
+    }
+}
 
 impl TafseerEngine {
     // ── Ingestion / Persistence ─────────────────────────────────────────────
@@ -62,7 +81,7 @@ impl TafseerEngine {
         .map_err(map_db)?;
 
         let mut inserted = 0usize;
-        let mut indexed_groups: HashSet<String> = HashSet::new();
+        let mut groups: HashMap<String, &TafseerVerseInput> = HashMap::new();
         {
             let mut insert_row = tx
                 .prepare(
@@ -96,14 +115,15 @@ impl TafseerEngine {
                         &vk_str,
                         i64::from(v.verse_key.surah),
                         i64::from(v.verse_key.ayah),
-                        &v.text_html,
+                        stored_text(v, &group_key, &groups),
                         &group_key,
                         i64::from(from_ayah),
                         i64::from(to_ayah),
                     ))
                     .map_err(map_db)?;
 
-                if indexed_groups.insert(group_key.clone()) {
+                if !groups.contains_key(&group_key) {
+                    groups.insert(group_key.clone(), v);
                     let sanitized = sanitize_tafseer_html(&v.text_html);
                     insert_fts
                         .execute((
@@ -205,7 +225,7 @@ impl TafseerEngine {
         .map_err(map_db)?;
 
         let mut inserted = 0usize;
-        let mut indexed_groups: HashSet<String> = HashSet::new();
+        let mut groups: HashMap<String, &TafseerVerseInput> = HashMap::new();
         {
             let mut insert_row = tx
                 .prepare(
@@ -238,14 +258,15 @@ impl TafseerEngine {
                         &vk_str,
                         surah_i,
                         i64::from(v.verse_key.ayah),
-                        &v.text_html,
+                        stored_text(v, &group_key, &groups),
                         &group_key,
                         i64::from(from_ayah),
                         i64::from(to_ayah),
                     ))
                     .map_err(map_db)?;
 
-                if indexed_groups.insert(group_key.clone()) {
+                if !groups.contains_key(&group_key) {
+                    groups.insert(group_key.clone(), v);
                     let sanitized = sanitize_tafseer_html(&v.text_html);
                     insert_fts
                         .execute((

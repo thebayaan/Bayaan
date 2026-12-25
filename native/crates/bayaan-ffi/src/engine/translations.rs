@@ -17,7 +17,7 @@ use crate::engine::{
 };
 use crate::types::{FfiCancellationToken, FfiUserDataDomain};
 
-use super::{BayaanEngine, check_cancelled, current_unix_ms, read_lock};
+use super::{BayaanEngine, check_cancelled, current_unix_ms, lock_state, read_lock};
 
 #[uniffi::export]
 impl BayaanEngine {
@@ -61,6 +61,7 @@ impl BayaanEngine {
         edition_id: String,
         json: String,
     ) -> Result<u32, BayaanError> {
+        let _writing = lock_state(&self.editions_write, "editions_write")?;
         self.ensure_translations()?;
         let guard = read_lock(&self.translations, "translations")?;
         let engine = guard.as_ref().ok_or_else(|| BayaanError::DatabaseNotOpen {
@@ -77,6 +78,7 @@ impl BayaanEngine {
 
     /// Removes a downloaded translation edition from `translations.db` (and FTS index).
     pub fn delete_downloaded_translation(&self, edition_id: String) -> Result<bool, BayaanError> {
+        let _writing = lock_state(&self.editions_write, "editions_write")?;
         self.ensure_translations()?;
         // Marked first: if the app stops in between, the edition is still there to delete again.
         self.mark_migrated_translation_deleted(&edition_id)?;
@@ -172,6 +174,7 @@ impl BayaanEngine {
         let chapter_verses = parse_tafseer_chapter_or_compact(&json)?;
         let meta = resolve_tafseer_meta(&edition_id);
 
+        let _writing = lock_state(&self.editions_write, "editions_write")?;
         self.ensure_tafseer()?;
         let guard = read_lock(&self.tafseer, "tafseer")?;
         let engine = guard.as_ref().ok_or_else(|| BayaanError::DatabaseNotOpen {
@@ -196,6 +199,7 @@ impl BayaanEngine {
         let chapter_verses = parse_tafseer_chapter_pages_or_compact(&pages_json)?;
         let meta = resolve_tafseer_meta(&edition_id);
 
+        let _writing = lock_state(&self.editions_write, "editions_write")?;
         self.ensure_tafseer()?;
         let guard = read_lock(&self.tafseer, "tafseer")?;
         let engine = guard.as_ref().ok_or_else(|| BayaanError::DatabaseNotOpen {
@@ -214,6 +218,7 @@ impl BayaanEngine {
 
     /// Removes a downloaded tafseer edition from `tafaseer.db` (and FTS index).
     pub fn delete_downloaded_tafseer(&self, edition_id: String) -> Result<bool, BayaanError> {
+        let _writing = lock_state(&self.editions_write, "editions_write")?;
         self.ensure_tafseer()?;
         // Marked first: if the app stops in between, the edition is still there to delete again.
         self.mark_migrated_tafseer_deleted(&edition_id)?;

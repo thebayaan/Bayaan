@@ -478,6 +478,7 @@ impl BayaanEngine {
                     now_ms
                 };
                 let saved = self.ensure_tafseer().and_then(|()| {
+                    let _writing = lock_state(&self.editions_write, "editions_write")?;
                     let guard = read_lock(&self.tafseer, "tafseer")?;
                     if let Some(engine) = guard.as_ref() {
                         let existing_count = engine.edition_verse_count(&ed.identifier)?;
@@ -554,6 +555,7 @@ impl BayaanEngine {
                     now_ms
                 };
                 let saved = self.ensure_translations().and_then(|()| {
+                    let _writing = lock_state(&self.editions_write, "editions_write")?;
                     let guard = read_lock(&self.translations, "translations")?;
                     if let Some(engine) = guard.as_ref() {
                         let existing_count = engine.edition_verse_count(&ed.identifier)?;

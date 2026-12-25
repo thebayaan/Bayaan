@@ -251,7 +251,9 @@ fn staged_bundle_loads_qpc_tajweed_madani1441_qcf_evicts_db_caches_and_is_concur
             );
         }));
     }
-    // Threads 2..4: concurrent cold translation reads triggering single-flight ensure_translations
+    // @ai-start
+    // Threads 2..6 read while the bundled editions may not be imported yet. They get an answer at
+    // once: nothing, or the text.
     for _ in 0..2 {
         let eng = Arc::clone(&engine);
         let b = Arc::clone(&barrier);
@@ -260,11 +262,9 @@ fn staged_bundle_loads_qpc_tajweed_madani1441_qcf_evicts_db_caches_and_is_concur
             let tr = eng
                 .get_verse_translations(1, 1, vec!["saheeh".into()])
                 .expect("concurrent get_verse_translations");
-            assert_eq!(tr.len(), 1);
-            assert!(tr[0].text.contains("Entirely Merciful"));
+            assert!(tr.iter().all(|t| t.text.contains("Entirely Merciful")));
         }));
     }
-    // Threads 4..6: concurrent cold tafseer reads triggering single-flight ensure_tafseer
     for _ in 0..2 {
         let eng = Arc::clone(&engine);
         let b = Arc::clone(&barrier);
@@ -273,13 +273,20 @@ fn staged_bundle_loads_qpc_tajweed_madani1441_qcf_evicts_db_caches_and_is_concur
             let tf = eng
                 .get_verse_tafaseer(1, 1, vec!["169".into()])
                 .expect("concurrent get_verse_tafaseer");
-            assert_eq!(tf.len(), 1);
-            assert!(tf[0].plain_text.contains("Basmalah"));
+            assert!(tf.iter().all(|t| t.plain_text.contains("Basmalah")));
         }));
     }
     for h in handles {
         h.join().expect("worker thread panicked");
     }
+    let translations = engine
+        .get_verse_translations(1, 1, vec!["saheeh".into()])
+        .expect("translations");
+    let tafaseer = engine
+        .get_verse_tafaseer(1, 1, vec!["169".into()])
+        .expect("tafaseer");
+    assert_eq!((translations.len(), tafaseer.len()), (1, 1));
+    // @ai-end
 
     // M-8: Active language MUST remain Ar (never clobbered back to En by hydrate_background)
     assert_eq!(engine.current_language(), LanguageCode::Ar);

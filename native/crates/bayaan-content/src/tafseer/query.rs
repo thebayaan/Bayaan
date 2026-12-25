@@ -12,6 +12,11 @@ use super::{TafseerEngine, lock_conn, map_db};
 use crate::catalog_data::AVAILABLE_TAFASEER;
 use crate::translations::{build_fts5_query, direction_for_language};
 
+/// The text of row `t`. A verse whose commentary stands with the first verse of its group has none.
+const TEXT_OF_GROUP: &str = "CASE WHEN t.text <> '' THEN t.text ELSE COALESCE(
+    (SELECT g.text FROM tafaseer g
+      WHERE g.identifier = t.identifier AND g.verse_key = t.group_verse_key), '') END";
+
 impl TafseerEngine {
     // ── Multi-Tafseer Query Engine ──────────────────────────────────────────
 
@@ -42,20 +47,20 @@ impl TafseerEngine {
         let conn = lock_conn(&self.conn)?;
 
         let mut exact_stmt = conn
-            .prepare(
-                "SELECT text, surah_number, group_verse_key, from_ayah, to_ayah
-                   FROM tafaseer
-                  WHERE identifier = ?1 AND verse_key = ?2",
-            )
+            .prepare(&format!(
+                "SELECT {TEXT_OF_GROUP}, surah_number, group_verse_key, from_ayah, to_ayah
+                       FROM tafaseer t
+                      WHERE identifier = ?1 AND verse_key = ?2"
+            ))
             .map_err(map_db)?;
         let mut fallback_stmt = conn
-            .prepare(
-                "SELECT text, surah_number, group_verse_key, from_ayah, to_ayah
-                   FROM tafaseer
-                  WHERE identifier = ?1 AND surah_number = ?2 AND ayah_number < ?3
-                  ORDER BY ayah_number DESC
-                  LIMIT 1",
-            )
+            .prepare(&format!(
+                "SELECT {TEXT_OF_GROUP}, surah_number, group_verse_key, from_ayah, to_ayah
+                       FROM tafaseer t
+                      WHERE identifier = ?1 AND surah_number = ?2 AND ayah_number < ?3
+                      ORDER BY ayah_number DESC
+                      LIMIT 1"
+            ))
             .map_err(map_db)?;
 
         let mut out = Vec::with_capacity(edition_ids.len());
