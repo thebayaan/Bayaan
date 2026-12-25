@@ -6,13 +6,16 @@ import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
@@ -84,4 +87,33 @@ class AdaptiveActionSheetTest {
         composeRule.waitForIdle()
         assertEquals(1, dismissed)
     }
+
+    private fun assertMenuOpensAtTheFinger(direction: LayoutDirection) {
+        var contentDirection: LayoutDirection? = null
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLayoutDirection provides direction) {
+                AdaptiveActionSheet(
+                    onDismiss = {},
+                    tabletPresentation = TabletSheetPresentation.MENU,
+                    menuAnchor = MenuAnchorPoint(xDp = 1000f, yDp = 200f),
+                ) {
+                    contentDirection = LocalLayoutDirection.current
+                    Box(Modifier.fillMaxWidth().height(200.dp))
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val menu = composeRule.onNodeWithTag("adaptive_sheet_tablet_menu").getUnclippedBoundsInRoot()
+        assertEquals(660f, menu.left.value, 0.5f)
+        assertEquals(1000f, menu.right.value, 0.5f)
+        assertEquals(224f, menu.top.value, 0.5f)
+        assertEquals(direction, contentDirection)
+    }
+
+    @Test
+    fun aMenuOpensAtTheFinger() = assertMenuOpensAtTheFinger(LayoutDirection.Ltr)
+
+    @Test
+    fun aMenuOpensAtTheFingerInArabicToo() = assertMenuOpensAtTheFinger(LayoutDirection.Rtl)
 }
