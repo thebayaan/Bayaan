@@ -1276,10 +1276,17 @@ impl Aligner {
         while f > 0 && self.dp.hyp_pos[f - 1] == u32::MAX {
             f -= 1;
         }
-        let owned = &self.hyp_ids[f..=l];
+        // A pausal form can end in a sound the connected form does not have (هُوَ as "huu"):
+        // the alignment leaves it over, so the tokens up to the next aligned one count too.
+        let trailing = self.dp.hyp_pos[l + 1..]
+            .iter()
+            .take_while(|&&p| p == u32::MAX)
+            .count();
         let mut best = 0.0f32;
         for form in self.reference.forms(self.first_global + w as u32) {
-            best = best.max(similarity(owned, form));
+            best = best
+                .max(similarity(&self.hyp_ids[f..=l], form))
+                .max(similarity(&self.hyp_ids[f..=l + trailing], form));
         }
         best
     }

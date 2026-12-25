@@ -62,6 +62,43 @@ fn marked(a: &Aligner) -> Vec<u32> {
 }
 
 #[test]
+fn pausing_on_huwa_or_hiya_marks_nothing() {
+    let r = reference();
+    let huwa = r.primary_form(r.passage_range((112, 1), (112, 1)).expect("112:1").0 + 1);
+    let paused: Vec<u32> = (0..r.word_count() as u32)
+        .filter(|&g| {
+            let form = r.primary_form(g);
+            // "huwa" and "hiya": four sounds from h to a.
+            form.len() == huwa.len() && form[0] == huwa[0] && form[3] == huwa[3]
+        })
+        .collect();
+    assert!(paused.len() >= 9, "{paused:?}");
+    for g in paused {
+        let at = r.word_ref(g).expect("word");
+        for hold_for_judge in [false, true] {
+            let cfg = AlignerConfig {
+                hold_for_judge,
+                ..AlignerConfig::default()
+            };
+            let ayah = (at.surah, at.ayah);
+            let (mut a, s) = passage(&r, ayah, ayah, cfg);
+            let mut ids = speak(&r, s, 0..g - s);
+            ids.extend(r.forms(g).nth(1).expect("pausal form"));
+            recite(&mut a, &ids);
+            let held = a.held();
+            assert!(
+                marked(&a).is_empty() && held.is_empty(),
+                "{}:{} word {}: {:?} {held:?}",
+                at.surah,
+                at.ayah,
+                at.word_in_ayah,
+                marked(&a)
+            );
+        }
+    }
+}
+
+#[test]
 fn every_word_of_skipped_whole_ayat_is_marked() {
     let r = reference();
     // 2:1 is one word; 2:2 to 2:4 hold 27.
