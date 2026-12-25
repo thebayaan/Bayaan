@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -121,6 +122,9 @@ internal fun VerseStepperFooter(
             fontSize = 12.5.sp,
             fontWeight = FontWeight.SemiBold,
             color = palette.textTertiary,
+            textAlign = TextAlign.Center,
+            // The buttons take their width first, or a long reference would break their words.
+            modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
         )
 
         StepperButton(

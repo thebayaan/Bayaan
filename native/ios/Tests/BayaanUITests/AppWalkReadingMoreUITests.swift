@@ -330,6 +330,10 @@ final class AppWalkReadingMoreUITests: AppWalkReadingCase {
     func testK_StudyPages() {
         flow = "mk"
         openList(page: 42)
+        // 2:255 has no similar verses.
+        openVerseInList("2:254")
+        versePage("similar", "similar-verses") {}
+        dismissVerseSheet()
         openVerseInList("2:255")
         versePage("translation", "translation") {
             note(hasText("(?s).{100,}"), "2:255 has no translation")
@@ -345,7 +349,6 @@ final class AppWalkReadingMoreUITests: AppWalkReadingCase {
             }
             note(element("word_study_next_word").isHittable, "Next word cannot be reached")
         }
-        versePage("similar", "similar-verses") {}
         dismissVerseSheet()
         choosing("settings_view_classic")
         report()

@@ -60,6 +60,7 @@ import com.bayaan.nativeapp.core.model.SurahMeta
 import com.bayaan.nativeapp.i18n.BayaanStrings
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.ui.components.BayaanMushafIcons
+import com.bayaan.nativeapp.ui.search.SNIPPET_LINE_HEIGHT
 import com.bayaan.nativeapp.ui.search.SearchEmptyStateView
 import com.bayaan.nativeapp.ui.search.SearchVerseHit
 import com.bayaan.nativeapp.ui.search.SearchVerseSnippet
@@ -219,7 +220,7 @@ internal fun SearchHitRow(
                 style = TextStyle(
                     fontFamily = quranFont,
                     fontSize = 22.sp,
-                    lineHeight = 42.sp,
+                    lineHeight = SNIPPET_LINE_HEIGHT,
                     letterSpacing = 0.sp,
                     textDirection = TextDirection.Rtl,
                 ),

@@ -1,6 +1,7 @@
 // @ai-generated
 package com.bayaan.nativeapp.ui.settings
 
+import androidx.compose.ui.test.assertTextContains
 import android.app.Application
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -384,6 +385,14 @@ class SettingsMushafAndThemeRobolectricTest : SettingsRobolectricTestBase() {
         goBack()
         composeRule.onNodeWithTag(row).assertIsDisplayed()
     }
+
+    // @ai-start
+    @Test
+    fun theSampleVerseEndsWithTheSignTheReaderDraws() = withSettingsHarness("mushaf_sample") {
+        show { Mushaf() }
+        composeRule.onNodeWithTag("arabic_font_preview").assertTextContains(" \u06DD\u0661", substring = true)
+    }
+    // @ai-end
 
     @Test
     fun talkBackCanReadAndChangeTheMushafSettings() = withSettingsHarness("mushaf_a11y") {

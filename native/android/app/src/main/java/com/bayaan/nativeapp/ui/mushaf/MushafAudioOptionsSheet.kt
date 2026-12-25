@@ -56,6 +56,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -640,19 +641,28 @@ private fun RangeRow(
             .clickable(role = Role.Button, onClick = onToggle)
             .testTag(tag),
     ) {
-        Text(
-            text = label,
-            fontSize = 14.sp,
-            color = themeSpec.textSecondary,
-        )
-        Text(
-            text = verseLabel,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = themeSpec.text,
-            textAlign = TextAlign.End,
-            modifier = Modifier.weight(1f),
-        )
+        val name: @Composable () -> Unit = {
+            Text(text = label, fontSize = 14.sp, color = themeSpec.textSecondary)
+        }
+        val chosen: @Composable (TextAlign, Modifier) -> Unit = { align, modifier ->
+            Text(
+                text = verseLabel,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = themeSpec.text,
+                textAlign = align,
+                modifier = modifier,
+            )
+        }
+        if (LocalDensity.current.fontScale > 1.3f) {
+            Column(modifier = Modifier.weight(1f)) {
+                name()
+                chosen(TextAlign.Start, Modifier)
+            }
+        } else {
+            name()
+            chosen(TextAlign.End, Modifier.weight(1f))
+        }
         Icon(
             imageVector = if (isExpanded) BayaanMushafIcons.ChevronUp else BayaanMushafIcons.ChevronDown,
             contentDescription = null,
