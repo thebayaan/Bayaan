@@ -262,10 +262,14 @@ extension BayaanAudioPlayer {
         repeatStudio = resolved
         if resolved.isActive {
             if readerOwnsPlayback {
-                _ = try? mushafSetRange(
-                    start: VerseKey(surah: resolved.surahNumber, ayah: resolved.fromAyah),
-                    end: VerseKey(surah: resolved.surahNumber, ayah: resolved.toAyah)
-                )
+                if let first = resolved.startUnit, let last = resolved.endUnit {
+                    _ = try? mushafSetRange(first: first, last: last)
+                } else {
+                    _ = try? mushafSetRange(
+                        start: VerseKey(surah: resolved.surahNumber, ayah: resolved.fromAyah),
+                        end: VerseKey(surah: resolved.surahNumber, ayah: resolved.toAyah)
+                    )
+                }
                 _ = try? mushafSetRepeatCounts(
                     verseRepeat: UInt32(resolved.verseRepeatCount),
                     rangeRepeat: UInt32(resolved.rangeRepeatCount)

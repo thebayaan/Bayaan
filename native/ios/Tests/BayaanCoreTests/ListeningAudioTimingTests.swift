@@ -621,6 +621,41 @@ final class ListeningAudioTimingTests: XCTestCase {
     }
 
     @MainActor
+    func testRepeatStudioGivesARunningReaderThePickedHalfOfAVerse() throws {
+        let engine = try makeEngine()
+        for surah in Self.warshSurahs {
+            try cache(engine, rewayatId: "warsh-t", surah: surah, json: warshFixture(surah))
+        }
+        let (player, backend) = try makePlayer(engine: engine)
+        _ = try player.startMushafPlayback(MushafPlaybackRequestModel(
+            rewayatId: "warsh-t",
+            reciterName: "Warsh Reciter",
+            serverUrl: "https://example.com/warsh",
+            surah: 106,
+            startAyah: 1,
+            mushafRewayah: .warsh,
+            reciterId: "warsh-reciter"
+        ))
+        XCTAssertTrue(player.readerOwnsPlayback)
+
+        let entries = try engine.timestampsRawForSurah(rewayatId: "warsh-t", surah: 106)
+        let start = try XCTUnwrap(entries.first { $0.ayah == 1 }).timestampFromMs
+        let second = try XCTUnwrap(entries.first { $0.ayah == 5 })
+
+        let half = AudioUnitTargetModel(rewayah: .warsh, surah: 106, ayah: 5, hafsFirstAyah: 4, hafsLastAyah: 4)
+        player.configureRepeatStudio(VerseRepeatStudioConfig(
+            surahNumber: 106, fromAyah: 4, toAyah: 4, verseRepeatCount: 1, rangeRepeatCount: 2, isActive: true,
+            startUnit: half, endUnit: half
+        ))
+        player.audioBackendDidBecomeReady(durationMs: second.timestampToMs + 1_000)
+        backend.recordedEffects.removeAll()
+        for ms in stride(from: start, through: second.timestampToMs + 400, by: 200) where backend.seeks.isEmpty {
+            tick(player, ms)
+        }
+        XCTAssertEqual(backend.seeks, [second.timestampFromMs], "Back to the half, not to the whole Hafs verse")
+    }
+
+    @MainActor
     func testARangeThatEndedDoesNotStayPaused() throws {
         let engine = try makeEngine()
         try cache(engine, rewayatId: "rw-hafs-t", surah: 112, json: timingsJson(surah: 112, ayahs: 4))

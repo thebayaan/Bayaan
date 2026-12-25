@@ -58,6 +58,10 @@ data class MushafToastMessage(
 /** Projected display entry for Verse-by-Verse Reading List mode (powered by Rust `getVerseByVersePage`). */
 @Immutable
 sealed interface VerseByVerseDisplayEntry {
+    /** The place of a page of the continuous list that is not loaded. */
+    @Immutable
+    data class WaitingPage(val pageNumber: Int, val hasFailed: Boolean) : VerseByVerseDisplayEntry
+
     @Immutable
     data class SurahHeader(
         val banner: FfiSurahBannerDescriptor,
@@ -204,6 +208,8 @@ data class MushafUiState(
     val toast: MushafToastMessage? = null,
     /** Verse whose playback waits for a recording to be chosen in the playback options. */
     val pendingPlaybackStart: VerseKey? = null,
+    /** The verse of [rewayah] it was, in the rewayah's own number. */
+    val pendingPlaybackUnitKey: String? = null,
 ) {
     /** Strictly 604 pages across ALL 4 canonical renderers (`dk_v1`, `dk_v2`, `dk_indopak`, `qcf_v2`). */
     val totalPages: Int get() = TOTAL_MUSHAF_PAGES

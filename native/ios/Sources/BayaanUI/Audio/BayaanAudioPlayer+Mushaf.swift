@@ -77,6 +77,17 @@ extension BayaanAudioPlayer {
         return transition
     }
 
+    /// A running session's range in verses of a rewayah, which can begin or end inside a Hafs verse.
+    @discardableResult
+    public func mushafSetRange(
+        first: AudioUnitTargetModel,
+        last: AudioUnitTargetModel
+    ) throws -> UnifiedAudioTransition {
+        let transition = try engine.mushafPlayerSetUnitRange(start: first, end: last)
+        applyOwnedUnifiedTransition(transition)
+        return transition
+    }
+
     @discardableResult
     public func mushafSetRange(
         start: VerseKey?,
