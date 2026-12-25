@@ -250,6 +250,7 @@ extension FullPlayerView {
                         .accessibilityLabel(
                             surahMeta.map { M5Formatting.surahDisplayName($0, language: language) } ?? surahFallback
                         )
+                        .accessibilityIdentifier("player_surah_name")
                     } else {
                         Text(nonSurahTitle)
                             .font(BayaanFont.ui(size: BayaanScale.ms(16), weight: .semibold, language: language))
