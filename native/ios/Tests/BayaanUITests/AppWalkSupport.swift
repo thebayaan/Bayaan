@@ -18,9 +18,8 @@ class AppWalkCase: XCTestCase {
         continueAfterFailure = false
     }
 
-    override func tearDownWithError() throws {
-        // XCTest runs a synchronous tear down on the main thread.
-        MainActor.assumeIsolated { endFlow() }
+    override func tearDown() async throws {
+        endFlow()
     }
 
     /// Takes the last screenshot, also after a failure, and closes the app.
