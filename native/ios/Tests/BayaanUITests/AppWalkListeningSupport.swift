@@ -202,6 +202,17 @@ extension AppWalkCase {
         }
     }
 
+    /// Drags a row of Up Next to the top, as slowly as a finger: at the usual speed it is gone a tenth of a
+    /// second after the row has lifted. Ends above the middle of the first row, where the list has decided
+    /// that the row goes before it.
+    func dragToTopOfQueue(row: Int) {
+        let rows = app.buttons.matching(NSPredicate(format: "identifier MATCHES 'queue_row_[0-9]+'"))
+        func point(_ row: Int, _ height: CGFloat) -> XCUICoordinate {
+            rows.element(boundBy: row).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: height))
+        }
+        point(row, 0.5).press(forDuration: 1.2, thenDragTo: point(0, 0.15), withVelocity: .slow, thenHoldForDuration: 0.6)
+    }
+
     func chooseInQueue(_ option: String, row: Int) {
         let more = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'queue_row_more_'")).element(boundBy: row)
         tap(more, "the options of row \(row + 1) in the queue")
