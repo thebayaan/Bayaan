@@ -56,6 +56,8 @@ final class AppWalkKeysUITests: AppWalkCase {
 
     func testB_CatalogueChanges() {
         flow = "catalogue"
+        // Some twenty starts of the app.
+        executionTimeAllowance = 660
         let reciters = control([:])["reciters"] as? [String: [String: String]] ?? [:]
         func name(_ which: String) -> String { reciters[which]?["name"] ?? "?" }
         let oldName = reciters["renamed"]?["before"] ?? "?"
@@ -96,21 +98,22 @@ final class AppWalkKeysUITests: AppWalkCase {
         for (section, what) in [("reciters", "favourites"), ("downloads", "downloads")] {
             openCollection(section)
             waitForStillScreen()
-            note(anything(containing: name("removed")).exists, "\(name("removed")) is missing in the \(what)")
             note(anything(containing: name("renamed")).exists, "\(name("renamed")) is missing in the \(what)")
             note(!anything(containing: oldName).exists, "\(oldName) keeps the old name in the \(what)")
+            // The files stay, so they can be played and removed, but nothing knows the reciter's name.
+            if section == "downloads" { note(anything(containing: "2 surahs downloaded").exists, "a download is gone") }
             shot(what)
         }
         seeMiniPlayer("Al-Baqarah, \(name("removed"))")
 
         openPlaylist(playlist)
-        note(anything(containing: name("removed")).exists, "\(name("removed")) is missing in the playlist")
+        // As in React Native, the row waits for the reciter to come back.
         note(anything(containing: name("renamed")).exists, "\(name("renamed")) is missing in the playlist")
         shot("playlist")
-        // Added last, so it stands first; its download is on the phone.
+        // The download is on the phone, so it plays without the server.
         tap(element("collection_header_play_button"), "Play All of the playlist")
         note(waitUntil(40) { self.miniPlayer.exists && self.miniPlayer.label.hasPrefix(surah) && self.miniPlayerButton.label == "Pause" },
-             "the download of \(name("removed")) does not play")
+             "the playlist does not play")
         shot("playlist-plays")
 
         // Someone who is only in the new catalogue can be opened and played.
@@ -129,6 +132,9 @@ final class AppWalkKeysUITests: AppWalkCase {
         require(waitUntil(20) { self.count("killswitch") > 0 }, "the kill switch to be asked")
         waitForStillScreen()
         checkSearch(["new": false, "removed": true], reciters, "with the kill switch on")
+        openPlaylist(playlist)
+        note(waitUntil(15) { self.anything(containing: name("removed")).exists }, "\(name("removed")) is not back in the playlist")
+        shot("playlist-with-the-kill-switch-on")
         note(count("catalogue") == 0, "the catalogue was asked for although the kill switch is on")
 
         control(["backend": true, "catalogue": "bundled", "version": "3"])
