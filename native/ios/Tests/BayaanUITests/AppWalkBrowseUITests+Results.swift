@@ -117,8 +117,9 @@ extension AppWalkBrowseUITests {
         see(tab, "the second rewayah of Mishary Alafasi")
         let rewayah = tab.identifier.replacingOccurrences(of: "reciter_tab_", with: "")
 
-        launch(["-BayaanOpenURL", "bayaan://reciter/mishary-alafasi/112"] + english)
-        seeMiniPlayer("Al-Ikhlas")
+        launch(["-BayaanOpenURL", "bayaan://reciter/mishary-alafasi/36"] + english)
+        seeMiniPlayer("Ya-Sin")
+        waitForStillScreen()
         openPlayer()
         require(anything(containing: "Hafs").exists, "Hafs for a link without a rewayah")
         shot("hafs")
@@ -128,6 +129,7 @@ extension AppWalkBrowseUITests {
         open("bayaan://reciter/mishary-alafasi/18?rewayah=\(rewayah)")
         see(element("reciter_detail_screen"), "the reciter's page after the link", timeout: 30)
         seeMiniPlayer("Al-Kahf")
+        waitForStillScreen()
         openPlayer()
         let switcher = element("player_reciter_switcher_button")
         require(waitUntil(15) { switcher.label.contains("Kisa") }, "the rewayah of the link, not '\(switcher.label)'")
@@ -170,7 +172,7 @@ extension AppWalkBrowseUITests {
         setReciterChoice(asksEveryTime: false, method: "Browse All Reciters")
     }
 
-    private func setReciterChoice(asksEveryTime: Bool, method: String?) {
+    func setReciterChoice(asksEveryTime: Bool, method: String?) {
         openSettingsTab()
         openSettingsPage("reciterChoice")
         let toggle = element("reciter_choice_ask_every_time_toggle")
@@ -199,9 +201,9 @@ extension AppWalkBrowseUITests {
 
     func testN_VersesFound() {
         flow = "verses"
-        let hit = element("search_verse_hit_2:255")
         for (query, name) in [("2:255", "number"), ("الله لا إله إلا هو الحي القيوم", "text")] {
             openSearch()
+            let hit = element("search_verse_hit_2:255")
             enter(query, into: searchField, "the search field")
             see(hit, "2:255 for '\(query)'", timeout: 30)
             scrollTo(hit, "2:255 in the results", from: 0.45, to: 0.2)
