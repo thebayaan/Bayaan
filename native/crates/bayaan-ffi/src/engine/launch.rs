@@ -3,7 +3,7 @@
 use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU32, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, RwLock};
+use std::sync::{Arc, Mutex, OnceLock, RwLock};
 
 use bayaan_audio::UnifiedAudioState;
 use bayaan_content::{DownloadCoordinator, QcfFontManager, TafseerEngine, TranslationEngine};
@@ -145,11 +145,13 @@ impl BayaanEngine {
             timestamps_cache_epoch: AtomicU64::new(1),
             adhkar: RwLock::new(adhkar),
             reciters: RwLock::new(reciters),
+            bundled_reciters: OnceLock::new(),
             reciters_epoch: AtomicU64::new(1),
             translations: RwLock::new(Some(translations)),
             translations_init: Mutex::new(()),
             tafseer: RwLock::new(Some(tafseer)),
             tafseer_init: Mutex::new(()),
+            editions_write: Mutex::new(()),
             user_db,
             app_settings_lock: Mutex::new(()),
             monotonic_clock_ms: AtomicI64::new(0),
@@ -224,11 +226,13 @@ impl BayaanEngine {
             timestamps_cache_epoch: AtomicU64::new(1),
             adhkar: RwLock::new(None),
             reciters: RwLock::new(None),
+            bundled_reciters: OnceLock::new(),
             reciters_epoch: AtomicU64::new(1),
             translations: RwLock::new(None),
             translations_init: Mutex::new(()),
             tafseer: RwLock::new(None),
             tafseer_init: Mutex::new(()),
+            editions_write: Mutex::new(()),
             user_db,
             app_settings_lock: Mutex::new(()),
             monotonic_clock_ms: AtomicI64::new(0),
@@ -337,18 +341,76 @@ impl BayaanEngine {
         let _ = self.ensure_wbw();
         check_cancelled(&cancel)?;
 
-        // Stage 9: Bundled Translations & Tafaseer
+        // Stage 9: Translations & Tafaseer
         let _ = self.ensure_translations();
-        check_cancelled(&cancel)?;
         let _ = self.ensure_tafseer();
         check_cancelled(&cancel)?;
 
         self.hydrated.store(true, Ordering::Release);
-        let report = self.build_asset_report()?;
         self.emit_event(FfiEngineEvent::AssetsHydrated {
-            report: report.clone(),
+            report: self.build_asset_report()?,
         });
-        Ok(report)
+
+        // Stage 10: the bundled editions, which nothing above needs.
+        self.import_bundled_editions(cancel)?;
+        self.build_asset_report()
+    }
+
+    /// Copies the bundled translations and the bundled tafseer into the user's databases, unless
+    /// these exact files are there already, and returns how many editions it copied. Emits
+    /// [`FfiEngineEvent::AssetsHydrated`] once more after copying any.
+    ///
+    /// The first time this takes longer than everything else together, so call it last. Until then
+    /// these editions are not installed; reading does not wait for them. Each edition is copied as a
+    /// whole or not at all, and one that is missing after an interruption is copied by the next call.
+    #[uniffi::method(default(cancel = None))]
+    pub fn import_bundled_editions(
+        &self,
+        cancel: Option<Arc<FfiCancellationToken>>,
+    ) -> Result<u32, BayaanError> {
+        let Some(paths) = self.snapshot_asset_paths()? else {
+            return Ok(0);
+        };
+        self.ensure_translations()?;
+        self.ensure_tafseer()?;
+        let now_ms = current_unix_ms();
+        let (translations, tafaseer) = {
+            let _writing = lock_state(&self.editions_write, "editions_write")?;
+            check_cancelled(&cancel)?;
+            let translations = match &self.content_db_dir {
+                Some(dir) => {
+                    let own = TranslationEngine::open(dir.join("translations.db"))?;
+                    import_bundled_translations(&own, &paths, now_ms)
+                }
+                None => read_lock(&self.translations, "translations")?
+                    .as_ref()
+                    .map_or(0, |engine| {
+                        import_bundled_translations(engine, &paths, now_ms)
+                    }),
+            };
+            check_cancelled(&cancel)?;
+            let tafaseer = match &self.content_db_dir {
+                Some(dir) => {
+                    let own = TafseerEngine::open(dir.join("tafaseer.db"))?;
+                    import_bundled_tafaseer(&own, &paths, now_ms)
+                }
+                None => read_lock(&self.tafseer, "tafseer")?
+                    .as_ref()
+                    .map_or(0, |engine| import_bundled_tafaseer(engine, &paths, now_ms)),
+            };
+            (translations, tafaseer)
+        };
+        self.bundled_translations_imported
+            .fetch_add(translations, Ordering::AcqRel);
+        self.bundled_tafaseer_imported
+            .fetch_add(tafaseer, Ordering::AcqRel);
+        let imported = translations + tafaseer;
+        if imported > 0 {
+            self.emit_event(FfiEngineEvent::AssetsHydrated {
+                report: self.build_asset_report()?,
+            });
+        }
+        Ok(imported)
     }
 
     /// Returns `true` once Phase 2 hydration (or eager initialization) has completed.
@@ -378,8 +440,8 @@ impl BayaanEngine {
     }
 
     /// Dynamically reloads all databases, Mushaf fonts, QPC Tajweed JSON, locales,
-    /// Adhkar, Reciters, and bundled Translations/Tafaseer from `assets_dir` without
-    /// restarting the app. Supports both `bayaan_data/` and `assets-linked/` layouts.
+    /// Adhkar and Reciters from `assets_dir` without restarting the app. Follow it with
+    /// [`Self::import_bundled_editions`]. Supports both `bayaan_data/` and `assets-linked/` layouts.
     #[uniffi::method(default(cancel = None))]
     pub fn reload_assets_dir(
         &self,
@@ -514,29 +576,6 @@ impl BayaanEngine {
         let _ = self.ensure_translations();
         let _ = self.ensure_tafseer();
 
-        let now_ms = current_unix_ms();
-        let bundled_translations_imported = {
-            let _init_guard = lock_state(&self.translations_init, "translations_init")?;
-            let trans_guard = read_lock(&self.translations, "translations")?;
-            trans_guard.as_ref().map_or(0, |trans| {
-                import_bundled_translations(trans, &paths, now_ms)
-            })
-        };
-        let bundled_tafaseer_imported = {
-            let _init_guard = lock_state(&self.tafseer_init, "tafseer_init")?;
-            let tf_guard = read_lock(&self.tafseer, "tafseer")?;
-            tf_guard
-                .as_ref()
-                .map_or(0, |tf| import_bundled_tafaseer(tf, &paths, now_ms))
-        };
-        if bundled_translations_imported > 0 {
-            self.bundled_translations_imported
-                .fetch_add(bundled_translations_imported, Ordering::AcqRel);
-        }
-        if bundled_tafaseer_imported > 0 {
-            self.bundled_tafaseer_imported
-                .fetch_add(bundled_tafaseer_imported, Ordering::AcqRel);
-        }
         self.hydrated.store(true, Ordering::Release);
 
         let mut report = self.build_asset_report()?;

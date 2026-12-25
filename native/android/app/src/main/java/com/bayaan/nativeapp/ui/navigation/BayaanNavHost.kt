@@ -64,6 +64,7 @@ import com.bayaan.nativeapp.ui.collection.CollectionDestination
 import com.bayaan.nativeapp.ui.components.BayaanBottomTabBar
 import com.bayaan.nativeapp.ui.components.LocalBayaanRepository
 import com.bayaan.nativeapp.ui.components.LocalFloatingChromeBottomPadding
+import com.bayaan.nativeapp.ui.components.LocalPageCovered
 import com.bayaan.nativeapp.ui.components.TabBarItem
 import com.bayaan.nativeapp.ui.components.TabletLayout
 import com.bayaan.nativeapp.ui.components.recordsLastTouch
@@ -75,6 +76,9 @@ import com.bayaan.nativeapp.ui.player.LocalPlayerShell
 import com.bayaan.nativeapp.ui.player.MiniPlayerBar
 import com.bayaan.nativeapp.ui.player.PlaybackFailureNotice
 import com.bayaan.nativeapp.ui.player.TabletDockedPlayer
+import com.bayaan.nativeapp.ui.player.collectMiniPlayerWithoutPosition
+import com.bayaan.nativeapp.ui.player.collectStateWithoutPlace
+import com.bayaan.nativeapp.ui.player.collectStateWithoutPosition
 import com.bayaan.nativeapp.ui.settings.AppearanceMode
 import com.bayaan.nativeapp.ui.settings.SettingsRoutes
 import com.bayaan.nativeapp.ui.theme.Bayaan
@@ -130,8 +134,8 @@ fun BayaanNavHost(
     val strings = LocalBayaanStrings.current
     val prefs by repository.observePreferences().collectAsStateWithLifecycle()
     val appSettings by repository.observeAppSettings().collectAsStateWithLifecycle()
-    val playerUiState by playerBridge.uiState.collectAsStateWithLifecycle()
-    val miniPlayerState by playerBridge.miniPlayerState.collectAsStateWithLifecycle()
+    val playerUiState by playerBridge.collectStateWithoutPlace()
+    val miniPlayerState by playerBridge.collectMiniPlayerWithoutPosition()
 
     var showFullPlayer by rememberSaveable { mutableStateOf(false) }
     var openFullPlayerOnQueue by rememberSaveable { mutableStateOf(false) }
@@ -759,14 +763,16 @@ fun BayaanNavHost(
                         .weight(1f)
                         .fillMaxSize(),
                 ) {
-                    BayaanNavGraph(
-                        navController = navController,
-                        destinationScope = destinationScope,
-                        settingsNavNonce = settingsNavNonce,
-                        screens = screens,
-                        // Level 5 Back priority: a tab's first page returns to Home. The full player closes first.
-                        onTabRootBack = if (fullPlayerVisible) null else ({ selectTab(BayaanRoutes.HOME) }),
-                    )
+                    CompositionLocalProvider(LocalPageCovered provides fullPlayerVisible) {
+                        BayaanNavGraph(
+                            navController = navController,
+                            destinationScope = destinationScope,
+                            settingsNavNonce = settingsNavNonce,
+                            screens = screens,
+                            // Level 5 Back priority: a tab's first page returns to Home. The full player closes first.
+                            onTabRootBack = if (fullPlayerVisible) null else ({ selectTab(BayaanRoutes.HOME) }),
+                        )
+                    }
                 }
             }
 
@@ -847,10 +853,6 @@ fun BayaanNavHost(
                 "player:queue.nowPlaying",
                 fallback = "Now Playing",
             )
-            // Keeps the last track on screen while the player slides out after the queue is dismissed.
-            val lastPlayerState = remember { arrayOf(playerUiState) }
-            if (hasCurrentTrack) lastPlayerState[0] = playerUiState
-            val shownPlayerState = lastPlayerState[0]
             AnimatedVisibility(
                 visible = fullPlayerVisible,
                 enter = slideInVertically(initialOffsetY = { it }) + fadeIn(),
@@ -862,6 +864,11 @@ fun BayaanNavHost(
                     .pointerInput(Unit) {},
             ) {
                 val dismiss: () -> Unit = { showFullPlayer = false }
+                // Keeps the last track on screen while the player slides out after the queue is dismissed.
+                val livePlayerState by playerBridge.collectStateWithoutPosition()
+                val lastPlayerState = remember { arrayOf(livePlayerState) }
+                if (livePlayerState.hasQuranTrack) lastPlayerState[0] = livePlayerState
+                val shownPlayerState = lastPlayerState[0]
                 if (fullPlayerSlot != null) {
                     fullPlayerSlot(shownPlayerState, playerActions, dismiss)
                 } else {
@@ -871,9 +878,24 @@ fun BayaanNavHost(
                         onDismiss = dismiss,
                         startWithQueue = openFullPlayerOnQueue,
                         onQueueShownChange = { openFullPlayerOnQueue = it },
+                        positionMs = rememberShownPosition(playerBridge),
                     )
                 }
             }
+        }
+    }
+}
+
+/** The position of the Quran track. Holds the last one while the player slides out after the track is gone. */
+@Composable
+private fun rememberShownPosition(playerBridge: PlayerBridge): () -> Long {
+    val live = playerBridge.uiState.collectAsStateWithLifecycle()
+    return remember(live) {
+        var last = 0L
+        {
+            val state = live.value
+            if (state.hasQuranTrack) last = state.positionMs
+            last
         }
     }
 }

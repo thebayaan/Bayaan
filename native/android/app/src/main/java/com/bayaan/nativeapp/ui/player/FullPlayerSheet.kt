@@ -49,9 +49,11 @@ import com.bayaan.nativeapp.core.AudioCommand
 import com.bayaan.nativeapp.core.PlayerActions
 import com.bayaan.nativeapp.core.PlayerUiState
 import com.bayaan.nativeapp.core.RustQuranMetadata
+import com.bayaan.nativeapp.core.TimingLoadStatus
 import com.bayaan.nativeapp.core.model.LanguageCode
 import com.bayaan.nativeapp.core.model.RewayahId
 import com.bayaan.nativeapp.core.model.UserPreferences
+import com.bayaan.nativeapp.i18n.BayaanStrings
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.ui.components.AdaptiveSheetMetrics
 import com.bayaan.nativeapp.ui.components.AndroidOptionsSurfacePolicy
@@ -99,6 +101,8 @@ fun FullPlayerSheet(
     modifier: Modifier = Modifier,
     startWithQueue: Boolean = false,
     onQueueShownChange: (Boolean) -> Unit = {},
+    /** The position, for a [state] that comes without it: only the scrubber follows it. */
+    positionMs: () -> Long = { state.positionMs },
 ) {
     val track = state.currentTrack
     if (track == null) {
@@ -257,11 +261,11 @@ fun FullPlayerSheet(
             !isOfPlayingSurah(selection) -> Unit
             !followAlongSupported ->
                 overlay = overlay.reduce(PlayerOverlayEvent.OpenSheet(PlayerSheet.FOLLOW_ALONG_INFO))
-            !state.isFollowAlongAvailable -> Toast.makeText(
-                context,
-                strings.get("reader:playback.trackingUnavailable", fallback = "Verse tracking unavailable"),
-                Toast.LENGTH_SHORT,
-            ).show()
+            !state.isFollowAlongAvailable -> {
+                Toast.makeText(context, whyNotFromHere(state, strings), Toast.LENGTH_LONG).show()
+                // Finds no timings, and so loads them again for the next try.
+                if (state.verseTimingStatus == TimingLoadStatus.FAILED) actions.onSeekToAyah(selection.verseKey.ayah)
+            }
             else -> {
                 val rewayatId = state.mushafState?.rewayatId?.takeIf { state.activeChannel == FfiAudioChannel.MUSHAF }
                     ?: track.rewayahId
@@ -396,7 +400,7 @@ fun FullPlayerSheet(
                     playlistPick = PlaylistPick(surahId, reciterId, track.rewayahId, uploadId != null, details?.upload)
                 }
             PlayerOption.LOVE -> handleToggleLove()
-            PlayerOption.SHARE -> shareRecording(context, strings, track, details, state.positionMs)
+            PlayerOption.SHARE -> shareRecording(context, strings, track, details, positionMs())
             PlayerOption.GO_TO_RECITER -> openReciter?.invoke()
             PlayerOption.ABOUT_SURAH ->
                 overlay = overlay.reduce(PlayerOverlayEvent.OpenSheet(PlayerSheet.ABOUT_SURAH))
@@ -458,6 +462,7 @@ fun FullPlayerSheet(
     val controlsCardContent: @Composable () -> Unit = {
         PlayerControlsCard(
             state = state,
+            positionMs = positionMs,
             actions = actions,
             isLoved = isLoved,
             handleToggleLove = handleToggleLove,
@@ -658,6 +663,7 @@ fun FullPlayerSheet(
             TabletPlayerLayout(
                 controls = TabletPlayerControls(
                     state = state,
+                    positionMs = positionMs,
                     actions = actions,
                     track = track,
                     title = trackText.title,
@@ -812,4 +818,17 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this
     is ContextWrapper -> baseContext.findActivity()
     else -> null
+}
+
+/** Why playback cannot start at a verse of this surah now (`getPlayFromHereTarget`). */
+private fun whyNotFromHere(state: PlayerUiState, strings: BayaanStrings): String {
+    val cannotStart = strings.get("native:playFromHere.unavailable")
+    return when (state.verseTimingStatus) {
+        TimingLoadStatus.LOADING ->
+            "${strings.get("native:playFromHere.preparing")}: ${strings.get("reader:verseUnits.tryAgainShortly")}"
+        TimingLoadStatus.FAILED -> "$cannotStart: ${strings.get("reader:playback.timestampsLoadFailed")}"
+        TimingLoadStatus.NOT_COVERED -> "$cannotStart: ${strings.get("native:playFromHere.noTiming")}"
+        TimingLoadStatus.READY -> "$cannotStart: ${strings.get("native:playFromHere.unmatched")}"
+        TimingLoadStatus.IDLE -> strings.get("reader:playback.trackingUnavailable")
+    }
 }

@@ -1,6 +1,7 @@
 package com.bayaan.nativeapp.ui.home
 
 import android.content.Context
+import kotlinx.coroutines.delay
 import android.provider.Settings
 import android.view.HapticFeedbackConstants
 import androidx.compose.animation.core.animateFloatAsState
@@ -62,6 +63,7 @@ import com.bayaan.core.ffi.FfiIpadShelfLayout
 import com.bayaan.core.ffi.FfiRandomRecitationHeroCard
 import com.bayaan.nativeapp.i18n.BayaanStrings
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
+import com.bayaan.nativeapp.ui.components.LocalPageCovered
 import com.bayaan.nativeapp.ui.theme.Bayaan
 import com.bayaan.nativeapp.ui.theme.TypographyRules
 import kotlin.math.ceil
@@ -230,6 +232,8 @@ private data class MosaicTileSpec(
     val alpha: Float,
 )
 
+private const val MOSAIC_STEP_MS = 100L
+
 private val BROWSE_HERO_TILE_COLORS: List<Color> = listOf(
     Color(0xFFFBBF24),
     Color(0xFFEF4444),
@@ -339,7 +343,7 @@ internal fun BrowseAllHeroCard(
     }
 
     var elapsedMs by remember { mutableLongStateOf(0L) }
-    val shouldAnimate = animateMosaic && isScreenActive && !reduceMotion
+    val shouldAnimate = animateMosaic && isScreenActive && !reduceMotion && !LocalPageCovered.current
     LaunchedEffect(shouldAnimate) {
         if (!shouldAnimate) return@LaunchedEffect
         var startNanos = -1L
@@ -348,6 +352,8 @@ internal fun BrowseAllHeroCard(
                 if (startNanos < 0L) startNanos = frameTimeNanos
                 elapsedMs = (frameTimeNanos - startNanos) / 1_000_000L
             }
+            // The tiles move about one dp a second: more steps than this cannot be seen, but cost battery.
+            delay(MOSAIC_STEP_MS)
         }
     }
 
@@ -384,7 +390,7 @@ internal fun BrowseAllHeroCard(
             .testTag("home_browse_all_hero"),
         contentAlignment = Alignment.BottomStart,
     ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
+        Canvas(modifier = Modifier.fillMaxSize().graphicsLayer()) {
             val tileSizePx = tileSizeDp.toPx()
             val tileRadiusPx = tileRadiusDp.toPx()
             val tileGapPx = tileGapDp.toPx()

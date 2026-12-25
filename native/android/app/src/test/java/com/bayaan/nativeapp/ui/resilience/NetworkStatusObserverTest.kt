@@ -21,8 +21,10 @@ import com.bayaan.nativeapp.i18n.UniFfiRustI18nBridge
 import java.io.File
 import java.time.Duration
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -142,5 +144,21 @@ class NetworkStatusObserverTest {
     fun aBackendKnownToBeDownAtLaunchIsSaid() {
         giveTheActiveNetworkInternet()
         show(isBackendDisrupted = true) { assertEquals(listOf(NetworkToastKind.DISRUPTED), reported) }
+    }
+
+    @Test
+    fun aNetworkThatOnlyFailsAndroidsInternetCheckStillDownloads() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        giveTheActiveNetworkInternet(isProven = false)
+        NetworkStatusMonitor(context).use { monitor ->
+            monitor.start()
+            assertFalse(monitor.status.value.isConnected)
+            assertTrue(monitor.status.value.hasNetwork)
+        }
+        goOffline()
+        NetworkStatusMonitor(context).use { monitor ->
+            monitor.start()
+            assertFalse(monitor.status.value.hasNetwork)
+        }
     }
 }

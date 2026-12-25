@@ -132,14 +132,18 @@ same scripts run on your own machine; each explains its options and prerequisite
 | `walk-android-memory.py` | The same action many times over, such as 120 page turns, to see whether memory, threads or open files keep growing. |
 | `upgrade-lab.py`, `upgrade-lab-ios.py` | Fills the React Native app with data, installs the native app over it and compares every saved item. |
 
-The longer ones do not run after every push. A push starts them when its message asks for them:
+The longer ones are in `.github/workflows/native-on-request.yml` and do not run after every push. A push
+starts them when its message asks for them. Once the file is on `main`, GitHub's Actions page starts them
+too; write the names there without brackets.
 
 | In the message | What starts |
 | --- | --- |
 | `[android-walks]`, `[ios-walks]` | All longer walks; `[android-walks-browse]` or `[ios-walks-browse]` starts only that part. |
 | `[old-android]`, `[ios-18]` | The screens and the first walk on Android 8 to 11, and on iOS 17 and 18. |
 | `[android-store]` | The bundle for Google Play: built, audited, and run with its code for phones. |
-| `[upgrade-lab]`, `[upgrade-lab-ios]` | The update from the React Native app. |
+| `[upgrade-lab]`, `[upgrade-lab-ios]` | The update from the React Native app. For iOS this only builds both apps. |
+| `[upgrade-lab] [disk]`, `[upgrade-lab] [old-apk]` | The same with a full disk only, or from the published 2.3.0. |
+| `[upgrade-lab-ios-run]` | The update on an iPhone simulator, with the apps built last. |
 
 Every run keeps its pictures as an artifact. A walk can pass while the text in a picture is broken, so
 look at them before a release.

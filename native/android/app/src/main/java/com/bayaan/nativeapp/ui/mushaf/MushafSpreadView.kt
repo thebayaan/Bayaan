@@ -122,7 +122,8 @@ fun MushafSpreadView(
         val targetSpread = spreadIndexForMushafPage(currentPage)
             .coerceIn(0, (spreads.size - 1).coerceAtLeast(0))
         when (abs(pagerState.currentPage - targetSpread)) {
-            0 -> Unit
+            // A jump back while the last one still turned the page stopped that turn halfway.
+            0 -> if (pagerState.currentPageOffsetFraction != 0f) pagerState.animateScrollToPage(targetSpread)
             // Following the recitation onto the next page turns it; a jump is instant.
             1 -> pagerState.animateScrollToPage(targetSpread)
             else -> pagerState.scrollToPage(targetSpread)

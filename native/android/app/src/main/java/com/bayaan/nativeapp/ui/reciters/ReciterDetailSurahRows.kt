@@ -67,6 +67,7 @@ internal fun ReciterSurahTableRow(
     buildTracksForRewayah: suspend (FfiCatalogReciter, FfiCatalogRewayahStream, List<Int>) -> List<AudioTrack>,
     isSurahLoved: (Int, String?) -> Boolean,
     isSurahDownloaded: (Int, String) -> Boolean,
+    downloadForPlayback: (Int, String) -> String?,
     surahDownloadProgress: (Int, String) -> Float?,
     toggleLoveSurah: (Int, FfiCatalogRewayahStream) -> Unit,
     downloadOrRemove: (SurahMeta, FfiCatalogRewayahStream) -> Unit,
@@ -126,7 +127,8 @@ internal fun ReciterSurahTableRow(
                         isLoved = isSurahLoved(surah.id, stream.id),
                         onToggleLove = { toggleLoveSurah(surah.id, stream) },
                         onAddToPlaylist = { playlistPickerTarget = surah },
-                        isDownloaded = isSurahDownloaded(surah.id, stream.id),
+                        // As [downloadOrRemove] decides, which is not always what the row's badge says.
+                        isDownloaded = downloadForPlayback(surah.id, stream.id) != null,
                         isDownloading = surahDownloadProgress(surah.id, stream.id) != null,
                         downloadProgress = surahDownloadProgress(surah.id, stream.id),
                         onDownloadOrRemove = { downloadOrRemove(surah, stream) },

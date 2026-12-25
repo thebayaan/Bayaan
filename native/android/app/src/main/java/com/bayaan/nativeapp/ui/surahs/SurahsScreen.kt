@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -45,9 +44,12 @@ import com.bayaan.nativeapp.core.PlayerBridge
 import com.bayaan.nativeapp.core.model.AudioSourceKind
 import com.bayaan.nativeapp.core.model.SurahMeta
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
+import com.bayaan.nativeapp.ui.components.LoadingIndicator
 import com.bayaan.nativeapp.ui.components.LocalFloatingChromeBottomPadding
 import com.bayaan.nativeapp.ui.components.TabletLayout
 import com.bayaan.nativeapp.ui.home.HomeSession
+import com.bayaan.nativeapp.ui.player.collectStateWithoutPlace
+import com.bayaan.nativeapp.ui.player.collectSteppedTiming
 import com.bayaan.nativeapp.ui.reciters.rememberSurahPlaybackChooser
 import com.bayaan.nativeapp.ui.theme.Bayaan
 import java.util.Locale
@@ -111,7 +113,7 @@ fun SurahsScreen(
         engine = resolvedEngine,
     )
 
-    val playerState by playerBridge.uiState.collectAsStateWithLifecycle()
+    val playerState by playerBridge.collectStateWithoutPlace()
     val isHydrated by repository.isHydrated.collectAsStateWithLifecycle()
 
     var surahsById by remember { mutableStateOf<Map<Int, SurahMeta>>(emptyMap()) }
@@ -343,7 +345,7 @@ fun SurahsScreen(
         // scroll position restored on return from the mushaf or another tab.
         if (surahsById.isEmpty() || (resolvedEngine != null && !rowsBuilt)) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(color = colors.readablePrimary)
+                LoadingIndicator(color = colors.readablePrimary)
             }
         } else {
             LazyColumn(
@@ -381,7 +383,15 @@ fun SurahsScreen(
                             },
                             onLongPressReading = { chooser.play(activeHero) },
                             isTablet = isTablet,
-                            recentListening = listeningEntry?.let { liveListeningEntry(it, playerState) },
+                            recentListening = listeningEntry?.let {
+                                // Only the tablet's card has a progress line.
+                                if (isTablet && isListeningCurrent) {
+                                    val (positionMs, _) = playerBridge.collectSteppedTiming().value
+                                    liveListeningEntry(it, playerState.copy(positionMs = positionMs))
+                                } else {
+                                    it
+                                }
+                            },
                             recentListeningSurah = listeningSurah,
                             recentListeningReciterName = latestListening?.reciterName,
                             recentListeningReciterCanonicalName = latestListening?.reciterCanonicalName,

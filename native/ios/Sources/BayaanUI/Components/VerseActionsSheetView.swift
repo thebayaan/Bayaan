@@ -29,6 +29,7 @@ public struct VerseActionsSheetView: View {
     @Environment(\.bayaanTheme) private var theme
     @Environment(\.bayaanPalette) private var palette
     @Environment(\.bayaanLanguage) private var envLanguage
+    @Environment(\.bayaanCatalogRevision) private var catalogRevision
     @Environment(\.dismiss) var dismiss
 
     public let verseKey: VerseKey
@@ -216,10 +217,7 @@ public struct VerseActionsSheetView: View {
         BayaanPlayerStudyL10n.t(key, engine: engine, language: uiLanguage, en: en, ar: ar)
     }
 
-    /// Exact `styles/colorSchemes.ts` `textTertiary` (`#48646b` light / `#888888` dark).
-    var verseRefColor: Color {
-        themeSpec.isDark ? Color(bayaanHex: "#888888") : Color(bayaanHex: "#48646b")
-    }
+    var verseRefColor: Color { themeSpec.textTertiary }
 
     /// Exact `styles/colorSchemes.ts` `textSecondary` (`#052c39` light / `#B0B0B0` dark).
     var secondaryInkColor: Color {
@@ -298,6 +296,9 @@ public struct VerseActionsSheetView: View {
         }
         .onChange(of: store.isLoading) { _, _ in
             syncVerseActionsKeyboardLayer()
+        }
+        .onChange(of: catalogRevision) { _, _ in
+            store.reloadContentEditions()
         }
         .onDisappear {
             BayaanKeyCommandRegistry.shared.setVerseActionsSuppression(active: false)

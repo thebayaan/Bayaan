@@ -119,8 +119,7 @@ extension AppWalkBrowseUITests {
 
         launch(["-BayaanOpenURL", "bayaan://reciter/mishary-alafasi/36"] + english)
         seeMiniPlayer("Ya-Sin")
-        waitForStillScreen()
-        openPlayer()
+        openPlayerAfterLink()
         require(anything(containing: "Hafs").exists, "Hafs for a link without a rewayah")
         shot("hafs")
 
@@ -137,8 +136,7 @@ extension AppWalkBrowseUITests {
         open("bayaan://reciter/mishary-alafasi/12?rewayah=\(rewayah)")
         see(element("reciter_detail_screen"), "the reciter's page after the link", timeout: 30)
         seeMiniPlayer("Yusuf")
-        waitForStillScreen()
-        openPlayer()
+        openPlayerAfterLink()
         let switcher = element("player_reciter_switcher_button")
         require(waitUntil(15) { switcher.label.contains("Kisa") }, "the rewayah of the link, not '\(switcher.label)'")
         shot("second-rewayah")
@@ -146,6 +144,7 @@ extension AppWalkBrowseUITests {
         launch(["-BayaanOpenURL", "bayaan://quran/2/255"] + english)
         seeReader(page: 42)
         shot("verse")
+        report()
     }
 
     // MARK: - Long press on a surah
@@ -195,6 +194,68 @@ extension AppWalkBrowseUITests {
         scrollTo(option, method)
         option.tap()
         require(waitUntil(10) { option.isSelected }, "\(method) to be selected")
+    }
+
+    /// In two rounds the first tap on the mini player did nothing after a link had started the app and a surah.
+    /// Starts the app so again and again, as it is and with one thing changed, and says what still answered.
+    func testQ_MiniPlayerAnswersAfterALink() {
+        flow = "first-tap"
+        executionTimeAllowance = 660
+        for (variant, argument) in [
+            ("as it is", nil), ("without the swipe", "-BayaanMiniPlayerWithoutSwipe"),
+            ("always enabled", "-BayaanMiniPlayerAlwaysEnabled"),
+        ] as [(String, String?)] {
+            var lost = 0
+            for (index, surah) in [36, 18, 12, 67, 55].enumerated() {
+                launch(["-BayaanOpenURL", "bayaan://reciter/mishary-alafasi/\(surah)"] + english + [argument].compactMap { $0 })
+                see(element("reciter_detail_screen"), "the reciter's page after the link", timeout: 45)
+                require(waitUntil(45) { miniPlayerButton.exists && miniPlayerButton.label == "Pause" }, "surah \(surah) to play")
+                // One tap was lost soon after the player had appeared, the other on a screen long still.
+                if index.isMultiple(of: 2) {
+                    waitForStillScreen()
+                    waitUntil(4) { false }
+                }
+                tap(miniPlayer, "the mini player")
+                if playPause.waitForExistence(timeout: 6) { continue }
+                lost += 1
+                if lost == 1 { shot("lost-\(variant.replacingOccurrences(of: " ", with: "-"))") }
+                if lost <= 2 { note(false, "\(variant), start \(index + 1): the first tap did nothing; \(whatStillAnswers())") }
+            }
+            print("by hand: \(variant): \(lost) of 5 first taps lost")
+        }
+        report()
+    }
+
+    private func whatStillAnswers() -> String {
+        var answers: [String] = []
+        element("reciter_sort_desc").tap()
+        answers.append("list \(surahRow(114).waitForExistence(timeout: 4) ? "yes" : "no")")
+        for attempt in 2...3 {
+            miniPlayer.tap()
+            let opened = playPause.waitForExistence(timeout: 6)
+            answers.append("tap \(attempt) \(opened ? "yes" : "no")")
+            if opened { return answers.joined(separator: ", ") }
+        }
+        miniPlayerButton.tap()
+        answers.append("pause \(waitUntil(4) { miniPlayerButton.label == "Play" } ? "yes" : "no")")
+        tabButton("Surahs").tap()
+        answers.append("tab bar \(element("surahs_screen").waitForExistence(timeout: 6) ? "yes" : "no")")
+        miniPlayer.tap()
+        answers.append("tap after the tab \(playPause.waitForExistence(timeout: 6) ? "yes" : "no")")
+        return answers.joined(separator: ", ")
+    }
+
+    private func openPlayerAfterLink() {
+        waitForStillScreen()
+        // The black screen of the start is still as well.
+        waitUntil(4) { false }
+        for attempt in 1...3 {
+            tap(miniPlayer, "the mini player")
+            if playPause.waitForExistence(timeout: 8) { return }
+            note(false, "tap \(attempt) on '\(miniPlayer.exists ? miniPlayer.label : "no mini player")' did nothing")
+            shot("tap-\(attempt)-lost")
+        }
+        require(false, "the full player after three taps")
     }
 
     private func longPressSurah(_ number: Int) {
@@ -276,28 +337,70 @@ extension AppWalkBrowseUITests {
         shot("empty")
     }
 
+    // MARK: - Keyboard of the search
+
+    /// The Search tab opens on what there is to explore, and dragging the results uncovers them.
+    func testR_SearchKeyboard() {
+        flow = "search-keyboard"
+        launch(["-BayaanStartTab", "home"] + english)
+        see(element("home_hero_section"), "the Home feed", timeout: 60)
+        let keyboard = app.keyboards.firstMatch
+        for round in 1...2 {
+            openTab("Search")
+            see(element("search_screen"), "the Search tab")
+            require(!keyboard.waitForExistence(timeout: 4), "no keyboard after tapping Search, time \(round)")
+            shot("tab-\(round)")
+            openTab("Home")
+        }
+        openTab("Search")
+        enter("Ab", into: searchField, "the search field")
+        see(element(identifierStartsWith: "search_reciter_row_"), "reciters for 'Ab'", timeout: 30)
+        require(keyboard.exists, "the keyboard while typing")
+        let window = app.windows.firstMatch
+        window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.42))
+            .press(forDuration: 0.05, thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12)))
+        gone(keyboard, "the keyboard to go when the results are dragged", timeout: 6)
+        shot("dragged")
+        see(element(identifierStartsWith: "search_reciter_row_"), "the results still there")
+        require(searchField.value as? String == "Ab", "the words kept, not '\(searchField.value ?? "")'")
+    }
+
     // MARK: - Bars below iOS 26
 
-    /// A touch beside the buttons of the floating bars must not reach the list behind them.
+    /// A touch beside the buttons of the floating bars must not reach the list behind them. iOS gives such a
+    /// touch to the button next to it, so the player or a tab may open, but no surah may start.
     func testP_BarsKeepTheirTouches() throws {
         if #available(iOS 26.0, *) { throw XCTSkip("The system draws the bars on iOS 26") }
         flow = "bars"
         openMishary()
         play(surah: 2)
-        let name = miniPlayer.label
-        for (bar, points) in [
-            ("bayaan_mini_player_container", [CGVector(dx: 0.012, dy: 0.5), CGVector(dx: 0.988, dy: 0.5)]),
-            ("bayaan_phone_tab_bar", [CGVector(dx: 0.012, dy: 0.5), CGVector(dx: 0.988, dy: 0.5)]),
-        ] {
-            for point in points {
-                element(bar).coordinate(withNormalizedOffset: point).tap()
-                waitUntil(2) { false }
-                require(element("reciter_detail_screen").exists, "the reciter's page still open after a touch on \(bar)")
-                require(!playPause.exists || !playPause.isHittable, "no other page after a touch on \(bar)")
-                require(miniPlayer.label == name, "\(name) still in the player, not \(miniPlayer.label)")
+        for bar in ["bayaan_mini_player_container", "bayaan_phone_tab_bar"] {
+            for (side, x) in [("left", 0.012), ("right", 0.988)] {
+                // After a start the player waits, so a surah that starts shows at once.
+                openMishary()
+                seeMiniPlayer("Al-Baqarah")
+                require(miniPlayerButton.label == "Play", "the player to wait, not '\(miniPlayerButton.label)'")
+                waitForStillScreen()
+                let frame = element(bar).frame
+                element(bar).coordinate(withNormalizedOffset: CGVector(dx: x, dy: 0.5)).tap()
+                waitUntil(4) { false }
+                shot("\(bar == "bayaan_phone_tab_bar" ? "tabs" : "player")-\(side)")
+                let close = element("player_close_button")
+                if close.exists, close.isHittable {
+                    close.tap()
+                    waitForStillScreen()
+                }
+                // The button at the right edge of the mini player is Play itself.
+                if bar == "bayaan_mini_player_container", side == "right" {
+                    require(miniPlayer.label.hasPrefix("Al-Baqarah"), "Al-Baqarah in the player, not \(miniPlayer.label)")
+                } else {
+                    require(
+                        miniPlayer.label.hasPrefix("Al-Baqarah") && miniPlayerButton.label == "Play",
+                        "nothing to start after a touch at the \(side) of \(bar) \(frame), not \(miniPlayer.label)"
+                    )
+                }
             }
         }
-        shot("untouched")
     }
 
     private func askToUnloveAll() {

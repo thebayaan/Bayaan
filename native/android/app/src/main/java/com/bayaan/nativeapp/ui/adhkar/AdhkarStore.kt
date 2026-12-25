@@ -90,16 +90,19 @@ class AdhkarQuranPassagesCache {
 
     fun get(dhikrId: String): FfiResolvedAdhkarQuranPassages? = entries[dhikrId]?.value
 
+    /** Keeps [value] unless words are missing in it, as they are until the mushaf's database is open. */
     fun put(dhikrId: String, value: FfiResolvedAdhkarQuranPassages?) {
-        entries[dhikrId] = Entry(value)
+        val texts = value?.resolvedTexts.orEmpty()
+        if (texts.size == value?.ranges.orEmpty().size && texts.none { it.isEmpty() }) {
+            entries[dhikrId] = Entry(value)
+        }
     }
 
     /** Pre-resolves any uncached dhikr IDs off-main so UI composition reads strictly from RAM. */
     fun prefetchBlocking(dhikrIds: Iterable<String>, backend: AdhkarBackend) {
         for (id in dhikrIds) {
             if (id.isNotBlank() && !entries.containsKey(id)) {
-                val resolved = runCatching { backend.resolvedQuranPassages(id) }.getOrNull()
-                entries[id] = Entry(resolved)
+                runCatching { backend.resolvedQuranPassages(id) }.onSuccess { put(id, it) }
             }
         }
     }

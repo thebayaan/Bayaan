@@ -100,6 +100,8 @@ fun DhikrReaderScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     initialShowTasbeeh: Boolean = false,
+    /** The clip's position, for a [playerState] that comes without it: only the progress line follows it. */
+    positionMs: () -> Long = { playerState.positionMs },
 ) {
     val colors = Bayaan.colors
     val context = LocalContext.current
@@ -317,6 +319,7 @@ fun DhikrReaderScreen(
                 layoutSettings = uiState.layoutSettings,
                 session = uiState.session,
                 playerState = playerState,
+                positionMs = positionMs,
                 repeatSingle = uiState.isRepeatActive(listId, dhikr.id),
                 count = currentCount,
                 isSaved = isSaved,
@@ -411,6 +414,8 @@ fun DhikrReaderPage(
     onOpenLayout: () -> Unit,
     modifier: Modifier = Modifier,
     initialShowTasbeeh: Boolean = false,
+    /** The clip's position, for a [playerState] that comes without it: only the progress line follows it. */
+    positionMs: () -> Long = { playerState.positionMs },
 ) {
     val colors = Bayaan.colors
     val repeatCount = dhikr.repeatCount.toInt().coerceAtLeast(1)
@@ -496,6 +501,7 @@ fun DhikrReaderPage(
                     assetsRootDir = assetsRootDir,
                     textAlign = TextAlign.Right,
                     lineHeightMultiplier = 1.8f,
+                    labelsPassages = true,
                     modifier = Modifier
                         .padding(horizontal = 8.dp)
                         .padding(bottom = 16.dp),
@@ -508,6 +514,7 @@ fun DhikrReaderPage(
                 listId = listId,
                 session = session,
                 playerState = playerState,
+                positionMs = positionMs,
                 repeatSingle = repeatSingle,
                 isBookmarked = isSaved,
                 onPlayPause = onPlayPause,

@@ -176,6 +176,48 @@ class WidgetCommandPlaybackTest {
         }
     }
 
+    // @ai-start
+    /** The restore ends only after the command: what the tap started stays. */
+    @Test
+    fun tapWhileTheSavedQueueIsStillLoadingKeepsTheTappedRecitation() {
+        val restoreReady = CompletableDeferred<Unit>()
+        playbackTest(awaitSessionRestoreReady = { restoreReady.await() }) {
+            recordHistory(surah = 2, positionMs = 42_000L)
+            val queue = listOf(1, 2, 3).map { session.repository.buildSurahTrack(it, MISHARY, MISHARY_HAFS) }
+            val store = PlaybackSessionStore(session.repository, Dispatchers.Unconfined)
+            store.saveQueue(queue)
+            store.savePlace(PlaybackPlace(queue[1].id, index = 1, positionMs = 42_000L, durationMs = 7_000_000L))
+
+            assertTrue(execute(playTrack(36, MISHARY, MISHARY_HAFS)))
+            assertEquals(36, controller.uiState.value.currentTrack?.surah)
+            restoreReady.complete(Unit)
+            runRestore()
+
+            assertEquals(36, controller.uiState.value.currentTrack?.surah)
+            assertTrue(player.isPlaying)
+        }
+    }
+
+    @Test
+    fun playWhileTheSavedQueueIsStillLoadingPlaysWhatWasHeardLast() {
+        val restoreReady = CompletableDeferred<Unit>()
+        playbackTest(awaitSessionRestoreReady = { restoreReady.await() }) {
+            recordHistory(surah = 2, positionMs = 42_000L)
+            val queue = listOf(1, 2, 3).map { session.repository.buildSurahTrack(it, MISHARY, MISHARY_HAFS) }
+            val store = PlaybackSessionStore(session.repository, Dispatchers.Unconfined)
+            store.saveQueue(queue)
+            store.savePlace(PlaybackPlace(queue[1].id, index = 1, positionMs = 42_000L, durationMs = 7_000_000L))
+
+            assertTrue(execute(FfiWidgetCommand.SetPlayback(true)))
+            restoreReady.complete(Unit)
+            runRestore()
+
+            assertEquals(2, controller.uiState.value.currentTrack?.surah)
+            assertTrue(player.isPlaying)
+        }
+    }
+    // @ai-end
+
     @Test
     fun adhkarListPlaysEachRecordingOnce() = playbackTest {
         assertTrue(execute(FfiWidgetCommand.PlayAdhkar(superId = "morning-adhkar", dhikrId = null)))
@@ -359,6 +401,8 @@ class WidgetCommandPlaybackTest {
             scope.runCurrent()
             return handled
         }
+
+        fun runRestore() = scope.runCurrent()
 
         fun recordHistory(surah: Int, positionMs: Long, updatedAtMs: Long = 1_000L) {
             session.nativeEngine.engine.recordListeningHistory(

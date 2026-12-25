@@ -140,8 +140,11 @@ def every_list():
     dhikr_count = 0
     for name, title, ids in lists():
         open_link(f"bayaan://adhkar/{name}")
-        if not shows(title):
-            wrong.append(f"{name} does not say '{title}'")
+        try:
+            find(title, 15)
+            wait_for(cards, 15, f"{name} shows no dhikr")
+        except Failed as problem:
+            wrong.append(f"{name}: {problem}")
         seen, before, latin = set(), None, ""
         for _ in range(150):
             now = [e.text for e in elements()]

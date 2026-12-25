@@ -25,11 +25,6 @@ public struct AdhkarAudioControlsView: View {
     public let onCopied: (() -> Void)?
 
     @State private var showCopyMenu = false
-    @State private var clockPositionSec: Double = 0
-    @State private var clockDurationSec: Double = 0
-    @State private var clockToken: UUID?
-    @GestureState private var isScrubbing: Bool = false
-    @State private var scrubPositionSec: Double = 0
     @State private var hasAudio: Bool
 
     public init(
@@ -113,67 +108,16 @@ public struct AdhkarAudioControlsView: View {
     }
 
     public var body: some View {
-        let effectiveDuration = max(0, isCurrentTrack ? (clockDurationSec > 0 ? clockDurationSec : (coordinator.session?.durationSec ?? 0)) : 0)
-        let displayedPosition = isScrubbing ? scrubPositionSec : (isCurrentTrack ? clockPositionSec : 0)
-        let canScrub = hasAudio && isCurrentTrack && effectiveDuration > 0.25
-        let progress = canScrub ? min(1.0, max(0.0, displayedPosition / effectiveDuration)) : 0.0
-
         VStack(spacing: 0) {
             // Exact `AdhkarAudioControls.tsx` progress slider row (fixed `ms(40)` height, visible even when idle)
             if hasAudio {
-                GeometryReader { proxy in
-                    let width = max(1, proxy.size.width)
-                    ZStack(alignment: .leading) {
-                        Capsule()
-                            .fill(theme.text.opacity(0.30))
-                            .frame(height: BayaanScale.ms(4))
-                        if progress > 0 {
-                            Capsule()
-                                .fill(theme.text)
-                                .frame(width: width * CGFloat(progress), height: BayaanScale.ms(4))
-                        }
-                        if isScrubbing {
-                            Circle()
-                                .fill(theme.text)
-                                .frame(width: BayaanScale.ms(14), height: BayaanScale.ms(14))
-                                .offset(x: max(0, min(width - BayaanScale.ms(14), width * CGFloat(progress) - BayaanScale.ms(7))))
-                        }
-                    }
-                    .frame(maxHeight: .infinity)
-                    .contentShape(Rectangle())
-                    .gesture(
-                        DragGesture(minimumDistance: 0)
-                            .updating($isScrubbing) { _, state, _ in
-                                if canScrub {
-                                    state = true
-                                }
-                            }
-                            .onChanged { value in
-                                guard canScrub else { return }
-                                let ratio = min(1.0, max(0.0, Double(value.location.x / width)))
-                                scrubPositionSec = ratio * effectiveDuration
-                            }
-                            .onEnded { value in
-                                guard canScrub else { return }
-                                let ratio = min(1.0, max(0.0, Double(value.location.x / width)))
-                                let target = ratio * effectiveDuration
-                                clockPositionSec = target
-                                coordinator.seek(toSeconds: target, engine: engine, player: player)
-                            }
-                    )
-                }
-                .environment(\.layoutDirection, .leftToRight)
-                .frame(height: BayaanScale.ms(40))
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(scrubberLabel)
-                .accessibilityValue(scrubberValue(progress: progress))
-                .accessibilityAdjustableAction { direction in
-                    step(direction, from: displayedPosition, duration: effectiveDuration)
-                }
-                .accessibilityHidden(!canScrub)
-                .accessibilityIdentifier("dhikr_reader_scrubber")
-                .padding(.horizontal, BayaanScale.ms(16))
-                .padding(.bottom, BayaanScale.ms(8))
+                AdhkarScrubberView(
+                    listId: listId,
+                    dhikr: dhikr,
+                    engine: engine,
+                    player: player,
+                    coordinator: coordinator
+                )
             }
 
             // Centered `buttonsRow` (`gap: ms(4)`, NO Spacer, ms(36)xms(36) ms(10)-radius rounded square Play)
@@ -329,6 +273,92 @@ public struct AdhkarAudioControlsView: View {
                 hasAudio = resolved
             }
         }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("dhikr_audio_controls")
+    }
+}
+
+/// The progress bar of the dhikr. A view of its own, because the clock ticks twenty times a second and the
+/// buttons beside it need not be made again for that.
+private struct AdhkarScrubberView: View {
+    @Environment(\.bayaanTheme) private var theme
+    @Environment(\.bayaanLanguage) private var language
+
+    let listId: String
+    let dhikr: DhikrItem
+    let engine: any BayaanEngineProtocol
+    let player: BayaanAudioPlayer
+    let coordinator: AdhkarPlaybackCoordinator
+
+    @State private var clockPositionSec: Double = 0
+    @State private var clockDurationSec: Double = 0
+    @State private var clockToken: UUID?
+    @GestureState private var isScrubbing: Bool = false
+    @State private var scrubPositionSec: Double = 0
+
+    private var isCurrentTrack: Bool {
+        coordinator.isDhikrCurrent(listId: listId, dhikrId: dhikr.id)
+    }
+
+    var body: some View {
+        let effectiveDuration = max(0, isCurrentTrack ? (clockDurationSec > 0 ? clockDurationSec : (coordinator.session?.durationSec ?? 0)) : 0)
+        let displayedPosition = isScrubbing ? scrubPositionSec : (isCurrentTrack ? clockPositionSec : 0)
+        let canScrub = isCurrentTrack && effectiveDuration > 0.25
+        let progress = canScrub ? min(1.0, max(0.0, displayedPosition / effectiveDuration)) : 0.0
+
+        GeometryReader { proxy in
+            let width = max(1, proxy.size.width)
+            ZStack(alignment: .leading) {
+                Capsule()
+                    .fill(theme.text.opacity(0.30))
+                    .frame(height: BayaanScale.ms(4))
+                if progress > 0 {
+                    Capsule()
+                        .fill(theme.text)
+                        .frame(width: width * CGFloat(progress), height: BayaanScale.ms(4))
+                }
+                if isScrubbing {
+                    Circle()
+                        .fill(theme.text)
+                        .frame(width: BayaanScale.ms(14), height: BayaanScale.ms(14))
+                        .offset(x: max(0, min(width - BayaanScale.ms(14), width * CGFloat(progress) - BayaanScale.ms(7))))
+                }
+            }
+            .frame(maxHeight: .infinity)
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .updating($isScrubbing) { _, state, _ in
+                        if canScrub {
+                            state = true
+                        }
+                    }
+                    .onChanged { value in
+                        guard canScrub else { return }
+                        let ratio = min(1.0, max(0.0, Double(value.location.x / width)))
+                        scrubPositionSec = ratio * effectiveDuration
+                    }
+                    .onEnded { value in
+                        guard canScrub else { return }
+                        let ratio = min(1.0, max(0.0, Double(value.location.x / width)))
+                        let target = ratio * effectiveDuration
+                        clockPositionSec = target
+                        coordinator.seek(toSeconds: target, engine: engine, player: player)
+                    }
+            )
+        }
+        .environment(\.layoutDirection, .leftToRight)
+        .frame(height: BayaanScale.ms(40))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(scrubberLabel)
+        .accessibilityValue(scrubberValue(progress: progress))
+        .accessibilityAdjustableAction { direction in
+            step(direction, from: displayedPosition, duration: effectiveDuration)
+        }
+        .accessibilityHidden(!canScrub)
+        .accessibilityIdentifier("dhikr_reader_scrubber")
+        .padding(.horizontal, BayaanScale.ms(16))
+        .padding(.bottom, BayaanScale.ms(8))
         .onAppear {
             seedFromCoordinatorSession()
             attachTimeClock()
@@ -342,8 +372,6 @@ public struct AdhkarAudioControlsView: View {
         .onDisappear {
             detachTimeClock()
         }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("dhikr_audio_controls")
     }
 
     private func seedFromCoordinatorSession() {

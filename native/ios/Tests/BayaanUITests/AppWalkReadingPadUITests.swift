@@ -109,6 +109,7 @@ final class AppWalkReadingPadUITests: AppWalkReadingCase {
         // The verses keep to a column in the middle, also after the jump to the kept page.
         let edge = element(identifierStartsWith: "reading_list_badge_").frame.minX
         note(edge > 100, "the scrolling list starts at \(edge), at the side of the iPad")
+        noteTopOfPage50("on the iPad after a restart")
         shot("scrolling-list-after-restart")
         choosing("settings_scroll_horizontal")
         choosing("settings_view_classic")

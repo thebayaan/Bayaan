@@ -104,7 +104,10 @@ internal suspend fun ResumableFileDownloader.downloadSpecToPart(
         } catch (err: IOException) {
             partFile.delete()
             // The code the downloader uses for an error while writing its file.
-            TransferResult.Failed("network_io", err.message ?: "Could not store the tafseer chapter")
+            TransferResult.Failed(
+                errorCode = if (isDiskFull(err)) DISK_FULL else "network_io",
+                message = err.message ?: "Could not store the tafseer chapter",
+            )
         }
     }
 }

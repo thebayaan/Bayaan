@@ -1,6 +1,7 @@
 package com.bayaan.nativeapp.widget.ayahoftheday
 
 import android.content.Context
+import android.util.TypedValue
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.unit.dp
@@ -119,8 +120,8 @@ class AyahOfTheDayWidget : GlanceAppWidget() {
                     widthDp = width - 40f,
                     maxHeightDp = 110f,
                     maxSp = 28f,
-                    minSp = 14f,
-                    maxLines = 4,
+                    minSp = 9f,
+                    maxLines = 8,
                     center = true,
                     wholeLines = true,
                     color = ink,
@@ -159,8 +160,8 @@ class AyahOfTheDayWidget : GlanceAppWidget() {
                     widthDp = width - 28f,
                     maxHeightDp = arabicHeight,
                     maxSp = 24f,
-                    minSp = 11f,
-                    maxLines = 3,
+                    minSp = 6f,
+                    maxLines = 8,
                     center = true,
                     wholeLines = true,
                     color = ink,
@@ -180,21 +181,36 @@ class AyahOfTheDayWidget : GlanceAppWidget() {
                 modifier = root.padding(12.dp).clickable(open),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
+                // The verse is never cut. In the lowest cell a longer one takes the footer's place as well: a tap
+                // on it opens the verse, where it can be heard.
+                val besideFooterDp = size.height.value - 24f - SMALL_FOOTER_DP
+                val metrics = context.resources.displayMetrics
+                val hasFooter = remember(ayah.arabic, size) {
+                    ArabicBitmap.fitsWhole(
+                        context = context,
+                        text = ayah.arabic,
+                        fontAsset = ArabicBitmap.QURAN_FONT,
+                        widthPx = ((width - 24f) * metrics.density).toInt(),
+                        heightPx = (besideFooterDp * metrics.density).toInt(),
+                        textPx = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, SMALL_MIN_SP, metrics),
+                    )
+                }
                 Spacer(GlanceModifier.defaultWeight())
                 ArabicText(
                     context = context,
                     text = ayah.arabic,
                     font = ArabicBitmap.QURAN_FONT,
                     widthDp = width - 24f,
-                    maxHeightDp = (size.height.value - 64f).coerceAtLeast(24f),
+                    maxHeightDp = if (hasFooter) besideFooterDp else size.height.value - 24f,
                     maxSp = 26f,
-                    minSp = 10f,
-                    maxLines = 5,
+                    minSp = if (hasFooter) SMALL_MIN_SP else 5f,
+                    maxLines = 12,
                     center = true,
+                    wholeLines = true,
                     color = ink,
                 )
                 Spacer(GlanceModifier.defaultWeight())
-                SmallFooter(context, ayah, isPlaying, listen, glyphArgb)
+                if (hasFooter) SmallFooter(context, ayah, isPlaying, listen, glyphArgb)
             }
         }
     }
@@ -261,6 +277,11 @@ class AyahOfTheDayWidget : GlanceAppWidget() {
     }
 
     private companion object {
+        const val SMALL_FOOTER_DP = 40f
+
+        /** The longest verse still fits beside the footer of a 2x2 cell at this size. */
+        const val SMALL_MIN_SP = 8f
+
         const val MEDIUM_CHROME_DP = 104f
         const val SHORT_CHROME_DP = 64f
     }

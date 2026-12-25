@@ -285,7 +285,10 @@ def own_recordings():
     # The recording lasts a minute, the surah of the catalogue twenty seconds.
     listening.open_player()
     save("recording-of-the-playlist")
-    expect(any(re.search(r"1:0\d|0:[45]\d", e.text) for e in listening.elements()), "it plays another recording")
+    # Played and left, as in "0:21" and "- 0:40".
+    times = [re.fullmatch(r"(?:- )?(\d+):(\d\d)", e.text) for e in listening.elements()]
+    length = sum(int(time_.group(1)) * 60 + int(time_.group(2)) for time_ in times if time_)
+    expect(55 <= length <= 65, f"it plays another recording, of {length} s")
     headset("pause")
     tap("Close player")
 

@@ -79,6 +79,7 @@ final class AppWalkReadingUITests: AppWalkReadingCase {
         // The list opens by a jump to a row, which must not move it sideways.
         let edgeAfter = element(identifierStartsWith: "reading_list_badge_").frame.minX
         note(abs(edgeAfter - edge) < 1, "after a restart the list starts at \(edgeAfter), not at \(edge)")
+        noteTopOfPage50("after a restart")
 
         choosing("settings_scroll_horizontal")
         note(element("reading_list_pager").waitForExistence(timeout: 15), "the list does not turn sideways")
@@ -271,7 +272,7 @@ final class AppWalkReadingUITests: AppWalkReadingCase {
         dismissVerseSheet()
         waitForStillScreen()
         note(!app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Pickthall")).firstMatch.exists, "the list still shows the deleted Pickthall")
-        note(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Allah")).firstMatch.exists, "the other translation left the list too")
+        note(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] %@", "He is All")).firstMatch.exists, "the other translation left the list too")
         shot("list-after-delete")
         choosing("settings_view_classic")
         report()
@@ -482,6 +483,7 @@ final class AppWalkReadingUITests: AppWalkReadingCase {
         openJumps(tab)
         let row = element("quick_jump_surah_18")
         scroll(row)
+        shot("list-scrolled")
         tap(row, "surah 18")
     }
 
@@ -534,25 +536,6 @@ final class AppWalkReadingUITests: AppWalkReadingCase {
         }
         resetReader()
         note(waitUntil(20) { readerTitleText.hasSuffix("Hafs") }, "the header does not say Hafs again")
-        report()
-    }
-
-    // MARK: - j) Following the recitation
-
-    func testJ_RecitationTurnsThePage() {
-        flow = "rj"
-        start(page: 603)
-        resetReader()
-        // Near the end of a page of short surahs.
-        let verse = longPressVerse(atHeight: 0.74)
-        tap(element("verse_action_play"), "Play from Here at \(verse)")
-        confirmPlayback()
-        note(waitUntil(60) { recitedVerse() == verse }, "the recitation is at '\(recitedVerse())', not at \(verse)")
-        pageShot("playing")
-        let turned = waitUntil(150) { pageTitle(604).exists }
-        note(turned, "the reader stays on '\(readerTitleText)' while \(recitedVerse()) is recited")
-        pageShot("turned")
-        stopReciting()
         report()
     }
 

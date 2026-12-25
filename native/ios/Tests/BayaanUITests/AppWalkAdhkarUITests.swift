@@ -280,6 +280,60 @@ final class AppWalkAdhkarUITests: AppWalkCase {
         require(!session.waitForExistence(timeout: 4), "the session to stay ended after a restart")
     }
 
+    // MARK: - Reader from a link
+
+    /// The pages turn sideways too, but a swipe that starts at the edge of the screen goes back.
+    func testH_SwipeBackFromALink() {
+        flow = "adhkar-back"
+        openMorning("81")
+        var window: XCUIElement { app.windows.firstMatch }
+        window.coordinate(withNormalizedOffset: CGVector(dx: 0.004, dy: 0.25))
+            .press(forDuration: 0.05, thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.25)))
+        waitForStillScreen()
+        shot("after-the-swipe")
+        gone(element("dhikr_reader_pager"), "the reader to close", timeout: 10)
+        see(element("adhkar_category_detail_morning-adhkar"), "the list beneath the reader")
+        // In the middle of the page the same swipe turns it.
+        openMorning("81")
+        window.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.25))
+            .press(forDuration: 0.05, thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.25)))
+        see(page("80"), "the page before after a swipe in the middle")
+    }
+
+    /// The Live Activity opens `bayaan://adhkar-playing`, also while the reader is open already.
+    func testI_PlayingDhikrFromTheLockScreen() {
+        flow = "adhkar-activity"
+        openMorning("78")
+        let play = element("dhikr_reader_play_button")
+        see(play, "Play of the dhikr")
+        if play.label != "Pause audio" { play.tap() }
+        require(waitUntil(30) { play.label == "Pause audio" }, "the dhikr to play, not '\(play.label)'")
+        for place in ["the reader", "Settings"] {
+            if place == "Settings" {
+                openTab("Settings")
+                see(element("settings_theme_picker_light"), "Settings")
+            }
+            open("bayaan://adhkar-playing")
+            see(page("78"), "the playing dhikr after the link in \(place)", timeout: 30)
+            waitForStillScreen()
+            shot("from-\(place.replacingOccurrences(of: " ", with: "-"))")
+            require(app.tabBars.allElementsBoundByIndex.count <= 1, "one set of tabs, not \(app.tabBars.count)")
+            goBack()
+            see(element("adhkar_category_detail_morning-adhkar"), "the list after Back, opened from \(place)")
+            goBack()
+            see(element("adhkar_hub_scroll"), "Adhkar after another Back")
+        }
+        openTab("Home")
+        see(element("home_hero_section"), "Home itself")
+    }
+
+    private func goBack() {
+        let buttons = app.navigationBars.buttons.matching(identifier: "BackButton").allElementsBoundByIndex
+        guard let back = buttons.last(where: { $0.exists && $0.isHittable }) else { return require(false, "a button back") }
+        back.tap()
+        waitForStillScreen()
+    }
+
     private func launchedPlayerPlays() {
         let toggle = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Pause audio")).firstMatch
         let isPlaying = waitUntil(45) { toggle.exists || element("adhkar_jump_pill").exists || button(containing: "Pause").exists }
