@@ -283,7 +283,7 @@ def tablet_player():
         shell("settings put system accelerometer_rotation 0; wm size 2560x1600; wm density 240")
         restart()
         open_link("bayaan://reciter/mishary-alafasi")
-        tap(re.compile("^Hafs"))
+        listening.tap_rewayah("Hafs")
         tap("Asc")
         # Only what lies in the page, not in the player at the side.
         third.tap_at(find(re.compile("^Surah Al-Fatihah,")))
