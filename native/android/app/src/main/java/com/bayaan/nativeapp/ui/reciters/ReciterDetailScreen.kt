@@ -67,6 +67,7 @@ import com.bayaan.core.ffi.FfiSurahSortMode
 import com.bayaan.core.ffi.FfiUserDataDomain
 import com.bayaan.core.ffi.FfiUserUpload
 import com.bayaan.core.models.DownloadState
+import com.bayaan.nativeapp.analytics.ReportPageOpened
 import com.bayaan.nativeapp.core.AudioCommand
 import com.bayaan.nativeapp.core.BayaanRepository
 import com.bayaan.nativeapp.core.PlayerBridge
@@ -361,6 +362,7 @@ fun ReciterDetailScreen(
     }
 
     val currentReciter = reciter
+    ReportPageOpened(currentReciter?.id) { currentReciter?.let { reciterSelected(it.id, it.name) } }
     val activeRewayah: FfiCatalogRewayahStream? =
         sortedRewayat.getOrNull(selectedRewayahIndex.coerceIn(1, sortedRewayat.size.coerceAtLeast(1)) - 1)
 

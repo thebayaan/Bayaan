@@ -65,6 +65,7 @@ import com.bayaan.core.ffi.FfiAdhkarPlaybackMode
 import com.bayaan.core.ffi.FfiAdhkarPlaybackSession
 import com.bayaan.core.ffi.FfiAdhkarSuperCategory
 import com.bayaan.core.ffi.FfiDhikrEntry
+import com.bayaan.nativeapp.analytics.currentAnalyticsEvents
 import com.bayaan.nativeapp.core.PlayerUiState
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.i18n.bayaanNumber
@@ -225,6 +226,7 @@ fun DhikrReaderScreen(
     var copySheetDhikr by remember { mutableStateOf<FfiDhikrEntry?>(null) }
     var copyMenuAnchor by remember { mutableStateOf<MenuAnchorPoint?>(null) }
 
+    val analyticsEvents = currentAnalyticsEvents()
     val currentDhikr = items[pagerState.currentPage.coerceIn(0, items.lastIndex)]
     val headerTitle = remember(
         currentDhikr.categoryId,
@@ -322,11 +324,12 @@ fun DhikrReaderScreen(
                 assetsRootDir = assetsRootDir,
                 initialShowTasbeeh = initialShowTasbeeh,
                 onIncrementTasbeeh = {
+                    val target = dhikr.repeatCount.toInt().coerceAtLeast(1)
                     store.incrementTasbeeh(
                         dhikrId = dhikr.id,
                         superCategoryId = superCategory?.id,
-                        targetCount = dhikr.repeatCount.toInt().coerceAtLeast(1),
-                    )
+                        targetCount = target,
+                    ).also { if (it == target) analyticsEvents?.tasbeehCompleted(dhikr.id, target) }
                 },
                 onResetTasbeeh = {
                     store.resetTasbeeh(dhikrId = dhikr.id, superCategoryId = superCategory?.id)
