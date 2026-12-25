@@ -190,14 +190,16 @@ inspect() {
   done
 }
 
-# Measures the app for AppWalkMemoryUITests and prints one fact a line: "footprint <MB>", "threads <n>",
+# Measures the app for AppWalkMemoryUITests and prints one fact a line: "process <id>", "footprint <MB>", "threads <n>",
 # "files <n>", and "object <n> <class>" for the live objects of the app's own classes.
 measure() {
-  local name="$1" pid
+  local name="$1" lists_objects="$2" pid
   pid="$(app_pid)"
   [[ -n "$pid" ]] || return 0
   sudo -n footprint "$pid" >"$OUT/memory-$name-footprint.txt" 2>&1 || true
-  inspect heap "$pid" "$OUT/memory-$name-heap.txt"
+  : >"$OUT/memory-$name-heap.txt"
+  if [[ "$lists_objects" == yes ]]; then inspect heap "$pid" "$OUT/memory-$name-heap.txt"; fi
+  echo "process $pid"
   python3 -I - "$OUT/memory-$name-footprint.txt" "$OUT/memory-$name-heap.txt" <<'PY' || true
 import re, sys
 from pathlib import Path
@@ -218,13 +220,15 @@ PY
 help_flows() {
   local ask="$OUT/live/ask" request name
   while sleep 1; do
-    for request in "$ask"/measure-* "$ask"/leaks-*; do
+    for request in "$ask"/measure-* "$ask"/footprint-* "$ask"/leaks-*; do
       [[ -e "$request" && "$request" != *-done && "$request" != *-part ]] || continue
       rm -f "$request"
       name="$(basename "$request")"
       touch "$work/measuring"
       if [[ "$name" == measure-* ]]; then
-        measure "${name#measure-}" >"$request-part" || true
+        measure "${name#measure-}" yes >"$request-part" || true
+      elif [[ "$name" == footprint-* ]]; then
+        measure "${name#footprint-}" no >"$request-part" || true
       else
         inspect leaks "$(app_pid)" "$OUT/memory-$name.txt"
         cp "$OUT/memory-$name.txt" "$request-part"

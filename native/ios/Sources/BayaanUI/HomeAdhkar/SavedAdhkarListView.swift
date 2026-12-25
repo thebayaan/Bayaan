@@ -182,7 +182,7 @@ public struct SavedAdhkarListView: View {
                 listTitle: AdhkarMetadataLookup.t(engine, "home:adhkar.saved", fallback: language == .ar ? "المحفوظة" : "Saved"),
                 superCategory: nil,
                 // In the update that pushes the reader, this closure can still see the empty list of before.
-                items: savedItems.isEmpty ? start.items : savedItems,
+                items: start.shownItems(savedNow: savedItems, savedIds: collectionStore.savedAdhkarIds),
                 initialIndex: start.index,
                 engine: engine,
                 player: player,

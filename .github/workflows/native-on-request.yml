@@ -495,12 +495,6 @@ jobs:
           tools="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
           # Android accepts an update only with the signature of the installed app.
           "$tools/apksigner" sign --ks ../android/app/debug.keystore --ks-pass pass:android "$RUNNER_TEMP/apps/native.apk"
-          # [old-apk]: starts from the published 2.3.0 in place of today's React Native code.
-          if [[ "$CHECKS" == *'[old-apk]'* ]]; then
-            id=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/v2.3.0-1809-test" --jq '.assets[] | select(.name | endswith("arm64.apk")) | .id')
-            gh api -H 'Accept: application/octet-stream' "repos/$GITHUB_REPOSITORY/releases/assets/$id" > "$RUNNER_TEMP/apps/rn.apk"
-            "$tools/apksigner" sign --ks ../android/app/debug.keystore --ks-pass pass:android "$RUNNER_TEMP/apps/rn.apk"
-          fi
           saved=()
           # [disk]: only the cases with a full disk, with what an earlier run did in the old app.
           if [[ "$CHECKS" == *'[disk]'* ]]; then
@@ -522,12 +516,24 @@ jobs:
   # Pictures of the same screens in the React Native app and in the native app, on the same emulator with
   # the data of the last [upgrade-lab]. Look at the pairs: no script judges them.
   compare-android:
-    name: Both apps side by side (Android)
+    name: Both apps side by side (Android, ${{ matrix.part.name }})
     needs: [asked, upgrade-rn, upgrade-native]
     if: contains(needs.asked.outputs.checks, '[compare-android]')
     concurrency:
-      group: native-compare-android-${{ github.ref }}
+      group: native-compare-android-${{ matrix.part.name }}-${{ github.ref }}
       cancel-in-progress: true
+    strategy:
+      fail-fast: false
+      matrix:
+        part:
+          - {name: browse, screens: light-home light-surahs light-reciter light-surah_menu light-browse light-search light-collection new}
+          - {name: settings, screens: light-settings light-adhkar light-player}
+          - {name: reading, screens: light-mushaf light-turned light-fonts light-verse_list light-verse}
+          - {name: dark, screens: dark}
+          - {name: arabic, screens: arabic}
+          - {name: large, screens: large}
+          - {name: narrow, screens: narrow}
+          - {name: tablet, screens: tablet}
     runs-on: ubuntu-latest
     timeout-minutes: 110
     permissions:
@@ -560,13 +566,13 @@ jobs:
           id=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=upgrade-lab-result&per_page=1" --jq '.artifacts[0].id')
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$RUNNER_TEMP/saved.zip"
           unzip -q "$RUNNER_TEMP/saved.zip" rn.tar -d "$RUNNER_TEMP"
-          python3 -u scripts/compare-android.py "$RUNNER_TEMP/apps/rn.apk" "$RUNNER_TEMP/apps/native.apk" "$RUNNER_TEMP/compare" "$RUNNER_TEMP/rn.tar"
+          python3 -u scripts/compare-android.py "$RUNNER_TEMP/apps/rn.apk" "$RUNNER_TEMP/apps/native.apk" "$RUNNER_TEMP/compare" "$RUNNER_TEMP/rn.tar" ${{ matrix.part.screens }}
 
       - name: Upload the pictures
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: compare-android
+          name: compare-android-${{ matrix.part.name }}
           path: ${{ runner.temp }}/compare
           retention-days: 7
 

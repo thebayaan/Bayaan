@@ -32,6 +32,7 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -53,10 +54,13 @@ import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.i18n.bayaanString
 import com.bayaan.nativeapp.ui.components.LoadingIndicator
 import com.bayaan.nativeapp.ui.components.LocalFloatingChromeBottomPadding
+import com.bayaan.nativeapp.ui.components.adhkarColumns
+import com.bayaan.nativeapp.ui.components.tabletPageMarginDp
 import com.bayaan.nativeapp.ui.home.HomeSession
 import com.bayaan.nativeapp.ui.player.collectStateWithoutPlace
 import com.bayaan.nativeapp.ui.theme.Bayaan
 import com.bayaan.nativeapp.ui.theme.inWindowDp
+import com.bayaan.nativeapp.ui.theme.windowDp
 import com.bayaan.nativeapp.widget.WidgetUpdater
 import java.io.File
 import kotlinx.coroutines.CoroutineDispatcher
@@ -607,18 +611,14 @@ fun AdhkarHubContent(
             val cardHeight: Dp
 
             if (isTablet) {
-                horizontalPadding = when {
-                    windowWidth >= 1280.dp -> 40.dp
-                    windowWidth >= 900.dp -> 32.dp
-                    else -> 24.dp
-                }
-                gap = when {
-                    windowWidth >= 1280.dp -> 24.dp
-                    windowWidth >= 900.dp -> 20.dp
-                    else -> 16.dp
-                }
+                // `pageSpacing` of the window, columns of the pane, all in plain numbers.
+                val wholeWindow = LocalConfiguration.current.screenWidthDp
+                val margin = if (wholeWindow >= 1280) 40f else tabletPageMarginDp(wholeWindow)
+                val space = if (wholeWindow >= 1280) 24f else if (wholeWindow >= 900) 20f else 16f
+                horizontalPadding = windowDp(margin)
+                gap = windowDp(space)
+                columns = adhkarColumns(windowWidth.value, margin, space)
                 val available = (totalWidth - horizontalPadding * 2).coerceAtLeast(320.dp)
-                columns = ((available + gap) / (160.dp + gap)).toInt().coerceAtLeast(2)
                 cardWidth = (available - gap * (columns - 1)) / columns
                 val imageHeight = cardWidth * (2f / 3f)
                 cardHeight = imageHeight + 48.dp

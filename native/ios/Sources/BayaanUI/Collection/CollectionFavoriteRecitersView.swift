@@ -49,9 +49,40 @@ public struct CollectionFavoriteRecitersView: View {
         )
     }
 
-    /// The favorites the catalogue still has, in the order they were added.
+    /// The favorites in the order they were added. One who left the catalogue stays, with a name and nothing
+    /// to play, as RN shows the copy it saved (`useFavoriteReciters.ts`).
     static func resolvedFavorites(ids: [String], engine: any BayaanEngineProtocol) -> [CatalogReciter] {
-        ids.compactMap { try? engine.reciter(id: $0) }
+        ids.map { id in
+            if let reciter = try? engine.reciter(id: id) { return reciter }
+            return CatalogReciter(
+                id: id,
+                name: DownloadRowText.reciterName(id: id, engine: engine, language: .en),
+                nameArabic: DownloadRowText.reciterName(id: id, engine: engine, language: .ar),
+                slug: id,
+                rewayat: []
+            )
+        }
+    }
+
+    /// The favorites that match, best first. The catalogue ranks its own; those who left it come after them.
+    static func matching(
+        _ saved: [CatalogReciter],
+        query: String,
+        engine: any BayaanEngineProtocol
+    ) -> [CatalogReciter] {
+        let query = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else { return saved }
+        func namesMatch(_ reciter: CatalogReciter) -> Bool {
+            reciter.name.localizedCaseInsensitiveContains(query)
+                || reciter.nameArabic?.localizedCaseInsensitiveContains(query) == true
+        }
+        // Two saved ids can name one reciter after a merge in the catalogue.
+        let favorites = Dictionary(saved.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        guard let ranked = try? engine.rankRecitersWithin(query: query, reciterIds: saved.map(\.id), cancel: nil)
+        else { return saved.filter(namesMatch) }
+        let found = Set(ranked)
+        let departed = saved.filter { $0.rewayat.isEmpty && !found.contains($0.id) && namesMatch($0) }
+        return ranked.compactMap { favorites[$0] } + departed
     }
 
     /// The line under the name in a row's options sheet: the first rewayah's name, never a count.
@@ -67,17 +98,6 @@ public struct CollectionFavoriteRecitersView: View {
             engine: engine,
             language: language
         )
-    }
-
-    private func matching(_ saved: [CatalogReciter]) -> [CatalogReciter] {
-        let q = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !q.isEmpty else { return saved }
-        // Two saved ids can name one reciter after a merge in the catalogue.
-        let favMap = Dictionary(saved.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        if let ranked = try? engine.rankRecitersWithin(query: q, reciterIds: saved.map(\.id), cancel: nil) {
-            return ranked.compactMap { favMap[$0] }
-        }
-        return saved.filter { $0.name.localizedCaseInsensitiveContains(q) }
     }
 
     public var body: some View {
@@ -102,7 +122,8 @@ public struct CollectionFavoriteRecitersView: View {
                 downloadExecutor: downloadExecutor,
                 onOpenSurahInMushaf: { surahId in
                     onOpenVerse?(VerseKey(surah: surahId, ayah: 1))
-                }
+                },
+                isNotFoundSlug: reciter.rewayat.isEmpty
             )
         }
         .toolbar {
@@ -240,7 +261,7 @@ public struct CollectionFavoriteRecitersView: View {
                         .padding(.bottom, BayaanScale.ms(8))
                     }
 
-                    let results = matching(saved)
+                    let results = Self.matching(saved, query: searchQuery, engine: engine)
                     if results.isEmpty {
                         CollectionEmptyStateView(
                             title: CollectionCategoryKind.t(engine, "common:status.noResults", fallback: "No results found"),
@@ -307,10 +328,12 @@ public struct CollectionFavoriteRecitersView: View {
                             .font(BayaanFont.ui(size: BayaanScale.ms(14), weight: .semibold, language: language))
                             .foregroundStyle(theme.text)
                             .lineLimit(1)
-                        Text(rewayatSummary)
-                            .font(BayaanFont.ui(size: BayaanScale.ms(12), weight: .regular, language: language))
-                            .foregroundStyle(theme.textSecondary)
-                            .lineLimit(1)
+                        if !reciter.rewayat.isEmpty {
+                            Text(rewayatSummary)
+                                .font(BayaanFont.ui(size: BayaanScale.ms(12), weight: .regular, language: language))
+                                .foregroundStyle(theme.textSecondary)
+                                .lineLimit(1)
+                        }
                     }
                     Spacer(minLength: 4)
                 }

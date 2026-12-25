@@ -62,6 +62,7 @@ import com.bayaan.nativeapp.ui.adhkar.localizedAdhkarListTitle
 import com.bayaan.nativeapp.ui.adhkar.stripAdhkarTrackPrefix
 import com.bayaan.nativeapp.ui.components.LocalFloatingChromeBottomPadding
 import com.bayaan.nativeapp.ui.components.TabletLayout
+import com.bayaan.nativeapp.ui.components.shelfCardWidth
 import com.bayaan.nativeapp.ui.reciters.resolveUploadRewayahId
 import com.bayaan.nativeapp.ui.theme.Bayaan
 import com.bayaan.nativeapp.ui.theme.currentUiScale
@@ -897,13 +898,15 @@ fun HomeScreen(
     ) {
         val paneWidthDp = maxWidth.inWindowDp.value.toInt().coerceAtLeast(320)
         val spacing = HomePageSpacing.forWidth(paneWidthDp)
-        val uiScale = currentUiScale.toDouble()
+        val uiScale = currentUiScale
         val tabletLayout = remember(isTablet, paneWidthDp, engine, uiScale) {
             if (isTablet && engine != null) {
-                engine.computeIpadShelfLayout(paneWidthDp.toDouble()).let {
-                    // The columns fill the window, so their widths must not grow with the rest.
-                    it.copy(cardWidth = it.cardWidth / uiScale, avatarWidth = it.avatarWidth / uiScale)
-                }
+                // Rust counts with a plain padding and gap; RN scales both (RecitersView.tsx). The widths are
+                // those of the window, so they are taken back to the scaled dp of the page.
+                engine.computeIpadShelfLayout(paneWidthDp.toDouble()).copy(
+                    cardWidth = (shelfCardWidth(paneWidthDp.toFloat(), 150f, uiScale) / uiScale).toDouble(),
+                    avatarWidth = (shelfCardWidth(paneWidthDp.toFloat(), 96f, uiScale) / uiScale).toDouble(),
+                )
             } else {
                 null
             }

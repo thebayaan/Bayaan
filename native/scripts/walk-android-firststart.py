@@ -161,7 +161,7 @@ def main():
     others = [subprocess.Popen(["adb", "shell", "while :; do :; done"]) for _ in range(cores * 3)]
     try:
         first_start(out, "busy", link)
-        for name in ("home", "surahs", "reciters", "adhkar", "search", "collection"):
+        for name in ("home", "surahs", "adhkar", "search", "collection"):
             first_seconds(out, name, f"bayaan://{name}")
     finally:
         for other in others:

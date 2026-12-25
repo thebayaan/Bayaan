@@ -137,8 +137,9 @@ extension AppWalkBrowseUITests {
         see(element("reciter_detail_screen"), "the reciter's page after the link", timeout: 30)
         seeMiniPlayer("Yusuf")
         openPlayerAfterLink()
-        let switcher = element("player_reciter_switcher_button")
-        require(waitUntil(15) { switcher.label.contains("Kisa") }, "the rewayah of the link, not '\(switcher.label)'")
+        // The player names the rewayah of its text, which stays Hafs. The recordings differ in length:
+        // 45:45 in the rewayah of the link, 42 minutes in Hafs.
+        require(waitUntil(15) { (lengthSeconds() ?? 0) > 2_700 }, "the recording of the link, not one of \(lengthSeconds() ?? 0) s")
         shot("second-rewayah")
 
         launch(["-BayaanOpenURL", "bayaan://quran/2/255"] + english)
@@ -201,27 +202,24 @@ extension AppWalkBrowseUITests {
     func testQ_MiniPlayerAnswersAfterALink() {
         flow = "first-tap"
         executionTimeAllowance = 660
+        // Only taps soon after the surah had appeared were lost, so the taps come at once.
         for (variant, argument) in [
-            ("as it is", nil), ("without the swipe", "-BayaanMiniPlayerWithoutSwipe"),
-            ("always enabled", "-BayaanMiniPlayerAlwaysEnabled"),
+            ("without the rescue", "-BayaanMiniPlayerWithoutRescue"), ("as it is", nil),
         ] as [(String, String?)] {
             var lost = 0
-            for (index, surah) in [36, 18, 12, 67, 55].enumerated() {
+            for surah in [36, 18, 12, 67, 55, 56, 19] {
                 launch(["-BayaanOpenURL", "bayaan://reciter/mishary-alafasi/\(surah)"] + english + [argument].compactMap { $0 })
                 see(element("reciter_detail_screen"), "the reciter's page after the link", timeout: 45)
                 require(waitUntil(45) { miniPlayerButton.exists && miniPlayerButton.label == "Pause" }, "surah \(surah) to play")
-                // One tap was lost soon after the player had appeared, the other on a screen long still.
-                if index.isMultiple(of: 2) {
-                    waitForStillScreen()
-                    waitUntil(4) { false }
-                }
                 tap(miniPlayer, "the mini player")
                 if playPause.waitForExistence(timeout: 6) { continue }
                 lost += 1
-                if lost == 1 { shot("lost-\(variant.replacingOccurrences(of: " ", with: "-"))") }
-                if lost <= 2 { note(false, "\(variant), start \(index + 1): the first tap did nothing; \(whatStillAnswers())") }
+                if argument == nil {
+                    shot("lost")
+                    note(false, "surah \(surah): the first tap did nothing; \(whatStillAnswers())")
+                }
             }
-            print("by hand: \(variant): \(lost) of 5 first taps lost")
+            print("by hand: \(variant): \(lost) of 7 first taps lost")
         }
         report()
     }
