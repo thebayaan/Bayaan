@@ -62,9 +62,9 @@ class BayaanNavActions(
     /** Switches to one of the 5 top-level tab routes ([BayaanRoutes.HOME]..[BayaanRoutes.SETTINGS]) preserving per-tab state. */
     val selectTab: (String) -> Unit = {},
     val openMushafPage: (page: Int, verse: VerseKey?) -> Unit = { _, _ -> },
-    /** Resolves the verse's page for the active script, then opens the Mushaf highlighted on it. */
     /** Opens the reader at a page for a surah, which it then names as the one being read. */
     val openMushafSurah: (page: Int, surah: Int) -> Unit = { page, _ -> openMushafPage(page, null) },
+    /** Resolves the verse's page for the active script, then opens the Mushaf highlighted on it. */
     val openVerse: (VerseKey) -> Unit = {},
     /** Opens the Mushaf on a Quran search hit with its matched words. */
     val openQuranHit: (VerseKey, List<Int>) -> Unit = { verse, _ -> openVerse(verse) },
@@ -198,6 +198,7 @@ class BayaanScreenSlots(
                 scope.actions.openBrowseReciters(BayaanRoutes.BrowseRecitersArgs(surahId = surah.id))
             },
             onReciteToSearch = { isWhichAyahOpen = true },
+            playerBridge = scope.playerBridge,
         )
         if (isWhichAyahOpen) {
             WhichAyahSheet(

@@ -26,6 +26,7 @@ import androidx.compose.ui.test.click
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -627,6 +628,30 @@ class BayaanNavHostTabStacksRobolectricTest {
             assertRoute(BayaanRoutes.MUSHAF_PATTERN)
             assertEquals(18, mushafShown.last().openedSurah)
             assertNull(mushafShown.last().highlightedVerse)
+        }
+    }
+    // @ai-end
+
+    // @ai-start
+    @Test
+    fun theFullPlayerComesBackAsItWasLeft() {
+        bridge = loadedBridge()
+        fun queueShown() = composeRule.onAllNodesWithTag("player_queue_row_0").fetchSemanticsNodes().isNotEmpty()
+        withHost {
+            ui { miniPlayerActions.onOpenQueue() }
+            assertTrue(queueShown())
+            composeRule.onNodeWithContentDescription("Close player").performClick()
+            composeRule.waitForIdle()
+            assertPlayerOpen(false)
+
+            ui { miniPlayerActions.onOpenFullPlayer() }
+            assertTrue(queueShown())
+            back()
+            back()
+            assertPlayerOpen(false)
+
+            ui { miniPlayerActions.onOpenFullPlayer() }
+            assertFalse(queueShown())
         }
     }
     // @ai-end
