@@ -98,7 +98,7 @@ class SurahsScreenBehaviorTest {
         session.repository.updatePreferences { it.copy(reciterId = id) }
     }
 
-    private fun ReciterUiTestShell.showScreen(): Fixture {
+    private fun ReciterUiTestShell.showScreen(expected: String = ROW): Fixture {
         val player = RecordingPlayerBridge()
         val browsed = CopyOnWriteArrayList<Int>()
         composeRule.setContent {
@@ -112,7 +112,7 @@ class SurahsScreenBehaviorTest {
                 )
             }
         }
-        waitForText(ROW)
+        waitForText(expected)
         return Fixture(this, player, browsed)
     }
 
@@ -600,5 +600,11 @@ class SurahsScreenBehaviorTest {
 
     private companion object {
         const val ROW = "2. Al-Baqarah"
+    }
+
+    @Test
+    fun aNewUserSeesCards() = ReciterUiTestShell.use(tempFolder.newFolder()) { shell ->
+        shell.showScreen(expected = shell.engine.surah(1u).toAppSurahMeta().name)
+        assertFalse("a list row carries the number", hasNodeWithText(ROW))
     }
 }

@@ -147,7 +147,7 @@ fun SurahsScreen(
     var palettesBySurah by remember { mutableStateOf<Map<Int, List<String>>>(emptyMap()) }
     var heroMeshPalette by remember { mutableStateOf<List<String>>(emptyList()) }
     var heroTheme by remember { mutableStateOf<FfiHeroColorTheme?>(null) }
-    var isListView by rememberSaveable { mutableStateOf(true) }
+    var isListView by rememberSaveable { mutableStateOf(false) }
     var sortModeName by rememberSaveable { mutableStateOf(FfiSurahSortMode.ASC.name) }
     var prefsHydrated by remember { mutableStateOf(false) }
     var downloadsRevision by remember { mutableIntStateOf(0) }
@@ -239,7 +239,7 @@ fun SurahsScreen(
                     val savedView = runCatching { resolvedEngine.getPreference(PREF_BROWSE_VIEW_MODE) }.getOrNull()
                     val savedSort = runCatching { resolvedEngine.getPreference(PREF_BROWSE_SORT_OPTION) }.getOrNull()
                     if (savedView != null) {
-                        loadedListView = savedView != "card"
+                        loadedListView = savedView == "list"
                     }
                     if (savedSort != null) {
                         loadedSortMode = when (savedSort.lowercase(Locale.ROOT)) {

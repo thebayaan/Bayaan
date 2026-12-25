@@ -63,12 +63,12 @@ class BrowseAllSurahsBehaviorTest {
     private fun withScreen(
         askEveryTime: Boolean,
         selection: String? = null,
-        viewMode: String = "list",
+        viewMode: String? = "list",
         defaultReciterId: (ReciterUiTestShell) -> String? = { null },
         block: Fixture.() -> Unit,
     ) = ReciterUiTestShell.use(tempFolder.newFolder()) { shell ->
         val repository = shell.session.repository
-        shell.engine.setPreference("browseViewMode", viewMode, 1_000L)
+        viewMode?.let { shell.engine.setPreference("browseViewMode", it, 1_000L) }
         defaultReciterId(shell)?.let { id -> runBlocking { repository.updatePreferences { it.copy(reciterId = id) } } }
         RustSettingsBridge(repository, { shell.engine }, Dispatchers.Unconfined).use { bridge ->
             bridge.update { state ->
@@ -268,5 +268,11 @@ class BrowseAllSurahsBehaviorTest {
     private companion object {
         const val NAME = "Al-Baqarah"
         const val ROW = "2. Al-Baqarah"
+    }
+
+    @Test
+    fun aNewUserSeesCards() = withScreen(askEveryTime = false, viewMode = null) {
+        waitFor { surahNodes(list = false).isNotEmpty() }
+        assertTrue(surahNodes(list = true).isEmpty())
     }
 }
