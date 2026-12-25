@@ -105,9 +105,7 @@ extension PlayerQuranView {
             in: RoundedRectangle(cornerRadius: BayaanScale.ms(8), style: .continuous)
         )
         .overlay(alignment: .bottom) {
-            Rectangle()
-                .fill(theme.text.opacity(0.10))
-                .frame(height: 0.5)
+            PlayerVerseRule(color: theme.border)
         }
         .contentShape(Rectangle())
         .onTapGesture { tapRow() }
@@ -214,9 +212,7 @@ extension PlayerQuranView {
             in: RoundedRectangle(cornerRadius: BayaanScale.ms(8), style: .continuous)
         )
         .overlay(alignment: .bottom) {
-            Rectangle()
-                .fill(theme.text.opacity(0.10))
-                .frame(height: 0.5)
+            PlayerVerseRule(color: theme.border)
         }
         .contentShape(Rectangle())
         .onTapGesture { tapRow() }
@@ -527,5 +523,19 @@ extension PlayerQuranView {
         #if os(iOS)
         BayaanHaptics.impact(.medium)
         #endif
+    }
+}
+
+/// The line under a verse: one pixel, ending where the row's rounded corners begin to rise (the bottom
+/// border of `VerseItem.tsx`).
+private struct PlayerVerseRule: View {
+    @Environment(\.displayScale) private var displayScale
+    let color: Color
+
+    var body: some View {
+        Rectangle()
+            .fill(color)
+            .frame(height: 1 / max(displayScale, 1))
+            .padding(.horizontal, BayaanScale.ms(6))
     }
 }
