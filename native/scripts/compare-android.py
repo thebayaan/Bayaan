@@ -37,7 +37,7 @@ TABS = {"Home": 150, "Surahs": 345, "Search": 540, "Collection": 735, "Settings"
 ICON = re.compile(r"^(?:[\ue000-\uf8ff]|&#\d+;|[\U000f0000-\U0010ffff])$")
 NASSER = lab.NASSER
 # Words among the screens that change how the run goes: "new-only" leaves the old app out, "vulkan" takes Android's
-# other renderer. With the usual one the emulator hangs on our Surahs page at a tablet's size.
+# other renderer. With the usual one the emulator can hang on our Surahs page at a tablet's size.
 SETTINGS = {"new-only": "", "vulkan": "setprop debug.hwui.renderer skiavk"}
 MISHARY = "b3bca7d8-b004-4511-b46e-f3527f6b1f67"
 
