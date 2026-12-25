@@ -379,7 +379,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [28]
+        api: [26, 28, 30]
     concurrency:
       group: native-android-old-${{ matrix.api }}-${{ github.ref }}
       cancel-in-progress: true
@@ -464,15 +464,15 @@ jobs:
           export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
           mkdir -p "$ANDROID_AVD_HOME"
           tools="$ANDROID_HOME/cmdline-tools/latest/bin"
-          image='system-images;android-${{ matrix.api }};default;x86_64'
+          image='system-images;android-${{ matrix.api }};google_apis;x86_64'
           yes | "$tools/sdkmanager" --install emulator platform-tools "$image" >/dev/null
           echo no | "$tools/avdmanager" create avd --name smoke --package "$image" --device pixel_7
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           nohup "$ANDROID_HOME/emulator/emulator" -avd smoke -no-window -no-audio -no-boot-anim \
-            -no-snapshot -gpu swiftshader_indirect -memory 4096 -partition-size 3072 \
+            -no-snapshot -gpu swiftshader_indirect -memory 4096 -partition-size 6144 \
             > "$RUNNER_TEMP/emulator.log" 2>&1 &
           adb="$ANDROID_HOME/platform-tools/adb"
-          timeout 1200 "$adb" wait-for-device shell \
+          timeout 600 "$adb" wait-for-device shell \
             'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done' ||
             { tail -40 "$RUNNER_TEMP/emulator.log"; exit 1; }
 
