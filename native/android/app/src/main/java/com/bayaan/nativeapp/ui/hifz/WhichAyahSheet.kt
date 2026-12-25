@@ -41,7 +41,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.bayaan.nativeapp.core.BayaanRepository
-import com.bayaan.nativeapp.core.PlayerBridge
 import com.bayaan.nativeapp.core.model.RewayahId
 import com.bayaan.nativeapp.core.model.VerseKey
 import com.bayaan.nativeapp.hifz.AppRecitation
@@ -71,7 +70,6 @@ private const val AYAH_MAX_HEIGHT_SHARE = 0.35f
 @Composable
 fun WhichAyahSheet(
     repository: BayaanRepository,
-    @Suppress("UNUSED_PARAMETER") playerBridge: PlayerBridge,
     onOpenVerse: (VerseKey) -> Unit,
     onDismiss: () -> Unit,
 ) {

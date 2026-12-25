@@ -202,7 +202,6 @@ class BayaanScreenSlots(
         if (isWhichAyahOpen) {
             WhichAyahSheet(
                 repository = scope.repository,
-                playerBridge = scope.playerBridge,
                 onOpenVerse = scope.actions.openVerse,
                 onDismiss = { isWhichAyahOpen = false },
             )
