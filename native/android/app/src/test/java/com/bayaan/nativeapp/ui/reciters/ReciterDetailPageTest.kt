@@ -29,6 +29,7 @@ import androidx.compose.ui.test.swipeRight
 import androidx.test.core.app.ApplicationProvider
 import com.bayaan.core.ffi.FfiCatalogReciter
 import com.bayaan.core.ffi.FfiCatalogRewayahStream
+import com.bayaan.core.ffi.FfiEngineEvent
 import com.bayaan.core.models.DownloadSpec
 import com.bayaan.core.models.DownloadState
 import com.bayaan.nativeapp.core.AudioCommand
@@ -532,4 +533,56 @@ class ReciterDetailPageTest {
             assertEquals(0, ShadowToast.shownToastCount())
         }
     }
+
+    // @ai-start
+    // ── Catalogue ────────────────────────────────────────────────────────────
+
+    private fun ReciterUiTestShell.publishCatalogue(vararg rewayat: Triple<String, String, List<Int>>) {
+        val streams = rewayat.joinToString(",") { (id, name, surahs) ->
+            """{"id":"$id","name":"$name","style":"Murattal","server":"https://cdn.thebayaan.com/$id","surah_list":$surahs}"""
+        }
+        engine.replaceRecitersFromApiPages(
+            listOf("""[{"id":"cat-reciter","name":"Catalogue Reciter","slug":"cat-reciter","rewayat":[$streams]}]"""),
+        )
+    }
+
+    @Test
+    fun aDownloadedCatalogueUpdatesTheOpenPageAndKeepsTheRewayah() = withShell("catalogue_update") {
+        val hafs = "cat-hafs" to "Hafs A'n Assem"
+        val warsh = "cat-warsh" to "Warsh A'n Nafi'"
+        publishCatalogue(Triple(warsh.first, warsh.second, listOf(1)))
+        val bridge = RecordingPlayerBridge()
+        composeRule.setContent {
+            Content {
+                ReciterDetailScreen(
+                    repository = session.repository,
+                    playerBridge = bridge,
+                    reciterId = "cat-reciter",
+                    onBack = {},
+                    engine = engine,
+                )
+            }
+        }
+        waitForText(rowText(1))
+        assertTrue(!shows(rowText(2)))
+
+        // Hafs now comes first, so the chosen Warsh moves to the second tab.
+        publishCatalogue(
+            Triple(hafs.first, hafs.second, listOf(1, 2, 3)),
+            Triple(warsh.first, warsh.second, listOf(1, 2)),
+        )
+        val streams = engine.sortReciterRewayatForProfile("cat-reciter")
+        assertEquals(listOf(hafs.first, warsh.first), streams.map { it.id })
+        session.nativeEngine.dispatchEngineEvent(FfiEngineEvent.CatalogUpdated("api"))
+
+        waitForText(rowText(2))
+        waitForText(localizedRewayahTabLabel(streams[0], engine, strings))
+        assertTrue("still Warsh, which has no surah 3", !shows(rowText(3)))
+        composeRule.onNodeWithText(rowText(2)).performClick()
+        waitFor { bridge.commands.any { it is AudioCommand.LoadQueue } }
+        val queue = bridge.commands.filterIsInstance<AudioCommand.LoadQueue>().last()
+        assertEquals(listOf(warsh.first, warsh.first), queue.tracks.map { it.rewayahId })
+        assertEquals(listOf(2, 1), queue.tracks.map { it.surah })
+    }
+    // @ai-end
 }

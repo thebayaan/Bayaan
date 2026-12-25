@@ -68,6 +68,13 @@ internal fun resolveLinkedStream(
     return catalogRewayat.firstOrNull { streamHasSurah(it, surahId) }
 }
 
+/**
+ * Tab of the rewayah [streamId] in [streams], or of the first one when it is gone
+ * (`ReciterProfile.tsx` `selectedRewayat`).
+ */
+internal fun rewayahTabIndex(streams: List<FfiCatalogRewayahStream>, streamId: String): Int =
+    streams.indexOfFirst { it.id == streamId }.coerceAtLeast(0) + 1
+
 /** Tab to open first: 0 is My Uploads, 1..N are [streams]. A link opens the tab of the stream it plays. */
 internal fun computeInitialTabIndex(
     streams: List<FfiCatalogRewayahStream>,
