@@ -147,8 +147,8 @@ class MushafPageFrameRobolectricTest {
         val left = composeRule.onNodeWithTag("mushaf_paper_sheet_2").getUnclippedBoundsInRoot()
         assertTrue("right ${right.right - right.left}", right.right - right.left <= 640.dp)
         assertEquals("centred", left.left.value, (1600.dp - right.right).value, 1.5f)
-        // The outer margin of a book page is 10dp.
-        assertEquals((1600f - 2 * 640f - 12f) / 2f + 10f, left.left.value, 1.5f)
+        // The outer margin of a book page is 12dp.
+        assertEquals((1600f - 2 * 640f - 12f) / 2f + 12f, left.left.value, 1.5f)
     }
 
     // ── One page ─────────────────────────────────────────────────────────────

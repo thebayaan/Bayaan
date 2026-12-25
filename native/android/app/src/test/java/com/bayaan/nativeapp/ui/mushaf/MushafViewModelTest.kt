@@ -858,7 +858,7 @@ class MushafViewModelTest {
         val recording = session.repository.getReciters().flatMap { it.rewayat }.first {
             it.rewayahId == RewayahId.HAFS && it.serverUrl.isNotBlank() && it.surahList.size == 114
         }
-        session.repository.setPreference(KEY_MUSHAF_REWAYAT_ID, recording.id)
+        MushafPlayerPreferences.update(session.repository) { it.copy(rewayatId = recording.id) }
     }
 
     @Test
@@ -1301,6 +1301,22 @@ class MushafViewModelTest {
         viewModel.togglePlayPause()
         advanceUntilIdle()
         assertEquals(choice.id, bridge.singleStart().rewayatId)
+    }
+
+    @Test
+    fun aSpeedChangedOutsideTheReaderIsTheNextStarts() = withPlayback("one_speed") { session, viewModel, bridge ->
+        viewModel.setPlaybackRate(1.5f)
+        advanceUntilIdle()
+        assertEquals(1.5f, readSavedMushafPlayback(session.repository).rate, 0f)
+        // The full player sets and saves it at 1x while the Mushaf plays.
+        bridge.playMushaf(VerseKey(2, 5))
+        MushafPlayerPreferences.update(session.repository) { it.copy(rate = 1f) }
+        advanceUntilIdle()
+        assertEquals(1f, readSavedMushafPlayback(session.repository).rate, 0f)
+        bridge.commands.clear()
+        viewModel.playMushafFromVerse(VerseKey(2, 255))
+        advanceUntilIdle()
+        assertEquals(1f, bridge.singleStart().rate)
     }
 
     @Test

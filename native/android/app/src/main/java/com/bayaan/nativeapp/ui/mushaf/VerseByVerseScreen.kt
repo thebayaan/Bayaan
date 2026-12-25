@@ -228,9 +228,9 @@ internal fun VerseByVerseScreen(
     }
 
     val isBook = pageDesign == MushafPageDesign.BOOK
-    // The book's card stays clear of the system bars; its text stays where the other design has it.
+    // The book's card stays as clear of the edges as a Mushaf page's; its text stays where the other design has it.
     val cardTop = if (isBook) statusBarHeight else 0.dp
-    val cardBottom = if (isBook) navigationBarHeight else 0.dp
+    val cardBottom = cardTop
     val isRoundedBothSides = LocalConfiguration.current.screenWidthDp > 680
     val textTop = contentPadding.calculateTopPadding() + 8.dp + extraInset(statusBarHeight)
     val textBottom = contentPadding.calculateBottomPadding() + 28.dp + extraInset(navigationBarHeight)
@@ -438,9 +438,9 @@ private fun Modifier.bookCard(
         bottomLeft = leftCorner,
     )
     return absolutePadding(
-        left = if (roundLeft) 10.dp else 0.dp,
+        left = if (roundLeft) BookEdgeOffsets.last() else 0.dp,
         top = top,
-        right = if (roundRight) 10.dp else 0.dp,
+        right = if (roundRight) BookEdgeOffsets.last() else 0.dp,
         bottom = bottom,
     )
         .clip(shape)

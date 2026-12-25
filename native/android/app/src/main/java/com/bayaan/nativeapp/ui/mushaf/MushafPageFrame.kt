@@ -43,6 +43,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bayaan.core.ffi.FfiLineAllahNameSpans
@@ -261,7 +262,7 @@ fun MushafPageFrame(
         // A page as wide as the window keeps its open spine side.
         val hasSymmetricEdges = symmetricEdges && (!isTablet || metrics.pageWidth < maxWidth)
 
-        val cornerRadiusDp = if (isDualSpreadPane) 32.dp else 40.dp
+        val cornerRadiusDp = BookEdgeRadius
         val roundLeft = isBook && (hasSymmetricEdges || !isRightPage)
         val roundRight = isBook && (hasSymmetricEdges || isRightPage)
         // Strictly physical AbsoluteRoundedCornerShape + absolutePadding so Arabic RTL Book pages
@@ -283,10 +284,11 @@ fun MushafPageFrame(
             )
         }
 
-        // Exact stacked paper outer edge margin (2dp + 4dp + 4dp = 10dp on physical outer edge(s), 0dp at spine)
-        val paperLeftMargin = if (roundLeft) 10.dp else 0.dp
-        val paperRightMargin = if (roundRight) 10.dp else 0.dp
-        val paperVerticalMargin = if (isBook) 4.dp else 0.dp
+        // The paper lies inside the stacked outer edge(s); at the spine it reaches the page's end.
+        val paperLeftMargin = if (roundLeft) BookEdgeOffsets.last() else 0.dp
+        val paperRightMargin = if (roundRight) BookEdgeOffsets.last() else 0.dp
+        val paperVerticalMargin = if (isBook) metrics.bookInset.coerceAtLeast(4.dp) else 0.dp
+        val textPadding = metrics.textPadding(edges = listOf(roundLeft, roundRight).count { it })
 
         val scrollModifier = if (metrics.pageHeight != null && !continuous && constraints.hasBoundedHeight) {
             Modifier
@@ -308,6 +310,7 @@ fun MushafPageFrame(
                         roundLeft = roundLeft,
                         roundRight = roundRight,
                         cornerRadiusDp = cornerRadiusDp.value,
+                        verticalInset = paperVerticalMargin,
                         borderColor = themeSpec.edgeBorderColor,
                         pageColor = themeSpec.pageBg,
                         modifier = Modifier.fillMaxSize(),
@@ -334,8 +337,8 @@ fun MushafPageFrame(
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(
-                                start = metrics.padSide,
-                                end = metrics.padSide,
+                                start = textPadding,
+                                end = textPadding,
                                 top = (metrics.padTop - paperVerticalMargin).coerceAtLeast(0.dp),
                                 bottom = (metrics.padBottom - paperVerticalMargin).coerceAtLeast(0.dp),
                             ),
@@ -409,8 +412,8 @@ fun MushafPageFrame(
                                 .fillMaxWidth()
                                 .padding(
                                     top = (metrics.labelTop - paperVerticalMargin).coerceAtLeast(4.dp),
-                                    start = 18.dp,
-                                    end = 18.dp,
+                                    start = textPadding + 8.dp,
+                                    end = textPadding + 8.dp,
                                 ),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
@@ -447,7 +450,7 @@ fun MushafPageFrame(
                         color = themeSpec.textSecondary,
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
-                            .padding(bottom = metrics.pageNumberBottom),
+                            .padding(bottom = metrics.pageNumberBottom(isBook)),
                     )
                 }
 
@@ -457,6 +460,7 @@ fun MushafPageFrame(
                         roundLeft = roundLeft,
                         roundRight = roundRight,
                         cornerRadiusDp = cornerRadiusDp.value,
+                        verticalInset = paperVerticalMargin,
                         borderColor = themeSpec.edgeBorderColor,
                         modifier = Modifier.fillMaxSize(),
                     )
@@ -556,6 +560,7 @@ private fun BookEdgeDecorationLayer(
     roundLeft: Boolean,
     roundRight: Boolean,
     cornerRadiusDp: Float,
+    verticalInset: Dp,
     borderColor: Color,
     pageColor: Color,
     modifier: Modifier = Modifier,
@@ -568,11 +573,11 @@ private fun BookEdgeDecorationLayer(
     Box(
         modifier = modifier.drawWithCache {
             val edgeStroke = Stroke(width = 1.dp.toPx())
-            val topY = 4.dp.toPx()
+            val topY = verticalInset.toPx()
             val bottomY = (size.height - topY).coerceAtLeast(topY + 1f)
             val r = cornerRadiusDp.dp.toPx().coerceAtMost((bottomY - topY) * 0.45f)
-            val offset0 = 2.dp.toPx()
-            val offset1 = 6.dp.toPx()
+            val offset0 = BookEdgeOffsets[0].toPx()
+            val offset1 = BookEdgeOffsets[1].toPx()
 
             val left0 = if (roundLeft) offset0 else 0f
             val right0 = if (roundRight) size.width - offset0 else size.width
@@ -611,16 +616,17 @@ private fun BookInnerBorderOverlay(
     roundLeft: Boolean,
     roundRight: Boolean,
     cornerRadiusDp: Float,
+    verticalInset: Dp,
     borderColor: Color,
     modifier: Modifier = Modifier,
 ) {
     Box(
         modifier = modifier.drawWithCache {
             val edgeStroke = Stroke(width = 1.dp.toPx())
-            val topY = 4.dp.toPx()
+            val topY = verticalInset.toPx()
             val bottomY = (size.height - topY).coerceAtLeast(topY + 1f)
             val r = cornerRadiusDp.dp.toPx().coerceAtMost((bottomY - topY) * 0.45f)
-            val offset2 = 10.dp.toPx()
+            val offset2 = BookEdgeOffsets[2].toPx()
             val left2 = if (roundLeft) offset2 else 0f
             val right2 = if (roundRight) size.width - offset2 else size.width
             val strokePath = Path().also {

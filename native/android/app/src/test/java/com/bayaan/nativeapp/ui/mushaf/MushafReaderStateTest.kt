@@ -132,6 +132,7 @@ class MushafReaderStateTest {
                             initialRewayah = linkRewayah,
                             initialSurah = surah,
                             analytics = analytics,
+                            lastReadSurah = { page -> lastReadSurahStartingOn(session.nativeEngine.engine!!, page) },
                         ),
                     )[MushafViewModel::class.java]
                 }
@@ -545,6 +546,25 @@ class MushafReaderStateTest {
         assertEquals(112, viewModel.uiState.value.headerSurah)
         assertEquals(listOf<Pair<Int, Int?>>(604 to 112), saved)
         assertNull(viewModel.uiState.value.searchHighlightedVerse)
+    }
+
+    @Test
+    fun theLastReadPageOpensOnTheSurahThatWasReadThere() = withReader("resumed_surah") { reader ->
+        reader.open(page = 604, surah = 112)
+        advanceUntilIdle()
+        repeat(2) {
+            val again = reader.open(page = 604)
+            advanceUntilIdle()
+            assertEquals(112, again.uiState.value.headerSurah)
+        }
+
+        // Another page, or a surah that does not start on the page, has nothing to say.
+        reader.open(page = 603)
+        advanceUntilIdle()
+        assertNull(reader.open(page = 604).uiState.value.askedSurah)
+        reader.open(page = 50, surah = 2)
+        advanceUntilIdle()
+        assertNull(reader.open(page = 50).uiState.value.askedSurah)
     }
 
     @Test
