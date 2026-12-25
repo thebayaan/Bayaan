@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -34,7 +33,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.bayaan.core.ffi.BayaanEngine
 import com.bayaan.core.ffi.FfiChangelogRelease
@@ -113,19 +115,27 @@ fun WhatsNewPage(
             return@SettingsSubPage
         }
 
-        // Brand title header ("What's new in Bayaan")
-        Spacer(Modifier.height(14.dp))
-        Text(
-            text = parseBrandAnnotatedString(
-                raw = strings.format("settings:whatsNew.title", mapOf("appName" to appName)),
-                brandColor = colors.readablePrimary,
-            ),
-            style = Bayaan.type.style(22f, FontWeight.Bold),
-            color = colors.text,
-            modifier = Modifier.padding(horizontal = 18.dp),
-        )
+        val formattedDate = remember(activeRelease.releaseDate, strings.language, resolvedEngine) {
+            formatUtcReleaseDate(activeRelease.releaseDate, strings.language, resolvedEngine)
+        }
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            BayaanAppIcon(size = 64.dp, cornerRadius = 16.dp, contentDescription = null)
+            Text(
+                text = strings.format(
+                    "settings:changelog.versionDate",
+                    mapOf("version" to activeRelease.version, "date" to formattedDate),
+                ),
+                style = Bayaan.type.style(14f, FontWeight.Normal),
+                color = colors.textSecondary,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(top = 12.dp),
+            )
+        }
 
-        // 5-release version selector strip
+        // Older releases, which RN keeps in its data but never shows.
         if (releases.size > 1) {
             Spacer(Modifier.height(12.dp))
             Row(
@@ -164,127 +174,95 @@ fun WhatsNewPage(
             }
         }
 
-        // Active release title + UTC formatted date
-        Spacer(Modifier.height(14.dp))
-        val formattedDate = remember(activeRelease.releaseDate, strings.language, resolvedEngine) {
-            formatUtcReleaseDate(activeRelease.releaseDate, strings.language, resolvedEngine)
-        }
+        // `highlightCard` of `ChangelogContent.tsx`
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 18.dp),
+                .padding(start = 24.dp, end = 24.dp, top = 32.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Text(
-                text = strings.format(
-                    "settings:changelog.versionDate",
-                    mapOf(
-                        "version" to activeRelease.version,
-                        "date" to formattedDate,
-                    ),
-                ),
-                style = Bayaan.type.style(12.5f, FontWeight.SemiBold),
-                color = colors.readablePrimary,
-            )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = activeRelease.title,
-                style = Bayaan.type.style(18f, FontWeight.Bold),
-                color = colors.text,
-            )
-        }
-
-        // Release Highlights Card
-        if (activeRelease.highlights.isNotEmpty()) {
-            Spacer(Modifier.height(12.dp))
-            SettingsGroupedCard {
-                activeRelease.highlights.forEachIndexed { idx, highlight ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.Top,
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(30.dp)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(SettingsTokens.iconTileFill()),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                imageVector = resolveWhatsNewIcon(highlight.icon, customIconName = null),
-                                contentDescription = null,
-                                tint = colors.text(0.80f),
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
-                        Spacer(Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = highlight.title,
-                                style = Bayaan.type.style(14.5f, FontWeight.SemiBold),
-                                color = colors.text,
-                            )
-                            Spacer(Modifier.height(2.dp))
-                            Text(
-                                text = highlight.description,
-                                style = Bayaan.type.style(13f, FontWeight.Normal, lineHeight = 18.5f),
-                                color = colors.text(0.64f),
-                            )
-                        }
-                    }
-                    if (idx < activeRelease.highlights.lastIndex) {
-                        GroupedDivider()
+            activeRelease.highlights.forEach { highlight ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    verticalAlignment = Alignment.Top,
+                ) {
+                    Icon(
+                        imageVector = resolveWhatsNewIcon(highlight.icon, customIconName = null),
+                        contentDescription = null,
+                        tint = colors.text,
+                        modifier = Modifier.size(26.dp),
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = highlight.title,
+                            style = Bayaan.type.style(17f, FontWeight.Bold),
+                            color = colors.text,
+                            modifier = Modifier.padding(bottom = 4.dp),
+                        )
+                        Text(
+                            text = highlight.description,
+                            style = Bayaan.type.style(13f, FontWeight.Normal, lineHeight = 18f),
+                            color = colors.textSecondary.copy(alpha = 0.7f),
+                        )
                     }
                 }
             }
         }
 
-        // Categorized Sections from Rust settingsChangelogDisplaySections() (never technical!)
-        val details = activeRelease.fullChangelog
-        if (details != null) {
-            displaySections.forEach { sectionSpec ->
-                val entries = when (sectionSpec.key) {
-                    "features" -> details.features
-                    "improvements" -> details.improvements
-                    "fixes" -> details.fixes
-                    else -> emptyList()
-                }
-                if (entries.isNotEmpty()) {
-                    SettingsSection(
-                        title = "${sectionSpec.icon} ${strings.get(sectionSpec.i18nKey)}",
-                        modifier = Modifier.testTag("whats_new_section_${sectionSpec.key}"),
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
-                            verticalArrangement = Arrangement.spacedBy(9.dp),
-                        ) {
-                            entries.forEach { bullet ->
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.Top,
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .padding(top = 7.dp)
-                                            .size(5.dp)
-                                            .clip(CircleShape)
-                                            .background(colors.text(0.45f)),
-                                    )
-                                    Spacer(Modifier.width(10.dp))
-                                    Text(
-                                        text = bullet,
-                                        style = Bayaan.type.style(13.5f, FontWeight.Normal, lineHeight = 19.5f),
-                                        color = colors.text(0.78f),
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
+        val details = activeRelease.fullChangelog ?: return@SettingsSubPage
+        displaySections.forEach { sectionSpec ->
+            val entries = when (sectionSpec.key) {
+                "features" -> details.features
+                "improvements" -> details.improvements
+                "fixes" -> details.fixes
+                else -> emptyList()
+            }
+            if (entries.isNotEmpty()) {
+                ChangelogSection(
+                    icon = sectionSpec.icon,
+                    title = strings.get(sectionSpec.i18nKey),
+                    entries = entries,
+                    modifier = Modifier.testTag("whats_new_section_${sectionSpec.key}"),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChangelogSection(icon: String, title: String, entries: List<String>, modifier: Modifier = Modifier) {
+    val colors = Bayaan.colors
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(start = 24.dp, end = 24.dp, bottom = 32.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            text = "$icon  $title",
+            style = Bayaan.type.style(16f, FontWeight.SemiBold),
+            color = colors.text,
+            modifier = Modifier
+                .padding(bottom = 4.dp)
+                .semantics { heading() },
+        )
+        entries.forEach { entry ->
+            Row(modifier = Modifier.padding(start = 8.dp), verticalAlignment = Alignment.Top) {
+                Box(
+                    modifier = Modifier
+                        .padding(top = 8.dp, end = 12.dp)
+                        .size(5.dp)
+                        .background(colors.text(0.3f), CircleShape),
+                )
+                Text(
+                    text = entry,
+                    style = Bayaan.type.style(14f, FontWeight.Normal, lineHeight = 20f),
+                    color = colors.text,
+                    modifier = Modifier.weight(1f),
+                )
             }
         }
     }

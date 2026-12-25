@@ -20,8 +20,11 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
@@ -48,8 +51,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
@@ -61,6 +64,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.collapse
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.expand
 import androidx.compose.ui.semantics.heading
@@ -69,6 +73,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.bayaan.nativeapp.core.PlayerActions
 import com.bayaan.nativeapp.core.PlayerUiState
@@ -81,7 +86,9 @@ import com.bayaan.nativeapp.ui.components.PlayingBars
 import com.bayaan.nativeapp.ui.components.icons.BayaanIcon
 import com.bayaan.nativeapp.ui.components.icons.BayaanIconImage
 import com.bayaan.nativeapp.ui.player.sheets.PlayerModalSheet
+import com.bayaan.nativeapp.ui.surahs.activeSurahTitleColors
 import com.bayaan.nativeapp.ui.theme.Bayaan
+import java.util.Locale
 import kotlin.math.roundToInt
 
 /** Pure queue operations (JVM-tested) behind the drag-to-reorder / clear UI. */
@@ -131,8 +138,12 @@ object QueueLogic {
 
 enum class QueueSection { NOW_PLAYING, UP_NEXT, PLAYED }
 
-private val QueueRowHeight = 68.dp
-private val CurrentQueueRowHeight = 76.dp
+private val QueueRowHeight = 64.dp
+private val CurrentQueueRowHeight = 80.dp
+private val QueueTextEdge = 28.dp
+
+/** All rows are equally high, for the drag; with large text they grow so that no line is cut off. */
+internal fun rowStretch(fontScale: Float): Float = (fontScale / 1.3f).coerceAtLeast(1f)
 
 /** How long the handle is held before a row lifts, so that a quick swipe on it still scrolls (`DRAG_HOLD_MS`). */
 private const val DRAG_HOLD_MS = 150L
@@ -196,7 +207,7 @@ fun PlayerQueueList(
     LaunchedEffect(state.queueIndex) { listState.animateScrollToItem(0) }
 
     val density = LocalDensity.current
-    val rowHeightPx = with(density) { QueueRowHeight.toPx() }
+    val rowHeightPx = with(density) { (QueueRowHeight * rowStretch(density.fontScale)).toPx() }
     val edgePx = with(density) { AutoScrollEdge.toPx() }
     val scrollPerFramePx = with(density) { AutoScrollPerFrame.toPx() }
     LaunchedEffect(drag.index) {
@@ -259,10 +270,10 @@ fun PlayerQueueList(
         contentPadding = contentPadding,
     ) {
         item(key = "header") {
-            Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
+            Column(modifier = Modifier.padding(start = QueueTextEdge, end = QueueTextEdge, top = 20.dp, bottom = 4.dp)) {
                 Text(
                     text = strings.get("common:terms.queue", fallback = "Queue"),
-                    style = type.style(24f, FontWeight.Bold),
+                    style = type.style(28f, FontWeight.Bold),
                     color = colors.text,
                 )
                 Text(
@@ -347,20 +358,23 @@ private fun QueueSectionTitle(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 20.dp, end = 12.dp, top = 14.dp, bottom = 6.dp),
+            .padding(start = QueueTextEdge, end = 16.dp, top = 12.dp, bottom = 0.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Text(
-            text = title,
-            style = type.style(13f, FontWeight.SemiBold),
+            text = if (strings.isRtl) title else title.uppercase(Locale.getDefault()),
+            style = type.style(12f, FontWeight.Bold).copy(letterSpacing = if (strings.isRtl) 0.sp else 0.8.sp),
             color = colors.textSecondary,
-            modifier = Modifier.semantics { heading() },
+            modifier = Modifier.heightIn(min = 36.dp).wrapContentHeight().semantics {
+                heading()
+                contentDescription = title
+            },
         )
         if (count != null) {
             Text(
                 text = strings.formatNumber(count),
-                style = type.style(13f, FontWeight.Medium),
+                style = type.style(12f, FontWeight.Medium),
                 color = colors.textSecondary,
             )
         }
@@ -493,7 +507,6 @@ private fun QueueListRow(
     val shape = RoundedCornerShape(14.dp)
     val isCurrent = section == QueueSection.NOW_PLAYING
     val isDragging = drag.index == index
-    val activeAccent = colors.playerActiveAccent()
     var isMenuOpen by remember { mutableStateOf(false) }
 
     // Keeps the lifted row alive, and with it the finger's gesture, while the list scrolls past its place.
@@ -517,6 +530,10 @@ private fun QueueListRow(
     } else {
         emptyList()
     }
+    val titleColors = remember(track.surah) { activeSurahTitleColors(track.surah ?: 1) }
+    val titleStyle = type.style(15f, if (isCurrent) FontWeight.Bold else FontWeight.SemiBold).let {
+        if (isCurrent) it.copy(brush = Brush.horizontalGradient(titleColors)) else it
+    }
     // The playing track stays where it is: loading it again would send it back to 0:00.
     val isTappable = !isCurrent || state.status == PlaybackStatus.ENDED
 
@@ -525,8 +542,8 @@ private fun QueueListRow(
             .zIndex(if (isDragging) 1f else 0f)
             .graphicsLayer { translationY = if (isDragging) drag.offset else 0f }
             .fillMaxWidth()
-            .height(if (isCurrent) CurrentQueueRowHeight else QueueRowHeight)
-            .padding(horizontal = 16.dp, vertical = 4.dp)
+            .height((if (isCurrent) CurrentQueueRowHeight else QueueRowHeight) * rowStretch(LocalDensity.current.fontScale))
+            .padding(horizontal = 16.dp)
             .alpha(if (section == QueueSection.PLAYED) 0.55f else 1f)
             .then(if (isDragging) Modifier.shadow(8.dp, shape) else Modifier)
             .clip(shape)
@@ -560,7 +577,7 @@ private fun QueueListRow(
                         Modifier
                     },
                 )
-                .padding(start = 10.dp),
+                .padding(start = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -573,28 +590,33 @@ private fun QueueListRow(
                 artist = track.artist,
             )
 
-            Column(modifier = Modifier.weight(1f)) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     text = text.numberedTitle,
-                    style = type.style(14f, if (isCurrent) FontWeight.Bold else FontWeight.SemiBold),
-                    color = if (isCurrent) activeAccent else colors.text(0.92f),
+                    style = titleStyle,
+                    color = if (isCurrent) Color.Unspecified else colors.text,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                // The playing row has room for its tags on their own line, so the reciter's name cannot cut them off.
-                val metaLines = if (isCurrent) {
-                    listOf(text.artist, text.tags.joinToString(" \u00B7 "))
-                } else {
-                    listOf((listOf(text.artist) + text.tags).filter { it.isNotBlank() }.joinToString(" \u00B7 "))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    if (text.artist.isNotBlank()) {
+                        Text(
+                            text = text.artist,
+                            style = type.style(13f, FontWeight.Normal),
+                            color = colors.textSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                    }
+                    if (!isCurrent) QueueTags(text.tags)
                 }
-                for (line in metaLines.filter { it.isNotBlank() }) {
-                    Text(
-                        text = line,
-                        style = type.style(12f, FontWeight.Medium),
-                        color = colors.textSecondary(0.75f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                // The playing row has room for its tags on their own line, so the reciter's name cannot cut them off.
+                if (isCurrent && text.tags.isNotEmpty()) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { QueueTags(text.tags) }
                 }
             }
         }
@@ -602,7 +624,7 @@ private fun QueueListRow(
         when {
             isCurrent -> NowPlayingBars(
                 animated = PlayerFormat.isActivelyPlaying(state.status),
-                color = activeAccent,
+                colors = titleColors,
                 modifier = Modifier.padding(end = 4.dp),
             )
             isTablet -> Box {
@@ -653,6 +675,23 @@ private fun QueueListRow(
 }
 
 @Composable
+private fun QueueTags(tags: List<String>) {
+    for (tag in tags.filter { it.isNotBlank() }) {
+        Text(
+            text = tag,
+            style = Bayaan.type.style(10f, FontWeight.SemiBold),
+            color = Bayaan.colors.textSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .widthIn(max = 120.dp)
+                .background(Bayaan.colors.text(0.06f), RoundedCornerShape(6.dp))
+                .padding(horizontal = 6.dp, vertical = 1.dp),
+        )
+    }
+}
+
+@Composable
 private fun QueueIconButton(icon: BayaanIcon, contentDescription: String, onClick: () -> Unit) {
     val ripple = remember { ripple(bounded = false, radius = 18.dp) }
     Box(
@@ -670,8 +709,11 @@ private fun QueueIconButton(icon: BayaanIcon, contentDescription: String, onClic
         BayaanIconImage(
             icon = icon,
             contentDescription = contentDescription,
-            tint = Bayaan.colors.text(0.45f),
-            modifier = Modifier.size(16.dp),
+            tint = Bayaan.colors.textSecondary,
+            modifier = Modifier
+                .background(Bayaan.colors.text(0.06f), CircleShape)
+                .padding(7.dp)
+                .size(14.dp),
         )
     }
 }
@@ -720,13 +762,13 @@ private fun QueueRowMenu(
 @Composable
 private fun NowPlayingBars(
     animated: Boolean,
-    color: Color,
+    colors: List<Color>,
     modifier: Modifier = Modifier,
 ) {
     PlayingBars(
         bars = QueueBarsShape,
         isMoving = animated,
-        brush = SolidColor(color),
+        brush = Brush.verticalGradient(colors),
         barWidth = 3.dp,
         height = 14.dp,
         gap = 2.5.dp,

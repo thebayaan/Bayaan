@@ -176,6 +176,7 @@ extension ReciterDetailView {
                         }
                     }
                 }
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier(accessibilityId)

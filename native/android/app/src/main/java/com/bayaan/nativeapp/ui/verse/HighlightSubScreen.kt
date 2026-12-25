@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -19,7 +20,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.RemoveCircleOutline
+import androidx.compose.material.icons.outlined.Cancel
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -39,6 +40,7 @@ import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.ui.study.HighlightSwatchOption
 import com.bayaan.nativeapp.ui.study.StudyCard
 import com.bayaan.nativeapp.ui.study.StudyPalette
+import com.bayaan.nativeapp.ui.theme.verticalDp
 
 // ── 5-Swatch Pastel Highlight Sub-Screen (`HighlightContent.tsx`) ─────────────
 
@@ -52,13 +54,16 @@ internal fun HighlightSubScreen(
     onRemoveHighlight: (String) -> Unit,
 ) {
     val strings = LocalBayaanStrings.current
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column {
         Text(
             text = strings.get("sheets:highlight.chooseColor", "CHOOSE COLOR"),
             fontSize = 10.sp,
             fontWeight = FontWeight.SemiBold,
-            letterSpacing = if (strings.allowsLetterSpacing) 1.2.sp else 0.sp,
+            letterSpacing = if (strings.allowsLetterSpacing) 1.1.sp else 0.sp,
             color = palette.textTertiary,
+            modifier = Modifier
+                .padding(start = 2.dp, bottom = 4.dp)
+                .heightIn(min = 15.dp),
         )
 
         StudyCard(palette = palette) {
@@ -77,7 +82,7 @@ internal fun HighlightSubScreen(
                         modifier = Modifier
                             .size(44.dp)
                             .clip(CircleShape)
-                            .background(swatch.swatchColor)
+                            .background(swatch.swatchColor.copy(alpha = SWATCH_ALPHA))
                             .border(
                                 width = if (isSelected) 2.5.dp else 1.5.dp,
                                 color = if (isSelected) {
@@ -99,7 +104,8 @@ internal fun HighlightSubScreen(
                             Icon(
                                 imageVector = Icons.Filled.Check,
                                 contentDescription = null,
-                                tint = Color(0xFF333333),
+                                // RN's dark grey check cannot be seen on a pale swatch over a dark page.
+                                tint = if (palette.isDark) palette.text else Color(0xFF333333),
                                 modifier = Modifier.size(20.dp),
                             )
                         }
@@ -113,16 +119,19 @@ internal fun HighlightSubScreen(
                 shape = RoundedCornerShape(12.dp),
                 color = palette.destructiveBackground,
                 modifier = Modifier
+                    .padding(top = 14.dp)
                     .fillMaxWidth()
                     .clickable(role = Role.Button) { onRemoveHighlight(activeHighlight.id) },
             ) {
                 Row(
-                    modifier = Modifier.padding(vertical = 13.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = verticalDp(13f)),
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.RemoveCircleOutline,
+                        imageVector = Icons.Outlined.Cancel,
                         contentDescription = null,
                         tint = palette.destructive,
                         modifier = Modifier.size(16.dp),
@@ -139,3 +148,5 @@ internal fun HighlightSubScreen(
         }
     }
 }
+
+private const val SWATCH_ALPHA = 0.3f

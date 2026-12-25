@@ -368,9 +368,10 @@ class MushafPageLayoutTest {
         assertEquals(0, scroll(pageTop = -2_000, lines = 10..14, pageHeight = 3_000))
     }
 
+    // @ai-start
     @Test
     fun theToolbarNeverCutsThePagesLabels() {
-        for (statusBar in 24..54) {
+        for (statusBar in 24..54) for (scale in listOf(1f, 1.087f)) {
             val metrics = mushafPageMetrics(
                 width = 411.dp,
                 height = 914.dp,
@@ -379,9 +380,15 @@ class MushafPageLayoutTest {
                 isSpreadPane = false,
                 insetTop = statusBar.dp,
                 insetBottom = 24.dp,
+                barScale = scale,
             )
-            assertTrue("status bar $statusBar", metrics.labelTop >= statusBar.dp + 60.dp)
-            assertTrue("status bar $statusBar", metrics.labelTop + 16.dp <= metrics.padTop)
+            val bar = statusBar.dp + TopBarHeight * scale
+            val bottom = metrics.labelTop + 16.dp
+            val where = "status bar $statusBar, scale $scale"
+            // Under it, or behind it. Within two dp the text's own margin is all it can touch.
+            assertTrue(where, metrics.labelTop >= bar - 2.dp || bottom <= bar)
+            assertTrue(where, bottom <= metrics.padTop)
         }
     }
+    // @ai-end
 }

@@ -1,6 +1,15 @@
 package com.bayaan.nativeapp.ui.verse
 
 import androidx.activity.compose.BackHandler
+import com.bayaan.nativeapp.ui.share.InlineShareCardStudio
+import com.bayaan.nativeapp.share.toShareCardContent
+import com.bayaan.nativeapp.share.StudioShareCardPresenter
+import com.bayaan.nativeapp.share.ShareCardTheme
+import com.bayaan.nativeapp.core.ShareCardPresentationRequest
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.material3.Text
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -14,7 +23,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -70,6 +78,7 @@ import com.bayaan.nativeapp.ui.study.VerseStudyStateController
 import com.bayaan.nativeapp.ui.study.WordStudyInternalTab
 import com.bayaan.nativeapp.ui.study.localizeDigits
 import com.bayaan.nativeapp.ui.study.studyArabicScript
+import com.bayaan.nativeapp.ui.study.StudyPalette
 import com.bayaan.nativeapp.ui.study.studyPaletteFor
 import com.bayaan.nativeapp.ui.theme.Bayaan
 import com.bayaan.nativeapp.ui.theme.BayaanColors
@@ -84,7 +93,7 @@ import kotlinx.coroutines.launch
  * 1:1 `origin/develop@e7495f2e` `VerseActionsSheet` (`components/sheets/VerseActionsSheet.tsx`)
  * built natively in Jetpack Compose Material 3:
  *
- * - **Material 3 bottom sheet chrome**: `20dp` top corners, `theme.background`, `0.50` scrim,
+ * - **Material 3 bottom sheet chrome**: `20dp` top corners, `theme.background`, `0.30` scrim,
  *   drag indicator (`40dp x 2.5dp`, `text @ 30%`) on the Actions Hub collapsing to `0dp` on
  *   sub-screens, and tablet clamping (`560dp` max width / `760dp` max height).
  * - **Grouped vertical cards Actions Hub** (4 cards: LISTEN, STUDY, EXPLORE, SHARE — NOT a
@@ -139,6 +148,7 @@ fun VerseActionsSheet(
     val context = LocalContext.current
     val view = LocalView.current
     var isPreparingCopy by remember { mutableStateOf(false) }
+    var shareRequest by remember(verseKey, selectionVerseKeys) { mutableStateOf<ShareCardPresentationRequest?>(null) }
     val configuration = LocalConfiguration.current
     val screenHeightDp = configuration.screenHeightDp
     val isTablet = AdaptiveSheetMetrics.isTabletWindow(
@@ -281,11 +291,39 @@ fun VerseActionsSheet(
     } else {
         windowDp(screenHeightDp * 0.85f).coerceAtLeast(360.dp)
     }
-    val showDragHandle = studyState.activeScreen == VerseSheetScreen.MENU && !studyState.wordStudyOnly
+    val isSubPage = shareRequest != null || studyState.activeScreen != VerseSheetScreen.MENU || studyState.wordStudyOnly
+    val showDragHandle = !isSubPage
+    val stepBack: () -> Unit = {
+        if (shareRequest != null) {
+            shareRequest = null
+        } else if (!controller.navigateBack()) {
+            onDismiss()
+        }
+    }
+    val sheetColors = remember(bayaanColors, readingTheme) {
+        if (readingTheme != null && readingTheme.id != bayaanColors.readingTheme.id) {
+            BayaanColors.of(readingTheme = readingTheme, accent = bayaanColors.accentChoice)
+        } else {
+            bayaanColors
+        }
+    }
     val sheetShape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
 
     val sheetContent: @Composable () -> Unit = {
-        AnimatedContent(
+        val shared = shareRequest
+        val studioPresenter = resolvedSharePresenter as? StudioShareCardPresenter
+        if (shared != null && studioPresenter != null) {
+            CompositionLocalProvider(LocalBayaanColors provides sheetColors) {
+                ShareSubPage(
+                    request = shared,
+                    presenter = studioPresenter,
+                    palette = palette,
+                    height = maxSubScreenHeight,
+                    onBack = stepBack,
+                    onDone = onDismiss,
+                )
+            }
+        } else AnimatedContent(
             targetState = studyState.activeScreen,
             transitionSpec = {
                 fadeIn(animationSpec = tween(250)) togetherWith
@@ -294,7 +332,7 @@ fun VerseActionsSheet(
             label = "verse_actions_drill_in",
         ) { screen ->
             if (screen == VerseSheetScreen.MENU && !studyState.wordStudyOnly) {
-                Box(modifier = Modifier.padding(bottom = if (isTablet) 8.dp else 24.dp)) {
+                Box(modifier = Modifier.padding(bottom = if (isTablet) 18.dp else 48.dp)) {
                     VerseActionsHub(
                             studyState = studyState,
                             rangeLabel = rangeLabel,
@@ -378,8 +416,13 @@ fun VerseActionsSheet(
                                         readingThemeId = palette.readingThemeId,
                                         isArabicUi = strings.isRtl,
                                     )
-                                    resolvedSharePresenter.presentShare(request)
-                                    onDismiss()
+                                    // The studio is a page of this sheet, as in RN; other presenters take over.
+                                    if (resolvedSharePresenter is StudioShareCardPresenter) {
+                                        shareRequest = request
+                                    } else {
+                                        resolvedSharePresenter.presentShare(request)
+                                        onDismiss()
+                                    }
                                 }
                             },
                         )
@@ -388,23 +431,15 @@ fun VerseActionsSheet(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(
-                                min = if (screen.isFullHeight) 360.dp else 240.dp,
-                                max = maxSubScreenHeight,
-                            ),
+                            .height(maxSubScreenHeight),
                     ) {
                         // Top < Back header row (exact `VerseActionsSheet.tsx` backRowContainer)
                         SubScreenBackHeader(
-                            screen = screen,
-                            verseRefLabel = rangeLabel,
+                            title = strings.get(screen.titleKey, screen.fallbackTitle),
                             palette = palette,
                             showContentSettings = onOpenContentSettings != null &&
                                 (screen == VerseSheetScreen.TRANSLATION || screen == VerseSheetScreen.TAFSEER),
-                            onBack = {
-                                if (!controller.navigateBack()) {
-                                    onDismiss()
-                                }
-                            },
+                            onBack = stepBack,
                             onOpenContentSettings = {
                                 onDismiss()
                                 onOpenContentSettings?.invoke()
@@ -427,17 +462,30 @@ fun VerseActionsSheet(
                             }
                             Column(
                                 modifier = Modifier
-                                    .weight(1f, fill = false)
+                                    .weight(1f)
                                     .fillMaxWidth()
                                     .verticalScroll(scrollState)
                                     .padding(bottom = 24.dp),
-                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(
+                                    if (screen == VerseSheetScreen.HIGHLIGHT || screen == VerseSheetScreen.NOTE) {
+                                        14.dp
+                                    } else {
+                                        12.dp
+                                    },
+                                ),
                             ) {
                                 // Arabic verse preview, as the reader draws the verse
                                 val showPreviewBox = studyState.arabicText.isNotBlank() &&
                                     screen != VerseSheetScreen.WORD_BY_WORD &&
                                     screen != VerseSheetScreen.WORD_STUDY &&
-                                    screen != VerseSheetScreen.ROOT_SEARCH
+                                    screen != VerseSheetScreen.ROOT_SEARCH &&
+                                    screen != VerseSheetScreen.AYAH_THEMES &&
+                                    screen != VerseSheetScreen.SIMILAR_VERSES &&
+                                    screen != VerseSheetScreen.SHARED_PHRASES
+                                // Translation and tafsir head the plain verse with its number.
+                                val isPassage = screen == VerseSheetScreen.TRANSLATION ||
+                                    screen == VerseSheetScreen.TAFSEER
+                                if (isPassage) PassageBadge(label = rangeLabel, palette = palette)
                                 if (showPreviewBox) {
                                     VerseArabicPreviewBox(
                                         arabicText = studyState.arabicText,
@@ -449,6 +497,7 @@ fun VerseActionsSheet(
                                         textWeight = arabicTextWeight,
                                         allahNameColor = allahNameColor,
                                         findAllahNames = findAllahNames,
+                                        isBoxed = !isPassage,
                                     )
                                 }
 
@@ -536,20 +585,13 @@ fun VerseActionsSheet(
     }
 
     if (isTablet) {
-        val tabletColors = remember(bayaanColors, readingTheme) {
-            if (readingTheme != null && readingTheme.id != bayaanColors.readingTheme.id) {
-                BayaanColors.of(readingTheme = readingTheme, accent = bayaanColors.accentChoice)
-            } else {
-                bayaanColors
-            }
-        }
-        CompositionLocalProvider(LocalBayaanColors provides tabletColors) {
+        CompositionLocalProvider(LocalBayaanColors provides sheetColors) {
             AdaptiveActionSheet(
                 onDismiss = onDismiss,
                 title = null,
                 paneLabel = surahDisplayName,
                 tabletPresentation = TabletSheetPresentation.CARD,
-                scrimAlpha = 0.50f,
+                scrimAlpha = SHEET_SCRIM_ALPHA,
                 sheetState = sheetState,
                 isTabletOverride = true,
                 // The tablet card is its own window: without this the keyboard covers Save.
@@ -558,11 +600,7 @@ fun VerseActionsSheet(
                 // Exact Android Back-button stepping inside the tablet AdaptiveActionSheet window:
                 // Child BackHandler runs LIFO before AdaptiveActionSheet's outer BackHandler,
                 // preserving the full 6-branch VerseStudyStateController.navigateBack() ladder.
-                BackHandler(enabled = true) {
-                    if (!controller.navigateBack()) {
-                        onDismiss()
-                    }
-                }
+                BackHandler(enabled = true) { stepBack() }
                 sheetContent()
             }
         }
@@ -574,7 +612,7 @@ fun VerseActionsSheet(
             shape = sheetShape,
             containerColor = palette.background,
             contentColor = palette.text,
-            scrimColor = Color.Black.copy(alpha = 0.50f),
+            scrimColor = Color.Black.copy(alpha = SHEET_SCRIM_ALPHA),
             tonalElevation = 0.dp,
             contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
             properties = ModalBottomSheetProperties(
@@ -586,11 +624,7 @@ fun VerseActionsSheet(
             // Exact Android Back-button stepping inside the ModalBottomSheet window:
             // Sub-screen -> (parent sub-screen / Hub); Hub (or wordStudyOnly root) -> dismisses sheet.
             // Handled unconditionally here so ModalBottomSheetProperties never has to mutate dynamically.
-            BackHandler(enabled = true) {
-                if (!controller.navigateBack()) {
-                    onDismiss()
-                }
-            }
+            BackHandler(enabled = true) { stepBack() }
 
             Column(
                 modifier = Modifier
@@ -601,13 +635,15 @@ fun VerseActionsSheet(
                         color = palette.text.copy(alpha = 0.08f),
                         cornerRadius = 20.dp,
                     )
+                    // RN's pages are a fixed share of the window, its menu as tall as its rows.
+                    .then(if (isSubPage) Modifier.height(maxSubScreenHeight) else Modifier)
                     .navigationBarsPadding(),
             ) {
                 if (showDragHandle) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(top = 10.dp, bottom = 6.dp),
+                            .padding(top = 14.dp, bottom = 5.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         Box(
@@ -631,5 +667,67 @@ fun VerseActionsSheet(
                 }
             }
         }
+    }
+}
+
+/** RN's sheets dim the screen with the library's default. */
+private const val SHEET_SCRIM_ALPHA = 0.30f
+
+@Composable
+private fun PassageBadge(label: String, palette: StudyPalette) {
+    val strings = LocalBayaanStrings.current
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 20.dp, bottom = 6.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = label,
+            fontSize = 11.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = if (strings.allowsLetterSpacing) 0.3.sp else 0.sp,
+            color = palette.textSecondary.copy(alpha = 0.7f),
+            modifier = Modifier
+                .background(palette.text.copy(alpha = 0.05f), RoundedCornerShape(8.dp))
+                .padding(horizontal = 12.dp, vertical = 4.dp),
+        )
+    }
+}
+
+@Composable
+private fun ShareSubPage(
+    request: ShareCardPresentationRequest,
+    presenter: StudioShareCardPresenter,
+    palette: StudyPalette,
+    height: Dp,
+    onBack: () -> Unit,
+    onDone: () -> Unit,
+) {
+    val strings = LocalBayaanStrings.current
+    val engine = remember(presenter) { presenter.resolveEngine() }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(height),
+    ) {
+        SubScreenBackHeader(
+            title = strings.get("common:actions.share", "Share"),
+            palette = palette,
+            showContentSettings = false,
+            onBack = onBack,
+            onOpenContentSettings = {},
+        )
+        InlineShareCardStudio(
+            content = request.toShareCardContent(),
+            onClose = onDone,
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f),
+            initialTheme = ShareCardTheme.Reading(request.readingThemeId),
+            rewayah = request.rewayah,
+            engine = engine,
+            showsHeader = false,
+        )
     }
 }

@@ -248,12 +248,12 @@ fun PlaylistDetailScreen(
                     CollectionHeroHeader(
                         title = playlist.name,
                         subtitle = countLabel,
-                        accentColor = accent,
+                        // Neutral also for a coloured playlist (`PlaylistHeader.tsx`).
                         icon = {
                             BayaanIconImage(
                                 icon = BayaanIcon.Playlist,
                                 contentDescription = null,
-                                tint = accent,
+                                tint = colors.text,
                                 modifier = Modifier.size(30.dp),
                             )
                         },

@@ -587,10 +587,14 @@ class CollectionRustJniTest {
     fun formatSizeWarshSanitizationArabicRewayahAndSavedRewayahSwitch() =
         withController("r2_remediation_checks") { session, controller, _, _ ->
             val engine = session.nativeEngine.engine
-            // 1. Warsh bookmark preview has zero stray inline U+06DD rosette
+            // 1. A bookmark's text ends with the verse's number in its own rewayah
             controller.addFlatBookmark(2, 255, pageNumber = 42, rewayahId = FfiRewayahId.WARSH)
             val warshBm = controller.uiState.value.bookmarks.single { it.rewayahId == FfiRewayahId.WARSH }
-            assertFalse("Warsh verse preview must strip inline U+06DD", warshBm.arabicPreview.contains('\u06DD'))
+            // Hafs 2:255 is two verses in Warsh.
+            assertEquals(2, warshBm.arabicPreview.count { it == '\u06DD' })
+            controller.addFlatBookmark(2, 10, pageNumber = 3, rewayahId = FfiRewayahId.HAFS)
+            val hafsBm = controller.uiState.value.bookmarks.single { it.rewayahId == FfiRewayahId.HAFS }
+            assertTrue(hafsBm.arabicPreview, hafsBm.arabicPreview.endsWith(" \u06DD\u0661\u0660"))
 
             // 2. applySavedRewayah updates persisted Rust app settings
             assertEquals(FfiRewayahId.HAFS, engine.getAppSettings().rewayah)
@@ -661,7 +665,7 @@ class CollectionRustJniTest {
         assertEquals(listOf(2, 5, 2, 5), merged.display)
         assertEquals("The stored anchor must stay for opening and deleting", 6, merged.ayahNumber)
         assertTrue(merged.arabicPreview.isNotBlank())
-        assertFalse(merged.arabicPreview.contains('\u06DD'))
+        assertTrue(merged.arabicPreview, merged.arabicPreview.trimEnd().endsWith("\u06DD\u0665"))
 
         val first = controller.bookmark("1:7:1")
         val second = controller.bookmark("1:7:5")

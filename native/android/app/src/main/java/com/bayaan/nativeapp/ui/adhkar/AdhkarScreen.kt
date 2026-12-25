@@ -641,7 +641,8 @@ fun AdhkarHubContent(
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(
-                    top = 4.dp,
+                    // Above zero: the empty first slot must stay in view, or a hero that appears stays hidden.
+                    top = 1.dp,
                     bottom = 36.dp + bottomChrome,
                 ),
             ) {

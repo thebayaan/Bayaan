@@ -115,7 +115,7 @@ fun PlayerControlButtonsRow(
                 size = buttonSize,
                 shape = CircleShape,
                 active = false,
-                fillWhenInactive = colors.text(0.06f),
+                fillWhenInactive = Color.Transparent,
                 activeFill = activeAccent.copy(alpha = 0.12f),
                 contentDescription = strings.get(
                     "player:a11y.displayOptions",
@@ -158,7 +158,7 @@ fun PlayerControlButtonsRow(
                 size = buttonSize,
                 shape = CircleShape,
                 active = showQueue,
-                fillWhenInactive = colors.text(0.06f),
+                fillWhenInactive = Color.Transparent,
                 activeFill = activeAccent.copy(alpha = 0.14f),
                 contentDescription = strings.get("player:a11y.queue", fallback = "Queue"),
                 selected = showQueue,

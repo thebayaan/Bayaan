@@ -9,9 +9,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -91,6 +93,7 @@ internal fun VerseActionsHub(
                 fontWeight = FontWeight.Bold,
                 color = palette.text,
                 textAlign = TextAlign.Center,
+                modifier = Modifier.heightIn(min = 27.5.dp).wrapContentHeight(),
             )
             val subtitle = if (studyState.rewayah == RewayahId.HAFS) {
                 rangeLabel
@@ -103,6 +106,7 @@ internal fun VerseActionsHub(
                 fontWeight = FontWeight.Medium,
                 color = palette.textTertiary,
                 textAlign = TextAlign.Center,
+                modifier = Modifier.heightIn(min = 19.5.dp).wrapContentHeight(),
             )
         }
 
@@ -153,12 +157,12 @@ internal fun VerseActionsHub(
                 leadingIcon = {
                     Icon(
                         imageVector = if (isBookmarked) {
-                            BayaanMushafIcons.BookmarkFilled
+                            Icons.Filled.RemoveCircleOutline
                         } else {
                             BayaanMushafIcons.BookmarkOutline
                         },
                         contentDescription = null,
-                        tint = if (isBookmarked) palette.bookmarkTint else palette.text,
+                        tint = palette.text,
                         modifier = Modifier.size(18.dp),
                     )
                 },
@@ -399,15 +403,13 @@ private fun VerseActionRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 11.dp),
+            .padding(horizontal = 14.dp, vertical = 11.dp)
+            // RN's text line is taller than Compose's.
+            .heightIn(min = 21.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            modifier = Modifier.size(24.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            leadingIcon()
-        }
+        // As in RN the label follows the icon's own width, so the larger Repeat icon sets its label further in.
+        leadingIcon()
         Spacer(modifier = Modifier.width(10.dp))
         Text(
             text = label,

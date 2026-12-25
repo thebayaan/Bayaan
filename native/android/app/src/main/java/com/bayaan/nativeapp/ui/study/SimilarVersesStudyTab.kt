@@ -2,15 +2,12 @@ package com.bayaan.nativeapp.ui.study
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -18,15 +15,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.bayaan.nativeapp.core.RustQuranMetadata
 import com.bayaan.nativeapp.core.model.MushafScript
@@ -34,7 +32,6 @@ import com.bayaan.nativeapp.core.model.RewayahId
 import com.bayaan.nativeapp.core.model.SimilarVerseMatch
 import com.bayaan.nativeapp.core.model.VerseKey
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
-import com.bayaan.nativeapp.ui.components.BayaanMushafIcons
 import com.bayaan.nativeapp.ui.mushaf.QuranText
 
 private const val INITIAL_SIMILAR_VERSES_VISIBLE = 20
@@ -84,30 +81,22 @@ fun SimilarVersesStudyTab(
 
     val visibleMatches = if (showAll) filteredMatches else filteredMatches.take(INITIAL_SIMILAR_VERSES_VISIBLE)
 
-    Column(
-        modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        if (textFailed) RewayahTextFailedNotice(rewayahShortLabel, palette, onRetry)
-
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Icon(
-                imageVector = BayaanMushafIcons.MirrorWaves,
-                contentDescription = null,
-                tint = palette.accent,
-                modifier = Modifier.size(16.dp),
-            )
-            Text(
-                text = "${strings.get("sheets:similar.similarWording", "SIMILAR WORDING")} (${strings.formatNumber(filteredMatches.size)})",
-                fontSize = 10.5.sp,
-                fontWeight = FontWeight.SemiBold,
-                letterSpacing = if (strings.allowsLetterSpacing) 1.2.sp else 0.sp,
-                color = palette.textTertiary,
-            )
+    Column(modifier = modifier.fillMaxWidth()) {
+        if (textFailed) {
+            RewayahTextFailedNotice(rewayahShortLabel, palette, onRetry)
+            Spacer(modifier = Modifier.height(12.dp))
         }
+
+        Text(
+            text = strings.get("sheets:similar.similarWording", "SIMILAR WORDING"),
+            fontSize = 10.sp,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = if (strings.allowsLetterSpacing) 1.1.sp else 0.sp,
+            color = palette.textTertiary,
+            modifier = Modifier
+                .padding(start = 2.dp, bottom = 6.dp)
+                .heightIn(min = 15.dp),
+        )
 
         visibleMatches.forEach { match ->
             val targetSurah = RustQuranMetadata.surahById(match.matchedVerseKey.surah)
@@ -121,17 +110,17 @@ fun SimilarVersesStudyTab(
                 withAllahNames(AnnotatedString(targetArabic), allahNameColor, findAllahNames)
             }
 
-            StudyCard(palette = palette) {
+            StudyCard(palette = palette, modifier = Modifier.padding(bottom = 8.dp)) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable(role = Role.Button) { onJumpToVerse(match.matchedVerseKey) }
                         .padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Text(
-                        text = "$surahDisplay · ${hafsVerseRef(strings.localizeDigits(match.matchedVerseKey.asKeyString()), rewayah, strings)}",
-                        fontSize = 14.sp,
+                        text = "${hafsVerseRef(strings.localizeDigits(match.matchedVerseKey.asKeyString()), rewayah, strings)} · $surahDisplay",
+                        fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = palette.text,
                     )
@@ -140,8 +129,8 @@ fun SimilarVersesStudyTab(
                             QuranText(
                                 text = shownArabic,
                                 fontFamily = arabicFontFamily,
-                                fontSizeSp = 17f,
-                                lineHeight = 30.sp,
+                                fontSizeSp = 16f,
+                                lineHeight = 2.2.em,
                                 letterSpacing = 0.sp,
                                 color = palette.textSecondary,
                                 modifier = Modifier.fillMaxWidth(),
@@ -153,29 +142,22 @@ fun SimilarVersesStudyTab(
         }
 
         if (filteredMatches.size > INITIAL_SIMILAR_VERSES_VISIBLE) {
-            Surface(
-                shape = RoundedCornerShape(10.dp),
-                color = palette.pillBackground,
+            Text(
+                text = moreOrLessLabel(
+                    expanded = showAll,
+                    remaining = filteredMatches.size - INITIAL_SIMILAR_VERSES_VISIBLE,
+                    strings = strings,
+                ),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium,
+                color = palette.textTertiary,
+                textAlign = TextAlign.Center,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable(role = Role.Button) { showAll = !showAll },
-            ) {
-                Box(
-                    modifier = Modifier.padding(vertical = 10.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = moreOrLessLabel(
-                            expanded = showAll,
-                            remaining = filteredMatches.size - INITIAL_SIMILAR_VERSES_VISIBLE,
-                            strings = strings,
-                        ),
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = palette.text,
-                    )
-                }
-            }
+                    .clickable(role = Role.Button) { showAll = !showAll }
+                    .padding(top = 4.dp)
+                    .heightIn(min = 18.dp),
+            )
         }
     }
 }

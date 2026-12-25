@@ -80,6 +80,7 @@ final class AppWalkBrowseUITests: AppWalkCase {
 
     func testC_PlaylistEdited() {
         flow = "playlist"
+        executionTimeAllowance = 540
         let name = unique("Edit")
         createPlaylist(name)
         launch(["-BayaanStartTab", "home"] + english)

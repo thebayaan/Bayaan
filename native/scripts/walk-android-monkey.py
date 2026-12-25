@@ -168,12 +168,8 @@ def restore():
     phone.stop_app()
 
 
-def main():
-    if len(sys.argv) < 2:
-        print(__doc__, file=sys.stderr)
-        return 1
-    walk.out = Path(sys.argv[1])
-    walk.out.mkdir(parents=True, exist_ok=True)
+def prepare():
+    """What a start of the emulator forgets, or what keeps other apps out of the way."""
     phone.become_root()
     shell("logcat -G 16M")
     # The end-call key would switch the screen off, and a pulled-down shade could switch the network on.
@@ -182,6 +178,15 @@ def main():
     # A swipe from a corner opens Google's assistant, which would then lie over the app.
     shell("settings put secure assistant ''; settings put secure voice_interaction_service ''")
     shell("pm disable-user --user 0 com.google.android.googlequicksearchbox")
+
+
+def main():
+    if len(sys.argv) < 2:
+        print(__doc__, file=sys.stderr)
+        return 1
+    walk.out = Path(sys.argv[1])
+    walk.out.mkdir(parents=True, exist_ok=True)
+    prepare()
     shell(f"am start -W -n {walk.ACTIVITY}")
     phone.skip_welcome()
     for flow in (phone.listening.download_and_play_offline, walk.bookmark, walk.note, walk.highlight, walk.playlist):
@@ -191,7 +196,7 @@ def main():
         except Failed as problem:
             print(f"        before the rounds, {flow.__name__}: {problem}", flush=True)
     restore()
-    return walk.run(ROUNDS, after_each=restore, prefix="monkey")
+    return walk.run(ROUNDS, after_each=restore, prefix="monkey", prepare=prepare)
 
 
 if __name__ == "__main__":

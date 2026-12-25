@@ -92,7 +92,7 @@ fun WordByWordStudyTab(
         if (mushafWords.tajweed != null) mushafWords.tajweed[word.position].orEmpty() else tajweedSpansProvider?.invoke(word)
     }
     var selectedPos by remember(verseKey, initialSelectedPosition, words) {
-        mutableStateOf(initialSelectedPosition ?: words.firstOrNull()?.position)
+        mutableStateOf(initialSelectedPosition)
     }
     val selectedWord = mushafWords.words.firstOrNull { it.position == selectedPos }
     val selectedIrab = wordStudy?.irabWords?.firstOrNull { it.position == selectedPos }
@@ -141,7 +141,9 @@ fun WordByWordStudyTab(
     }
 
     Column(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(start = 4.dp, end = 4.dp, top = 8.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         if (rewayah != RewayahId.HAFS) {
@@ -160,8 +162,8 @@ fun WordByWordStudyTab(
             }
         }
 
-        StudyCard(palette = palette) {
-            Box(modifier = Modifier.padding(12.dp)) {
+        StudyCard(palette = palette, cornerRadiusDp = 14) {
+            Box(modifier = Modifier.padding(horizontal = 6.dp, vertical = 16.dp)) {
                 HafsWordGrid(
                     words = mushafWords.words,
                     selectedWordPosition = selectedPos,

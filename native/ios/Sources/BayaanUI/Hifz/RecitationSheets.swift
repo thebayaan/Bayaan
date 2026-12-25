@@ -352,6 +352,7 @@ public struct RecitationIntroSheetView: View {
                         .foregroundStyle(palette.textSecondary)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, BayaanScale.ms(8))
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("recitation_model_cancel_button")
@@ -373,6 +374,7 @@ public struct RecitationIntroSheetView: View {
                         .foregroundStyle(palette.textSecondary)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, BayaanScale.ms(8))
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("recitation_intro_not_now_button")
@@ -688,6 +690,7 @@ public struct RecitationMistakeSheetView: View {
                         .foregroundStyle(palette.textSecondary)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, BayaanScale.ms(10))
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("recitation_mistake_dismiss_button")
@@ -709,6 +712,7 @@ public struct RecitationMistakeSheetView: View {
                     .foregroundStyle(palette.textSecondary)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, BayaanScale.ms(10))
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("recitation_mistake_continue_button")
@@ -1180,6 +1184,7 @@ public struct RecitationSummarySheetView: View {
                                 .font(.system(size: BayaanScale.ms(12), weight: .semibold))
                                 .foregroundStyle(palette.textSecondary)
                         }
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
 
@@ -1625,6 +1630,7 @@ public struct RecitationPracticeSheetView: View {
                     .foregroundStyle(palette.textSecondary)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, BayaanScale.ms(10))
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("recitation_practice_done_button")

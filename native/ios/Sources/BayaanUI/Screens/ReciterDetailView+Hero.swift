@@ -233,6 +233,7 @@ extension ReciterDetailView {
                         RoundedRectangle(cornerRadius: BayaanScale.ms(12), style: .continuous)
                             .strokeBorder(theme.text.opacity(0.16), lineWidth: 1)
                     )
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(BayaanPressScaleStyle(scaleTo: 0.96))
                 .accessibilityIdentifier("reciter_shuffle_button")
@@ -262,6 +263,7 @@ extension ReciterDetailView {
                         RoundedRectangle(cornerRadius: BayaanScale.ms(12), style: .continuous)
                             .strokeBorder(theme.text.opacity(0.16), lineWidth: 1)
                     )
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(BayaanPressScaleStyle(scaleTo: 0.96))
                 .accessibilityValue(isFav ? favdLabel : favLabel)
@@ -301,6 +303,7 @@ extension ReciterDetailView {
                         RoundedRectangle(cornerRadius: BayaanScale.ms(12), style: .continuous)
                             .strokeBorder(theme.text.opacity(0.16), lineWidth: 1)
                     )
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(BayaanPressScaleStyle(scaleTo: 0.96))
                 .modifier(downloadAccessibility(dlStats))

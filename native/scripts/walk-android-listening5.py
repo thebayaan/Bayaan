@@ -38,6 +38,8 @@ def shown_length():
 def seek_from_the_shade():
     """The bar of the card in the shade moves the recitation."""
     play_surah("Al-Mulk")
+    # On a new phone Android sends the keys of a headset to an app only some two seconds after it first played.
+    time.sleep(4)
     headset("pause")
     wait_for_media(PAUSED)
     before = playback()[1]

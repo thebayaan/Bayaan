@@ -35,16 +35,14 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.bayaan.core.models.RewayahId as FfiRewayahId
 import com.bayaan.core.models.SurahMeta as FfiSurahMeta
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.ui.theme.Bayaan
+import com.bayaan.nativeapp.ui.theme.currentUiScale
 
 private const val NOTE_PREVIEW_LINES = 3
 
-/** Line height of [CollectionArabicPreview]. */
-private val NOTE_PREVIEW_LINE_HEIGHT = 38.sp
 
 /**
  * Multi-verse note create/edit sheet supporting single verses (`2:255`) and verse ranges (`2:255-257`).
@@ -189,7 +187,7 @@ fun VerseNoteEditorSheet(
             if (verseText.isNotBlank() || (existingNote == null && newNoteVerseText != null)) {
                 // A new note keeps room for all the lines: the sheet must not move under the steppers.
                 val reservedHeight = if (existingNote == null) {
-                    with(LocalDensity.current) { (NOTE_PREVIEW_LINE_HEIGHT * NOTE_PREVIEW_LINES).toDp() } + 32.dp
+                    with(LocalDensity.current) { (PREVIEW_LINE_HEIGHT * NOTE_PREVIEW_LINES).toDp() } / currentUiScale + 32.dp
                 } else {
                     0.dp
                 }

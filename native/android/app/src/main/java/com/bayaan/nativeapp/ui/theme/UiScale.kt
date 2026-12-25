@@ -10,6 +10,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -17,6 +18,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
@@ -31,7 +33,8 @@ import kotlin.math.roundToInt
 object UiScale {
     private const val GUIDELINE_WIDTH_DP = 350f
     private const val PHONE_CAP_DP = 430f
-    private const val TABLET_MIN_SHORT_SIDE_DP = 600f
+    internal const val TABLET_MIN_SHORT_SIDE_DP = 600f
+    internal const val TALL_PHONE_DP = 932f
 
     /** Read once per start and display size, so that sizes do not change when the phone turns. */
     @Volatile
@@ -90,6 +93,16 @@ val Dp.inWindowDp: Dp
 @ReadOnlyComposable
 fun windowDp(dp: Float): Dp = (dp / currentUiScale).dp
 
+/** RN's `verticalScale`: gaps that grow with the window's long side, as a size to lay out with. */
+@Composable
+@ReadOnlyComposable
+fun verticalDp(size: Float): Dp {
+    val configuration = LocalConfiguration.current
+    val short = min(configuration.screenWidthDp, configuration.screenHeightDp)
+    val long = max(configuration.screenWidthDp, configuration.screenHeightDp)
+    return windowDp(size * (if (short >= UiScale.TABLET_MIN_SHORT_SIDE_DP) UiScale.TALL_PHONE_DP else long.toFloat()) / 680f)
+}
+
 /** For what RN draws without `moderateScale`, and for what is fitted to the screen, like a page of the mushaf. */
 @Composable
 fun RealDensity(enabled: Boolean = true, content: @Composable () -> Unit) {
@@ -98,6 +111,11 @@ fun RealDensity(enabled: Boolean = true, content: @Composable () -> Unit) {
     val here = remember(scaled, scale, enabled) { if (scale == 1f || !enabled) scaled else UnscaledDensity(scaled, scale) }
     CompositionLocalProvider(LocalDensity provides here, content = content)
 }
+
+/** Inside [RealDensity]: how much larger the interface around it is drawn. */
+val scaleAroundRealDensity: Float
+    @Composable @ReadOnlyComposable
+    get() = (LocalDensity.current as? UnscaledDensity)?.scale ?: 1f
 
 /** Undoes [RealDensity] for a part inside it that RN scales; [padding] is measured outside. */
 @Composable
@@ -122,7 +140,7 @@ fun InterfaceDensity(padding: PaddingValues, content: @Composable (PaddingValues
 }
 
 /** The text conversion stays [scaled]'s own: from Android 14 on it is not linear. */
-private class UnscaledDensity(private val scaled: Density, scale: Float) : Density {
+private class UnscaledDensity(private val scaled: Density, val scale: Float) : Density {
     override val density: Float = scaled.density / scale
     override val fontScale: Float = scaled.fontScale
     override fun Dp.toSp(): TextUnit = with(scaled) { this@toSp.toSp() }

@@ -8,8 +8,10 @@ import android.graphics.Typeface
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -20,8 +22,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -37,6 +46,7 @@ import com.bayaan.nativeapp.ui.study.RustTajweedFormatter
 import java.io.File
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -155,6 +165,36 @@ class QuranTextTest {
     private fun isRed(pixel: Int): Boolean = (pixel shr 16 and 0xFF) > 200 && (pixel and 0xFF) < 80 && (pixel shr 8 and 0xFF) < 80
 
     private fun isBlue(pixel: Int): Boolean = (pixel and 0xFF) > 200 && (pixel shr 16 and 0xFF) < 80 && (pixel shr 8 and 0xFF) < 80
+
+    // @ai-start
+    @Test
+    fun theBasmalaStaysOnOneLineWithoutRoom() {
+        val fonts = StagedRustTestHarness.resolveStagedAssetsDir().resolve("fonts")
+        val family = FontFamily(Typeface.createFromFile(fonts.resolve("DigitalKhattQuranicV1.otf")))
+        val text = "بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ"
+        compose.setContent {
+            Column {
+                listOf(400.dp, 120.dp).forEach { width ->
+                    MushafBasmalaText(
+                        text = text,
+                        fontFamily = family,
+                        fontSizeSp = 26f,
+                        textColor = Color.Black,
+                        textWeight = MushafTextWeight.NORMAL,
+                        modifier = Modifier.width(width).testTag("basmala_${width.value.toInt()}"),
+                    )
+                }
+            }
+        }
+        val wide = compose.onNodeWithTag("basmala_400").getUnclippedBoundsInRoot()
+        val narrow = compose.onNodeWithTag("basmala_120").getUnclippedBoundsInRoot()
+        assertTrue("$narrow $wide", narrow.bottom - narrow.top < (wide.bottom - wide.top) * 0.8f)
+        val layouts = mutableListOf<TextLayoutResult>()
+        compose.onAllNodesWithText(text)[1].performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        assertEquals(1, layouts.single().lineCount)
+        assertFalse("a word is cut", layouts.single().didOverflowWidth)
+    }
+    // @ai-end
 
     @Test
     fun aLaterSpanLiesOverAnEarlierOne() {

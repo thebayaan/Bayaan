@@ -1,15 +1,17 @@
 package com.bayaan.nativeapp.ui.mushaf
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -19,8 +21,8 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -36,7 +38,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ModalBottomSheetProperties
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -55,11 +56,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bayaan.core.models.RecitationStyle as FfiRecitationStyle
@@ -74,6 +77,8 @@ import com.bayaan.nativeapp.ui.components.BayaanMushafIcons
 import com.bayaan.nativeapp.ui.components.LocalBayaanRepository
 import com.bayaan.nativeapp.ui.components.TabletSheetPresentation
 import com.bayaan.nativeapp.ui.components.clearOfStatusBar
+import com.bayaan.nativeapp.ui.components.icons.BayaanIcon
+import com.bayaan.nativeapp.ui.components.icons.BayaanIconImage
 import com.bayaan.nativeapp.ui.components.skipLayoutWithoutRoom
 import com.bayaan.nativeapp.ui.player.sheets.PlaybackSpeed
 import com.bayaan.nativeapp.ui.reciters.localizedRecitationStyle
@@ -86,6 +91,8 @@ private val SPEED_PRESETS = listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f)
 
 /** Times to play a verse or the range; 0 loops without end. */
 private val REPEAT_PRESETS = listOf(1, 2, 3, 0)
+
+private val CHIP_GAP = 8.dp
 
 private enum class RangeEnd { START, END }
 
@@ -179,56 +186,54 @@ fun MushafAudioOptionsSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f, fill = false)
-                .verticalScroll(rememberScrollState()),
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .padding(top = 12.dp),
         ) {
             Text(
                 text = sheetTitle,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.SemiBold,
+                fontSize = 20.sp,
+                fontWeight = FontWeight.Bold,
                 color = themeSpec.text,
+                modifier = Modifier.padding(bottom = 20.dp),
             )
 
             SectionLabel(strings.get("sheets:mushafPlayer.selectRange", fallback = "Select Range"), themeSpec)
-            OptionsCard(themeSpec) {
-                RangeRow(
-                    label = strings.get("sheets:mushafPlayer.startingVerse", fallback = "Starting Verse"),
-                    verse = rangeStart,
-                    numbering = numbering,
-                    onSurahOpened = { rangeUnits.load(it) },
-                    isExpanded = expanded == RangeEnd.START,
-                    themeSpec = themeSpec,
-                    onToggle = { expanded = RangeEnd.START.takeIf { expanded != it } },
-                    onPick = { pick(rangeWithStart(it, rangeEnd)) },
-                    tag = "mushaf_range_start",
-                )
-                HorizontalDivider(color = themeSpec.hairlineDivider)
-                RangeRow(
-                    label = strings.get("sheets:mushafPlayer.endingVerse", fallback = "Ending Verse"),
-                    verse = rangeEnd,
-                    numbering = numbering,
-                    onSurahOpened = { rangeUnits.load(it) },
-                    isExpanded = expanded == RangeEnd.END,
-                    themeSpec = themeSpec,
-                    onToggle = { expanded = RangeEnd.END.takeIf { expanded != it } },
-                    onPick = { pick(rangeWithEnd(rangeStart, it)) },
-                    tag = "mushaf_range_end",
-                )
-            }
+            RangeRow(
+                label = strings.get("sheets:mushafPlayer.startingVerse", fallback = "Starting Verse"),
+                verse = rangeStart,
+                numbering = numbering,
+                onSurahOpened = { rangeUnits.load(it) },
+                isExpanded = expanded == RangeEnd.START,
+                themeSpec = themeSpec,
+                onToggle = { expanded = RangeEnd.START.takeIf { expanded != it } },
+                onPick = { pick(rangeWithStart(it, rangeEnd)) },
+                tag = "mushaf_range_start",
+            )
+            RangeRow(
+                label = strings.get("sheets:mushafPlayer.endingVerse", fallback = "Ending Verse"),
+                verse = rangeEnd,
+                numbering = numbering,
+                onSurahOpened = { rangeUnits.load(it) },
+                isExpanded = expanded == RangeEnd.END,
+                themeSpec = themeSpec,
+                onToggle = { expanded = RangeEnd.END.takeIf { expanded != it } },
+                onPick = { pick(rangeWithEnd(rangeStart, it)) },
+                tag = "mushaf_range_end",
+            )
+            Spacer(modifier = Modifier.height(20.dp))
 
-            SectionLabel(strings.get("sheets:playbackSpeed.title", fallback = "Playback Speed"), themeSpec)
-            LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                contentPadding = PaddingValues(end = 4.dp),
-            ) {
-                items(SPEED_PRESETS) { rate ->
-                    OptionChip(
-                        label = PlaybackSpeed.label(rate, strings.language, strings),
-                        selected = kotlin.math.abs(playbackRate - rate) < 0.05f,
-                        themeSpec = themeSpec,
-                        onClick = { onSetPlaybackRate(rate) },
-                    )
-                }
-            }
+            SectionLabel(strings.termReciter, themeSpec)
+            ReciterRow(
+                selected = reciters.firstOrNull { it.rewayatId == selectedRewayatId },
+                themeSpec = themeSpec,
+                onClick = { showReciters = true },
+            )
+            Spacer(modifier = Modifier.height(28.dp))
+
+            SectionLabel(strings.get("sheets:repeat.playSpeed", fallback = "Play speed"), themeSpec)
+            SpeedChips(selected = playbackRate, themeSpec = themeSpec, onSelect = onSetPlaybackRate)
+            Spacer(modifier = Modifier.height(20.dp))
 
             SectionLabel(strings.get("sheets:repeat.eachVerse", fallback = "Play each verse"), themeSpec)
             RepeatChips(
@@ -237,6 +242,7 @@ fun MushafAudioOptionsSheet(
                 onSelect = { verseRepeat = it },
                 tagPrefix = "mushaf_verse_repeat",
             )
+            Spacer(modifier = Modifier.height(20.dp))
 
             SectionLabel(strings.get("sheets:repeat.range", fallback = "Play the range"), themeSpec)
             RepeatChips(
@@ -245,137 +251,33 @@ fun MushafAudioOptionsSheet(
                 onSelect = { rangeRepeat = it },
                 tagPrefix = "mushaf_range_repeat",
             )
+            Spacer(modifier = Modifier.height(20.dp))
 
-            Spacer(modifier = Modifier.height(16.dp))
-            OptionsCard(themeSpec) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .toggleable(
-                            value = autoPageTurnEnabled,
-                            role = Role.Switch,
-                            onValueChange = { onToggleAutoPageTurn() },
-                        )
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(
-                        text = strings.get("sheets:followAlong.title", fallback = "Follow Along"),
-                        fontSize = 14.5.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = themeSpec.text,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Switch(
-                        checked = autoPageTurnEnabled,
-                        onCheckedChange = null,
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = themeSpec.pageBg,
-                            checkedTrackColor = themeSpec.text,
-                            uncheckedThumbColor = themeSpec.textSecondary,
-                            uncheckedTrackColor = themeSpec.text.copy(alpha = 0.12f),
-                            uncheckedBorderColor = Color.Transparent,
-                        ),
-                    )
-                }
-                if (hasActiveAbRepeat) {
-                    HorizontalDivider(color = themeSpec.hairlineDivider)
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable(onClick = onClearAbRepeat)
-                            .testTag("mushaf_repeat_clear")
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = strings.get("sheets:repeat.title", fallback = "Repeat Settings"),
-                            fontSize = 14.5.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = themeSpec.text,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Text(
-                            text = strings.get("common:actions.clear", fallback = "Clear"),
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = themeSpec.text,
-                        )
-                    }
-                }
+            FollowAlongRow(
+                checked = autoPageTurnEnabled,
+                themeSpec = themeSpec,
+                onToggle = onToggleAutoPageTurn,
+            )
+            if (hasActiveAbRepeat) {
+                Spacer(modifier = Modifier.height(8.dp))
+                ClearRepeatRow(themeSpec = themeSpec, onClear = onClearAbRepeat)
             }
-
-            SectionLabel(strings.termReciter, themeSpec)
-            OptionsCard(themeSpec) {
-                val selected = reciters.firstOrNull { it.rewayatId == selectedRewayatId }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable(role = Role.Button) { showReciters = true }
-                        .testTag("mushaf_reciter_row")
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = selected?.let { reciterDisplayName(strings, it) }
-                                ?: strings.get("sheets:selectReciter.title", fallback = "Select Reciter"),
-                            fontSize = 14.5.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = themeSpec.text,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        if (selected != null) {
-                            Text(
-                                text = recordingLabel(strings, selected),
-                                fontSize = 12.sp,
-                                color = themeSpec.textSecondary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                    Icon(
-                        imageVector = if (strings.isRtl) BayaanMushafIcons.ChevronLeft else BayaanMushafIcons.ChevronRight,
-                        contentDescription = null,
-                        tint = themeSpec.textSecondary,
-                        modifier = Modifier.size(16.dp),
-                    )
-                }
-            }
+            Spacer(modifier = Modifier.height(20.dp))
         }
 
-        Spacer(modifier = Modifier.height(12.dp))
         // The player takes the Hafs verses, and the picked ones where the rewayah divides them.
         val hafsRange = if (rangeStart != null && rangeEnd != null) numbering.hafsRange(rangeStart, rangeEnd) else null
-        val canPlay = hafsRange != null && selectedRewayatId != null
-        Surface(
-            onClick = {
+        PlayFooter(
+            enabled = hafsRange != null && selectedRewayatId != null,
+            themeSpec = themeSpec,
+            onPlay = {
                 if (rangeStart != null && rangeEnd != null && hafsRange != null) {
                     val unitKeys = numbering.unitKeys(rangeStart, rangeEnd)
                     onPlayRange(hafsRange.first, hafsRange.second, verseRepeat, rangeRepeat, unitKeys)
                     onDismiss()
                 }
             },
-            enabled = canPlay,
-            shape = RoundedCornerShape(14.dp),
-            color = themeSpec.text.copy(alpha = if (canPlay) 1f else 0.25f),
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("mushaf_options_play"),
-        ) {
-            Text(
-                text = strings.get("sheets:mushafPlayer.play", fallback = "Play"),
-                fontSize = 15.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = themeSpec.pageBg,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(vertical = 13.dp),
-            )
-        }
+        )
     }
 
     val optionsContent: @Composable ColumnScope.() -> Unit = {
@@ -392,7 +294,11 @@ fun MushafAudioOptionsSheet(
                     showReciters = false
                 },
                 onBack = { showReciters = false },
-                modifier = Modifier.height(windowDp(configuration.screenHeightDp * 0.8f)).imePadding(),
+                modifier = Modifier
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = if (effectiveIsTablet) 0.dp else 16.dp)
+                    .height(windowDp(configuration.screenHeightDp * 0.8f))
+                    .imePadding(),
             )
         } else {
             playbackOptions()
@@ -406,9 +312,9 @@ fun MushafAudioOptionsSheet(
                 title = null,
                 paneLabel = sheetTitle,
                 tabletPresentation = TabletSheetPresentation.CARD,
-                scrimAlpha = 0.50f,
                 sheetState = sheetState,
                 isTabletOverride = true,
+                contentHorizontalPadding = 0.dp,
             ) {
                 optionsContent()
             }
@@ -421,7 +327,7 @@ fun MushafAudioOptionsSheet(
             shape = sheetShape,
             containerColor = themeSpec.sheetBackground,
             contentColor = themeSpec.text,
-            scrimColor = Color.Black.copy(alpha = 0.50f),
+            scrimColor = Color.Black.copy(alpha = AdaptiveSheetMetrics.CardScrimAlpha),
             tonalElevation = 0.dp,
             properties = ModalBottomSheetProperties(shouldDismissOnBackPress = false),
             dragHandle = null,
@@ -436,14 +342,12 @@ fun MushafAudioOptionsSheet(
                         color = themeSpec.text.copy(alpha = 0.08f),
                         cornerRadius = 20.dp,
                     )
-                    .navigationBarsPadding()
-                    .padding(horizontal = 20.dp)
-                    .padding(bottom = 16.dp),
+                    .navigationBarsPadding(),
             ) {
                 Box(
                     modifier = Modifier
                         .align(Alignment.CenterHorizontally)
-                        .padding(vertical = 10.dp)
+                        .padding(top = 15.dp, bottom = 6.dp)
                         .width(40.dp)
                         .height(2.5.dp)
                         .clip(CircleShape)
@@ -458,30 +362,126 @@ fun MushafAudioOptionsSheet(
 @Composable
 private fun SectionLabel(text: String, themeSpec: ReadingThemeSpec) {
     Text(
-        text = text.uppercase(),
-        fontSize = 11.sp,
+        text = text,
+        fontSize = 13.sp,
         fontWeight = FontWeight.SemiBold,
-        color = themeSpec.sectionLabelColor,
-        modifier = Modifier.padding(top = 16.dp, bottom = 8.dp),
+        color = themeSpec.textSecondary,
+        modifier = Modifier.padding(bottom = 10.dp),
+    )
+}
+
+/** A filled box of the form; [interaction] makes the whole box clickable. */
+@Composable
+private fun OptionsBox(
+    themeSpec: ReadingThemeSpec,
+    interaction: Modifier,
+    verticalPadding: Dp = 14.dp,
+    content: @Composable RowScope.() -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(themeSpec.text.copy(alpha = 0.06f))
+            .then(interaction)
+            .padding(horizontal = 16.dp, vertical = verticalPadding),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        content = content,
     )
 }
 
 @Composable
-private fun OptionsCard(
-    themeSpec: ReadingThemeSpec,
-    modifier: Modifier = Modifier,
-    content: @Composable ColumnScope.() -> Unit,
-) {
-    Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = themeSpec.sheetCardBackground,
-        border = BorderStroke(1.dp, themeSpec.sheetCardBorder),
-        modifier = modifier.fillMaxWidth(),
+private fun ReciterRow(selected: MushafReciterOption?, themeSpec: ReadingThemeSpec, onClick: () -> Unit) {
+    val strings = LocalBayaanStrings.current
+    OptionsBox(
+        themeSpec = themeSpec,
+        interaction = Modifier
+            .clickable(role = Role.Button, onClick = onClick)
+            .testTag("mushaf_reciter_row"),
     ) {
-        Column(modifier = Modifier.fillMaxWidth(), content = content)
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = selected?.let { reciterDisplayName(strings, it) }
+                    ?: strings.get("sheets:selectReciter.title", fallback = "Select Reciter"),
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = themeSpec.text,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (selected != null) {
+                Text(
+                    text = recordingLabel(strings, selected),
+                    fontSize = 12.sp,
+                    color = themeSpec.textSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        Icon(
+            imageVector = if (strings.isRtl) BayaanMushafIcons.ChevronLeft else BayaanMushafIcons.ChevronRight,
+            contentDescription = null,
+            tint = themeSpec.textSecondary,
+            modifier = Modifier.size(16.dp),
+        )
     }
 }
 
+@Composable
+private fun FollowAlongRow(checked: Boolean, themeSpec: ReadingThemeSpec, onToggle: () -> Unit) {
+    val strings = LocalBayaanStrings.current
+    OptionsBox(
+        themeSpec = themeSpec,
+        interaction = Modifier.toggleable(value = checked, role = Role.Switch, onValueChange = { onToggle() }),
+        verticalPadding = 8.dp,
+    ) {
+        Text(
+            text = strings.get("sheets:followAlong.title", fallback = "Follow Along"),
+            fontSize = 14.sp,
+            color = themeSpec.text,
+            modifier = Modifier.weight(1f),
+        )
+        Switch(
+            checked = checked,
+            onCheckedChange = null,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = themeSpec.pageBg,
+                checkedTrackColor = themeSpec.text,
+                uncheckedThumbColor = themeSpec.textSecondary,
+                uncheckedTrackColor = themeSpec.text.copy(alpha = 0.12f),
+                uncheckedBorderColor = Color.Transparent,
+            ),
+        )
+    }
+}
+
+@Composable
+private fun ClearRepeatRow(themeSpec: ReadingThemeSpec, onClear: () -> Unit) {
+    val strings = LocalBayaanStrings.current
+    OptionsBox(
+        themeSpec = themeSpec,
+        interaction = Modifier
+            .clickable(onClick = onClear)
+            .testTag("mushaf_repeat_clear"),
+    ) {
+        Text(
+            text = strings.get("sheets:repeat.title", fallback = "Repeat Settings"),
+            fontSize = 14.sp,
+            color = themeSpec.text,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            text = strings.get("common:actions.clear", fallback = "Clear"),
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = themeSpec.text,
+        )
+    }
+}
+
+/** A round choice; Compose widens its touch target to 48 dp without moving its neighbours. */
 @Composable
 private fun OptionChip(
     label: String,
@@ -489,26 +489,41 @@ private fun OptionChip(
     themeSpec: ReadingThemeSpec,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    horizontalPadding: Int = 12,
 ) {
-    Surface(
-        selected = selected,
-        onClick = onClick,
-        shape = RoundedCornerShape(10.dp),
-        color = if (selected) themeSpec.text else themeSpec.sheetCardBackground,
-        border = BorderStroke(1.dp, if (selected) themeSpec.text else themeSpec.sheetCardBorder),
-        modifier = modifier,
-    ) {
-        Text(
-            text = label,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Medium,
-            color = if (selected) themeSpec.pageBg else themeSpec.text,
-            textAlign = TextAlign.Center,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = horizontalPadding.dp, vertical = 8.dp),
-        )
+    Text(
+        text = label,
+        fontSize = 13.sp,
+        fontWeight = FontWeight.SemiBold,
+        color = if (selected) themeSpec.text else themeSpec.toBayaanColors().textTertiary,
+        textAlign = TextAlign.Center,
+        modifier = modifier
+            .clip(RoundedCornerShape(20.dp))
+            .background(themeSpec.text.copy(alpha = if (selected) 0.15f else 0.06f))
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+            .padding(horizontal = 2.dp, vertical = 8.dp),
+    )
+}
+
+/** The speeds share the width; a large system font makes the row scroll instead of cutting them. */
+@Composable
+private fun SpeedChips(selected: Float, themeSpec: ReadingThemeSpec, onSelect: (Float) -> Unit) {
+    val strings = LocalBayaanStrings.current
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        val share = ((maxWidth - CHIP_GAP * (SPEED_PRESETS.size - 1)) / SPEED_PRESETS.size).coerceAtLeast(0.dp)
+        Row(
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(CHIP_GAP),
+        ) {
+            SPEED_PRESETS.forEach { rate ->
+                OptionChip(
+                    label = PlaybackSpeed.label(rate, strings.language, strings),
+                    selected = kotlin.math.abs(selected - rate) < 0.05f,
+                    themeSpec = themeSpec,
+                    onClick = { onSelect(rate) },
+                    modifier = Modifier.widthIn(min = share),
+                )
+            }
+        }
     }
 }
 
@@ -522,7 +537,7 @@ private fun RepeatChips(
     val strings = LocalBayaanStrings.current
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(CHIP_GAP),
     ) {
         REPEAT_PRESETS.forEach { count ->
             OptionChip(
@@ -542,7 +557,46 @@ private fun RepeatChips(
                 modifier = Modifier
                     .weight(1f)
                     .testTag("${tagPrefix}_$count"),
-                horizontalPadding = 4,
+            )
+        }
+    }
+}
+
+/** Play stays in view below the scrolling form. */
+@Composable
+private fun PlayFooter(enabled: Boolean, themeSpec: ReadingThemeSpec, onPlay: () -> Unit) {
+    val strings = LocalBayaanStrings.current
+    val ink = themeSpec.text.copy(alpha = if (enabled) 1f else 0.25f)
+    HorizontalDivider(thickness = Dp.Hairline, color = themeSpec.text.copy(alpha = 0.1f))
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 12.dp, bottom = 4.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(
+            modifier = Modifier
+                .testTag("mushaf_options_play")
+                .clip(RoundedCornerShape(14.dp))
+                .background(themeSpec.text.copy(alpha = if (enabled) 0.1f else 0.05f))
+                .clickable(enabled = enabled, role = Role.Button, onClick = onPlay)
+                .heightIn(min = 42.dp)
+                .padding(horizontal = 40.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            BayaanIconImage(
+                icon = BayaanIcon.Play,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp),
+                tint = ink,
+                filled = true,
+            )
+            Text(
+                text = strings.get("sheets:mushafPlayer.play", fallback = "Play"),
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = ink,
             )
         }
     }
@@ -581,30 +635,34 @@ private fun RangeRow(
             reference
         }
     }.orEmpty()
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
+    OptionsBox(
+        themeSpec = themeSpec,
+        interaction = Modifier
             .clickable(role = Role.Button, onClick = onToggle)
-            .testTag(tag)
-            .padding(horizontal = 14.dp, vertical = 13.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+            .testTag(tag),
     ) {
-        Text(
-            text = label,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Medium,
-            color = themeSpec.text,
-        )
-        Text(
-            text = verseLabel,
-            fontSize = 13.sp,
-            color = themeSpec.textSecondary,
-            textAlign = TextAlign.End,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
+        val name: @Composable () -> Unit = {
+            Text(text = label, fontSize = 14.sp, color = themeSpec.textSecondary)
+        }
+        val chosen: @Composable (TextAlign, Modifier) -> Unit = { align, modifier ->
+            Text(
+                text = verseLabel,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = themeSpec.text,
+                textAlign = align,
+                modifier = modifier,
+            )
+        }
+        if (LocalDensity.current.fontScale > 1.3f) {
+            Column(modifier = Modifier.weight(1f)) {
+                name()
+                chosen(TextAlign.Start, Modifier)
+            }
+        } else {
+            name()
+            chosen(TextAlign.End, Modifier.weight(1f))
+        }
         Icon(
             imageVector = if (isExpanded) BayaanMushafIcons.ChevronUp else BayaanMushafIcons.ChevronDown,
             contentDescription = null,
@@ -612,15 +670,24 @@ private fun RangeRow(
             modifier = Modifier.size(16.dp),
         )
     }
+    Spacer(modifier = Modifier.height(8.dp))
     if (isExpanded) {
-        VersePicker(
-            initialSurah = verse?.surah,
-            selected = verse,
-            numbering = numbering,
-            onSurahOpened = onSurahOpened,
-            themeSpec = themeSpec,
-            onPick = onPick,
-        )
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .background(themeSpec.text.copy(alpha = 0.03f)),
+        ) {
+            VersePicker(
+                initialSurah = verse?.surah,
+                selected = verse,
+                numbering = numbering,
+                onSurahOpened = onSurahOpened,
+                themeSpec = themeSpec,
+                onPick = onPick,
+            )
+        }
+        Spacer(modifier = Modifier.height(8.dp))
     }
 }
 
@@ -644,15 +711,40 @@ private fun VersePicker(
                 .testTag("mushaf_range_surah_list"),
         ) {
             items(RustQuranMetadata.surahs, key = { it.id }) { meta ->
-                Text(
-                    text = "${strings.formatNumber(meta.id)}  ${localizedSurahName(strings, meta.id)}",
-                    fontSize = 14.sp,
-                    color = themeSpec.text,
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable { surah = meta.id }
-                        .padding(horizontal = 14.dp, vertical = 11.dp),
-                )
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = strings.formatNumber(meta.id),
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = themeSpec.textSecondary,
+                        modifier = Modifier
+                            .widthIn(min = 32.dp)
+                            .padding(end = 4.dp),
+                    )
+                    Text(
+                        text = localizedSurahName(strings, meta.id),
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = themeSpec.text,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Icon(
+                        imageVector = if (strings.isRtl) {
+                            BayaanMushafIcons.ChevronLeft
+                        } else {
+                            BayaanMushafIcons.ChevronRight
+                        },
+                        contentDescription = null,
+                        tint = themeSpec.textSecondary,
+                        modifier = Modifier.size(14.dp),
+                    )
+                }
             }
         }
         return
@@ -664,9 +756,9 @@ private fun VersePicker(
             .fillMaxWidth()
             .clickable { surah = null }
             .testTag("mushaf_range_change_surah")
-            .padding(horizontal = 14.dp, vertical = 10.dp),
+            .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Icon(
             imageVector = if (strings.isRtl) BayaanMushafIcons.ChevronRight else BayaanMushafIcons.ChevronLeft,
@@ -687,21 +779,33 @@ private fun VersePicker(
             .fillMaxWidth()
             .heightIn(max = 240.dp)
             .testTag("mushaf_range_ayah_grid"),
-        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+        contentPadding = PaddingValues(start = 6.dp, end = 6.dp, bottom = 6.dp),
     ) {
         items(verses, key = { it.ayah }) { verse ->
-            Text(
-                text = strings.formatNumber(verse.ayah),
-                fontSize = 14.sp,
-                fontWeight = if (verse == selected) FontWeight.Bold else FontWeight.Normal,
-                color = themeSpec.text,
-                textAlign = TextAlign.Center,
+            // The cell is the 48 dp touch target around the 36 dp square.
+            Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
+                    .heightIn(min = 48.dp)
                     .selectable(selected = verse == selected, role = Role.Button) { onPick(verse) }
-                    .testTag("mushaf_range_ayah_${verse.ayah}")
-                    .padding(vertical = 12.dp),
-            )
+                    .testTag("mushaf_range_ayah_${verse.ayah}"),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .widthIn(min = 36.dp)
+                        .heightIn(min = 36.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(themeSpec.text.copy(alpha = if (verse == selected) 0.15f else 0.06f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = strings.formatNumber(verse.ayah),
+                        fontSize = 13.sp,
+                        fontWeight = if (verse == selected) FontWeight.Bold else FontWeight.SemiBold,
+                        color = themeSpec.text,
+                    )
+                }
+            }
         }
     }
 }

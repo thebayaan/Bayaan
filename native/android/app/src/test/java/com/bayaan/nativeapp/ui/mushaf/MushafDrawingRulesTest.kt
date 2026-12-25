@@ -34,8 +34,8 @@ class MushafDrawingRulesTest {
         val rustLineWidth = box.widthDp * (1f - 800f / 17000f)
         val rustLineLeft = box.leftDp + (box.widthDp - rustLineWidth) / 2f
 
-        assertEquals(390f - 2 * MUSHAF_CANVAS_PAD_H_DP, rustLineWidth, 0.01f)
-        assertEquals(MUSHAF_CANVAS_PAD_H_DP, rustLineLeft, 0.01f)
+        assertEquals(390f - 2 * mushafLineMarginDp(390f), rustLineWidth, 0.01f)
+        assertEquals(mushafLineMarginDp(390f), rustLineLeft, 0.01f)
         assertEquals(rustLineWidth, box.lineWidthDp, 0.01f)
     }
 

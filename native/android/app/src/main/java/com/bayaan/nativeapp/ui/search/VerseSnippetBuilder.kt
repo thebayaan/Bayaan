@@ -53,6 +53,9 @@ internal fun buildHighlightedVerseSnippet(
                 ranges.add(SearchSnippetHighlightRange(start = startChar, endExclusive = endChar))
             }
         }
+        // RN draws the number of a verse that is shown to its end.
+        val number = words.lastOrNull { it.isAyahEnd && it.text.isNotBlank() }
+        if (to == total && number != null) sb.append(' ').append(number.text)
         return SearchVerseSnippet(
             text = sb.toString(),
             cutStart = from > 0,

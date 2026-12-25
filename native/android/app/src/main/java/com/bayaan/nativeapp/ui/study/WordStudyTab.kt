@@ -64,6 +64,8 @@ import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.ui.components.icons.BayaanIcon
 import com.bayaan.nativeapp.ui.components.icons.BayaanIconImage
 import com.bayaan.nativeapp.ui.mushaf.QuranText
+import com.bayaan.nativeapp.ui.theme.RealDensity
+import kotlin.math.roundToInt
 
 /** Scrolls back up to the word card when the word changes while its top is above the visible part. */
 private class WordCardReveal {
@@ -223,18 +225,20 @@ fun WordStudyTab(
     }
 
     Column(
-        modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(start = 4.dp, end = 4.dp, top = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         // Exact `origin/develop` segmented tab control: Words | I'rab books (borderless outer pill + elevated active tab)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .padding(bottom = 2.dp)
                 .selectableGroup()
                 .clip(RoundedCornerShape(10.dp))
-                .background(palette.text.copy(alpha = 0.05f))
+                .background(palette.text.copy(alpha = 0.04f))
                 .padding(3.dp),
-            horizontalArrangement = Arrangement.spacedBy(3.dp),
         ) {
             WordStudyInternalTab.entries.forEach { tab ->
                 val active = activeTab == tab
@@ -253,18 +257,18 @@ fun WordStudyTab(
                     shadowElevation = if (active) 1.dp else 0.dp,
                     modifier = Modifier
                         .weight(1f)
-                        .heightIn(min = 36.dp)
+                        .heightIn(min = 33.dp)
                         .selectable(selected = active, role = Role.Tab, onClick = { onSelectTab(tab) }),
                 ) {
                     Box(
-                        modifier = Modifier.padding(vertical = 8.dp),
+                        modifier = Modifier.padding(vertical = 6.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
                             text = label,
                             fontSize = 13.sp,
                             fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
-                            color = if (active) palette.text else palette.textSecondary,
+                            color = if (active) palette.text else palette.text.copy(alpha = 0.80f),
                         )
                     }
                 }
@@ -300,8 +304,8 @@ fun WordStudyTab(
 
         // Interactive HafsWordGrid word selector
         if (words.isNotEmpty()) {
-            StudyCard(palette = palette) {
-                Box(modifier = Modifier.padding(12.dp)) {
+            StudyCard(palette = palette, cornerRadiusDp = 14) {
+                Box(modifier = Modifier.padding(horizontal = 6.dp, vertical = 14.dp)) {
                     HafsWordGrid(
                         words = mushafWords.words.filter { it.position in orderedPositions },
                         selectedWordPosition = if (showAllWords) null else effectiveSelectedPos,
@@ -326,8 +330,10 @@ fun WordStudyTab(
 
         // Mode row: hint + "One word / Whole verse" toggle
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
@@ -335,23 +341,27 @@ fun WordStudyTab(
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Normal,
                 color = palette.text.copy(alpha = 0.80f),
+                modifier = Modifier.weight(1f),
             )
             Surface(
                 shape = RoundedCornerShape(999.dp),
                 color = palette.pillBackground,
-                modifier = Modifier.clickable(role = Role.Button) { onToggleShowAll(!showAllWords) },
+                modifier = Modifier
+                    .heightIn(min = 30.dp)
+                    .clickable(role = Role.Button) { onToggleShowAll(!showAllWords) },
             ) {
-                Text(
-                    text = if (showAllWords) {
-                        strings.get("sheets:irab.showWord", "One word")
-                    } else {
-                        strings.get("sheets:irab.showAll", "Whole verse")
-                    },
-                    fontSize = 11.5.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = palette.text,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                )
+                Box(modifier = Modifier.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
+                    Text(
+                        text = if (showAllWords) {
+                            strings.get("sheets:irab.showWord", "One word")
+                        } else {
+                            strings.get("sheets:irab.showAll", "Whole verse")
+                        },
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = palette.text,
+                    )
+                }
             }
         }
 
@@ -427,13 +437,14 @@ fun WordStudyTab(
                             Surface(
                                 shape = RoundedCornerShape(999.dp),
                                 color = palette.text.copy(alpha = 0.08f),
+                                modifier = Modifier.align(Alignment.Start),
                             ) {
                                 Text(
                                     text = rewayahShortLabel(RewayahId.HAFS),
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     color = palette.text,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
                                 )
                             }
                         }
@@ -465,26 +476,22 @@ fun WordStudyTab(
                             )
                             withAllahNameColor(formatted, allahNameColor)
                         }
-                        val headerArabicSp = 32f * arabicScale
+                        // RN draws this word at its true size, 1.4 times the reading size.
+                        val headerArabicSp = (studyArabicFontSize(arabicScale) * 1.4f).roundToInt().toFloat()
                         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                            QuranText(
-                                text = annotatedHeader,
-                                color = palette.text,
-                                fontSizeSp = headerArabicSp,
-                                textWeight = textSettings.weight,
-                                style = digitalKhattTightTextStyle(
-                                    fontFamily = arabicFontFamily,
-                                    fontSizeSp = headerArabicSp,
+                            RealDensity {
+                                QuranText(
+                                    text = annotatedHeader,
                                     color = palette.text,
-                                    fontWeight = FontWeight.SemiBold,
-                                ),
-                                modifier = Modifier
-                                    .trimDigitalKhattVerticalPadding(
+                                    fontSizeSp = headerArabicSp,
+                                    textWeight = textSettings.weight,
+                                    style = digitalKhattTightTextStyle(
+                                        fontFamily = arabicFontFamily,
                                         fontSizeSp = headerArabicSp,
-                                        ascentEm = 0.82f,
-                                        descentEm = 0.34f,
+                                        color = palette.text,
                                     ),
-                            )
+                                )
+                            }
                         }
 
                         if (focusedWord != null) {
@@ -527,7 +534,7 @@ fun WordStudyTab(
 
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                             if (focusedWord != null && playableUrl != null) {
                                 val clipStatus = clipControl.statusOf(focusedWord.verseKey, focusedWord.position)
@@ -541,7 +548,7 @@ fun WordStudyTab(
                                     shape = RoundedCornerShape(999.dp),
                                     color = palette.text.copy(alpha = 0.08f),
                                     modifier = Modifier
-                                        .heightIn(min = 44.dp)
+                                        .heightIn(min = 40.dp)
                                         .clickable(role = Role.Button) {
                                             clipControl.toggle(focusedWord.verseKey, focusedWord.position) {
                                                 onPlayWordAudio(focusedWord, playableUrl)
@@ -553,9 +560,9 @@ fun WordStudyTab(
                                         },
                                 ) {
                                     Row(
-                                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                                     ) {
                                         if (clipStatus == WordClipStatus.LOADING) {
                                             CircularProgressIndicator(
@@ -595,9 +602,10 @@ fun WordStudyTab(
                                     mapOf("rewayah" to rewayahShortLabel(rewayah)),
                                     fallback = "Meanings, audio, i'rab, morphology and rasm are for Hafs. Readings shows how ${rewayahShortLabel(rewayah)} reads it.",
                                 ),
-                                fontSize = 11.5.sp,
-                                lineHeight = 17.sp,
-                                color = palette.textTertiary,
+                                fontSize = 13.sp,
+                                lineHeight = 19.sp,
+                                color = palette.text.copy(alpha = 0.80f),
+                                textAlign = TextAlign.Center,
                             )
                         }
                     }
@@ -810,7 +818,8 @@ fun WordStudyTab(
             text = strings.get("sheets:irab.sources", "Word i'rab from The Quranic Treebank, checked against MASAQ."),
             fontSize = 12.sp,
             lineHeight = 20.sp,
-            color = palette.textSecondary,
+            color = palette.text.copy(alpha = 0.80f),
+            modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 8.dp),
         )
     }
 }

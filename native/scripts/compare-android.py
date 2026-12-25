@@ -35,7 +35,7 @@ ICON = re.compile(r"^(?:[\ue000-\uf8ff]|&#\d+;|[\U000f0000-\U0010ffff])$")
 NASSER = lab.NASSER
 MISHARY = "b3bca7d8-b004-4511-b46e-f3527f6b1f67"
 
-# What a run without names takes: groups ("light", "dark", "arabic", "large", "narrow", "tablet", "new") or
+# What a run without names takes: groups ("light", "dark", "arabic", "large", "narrow", "tablet", "portrait", "new") or
 # screens ("light-home").
 USUAL = ["light", "new"]
 
@@ -139,7 +139,7 @@ def tap_at(x, y, pause=2.0):
 def scroll(times=1):
     """Slowly and with a rest at the end, so that both lists move by the finger's way and no further."""
     for _ in range(times):
-        shell("input swipe 540 1700 540 700 1500" if not is_tablet else "input swipe 1500 1200 1500 500 1500")
+        shell("input swipe 540 1700 540 700 1500" if not is_tablet else "input swipe 1000 900 1000 400 1500")
         time.sleep(1.5)
 
 
@@ -391,7 +391,10 @@ def mushaf():
     to_page(293)
     picture("mushaf-surah-start")
     to_page()
-    tap_at(540, 260, 4)
+    if is_tablet:
+        tap("Search surahs", pause=4)
+    else:
+        tap_at(540, 260, 4)
     hide_keyboard()
     picture("mushaf-jump")
     to_page()
@@ -490,20 +493,40 @@ MAIN = (home, surahs, reciter, search, collection, settings, adhkar, player, mus
 current = ""
 
 
-def take(name, screens):
-    """All screens in one look. A screen that goes wrong costs only itself."""
+def take(name, screens, prepare=""):
+    """All screens in one look, which the shell command [prepare] sets. A screen that goes wrong costs only
+    itself; when the emulator hangs, as it can after a change of the screen size, it is started again once."""
     global group, current
     group = name
-    for screen in screens:
-        if f"{name}-{screen.__name__}" not in only and name not in only:
-            continue
+    if prepare:
+        shell(prepare)
+    has_restarted = False
+    remaining = [s for s in screens if name in only or f"{name}-{s.__name__}" in only]
+    while remaining:
+        screen = remaining.pop(0)
         current, begun = screen.__name__, time.monotonic()
         try:
             screen()
-            print(f"ok      {app} {name} {current} ({time.monotonic() - begun:.0f} s)", flush=True)
-        except (walk.Failed, subprocess.TimeoutExpired, IndexError, AttributeError) as problem:
+            problem = ""
+        except (walk.Failed, subprocess.TimeoutExpired, IndexError, AttributeError) as found:
+            problem = str(found)
+        if not walk.answers():
+            missed.append(f"{app} {name} {current}: the emulator hangs")
+            if has_restarted or not walk.start_emulator_again():
+                print(f"::warning::{missed[-1]}", flush=True)
+                return
+            has_restarted = True
+            walk.adb("root")
+            walk.adb("wait-for-device")
+            calm_phone()
+            if prepare:
+                shell(prepare)
+            remaining.insert(0, screen)
+        elif problem:
             missed.append(f"{app} {name} {current}: {problem}")
             print(f"::warning::{missed[-1]}", flush=True)
+        else:
+            print(f"ok      {app} {name} {current} ({time.monotonic() - begun:.0f} s)", flush=True)
 
 
 def wants(name):
@@ -526,20 +549,19 @@ def pictures():
         take("dark", MAIN)
         appearance("Light")
     if wants("large"):
-        shell("settings put system font_scale 2.0")
-        take("large", MAIN)
+        take("large", MAIN, "settings put system font_scale 2.0")
         shell("settings put system font_scale 1.0")
     # 360 dp, where the old app draws nearly at plain size.
     if wants("narrow"):
-        shell("wm density 480")
-        take("narrow", MAIN)
+        take("narrow", MAIN, "wm density 480")
         shell("wm density reset")
-    if wants("tablet"):
-        shell("wm size 2560x1600; wm density 320")
-        is_tablet = True
-        take("tablet", MAIN)
-        is_tablet = False
-        shell("wm size reset; wm density reset")
+    # 1280 x 800 dp and turned. Few pixels: at the size of a real tablet the emulator stopped answering.
+    for name, size in (("tablet", "1920x1200"), ("portrait", "1200x1920")):
+        if wants(name):
+            is_tablet = True
+            take(name, (*MAIN[:3], browse, *MAIN[3:]), f"wm size {size}; wm density 240")
+            is_tablet = False
+            shell("wm size reset; wm density reset")
     if wants("arabic"):
         at("Settings")
         scroll_and_tap("Language")

@@ -9,10 +9,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
@@ -42,7 +44,6 @@ import com.bayaan.nativeapp.core.AudioCommand
 import com.bayaan.nativeapp.core.BayaanRepository
 import com.bayaan.nativeapp.core.ChoiceWrites
 import com.bayaan.nativeapp.core.PlayerBridge
-import com.bayaan.nativeapp.core.model.AudioSourceKind
 import com.bayaan.nativeapp.core.model.SurahMeta
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.ui.components.LoadingIndicator
@@ -309,8 +310,6 @@ fun SurahsScreen(
         val configuration = LocalConfiguration.current
         val isTablet = TabletLayout.usesSidebar(configuration.screenWidthDp, configuration.screenHeightDp)
         val numColumns = surahGridColumns(isTablet, isListView, paneWidthDp, currentUiScale)
-        // Only the main player's surah is marked, not one heard in the Mushaf or in adhkar.
-        val mainTrack = playerState.currentTrack?.takeIf { it.source == AudioSourceKind.MAIN }
 
         // Build flat list rows & sticky Juz header indices strictly in Rust
         var builtList by remember { mutableStateOf<FfiBuiltSurahList?>(null) }
@@ -345,12 +344,17 @@ fun SurahsScreen(
                 LoadingIndicator(color = colors.readablePrimary)
             }
         } else {
+            // The page runs under the status bar, as in RN, but the names of the juz must stop below it.
+            val statusBar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
             LazyColumn(
                 state = listState,
                 modifier = Modifier
                     .fillMaxSize()
-                    .statusBarsPadding(),
-                contentPadding = PaddingValues(top = 0.dp, bottom = bottomChromePadding + 24.dp),
+                    .padding(top = if (isListView) statusBar else 0.dp),
+                contentPadding = PaddingValues(
+                    top = if (isListView) 0.dp else statusBar,
+                    bottom = bottomChromePadding + 24.dp,
+                ),
             ) {
                 // Continue Reading / Surah of the Day (+ Tablet Continue Listening) — NO screen title header!
                 val activeHero = heroSurah
@@ -438,14 +442,11 @@ fun SurahsScreen(
                                         val sid = row.surahIds.firstOrNull()?.toInt()
                                         val surah = sid?.let { surahsById[it] }
                                         if (surah != null) {
-                                            val isCurrent = mainTrack?.surah == surah.id
                                             SurahListRow(
                                                 surah = surah,
                                                 paletteHexColors = palettesBySurah[surah.id].orEmpty(),
                                                 onClick = { onOpenSurah(surah) },
                                                 onLongClick = { chooser.play(surah) },
-                                                isCurrentTrack = isCurrent,
-                                                isCurrentlyPlaying = isCurrent && playerState.isActivelyPlaying,
                                                 pressAction = SurahRowPressAction.READ,
                                             )
                                         }
@@ -463,7 +464,6 @@ fun SurahsScreen(
                                                     ?: row.surahIds.getOrNull(col)?.toInt()
                                                 val surah = sid?.let { surahsById[it] }
                                                 if (surah != null) {
-                                                    val isCurrent = mainTrack?.surah == surah.id
                                                     Column(modifier = Modifier.weight(1f)) {
                                                         if (row.hasJuzStarts) {
                                                             InlineTabletJuzLabel(juz = cell?.juzStart?.toInt())
@@ -473,8 +473,6 @@ fun SurahsScreen(
                                                             paletteHexColors = palettesBySurah[surah.id].orEmpty(),
                                                             onClick = { onOpenSurah(surah) },
                                                             onLongClick = { chooser.play(surah) },
-                                                            isCurrentTrack = isCurrent,
-                                                            isCurrentlyPlaying = isCurrent && playerState.isActivelyPlaying,
                                                             pressAction = SurahRowPressAction.READ,
                                                         )
                                                     }
@@ -502,14 +500,11 @@ fun SurahsScreen(
                                             val sid = row.surahIds.getOrNull(col)?.toInt()
                                             val surah = sid?.let { surahsById[it] }
                                             if (surah != null) {
-                                                val isCurrent = mainTrack?.surah == surah.id
                                                 SurahCard(
                                                     surah = surah,
                                                     paletteHexColors = palettesBySurah[surah.id].orEmpty(),
                                                     onClick = { onOpenSurah(surah) },
                                                     onLongClick = { chooser.play(surah) },
-                                                    isCurrentTrack = isCurrent,
-                                                    isCurrentlyPlaying = isCurrent && playerState.isActivelyPlaying,
                                                     pressAction = SurahRowPressAction.READ,
                                                     modifier = Modifier.weight(1f),
                                                 )

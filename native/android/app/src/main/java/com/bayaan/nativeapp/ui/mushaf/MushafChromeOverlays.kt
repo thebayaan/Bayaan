@@ -1,10 +1,9 @@
 package com.bayaan.nativeapp.ui.mushaf
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -18,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -109,8 +109,8 @@ fun MushafTopChromeBar(
 
     AnimatedVisibility(
         visible = visible,
-        enter = slideInVertically(initialOffsetY = { -it }) + fadeIn(),
-        exit = slideOutVertically(targetOffsetY = { -it }) + fadeOut(),
+        enter = fadeIn(tween(ChromeFadeMs)),
+        exit = fadeOut(tween(ChromeFadeMs)),
         modifier = modifier,
     ) {
         Column(
@@ -124,7 +124,7 @@ fun MushafTopChromeBar(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
@@ -138,7 +138,7 @@ fun MushafTopChromeBar(
                         contentDescription = strings.get("common:actions.back", fallback = "Back"),
                         tint = themeSpec.text,
                         modifier = Modifier
-                            .size(22.dp)
+                            .size(24.dp)
                             .scale(scaleX = if (strings.isRtl) -1f else 1f, scaleY = 1f),
                     )
                 }
@@ -156,7 +156,7 @@ fun MushafTopChromeBar(
                             .clip(RoundedCornerShape(10.dp))
                             .background(themeSpec.text.copy(alpha = 0.06f))
                             .clickable(onClick = onOpenQuickJump)
-                            .padding(horizontal = 14.dp, vertical = 5.dp),
+                            .padding(horizontal = 14.dp, vertical = 6.dp),
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -164,7 +164,7 @@ fun MushafTopChromeBar(
                         ) {
                             Text(
                                 text = surahTitle,
-                                fontSize = 15.5.sp,
+                                fontSize = 16.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = themeSpec.text,
                                 maxLines = 1,
@@ -180,7 +180,7 @@ fun MushafTopChromeBar(
                         }
                         Text(
                             text = metaSubtitle,
-                            fontSize = 11.5.sp,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.Normal,
                             color = themeSpec.textSecondary,
                             maxLines = 1,
@@ -192,7 +192,8 @@ fun MushafTopChromeBar(
                 // Slot 3: Flat Settings button (options-outline)
                 IconButton(
                     onClick = onOpenSettings,
-                    modifier = Modifier.size(44.dp),
+                    // Its icon ends 6 dp from the edge of the row, the title stays in the middle.
+                    modifier = Modifier.offset(x = 5.dp).size(44.dp),
                 ) {
                     Icon(
                         imageVector = BayaanMushafIcons.OptionsOutline,
@@ -213,6 +214,9 @@ fun MushafTopChromeBar(
 /** The bottom bar's buttons and the room below them; [MushafPageMetrics] keeps the page number clear of both. */
 internal val BottomBarRowHeight = 52.dp
 internal val BottomBarFootHeight = 6.dp
+
+/** How long both bars take to appear and to go (`ANIMATION_DURATION` in `main.tsx`). */
+private const val ChromeFadeMs = 300
 
 /**
  * Exact Android flat 52dp bottom audio bar matching `origin/develop` `MushafPlayerBar.tsx:171-521`.
@@ -263,8 +267,8 @@ fun MushafBottomChromeBar(
 
     AnimatedVisibility(
         visible = visible,
-        enter = slideInVertically(initialOffsetY = { it }) + fadeIn(),
-        exit = slideOutVertically(targetOffsetY = { it }) + fadeOut(),
+        enter = fadeIn(tween(ChromeFadeMs)),
+        exit = fadeOut(tween(ChromeFadeMs)),
         modifier = modifier,
     ) {
         Column(

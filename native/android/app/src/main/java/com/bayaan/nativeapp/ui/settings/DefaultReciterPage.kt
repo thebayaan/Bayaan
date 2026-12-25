@@ -1,6 +1,5 @@
 package com.bayaan.nativeapp.ui.settings
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -45,6 +44,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.bayaan.core.ffi.BayaanEngine
@@ -186,7 +186,7 @@ fun DefaultReciterPage(
                             .testTag("default_reciter_current"),
                         shape = RoundedCornerShape(SettingsTokens.CardRadiusPhone),
                         color = SettingsTokens.cardFill(),
-                        border = BorderStroke(1.25.dp, colors.text(0.22f)),
+                        border = SettingsTokens.cardBorder(),
                         tonalElevation = 0.dp,
                     ) {
                         Row(
@@ -208,8 +208,8 @@ fun DefaultReciterPage(
                                 Text(
                                     text = displayName,
                                     style = Bayaan.type.style(16f, FontWeight.SemiBold),
-                                    color = colors.text,
-                                    maxLines = 1,
+                                    color = colors.text(0.85f),
+                                    maxLines = 3,
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 if (defaultRewayah != null) {
@@ -223,12 +223,6 @@ fun DefaultReciterPage(
                                     )
                                 }
                             }
-                            Icon(
-                                imageVector = SettingsVectors.CheckCircle,
-                                contentDescription = null,
-                                tint = colors.readablePrimaryIcon,
-                                modifier = Modifier.size(22.dp),
-                            )
                         }
                     }
                 }
@@ -300,9 +294,12 @@ fun DefaultReciterPage(
                 }
                 Text(
                     text = strings.get("settings:defaultReciter.completeOnly"),
-                    style = Bayaan.type.style(12f, FontWeight.Normal),
-                    color = colors.text(0.50f),
-                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp),
+                    style = Bayaan.type.style(13f, FontWeight.Normal),
+                    color = colors.textTertiary,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 18.dp, vertical = 15.dp),
                 )
             }
 

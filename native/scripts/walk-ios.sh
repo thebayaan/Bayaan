@@ -100,6 +100,16 @@ for bundle in "$RUNNER/PlugIns/BayaanUITests.xctest" "$RUNNER"; do
     echo "warning: could not sign $bundle"
 done
 
+# Without a signature the app has no folder that it shares with its widgets and the share extension.
+if [[ "$CLASS" == *Lab* ]]; then
+  find "$APP" \( -name '*.dylib' -o -name '*.framework' \) -prune -exec codesign --force --sign - {} \; >/dev/null 2>&1 || true
+  for bundle in "$APP"/PlugIns/*.appex "$APP"; do
+    codesign --force --sign - --entitlements "$IOS/BayaanWidgets/BayaanWidgets.entitlements" "$bundle" ||
+      echo "warning: could not sign $(basename "$bundle")"
+  done
+  codesign -d --entitlements - "$APP" 2>/dev/null | grep -a application-groups || echo "warning: the app has no shared folder"
+fi
+
 # Two recordings of different length in the Files app, for the flows that import one.
 files="$(grep -l 'group.com.apple.FileProvider.LocalStorage' \
   "$HOME/Library/Developer/CoreSimulator/Devices/$UDID/data/Containers/Shared/AppGroup"/*/.com.apple.mobile_container_manager.metadata.plist \
@@ -124,43 +134,30 @@ else
   echo "warning: no storage of the Files app; the flows that import a recording will fail"
 fi
 
-# The simulator has the network of the Mac, so a flow without a network takes it from both for a moment.
-# GitHub's runner on the same Mac has to keep its own: a job that GitHub does not hear from is cancelled
-# within a minute or two.
-github_addresses() {
-  local logs
-  {
-    # The hosts that the runner itself has talked to, and the ones it always needs.
-    logs="$(ps -Ao comm= | grep '/Runner\.\(Listener\|Worker\)$' | head -1 | sed 's#/bin/.*#/_diag#' || true)"
-    if [[ -d "$logs" ]]; then
-      cat "$logs"/*.log 2>/dev/null | grep -aoE 'https://[a-z0-9.-]+\.(githubusercontent\.com|github\.com|blob\.core\.windows\.net)' |
-        sed 's#https://##' | sort -u
-    fi
-    printf '%s\n' github.com api.github.com broker.actions.githubusercontent.com \
-      vstoken.actions.githubusercontent.com pipelines.actions.githubusercontent.com \
-      results-receiver.actions.githubusercontent.com
-  } | sort -u | head -60 | xargs dig +short +time=2 +tries=1 2>/dev/null | grep -E '^[0-9.]+$' || true
-  # And where it is connected now.
-  lsof -nP -iTCP -a -c Runner. 2>/dev/null | sed -nE 's/.*->([0-9.]+):[0-9]+.*/\1/p' || true
+# The simulator has the network of the Mac, and so has GitHub's runner beside it: a job that GitHub does not
+# hear from is lost, which happened with the whole network off, and with all but GitHub's addresses blocked.
+# So "off" blocks the servers of the recitations and nothing else. What still plays comes from a file.
+audio_hosts() {
+  printf 'server%s.mp3quran.net\n' 6 7 8 9 10 11 12 13 14 16
+  printf '%s\n' download.quranicaudio.com audio.qurancdn.com cdn.thebayaan.com clients3.google.com
+}
+
+audio_addresses() {
+  audio_hosts | xargs dig +short +time=2 +tries=1 2>/dev/null | grep -E '^[0-9.]+$' | sort -u || true
 }
 
 network() {
   if [[ "$1" == off ]]; then
-    github_addresses | sort -u >"$work/github"
-    [[ -s "$work/github" ]] || { echo "no address of GitHub, so the network stays on" >&2; return 1; }
+    audio_addresses >"$work/audio"
+    [[ -s "$work/audio" ]] || { echo "no address of the recitations, so they stay reachable" >&2; return 1; }
     touch "$work/offline"
-    # Without state, so that connections that were open before go on too.
     cat >"$work/pf.conf" <<PF
-table <github> persist file "$work/github"
-pass out quick inet proto tcp from any to <github> no state
-block return out inet proto { tcp udp } from any to ! 127.0.0.0/8 port { 80 443 }
-block return out inet6 proto { tcp udp } from any to any port { 80 443 }
+table <audio> persist file "$work/audio"
+block return out quick inet proto { tcp udp } from any to <audio>
 PF
     sudo -n pfctl -q -E -f "$work/pf.conf" 2>&1 | grep -v ALTQ >&2 || true
-    # Any answer will do. Without one the job would not live long.
-    if curl -s -m 5 -o /dev/null https://example.com ||
-      ! curl -s -m 10 -o /dev/null https://broker.actions.githubusercontent.com; then
-      echo "the network could not be taken from the simulator alone" >&2
+    if curl -s -m 5 -o /dev/null https://server8.mp3quran.net; then
+      echo "the recitations are still reachable" >&2
       network on
       return 1
     fi
@@ -171,9 +168,9 @@ PF
   fi
 }
 
-# GitHub's names lead to new addresses now and then.
-follow_github() {
-  github_addresses | sort -u | xargs sudo -n pfctl -q -t github -T add >/dev/null 2>&1 || true
+# A name can lead to new addresses.
+follow_audio_hosts() {
+  audio_addresses | xargs sudo -n pfctl -q -t audio -T add >/dev/null 2>&1 || true
 }
 
 app_pid() { ps -Ao pid=,comm= | awk '/\/Bayaan.app\/Bayaan$/ {print $1; exit}'; }
@@ -253,7 +250,7 @@ help_flows() {
     elif [[ -n "$(find "$work/offline" -mmin +4 2>/dev/null)" ]]; then
       network on
     elif [[ -e "$work/offline" ]] && ((SECONDS % 15 == 0)); then
-      follow_github
+      follow_audio_hosts
     fi
   done
 }
@@ -288,7 +285,8 @@ watch_for_hangs() {
     if [[ "$busy" -ge 3 || "$quiet" -ge 15 ]]; then
       taken=$((taken + 1))
       # `sample` writes a call graph without a single call here, also as root. XCTest takes spindump too.
-      sudo -n spindump "$pid" 3 10 -file "$work/busy.txt" >/dev/null 2>&1 || true
+      # In the background: naming the functions took minutes and slowed the walk itself down.
+      sudo -n taskpolicy -b spindump "$pid" 3 10 -file "$work/busy.txt" >/dev/null 2>&1 || true
       # SpringBoard and backboardd tell a stalled simulator from a stalled app.
       sudo -n cat "$work/busy.txt" 2>/dev/null |
         awk '/^Process: /{keep = /^Process: +(Bayaan|SpringBoard|backboardd) /} NR < 40 || keep' >"$OUT/busy-$taken.txt" || true

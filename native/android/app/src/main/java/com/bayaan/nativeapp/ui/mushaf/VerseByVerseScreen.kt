@@ -38,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -52,6 +53,10 @@ import com.bayaan.nativeapp.ui.components.LoadingIndicator
 import com.bayaan.nativeapp.ui.study.rememberStudyArabicFontFamily
 import com.bayaan.nativeapp.ui.study.studyArabicScript
 import com.bayaan.nativeapp.ui.theme.ReadingThemeSpec
+import com.bayaan.nativeapp.ui.theme.RealDensity
+import com.bayaan.nativeapp.ui.theme.currentUiScale
+import com.bayaan.nativeapp.ui.theme.verticalDp
+import com.bayaan.nativeapp.ui.theme.windowDp
 
 /**
  * Exact `origin/develop` Android Verse-by-Verse Reading List view (`ContinuousListView.tsx`,
@@ -152,6 +157,8 @@ internal fun VerseByVerseScreen(
         }
     }
     val followedJump = rememberSaveable(pageNumber) { mutableIntStateOf(0) }
+    // RN puts the verse a jump went to this much below the start of the page's content.
+    val jumpOffset = if (pageDesign != null) -with(LocalDensity.current) { windowDp(30f).roundToPx() } else 0
     val recitedRowAtSurahJump = remember(pageNumber) { mutableIntStateOf(-1) }
     val recitedRow = if (isAudioPlaying) {
         entries.indexOfFirst { it is VerseByVerseDisplayEntry.VerseRow && it.holdsAny(activePlayingVerses, playingUnitKeys) }
@@ -203,11 +210,11 @@ internal fun VerseByVerseScreen(
             val isNewJump = jumpCount != 0 && jumpCount != followedJump.intValue
             followedJump.intValue = jumpCount
             if (searchedRow != null) {
-                listState.scrollToItem(searchedRow)
+                listState.scrollToItem(searchedRow, jumpOffset)
             } else if (isNewJump) {
                 val surahRow = entries.surahHeaderIndexOf(askedSurah)
                 recitedRowAtSurahJump.intValue = if (surahRow != null) recitedRow else -1
-                listState.scrollToItem(surahRow ?: 0)
+                listState.scrollToItem(surahRow ?: 0, jumpOffset)
             }
         }
         LaunchedEffect(listState, recitedRow) {
@@ -215,7 +222,7 @@ internal fun VerseByVerseScreen(
             val isBehindJump = recitedRow == recitedRowAtSurahJump.intValue
             if (recitedRow >= 0 && searchHighlightedVerse == null && !isBehindJump) {
                 recitedRowAtSurahJump.intValue = -1
-                listState.animateScrollToItem(recitedRow)
+                listState.animateScrollToItem(recitedRow, jumpOffset)
             }
         }
     }
@@ -231,8 +238,27 @@ internal fun VerseByVerseScreen(
     val cardTop = if (isBook) statusBarHeight else 0.dp
     val cardBottom = cardTop
     val isRoundedBothSides = LocalConfiguration.current.screenWidthDp > 680
-    val textTop = contentPadding.calculateTopPadding() + 8.dp + extraInset(statusBarHeight)
-    val textBottom = contentPadding.calculateBottomPadding() + 28.dp + extraInset(navigationBarHeight)
+    val roundLeft = isRoundedBothSides || pageNumber % 2 == 0
+    val roundRight = isRoundedBothSides || pageNumber % 2 == 1
+    val isCompact = LocalConfiguration.current.screenHeightDp < 700
+    // Where RN's scroll content starts and ends, under its bars. A list outside the reader takes the caller's room.
+    val textTop = when {
+        continuous != null -> statusBarHeight + verticalDp(60f)
+        pageDesign != null -> windowDp(if (isCompact) 65f else 100f)
+        else -> contentPadding.calculateTopPadding() + 8.dp + extraInset(statusBarHeight)
+    }
+    val textBottom = when {
+        continuous != null -> navigationBarHeight + verticalDp(80f)
+        pageDesign != null -> windowDp(if (isCompact) 70f else 100f) + extraInset(navigationBarHeight)
+        else -> contentPadding.calculateBottomPadding() + 28.dp + extraInset(navigationBarHeight)
+    }
+    val sidePadding = when {
+        continuous != null -> 8.dp
+        pageDesign == MushafPageDesign.FULLSCREEN -> windowDp(if (isCompact) 12f else 16f)
+        else -> 12.dp
+    }
+    // RN's text ends the same way from the screen's edge, but its card reaches further out than this paper.
+    val outerSidePadding = sidePadding - windowDp(BookEdgeOffsets.last().value - BookEdgeOffsets.first().value)
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -251,6 +277,21 @@ internal fun VerseByVerseScreen(
                 )
             }
         } else {
+            val scale = currentUiScale
+            if (isBook) {
+                // The edge is drawn in true sizes, as around a mushaf page.
+                RealDensity {
+                    BookEdgeDecorationLayer(
+                        roundLeft = roundLeft,
+                        roundRight = roundRight,
+                        cornerRadiusDp = BookEdgeRadius.value,
+                        verticalInset = cardTop * scale,
+                        borderColor = themeSpec.edgeBorderColor,
+                        pageColor = themeSpec.pageBg,
+                        modifier = Modifier.widthIn(max = 680.dp * scale).fillMaxSize(),
+                    )
+                }
+            }
             LazyColumn(
                 state = listState,
                 modifier = Modifier
@@ -258,14 +299,14 @@ internal fun VerseByVerseScreen(
                     .fillMaxSize()
                     .then(
                         if (isBook) {
-                            Modifier.bookCard(pageNumber, themeSpec, isRoundedBothSides, cardTop, cardBottom)
+                            Modifier.bookCard(themeSpec, roundLeft, roundRight, cardTop, cardBottom)
                         } else {
                             Modifier
                         },
                     ),
-                contentPadding = PaddingValues(
-                    start = 12.dp,
-                    end = 12.dp,
+                contentPadding = PaddingValues.Absolute(
+                    left = if (isBook && roundLeft) outerSidePadding else sidePadding,
+                    right = if (isBook && roundRight) outerSidePadding else sidePadding,
                     top = (textTop - cardTop).coerceAtLeast(8.dp),
                     bottom = (textBottom - cardBottom).coerceAtLeast(8.dp),
                 ),
@@ -414,22 +455,35 @@ internal fun VerseByVerseScreen(
                     }
                 }
             }
+            if (isBook) {
+                RealDensity {
+                    BookInnerBorderOverlay(
+                        roundLeft = roundLeft,
+                        roundRight = roundRight,
+                        cornerRadiusDp = BookEdgeRadius.value,
+                        verticalInset = cardTop * scale,
+                        borderColor = themeSpec.edgeBorderColor,
+                        modifier = Modifier.widthIn(max = 680.dp * scale).fillMaxSize(),
+                    )
+                }
+            }
         }
     }
 }
 
 /** The page card of the Book design: rounded on its outer edge, on both where there is room beside it. */
+@Composable
 private fun Modifier.bookCard(
-    pageNumber: Int,
     themeSpec: ReadingThemeSpec,
-    isRoundedBothSides: Boolean,
+    roundLeft: Boolean,
+    roundRight: Boolean,
     top: Dp,
     bottom: Dp,
 ): Modifier {
-    val roundLeft = isRoundedBothSides || pageNumber % 2 == 0
-    val roundRight = isRoundedBothSides || pageNumber % 2 == 1
-    val leftCorner = if (roundLeft) 40.dp else 0.dp
-    val rightCorner = if (roundRight) 40.dp else 0.dp
+    val radius = windowDp(BookEdgeRadius.value)
+    val edge = windowDp(BookEdgeOffsets.last().value)
+    val leftCorner = if (roundLeft) radius else 0.dp
+    val rightCorner = if (roundRight) radius else 0.dp
     val shape = AbsoluteRoundedCornerShape(
         topLeft = leftCorner,
         topRight = rightCorner,
@@ -437,14 +491,13 @@ private fun Modifier.bookCard(
         bottomLeft = leftCorner,
     )
     return absolutePadding(
-        left = if (roundLeft) BookEdgeOffsets.last() else 0.dp,
+        left = if (roundLeft) edge else 0.dp,
         top = top,
-        right = if (roundRight) BookEdgeOffsets.last() else 0.dp,
+        right = if (roundRight) edge else 0.dp,
         bottom = bottom,
     )
         .clip(shape)
         .background(themeSpec.pageBg)
-        .border(1.dp, themeSpec.edgeBorderColor, shape)
 }
 
 /** The caller's padding already allows for a 24dp system bar; a taller one (cutout, 3 buttons) needs the rest. */
