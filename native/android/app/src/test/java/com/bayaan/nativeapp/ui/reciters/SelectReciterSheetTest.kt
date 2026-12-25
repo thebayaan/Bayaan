@@ -15,6 +15,9 @@ import com.bayaan.nativeapp.core.model.SurahMeta
 import com.bayaan.nativeapp.ui.settings.RustSettingsBridge
 import com.bayaan.nativeapp.ui.surahs.toAppSurahMeta
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import kotlin.coroutines.CoroutineContext
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -52,6 +55,7 @@ class SelectReciterSheetTest {
         askEveryTime: Boolean,
         selection: String? = null,
         defaultReciterId: (ReciterUiTestShell) -> String? = { null },
+        ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
         block: Fixture.() -> Unit,
     ) = ReciterUiTestShell.use(tempFolder.newFolder()) { shell ->
         val repository = shell.session.repository
@@ -72,6 +76,7 @@ class SelectReciterSheetTest {
                     onBrowseRecitersForSurah = { browsed += it.id },
                     engine = shell.engine,
                     settingsBridge = settings,
+                    ioDispatcher = ioDispatcher,
                 )
             }
         }
@@ -136,11 +141,14 @@ class SelectReciterSheetTest {
     }
 
     @Test
-    fun useDefaultPlaysTheBuiltInReciterWithoutASheet() =
-        withChooser(askEveryTime = false, selection = "useDefault") {
+    fun useDefaultPlaysTheBuiltInReciterWithoutASheet() {
+        val held = HeldDispatcher()
+        withChooser(askEveryTime = false, selection = "useDefault", ioDispatcher = held) {
             composeRule.runOnIdle {
                 chooser.play(surah)
                 chooser.play(surah)
+                // The first choice is still being resolved while the second tap arrives.
+                held.release()
             }
             waitForResult { player.commands.isNotEmpty() }
             composeRule.waitForIdle()
@@ -149,6 +157,7 @@ class SelectReciterSheetTest {
             assertEquals(BUILT_IN_DEFAULT_RECITER_ID, load.tracks.single().reciterId)
             assertTrue(!sheetIsOpen())
         }
+    }
 
     @Test
     fun useDefaultWithoutTheSurahSaysSoAndOpensTheBrowser() {
@@ -171,5 +180,18 @@ class SelectReciterSheetTest {
             assertTrue("toast names the reciter: $toast", toast.contains(partialName))
             assertTrue(toast.contains(shell.strings.get("sheets:selectReciter.surahUnavailableHint")))
         }
+    }
+
+    /** Keeps background work waiting until [release]. */
+    private class HeldDispatcher : CoroutineDispatcher() {
+        private val gate = CountDownLatch(1)
+
+        fun release() = gate.countDown()
+
+        override fun dispatch(context: CoroutineContext, block: Runnable) =
+            Dispatchers.IO.dispatch(context) {
+                gate.await()
+                block.run()
+            }
     }
 }
