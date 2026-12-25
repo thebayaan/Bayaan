@@ -442,7 +442,10 @@ def saved_items():
         tap("Add Note")
         tap("Write your note here...")
         type_text(f"note on {ayah}")
-        tap("Save Note")
+        # Under a long verse the button is behind the keyboard.
+        shell("input keyevent KEYCODE_BACK")
+        time.sleep(1.5)
+        tap_at(scroll_to("Save Note"))
     save("two-of-each")
 
     sheet(253)
@@ -516,6 +519,10 @@ class ElementsSelected:
 def play_from_here():
     """Playing starts at the pressed verse, marks it, and turns the page when the recitation does."""
     page_view()
+    # Without a reciter the options open first, and offer to end with the page, as in the older app.
+    tap("Play")
+    start_playing()
+    stop_playing()
     open_link("bayaan://mushaf?page=2")
     find(page_title(2))
     time.sleep(3)
