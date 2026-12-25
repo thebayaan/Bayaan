@@ -644,6 +644,18 @@ class MushafReaderStateTest {
         assertEquals(RewayahId.WARSH, told().last())
         reader.open(page = 5)
         assertNull("the reader that showed it closed", told().last())
+
+        // @ai-start
+        // Hafs chosen in the reader comes back in its own font, not in the one that stood in for Warsh.
+        reader.session.repository.updatePreferences { it.copy(rewayah = RewayahId.HAFS, mushafScript = indoPak) }
+        advanceUntilIdle()
+        val other = reader.open(page = 5, linkRewayah = RewayahId.WARSH)
+        advanceUntilIdle()
+        other.setRewayah(RewayahId.HAFS)
+        advanceUntilIdle()
+        assertEquals(RewayahId.HAFS to indoPak, saved.value.rewayah to saved.value.mushafScript)
+        assertEquals(MushafRenderer.DK_INDOPAK, other.uiState.value.renderer)
+        // @ai-end
     }
 
     @Test
