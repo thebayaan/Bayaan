@@ -131,9 +131,14 @@ final class AppWalkAdhkarUITests: AppWalkCase {
         see(element("dhikr_list_item_81"), "81 still saved")
         require(!element("dhikr_list_item_78").exists, "78 to stay removed")
         shot("one")
-        openMorning("81")
+        // The last one, removed in the reader of the saved adhkar itself.
+        openAdhkar("/saved/81")
+        see(page("81"), "81 in the reader of the saved adhkar", timeout: 45)
+        waitForStillScreen()
         tap(save, "the bookmark that is on")
-        require(waitUntil(10) { save.label != "Remove bookmark" }, "81 to be removed")
+        gone(page("81"), "81 to leave the reader")
+        see(anything(containing: "No saved adhkar"), "the reader without saved adhkar")
+        shot("none")
     }
 
     // MARK: - Counter
@@ -316,7 +321,7 @@ final class AppWalkAdhkarUITests: AppWalkCase {
                 openTab("Settings")
                 see(element("settings_theme_picker_light"), "Settings")
             }
-            openInRunningApp("bayaan://adhkar-playing")
+            openWhileRunning("bayaan://adhkar-playing")
             see(page("78"), "the playing dhikr after the link in \(place)", timeout: 30)
             waitForStillScreen()
             shot("from-\(place.replacingOccurrences(of: " ", with: "-"))")
@@ -331,21 +336,12 @@ final class AppWalkAdhkarUITests: AppWalkCase {
 
         // Another dhikr on show gives way to the one of the link.
         openMorning("81")
-        openInRunningApp("bayaan://adhkar/morning-adhkar/78")
+        openWhileRunning("bayaan://adhkar/morning-adhkar/78")
         see(page("78"), "the dhikr of a second link", timeout: 30)
         waitForStillScreen()
         shot("second-link")
         goBack()
         see(element("adhkar_category_detail_morning-adhkar"), "the list after Back from the second link")
-    }
-
-    /// `XCUIApplication.open` starts the app anew; a tap on a Live Activity does not.
-    private func openInRunningApp(_ link: String) {
-        guard let url = URL(string: link) else { return }
-        XCUIDevice.shared.system.open(url)
-        let question = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Open"].firstMatch
-        if question.waitForExistence(timeout: 3) { question.tap() }
-        require(app.wait(for: .runningForeground, timeout: 20), "the app in front after \(link)")
     }
 
     private func goBack() {

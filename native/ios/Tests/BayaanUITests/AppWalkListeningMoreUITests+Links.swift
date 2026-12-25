@@ -118,7 +118,7 @@ extension AppWalkListeningMoreUITests {
         see(element("settings_root_view"), "Settings")
         // Twice: once the second link found the player still marked as open.
         for time in ["first", "second"] {
-            open("bayaan://player")
+            openWhileRunning("bayaan://player")
             require(waitUntil(15) { playPause.exists && playPause.isHittable }, "the full player after the \(time) link")
             shot("over-settings-\(time)")
             closeFullPlayer()
@@ -126,7 +126,7 @@ extension AppWalkListeningMoreUITests {
         }
 
         openReader(page: 3)
-        open("bayaan://player")
+        openWhileRunning("bayaan://player")
         require(waitUntil(15) { playPause.exists && playPause.isHittable }, "the full player over the reader")
         shot("over-the-reader")
         closeFullPlayer()

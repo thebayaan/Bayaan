@@ -1206,6 +1206,18 @@ final class ListeningAudioTests: XCTestCase {
         XCTAssertNil(track.reciterId, "A custom reciter has no page in the catalogue")
     }
 
+    /// Also what CarPlay, the widgets, playlists and Loved show for it.
+    @MainActor
+    func testAnUploadWithoutAReciterIsNamedAsInReactNative() throws {
+        let engine = try makeEngineWithTimings()
+        let names: [BayaanCoreModels.LanguageCode: String] = [.en: "My Recitations", .ar: "تلاواتي"]
+        for (language, name) in names {
+            engine.setLanguage(language)
+            XCTAssertEqual(UserAudioUpload.localizedPersonalRecordingLabel(engine: engine, language: language), name)
+            XCTAssertEqual(UserAudioUpload.localizedPersonalRecordingLabel(engine: nil, language: language), name)
+        }
+    }
+
     // MARK: - Recent cards and resume positions
 
     @MainActor

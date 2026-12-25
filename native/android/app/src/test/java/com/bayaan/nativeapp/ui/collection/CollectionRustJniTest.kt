@@ -1178,7 +1178,7 @@ class CollectionRustJniTest {
         }
         fun both(name: String, id: String?) = List(2) { Triple(name, name, id) }
 
-        assertEquals(both("Unknown", null), rows())
+        assertEquals(both("My Recitations", null), rows())
 
         val reciter = controller.uiState.value.catalogReciters.first()
         engine.upsertUserUpload(upload("who", 2).copy(reciterId = reciter.id))
