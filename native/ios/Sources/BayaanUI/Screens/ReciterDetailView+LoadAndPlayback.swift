@@ -161,6 +161,34 @@ extension ReciterDetailView {
         return sortedRewayat.isEmpty ? 0 : 1
     }
 
+    /// The tab whose recitation a link plays, or nil when it names a rewayah that does not have the surah
+    /// (`app/reciter/[slug]/[surah].tsx` `resolveLinkedTrack`). Only a link without a known rewayah may
+    /// move from `selectedTab` to another one.
+    static func linkedTabIndex(
+        selectedTab: Int,
+        sortedRewayat: [CatalogRewayatStream],
+        initialRewayatId: String?,
+        surahId: UInt16,
+        engine: any BayaanEngineProtocol
+    ) -> Int? {
+        func hasSurah(_ stream: CatalogRewayatStream) -> Bool {
+            stream.surahList.isEmpty || stream.surahList.contains(surahId)
+        }
+        if let initialRewayatId,
+           let named = findRewayatIndex(
+               matching: initialRewayatId,
+               in: sortedRewayat,
+               preferringSurah: surahId,
+               engine: engine
+           ) {
+            return hasSurah(sortedRewayat[named]) ? named + 1 : nil
+        }
+        if sortedRewayat.indices.contains(selectedTab - 1), hasSurah(sortedRewayat[selectedTab - 1]) {
+            return selectedTab
+        }
+        return sortedRewayat.firstIndex(where: hasSurah).map { $0 + 1 }
+    }
+
     func loadProfileFromRust() async {
         let eng = engine
         let rid = reciter.id
@@ -214,21 +242,15 @@ extension ReciterDetailView {
         // Handle `?t=<seconds>` deep-link recitation jump once (`app/reciter/[slug]/[surah].tsx:95-104`)
         if !hasHandledInitialDeepLink, let targetSurahId = deepLinkSurahId, claimsLinkedPlayback() {
             hasHandledInitialDeepLink = true
-            // Ensure a valid rewayah tab (never `"uploads"`) is active when streams exist.
-            if selectedTabIndex == 0, !sortedRewayat.isEmpty {
-                let fallbackIdx = sortedRewayat.firstIndex(where: {
-                    $0.surahList.isEmpty || $0.surahList.contains(targetSurahId)
-                }) ?? 0
-                selectedTabIndex = fallbackIdx + 1
-            }
-            // Ensure active rewayah contains `targetSurahId`; fall back to a rewayah on this reciter that contains it.
-            if let active = activeRewayat, !active.surahList.isEmpty, !active.surahList.contains(targetSurahId),
-               let fallbackIdx = sortedRewayat.firstIndex(where: { $0.surahList.isEmpty || $0.surahList.contains(targetSurahId) }) {
-                selectedTabIndex = fallbackIdx + 1
-            }
-            guard let active = activeRewayat else { return }
-            let canPlaySurah = active.surahList.isEmpty || active.surahList.contains(targetSurahId)
-            if canPlaySurah, let surah = try? engine.surah(number: targetSurahId) {
+            guard let linkedTab = Self.linkedTabIndex(
+                selectedTab: selectedTabIndex,
+                sortedRewayat: sortedRewayat,
+                initialRewayatId: initialRewayatId,
+                surahId: targetSurahId,
+                engine: engine
+            ) else { return }
+            selectedTabIndex = linkedTab
+            if let surah = try? engine.surah(number: targetSurahId) {
                 let seekMs: UInt64 = (initialTimestampSec.map { max(0, $0) } ?? 0) > 0
                     ? UInt64(max(0, initialTimestampSec ?? 0)) * 1000
                     : 0
