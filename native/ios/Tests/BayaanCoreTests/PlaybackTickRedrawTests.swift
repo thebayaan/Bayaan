@@ -48,6 +48,7 @@ final class PlaybackTickRedrawTests: XCTestCase {
             rewayahId: "rw-hafs"
         )
         player.loadQueue(source: .main, tracks: [track], startIndex: 0, autoPlay: true)
+        player.audioBackendDidBecomeReady(durationMs: 600_000)
         player.audioBackendDidUpdatePosition(ms: 1_000, durationMs: 600_000)
         return player
     }
