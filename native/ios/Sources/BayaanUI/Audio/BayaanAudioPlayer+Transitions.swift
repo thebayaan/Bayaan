@@ -570,28 +570,27 @@ extension BayaanAudioPlayer {
             }
         }
 
-        // Sync ambient mixer with primary playback state (`pauseWithMain`) unless Rust already
-        // issued an explicit ambient stop/pause/set/mic effect on this transition.
-        if !sawExplicitAmbientEffect && !transition.micActive {
-            let nowPrimaryPlaying = isPrimaryPlayingState(transition)
+        followPrimaryWithAmbient(transition, sawExplicitAmbientEffect: sawExplicitAmbientEffect)
+    }
+
+    /// Pauses and resumes the ambient sound with the recitation (`pauseWithMain`), unless Rust said itself what
+    /// becomes of the sound. Only a real change counts (`ExpoAudioProvider.tsx`): a sound turned on by itself
+    /// plays on when a sleep timer is set or a surah queued.
+    func followPrimaryWithAmbient(_ transition: UnifiedAudioTransition, sawExplicitAmbientEffect: Bool) {
+        let wasPlaying = previousPrimaryPlaying
+        let isPlaying = isPrimaryPlayingState(transition)
+        previousPrimaryPlaying = isPlaying
+        guard !sawExplicitAmbientEffect, !transition.micActive else { return }
+        if isPlaying {
+            if !wasPlaying || ambientMixer.isPausedWithMain {
+                ambientMixer.syncWithPrimaryPlayback(isPrimaryPlaying: true, primaryDidEnd: false)
+            }
+        } else if wasPlaying {
             let status = AudioPlaybackDecisions.ambientPrimaryStatus(
                 channel: transition.activeChannel,
                 status: transition.playbackState.status
             )
-            let primaryEnded = status == .ended
-            let primaryPaused = status == .paused
-                || (transition.activeChannel == .mushaf && transition.mushafState.active && transition.mushafState.paused)
-                || (transition.activeChannel == .idle && previousPrimaryPlaying)
-            if primaryEnded {
-                ambientMixer.syncWithPrimaryPlayback(isPrimaryPlaying: false, primaryDidEnd: true)
-            } else if primaryPaused && (previousPrimaryPlaying || ambientMixer.isMasterEnabled) {
-                ambientMixer.syncWithPrimaryPlayback(isPrimaryPlaying: false, primaryDidEnd: false)
-            } else if nowPrimaryPlaying && (!previousPrimaryPlaying || ambientMixer.isPausedWithMain) {
-                ambientMixer.syncWithPrimaryPlayback(isPrimaryPlaying: true, primaryDidEnd: false)
-            }
-            previousPrimaryPlaying = nowPrimaryPlaying
-        } else {
-            previousPrimaryPlaying = false
+            ambientMixer.syncWithPrimaryPlayback(isPrimaryPlaying: false, primaryDidEnd: status == .ended)
         }
     }
 

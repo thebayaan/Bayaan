@@ -306,6 +306,23 @@ extension BayaanRootView {
         }
     }
 
+    /// `app/_layout.tsx` says it before the organize sheet opens.
+    private var sharedFileNotice: AudioNoticeModel {
+        AudioNoticeModel(
+            kind: .mushafUntrackedSurah,
+            preset: .done,
+            title: BayaanLocalizedText.t(
+                engine,
+                "common:app.fileImported",
+                language: language,
+                en: "File imported",
+                ar: "تم استيراد الملف"
+            ),
+            // Each share is a new notice, with its full time on screen.
+            dedupeKey: "share-imported|\(UUID().uuidString)"
+        )
+    }
+
     private func openSharedImports(_ action: ShareExtensionPostImportActionModel, wasMushafOpen: Bool) {
         if case .none = action { return }
         // An Uploads list still mounted may have taken the count during the await, and the new token
@@ -318,7 +335,10 @@ extension BayaanRootView {
             collectionInitialCategory = .uploads
             collectionResetToken &+= 1
             if let upload = collectionStore.uploads.first(where: { $0.id == uploadId }) {
+                // The Uploads list would say it under the sheet, where nobody sees it.
+                collectionStore.pendingShareExtensionAction = .none
                 let presentOrganize: @MainActor () -> Void = {
+                    player.postNotice(sharedFileNotice)
                     sheetCoordinator.present(
                         .organizeRecitation(
                             upload: upload,
