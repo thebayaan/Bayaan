@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
@@ -29,6 +30,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -195,6 +197,9 @@ fun SettingsRow(
     horizontalPadding: Dp = 16.dp,
     verticalPadding: Dp = 14.dp,
     trailingSpacing: Dp = 8.dp,
+    /** With [onToggle], makes the whole row one switch that says whether it is on. */
+    toggleValue: Boolean? = null,
+    onToggle: ((Boolean) -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
     onClick: (() -> Unit)? = null,
 ) {
@@ -207,7 +212,14 @@ fun SettingsRow(
             .fillMaxWidth()
             .alpha(if (enabled) 1f else 0.45f)
             .let { base ->
-                if (onClick != null && enabled && !busy) {
+                if (toggleValue != null && onToggle != null) {
+                    base.toggleable(
+                        value = toggleValue,
+                        enabled = enabled && !busy,
+                        role = Role.Switch,
+                        onValueChange = onToggle,
+                    )
+                } else if (onClick != null && enabled && !busy) {
                     base.clickable(role = Role.Button, onClick = onClick)
                 } else {
                     base
@@ -354,13 +366,15 @@ fun SettingsToggleRow(
         verticalPadding = verticalPadding,
         trailingSpacing = trailingSpacing,
         modifier = modifier,
-        onClick = if (enabled) ({ onCheckedChange(!checked) }) else null,
+        toggleValue = checked,
+        onToggle = onCheckedChange,
         trailing = {
             BayaanSwitch(
                 checked = checked,
-                onCheckedChange = onCheckedChange,
+                onCheckedChange = null,
                 enabled = enabled,
                 scale = switchScale,
+                modifier = Modifier.minimumInteractiveComponentSize(),
             )
         },
     )
@@ -469,7 +483,8 @@ fun SettingsThemePicker(
                 ) {
                     Icon(
                         imageVector = icon,
-                        contentDescription = label,
+                        // The label below names the option.
+                        contentDescription = null,
                         tint = if (selected) colors.text else colors.text(0.35f),
                         modifier = Modifier.size(20.dp),
                     )

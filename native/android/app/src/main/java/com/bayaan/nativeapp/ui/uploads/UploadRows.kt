@@ -25,20 +25,26 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.bayaan.nativeapp.i18n.BayaanStrings
+import com.bayaan.nativeapp.ui.collection.CollectionNowPlayingBars
 import com.bayaan.nativeapp.ui.collection.CollectionOptionAction
 import com.bayaan.nativeapp.ui.collection.CollectionOptionsSheet
 import com.bayaan.nativeapp.ui.collection.CollectionOptionsTrigger
 import com.bayaan.nativeapp.ui.collection.CollectionReciterImage
 import com.bayaan.nativeapp.ui.components.icons.BayaanIcon
 import com.bayaan.nativeapp.ui.components.icons.BayaanIconImage
+import com.bayaan.nativeapp.ui.surahs.activeSurahTitleStyle
 import com.bayaan.nativeapp.ui.theme.Bayaan
 
 @Composable
@@ -170,6 +176,8 @@ internal fun UploadListRow(
     formattedTitle: String,
     subtitle: String,
     isActiveTrack: Boolean,
+    isPlaying: Boolean,
+    paletteHexColors: List<String>,
     strings: BayaanStrings,
     optionsActions: List<CollectionOptionAction>,
     onClick: () -> Unit,
@@ -179,6 +187,7 @@ internal fun UploadListRow(
     val haptics = LocalHapticFeedback.current
     val upload = row.upload
     var showLongPressSheet by remember { mutableStateOf(false) }
+    val moreOptionsLabel = strings.get("player:a11y.moreOptions", "More options")
 
     val inlineBadges = remember(upload, strings.language) {
         buildList {
@@ -224,6 +233,8 @@ internal fun UploadListRow(
         modifier = Modifier
             .fillMaxWidth()
             .background(if (isActiveTrack) colors.text(0.04f) else colors.background)
+            // Only set on the playing row, or TalkBack reads every other row as "not selected".
+            .then(if (isActiveTrack) Modifier.semantics { selected = true } else Modifier)
             .combinedClickable(
                 role = Role.Button,
                 onClick = onClick,
@@ -270,10 +281,15 @@ internal fun UploadListRow(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
+                val titleStyle = type.style(13f, FontWeight.Bold)
                 Text(
                     text = formattedTitle,
-                    style = type.style(13f, FontWeight.Bold),
-                    color = colors.text,
+                    style = if (isActiveTrack) {
+                        activeSurahTitleStyle(titleStyle, upload.surahNumber ?: 0)
+                    } else {
+                        titleStyle
+                    },
+                    color = if (isActiveTrack) Color.Unspecified else colors.text,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
@@ -308,7 +324,16 @@ internal fun UploadListRow(
             actions = optionsActions,
             iconTint = colors.text,
             iconSize = 18.dp,
-            contentDescription = strings.get("player:a11y.moreOptions", "More options"),
+            contentDescription = moreOptionsLabel,
+            indicator = if (isActiveTrack) {
+                {
+                    Box(Modifier.semantics { contentDescription = moreOptionsLabel }) {
+                        CollectionNowPlayingBars(isPlaying, paletteHexColors)
+                    }
+                }
+            } else {
+                null
+            },
         )
     }
 

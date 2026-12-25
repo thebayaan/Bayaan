@@ -21,10 +21,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -34,24 +34,32 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.testTag as semanticsTestTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.bayaan.core.models.SurahMeta as FfiSurahMeta
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.ui.components.LocalFloatingChromeBottomPadding
 import com.bayaan.nativeapp.ui.components.icons.BayaanIcon
 import com.bayaan.nativeapp.ui.components.icons.BayaanIconImage
 import com.bayaan.nativeapp.ui.mushaf.rememberSurahNamesGlyphFontFamily
+import com.bayaan.nativeapp.ui.surahs.A5FeatherIcons
 import com.bayaan.nativeapp.ui.surahs.activeSurahTitleStyle
+import com.bayaan.nativeapp.ui.surahs.surahMeaningOrNull
+import com.bayaan.nativeapp.ui.surahs.toAppSurahMeta
 import com.bayaan.nativeapp.ui.theme.Bayaan
 
 /**
@@ -85,27 +93,21 @@ fun ReciterDownloadsScreen(
     menu: CollectionTrackMenuCallbacks = CollectionTrackMenuCallbacks(),
     lovedTracks: List<ResolvedLovedTrack> = emptyList(),
     isOffline: Boolean = false,
+    /** Gives each row the meaning and verse count of its surah. */
+    surahs: List<FfiSurahMeta> = emptyList(),
 ) {
     val colors = Bayaan.colors
     val strings = LocalBayaanStrings.current
     val bottomChrome = LocalFloatingChromeBottomPadding.current
     val surahGlyphFont = rememberSurahNamesGlyphFontFamily()
+    val surahsByNumber = remember(surahs) { surahs.associateBy { it.id.toInt() } }
 
     var showRemoveAllDialog by remember { mutableStateOf(false) }
     var deletingSingle by remember { mutableStateOf<ResolvedDownloadedSurah?>(null) }
 
     val listState = rememberLazyListState()
-    val headerTitleAlpha by remember(downloads.isEmpty()) {
-        derivedStateOf {
-            if (downloads.isEmpty()) {
-                1f
-            } else if (listState.firstVisibleItemIndex > 0) {
-                1f
-            } else {
-                ((listState.firstVisibleItemScrollOffset - 80f) / 40f).coerceIn(0f, 1f)
-            }
-        }
-    }
+    val isCompletelyEmpty = downloads.isEmpty() && activeTasksForReciter.isEmpty()
+    val headerTitleAlpha by rememberCollectionTitleAlpha(listState, alwaysShown = isCompletelyEmpty)
 
     val subtitle = strings.plural(
         key = "collection:downloadsScreen.surahsDownloaded",
@@ -139,6 +141,24 @@ fun ReciterDownloadsScreen(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(bottom = bottomChrome + 32.dp),
             ) {
+                if (isCompletelyEmpty) {
+                    collectionEmptyItem(key = "reciter_downloads_empty") {
+                        CollectionEmptyState(
+                            title = strings.get("collection:reciterDownloads.empty", "No downloads for this reciter"),
+                            subtitle = "",
+                            icon = {
+                                BayaanIconImage(
+                                    icon = BayaanIcon.Download,
+                                    contentDescription = null,
+                                    tint = colors.textSecondary,
+                                    modifier = Modifier.size(48.dp),
+                                )
+                            },
+                        )
+                    }
+                    return@LazyColumn
+                }
+
                 // Reciter artwork hero (`80.dp`, `6.dp` radius) + LTR transport actions
                 item(key = "reciter_downloads_hero_$reciterId") {
                     Column(
@@ -252,37 +272,21 @@ fun ReciterDownloadsScreen(
                     }
                 }
 
-                if (downloads.isEmpty() && activeTasksForReciter.isEmpty()) {
-                    item(key = "reciter_downloads_empty") {
-                        CollectionEmptyState(
-                            title = strings.get("collection:reciterDownloads.empty", "No downloads for this reciter"),
-                            subtitle = "",
-                            icon = {
-                                BayaanIconImage(
-                                    icon = BayaanIcon.Download,
-                                    contentDescription = null,
-                                    tint = colors.textSecondary,
-                                    modifier = Modifier.size(48.dp),
-                                )
-                            },
-                        )
-                    }
-                } else {
-                    items(downloads, key = { it.uniqueKey }) { dl ->
-                        val isCurrent = nowPlaying.isCurrent(null, dl.reciterId, dl.surahNumber, dl.rewayatId)
-                        ReciterDownloadedSurahRow(
-                            download = dl,
-                            surahGlyphFont = surahGlyphFont,
-                            onPlay = { onPlayFromDownload(dl) },
-                            onQueue = { onQueueDownload(dl) },
-                            onRemove = { deletingSingle = dl },
-                            menu = menu,
-                            isLoved = isLovedCollectionTrack(lovedTracks, dl.toTrackRef()),
-                            isCurrent = isCurrent,
-                            isPlaying = isCurrent && nowPlaying.isPlaying,
-                            nowPlayingPalette = nowPlaying.palette,
-                        )
-                    }
+                items(downloads, key = { it.uniqueKey }) { dl ->
+                    val isCurrent = nowPlaying.isCurrent(null, dl.reciterId, dl.surahNumber, dl.rewayatId)
+                    ReciterDownloadedSurahRow(
+                        download = dl,
+                        surah = surahsByNumber[dl.surahNumber],
+                        surahGlyphFont = surahGlyphFont,
+                        onPlay = { onPlayFromDownload(dl) },
+                        onQueue = { onQueueDownload(dl) },
+                        onRemove = { deletingSingle = dl },
+                        menu = menu,
+                        isLoved = isLovedCollectionTrack(lovedTracks, dl.toTrackRef()),
+                        isCurrent = isCurrent,
+                        isPlaying = isCurrent && nowPlaying.isPlaying,
+                        nowPlayingPalette = nowPlaying.palette,
+                    )
                 }
             }
         }
@@ -332,6 +336,7 @@ fun ReciterDownloadsScreen(
 @Composable
 private fun ReciterDownloadedSurahRow(
     download: ResolvedDownloadedSurah,
+    surah: FfiSurahMeta?,
     surahGlyphFont: androidx.compose.ui.text.font.FontFamily,
     onPlay: () -> Unit,
     onQueue: () -> Unit,
@@ -349,6 +354,17 @@ private fun ReciterDownloadedSurahRow(
     var showLongPressSheet by remember { mutableStateOf(false) }
 
     val detailSubtitle = rewayahStyleLabel(strings, download.rewayahDisplayName, download.styleKey).orEmpty()
+    // As `SurahItem.tsx`: the meaning, or the verse count where there is none to show (Arabic).
+    val meaning = surah?.let {
+        surahMeaningOrNull(it.toAppSurahMeta(), strings.isRtl)
+            ?: strings.plural(
+                key = "home:surahItem.verses",
+                count = it.versesCount.toLong(),
+                params = mapOf("count" to strings.formatNumber(it.versesCount.toInt())),
+            )
+    }
+    // The glyph has a fixed box and cannot wrap, so it must not follow the font scale.
+    val glyphSize = with(LocalDensity.current) { 20.dp.toSp() }
 
     val actions = buildList {
         add(
@@ -392,53 +408,61 @@ private fun ReciterDownloadedSurahRow(
                     showLongPressSheet = true
                 },
             )
-            .padding(horizontal = 18.dp, vertical = 10.dp),
+            .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
-            modifier = Modifier
-                .size(44.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(colors.text(0.05f)),
+            modifier = Modifier.size(width = 60.dp, height = 45.dp),
             contentAlignment = Alignment.Center,
         ) {
             Text(
-                text = strings.formatNumber(download.surahNumber),
-                style = Bayaan.type.style(13f, FontWeight.SemiBold),
-                color = colors.textSecondary,
+                text = glyph,
+                fontFamily = surahGlyphFont,
+                fontSize = glyphSize,
+                color = colors.text,
+                maxLines = 1,
+                // The title beside it names the surah.
+                modifier = Modifier.clearAndSetSemantics { semanticsTestTag = "reciter_download_glyph" },
             )
         }
 
-        Spacer(Modifier.width(12.dp))
+        Spacer(Modifier.width(8.dp))
 
         Column(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
+            val titleStyle = Bayaan.type.style(14f, FontWeight.SemiBold)
+            Text(
+                text = "${strings.formatNumber(download.surahNumber)}. ${download.surahName}",
+                style = if (isCurrent) {
+                    activeSurahTitleStyle(titleStyle, download.surahNumber.coerceIn(1, 114))
+                } else {
+                    titleStyle
+                },
+                color = if (isCurrent) Color.Unspecified else colors.text,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                val titleStyle = Bayaan.type.style(14f, FontWeight.SemiBold)
-                Text(
-                    text = download.surahName,
-                    style = if (isCurrent) {
-                        activeSurahTitleStyle(titleStyle, download.surahNumber.coerceIn(1, 114))
-                    } else {
-                        titleStyle
-                    },
-                    color = if (isCurrent) Color.Unspecified else colors.text,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
+                Icon(
+                    imageVector = A5FeatherIcons.ArrowDownCircle,
+                    contentDescription = null,
+                    tint = colors.textSecondary,
+                    modifier = Modifier
+                        .size(12.dp)
+                        .testTag("reciter_download_badge"),
                 )
-                if (!strings.isRtl && glyph.isNotEmpty()) {
+                if (meaning != null) {
                     Text(
-                        text = glyph,
-                        fontFamily = surahGlyphFont,
-                        fontSize = 18.sp,
-                        color = colors.text,
+                        text = meaning,
+                        style = Bayaan.type.style(11.5f, FontWeight.Medium),
+                        color = colors.textSecondary,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }

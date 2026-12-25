@@ -20,7 +20,6 @@ import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -151,17 +150,10 @@ fun PlaylistDetailScreen(
         onReorder = ::onRowsMoved,
     )
 
-    val headerTitleAlpha by remember(workingTracks.isEmpty(), playlist == null) {
-        derivedStateOf {
-            if (playlist == null || workingTracks.isEmpty()) {
-                1f
-            } else if (listState.firstVisibleItemIndex > 0) {
-                1f
-            } else {
-                ((listState.firstVisibleItemScrollOffset - 80f) / 40f).coerceIn(0f, 1f)
-            }
-        }
-    }
+    val headerTitleAlpha by rememberCollectionTitleAlpha(
+        listState,
+        alwaysShown = playlist == null || workingTracks.isEmpty(),
+    )
 
     if (playlist == null) {
         if (isDeleting) {

@@ -306,7 +306,7 @@ public final class MushafReaderStore {
 
     // MARK: - Multi-Translation & Audio Strip State
 
-    public static let reciterPrefKey = "ui.mushafPlayerReciterId"
+    public nonisolated static let reciterPrefKey = "ui.mushafPlayerReciterId"
     public static let rewayatPrefKey = "ui.mushafPlayerRewayatId"
     public static let playbackRatePrefKey = "ui.mushafPlaybackRate"
     public static let scrollDirectionPrefKey = "ui.mushafScrollDirection"

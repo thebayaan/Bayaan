@@ -311,4 +311,39 @@ final class ParityUploadsTests: XCTestCase {
         )
         XCTAssertEqual(cleared.title, stem)
     }
+
+    /// An import has its file before its row, so the weekly clean-up would take the recording for a leftover.
+    @MainActor
+    func testCleanUpLeavesEverythingWhileARecordingIsImported() async throws {
+        let (engine, directory) = try makeEngine()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = UserCollectionStore(engine: engine, documentsDirectory: directory)
+        let fm = FileManager.default
+        try fm.createDirectory(at: store.uploadsDirectory, withIntermediateDirectories: true)
+        let withoutRow = store.uploadsDirectory.appendingPathComponent("\(UUID().uuidString).mp3")
+        try Data([0, 1, 2]).write(to: withoutRow)
+        let source = directory.appendingPathComponent("source.mp3")
+        try Data([0, 1, 2]).write(to: source)
+
+        // An import that runs already.
+        store.audioImportsInFlight += 1
+        store.runUploadOrphanCheckIfDue()
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertTrue(fm.fileExists(atPath: withoutRow.path))
+        store.audioImportsInFlight -= 1
+
+        // An import that begins, and here also ends, while the folder is scanned.
+        store.runUploadOrphanCheckIfDue()
+        let imported = try store.importAudioFile(from: source)
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertTrue(fm.fileExists(atPath: withoutRow.path))
+        XCTAssertTrue(try engine.shouldRunUploadOrphanCheck(nowMs: UserCollectionStore.nowMs()), "It is tried again")
+
+        store.runUploadOrphanCheckIfDue()
+        for _ in 0..<50 where fm.fileExists(atPath: withoutRow.path) {
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        XCTAssertFalse(fm.fileExists(atPath: withoutRow.path))
+        XCTAssertTrue(fm.fileExists(atPath: store.localURL(for: imported).path))
+    }
 }

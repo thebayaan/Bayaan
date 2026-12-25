@@ -438,6 +438,15 @@ extension MushafReaderStore {
         configureAbRepeat(startVerse: start, endVerse: end, startUnit: units?.first, endUnit: units?.last)
     }
 
+    /// Before the verse actions play or repeat with no reciter chosen for the reader: keeps the first selected
+    /// verse for the playback options, which ask for one (`startPlaybackForSelection`, `VerseActionsSheet.tsx`).
+    /// False when there is a reciter to play with.
+    func keepsSheetSelectionForReciterChoice(from start: VerseKey, to end: VerseKey? = nil) -> Bool {
+        guard !MushafReaderPlaybackRules.hasChosenReciter(in: engine) else { return false }
+        pendingPlaybackStart = PendingPlaybackStart(verseKey: start, unit: sheetUnits(from: start, to: end)?.first)
+        return true
+    }
+
     /// First and last verse of the shown rewayah that an action on `start`...`end` is about: those selected in
     /// the open sheet when its Hafs verses are these, else those holding words of them. `nil` for Hafs and
     /// while the verses cannot be read.

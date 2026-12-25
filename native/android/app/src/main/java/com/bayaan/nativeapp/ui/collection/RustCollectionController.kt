@@ -33,6 +33,8 @@ import com.bayaan.core.models.RecitationStyle as FfiRecitationStyle
 import com.bayaan.core.models.RewayahId as FfiRewayahId
 import com.bayaan.core.models.SurahMeta as FfiSurahMeta
 import com.bayaan.core.models.VerseKey as FfiVerseKey
+import com.bayaan.nativeapp.analytics.BayaanAnalyticsEvents
+import com.bayaan.nativeapp.analytics.PlaylistAction
 import com.bayaan.nativeapp.core.appSettingsPatch
 import com.bayaan.nativeapp.core.findDownloadedSurahFile
 import com.bayaan.nativeapp.core.model.AudioSourceKind
@@ -41,6 +43,7 @@ import com.bayaan.nativeapp.data.download.BayaanDownloadExecutor
 import com.bayaan.nativeapp.data.download.DownloadTaskProjection
 import com.bayaan.nativeapp.ui.settings.DownloadsController
 import com.bayaan.nativeapp.ui.uploads.UserUpload
+import com.bayaan.nativeapp.ui.uploads.resolveUploadAudioFile
 import java.io.Closeable
 import java.io.File
 import java.util.UUID
@@ -81,6 +84,7 @@ class RustCollectionController(
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val clockMs: () -> Long = System::currentTimeMillis,
     scope: CoroutineScope? = null,
+    private val analytics: () -> BayaanAnalyticsEvents? = { null },
 ) : Closeable {
 
     private val favoriteWrites = Mutex()
@@ -118,7 +122,10 @@ class RustCollectionController(
                 engineEvents.collect { event ->
                     when (event) {
                         is FfiEngineEvent.AssetsHydrated -> refreshAllOrStopLoading()
-                        is FfiEngineEvent.DownloadProgress -> refreshDownloadsOnly()
+                        // The executor's tasks carry the progress, and a finished download also
+                        // arrives as UserDataChanged. Reading the library on every tick is costly.
+                        is FfiEngineEvent.DownloadProgress ->
+                            if (downloadExecutor == null) refreshDownloadsOnly()
                         is FfiEngineEvent.UserDataChanged -> {
                             val relevant = event.domains.any {
                                 it == FfiUserDataDomain.BOOKMARKS ||
@@ -579,6 +586,33 @@ class RustCollectionController(
         )
     }
 
+    /**
+     * Text of the verses a new note is about, numbered in the active rewayah. A long range gives its
+     * first verses, which fill the editor's preview. Empty when the text does not load.
+     */
+    suspend fun newNotePreview(surahNumber: Int, startAyah: Int, endAyah: Int): String = withContext(ioDispatcher) {
+        runCatching {
+            val engine = engineProvider()
+            val rewayah = _uiState.value.activeRewayah
+            val range = startAyah..endAyah.coerceIn(startAyah, startAyah + NEW_NOTE_PREVIEW_VERSES - 1)
+            if (rewayah == FfiRewayahId.HAFS) {
+                range.map { fetchVerseText(engine, rewayah, surahNumber, it) }
+                    .filter { it.isNotBlank() }
+                    .joinToString(" ")
+            } else {
+                val keys = loadVerseUnits(rewayah, surahNumber).filter { it.ayah.toInt() in range }.map { it.anchorKey }
+                val reader = SavedVerseReader(
+                    engine = engine,
+                    hafsVerseText = { r, surah, ayah -> fetchVerseText(engine, r, surah, ayah) },
+                    sanitize = ::sanitizeVersePreviewText,
+                )
+                keys.firstOrNull()?.let(::parseSavedAnchor)
+                    ?.let { reader.describe(rewayah, keys, it.surah, it.ayah).text }
+                    .orEmpty()
+            }
+        }.getOrDefault("")
+    }
+
     private fun loadVerseUnits(rewayah: FfiRewayahId, surah: Int): List<FfiVerseUnit> =
         runCatching { engineProvider().rewayahVerseUnitsForSurah(rewayah, surah.toUShort()) }
             .getOrDefault(emptyList())
@@ -685,6 +719,7 @@ class RustCollectionController(
             userRecitationId = userRecitationId,
             nowMs = clockMs(),
         )
+        logEvent { favoriteToggled(surahNumber, reciterId.orEmpty(), isAdded = nowLoved) }
         refreshAll()
         nowLoved
     }
@@ -736,6 +771,7 @@ class RustCollectionController(
                     itemCount = 0u,
                 ),
             )
+            logEvent { playlistModified(PlaylistAction.CREATE, trackCount = 0) }
             val updated = refreshAll()
             updated.playlists.firstOrNull { it.id == id }
         }
@@ -837,12 +873,14 @@ class RustCollectionController(
             addedAtMs = now,
         )
         val inserted = engine.addPlaylistTrackDedup(track, now)
-        refreshAll()
+        val count = refreshAll().playlists.firstOrNull { it.id == playlistId }?.itemCount ?: 0
+        logEvent { playlistModified(PlaylistAction.ADD_TRACK, trackCount = count) }
         inserted
     }
 
     suspend fun removePlaylistTrack(itemId: String): Boolean = withContext(ioDispatcher) {
         val removed = engineProvider().removePlaylistItem(itemId)
+        logEvent { playlistModified(PlaylistAction.REMOVE_TRACK, trackCount = 0) }
         refreshAll()
         removed
     }
@@ -1081,7 +1119,7 @@ class RustCollectionController(
         val uploadId = track.userRecitationId
         if (!uploadId.isNullOrBlank()) {
             // A deleted upload has nothing to play: the catalogue recording is not what was saved.
-            val path = track.localUploadPath?.takeIf { it.isNotBlank() } ?: return@withContext null
+            val path = playableUploadPath(track.localUploadPath) ?: return@withContext null
             return@withContext AudioTrack(
                 id = UserUpload.trackIdFor(uploadId),
                 source = AudioSourceKind.MAIN,
@@ -1114,7 +1152,7 @@ class RustCollectionController(
             val engine = engineProvider()
             val uploadId = track.userRecitationId
             if (!uploadId.isNullOrBlank()) {
-                val path = track.localUploadPath?.takeIf { it.isNotBlank() } ?: return@withContext null
+                val path = playableUploadPath(track.localUploadPath) ?: return@withContext null
                 return@withContext AudioTrack(
                     id = UserUpload.trackIdFor(uploadId),
                     source = AudioSourceKind.MAIN,
@@ -1142,6 +1180,15 @@ class RustCollectionController(
         }
 
     // ── Internal Helpers ──────────────────────────────────────────────────────
+
+    /** The product events of the React Native stores; the coordinator checks consent. */
+    private fun logEvent(event: BayaanAnalyticsEvents.() -> Unit) {
+        runCatching { analytics()?.event() }
+            .onFailure { Log.w("CollectionController", "Recording an analytics event failed", it) }
+    }
+
+    private fun playableUploadPath(path: String?): String? =
+        path?.takeIf { it.isNotBlank() && File(it).isFile }
 
     internal suspend fun refreshDownloadsOnly() = withContext(ioDispatcher) {
         reloads.withLock { reloadDownloads() }
@@ -1454,10 +1501,9 @@ class RustCollectionController(
         }
     }
 
-    private fun resolveUploadPath(rawPath: String): String {
-        val f = File(rawPath)
-        return if (f.isAbsolute) rawPath else File(File(documentsDir, "user-recitations"), rawPath).absolutePath
-    }
+    /** As the Uploads screen resolves it, so a path from another install still finds its file. */
+    private fun resolveUploadPath(rawPath: String): String =
+        resolveUploadAudioFile(documentsDir, rawPath).absolutePath
 
     private fun fetchVerseText(engine: BayaanEngine, rewayah: FfiRewayahId, surah: Int, ayah: Int): String =
         runCatching {
@@ -1638,6 +1684,7 @@ class RustCollectionController(
     companion object {
         /** What the Uploads screen stores as the reciter of a playlist row when the upload has none. */
         private const val NO_RECITER_PLACEHOLDER = "upload"
+        private const val NEW_NOTE_PREVIEW_VERSES = 10
         private val INLINE_AYAH_MEDALLION_REGEX = Regex("\\s*\\u06DD[\\u0660-\\u0669\\u06F0-\\u06F90-9]*\\s*")
         private val MULTISPACE_REGEX = Regex("\\s+")
         internal fun parseSurahTaskId(taskId: String): Pair<String, Int>? {

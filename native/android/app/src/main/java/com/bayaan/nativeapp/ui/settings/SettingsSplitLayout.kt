@@ -16,12 +16,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -29,6 +31,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -233,7 +238,9 @@ internal fun TabletSettingsListColumn(
             text = strings.get("common:tabs.settings"),
             style = Bayaan.type.style(28f, FontWeight.Bold),
             color = colors.text,
-            modifier = Modifier.padding(start = 4.dp, end = 4.dp, bottom = 4.dp),
+            modifier = Modifier
+                .padding(start = 4.dp, end = 4.dp, bottom = 4.dp)
+                .semantics { heading() },
         )
 
         // Appearance (Light / Dark / Auto) — exact 28dp gap (4dp title bottom + 24dp header top)
@@ -438,7 +445,12 @@ internal fun TabletSettingsListColumn(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable(role = Role.Switch) { onToggleAnalyticsConsent(!analyticsConsent) }
+                    .toggleable(
+                        value = analyticsConsent,
+                        role = Role.Switch,
+                        onValueChange = onToggleAnalyticsConsent,
+                    )
+                    .testTag("settings_analytics_toggle")
                     .heightIn(min = 52.dp)
                     .padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -476,9 +488,9 @@ internal fun TabletSettingsListColumn(
                 Spacer(Modifier.width(8.dp))
                 BayaanSwitch(
                     checked = analyticsConsent,
-                    onCheckedChange = onToggleAnalyticsConsent,
+                    onCheckedChange = null,
                     scale = 0.8f,
-                    modifier = Modifier.testTag("settings_analytics_toggle"),
+                    modifier = Modifier.minimumInteractiveComponentSize(),
                 )
             }
         }
@@ -508,7 +520,9 @@ private fun TabletSectionHeader(
         color = Bayaan.colors.textSecondary,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
-        modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = topPadding, bottom = 8.dp),
+        modifier = Modifier
+            .padding(start = 4.dp, end = 4.dp, top = topPadding, bottom = 8.dp)
+            .semantics { heading() },
     )
 }
 
@@ -550,11 +564,19 @@ private fun TabletSettingsCardRow(
     testTag: String? = null,
 ) {
     val colors = Bayaan.colors
+    // Only the split view's page rows say whether their page is the one on show.
+    val isSelected = selected
+    val selectionSemantics = if (isSplitMode && !isExternal) {
+        Modifier.semantics { this.selected = isSelected }
+    } else {
+        Modifier
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .background(if (selected) SettingsTokens.selectedTileFill() else Color.Transparent)
             .clickable(role = Role.Button, onClick = onClick)
+            .then(selectionSemantics)
             .let { base -> if (testTag != null) base.testTag(testTag) else base }
             .heightIn(min = 52.dp)
             .padding(horizontal = 12.dp, vertical = 8.dp),

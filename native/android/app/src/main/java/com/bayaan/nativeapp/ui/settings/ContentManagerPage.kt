@@ -34,10 +34,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -60,8 +62,10 @@ import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.ui.components.LocalFloatingChromeBottomPadding
 import com.bayaan.nativeapp.ui.theme.Bayaan
 import kotlin.math.roundToInt
+import java.util.WeakHashMap
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -126,7 +130,12 @@ fun ContentManagerPage(
     var selectedTafseerLang by remember { mutableStateOf<String?>(null) }
     var pendingDelete by remember { mutableStateOf<PendingEditionDelete?>(null) }
     var refreshTick by remember { mutableIntStateOf(0) }
-    var requestedDownloads by remember { mutableStateOf<Map<RequestedEdition, Boolean>>(emptyMap()) }
+    // Kept past the page, so that a download that fails while it is closed is still reported.
+    var requestedDownloads by remember(downloads) {
+        mutableStateOf(
+            downloads?.let { restoreRequestedDownloads(RequestedDownloadMemory[it], it.tasks.value) }.orEmpty(),
+        )
+    }
     var failedDownload by remember { mutableStateOf<RequestedEdition?>(null) }
 
     LaunchedEffect(resolvedEngine, ffiLang, installedIds, refreshTick) {
@@ -211,6 +220,21 @@ fun ContentManagerPage(
         }.map { it.id }.toSet()
     }
 
+    LaunchedEffect(downloads, requestedDownloads) {
+        downloads?.let { RequestedDownloadMemory[it] = requestedDownloads }
+    }
+    // A request that nothing answers must not leave its row spinning.
+    val latestTasks by rememberUpdatedState(tasks)
+    requestedDownloads.filterValues { seenUnderway -> !seenUnderway }.keys.forEach { edition ->
+        key(edition) {
+            LaunchedEffect(Unit) {
+                delay(DOWNLOAD_ANSWER_TIMEOUT_MS)
+                val task = editionTask(edition.identifier, edition.isTafseer, latestTasks)
+                requestedDownloads = requestedDownloads - edition
+                if (task?.state == DownloadState.FAILED) failedDownload = edition
+            }
+        }
+    }
     LaunchedEffect(tasks, installedIds, requestedDownloads) {
         val step = trackRequestedDownloads(requestedDownloads, tasks, installedIds)
         step.failed?.let { failedDownload = it }
@@ -942,6 +966,32 @@ internal fun trackRequestedDownloads(
         }
     }
     return RequestedDownloads(next, failed)
+}
+
+/** How long a tapped download may stay without a task before its spinner is taken away. */
+internal const val DOWNLOAD_ANSWER_TIMEOUT_MS = 10_000L
+
+/** The requests the page is still following, for as long as the process and [DownloadsController] live. */
+private object RequestedDownloadMemory {
+    private val requests = WeakHashMap<DownloadsController, Map<RequestedEdition, Boolean>>()
+
+    operator fun get(controller: DownloadsController): Map<RequestedEdition, Boolean> =
+        requests[controller].orEmpty()
+
+    operator fun set(controller: DownloadsController, requested: Map<RequestedEdition, Boolean>) {
+        requests[controller] = requested
+    }
+}
+
+/**
+ * The [remembered] requests as a reopened page follows them: one that has a task by now was taken
+ * up, so that a failure that happened meanwhile is reported.
+ */
+internal fun restoreRequestedDownloads(
+    remembered: Map<RequestedEdition, Boolean>,
+    tasks: List<DownloadTask>,
+): Map<RequestedEdition, Boolean> = remembered.mapValues { (edition, seenUnderway) ->
+    seenUnderway || editionTask(edition.identifier, edition.isTafseer, tasks) != null
 }
 
 /** The active translations once [deletedId] is gone; [fallbackId] only when none would be left. */

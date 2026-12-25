@@ -1165,7 +1165,7 @@ class MainActivity : AppCompatActivity() {
             }
             val script = app.repository.observePreferences().value.mushafScript
             val page = app.repository.getPageForVerse(firstVerse, script)
-            pendingDeepLink.value = DeepLinkTarget.MushafPage(page = page, rewayah = rewayah)
+            pendingDeepLink.value = DeepLinkTarget.MushafPage(page = page, rewayah = rewayah, surah = firstVerse.surah)
         }
     }
 

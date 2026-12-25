@@ -48,11 +48,13 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -396,7 +398,11 @@ private fun SurahAnNasMiniaturePreview(
             .background(activeTheme.background),
         contentAlignment = Alignment.Center,
     ) {
-        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+        // A miniature of the page: sized from the card's width alone, not the system font size.
+        CompositionLocalProvider(
+            LocalLayoutDirection provides LayoutDirection.Rtl,
+            LocalDensity provides Density(density, fontScale = 1f),
+        ) {
             BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -566,6 +572,8 @@ private fun ReadingThemeChip(
             fontSize = 18.sp,
             color = spec.text,
             textAlign = TextAlign.Center,
+            // Decoration: a screen reader says the theme's name only.
+            modifier = Modifier.clearAndSetSemantics {},
         )
         Spacer(Modifier.height(2.dp))
         Text(

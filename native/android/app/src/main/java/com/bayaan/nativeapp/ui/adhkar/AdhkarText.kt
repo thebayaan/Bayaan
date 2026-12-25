@@ -8,8 +8,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -17,6 +19,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
@@ -28,11 +31,21 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.bayaan.core.ffi.FfiAdhkarArabicSegment
 import com.bayaan.core.ffi.FfiAdhkarSegmentKind
 import com.bayaan.core.ffi.FfiAdhkarTranslationSegment
 import com.bayaan.core.ffi.FfiAdhkarTranslationSegmentKind
+import com.bayaan.nativeapp.core.model.MushafScript
+import com.bayaan.nativeapp.core.model.RewayahId
+import com.bayaan.nativeapp.ui.collection.collectionPreviewScript
+import com.bayaan.nativeapp.ui.collection.tintAllahNames
+import com.bayaan.nativeapp.ui.components.LocalBayaanRepository
+import com.bayaan.nativeapp.ui.mushaf.MushafTextWeight
+import com.bayaan.nativeapp.ui.mushaf.arabicTextWeight
+import com.bayaan.nativeapp.ui.mushaf.rememberMushafFontFamily
 import com.bayaan.nativeapp.ui.theme.Bayaan
+import com.bayaan.nativeapp.ui.theme.BayaanSemantic
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -92,8 +105,8 @@ internal fun joinArabicTextBlockSegments(segments: List<FfiAdhkarArabicSegment>)
 /**
  * Renders Adhkar Arabic prose via Rust `adhkarResolvedQuranPassages` + `adhkarParseArabicSegments`:
  * - Standard prose uses bundled `ScheherazadeNew-Regular.ttf` with `' '` between adjacent segments
- * - Quranic passages (`quranIndex != null`) render as separate blocks in bundled Hafs
- *   `DigitalKhattQuranicV1.otf` with `(fontSizeSp * 0.40f).dp` vertical spacing (`AdhkarArabicText.tsx:118`)
+ * - Quranic passages (`quranIndex != null`) render as separate blocks of Hafs words in the look of the
+ *   reader's Mushaf, with `(fontSizeSp * 0.40f).dp` vertical spacing (`AdhkarArabicText.tsx:118`)
  * - Narration segments render at `0.80x` in `textSecondary`
  * - Addition segments render at `0.75` alpha
  * - Physically right-aligned in both LTR and RTL locales (`DhikrReader.tsx:291-294`).
@@ -115,9 +128,6 @@ fun AdhkarArabicText(
     val colors = Bayaan.colors
     val scheherazade = remember(context, assetsRootDir) {
         AdhkarAssets.scheherazadeFontFamily(context, assetsRootDir)
-    }
-    val digitalKhatt = remember(context, assetsRootDir) {
-        AdhkarAssets.digitalKhattFontFamily(context, assetsRootDir)
     }
 
     val passagesCache = LocalAdhkarQuranPassagesCache.current
@@ -249,10 +259,10 @@ fun AdhkarArabicText(
                                 FfiAdhkarSegmentKind.ADDITION -> colors.text.copy(alpha = 0.75f)
                                 FfiAdhkarSegmentKind.DHIKR -> colors.text
                             }
-                            Text(
+                            AdhkarQuranBlockText(
                                 text = block.quranText,
+                                fontSizeSp = quranSize,
                                 style = TextStyle(
-                                    fontFamily = digitalKhatt,
                                     fontSize = quranSize.sp,
                                     lineHeight = (quranSize * lineHeightMultiplier).sp,
                                     color = quranColor,
@@ -261,7 +271,6 @@ fun AdhkarArabicText(
                                 ),
                                 maxLines = maxLines,
                                 overflow = overflow,
-                                modifier = Modifier.fillMaxWidth(),
                             )
                         }
                     }
@@ -269,6 +278,49 @@ fun AdhkarArabicText(
             }
         }
     }
+}
+
+/**
+ * A quoted passage in the look of the reader's Mushaf (`AdhkarQuranPassage.tsx`): its font, text weight
+ * and Allah-name highlight. The words are always the Hafs ones.
+ */
+@Composable
+private fun AdhkarQuranBlockText(
+    text: String,
+    fontSizeSp: Float,
+    style: TextStyle,
+    maxLines: Int,
+    overflow: TextOverflow,
+) {
+    val repository = LocalBayaanRepository.current
+    val preferences = repository?.observePreferences()?.collectAsStateWithLifecycle()?.value
+    val appSettings = repository?.observeAppSettings()?.collectAsStateWithLifecycle()?.value
+    val font = rememberMushafFontFamily(
+        script = collectionPreviewScript(preferences?.mushafScript ?: MushafScript.MADANI_1421, RewayahId.HAFS),
+        rewayah = RewayahId.HAFS,
+    )
+    val isDark = Bayaan.colors.isDark
+    val highlight = preferences?.allahNameHighlightColorKey
+        ?.let { BayaanSemantic.AllahHighlight.fromId(it).color(isDark) }
+    val annotated = remember(text, highlight, repository) {
+        if (highlight == null || repository == null) {
+            AnnotatedString(text)
+        } else {
+            val spans = runCatching { repository.findTextAllahNameSpans(text) }.getOrDefault(emptyList())
+            tintAllahNames(text, spans, highlight)
+        }
+    }
+    var layout by remember(annotated) { mutableStateOf<TextLayoutResult?>(null) }
+    Text(
+        text = annotated,
+        style = style.copy(fontFamily = font),
+        maxLines = maxLines,
+        overflow = overflow,
+        onTextLayout = { layout = it },
+        modifier = Modifier
+            .fillMaxWidth()
+            .arabicTextWeight(MushafTextWeight.fromId(appSettings?.arabicTextWeight), fontSizeSp) { layout },
+    )
 }
 
 // ── 9. Segmented Translation & Transliteration Text (`AdhkarLatinText.tsx`) ───
