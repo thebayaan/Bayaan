@@ -3,14 +3,8 @@ package com.bayaan.nativeapp.ui.navigation
 import android.content.Context
 import com.bayaan.nativeapp.core.BayaanApplication
 import com.bayaan.nativeapp.core.BayaanRepository
-import com.bayaan.nativeapp.core.model.MushafScript
-import com.bayaan.nativeapp.core.model.RewayahId
-import com.bayaan.nativeapp.core.model.VerseKey
-import com.bayaan.nativeapp.core.toFfi
 import com.bayaan.nativeapp.widget.WidgetEngineLocator
 import java.util.TimeZone
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
 private const val ADHKAR_SESSION_PREF_KEY: String = "adhkar-session-v1"
@@ -60,22 +54,4 @@ internal suspend fun resolvePersistedAdhkarPlayingTarget(
         null
     }
     return listId to dhikrId
-}
-
-/** The page of the first word a search matched: a long ayah can run over several pages. */
-internal suspend fun pageOfMatchedWord(
-    context: Context,
-    script: MushafScript,
-    rewayah: RewayahId,
-    verse: VerseKey,
-    words: List<Int>,
-): Int? {
-    val first = words.minOrNull() ?: return null
-    val engine = (context.applicationContext as? BayaanApplication)?.nativeEngine?.engine ?: return null
-    return withContext(Dispatchers.IO) {
-        runCatching {
-            engine.mushafVerseWords(script.toFfi(), rewayah.toFfi(), verse.toFfi())
-                .firstOrNull { it.position.toInt() == first }?.pageNumber?.toInt()
-        }.getOrNull()
-    }
 }

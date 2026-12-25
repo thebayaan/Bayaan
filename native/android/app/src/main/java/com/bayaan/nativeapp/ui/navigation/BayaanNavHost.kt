@@ -197,11 +197,10 @@ fun BayaanNavHost(
     }
 
     val openQuranHit: (VerseKey, List<Int>) -> Unit =
-        remember(repository, prefs.mushafScript, prefs.rewayah, navigateToMushafPage) {
+        remember(repository, prefs.mushafScript, navigateToMushafPage) {
             { verseKey, words ->
                 scope.launch {
-                    val page = pageOfMatchedWord(context, prefs.mushafScript, prefs.rewayah, verseKey, words)
-                        ?: repository.getPageForVerse(verseKey, prefs.mushafScript)
+                    val page = repository.getPageForVerse(verseKey, prefs.mushafScript)
                     withContext(Dispatchers.Main.immediate) {
                         MushafSearchFlash.offer(verseKey, words)
                         navigateToMushafPage(page, verseKey)
