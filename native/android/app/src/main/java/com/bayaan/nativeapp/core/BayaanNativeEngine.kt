@@ -426,6 +426,7 @@ interface BayaanNativeEngine : NativeUserDataStore {
         surah: Int,
         json: String,
     ): FfiUnifiedAudioTransition
+    fun mushafPlayerProvideCachedTimestamps(rewayatId: String, surah: Int): FfiUnifiedAudioTransition?
     fun mushafPlayerCompleteTimingVote(
         rewayatId: String,
         timedOut: Boolean,

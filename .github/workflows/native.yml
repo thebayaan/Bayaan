@@ -418,6 +418,24 @@ jobs:
           # Shown on the run page while the job is still going.
           grep "error:" errors.txt | head -10 | sed "s|^$PWD/|::error::|; t; s|^|::error::|" || true
 
+      # As in the Android start job, one bundled recitation gets verse timings, so the reader
+      # can play in the simulator. Only after the tests, which read the real file.
+      - name: Mark a recitation with verse timings
+        if: success() || steps.tests.outcome == 'failure'
+        run: |
+          python3 - <<'EOF'
+          import json
+
+          path = "ios/BayaanApp/Resources/bayaan_data/data/reciters-fallback.json"
+          with open(path, encoding="utf-8") as file:
+              reciters = json.load(file)
+          mishary = next(r for r in reciters if r["name"] == "Mishary Alafasi")
+          hafs = next(r for r in mishary["rewayat"] if r["name"].startswith("Hafs"))
+          hafs["has_timestamps"] = True
+          with open(path, "w", encoding="utf-8") as file:
+              json.dump(reciters, file, ensure_ascii=False)
+          EOF
+
       # The app is built even when a test fails, so one run reports both.
       - name: Rust XCFramework (simulator slice)
         id: xcframework
