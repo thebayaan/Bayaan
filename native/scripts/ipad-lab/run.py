@@ -3,7 +3,7 @@ APP, OUT = sys.argv[1], sys.argv[2]
 os.makedirs(OUT, exist_ok=True)
 FULL = "zstack+id+opacity+hits+a11y"
 RUNS = {
-    "iPad Pro 13": ["real", "real+cold"],
+    "iPad Pro 13": ["real", "real+cold", FULL + "+nested+deep", FULL + "+nested+deep+path"],
     "iPhone": ["real"],
 }
 devices = json.loads(subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "-j"]))["devices"]
