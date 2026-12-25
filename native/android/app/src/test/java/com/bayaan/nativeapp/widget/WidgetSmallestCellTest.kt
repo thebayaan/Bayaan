@@ -12,7 +12,11 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.compose.ui.unit.DpSize
+import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.preferencesOf
+import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.compose
@@ -78,7 +82,12 @@ class WidgetSmallestCellTest {
     }
 
     /** The widget's real view, laid out in a cell of [size]. */
-    private fun show(widget: GlanceAppWidget, size: DpSize, widgetId: Int = nextWidgetId++): View {
+    private fun show(
+        widget: GlanceAppWidget,
+        size: DpSize,
+        widgetId: Int = nextWidgetId++,
+        state: Preferences = emptyPreferences(),
+    ): View {
         val id = requireNotNull(
             GlanceAppWidgetManager(context).getGlanceIdBy(
                 Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId),
@@ -86,7 +95,7 @@ class WidgetSmallestCellTest {
         )
         val views = runBlocking {
             withContext(Dispatchers.Default) {
-                withTimeout(15_000L) { widget.compose(context, id, size = size, state = emptyPreferences()) }
+                withTimeout(15_000L) { widget.compose(context, id, size = size, state = state) }
             }
         }
         val host = FrameLayout(context)
@@ -232,8 +241,13 @@ class WidgetSmallestCellTest {
         // The widget itself with the longest one, in both low layouts.
         val problems = mutableListOf<String>()
         WidgetEngineGateway.refreshSnapshotFromEngine(context, engine, ayat.values.maxBy { it.second.length }.first, utc)
+        // As pushed: what is only stored, the widget brings up to today's verse.
+        val pushed = preferencesOf(
+            stringPreferencesKey("situational") to requireNotNull(WidgetStorage.readSituationalJson(context)),
+            longPreferencesKey("pushedAt") to 1L,
+        )
         for (size in listOf(WidgetSizes.SMALL, WidgetSizes.MEDIUM)) {
-            val view = show(requireNotNull(BayaanWidgetSyncManager.widgetForKind(FfiWidgetKind.AYAH_OF_THE_DAY)), size)
+            val view = show(requireNotNull(BayaanWidgetSyncManager.widgetForKind(FfiWidgetKind.AYAH_OF_THE_DAY)), size, state = pushed)
             val scale = context.resources.configuration.fontScale
             save(view, "widget_cell_longest_ayah_${size.width.value.toInt()}_$scale")
             // Only the heading may end in dots, and only when the font is large.
