@@ -55,6 +55,7 @@ import com.bayaan.nativeapp.ui.components.icons.BayaanIcon
 import com.bayaan.nativeapp.ui.components.icons.BayaanIconImage
 import com.bayaan.nativeapp.ui.mushaf.MushafSearchFlash
 import com.bayaan.nativeapp.ui.theme.Bayaan
+import com.bayaan.nativeapp.ui.theme.windowDp
 import kotlinx.coroutines.launch
 
 /** Places worded the same that are shown as chips; the rest are counted. */
@@ -240,7 +241,7 @@ private fun FoundAyah(
             mapOf("surah" to surahName(strings, ayah.surah), "ayah" to strings.formatNumber(ayah.ayah)),
         ),
     )
-    val maxTextHeight = (LocalConfiguration.current.screenHeightDp * AYAH_MAX_HEIGHT_SHARE).dp
+    val maxTextHeight = windowDp(LocalConfiguration.current.screenHeightDp * AYAH_MAX_HEIGHT_SHARE)
     Column(Modifier.heightIn(max = maxTextHeight).verticalScroll(rememberScrollState())) { ayahText(ayah) }
     if (state.twins.isNotEmpty()) {
         SheetHint(strings.get("sheets:whichAyah.twinsTitle"))

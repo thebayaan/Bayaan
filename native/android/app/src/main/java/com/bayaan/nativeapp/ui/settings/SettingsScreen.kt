@@ -51,6 +51,7 @@ import com.bayaan.nativeapp.ui.components.LocalFloatingChromeBottomPadding
 import com.bayaan.nativeapp.ui.components.TabletLayout
 import com.bayaan.nativeapp.ui.resilience.PlayReviewHelper
 import com.bayaan.nativeapp.ui.theme.Bayaan
+import com.bayaan.nativeapp.ui.theme.RealDensity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -382,24 +383,26 @@ fun SettingsScreen(
                                 .background(Bayaan.colors.background),
                             contentAlignment = Alignment.TopCenter,
                         ) {
-                            TabletSettingsListColumn(
-                                isSplitMode = false,
-                                selectedRoute = null,
-                                appearanceMode = settings.appearanceMode,
-                                analyticsConsent = settings.analyticsConsent,
-                                appName = appName,
-                                canRateApp = canRateApp,
-                                showMigrationRow = showMigrationRow,
-                                onSelectAppearanceMode = ::selectAppearanceMode,
-                                onSelectRoute = { route -> navStack.add(route) },
-                                onOpenExternalLink = ::openExternalLink,
-                                onToggleAnalyticsConsent = ::toggleAnalyticsConsent,
-                                modifier = Modifier
-                                    .widthIn(max = SettingsTokens.DetailMaxWidth)
-                                    .fillMaxWidth()
-                                    .fillMaxHeight()
-                                    .testTag("settings_hub_phone"),
-                            )
+                            RealDensity {
+                                TabletSettingsListColumn(
+                                    isSplitMode = false,
+                                    selectedRoute = null,
+                                    appearanceMode = settings.appearanceMode,
+                                    analyticsConsent = settings.analyticsConsent,
+                                    appName = appName,
+                                    canRateApp = canRateApp,
+                                    showMigrationRow = showMigrationRow,
+                                    onSelectAppearanceMode = ::selectAppearanceMode,
+                                    onSelectRoute = { route -> navStack.add(route) },
+                                    onOpenExternalLink = ::openExternalLink,
+                                    onToggleAnalyticsConsent = ::toggleAnalyticsConsent,
+                                    modifier = Modifier
+                                        .widthIn(max = SettingsTokens.DetailMaxWidth)
+                                        .fillMaxWidth()
+                                        .fillMaxHeight()
+                                        .testTag("settings_hub_phone"),
+                                )
+                            }
                         }
                     } else {
                         SettingsHubPhoneContent(

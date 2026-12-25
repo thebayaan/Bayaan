@@ -69,6 +69,9 @@ import com.bayaan.nativeapp.ui.reciters.PlaylistPickerDialog
 import com.bayaan.nativeapp.ui.surahs.resolveDownloadExecutor
 import com.bayaan.nativeapp.ui.theme.Bayaan
 import com.bayaan.nativeapp.ui.theme.BayaanDimens
+import com.bayaan.nativeapp.ui.theme.InterfaceDensity
+import com.bayaan.nativeapp.ui.theme.RealDensity
+import com.bayaan.nativeapp.ui.theme.inWindowDp
 import com.bayaan.nativeapp.ui.uploads.UserUpload
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -572,7 +575,8 @@ fun FullPlayerSheet(
     val currentPaneContent by rememberUpdatedState(paneContent)
     val movablePane = remember {
         movableContentOf<PaddingValues, Boolean> { panePadding, allowImmersive ->
-            currentPaneContent(panePadding, allowImmersive)
+            // The text is scaled on a tablet too, unlike the cards around it.
+            InterfaceDensity(panePadding) { currentPaneContent(it, allowImmersive) }
         }
     }
     val headerCard: @Composable (Modifier) -> Unit = { cardModifier ->
@@ -609,125 +613,130 @@ fun FullPlayerSheet(
         )
     }
 
-    BoxWithConstraints(
-        modifier = modifier
-            .fillMaxSize()
-            .testTag("player_surface")
-            .onSizeChanged { dismissDrag.height = it.height.toFloat() }
-            .graphicsLayer { translationY = dismissDrag.offset }
-            .background(colors.background)
-            // Without a pointer node, touches on empty areas reach the screen behind the player.
-            .pointerInput(Unit) {}
-            .nestedScroll(dismissDrag.listConnection),
-    ) {
-        val isTwoColumn = maxWidth >= TwoColumnMinWidth
-        val allowImmersive = !isTwoColumn && !isTablet
-        val effectiveImmersive = overlay.immersive && allowImmersive
+    // RN draws the player of a tablet in plain numbers, that of a phone scaled.
+    val realTopInset = topInset.inWindowDp
+    val realBottomInset = bottomInset.inWindowDp
+    RealDensity(enabled = isTablet) {
+        BoxWithConstraints(
+            modifier = modifier
+                .fillMaxSize()
+                .testTag("player_surface")
+                .onSizeChanged { dismissDrag.height = it.height.toFloat() }
+                .graphicsLayer { translationY = dismissDrag.offset }
+                .background(colors.background)
+                // Without a pointer node, touches on empty areas reach the screen behind the player.
+                .pointerInput(Unit) {}
+                .nestedScroll(dismissDrag.listConnection),
+        ) {
+            val isTwoColumn = maxWidth.inWindowDp >= TwoColumnMinWidth
+            val allowImmersive = !isTwoColumn && !isTablet
+            val effectiveImmersive = overlay.immersive && allowImmersive
 
-        // Where the cards never cover the text there is nothing to hide.
-        LaunchedEffect(allowImmersive, overlay.immersive) {
-            if (!allowImmersive && overlay.immersive) overlay = overlay.copy(immersive = false)
-        }
+            // Where the cards never cover the text there is nothing to hide.
+            LaunchedEffect(allowImmersive, overlay.immersive) {
+                if (!allowImmersive && overlay.immersive) overlay = overlay.copy(immersive = false)
+            }
 
-        // The screen under the player keeps its own status bar, so leaving puts back what was there.
-        val latestIsDark by rememberUpdatedState(isDarkTheme)
-        DisposableEffect(view, context) {
-            val controller = context.findActivity()?.window?.let { WindowCompat.getInsetsController(it, view) }
-            val wasVisible = ViewCompat.getRootWindowInsets(view)
-                ?.isVisible(WindowInsetsCompat.Type.statusBars()) ?: true
-            val wasLight = controller?.isAppearanceLightStatusBars
-            val wasDark = isDarkTheme
-            onDispose {
-                if (controller == null) return@onDispose
-                if (wasVisible) {
-                    controller.show(WindowInsetsCompat.Type.statusBars())
-                } else {
-                    controller.hide(WindowInsetsCompat.Type.statusBars())
+            // The screen under the player keeps its own status bar, so leaving puts back what was there.
+            val latestIsDark by rememberUpdatedState(isDarkTheme)
+            DisposableEffect(view, context) {
+                val controller = context.findActivity()?.window?.let { WindowCompat.getInsetsController(it, view) }
+                val wasVisible = ViewCompat.getRootWindowInsets(view)
+                    ?.isVisible(WindowInsetsCompat.Type.statusBars()) ?: true
+                val wasLight = controller?.isAppearanceLightStatusBars
+                val wasDark = isDarkTheme
+                onDispose {
+                    if (controller == null) return@onDispose
+                    if (wasVisible) {
+                        controller.show(WindowInsetsCompat.Type.statusBars())
+                    } else {
+                        controller.hide(WindowInsetsCompat.Type.statusBars())
+                    }
+                    if (wasLight != null && wasDark == latestIsDark) controller.isAppearanceLightStatusBars = wasLight
                 }
-                if (wasLight != null && wasDark == latestIsDark) controller.isAppearanceLightStatusBars = wasLight
             }
-        }
-        LaunchedEffect(view, context, isDarkTheme, effectiveImmersive) {
-            val window = context.findActivity()?.window ?: return@LaunchedEffect
-            val controller = WindowCompat.getInsetsController(window, view)
-            controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            controller.isAppearanceLightStatusBars = !isDarkTheme
-            if (effectiveImmersive) {
-                controller.hide(WindowInsetsCompat.Type.statusBars())
-            } else {
-                controller.show(WindowInsetsCompat.Type.statusBars())
+            LaunchedEffect(view, context, isDarkTheme, effectiveImmersive) {
+                val window = context.findActivity()?.window ?: return@LaunchedEffect
+                val controller = WindowCompat.getInsetsController(window, view)
+                controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                controller.isAppearanceLightStatusBars = !isDarkTheme
+                if (effectiveImmersive) {
+                    controller.hide(WindowInsetsCompat.Type.statusBars())
+                } else {
+                    controller.show(WindowInsetsCompat.Type.statusBars())
+                }
             }
-        }
 
-        if (isTablet) {
-            TabletPlayerLayout(
-                controls = TabletPlayerControls(
-                    state = state,
-                    positionMs = positionMs,
-                    actions = actions,
-                    track = track,
-                    title = trackText.title,
-                    artist = trackText.artist,
-                    rewayah = rememberTrackRewayahLabel(track, details),
-                    numbering = numbering,
-                    language = language,
-                    isLoved = isLoved,
-                    onToggleLove = handleToggleLove.takeIf { canLove },
-                    onOpenReciter = openReciter,
-                    isRepeatStudioActive = repeatStudioActive,
-                    isAmbientActive = ambientActive,
-                    onSpeedPress = { overlay = overlay.reduce(PlayerOverlayEvent.OpenSheet(PlayerSheet.SPEED)) },
-                    onRepeatStudioPress = {
-                        repeatSeed = null
-                        overlay = overlay.reduce(PlayerOverlayEvent.OpenSheet(PlayerSheet.REPEAT_STUDIO))
-                    },
-                    onSleepTimerPress = {
-                        overlay = overlay.reduce(PlayerOverlayEvent.OpenSheet(PlayerSheet.SLEEP_TIMER))
-                    },
-                    onAmbientPress = { overlay = overlay.reduce(PlayerOverlayEvent.OpenSheet(PlayerSheet.AMBIENT)) },
-                    isFollowAlongAvailable = followAlongSupported,
-                    isFollowAlongActive = prefs.followAlongEnabled && overlay.followAlongLocked,
-                    onFollowAlongPress = handleFollowAlongPress,
-                    onDisplayOptionsPress = {
-                        if (repository != null) {
-                            overlay = overlay.reduce(PlayerOverlayEvent.OpenSheet(PlayerSheet.DISPLAY_OPTIONS))
-                        }
-                    },
-                    onClose = onDismiss,
-                    moreButton = if (options.isEmpty()) null else moreButton,
-                ),
-                pane = pane,
-                dismissDrag = dismissDrag,
-                paneSwitcher = paneSwitcher,
-                noticePill = noticePill,
-                movablePane = movablePane,
-                topInset = topInset,
-                bottomInset = bottomInset,
-            )
-        } else if (isTwoColumn) {
-            PlayerTwoColumnLayout(
-                dismissDrag = dismissDrag,
-                headerCard = headerCard,
-                noticePill = noticePill,
-                controlsCardContent = controlsCardContent,
-                movablePane = movablePane,
-            )
-        } else {
-            PlayerStackedLayout(
-                movablePane = movablePane,
-                topScrimTotalHeight = topScrimTotalHeight,
-                bottomSolidHeight = bottomSolidHeight,
-                allowImmersive = allowImmersive,
-                effectiveImmersive = effectiveImmersive,
-                bottomFadeHeight = bottomFadeHeight,
-                bottomScrimTotalHeight = bottomScrimTotalHeight,
-                headerCard = headerCard,
-                dismissDrag = dismissDrag,
-                noticePill = noticePill,
-                density = density,
-                controlsCardHeightState = controlsCardHeightState,
-                controlsCardContent = controlsCardContent,
-            )
+            if (isTablet) {
+                TabletPlayerLayout(
+                    controls = TabletPlayerControls(
+                        state = state,
+                        positionMs = positionMs,
+                        actions = actions,
+                        track = track,
+                        title = trackText.title,
+                        artist = trackText.artist,
+                        rewayah = rememberTrackRewayahLabel(track, details),
+                        numbering = numbering,
+                        language = language,
+                        isLoved = isLoved,
+                        onToggleLove = handleToggleLove.takeIf { canLove },
+                        onOpenReciter = openReciter,
+                        isRepeatStudioActive = repeatStudioActive,
+                        isAmbientActive = ambientActive,
+                        onSpeedPress = { overlay = overlay.reduce(PlayerOverlayEvent.OpenSheet(PlayerSheet.SPEED)) },
+                        onRepeatStudioPress = {
+                            repeatSeed = null
+                            overlay = overlay.reduce(PlayerOverlayEvent.OpenSheet(PlayerSheet.REPEAT_STUDIO))
+                        },
+                        onSleepTimerPress = {
+                            overlay = overlay.reduce(PlayerOverlayEvent.OpenSheet(PlayerSheet.SLEEP_TIMER))
+                        },
+                        onAmbientPress = { overlay = overlay.reduce(PlayerOverlayEvent.OpenSheet(PlayerSheet.AMBIENT)) },
+                        isFollowAlongAvailable = followAlongSupported,
+                        isFollowAlongActive = prefs.followAlongEnabled && overlay.followAlongLocked,
+                        onFollowAlongPress = handleFollowAlongPress,
+                        onDisplayOptionsPress = {
+                            if (repository != null) {
+                                overlay = overlay.reduce(PlayerOverlayEvent.OpenSheet(PlayerSheet.DISPLAY_OPTIONS))
+                            }
+                        },
+                        onClose = onDismiss,
+                        moreButton = if (options.isEmpty()) null else moreButton,
+                    ),
+                    pane = pane,
+                    dismissDrag = dismissDrag,
+                    paneSwitcher = paneSwitcher,
+                    noticePill = noticePill,
+                    movablePane = movablePane,
+                    topInset = realTopInset,
+                    bottomInset = realBottomInset,
+                )
+            } else if (isTwoColumn) {
+                PlayerTwoColumnLayout(
+                    dismissDrag = dismissDrag,
+                    headerCard = headerCard,
+                    noticePill = noticePill,
+                    controlsCardContent = controlsCardContent,
+                    movablePane = movablePane,
+                )
+            } else {
+                PlayerStackedLayout(
+                    movablePane = movablePane,
+                    topScrimTotalHeight = topScrimTotalHeight,
+                    bottomSolidHeight = bottomSolidHeight,
+                    allowImmersive = allowImmersive,
+                    effectiveImmersive = effectiveImmersive,
+                    bottomFadeHeight = bottomFadeHeight,
+                    bottomScrimTotalHeight = bottomScrimTotalHeight,
+                    headerCard = headerCard,
+                    dismissDrag = dismissDrag,
+                    noticePill = noticePill,
+                    density = density,
+                    controlsCardHeightState = controlsCardHeightState,
+                    controlsCardContent = controlsCardContent,
+                )
+            }
         }
     }
 

@@ -99,14 +99,6 @@ internal fun resolveUnicodePreviewScript(script: MushafScript): MushafScript = w
     -> MushafScript.MADANI_1421
 }
 
-/** Exact `moderateScale` factor (`develop-ref/utils/scale.ts:27-67`, guideline base `350dp`, tablet cap `430dp`). */
-internal fun readingThemeModerateScaleFactor(widthDp: Int, heightDp: Int): Float {
-    val isTablet = TabletLayout.usesSidebar(widthDp, heightDp)
-    val shortSide = if (isTablet) 430f else minOf(widthDp, heightDp).coerceAtLeast(320).toFloat()
-    val ratio = shortSide / 350f
-    return (1f + (ratio - 1f) * 0.5f).coerceIn(0.95f, 1.15f)
-}
-
 /**
  * Production Reading Theme screen matching `develop-ref/components/ReadingThemeContent.tsx` 1:1:
  * - Hydrates all 14 canonical themes (7 light + 7 dark) strictly from Rust `getReadingThemes()`.
@@ -184,11 +176,8 @@ fun ReadingThemePage(
 
     val configuration = LocalConfiguration.current
     val isTablet = TabletLayout.usesSidebar(configuration.screenWidthDp, configuration.screenHeightDp)
-    val msFactor = remember(configuration.screenWidthDp, configuration.screenHeightDp) {
-        readingThemeModerateScaleFactor(configuration.screenWidthDp, configuration.screenHeightDp)
-    }
-    val chipWidth = (60f * msFactor).dp
-    val chipHeight = (72f * msFactor).dp
+    val chipWidth = 60.dp
+    val chipHeight = 72.dp
 
     val scheherazadeFont = rememberScheherazadeFontFamily()
     val previewQuranFont = rememberMushafFontFamily(

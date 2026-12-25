@@ -56,6 +56,7 @@ import com.bayaan.nativeapp.ui.components.LocalFloatingChromeBottomPadding
 import com.bayaan.nativeapp.ui.home.HomeSession
 import com.bayaan.nativeapp.ui.player.collectStateWithoutPlace
 import com.bayaan.nativeapp.ui.theme.Bayaan
+import com.bayaan.nativeapp.ui.theme.inWindowDp
 import com.bayaan.nativeapp.widget.WidgetUpdater
 import java.io.File
 import kotlinx.coroutines.CoroutineDispatcher
@@ -596,7 +597,8 @@ fun AdhkarHubContent(
                 .fillMaxWidth(),
         ) {
             val totalWidth = maxWidth
-            val isTablet = totalWidth >= 600.dp
+            val windowWidth = maxWidth.inWindowDp
+            val isTablet = windowWidth >= 600.dp
 
             val horizontalPadding: Dp
             val gap: Dp
@@ -606,13 +608,13 @@ fun AdhkarHubContent(
 
             if (isTablet) {
                 horizontalPadding = when {
-                    totalWidth >= 1280.dp -> 40.dp
-                    totalWidth >= 900.dp -> 32.dp
+                    windowWidth >= 1280.dp -> 40.dp
+                    windowWidth >= 900.dp -> 32.dp
                     else -> 24.dp
                 }
                 gap = when {
-                    totalWidth >= 1280.dp -> 24.dp
-                    totalWidth >= 900.dp -> 20.dp
+                    windowWidth >= 1280.dp -> 24.dp
+                    windowWidth >= 900.dp -> 20.dp
                     else -> 16.dp
                 }
                 val available = (totalWidth - horizontalPadding * 2).coerceAtLeast(320.dp)
@@ -621,7 +623,7 @@ fun AdhkarHubContent(
                 val imageHeight = cardWidth * (2f / 3f)
                 cardHeight = imageHeight + 48.dp
             } else {
-                horizontalPadding = if (totalWidth < 375.dp) 12.dp else 16.dp
+                horizontalPadding = if (windowWidth < 375.dp) 12.dp else 16.dp
                 gap = 8.dp
                 columns = 2
                 val available = (totalWidth - horizontalPadding * 2).coerceAtLeast(200.dp)
