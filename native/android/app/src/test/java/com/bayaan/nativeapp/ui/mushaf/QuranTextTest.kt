@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bayaan.nativeapp.core.StagedRustTestHarness
 import com.bayaan.nativeapp.core.createMainThreadAndroidComposeRule
+import com.bayaan.nativeapp.core.model.MushafScript
 import com.bayaan.nativeapp.core.model.RewayahId
 import com.bayaan.nativeapp.core.model.VerseKey
 import com.bayaan.nativeapp.ui.study.RustTajweedFormatter
@@ -103,6 +104,55 @@ class QuranTextTest {
             assertTrue("coloured by spans, $font moves its marks", misplaced(plain, spans) > 100)
         }
     }
+
+    /** 2:3: the waw of "as-salah" is silent and grey, the small alef over it is recited and has its own colour. */
+    @Test
+    fun aMarkKeepsItsOwnColourOverASilentLetter() = StagedRustTestHarness.openHydratedSession(
+        tempRoot = tempFolder.newFolder(),
+        seedSampleTranslationsAndTafseer = false,
+    ).use { session ->
+        compose.setContent {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                Box(Modifier.fillMaxSize().background(Color.White).padding(16.dp)) { shown() }
+            }
+        }
+        val verse = runBlocking { session.repository.getVerseArabicText(RewayahId.HAFS, VerseKey(2, 3)) }
+        val word = verse.split(' ').single { "\u0648\u0670" in it }
+        val alef = word.indexOf('\u0670')
+        val coloured = buildAnnotatedString {
+            append(word)
+            addStyle(SpanStyle(color = Color.Red), alef - 1, alef)
+            addStyle(SpanStyle(color = Color.Blue), alef, alef + 1)
+        }
+        val fonts = File(compose.activity.filesDir, "bayaan_data/fonts").apply { mkdirs() }
+        for ((script, name) in listOf(
+            MushafScript.MADANI_1405 to "DigitalKhattQuranicV1.otf",
+            MushafScript.MADANI_1421 to "DigitalKhattFont.otf",
+            MushafScript.INDO_PAK to "DigitalKhattIndoPak.otf",
+        )) {
+            val font = File(session.assetsDir, "fonts/$name").copyTo(File(fonts, name), overwrite = true)
+            val family = FontFamily(Typeface.createFromFile(font))
+
+            @Composable
+            fun Word(text: AnnotatedString) = QuranText(text = text, color = Color.Black, fontSizeSp = 60f, fontFamily = family)
+            val plain = draw { Word(AnnotatedString(word)) }
+            val withoutMarksFont = draw { Word(coloured) }
+            assertEquals("$name: no colour that is not the mark's", 0, withoutMarksFont.count(::isRed))
+            MarksFont.remember(family, script)
+            draw { Text("") }
+            draw { Word(coloured) }
+            // The copy is made in the background.
+            compose.waitUntil(20_000) { draw { Word(coloured) }.any(::isBlue) }
+            val inColours = draw { Word(coloured) }
+            assertTrue("$name: the alef is blue", inColours.count(::isBlue) > 40)
+            assertTrue("$name: the waw is red", inColours.count(::isRed) > 150)
+            assertEquals("$name: ink that is lost or moved", 0, plain.indices.count { isPaper(plain[it]) && !isPaper(inColours[it]) })
+        }
+    }
+
+    private fun isRed(pixel: Int): Boolean = (pixel shr 16 and 0xFF) > 200 && (pixel and 0xFF) < 80 && (pixel shr 8 and 0xFF) < 80
+
+    private fun isBlue(pixel: Int): Boolean = (pixel and 0xFF) > 200 && (pixel shr 16 and 0xFF) < 80 && (pixel shr 8 and 0xFF) < 80
 
     @Test
     fun aLaterSpanLiesOverAnEarlierOne() {

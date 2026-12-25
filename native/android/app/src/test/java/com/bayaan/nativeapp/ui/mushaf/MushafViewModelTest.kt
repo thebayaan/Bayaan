@@ -992,6 +992,32 @@ class MushafViewModelTest {
         assertEquals(0, both.rangeRepeat)
     }
 
+    // @ai-start
+    @Test
+    fun aRangeOfAnotherRewayahIsStillKnownWhenTheReaderOpensAgain() = withPlayback("kept_units") { session, viewModel, bridge ->
+        viewModel.setRewayah(RewayahId.WARSH)
+        advanceUntilIdle()
+        // Warsh 1:7 is the second part of Hafs 1:7.
+        viewModel.configureAbRepeat(VerseKey(1, 7), unitKeys = listOf("1:7"))
+        advanceUntilIdle()
+        bridge.playMushaf(VerseKey(1, 7), range = VerseKey(1, 7) to VerseKey(1, 7))
+        advanceUntilIdle()
+        val chosen = RewayahId.WARSH to ("1:7" to "1:7")
+        assertEquals(chosen, viewModel.repeatedUnitKeys)
+
+        val (store, again) = createManagedViewModel(1, null, session, bridge)
+        try {
+            advanceUntilIdle()
+            assertEquals(chosen, again.repeatedUnitKeys)
+            bridge.playMushaf(VerseKey(1, 5), range = VerseKey(1, 5) to VerseKey(1, 6))
+            advanceUntilIdle()
+            assertNull("another range plays", again.repeatedUnitKeys)
+        } finally {
+            store.clear()
+        }
+    }
+    // @ai-end
+
     @Test
     fun transportButtonsDriveTheMushafSession() = withPlayback("transport") { _, viewModel, bridge ->
         bridge.playMushaf(VerseKey(2, 5))

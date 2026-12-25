@@ -445,6 +445,30 @@ class BayaanPlaybackControllerTimingsTest : BayaanPlaybackControllerTestBase() {
     }
 
     @Test
+    fun aRepeatOfTheSurahBeforeGoesBackToItAndItsVerse() = runTest {
+        TestBayaanRepository().use { repo ->
+            repo.cacheTimings("repeat_before", "alafasy-hafs", surah = 111, verses = 5, startMs = 0L)
+            val harness = createControllerHarness(repo = repo)
+            val queue = listOf(111, 110).map { sampleSurahTrack(surah = it, source = AudioSourceKind.MAIN) }
+            harness.controller.dispatchSuspending(AudioCommand.LoadQueue(AudioSourceKind.MAIN, queue, startIndex = 1))
+            runCurrent()
+            assertEquals(110, harness.controller.uiState.value.currentTrack?.surah)
+
+            // What Repeat Settings send when the next surah began while they were open.
+            harness.controller.dispatchSuspending(AudioCommand.SelectQueueIndex(0))
+            val request = repeatRequest(AudioSourceKind.MAIN, surah = 111, from = 3, to = 3)
+            harness.controller.dispatchSuspending(AudioCommand.StartRepeatStudio(request.copy(rawTimings = emptyList())))
+            runCurrent()
+
+            val state = harness.controller.uiState.value
+            assertEquals(111, state.currentTrack?.surah)
+            assertTrue(state.repeatStudio.isActive)
+            assertEquals(2_000L, harness.engine.currentPositionMs)
+            assertTrue(harness.engine.isPlaying)
+        }
+    }
+
+    @Test
     fun repeatStudioDeferredFromAyahGreaterThanOneSeeksImmediatelyOnTimingArrival() = runTest {
         TestBayaanRepository().use { repo ->
             val harness = createControllerHarness(repo = repo)

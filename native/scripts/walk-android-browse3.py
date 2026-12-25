@@ -72,13 +72,18 @@ def open_search(typed):
 def search_roots_and_references():
     """A root chip narrows the verses, "2:255" finds the verse, and the verse is in the recent searches.
 
-    `adb` types only Latin letters: "hgwfv" are the keys of the Arabic word for patience.
+    `adb` types only Latin letters: "wfv" are the keys of the Arabic word for patience.
     """
-    open_search("hgwfv")
+    open_search("wfv")
+    root = find(re.compile("ص ب ر"))
     save("search-root")
-    find(re.compile("ص.?ب.?ر"))
+    tap_at(root)
+    find(RESULT, seconds=30)
+    time.sleep(2)
+    save("search-root-opened")
     shown = labels()
-    print(f"        for the word: {shown[:14]}", flush=True)
+    print(f"        for the root: {[text[:40] for text in shown[:14]]}", flush=True)
+    expect(any("ص ب ر" in text for text in shown), "the search is not for the root")
 
     open_search("2:255")
     hits = [e for e in elements() if "EditText" not in e.kind and re.search(r"2:255", e.description or e.text)]
@@ -111,7 +116,7 @@ def reciters_by_rewayah():
     time.sleep(2)
     everyone = count()
     save("browse-all")
-    tap("Nafi")
+    tap("Nafi'")
     tap("Warsh")
     time.sleep(2)
     warsh = count()
@@ -191,9 +196,11 @@ def heroes():
 
 def cards_on_home():
     """The menu of a "Continue Listening" card, and clearing the shelf."""
-    for name in ("An-Nas", "Al-Falaq"):
-        listening.play_surah(name)
-        time.sleep(6)
+    # The shelf keeps one card for each reciter.
+    listening.play_surah("An-Nas")
+    time.sleep(6)
+    listening.play_surah("Al-Falaq", slug=lists.OTHER_SLUG, name=OTHER)
+    time.sleep(6)
     headset("pause")
     open_tab("Home")
     find("Continue Listening")
@@ -235,7 +242,7 @@ def reading_themes():
     def open_themes():
         open_tab("Settings")
         tap("Mushaf Settings")
-        section = scroll_to("Reading Theme")
+        section = scroll_to("READING THEME")
         # The row with the name of the theme is the next thing under the heading.
         rows = [e for e in elements() if e.text and e.center[1] > section.center[1]]
         tap_at(min(rows, key=lambda e: e.center[1]))
@@ -296,6 +303,7 @@ def reciter_page_details():
     tap("Remove from Loved")
     field = [e for e in elements() if e.says("Search")]
     tap_at(min(field, key=lambda e: e.center[1]))
+    tap("Search surahs")
     type_text("mulk")
     time.sleep(2)
     save("reciter-search")
@@ -338,7 +346,7 @@ def about_the_app():
     find("Our Mission")
     save("about")
     open_row("Credits")
-    find("Quran Data")
+    find("QURAN DATA")
     save("credits")
     wrong = []
     for name, address in (
@@ -380,7 +388,7 @@ def tablet():
         open_link("bayaan://search")
         tap(re.compile(""), kind="EditText")
         type_text("kahf")
-        tap(re.compile("^Surah Al-Kahf,"))
+        tap(re.compile("^Surah Al-Kahf,"), seconds=60)
         find(re.compile(r"^Page 293\b"))
         save("tablet-opened")
     finally:
@@ -392,7 +400,7 @@ def welcome_to_the_end():
     shell(f"pm clear {PACKAGE}")
     shell(f"am start -W -n {walk.ACTIVITY}")
     find("Welcome to Bayaan", seconds=90)
-    for _ in range(12):
+    for _ in range(20):
         if shows("Get Started"):
             break
         tap("Next")
@@ -420,4 +428,4 @@ FLOWS = [
 
 
 if __name__ == "__main__":
-    sys.exit(listening.start(FLOWS, "browse3", __doc__))
+    sys.exit(listening.start([lists.guarded(flow) for flow in FLOWS], "browse3", __doc__))

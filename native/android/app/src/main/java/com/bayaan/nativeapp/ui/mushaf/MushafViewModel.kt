@@ -86,7 +86,8 @@ class MushafViewModel(
     internal var restartOnResume = false
 
     /** The first and last verse of the running range in the numbering of the rewayah it was chosen in. */
-    internal var repeatedUnitKeys: Pair<RewayahId, Pair<String, String>>? = null
+    internal val repeatedUnitKeys: Pair<RewayahId, Pair<String, String>>?
+        get() = RepeatedUnits.of(playerBridge, _uiState.value.repeatRangeStart, _uiState.value.repeatRangeEnd)
 
     /** A Mushaf start or surah change is waiting for verse timings. */
     internal val mushafChoiceWrites = Mutex()

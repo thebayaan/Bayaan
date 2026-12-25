@@ -94,12 +94,13 @@ def hold(element):
 # ── The app ──────────────────────────────────────────────────────────────────────────────────────
 
 
-def scroll_to(wanted, swipes=12):
+def scroll_to(wanted, swipes=30):
     for _ in range(swipes):
         for element in elements():
-            if element.says(wanted) and element.box[3] < 1900:
+            # Neither under the title and the tabs nor under the small player.
+            if element.says(wanted) and element.center[1] > 520 and element.box[3] < 2020:
                 return element
-        shell("input swipe 540 1500 540 800 400")
+        shell("input swipe 540 1800 540 700 500")
         time.sleep(1)
     raise Failed(f"nothing in the list says '{getattr(wanted, 'pattern', wanted)}'")
 
@@ -115,16 +116,16 @@ def surah_row(name):
     return scroll_to(re.compile(rf"^Surah {name},"))
 
 
-def play_surah(name, **page):
+def play_surah(surah, **page):
     reciter_page(**page)
-    x, y = surah_row(name).center
+    x, y = surah_row(surah).center
     shell(f"input tap {x} {y}")
-    wait_for_title(name)
+    wait_for_title(surah)
 
 
-def play_rewayah(name, rewayah):
+def play_rewayah(name, rewayah, order="Desc"):
     """Plays a surah of a reciter who has it in several rewayat."""
-    reciter_page(slug="mahmoud-khalil-al-hussary", name="Mahmoud Khalil Al-Hussary")
+    reciter_page(slug="mahmoud-khalil-al-hussary", name="Mahmoud Khalil Al-Hussary", order=order)
     tap(re.compile(f"^{rewayah}"))
     time.sleep(2)
     x, y = surah_row(name).center
@@ -159,6 +160,29 @@ def seek_to(share):
     """Taps the full player's bar at a share of the recitation."""
     left, top, right, bottom = find("Playback").box
     shell(f"input tap {int(left + (right - left) * share)} {(top + bottom) // 2}")
+    time.sleep(3)
+
+
+def tap_menu(wanted):
+    """Taps an entry of an open drop-down menu. It is a window of its own, which only `--windows` shows."""
+    end = time.monotonic() + 20
+    while time.monotonic() < end:
+        for element in elements("--windows"):
+            if element.says(wanted):
+                shell("input tap {} {}".format(*element.center))
+                time.sleep(1.5)
+                return
+        time.sleep(1)
+    raise Failed(f"no menu says '{wanted}'")
+
+
+def pick_file(name):
+    """Chooses a file of the phone's downloads in the system's file picker."""
+    if not shows(re.compile(f"^{name}")):
+        tap("Show roots")
+        tap("Downloads")
+    save("file-picker")
+    tap(re.compile(f"^{name}"), seconds=30)
     time.sleep(3)
 
 
@@ -216,16 +240,16 @@ def download_and_play_offline():
 
 def download_interrupted():
     """A download can be cancelled, and one that lost its network goes on by itself."""
-    network_speed("umts")
-    reciter_page()
-    surah_menu("Al-Mulk")
+    network_speed("edge")
+    reciter_page(order="Asc")
+    surah_menu("Al-Baqarah")
     tap("Download")
     open_tab("Collection")
     tap("Downloads")
-    find(re.compile("Al-Mulk"), seconds=15)
+    find(re.compile("Al-Baqarah"), seconds=15)
     save("downloading")
     tap("Cancel")
-    wait_for(lambda: not shows(re.compile(r"Downloading|\d+%")), 15, "the download goes on")
+    wait_for(lambda: not shows(re.compile("Al-Baqarah")), 15, "the download goes on")
     save("download-cancelled")
 
     reciter_page()
@@ -267,9 +291,7 @@ def import_recording(name):
     tap("Uploads")
     tap("Add Recitation")
     time.sleep(3)
-    save("file-picker")
-    tap(re.compile(f"^{name}"), seconds=30)
-    time.sleep(3)
+    pick_file(name)
     if not shows("Save"):
         if not shows("Edit Details"):
             tap("More options")
@@ -294,8 +316,9 @@ def upload():
     save("upload-playing")
     headset("pause")
     tap("More options")
-    tap("Delete Recitation")
+    tap("Delete")
     save("upload-delete")
+    find("Delete Recitation")
     tap("Delete")
     wait_for(lambda: not shows(re.compile("Walk recording")), 15, "the recording is still there")
 
@@ -303,16 +326,18 @@ def upload():
 def queue():
     """The queue takes surahs next and at the end, moves, removes, jumps and empties."""
     play_surah("An-Nas")
-    reciter_page()
+    # The short surahs would be over before the flow is.
+    headset("pause")
     surah_menu("Al-Kawthar")
     tap("Add to Queue")
-    surah_menu("Al-Asr")
+    reciter_page()
+    surah_menu("Al-'Asr")
     tap("Play Next")
     open_queue()
     names = upcoming()
     save("queue")
     print(f"        up next: {names}", flush=True)
-    expect(names and "Al-Asr" in names[0], f"Al-Asr is not next: {names}")
+    expect(names and "Al-'Asr" in names[0], f"Al-'Asr is not next: {names}")
     expect(len(names) > 2, "the queue is too short for the rest")
 
     tap(re.compile(f"^Remove {re.escape(names[1].split('. ', 1)[1])} from queue"))
@@ -322,7 +347,7 @@ def queue():
     # The handle has no name: it stands right of the button that removes the row.
     button = find(re.compile(f"^Remove {re.escape(without[1].split('. ', 1)[1])} from queue"))
     above = find(re.compile(f"^Remove {re.escape(without[0].split('. ', 1)[1])} from queue"))
-    x, y = button.box[2] + 60, button.center[1]
+    x, y = button.box[2] + 90, button.center[1]
     shell(f"input draganddrop {x} {y} {x} {above.center[1] - 40} 2000")
     time.sleep(3)
     moved = upcoming()
@@ -332,28 +357,30 @@ def queue():
     tap(moved[1])
     wait_for_title(moved[1].split(". ", 1)[1])
     tap("Clear")
-    find("Nothing up next")
+    wait_for(lambda: not upcoming(), 10, f"after clearing: {upcoming()}")
     save("queue-empty")
     expect(media()[0] == PLAYING, "emptying what follows stopped the surah that plays")
 
 
 def shuffle_and_repeat():
-    """Shuffle mixes what follows; repeat one starts the surah again, repeat all goes on after the last."""
-    play_surah("An-Nas")
-    open_queue()
-    before = upcoming()
+    """Shuffle mixes the surahs of a reciter; repeat starts the only surah again, and without it playback ends."""
+    reciter_page()
     tap("Shuffle")
-    time.sleep(2)
-    after = upcoming()
+    wait_for_media(PLAYING)
+    headset("pause")
+    open_queue()
+    order = [int(title.split(".")[0]) for title in upcoming()]
     save("shuffled")
-    if len(before) > 3:
-        expect(after != before, f"shuffle left the order: {after}")
-        tap("Shuffle")
-        time.sleep(2)
-        expect(upcoming() == before, f"without shuffle the order is {upcoming()}, not {before}")
+    print(f"        shuffled: {order}", flush=True)
+    steps = {after - before for before, after in zip(order, order[1:])}
+    expect(len(order) >= 3 and steps not in ({1}, {-1}), f"the order is {order}")
+    tap("Close player")
 
-    if shows("Clear"):
-        tap("Clear")
+    play_surah("An-Nas")
+    headset("pause")
+    open_queue()
+    tap("Clear")
+    headset("play")
     # Off, all, one.
     tap("Repeat")
     seek_to(0.97)
@@ -372,6 +399,7 @@ def shuffle_and_repeat():
 def repeat_verses():
     """The repeat settings play a verse of a short surah again and again, and nothing after it."""
     play_surah("Al-Ikhlas")
+    headset("pause")
     open_player()
     hold(find("Repeat"))
     find("Repeat Settings")
@@ -401,14 +429,14 @@ def speed_is_kept():
     open_player()
     tap(re.compile("^Playback Speed"))
     save("speeds")
-    tap("1.5x")
+    tap_menu("1.5x")
     wait_for(lambda: playback()[2] == 1.5, 10, f"it plays at {playback()[2]}")
     restart()
     play_surah("Al-Kahf", order="Asc")
     expect(playback()[2] == 1.5, f"after a restart it plays at {playback()[2]}")
     open_player()
     tap(re.compile("^Playback Speed"))
-    tap("1x")
+    tap_menu("1x")
     wait_for(lambda: playback()[2] == 1.0, 10, f"it plays at {playback()[2]}")
 
 
@@ -416,10 +444,14 @@ def text_follows():
     """The full player's text moves with the recitation, and a tap on a verse goes there."""
     play_surah("Al-Mulk")
     open_player()
-    find("67:1")
-    at = playback()[1]
+    at, before = playback()[1], first_verse()
     seek_to(0.6)
-    wait_for(lambda: first_verse() not in ("", "67:1", "67:2"), 20, f"the text stands at {first_verse()}")
+
+    def far_down():
+        verse = first_verse()
+        return verse.startswith("67:") and int(verse[3:]) > 10
+
+    wait_for(far_down, 20, f"the text went from {before} to {first_verse()}")
     save("text-followed")
     expect(playback()[1] > at + 60000, "the bar did not move the recitation")
 
@@ -470,10 +502,20 @@ def adhkar():
     listed = [e for e in elements() if len(e.text) > 25 and e.box[1] > 500]
     expect(listed, "the category shows no dhikr")
     shell("input tap {} {}".format(*listed[0].center))
-    counter = find(re.compile(r"^Tasbeeh counter, 0 of \d+"))
+    # The second dhikr is said three times; its badge opens the counter.
+    find("1 of 23")
+    shell("input swipe 900 700 150 700 200")
+    find("2 of 23")
+    badge = scroll_to(re.compile(r"^Recite 3 times$"), swipes=5)
+    shell("input tap {} {}".format(*badge.center))
+    time.sleep(2)
+    counter = scroll_to(re.compile(r"^Tasbeeh counter, 0 of 3$"), swipes=3)
     save("dhikr")
     shell("input tap {} {}".format(*counter.center))
-    find(re.compile(r"^Tasbeeh counter, 1 of \d+"))
+    find(re.compile(r"^Tasbeeh counter, 1 of 3$"))
+    for _ in range(3):
+        shell("input swipe 540 800 540 1700 300")
+    time.sleep(1)
     tap("Add bookmark")
     find("Remove bookmark")
     tap("Play audio")

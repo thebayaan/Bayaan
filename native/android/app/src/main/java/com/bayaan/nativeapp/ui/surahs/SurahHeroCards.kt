@@ -206,6 +206,7 @@ private fun ReadingHeroCard(
             .background(baseBg)
             .combinedClickable(
                 onClick = onOpenReading,
+                onLongClickLabel = bayaanString(SurahRowPressAction.READ.longPressLabelKey),
                 onLongClick = if (onLongPress != null) {
                     {
                         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
