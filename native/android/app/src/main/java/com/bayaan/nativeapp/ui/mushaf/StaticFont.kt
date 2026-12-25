@@ -6,7 +6,7 @@ import java.nio.ByteBuffer
 /**
  * Turns a variable font with `CFF2` outlines, as the Digital Khatt fonts are, into one with the same outlines
  * in the older `CFF ` table, at the font's default design. Android 7 cannot read `CFF2` at all. The rules that
- * shape the text stay as they are.
+ * shape the text stay as they are, without their variations.
  */
 internal object StaticFont {
     private val VARIABLE = setOf("CFF2", "fvar", "avar", "HVAR", "VVAR", "MVAR", "STAT", "DSIG")
@@ -18,7 +18,20 @@ internal object StaticFont {
         val glyphs = OpenTypeFile.glyphCount(tables)
         require(glyphs == outlines.glyphCount) { "$glyphs glyphs, but ${outlines.glyphCount} outlines" }
         val cff = cff(List(glyphs, outlines::charString), OpenTypeFile.unitsPerEm(tables))
-        return OpenTypeFile.build(tables.filterKeys { it !in VARIABLE } + ("CFF " to ByteBuffer.wrap(cff)))
+        val kept = tables.filterKeys { it !in VARIABLE }.mapValues { (tag, table) ->
+            if (tag == "GDEF") withoutVariations(table) else table
+        }
+        return OpenTypeFile.build(kept + ("CFF " to ByteBuffer.wrap(cff)))
+    }
+
+    /**
+     * Says that the table is of version 1.2, which has no variations. The rules that place marks still point at
+     * them, and Android 8 and 9 add them to the default design in full: letters and marks stand far apart.
+     */
+    private fun withoutVariations(definitions: ByteBuffer): ByteBuffer {
+        val bytes = ByteArray(definitions.remaining()).also { definitions.duplicate().get(it) }
+        if (bytes[1].toInt() == 1 && bytes[3] > 2) bytes[3] = 2
+        return ByteBuffer.wrap(bytes)
     }
 
     /** A `CFF ` table of [charStrings]. Its glyphs have numbers and no names (CID), as the font names none. */
