@@ -28,14 +28,15 @@ internal suspend fun VerseStudyStateController.ensureTranslationsLoaded(force: B
             }
         }
         val editionIds = snapshot.selectedTranslationIds
-        val catalog = snapshot.availableTranslations.ifEmpty {
-            gateway.getAvailableTranslations(handle.ffiToken)
-        }
+        val catalog = snapshot.availableTranslations
+            .takeIf { it.isNotEmpty() && SLOT_TRANSLATION !in staleEditionLists }
+            ?: gateway.getAvailableTranslations(handle.ffiToken)
         val allIds = editionIds + catalog.map { it.identifier }.filter { it !in editionIds }
         val loaded = VerseTranslationAggregator.aggregate(keys, allIds, noteFor) { vk, ids ->
             gateway.getParallelTranslations(vk, ids, handle.ffiToken)
         }
         if (handle.isCancelled) return
+        staleEditionLists -= SLOT_TRANSLATION
         val (selected, others) = loaded.partition { it.editionId in editionIds }
         _state.update { current ->
             current.copy(
@@ -66,7 +67,9 @@ internal suspend fun VerseStudyStateController.ensureTafseerLoaded(force: Boolea
         val tafseerId = snapshot.selectedTafseerId
         coroutineScope {
             val catalogDef = async {
-                snapshot.availableTafaseer.ifEmpty { gateway.getAvailableTafaseer(handle.ffiToken) }
+                snapshot.availableTafaseer
+                    .takeIf { it.isNotEmpty() && SLOT_TAFSEER !in staleEditionLists }
+                    ?: gateway.getAvailableTafaseer(handle.ffiToken)
             }
             val tafDef = keys.map { key ->
                 async { gateway.getVerseTafseer(key, tafseerId, handle.ffiToken) }
@@ -75,6 +78,7 @@ internal suspend fun VerseStudyStateController.ensureTafseerLoaded(force: Boolea
             val loaded = tafDef.awaitAll().filterNotNull()
                 .distinctBy { Triple(it.surahNumber, it.fromAyah, it.toAyah) }
             if (handle.isCancelled) return@coroutineScope
+            staleEditionLists -= SLOT_TAFSEER
             _state.update { current ->
                 current.copy(
                     availableTafaseer = catalog,
