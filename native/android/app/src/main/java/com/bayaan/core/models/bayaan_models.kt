@@ -2525,8 +2525,15 @@ data class MushafWord (
      */
     var `isAyahEnd`: kotlin.Boolean
     , 
+    /**
+     * 0 in the words of a single verse (`mushaf_verse_words`): only a page read knows it.
+     * `page_for_verse` has the page of a verse.
+     */
     var `pageNumber`: kotlin.UShort
     , 
+    /**
+     * 0 in the words of a single verse, like `page_number`.
+     */
     var `lineNumber`: kotlin.UByte
     
 ){

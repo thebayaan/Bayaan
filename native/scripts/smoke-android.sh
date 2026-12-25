@@ -73,6 +73,12 @@ tap_text() {
   sleep 3
 }
 
+# system <command...>: Android's own switches. An old version lacks some of them: `uimode` came with
+# Android 10 and `locale` with Android 13, so its screens stay light and English.
+system() {
+  adb shell cmd "$@" >/dev/null 2>&1 || true
+}
+
 adb shell am start -W -n "$PACKAGE/com.bayaan.nativeapp.MainActivity" || failed=1
 # The first start unpacks the databases.
 SETTLE_SECONDS=30 check_screen 01-first-start
@@ -113,20 +119,20 @@ tap_text 'Play'
 SETTLE_SECONDS=15 check_screen 16-mushaf-playing
 open_link 17-reciter-link 'bayaan://reciter/mishary-alafasi/18'
 SETTLE_SECONDS=15 open_link 18-player 'bayaan://player'
-adb shell cmd statusbar expand-notifications
+system statusbar expand-notifications
 SETTLE_SECONDS=5 check_screen 18-notification
-adb shell cmd statusbar collapse
+system statusbar collapse
 
-adb shell cmd uimode night yes
+system uimode night yes
 open_link 19-home-dark 'bayaan://home'
 open_link 20-mushaf-dark 'bayaan://mushaf?page=42'
-adb shell cmd uimode night no
+system uimode night no
 
-adb shell cmd locale set-app-locales "$PACKAGE" --locales ar
+system locale set-app-locales "$PACKAGE" --locales ar
 open_link 21-home-arabic 'bayaan://home'
 open_link 22-surahs-arabic 'bayaan://surahs'
 open_link 23-settings-arabic 'bayaan://settings'
-adb shell cmd locale set-app-locales "$PACKAGE" --locales en
+system locale set-app-locales "$PACKAGE" --locales en
 
 # A window the size of a tablet held sideways.
 adb shell wm size 2560x1600

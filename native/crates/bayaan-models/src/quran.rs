@@ -493,7 +493,10 @@ pub struct MushafWord {
     pub text: String,
     /// True when this token is the verse-end marker ornament (ayah number token).
     pub is_ayah_end: bool,
+    /// 0 in the words of a single verse (`mushaf_verse_words`): only a page read knows it.
+    /// `page_for_verse` has the page of a verse.
     pub page_number: u16,
+    /// 0 in the words of a single verse, like `page_number`.
     pub line_number: u8,
 }
 

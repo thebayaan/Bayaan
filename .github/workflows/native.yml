@@ -361,7 +361,6 @@ jobs:
 
       - name: Use the app
         if: always() && steps.smoke.outcome != 'skipped'
-        continue-on-error: true
         timeout-minutes: 20
         run: ./scripts/walk-android.py "$RUNNER_TEMP/screens"
 
@@ -373,7 +372,139 @@ jobs:
           path: ${{ runner.temp }}/screens
           retention-days: 7
 
-  # Temporary: finds out which page structure opens pages on an iPad.
+  # Temporary: opens the app on the oldest Android versions it promises to run on.
+  android-old:
+    name: Old Android ${{ matrix.api }}
+    if: github.event_name == 'push' && contains(github.event.head_commit.message, '[old-android]')
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [24, 28]
+    concurrency:
+      group: native-android-old-${{ matrix.api }}-${{ github.ref }}
+      cancel-in-progress: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 80
+    defaults:
+      run:
+        working-directory: native
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      # Without this only the default branch saves what it downloaded.
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: ${{ github.event_name == 'pull_request' }}
+
+      - name: Cache cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/bin/cargo-ndk
+            ~/.cargo/registry
+            ~/.cargo/git
+            native/target
+          key: native-android-start-${{ runner.os }}-${{ hashFiles('native/Cargo.lock') }}-${{ hashFiles('native/crates/**') }}
+          restore-keys: native-android-start-${{ runner.os }}-${{ hashFiles('native/Cargo.lock') }}-
+
+      # Debug assertions and overflow checks stay on, unlike in a release build.
+      - name: Rust library for the emulator
+        env:
+          CARGO_PROFILE_DEV_OPT_LEVEL: '2'
+          CARGO_PROFILE_DEV_DEBUG: '0'
+          CARGO_TARGET_X86_64_LINUX_ANDROID_RUSTFLAGS: '-C link-arg=-Wl,-z,max-page-size=16384'
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustup target add x86_64-linux-android
+          command -v cargo-ndk >/dev/null || cargo install cargo-ndk --version 4.1.2 --locked
+          ./scripts/sync-assets.sh
+          ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME" cargo ndk --platform 24 -t x86_64 \
+            -o android/app/src/main/jniLibs \
+            build --manifest-path crates/bayaan-ffi/Cargo.toml --no-default-features --lib
+
+      # The live catalogue says which recitations have verse timings. This build has no
+      # key for it, so one of the bundled recitations is marked here.
+      - name: Bundled assets
+        run: |
+          python3 - <<'EOF'
+          import json
+
+          path = "../data/reciters-fallback.json"
+          with open(path, encoding="utf-8") as file:
+              reciters = json.load(file)
+          for reciter in reciters:
+              if reciter["name"] == "Mishary Alafasi":
+                  hafs = next(r for r in reciter["rewayat"] if r["name"].startswith("Hafs"))
+                  hafs["has_timestamps"] = True
+          with open(path, "w", encoding="utf-8") as file:
+              json.dump(reciters, file, ensure_ascii=False)
+          EOF
+          ./scripts/stage-android-assets.sh --profile phone
+
+      # "benchmark" is the release build with a debug signature, so it can be installed.
+      - name: Shrunk app
+        working-directory: native/android
+        run: ./gradlew assembleBenchmark --no-daemon -I gradle/ci.init.gradle.kts -Pkotlin.daemon.jvmargs=-Xmx4g
+
+      - name: Start the emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' |
+            sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          tools="$ANDROID_HOME/cmdline-tools/latest/bin"
+          image='system-images;android-${{ matrix.api }};google_apis;x86_64'
+          yes | "$tools/sdkmanager" --install emulator platform-tools "$image" >/dev/null
+          echo no | "$tools/avdmanager" create avd --name smoke --package "$image" --device pixel_7
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          nohup "$ANDROID_HOME/emulator/emulator" -avd smoke -no-window -no-audio -no-boot-anim \
+            -no-snapshot -gpu swiftshader_indirect -memory 4096 -partition-size 8192 \
+            > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          adb="$ANDROID_HOME/platform-tools/adb"
+          timeout 420 "$adb" wait-for-device shell \
+            'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done' ||
+            { tail -40 "$RUNNER_TEMP/emulator.log"; exit 1; }
+
+      - name: Open the app in the emulator
+        id: smoke
+        timeout-minutes: 25
+        run: >-
+          ./scripts/smoke-android.sh
+          android/app/build/outputs/apk/benchmark/app-benchmark.apk
+          "$RUNNER_TEMP/screens"
+
+      - name: Emulator log
+        if: failure() && steps.smoke.outcome == 'failure'
+        run: |
+          tail -60 "$RUNNER_TEMP/emulator.log"
+          timeout 20 adb devices || true
+
+      - name: Use the app
+        if: always() && steps.smoke.outcome != 'skipped'
+        continue-on-error: true
+        timeout-minutes: 20
+        run: ./scripts/walk-android.py "$RUNNER_TEMP/screens"
+
+      - name: Upload screenshots
+        if: always() && steps.smoke.outcome != 'skipped'
+        uses: actions/upload-artifact@v4
+        with:
+          name: old-android-${{ matrix.api }}
+          path: ${{ runner.temp }}/screens
+          retention-days: 7
+
+  # Temporary: finds out why the iPad app does not show the pages above Home.
   ipad-lab:
     name: iPad lab
     if: github.event_name == 'push' && contains(github.event.head_commit.message, '[ipad-lab]')
@@ -381,33 +512,188 @@ jobs:
       group: native-ipad-lab-${{ github.ref }}
       cancel-in-progress: true
     runs-on: macos-26
-    timeout-minutes: 40
+    timeout-minutes: 60
     defaults:
       run:
-        working-directory: native/scripts/ipad-lab
+        working-directory: native
     steps:
-      - uses: actions/checkout@v4
-      # Only in this job: the stack the iPad had before, behind a launch argument.
-      - run: python3 old_stack.py
-      - run: |
-          brew install xcodegen >/dev/null
-          xcodegen generate
-      - name: Build
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Cache cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            native/target
+          key: native-ios-rust-${{ runner.os }}-${{ hashFiles('native/Cargo.lock') }}-${{ hashFiles('native/crates/**') }}
+          restore-keys: native-ios-rust-${{ runner.os }}-${{ hashFiles('native/Cargo.lock') }}-
+
+      - name: Assets
         run: |
-          set -o pipefail
-          xcodebuild build -project Lab.xcodeproj -scheme Lab -configuration Debug \
-            -destination 'generic/platform=iOS Simulator' -derivedDataPath DD \
-            ARCHS=arm64 ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO \
-            2>&1 | tee build.log | grep -E "error:|BUILD" | sort -u
-      - name: Run
-        run: python3 run.py DD/Build/Products/Debug-iphonesimulator/Lab.app "$RUNNER_TEMP/lab" | tee "$RUNNER_TEMP/lab.txt"
-      - if: always()
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustup target add aarch64-apple-ios-sim
+          ./scripts/sync-assets.sh
+          ./scripts/stage-ios-assets.sh --profile phone
+          python3 scripts/ipad-lab/patch.py
+
+      - name: Rust XCFramework (simulator slice)
+        id: xcframework
+        run: CARGO_BUILD_JOBS=3 ./scripts/build-xcframework.sh --simulator-only
+
+      - name: ONNX Runtime
+        id: ort
+        env:
+          NUPKG_SHA256: e4ab3b236c1b803e1e7167fe9a75caa1b82a2fd4ae82abbd130937c07517bcdb
+        run: |
+          if ./scripts/stage-ios-ort.sh; then exit 0; fi
+          dir="$RUNNER_TEMP/ort" && mkdir -p "$dir" && cd "$dir"
+          curl -fsSL --retry 3 -o ort.nupkg https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime/1.24.3/microsoft.ml.onnxruntime.1.24.3.nupkg
+          echo "$NUPKG_SHA256  ort.nupkg" | shasum -a 256 -c -
+          unzip -q ort.nupkg runtimes/ios/native/onnxruntime.xcframework.zip
+          unzip -q runtimes/ios/native/onnxruntime.xcframework.zip
+          cd "$GITHUB_WORKSPACE/native"
+          BAYAAN_ORT_XCFRAMEWORK="$dir/onnxruntime.xcframework" BAYAAN_ORT_SKIP_VERIFY=1 ./scripts/stage-ios-ort.sh
+
+      - name: Generate the Xcode project
+        id: project
+        working-directory: native/ios
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Build
+        run: xcodebuild -version && scripts/ipad-lab/build.sh
+
+      - name: Ask the app
+        run: >-
+          python3 scripts/ipad-lab/run.py
+          ios/DerivedData/Build/Products/Debug-iphonesimulator/Bayaan.app "$RUNNER_TEMP/lab" | tee "$RUNNER_TEMP/lab.txt"
+
+      - name: Upload
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: ipad-lab
           path: |
             ${{ runner.temp }}/lab
             ${{ runner.temp }}/lab.txt
+          retention-days: 3
+
+  # Temporary: shows the app on iOS 18, where it builds its tab bar itself, and on a small iPhone.
+  ios-18:
+    name: iPhone and iPad on iOS 18
+    if: github.event_name == 'push' && contains(github.event.head_commit.message, '[ios-18]')
+    concurrency:
+      group: native-ios-18-${{ github.ref }}
+      cancel-in-progress: true
+    runs-on: macos-15
+    timeout-minutes: 90
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+    defaults:
+      run:
+        working-directory: native
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Cache cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            native/target
+          key: native-ios-rust-${{ runner.os }}-${{ hashFiles('native/Cargo.lock') }}-${{ hashFiles('native/crates/**') }}
+          restore-keys: native-ios-rust-${{ runner.os }}-${{ hashFiles('native/Cargo.lock') }}-
+
+      - name: Assets
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustup target add aarch64-apple-ios-sim
+          ./scripts/sync-assets.sh
+          ./scripts/stage-ios-assets.sh --profile phone
+
+      - name: Mark a recitation with verse timings
+        run: |
+          python3 - <<'EOF'
+          import json
+
+          path = "ios/BayaanApp/Resources/bayaan_data/data/reciters-fallback.json"
+          with open(path, encoding="utf-8") as file:
+              reciters = json.load(file)
+          mishary = next(r for r in reciters if r["name"] == "Mishary Alafasi")
+          hafs = next(r for r in mishary["rewayat"] if r["name"].startswith("Hafs"))
+          hafs["has_timestamps"] = True
+          with open(path, "w", encoding="utf-8") as file:
+              json.dump(reciters, file, ensure_ascii=False)
+          EOF
+
+      - name: Rust XCFramework (simulator slice)
+        id: xcframework
+        run: CARGO_BUILD_JOBS=3 ./scripts/build-xcframework.sh --simulator-only
+
+      - name: ONNX Runtime
+        id: ort
+        env:
+          NUPKG_SHA256: e4ab3b236c1b803e1e7167fe9a75caa1b82a2fd4ae82abbd130937c07517bcdb
+        run: |
+          if ./scripts/stage-ios-ort.sh; then exit 0; fi
+          dir="$RUNNER_TEMP/ort" && mkdir -p "$dir" && cd "$dir"
+          curl -fsSL --retry 3 -o ort.nupkg https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime/1.24.3/microsoft.ml.onnxruntime.1.24.3.nupkg
+          echo "$NUPKG_SHA256  ort.nupkg" | shasum -a 256 -c -
+          unzip -q ort.nupkg runtimes/ios/native/onnxruntime.xcframework.zip
+          unzip -q runtimes/ios/native/onnxruntime.xcframework.zip
+          cd "$GITHUB_WORKSPACE/native"
+          BAYAAN_ORT_XCFRAMEWORK="$dir/onnxruntime.xcframework" BAYAAN_ORT_SKIP_VERIFY=1 ./scripts/stage-ios-ort.sh
+
+      - name: Generate the Xcode project
+        id: project
+        working-directory: native/ios
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Build
+        id: build
+        working-directory: native/ios
+        run: |
+          set -o pipefail
+          xcodebuild -version
+          xcodebuild \
+            -project Bayaan.xcodeproj \
+            -scheme Bayaan \
+            -configuration Debug \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath DerivedData \
+            ARCHS=arm64 ONLY_ACTIVE_ARCH=YES \
+            CODE_SIGNING_ALLOWED=NO \
+            COMPILER_INDEX_STORE_ENABLE=NO \
+            build-for-testing 2>&1 | tee build.log | grep -E '(error:|BUILD (SUCCEEDED|FAILED))' || true
+          grep -qE 'TEST BUILD SUCCEEDED|BUILD SUCCEEDED' build.log || { grep -E 'error:' build.log | sort -u | head -60; exit 1; }
+
+      - name: Open the app on iOS 18
+        env:
+          IOS_VERSION: '18'
+        run: |
+          app=ios/DerivedData/Build/Products/Debug-iphonesimulator/Bayaan.app
+          result=0
+          ./scripts/smoke-ios.sh "$app" "$RUNNER_TEMP/screens/iphone16" 'iPhone 16' || result=1
+          ./scripts/smoke-ios.sh "$app" "$RUNNER_TEMP/screens/iphone-se" 'iPhone SE' || result=1
+          ./scripts/smoke-ios.sh "$app" "$RUNNER_TEMP/screens/ipad" 'iPad Pro 13,iPad' || result=1
+          exit "$result"
+
+      - name: Upload
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-18-screens
+          path: ${{ runner.temp }}/screens
           retention-days: 3
 
   # One job for everything that needs macOS: GitHub cancels a job that finds no
