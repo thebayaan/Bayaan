@@ -53,8 +53,9 @@ final class AppWalkListeningMoreUITests: AppWalkCase {
 
     // MARK: - Downloads
 
-    /// The same surah in two rewayat, played from the files alone.
-    func testA_TwoRewayatOffline() throws {
+    /// The same surah in two rewayat, played from the files alone. Last by name: should GitHub lose sight of
+    /// the Mac without its network, the other flows are done.
+    func testZ_TwoRewayatOffline() throws {
         flow = "ma"
         openMishary(rewayah: Self.kisai)
         scrollTo(surahRow(97), "surah 97 in al-Kisa'i")
