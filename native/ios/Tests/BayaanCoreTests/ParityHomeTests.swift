@@ -461,4 +461,11 @@ final class ParityHomeTests: XCTestCase {
         XCTAssertNil(HomeReciterPortraitView.catalogPhotoURL(""))
         XCTAssertNil(HomeReciterPortraitView.catalogPhotoURL(nil))
     }
+
+    func testTheAdhkarReaderKeepsItsStartUntilTheListIsThere() {
+        XCTAssertEqual(DhikrReaderPagerScreen.startIndex(3, itemCount: 0), 3)
+        XCTAssertEqual(DhikrReaderPagerScreen.startIndex(3, itemCount: 23), 3)
+        XCTAssertEqual(DhikrReaderPagerScreen.startIndex(30, itemCount: 23), 22)
+        XCTAssertEqual(DhikrReaderPagerScreen.startIndex(-1, itemCount: 0), 0)
+    }
 }

@@ -261,17 +261,11 @@ public struct AdhkarCategoryDetailView: View {
                     )
                 }
             }
-            if !hasAutoOpenedInitialDhikr,
-               let targetId = initialDhikrId,
-               let idx = items.firstIndex(where: { $0.id == targetId })
-            {
-                hasAutoOpenedInitialDhikr = true
-                if openReader {
-                    selectedReaderIndex = idx
-                } else if idx > 0 {
-                    focusedDhikrId = targetId
-                }
-            }
+        }
+        // After the update that shows the list: pushed together with it, the reader would be made from the
+        // empty list of before and stay on its first page.
+        .onChange(of: items.isEmpty, initial: true) { _, _ in
+            openInitialDhikr()
         }
         .onChange(of: language) { _, next in
             settings.applyLanguage(next)
@@ -284,6 +278,19 @@ public struct AdhkarCategoryDetailView: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("adhkar_category_detail_\(superCategory.id)")
+    }
+
+    private func openInitialDhikr() {
+        guard !hasAutoOpenedInitialDhikr,
+              let targetId = initialDhikrId,
+              let idx = items.firstIndex(where: { $0.id == targetId })
+        else { return }
+        hasAutoOpenedInitialDhikr = true
+        if openReader {
+            selectedReaderIndex = idx
+        } else if idx > 0 {
+            focusedDhikrId = targetId
+        }
     }
 
     private var playAllButton: some View {
