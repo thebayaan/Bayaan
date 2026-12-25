@@ -112,6 +112,7 @@ impl BayaanEngine {
             now_ms,
             &cancel,
         )?;
+        self.project_migrated_main_queue(now_ms)?;
         self.settle_resumed_migration(
             was_complete,
             request.app_group_defaults_json.as_deref(),
@@ -631,7 +632,7 @@ impl BayaanEngine {
 
     /// Carries the player choices saved by the RN app over to the preferences the native players
     /// read, unless the user has already made one here: the Mushaf reciter and repeat counts
-    /// (`mushaf-player-store`) and the paused main queue (`player-store`).
+    /// (`mushaf-player-store`).
     fn project_migrated_player_choices(&self, now_ms: i64) -> Result<(), BayaanError> {
         let set_if_absent = |key: &str, value: &str| -> Result<(), BayaanError> {
             if self.user_db.get_preference(key)?.is_none() {
@@ -667,7 +668,17 @@ impl BayaanEngine {
         {
             set_if_absent("ui.mushafPlayerReciterId", &reciter.id)?;
         }
+        Ok(())
+    }
 
+    /// Carries the paused main queue of the RN app (`player-store`) over to the session the iOS
+    /// player restores, unless there is one already. Android keeps its queue under the same key in
+    /// another shape and reads `player-store` itself, so this is for iOS only.
+    fn project_migrated_main_queue(&self, now_ms: i64) -> Result<(), BayaanError> {
+        // Without the catalogue there is nothing to resolve; that must not fail the import.
+        let _ = self.ensure_reciters();
+        let guard = read_lock(&self.reciters, "reciters")?;
+        let catalog = guard.as_ref();
         if self
             .user_db
             .get_preference(MAIN_PLAYER_SESSION_PREF_KEY)?
