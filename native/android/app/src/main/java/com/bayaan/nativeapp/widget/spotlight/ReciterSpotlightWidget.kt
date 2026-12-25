@@ -5,7 +5,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.Image
@@ -42,7 +41,6 @@ import com.bayaan.nativeapp.widget.WidgetEngineGateway
 import com.bayaan.nativeapp.widget.WidgetGlyphBitmaps
 import com.bayaan.nativeapp.widget.WidgetInputs
 import com.bayaan.nativeapp.widget.WidgetSpotlightReciter
-import com.bayaan.nativeapp.widget.WidgetText
 import com.bayaan.nativeapp.widget.WidgetTrack
 import com.bayaan.nativeapp.widget.WidgetWireModels
 import com.bayaan.nativeapp.widget.ui.ContentMessage
@@ -61,6 +59,7 @@ import com.bayaan.nativeapp.widget.ui.playTrackCommand
 import com.bayaan.nativeapp.widget.ui.playingTrack
 import com.bayaan.nativeapp.widget.ui.reciterNames
 import com.bayaan.nativeapp.widget.ui.recordMissingArtwork
+import com.bayaan.nativeapp.widget.ui.widgetSp
 
 class ReciterSpotlightWidget : GlanceAppWidget() {
     override val sizeMode = SizeMode.Responsive(setOf(WidgetSizes.SMALL, WidgetSizes.MEDIUM))
@@ -125,7 +124,7 @@ class ReciterSpotlightWidget : GlanceAppWidget() {
                         text = SPOTLIGHT_LABEL,
                         maxLines = 1,
                         modifier = GlanceModifier.padding(horizontal = 2.dp),
-                        style = TextStyle(color = ColorProvider(WidgetPalette.GOLD), fontSize = 10.sp, fontWeight = FontWeight.Bold),
+                        style = TextStyle(color = ColorProvider(WidgetPalette.GOLD), fontSize = 10.widgetSp, fontWeight = FontWeight.Bold),
                     )
                     WholeText(
                         context = context,
@@ -149,7 +148,7 @@ class ReciterSpotlightWidget : GlanceAppWidget() {
                         Text(
                             text = SPOTLIGHT_LABEL,
                             maxLines = 1,
-                            style = TextStyle(color = ColorProvider(WidgetPalette.GOLD), fontSize = 10.sp, fontWeight = FontWeight.Bold),
+                            style = TextStyle(color = ColorProvider(WidgetPalette.GOLD), fontSize = 10.widgetSp, fontWeight = FontWeight.Bold),
                         )
                         WholeText(
                             context = context,

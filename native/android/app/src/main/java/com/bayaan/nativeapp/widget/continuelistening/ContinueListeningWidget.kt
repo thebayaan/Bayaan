@@ -19,7 +19,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -81,6 +80,7 @@ import com.bayaan.nativeapp.widget.ui.WidgetColors
 import com.bayaan.nativeapp.widget.ui.WidgetPalette
 import com.bayaan.nativeapp.widget.ui.reciterNames
 import com.bayaan.nativeapp.widget.ui.surahNames
+import com.bayaan.nativeapp.widget.ui.widgetSp
 import org.json.JSONObject
 import java.io.File
 import kotlin.math.roundToInt
@@ -374,7 +374,7 @@ class ContinueListeningWidget : GlanceAppWidget() {
         Text(
             text = "${m}m left",
             maxLines = 1,
-            style = TextStyle(color = WidgetColors.SECONDARY, fontSize = 11.sp, fontWeight = FontWeight.Medium),
+            style = TextStyle(color = WidgetColors.SECONDARY, fontSize = 11.widgetSp, fontWeight = FontWeight.Medium),
         )
     }
 
@@ -437,7 +437,7 @@ class ContinueListeningWidget : GlanceAppWidget() {
                         text = WidgetText.fitName(track.reciterName, maxOf(6, (widthDp - 64) / 7)),
                         maxLines = 1,
                         modifier = GlanceModifier.defaultWeight(),
-                        style = TextStyle(color = WidgetColors.SECONDARY, fontSize = 12.sp, fontWeight = FontWeight.Medium),
+                        style = TextStyle(color = WidgetColors.SECONDARY, fontSize = 12.widgetSp, fontWeight = FontWeight.Medium),
                     )
                     Spacer(GlanceModifier.width(4.dp))
                     PlayButton(context, hero, 34)
@@ -485,12 +485,12 @@ class ContinueListeningWidget : GlanceAppWidget() {
                             Text(
                                 text = nextTitle,
                                 maxLines = 1,
-                                style = TextStyle(color = WidgetColors.SECONDARY, fontSize = 10.sp, fontWeight = FontWeight.Medium),
+                                style = TextStyle(color = WidgetColors.SECONDARY, fontSize = 10.widgetSp, fontWeight = FontWeight.Medium),
                             )
                             Text(
                                 text = next.surahName,
                                 maxLines = 1,
-                                style = TextStyle(color = WidgetColors.WHITE, fontSize = 12.sp, fontWeight = FontWeight.Bold),
+                                style = TextStyle(color = WidgetColors.WHITE, fontSize = 12.widgetSp, fontWeight = FontWeight.Bold),
                             )
                         }
                     }
@@ -520,12 +520,12 @@ class ContinueListeningWidget : GlanceAppWidget() {
                     Text(
                         text = hero.track.surahName,
                         maxLines = 1,
-                        style = TextStyle(color = WidgetColors.WHITE, fontSize = 20.sp, fontWeight = FontWeight.Bold),
+                        style = TextStyle(color = WidgetColors.WHITE, fontSize = 20.widgetSp, fontWeight = FontWeight.Bold),
                     )
                     Text(
                         text = hero.track.reciterName,
                         maxLines = 1,
-                        style = TextStyle(color = WidgetColors.SECONDARY, fontSize = 12.sp, fontWeight = FontWeight.Medium),
+                        style = TextStyle(color = WidgetColors.SECONDARY, fontSize = 12.widgetSp, fontWeight = FontWeight.Medium),
                     )
                     Spacer(GlanceModifier.height(6.dp))
                     PlayButton(context, hero, 40)
@@ -576,12 +576,12 @@ class ContinueListeningWidget : GlanceAppWidget() {
                 Text(
                     text = t.surahName,
                     maxLines = 1,
-                    style = TextStyle(color = WidgetColors.WHITE, fontSize = 13.sp, fontWeight = FontWeight.Bold),
+                    style = TextStyle(color = WidgetColors.WHITE, fontSize = 13.widgetSp, fontWeight = FontWeight.Bold),
                 )
                 Text(
                     text = t.reciterName,
                     maxLines = 1,
-                    style = TextStyle(color = WidgetColors.SECONDARY, fontSize = 11.sp),
+                    style = TextStyle(color = WidgetColors.SECONDARY, fontSize = 11.widgetSp),
                 )
             }
             Image(

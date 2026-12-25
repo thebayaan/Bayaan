@@ -4,7 +4,6 @@ import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.LocalSize
@@ -47,6 +46,7 @@ import com.bayaan.nativeapp.widget.ui.adhkarListenAction
 import com.bayaan.nativeapp.widget.ui.adhkarPlaying
 import com.bayaan.nativeapp.widget.ui.appLink
 import com.bayaan.nativeapp.widget.ui.contentRoot
+import com.bayaan.nativeapp.widget.ui.widgetSp
 import java.util.TimeZone
 
 class AdhkarWidget : GlanceAppWidget() {
@@ -119,7 +119,7 @@ fun AdhkarContent(context: Context, nowMs: Long) {
                     text = WidgetText.fitTitle(data.title, maxOf(7, (size.width.value.toInt() - 45) / 8)),
                     maxLines = 1,
                     modifier = GlanceModifier.defaultWeight(),
-                    style = TextStyle(color = style.color(style.primary), fontSize = 13.sp, fontWeight = FontWeight.Bold),
+                    style = TextStyle(color = style.color(style.primary), fontSize = 13.widgetSp, fontWeight = FontWeight.Bold),
                 )
             }
             Spacer(GlanceModifier.defaultWeight())
