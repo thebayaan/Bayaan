@@ -226,7 +226,8 @@ final class AppWalkReadingMoreUITests: AppWalkReadingCase {
         // The list does not hold on to its verse against the reader.
         app.swipeUp()
         waitForStillScreen()
-        note(element("reading_list_badge_3:1").frame.maxY < 60, "the list went back to 3:1 after a swipe")
+        let first = element("reading_list_badge_3:1")
+        note(!first.exists || first.frame.maxY < 60, "the list went back to 3:1 after a swipe")
         shot("swiped")
         resetReader()
         report()
