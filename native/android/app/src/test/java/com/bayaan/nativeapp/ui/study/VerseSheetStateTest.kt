@@ -418,6 +418,25 @@ class VerseSheetStateTest {
     }
     // @ai-end
 
+    // @ai-start
+    @Test
+    fun aBookmarkThatCouldNotBeStoredIsNotShownAsSaved() = withRepository("full-disk") { session ->
+        val repository = object : BayaanRepository by session.repository {
+            override suspend fun toggleBookmark(
+                verseKey: VerseKey,
+                pageNumber: Int?,
+                label: String?,
+                rewayah: RewayahId?,
+                anchor: String?,
+            ): Boolean = false
+        }
+        VerseStudyStateController(initialVerseKey = VerseKey(2, 255), repository = repository).use { sheet ->
+            assertFalse(sheet.toggleBookmark(pageNumber = 42))
+            assertFalse(sheet.state.value.isBookmarked)
+        }
+    }
+    // @ai-end
+
     @Test
     fun marksAreSavedOnTheRewayahsOwnVerse() = withRepository("marks") { session ->
         val saved = mutableListOf<Triple<VerseKey, RewayahId?, String?>>()

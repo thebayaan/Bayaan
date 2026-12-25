@@ -1,7 +1,9 @@
 // @ai-generated
 package com.bayaan.nativeapp.core
 
+import android.content.ComponentName
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Looper
 import androidx.compose.ui.test.assertIsDisplayed
@@ -9,10 +11,12 @@ import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
+import androidx.work.Configuration
 import androidx.work.Constraints
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
+import androidx.work.impl.WorkManagerImpl
 import androidx.work.testing.WorkManagerTestInitHelper
 import com.bayaan.core.ffi.FfiEngineEvent
 import com.bayaan.core.models.DownloadKind
@@ -204,6 +208,23 @@ class BayaanApplicationStartupRobolectricTest {
     }
 
     @Test
+    @Config(sdk = [34], application = UnreadableWorkDatabaseApplication::class, qualifiers = "w411dp-h915dp-xxhdpi")
+    fun workManagerThatCannotOpenItsDatabaseDoesNotEndTheProcess() {
+        val app = ApplicationProvider.getApplicationContext<UnreadableWorkDatabaseApplication>()
+        // Without the application's handler WorkManager throws on its own thread instead.
+        assertTrue(waitUntil(timeoutMs = 20_000L) { app.handledErrors.isNotEmpty() })
+        assertNull(app.startupError)
+        val startup = app.packageManager.getProviderInfo(
+            ComponentName(app, "androidx.startup.InitializationProvider"),
+            PackageManager.GET_META_DATA,
+        )
+        assertFalse(
+            "The default start would ignore the app's configuration",
+            startup.metaData.containsKey("androidx.work.WorkManagerInitializer"),
+        )
+    }
+
+    @Test
     fun orphanSweepKeepsPartialFilesWhileDownloadsAreQueued() {
         val app = ApplicationProvider.getApplicationContext<BayaanApplication>()
         WorkManagerTestInitHelper.initializeTestWorkManager(app)
@@ -246,6 +267,32 @@ class UnreadableUserDbApplication : BayaanApplication() {
 
     override fun onCreate() {
         userDbPath.mkdirs()
+        super.onCreate()
+    }
+}
+
+/** Puts a directory where WorkManager's database belongs, which fails like a full disk does. */
+class UnreadableWorkDatabaseApplication : BayaanApplication() {
+    val handledErrors = CopyOnWriteArrayList<Throwable>()
+
+    override val workManagerConfiguration: Configuration
+        get() {
+            val handler = checkNotNull(super.workManagerConfiguration.initializationExceptionHandler)
+            return Configuration.Builder()
+                .setInitializationExceptionHandler { err ->
+                    handler.accept(err)
+                    handledErrors += err
+                }
+                .build()
+        }
+
+    override fun onCreate() {
+        // An earlier test's WorkManager is still there: the process is the same.
+        for (field in listOf("sDelegatedInstance", "sDefaultInstance")) {
+            WorkManagerImpl::class.java.getDeclaredField(field).apply { isAccessible = true }.set(null, null)
+        }
+        // Not empty, or it would be deleted to make room for the database.
+        File(noBackupFilesDir, "androidx.work.workdb/file").mkdirs()
         super.onCreate()
     }
 }
