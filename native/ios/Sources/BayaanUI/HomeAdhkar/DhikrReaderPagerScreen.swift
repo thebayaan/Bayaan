@@ -48,14 +48,20 @@ public struct DhikrReaderPagerScreen: View {
         self.listTitle = listTitle
         self.superCategory = superCategory
         self.items = items
-        self.initialIndex = max(0, min(initialIndex, max(0, items.count - 1)))
+        let start = Self.startIndex(initialIndex, itemCount: items.count)
+        self.initialIndex = start
         self.engine = engine
         self.player = player
         self.collectionStore = collectionStore
         self.settings = settings
         self.coordinator = coordinator
         self.onSavedChanged = onSavedChanged
-        self._currentIndex = State(initialValue: max(0, min(initialIndex, max(0, items.count - 1))))
+        self._currentIndex = State(initialValue: start)
+    }
+
+    /// Without items yet, the index is kept for when they arrive.
+    static func startIndex(_ index: Int, itemCount: Int) -> Int {
+        itemCount == 0 ? max(0, index) : max(0, min(index, itemCount - 1))
     }
 
     private var activeDhikr: DhikrItem? {

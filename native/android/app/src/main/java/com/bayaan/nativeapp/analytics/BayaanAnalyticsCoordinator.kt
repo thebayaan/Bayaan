@@ -403,6 +403,8 @@ class BayaanAnalyticsCoordinator(
         val status = recomputePolicy()
         postHogClient.setOptedOut(!status.canCapturePosthog)
         if (status.isSentryEnabled) {
+            // Known before a crash: the crash handler must not wait for the database.
+            runCatching { resolveOrCreateDeviceId() }
             sentryClient.flushAsync()
         } else {
             sentryClient.purgePending()

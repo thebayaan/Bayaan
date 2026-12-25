@@ -151,7 +151,7 @@ def transliteration():
     is_past_words = False
     for _ in range(8):
         shown = elements()
-        size = next((e for e in shown if e.text == "Arabic Font Size"), None)
+        size = next((e for e in shown if e.says(re.compile("^Arabic Font Size"))), None)
         rows = [e for e in shown if e.text == "Transliteration"]
         if size:
             rows = [e for e in rows if e.center[1] > size.center[1]]
@@ -260,7 +260,8 @@ def sheet_in_player():
     # The text follows the recitation, so it stands still only when that does.
     tap("Pause")
     for _ in range(4):
-        if shows("67:3"):
+        # Its text stands under the number, which can show alone at the lower edge.
+        if shows("67:3") and find("67:3").center[1] < screen_size()[1] * 0.45:
             break
         width, height = screen_size()
         shell(f"input swipe {width // 2} {height // 2} {width // 2} {height * 3 // 10} 400")

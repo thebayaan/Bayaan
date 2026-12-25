@@ -240,6 +240,12 @@ class AppWalkReadingCase: AppWalkCase {
         return String(value[verse])
     }
 
+    /// Playback Settings open first while no reciter was ever chosen for the mushaf.
+    func confirmPlayback() {
+        let play = element("mushaf_audio_options_play_page")
+        if play.waitForExistence(timeout: 8) { tap(play, "Play of the Playback Settings") }
+    }
+
     func stopReciting() {
         // The controls hide while the reader follows a recitation.
         if !element("mushaf_toolbar_stop").exists { app.windows.firstMatch.tap() }

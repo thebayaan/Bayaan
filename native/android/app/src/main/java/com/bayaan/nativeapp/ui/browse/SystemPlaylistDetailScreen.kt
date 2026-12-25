@@ -50,6 +50,7 @@ import com.bayaan.core.ffi.FfiReciterBrowseSortMode
 import com.bayaan.core.ffi.FfiSystemPlaylistLocalizedMeta
 import com.bayaan.core.ffi.FfiUserDataDomain
 import com.bayaan.core.models.DownloadState
+import com.bayaan.nativeapp.analytics.currentAnalyticsEvents
 import com.bayaan.nativeapp.core.AudioCommand
 import com.bayaan.nativeapp.core.BayaanRepository
 import com.bayaan.nativeapp.core.PlayerBridge
@@ -121,6 +122,7 @@ fun SystemPlaylistDetailScreen(
     newReciterSeed: () -> Long = System::currentTimeMillis,
 ) {
     val context = LocalContext.current
+    val analyticsEvents = currentAnalyticsEvents()
     val resolvedEngine = remember(context, engine) { resolveBayaanEngine(context, engine) }
     val resolvedDownloads = remember(context, downloadExecutor) {
         resolveDownloadExecutor(context, downloadExecutor)
@@ -668,7 +670,7 @@ fun SystemPlaylistDetailScreen(
                                     rewayatId = stream.id,
                                     userRecitationId = null,
                                     nowMs = System.currentTimeMillis(),
-                                )
+                                ).also { analyticsEvents?.favoriteToggled(optSurah.id, rec.id, isAdded = it) }
                                 resolvedEngine.listFavoriteSurahs()
                                     .filter { fav ->
                                         fav.userRecitationId.isNullOrBlank() &&

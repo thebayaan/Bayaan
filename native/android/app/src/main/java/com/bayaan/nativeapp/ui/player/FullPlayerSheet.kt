@@ -44,6 +44,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.bayaan.core.ffi.FfiAudioChannel
 import com.bayaan.core.ffi.FfiUserDataDomain
+import com.bayaan.nativeapp.analytics.currentAnalyticsEvents
 import com.bayaan.nativeapp.core.AudioCommand
 import com.bayaan.nativeapp.core.PlayerActions
 import com.bayaan.nativeapp.core.PlayerUiState
@@ -116,6 +117,7 @@ fun FullPlayerSheet(
     val language: LanguageCode = if (repository != null) prefs.language else strings.language
     val numbering = language.numberingSystem
     val context = LocalContext.current
+    val analyticsEvents = currentAnalyticsEvents()
     val view = LocalView.current
     val shell = LocalPlayerShell.current
     val engine = currentPlayerEngine()
@@ -328,7 +330,10 @@ fun FullPlayerSheet(
                         rewayatId = track.rewayahId.takeIf { uploadId == null },
                         userRecitationId = uploadId,
                         nowMs = System.currentTimeMillis(),
-                    )?.let { isLoved = it }
+                    )?.let {
+                        isLoved = it
+                        analyticsEvents?.favoriteToggled(surahId, reciterId.orEmpty(), isAdded = it)
+                    }
                 } catch (cancel: CancellationException) {
                     throw cancel
                 } catch (_: Throwable) {

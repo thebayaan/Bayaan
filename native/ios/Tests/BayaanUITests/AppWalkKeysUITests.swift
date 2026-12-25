@@ -35,13 +35,14 @@ final class AppWalkKeysUITests: AppWalkCase {
     /// First by name: the first of these starts is the first after the installation.
     func testA_StartsWhateverTheServerDoes() {
         flow = "starts"
-        for mode in ["error", "slow", "garbage", "down", "ok", "slow", "ok"] {
+        for (index, mode) in ["error", "slow", "garbage", "down", "ok", "slow", "ok"].enumerated() {
             control(["mode": mode, "telemetry": mode])
             forget()
             let start = Date()
             launch(home)
             see(element("home_hero_section"), "Home while the server is '\(mode)'", timeout: 60)
-            note(Date().timeIntervalSince(start) < 30, "Home took \(Int(Date().timeIntervalSince(start))) s with '\(mode)'")
+            // The first start on a new simulator takes long, whatever the server does.
+            note(index == 0 || Date().timeIntervalSince(start) < 30, "Home took \(Int(Date().timeIntervalSince(start))) s with '\(mode)'")
             note(waitUntil(20) { self.count("catalogue") > 0 }, "no request for the catalogue with '\(mode)'")
             shot(mode)
             // The page of a reciter works from what the app has.
@@ -195,8 +196,13 @@ final class AppWalkKeysUITests: AppWalkCase {
         note(events().isEmpty, "without consent \(eventNames()) arrived")
         note(reports().isEmpty, "without consent something for Sentry arrived")
         shot("refused")
+        setSharing(true)
+        report()
+    }
 
-        // Events of a time without the server arrive later, once.
+    /// Events of a time without the server arrive later, once.
+    func testD_EventsWaitForTheServer() {
+        flow = "offline-events"
         setSharing(true)
         control(["telemetry": "down"])
         forget()

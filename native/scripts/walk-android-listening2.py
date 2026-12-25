@@ -45,6 +45,16 @@ def below(heading, wanted):
     return found[0]
 
 
+def add_to_new_playlist(name):
+    """From the open menu of a recitation."""
+    tap("Add to Collection")
+    tap("e.g., Morning Recitations")
+    type_text(name)
+    save("new-playlist")
+    tap("Create")
+    wait_for(lambda: not shows("Create"), 15, "the playlist was not created")
+
+
 def recited(seconds, until_stopped=True):
     """The verses one after another as the media session names them, a verse once for each time it is recited."""
     heard, last_verse, last_at = [], None, 0
@@ -248,10 +258,15 @@ def own_recordings():
     reciter_page()
     tap("My Uploads")
     save("uploads-of-a-reciter")
-    row = find(re.compile("Al-Ikhlas"))
-    expect(not shows(re.compile("Walk Imam")), "the other reciter's recording stands here")
+    row = find("112. Al-Ikhlas")
+    rows = [e for e in listening.elements() if e.says("112. Al-Ikhlas")]
+    expect(len(rows) == 1, f"{len(rows)} recordings stand here")
     hold(row)
+    save("menu-of-a-recording")
     tap("Add to Loved")
+    time.sleep(1)
+    hold(find("112. Al-Ikhlas"))
+    add_to_new_playlist("Own list")
     open_tab("Collection")
     tap("Loved")
     save("loved-recording")
@@ -259,6 +274,20 @@ def own_recordings():
     wait_for(lambda: "Al-Ikhlas" in playback()[3], 20, f"Loved plays '{playback()[3]}'")
     find(f"Al-Ikhlas, {walk.RECITER}")
     headset("pause")
+
+    listening.play_surah("Al-Falaq")
+    open_tab("Collection")
+    tap("Playlists")
+    tap("Own list")
+    save("playlist-with-a-recording")
+    tap(re.compile("Al-Ikhlas"))
+    wait_for(lambda: "Al-Ikhlas" in playback()[3], 20, f"the playlist plays '{playback()[3]}'")
+    # The recording lasts a minute, the surah of the catalogue twenty seconds.
+    listening.open_player()
+    save("recording-of-the-playlist")
+    expect(any(re.search(r"1:0\d|0:[45]\d", e.text) for e in listening.elements()), "it plays another recording")
+    headset("pause")
+    tap("Close player")
 
     open_tab("Collection")
     tap("Uploads")
