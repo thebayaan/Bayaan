@@ -16,6 +16,7 @@ import com.bayaan.nativeapp.i18n.UniFfiRustI18nBridge
 import com.bayaan.nativeapp.ui.resilience.AppErrorBoundaryScreen
 import com.bayaan.nativeapp.ui.resilience.AppErrorBoundaryState
 import com.bayaan.nativeapp.ui.resilience.AppErrorScreen
+import com.bayaan.nativeapp.ui.resilience.ErrorBoundarySession
 import com.bayaan.nativeapp.ui.resilience.NetworkToastEvent
 import com.bayaan.nativeapp.ui.resilience.NetworkToastKind
 import com.bayaan.nativeapp.ui.resilience.NetworkStatusTracker
@@ -248,7 +249,16 @@ class AnalyticsAndResilienceTest {
         assertEquals(1, emitted.size)
         assertEquals(NetworkToastKind.OFFLINE, emitted[0].kind)
         assertEquals(NetworkStatusTracker.KEY_OFFLINE, emitted[0].titleKey)
-        assertEquals(NetworkStatusTracker.KEY_SHOWING_CACHED, emitted[0].messageKey)
+        assertNull(emitted[0].messageKey)
+
+        // @ai-start
+        // A network that is not proven yet changes what is known, but says nothing.
+        val pending = NetworkStatusTracker()
+        pending.onConnectivityUnproven()
+        assertFalse(pending.status.value.isConnected)
+        pending.onConnectivityChanged(true)
+        assertTrue(pending.status.value.isConnected)
+        // @ai-end
 
         // Duplicate offline -> silent.
         tracker.onConnectivityChanged(false)
@@ -273,7 +283,7 @@ class AnalyticsAndResilienceTest {
         openEngine("net_i18n").use { engine ->
             val i18n = BayaanLocalizationController(UniFfiRustI18nBridge { engine }, LanguageCode.EN)
             val formatted = emitted[0].formatMessage(i18n.strings.value)
-            assertEquals("No internet connection: Showing cached data", formatted)
+            assertEquals("No internet connection", formatted)
         }
 
         collectJob.cancel()
@@ -282,7 +292,8 @@ class AnalyticsAndResilienceTest {
     @Test
     fun appErrorScreenRendersProviderFreeAndEnforcesTwoRetrySessionBudget() {
         openEngine("err_boundary").use { engine ->
-            val boundary = AppErrorBoundaryState.fromEngine(engine)
+            val session = ErrorBoundarySession()
+            val boundary = AppErrorBoundaryState.fromEngine(engine, session = session)
             assertEquals(2, boundary.maxRetries)
             boundary.recordError(IllegalStateException("crash 1"))
 
@@ -317,6 +328,12 @@ class AnalyticsAndResilienceTest {
             composeRule.waitForIdle()
             composeRule.onNodeWithTag("app_error_screen").assertIsDisplayed()
             composeRule.onNodeWithTag("app_error_retry_button").assertDoesNotExist()
+            // @ai-start
+            assertFalse(
+                "The screen a retry creates goes on counting",
+                AppErrorBoundaryState.fromEngine(engine, session = session).canRetry,
+            )
+            // @ai-end
         }
     }
 
