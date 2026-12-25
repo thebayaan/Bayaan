@@ -1,6 +1,10 @@
 package com.bayaan.nativeapp.ui.theme
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.window.DialogWindowProvider
@@ -22,4 +26,31 @@ fun DialogSystemBars(isDark: Boolean) {
             if (isAppearanceLightNavigationBars == isDark) isAppearanceLightNavigationBars = !isDark
         }
     }
+}
+
+/**
+ * For a dialog that fills the window over a light backdrop: its bar icons stay as the screen under it has them.
+ * Set once, because setting them after every composition never ends in a full-window dialog.
+ */
+@Composable
+fun DialogSystemBarsAsBelow() {
+    val view = LocalView.current
+    DisposableEffect(view) {
+        val dialog = (view.parent as? DialogWindowProvider)?.window
+        val below = view.context.activity()?.window
+        if (dialog != null && below != null) {
+            val screen = WindowCompat.getInsetsController(below, below.decorView)
+            WindowCompat.getInsetsController(dialog, dialog.decorView).apply {
+                isAppearanceLightStatusBars = screen.isAppearanceLightStatusBars
+                isAppearanceLightNavigationBars = screen.isAppearanceLightNavigationBars
+            }
+        }
+        onDispose {}
+    }
+}
+
+private tailrec fun Context.activity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.activity()
+    else -> null
 }

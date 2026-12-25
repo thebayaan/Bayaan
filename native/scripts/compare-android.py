@@ -36,7 +36,7 @@ TABS = {"Home": 150, "Surahs": 345, "Search": 540, "Collection": 735, "Settings"
 ICON = re.compile(r"^(?:[\ue000-\uf8ff]|&#\d+;|[\U000f0000-\U0010ffff])$")
 NASSER = lab.NASSER
 # Words among the screens that change how the run goes: without the old app, with pictures in ordinary memory,
-# with Android's other renderer. They tell what makes an emulator hang.
+# with Android's other renderer. With the usual one the emulator hangs on our Surahs page at a tablet's size.
 SETTINGS = {
     "new-only": "",
     "software-bitmaps": "settings put global bayaan_software_bitmaps 1",

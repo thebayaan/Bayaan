@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import com.bayaan.nativeapp.core.createMainThreadAndroidComposeRule
 import org.junit.Assert.assertEquals
@@ -61,6 +62,19 @@ class AdaptiveActionSheetTest {
         val card = card()
         assertEquals(560f, (card.right - card.left).value, 0.5f)
     }
+
+    // @ai-start
+    @Test
+    fun theBarIconsStayAsTheScreenHasThem() {
+        val screen = composeRule.activity.window
+        composeRule.runOnUiThread {
+            WindowCompat.getInsetsController(screen, screen.decorView).isAppearanceLightStatusBars = true
+        }
+        showCard()
+        val dialog = ShadowDialog.getLatestDialog().window!!
+        assertTrue(WindowCompat.getInsetsController(dialog, dialog.decorView).isAppearanceLightStatusBars)
+    }
+    // @ai-end
 
     @Test
     fun theCardStaysAboveTheKeyboard() {
