@@ -252,6 +252,31 @@ final class ListeningAudioBackendTests: XCTestCase {
         XCTAssertEqual(coordinator.currentMode, .inactive)
     }
 
+    @MainActor
+    func testAmbientSoundsFollowOnlyARealChangeOfTheRecitation() throws {
+        let engine = try makeEngine()
+        let (player, _, _) = try makePlayer(engine: engine)
+        let mixer = player.ambientMixer
+        player.loadQueue(source: .main, tracks: [track()], autoPlay: true)
+        player.audioBackendDidBecomeReady(durationMs: 60_000)
+        player.dispatch(.pause)
+
+        mixer.toggleTrack(.rain)
+        player.setSleepTimer(minutes: 30)
+        player.addToQueue([track(id: "backend-next")])
+        XCTAssertTrue(mixer.isAudible, "Turned on by itself, it is not part of the paused recitation")
+
+        // Chosen while the recitation plays, it pauses with it.
+        player.dispatch(.play)
+        mixer.toggleTrack(.rain)
+        mixer.toggleTrack(.ocean)
+        XCTAssertTrue(mixer.isAudible)
+        player.dispatch(.pause)
+        XCTAssertTrue(mixer.isPausedWithMain)
+        player.dispatch(.play)
+        XCTAssertTrue(mixer.isAudible)
+    }
+
     // MARK: - What to load
 
     func testARemovedDownloadPlaysItsStream() throws {

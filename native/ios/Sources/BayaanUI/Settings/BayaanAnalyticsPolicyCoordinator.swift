@@ -3,7 +3,7 @@ import Network
 import Observation
 import SwiftUI
 
-// MARK: - Native PostHog HTTP Batch Client & Fail-Closed Sentry Client (`M8-B2`)
+// MARK: - Native PostHog HTTP Batch Client (`M8-B2`)
 
 public typealias TelemetryHTTPTransport = @Sendable (URLRequest) async throws -> (Data, URLResponse)
 
@@ -50,8 +50,22 @@ extension AnalyticsPropertyValue: Decodable {
     }
 }
 
+extension AnalyticsPropertyValue: Encodable {
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.singleValueContainer()
+        switch self {
+        case let .string(value): try container.encode(value)
+        case let .int(value): try container.encode(value)
+        // JSONEncoder refuses NaN and infinity.
+        case let .double(value) where value.isFinite: try container.encode(value)
+        case let .bool(value): try container.encode(value)
+        case .double, .null: try container.encodeNil()
+        }
+    }
+}
+
 /// Whether a failed request can succeed later. Other statuses, such as a wrong key, never will.
-private func isRetryableTelemetryStatus(_ statusCode: Int) -> Bool {
+func isRetryableTelemetryStatus(_ statusCode: Int) -> Bool {
     statusCode == 408 || statusCode == 429 || statusCode >= 500
 }
 
@@ -60,7 +74,7 @@ private func isRetryableTelemetryStatus(_ statusCode: Int) -> Bool {
 /// fail-closed `optOut` default, anonymous device ID persisted in Rust `UserDb` — zero `UserDefaults`).
 @MainActor
 public final class BayaanPostHogClient {
-    public struct QueuedEvent: Equatable, Sendable {
+    public struct QueuedEvent: Equatable, Codable, Sendable {
         /// Lets PostHog drop an event that is sent again after an answer got lost.
         public let uuid: String
         public let event: String
@@ -86,6 +100,12 @@ public final class BayaanPostHogClient {
     private var isWaitingToRetry = false
     /// Goes up at each opt-out, so a request that fails afterwards does not bring its events back.
     private var optOutCount = 0
+    private let queueFile: TelemetryQueueFile<QueuedEvent>?
+    /// Events of requests on their way. They stay stored until the answer is there.
+    private var eventsBeingSent: [QueuedEvent] = []
+    /// The stored events are read at the first opt-in. Nothing may replace them before.
+    private var hasReadQueueFile = false
+    private var saveTask: Task<Void, Never>?
 
     /// Limit of the React Native SDK (`maxQueueSize`). The oldest events go first.
     static let maxQueueSize = 1_000
@@ -96,6 +116,7 @@ public final class BayaanPostHogClient {
         config: TelemetryConfigModel,
         engine: any BayaanEngineProtocol,
         apiKey: String? = nil,
+        queueDirectory: URL? = nil,
         transport: TelemetryHTTPTransport? = nil
     ) {
         self.host = config.posthogHost.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
@@ -105,6 +126,10 @@ public final class BayaanPostHogClient {
             ?? ProcessInfo.processInfo.environment["BAYAAN_POSTHOG_API_KEY"]?
                 .trimmingCharacters(in: .whitespacesAndNewlines)
             ?? ""
+        // A build without a key can never send, so it stores nothing either.
+        self.queueFile = self.apiKey.isEmpty
+            ? nil
+            : queueDirectory.map { TelemetryQueueFile(directory: $0, name: "events") }
         self.flushAt = max(1, Int(config.posthogFlushAt))
         self.flushIntervalMs = max(1_000, config.posthogFlushIntervalMs)
         self.platform = config.posthogPlatform
@@ -117,10 +142,18 @@ public final class BayaanPostHogClient {
 
     deinit {
         flushTimerTask?.cancel()
+        saveTask?.cancel()
     }
 
     public func optIn() {
         isOptedIn = true
+        guard !hasReadQueueFile else { return }
+        hasReadQueueFile = true
+        let stored = queueFile?.load() ?? []
+        guard !stored.isEmpty else { return }
+        queuedEvents.insert(contentsOf: stored, at: 0)
+        trimQueue()
+        scheduleIntervalFlushIfNeeded()
     }
 
     public func optOut() {
@@ -128,8 +161,28 @@ public final class BayaanPostHogClient {
         optOutCount += 1
         isWaitingToRetry = false
         queuedEvents.removeAll()
+        eventsBeingSent.removeAll()
         flushTimerTask?.cancel()
         flushTimerTask = nil
+        hasReadQueueFile = true
+        saveQueue()
+    }
+
+    private func saveQueue() {
+        saveTask?.cancel()
+        saveTask = nil
+        guard hasReadQueueFile else { return }
+        queueFile?.save(eventsBeingSent + queuedEvents)
+    }
+
+    /// Several events in a row are stored once.
+    private func scheduleSave() {
+        guard queueFile != nil, saveTask == nil else { return }
+        saveTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(1))
+            guard !Task.isCancelled else { return }
+            self?.saveQueue()
+        }
     }
 
     public func applyOptIn(_ enabled: Bool) {
@@ -168,6 +221,7 @@ public final class BayaanPostHogClient {
         trimQueue()
         // A build without a key can never send.
         guard !apiKey.isEmpty else { return true }
+        scheduleSave()
         if queuedEvents.count >= flushAt, !isWaitingToRetry {
             Task { @MainActor [weak self] in
                 await self?.flush()
@@ -189,6 +243,8 @@ public final class BayaanPostHogClient {
         }
         let enqueued = capture(event: name, properties: properties, timestamp: nil)
         if enqueued && event == .appBackgrounded {
+            // iOS may end the app from here on without another word.
+            saveQueue()
             Task { @MainActor [weak self] in
                 await self?.flush()
             }
@@ -233,6 +289,12 @@ public final class BayaanPostHogClient {
         request.timeoutInterval = 15
         request.httpBody = body
 
+        eventsBeingSent.append(contentsOf: batch)
+        defer {
+            let sentIds = Set(batch.map(\.uuid))
+            eventsBeingSent.removeAll { sentIds.contains($0.uuid) }
+            saveQueue()
+        }
         do {
             let (_, response) = try await transport(request)
             if let http = response as? HTTPURLResponse, !(200 ..< 300).contains(http.statusCode) {
@@ -305,221 +367,6 @@ public final class BayaanPostHogClient {
     }
 }
 
-/// Fail-closed post-hydration Sentry envelope transport (`_layout.tsx:121-154` + `ErrorBoundary.tsx`):
-/// - Configures `release` via Rust `settingsSentryReleaseTag`, `dist`, `tracesSampleRate: 0.2`,
-///   and `enableAutoSessionTracking: true`
-/// - Enforces fail-closed `beforeSend` check (`isEnabledProvider()`) BEFORE enqueueing or sending
-///   any crash/error event (drops 100% of events before hydration or when user opts out)
-/// - Supports explicit `flush()` for `ErrorBoundary` capture parity.
-@MainActor
-public final class BayaanSentryClient {
-    public struct CapturedEnvelope: Equatable, Sendable {
-        public let eventId: String
-        public let message: String
-        public let releaseTag: String
-        public let dist: String
-        public let context: [String: String]
-    }
-
-    public let dsn: String
-    public let releaseTag: String
-    public let dist: String
-    public let tracesSampleRate: Double
-    public let enableAutoSessionTracking: Bool
-
-    public var isEnabledProvider: () -> Bool
-
-    public private(set) var pendingEnvelopes: [CapturedEnvelope] = []
-    public private(set) var sentEnvelopeCount: Int = 0
-    public private(set) var droppedBeforeSendCount: Int = 0
-
-    private let transport: TelemetryHTTPTransport
-    private var retryTask: Task<Void, Never>?
-    /// Goes up at each opt-out, so a request that fails afterwards does not bring its errors back.
-    private var discardCount = 0
-
-    /// Default of the Sentry SDK (`maxCacheItems`). The oldest errors go first.
-    static let maxPendingEnvelopes = 30
-    private static let retryDelay: Duration = .seconds(30)
-
-    public init(
-        config: TelemetryConfigModel,
-        releaseTag: String,
-        dist: String = SettingsAppVersion.buildNumber,
-        dsn: String? = nil,
-        isEnabledProvider: @escaping () -> Bool = { false },
-        transport: TelemetryHTTPTransport? = nil
-    ) {
-        self.dsn = dsn
-            ?? (Bundle.main.object(forInfoDictionaryKey: "BAYAAN_SENTRY_DSN") as? String)?
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-            ?? ProcessInfo.processInfo.environment["BAYAAN_SENTRY_DSN"]?
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-            ?? ""
-        self.releaseTag = releaseTag
-        self.dist = dist
-        self.tracesSampleRate = config.sentryTracesSampleRate
-        self.enableAutoSessionTracking = config.sentryAutoSessionTracking
-        self.isEnabledProvider = isEnabledProvider
-        self.transport = transport ?? { request in
-            try await URLSession.shared.data(for: request)
-        }
-    }
-
-    @discardableResult
-    public func captureError(_ message: String, context: [String: String] = [:]) -> Bool {
-        // Fail-closed post-hydration beforeSend gate (`AnalyticsService.ts:58-61`).
-        guard isEnabledProvider() else {
-            droppedBeforeSendCount += 1
-            return false
-        }
-        let envelope = CapturedEnvelope(
-            eventId: UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased(),
-            message: message,
-            releaseTag: releaseTag,
-            dist: dist,
-            context: context
-        )
-        pendingEnvelopes.append(envelope)
-        trimPending()
-        return true
-    }
-
-    /// Drops the errors that wait to be sent, when the user opts out.
-    public func discardPending() {
-        discardCount += 1
-        droppedBeforeSendCount += pendingEnvelopes.count
-        pendingEnvelopes.removeAll()
-        retryTask?.cancel()
-        retryTask = nil
-    }
-
-    @discardableResult
-    public func flush() async -> Bool {
-        retryTask?.cancel()
-        retryTask = nil
-        guard isEnabledProvider() else {
-            discardPending()
-            return false
-        }
-        guard !pendingEnvelopes.isEmpty,
-              let parsed = Self.parseDSN(dsn)
-        else {
-            return false
-        }
-        let toSend = pendingEnvelopes
-        let discardCountAtStart = discardCount
-        pendingEnvelopes.removeAll()
-
-        var allSucceeded = true
-        for (index, item) in toSend.enumerated() {
-            guard let body = Self.encodeEnvelopeBody(item, dsn: dsn) else {
-                allSucceeded = false
-                continue
-            }
-            var request = URLRequest(url: parsed.envelopeURL)
-            request.httpMethod = "POST"
-            request.setValue("application/x-sentry-envelope", forHTTPHeaderField: "Content-Type")
-            request.setValue(
-                "Sentry sentry_version=7, sentry_client=bayaan-ios-native/1.0, sentry_key=\(parsed.publicKey)",
-                forHTTPHeaderField: "X-Sentry-Auth"
-            )
-            request.timeoutInterval = 10
-            request.httpBody = body
-            do {
-                let (_, response) = try await transport(request)
-                if let http = response as? HTTPURLResponse, !(200 ..< 300).contains(http.statusCode) {
-                    if isRetryableTelemetryStatus(http.statusCode) {
-                        requeue(toSend[index...], unlessDiscardedSince: discardCountAtStart)
-                        return false
-                    }
-                    allSucceeded = false
-                } else {
-                    sentEnvelopeCount += 1
-                }
-            } catch {
-                requeue(toSend[index...], unlessDiscardedSince: discardCountAtStart)
-                return false
-            }
-            guard discardCount == discardCountAtStart else { return false }
-        }
-        return allSucceeded
-    }
-
-    private func requeue(_ envelopes: ArraySlice<CapturedEnvelope>, unlessDiscardedSince start: Int) {
-        guard discardCount == start, isEnabledProvider() else { return }
-        pendingEnvelopes.insert(contentsOf: envelopes, at: 0)
-        trimPending()
-        guard retryTask == nil else { return }
-        retryTask = Task { [weak self] in
-            try? await Task.sleep(for: Self.retryDelay)
-            guard !Task.isCancelled, let self else { return }
-            self.retryTask = nil
-            await self.flush()
-        }
-    }
-
-    private func trimPending() {
-        if pendingEnvelopes.count > Self.maxPendingEnvelopes {
-            pendingEnvelopes.removeFirst(pendingEnvelopes.count - Self.maxPendingEnvelopes)
-        }
-    }
-
-    private struct ParsedDSN {
-        let envelopeURL: URL
-        let publicKey: String
-    }
-
-    private static func parseDSN(_ raw: String) -> ParsedDSN? {
-        guard !raw.isEmpty,
-              let url = URL(string: raw),
-              let scheme = url.scheme,
-              let host = url.host,
-              let publicKey = url.user, !publicKey.isEmpty
-        else {
-            return nil
-        }
-        let projectId = url.path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-        guard !projectId.isEmpty else { return nil }
-        let portSegment = url.port.map { ":\($0)" } ?? ""
-        guard let envelopeURL = URL(string: "\(scheme)://\(host)\(portSegment)/api/\(projectId)/envelope/") else {
-            return nil
-        }
-        return ParsedDSN(envelopeURL: envelopeURL, publicKey: publicKey)
-    }
-
-    private static func encodeEnvelopeBody(_ item: CapturedEnvelope, dsn: String) -> Data? {
-        let headerObj: [String: Any] = [
-            "event_id": item.eventId,
-            "dsn": dsn,
-        ]
-        let itemHeaderObj: [String: Any] = ["type": "event"]
-        let eventPayloadObj: [String: Any] = [
-            "event_id": item.eventId,
-            "level": "error",
-            "platform": "cocoa",
-            "release": item.releaseTag,
-            "dist": item.dist,
-            "message": item.message,
-            "extra": item.context,
-        ]
-        guard let h1 = try? JSONSerialization.data(withJSONObject: headerObj),
-              let h2 = try? JSONSerialization.data(withJSONObject: itemHeaderObj),
-              let p = try? JSONSerialization.data(withJSONObject: eventPayloadObj)
-        else {
-            return nil
-        }
-        var out = Data()
-        out.append(h1)
-        out.append(0x0A)
-        out.append(h2)
-        out.append(0x0A)
-        out.append(p)
-        out.append(0x0A)
-        return out
-    }
-}
-
 // MARK: - Fail-Closed Analytics & Telemetry Coordinator (PostHog + Sentry via Rust)
 
 /// Production Swift telemetry coordinator over Rust's `settingsTelemetryConfig`,
@@ -552,6 +399,11 @@ public final class BayaanAnalyticsPolicyCoordinator {
     @ObservationIgnored private var sessionStartedAt: Date
     @ObservationIgnored private var listenedMsAtSessionStart = 0
 
+    /// Where the app keeps what could not be sent yet. Without a directory nothing is stored.
+    public static var defaultQueueDirectory: URL {
+        URL.applicationSupportDirectory.appendingPathComponent("telemetry", isDirectory: true)
+    }
+
     /// The app creates this in `App.init`, before UIKit knows the application state, so a launch
     /// counts as a background one until `handleLifecycleState(.active)`.
     public init(
@@ -560,6 +412,7 @@ public final class BayaanAnalyticsPolicyCoordinator {
         initialLifecycleState: AppLifecycleStateKind = .background,
         postHogApiKey: String? = nil,
         sentryDsn: String? = nil,
+        queueDirectory: URL? = nil,
         postHogTransport: TelemetryHTTPTransport? = nil,
         sentryTransport: TelemetryHTTPTransport? = nil,
         autoAttachDefaultClients: Bool = true,
@@ -587,6 +440,7 @@ public final class BayaanAnalyticsPolicyCoordinator {
             config: config,
             engine: settingsStore.engine,
             apiKey: postHogApiKey,
+            queueDirectory: queueDirectory,
             transport: postHogTransport
         )
         self.sentryClient = BayaanSentryClient(
@@ -594,6 +448,7 @@ public final class BayaanAnalyticsPolicyCoordinator {
             releaseTag: releaseTag,
             dist: SettingsAppVersion.buildNumber,
             dsn: sentryDsn,
+            queueDirectory: queueDirectory,
             transport: sentryTransport
         )
 
@@ -640,7 +495,9 @@ public final class BayaanAnalyticsPolicyCoordinator {
         guard settingsStore.hasHydratedAnalyticsConsent else { return }
         let isGranted = policyStatus.isConsentGranted
         onApplyPostHogOptIn?(isGranted)
-        if !isGranted {
+        if isGranted {
+            sentryClient.restorePending()
+        } else {
             sentryClient.discardPending()
         }
     }

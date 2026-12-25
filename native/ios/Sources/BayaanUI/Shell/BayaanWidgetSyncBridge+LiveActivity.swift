@@ -29,11 +29,19 @@ extension BayaanWidgetSyncBridge {
         {
             let nowMs = Int64(Date().timeIntervalSince1970 * 1000.0)
             let activeAyah = player.activeVerseKey?.ayah
-            let ayahCount = (try? engine.surah(number: surahId))?.versesCount
+            let surah = try? engine.surah(number: surahId)
+            // As in the snapshot: the queue keeps the names of the language it was built in.
+            let isUpload = track.id.hasPrefix("upload-")
+            let reciter = isUpload ? nil : track.reciterId.flatMap { try? engine.reciter(id: $0) }
+            let language = engine.currentLanguage()
             let payload = BayaanNowPlayingLiveActivityPayload(
                 surahId: surahId,
-                surahName: track.title,
-                reciterName: track.artist,
+                surahName: isUpload
+                    ? track.title
+                    : surah.map { M5Formatting.surahDisplayName($0, language: language) } ?? track.title,
+                reciterName: reciter.map {
+                    M5Formatting.reciterDisplayName($0, engine: engine, language: language)
+                } ?? track.artist,
                 artworkFile: track.reciterId.map { engine.widgetReciterArtworkFilename(reciterId: $0) },
                 isPlaying: player.playbackState.status == .playing,
                 positionSec: Double(player.timeClock.positionMs) / 1000.0,
@@ -41,7 +49,7 @@ extension BayaanWidgetSyncBridge {
                 rate: Double(player.playbackState.playbackRate),
                 anchorAtMs: nowMs,
                 ayahNumber: activeAyah,
-                ayahCount: ayahCount,
+                ayahCount: surah?.versesCount,
                 ayahText: nil,
                 deepLink: "bayaan://player"
             )

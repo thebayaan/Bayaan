@@ -35,7 +35,11 @@ private final class AdhkarActivityDriverDouble: BayaanLiveActivityDriver {
     /// `false` after the user swiped the activity away.
     var isOnScreen = false
 
-    func updateNowPlaying(_: BayaanNowPlayingLiveActivityPayload?) {}
+    var nowPlaying: BayaanNowPlayingLiveActivityPayload?
+
+    func updateNowPlaying(_ payload: BayaanNowPlayingLiveActivityPayload?) {
+        nowPlaying = payload
+    }
 
     func startAdhkarSession(
         _ payload: BayaanAdhkarSessionLiveActivityPayload,
@@ -902,6 +906,31 @@ final class ListeningWidgetTests: XCTestCase {
         XCTAssertEqual(store.session?.status, .loading)
         fixture.bridge.execute(command: .setAdhkarPlayback(playing: false))
         XCTAssertEqual(store.session?.status, .paused)
+    }
+
+    // MARK: - Now playing Live Activity
+
+    @MainActor
+    func testTheLiveActivityNamesAQueueBuiltInArabicInTheLanguageOfNow() throws {
+        let fixture = try makeReciterFixture()
+        defer { fixture.tearDown() }
+        let driver = AdhkarActivityDriverDouble()
+        fixture.bridge.liveActivityDriver = driver
+        func play(id: String) {
+            fixture.player.loadQueue(source: .main, tracks: [BayaanCoreModels.AudioTrack(
+                id: id, source: .main, title: "الفاتحة", subtitle: "", artist: "مشاري العفاسي",
+                url: "https://example.com/001.mp3", surah: 1, reciterId: Self.misharyId, rewayahId: Self.misharyHafs
+            )], autoPlay: true)
+            fixture.bridge.syncLiveActivitiesFromLiveStores()
+        }
+
+        play(id: "built-in-arabic")
+        XCTAssertEqual(driver.nowPlaying?.reciterName, "Mishary Alafasi")
+        XCTAssertEqual(driver.nowPlaying?.surahName, try fixture.engine.surah(number: 1).name)
+        // What the user typed for an upload is kept.
+        play(id: "upload-mine")
+        XCTAssertEqual(driver.nowPlaying?.reciterName, "مشاري العفاسي")
+        XCTAssertEqual(driver.nowPlaying?.surahName, "الفاتحة")
     }
 
     // MARK: - Adhkar Live Activity
