@@ -9,8 +9,6 @@ import XCTest
 /// A wrong page or a missing control is noted and reported at the end, so that every picture is taken.
 @MainActor
 final class AppWalkPadUITests: AppWalkCase {
-    private var findings: [String] = []
-
     private func begin(_ name: String) throws {
         try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad, "For an iPad")
         flow = name
@@ -20,25 +18,6 @@ final class AppWalkPadUITests: AppWalkCase {
     override func endFlow() {
         super.endFlow()
         XCUIDevice.shared.orientation = .portrait
-    }
-
-    private func turn(_ orientation: UIDeviceOrientation) {
-        XCUIDevice.shared.orientation = orientation
-        let wide = orientation.isLandscape
-        let turned = waitUntil(20) {
-            let frame = app.windows.firstMatch.frame
-            return (frame.width > frame.height) == wide
-        }
-        require(turned, "the window to turn to \(wide ? "landscape" : "portrait")")
-        waitForStillScreen()
-    }
-
-    private func note(_ condition: Bool, _ finding: @autoclosure () -> String) {
-        if !condition { findings.append(finding()) }
-    }
-
-    private func report() {
-        require(findings.isEmpty, "none of these: \(findings.joined(separator: "; "))")
     }
 
     // MARK: - i) Reader

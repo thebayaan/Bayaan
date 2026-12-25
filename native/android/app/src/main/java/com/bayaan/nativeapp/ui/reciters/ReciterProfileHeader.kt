@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
@@ -226,7 +228,7 @@ internal fun PhoneFlatReciterHeader(
 }
 
 @Composable
-private fun OutlinedActionButton(
+internal fun OutlinedActionButton(
     label: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -250,12 +252,14 @@ private fun OutlinedActionButton(
         ) {
             leading()
             Spacer(modifier = Modifier.width(5.dp))
-            Text(
+            // A long label gets smaller before it is cut (`StableLabel` in `ActionButtons`), here by a bit
+            // more, so that "Download" stays whole on a 360 dp phone with large text.
+            BasicText(
                 text = label,
-                style = type.style(13f, FontWeight.Bold),
-                color = colors.text,
+                style = type.style(13f, FontWeight.Bold).copy(color = colors.text),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = 13.sp),
             )
         }
     }
