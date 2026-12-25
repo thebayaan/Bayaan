@@ -130,7 +130,7 @@ extension AppWalkBrowseUITests {
         open("bayaan://reciter/mishary-alafasi/18?rewayah=\(rewayah)")
         see(element("reciter_detail_screen"), "the reciter's page after the link", timeout: 30)
         require(!waitUntil(12) { miniPlayer.exists && miniPlayer.label.hasPrefix("Al-Kahf") }, "nothing to play for a surah that the rewayah lacks")
-        shot("not-in-rewayah")
+        shot("surah-not-in-rewayah")
 
         launch(["-BayaanStartTab", "surahs"] + english)
         see(element("surahs_screen"), "the Surahs tab", timeout: 30)
