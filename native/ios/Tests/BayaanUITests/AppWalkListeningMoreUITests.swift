@@ -314,9 +314,9 @@ final class AppWalkListeningMoreUITests: AppWalkCase {
         require(waitUntil(345) { playPause.label == "Play" }, "the recitation to stop when the timer ends")
         let minutes = Date().timeIntervalSince(set) / 60
         require(minutes > 4.7 && minutes < 5.5, "to stop after 5 minutes, not after \(minutes)")
-        let stoppedAt = elapsed()
+        let stoppedAt = elapsedSeconds()
         waitUntil(15) { false }
-        require(playPause.label == "Play" && elapsed() == stoppedAt, "the recitation to stay stopped")
+        require(playPause.label == "Play" && elapsedSeconds() == stoppedAt, "the recitation to stay stopped")
         shot("stopped")
     }
 
@@ -331,11 +331,11 @@ final class AppWalkListeningMoreUITests: AppWalkCase {
         requirePlaying("before the buttons")
         tap(playPause, "Pause")
         require(waitUntil(15) { playPause.label == "Play" }, "the player to be paused")
-        let start = elapsed() ?? 0
+        let start = elapsedSeconds() ?? 0
         tap(element("player_seek_forward_15"), "Forward 15 seconds")
-        require(waitUntil(10) { abs((elapsed() ?? 0) - start - 15) <= 1 }, "\(start + 15) s, not \(elapsed() ?? -1) s")
+        require(waitUntil(10) { abs((elapsedSeconds() ?? 0) - start - 15) <= 1 }, "\(start + 15) s, not \(elapsedSeconds() ?? -1) s")
         tap(element("player_seek_back_15"), "Back 15 seconds")
-        require(waitUntil(10) { abs((elapsed() ?? 0) - start) <= 1 }, "\(start) s again, not \(elapsed() ?? -1) s")
+        require(waitUntil(10) { abs((elapsedSeconds() ?? 0) - start) <= 1 }, "\(start) s again, not \(elapsedSeconds() ?? -1) s")
 
         let first = surahOnShow
         tap(element("player_next_button"), "Next")
@@ -343,9 +343,9 @@ final class AppWalkListeningMoreUITests: AppWalkCase {
         let second = surahOnShow
         if playPause.label == "Play" { playPause.tap() }
         requirePlaying("after Next")
-        require(waitUntil(20) { (elapsed() ?? 0) >= 5 }, "5 s of \(second)")
+        require(waitUntil(20) { (elapsedSeconds() ?? 0) >= 5 }, "5 s of \(second)")
         tap(element("player_prev_button"), "Previous")
-        require(waitUntil(10) { (elapsed() ?? 99) < 4 && surahOnShow == second }, "\(second) from its start after Previous")
+        require(waitUntil(10) { (elapsedSeconds() ?? 99) < 4 && surahOnShow == second }, "\(second) from its start after Previous")
         tap(element("player_prev_button"), "Previous at the start")
         require(waitUntil(20) { surahOnShow == first }, "\(first) after Previous at the start, not \(surahOnShow)")
         shot("back-at-the-first")
@@ -364,14 +364,14 @@ final class AppWalkListeningMoreUITests: AppWalkCase {
         let playing = surahOnShow
         tap(playPause, "Pause")
         require(waitUntil(15) { playPause.label == "Play" }, "the player to be paused")
-        let left = elapsed() ?? 0
+        let left = elapsedSeconds() ?? 0
         shot("before")
         waitUntil(3) { false }
 
         launch(["-BayaanStartTab", "player", "-BayaanLanguage", "en"])
         see(playPause, "the player after a restart", timeout: 45)
         require(waitUntil(15) { surahOnShow == playing }, "\(playing) after a restart, not \(surahOnShow)")
-        let now = elapsed() ?? -99
+        let now = elapsedSeconds() ?? -99
         require(abs(now - left) <= 6, "\(left) s after a restart, not \(now) s")
         tap(element("player_queue_button"), "Queue after a restart")
         require(waitUntil(15) { upNext() == names }, "\(names) up next after a restart, not \(upNext())")
