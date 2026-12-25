@@ -29,16 +29,16 @@ final class AppWalkUITests: AppWalkCase {
         let title = element("player_surah_name")
         require(title.waitForExistence(timeout: 15) && title.label == surah, "the full player to name \(surah)")
         require(waitUntil(30) { playPause.label == "Pause" }, "the player to be playing")
-        require(waitUntil(30) { !elapsed().isEmpty }, "an elapsed time")
-        let start = elapsed()
-        require(waitUntil(60) { elapsed() != start }, "the elapsed time to move from \(start)")
+        require(waitUntil(30) { !elapsedText().isEmpty }, "an elapsed time")
+        let start = elapsedText()
+        require(waitUntil(60) { elapsedText() != start }, "the elapsed time to move from \(start)")
         shot("player-playing")
 
         tap(playPause, "Pause in the full player")
         require(waitUntil(15) { playPause.label == "Play" }, "the player to be paused")
         waitForStillScreen()
-        let paused = elapsed()
-        require(!waitUntil(3) { elapsed() != paused }, "the elapsed time to stay at \(paused) while paused")
+        let paused = elapsedText()
+        require(!waitUntil(3) { elapsedText() != paused }, "the elapsed time to stay at \(paused) while paused")
         shot("player-paused")
 
         tap(element("player_close_button"), "the button that minimises the player")
@@ -93,7 +93,7 @@ final class AppWalkUITests: AppWalkCase {
         return name
     }
 
-    private func elapsed() -> String {
+    private func elapsedText() -> String {
         element("player_scrubber").value as? String ?? ""
     }
 
