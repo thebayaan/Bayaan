@@ -71,6 +71,7 @@ public struct FullPlayerView: View {
     @Environment(\.bayaanSheetCoordinator) var sheetCoordinator
     @Environment(\.dismiss) var dismiss
     @Environment(\.bayaanPlayerIsParked) var isParked
+    @Environment(\.playerUploads) var uploadStore
 
     public struct DisplayOptionsSnapshot: Equatable, Sendable {
         /// The ten sizes of the mushaf's verse list, 4 pt apart.

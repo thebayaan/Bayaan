@@ -64,7 +64,7 @@ extension FullPlayerView {
     }
 
     @MainActor
-    private static func postOtherSurahNotice(_ player: BayaanAudioPlayer) {
+    static func postOtherSurahNotice(_ player: BayaanAudioPlayer) {
         let engine = player.engine
         let language = engine.currentLanguage()
         player.postNotice(AudioNoticeModel(

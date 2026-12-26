@@ -415,6 +415,7 @@ public struct BayaanRootView: View {
                 .background(SheetScrollTouchGuard().accessibilityHidden(true))
                 #endif
                 .environment(\.bayaanPageIsUnseen, showFullPlayer || scenePhase == .background)
+                .environment(\.playerUploads, collectionStore)
                 .id(errorBoundaryRetryToken)
                 .allowsHitTesting(!showFullPlayer && !whatsNewController.isPresented && errorBoundary.activeErrorMessage == nil)
                 .accessibilityHidden(showFullPlayer || whatsNewController.isPresented || errorBoundary.activeErrorMessage != nil)
@@ -494,6 +495,7 @@ public struct BayaanRootView: View {
                     .environment(\.bayaanLanguage, language)
                     .environment(\.bayaanCatalogRevision, hydrationRevision)
                     .environment(\.bayaanSheetCoordinator, sheetCoordinator)
+                    .environment(\.playerUploads, collectionStore)
                 }
 
                 // The Mushaf cover hosts its own while it is open.

@@ -19,6 +19,7 @@ import UIKit
 public struct MiniPlayerView: View {
     @Environment(\.bayaanTheme) private var theme
     @Environment(\.bayaanLanguage) private var language
+    @Environment(\.playerUploads) private var uploadStore
 
     public let player: BayaanAudioPlayer
     public let useGlassContainer: Bool
@@ -81,7 +82,7 @@ public struct MiniPlayerView: View {
     @ViewBuilder
     private var playerOfTrack: some View {
         // Adhkar and Mushaf audio only pause the Quran player, which stays here to be resumed.
-        if let track = player.mainPlayerTrack {
+        if let track = player.mainPlayerTrack.map({ uploadStore?.shownTrack($0) ?? $0 }) {
             let isMainActive = player.isMainPlayerActive
             let isLoading = isMainActive && player.currentPlaybackStatus == .loading
             let showSpinner = isMainActive && player.showBufferingSpinner
@@ -338,6 +339,7 @@ public struct MiniPlayerView: View {
 public struct BayaanTabletDockedPlayer: View {
     @Environment(\.bayaanTheme) private var theme
     @Environment(\.bayaanLanguage) private var language
+    @Environment(\.playerUploads) private var uploadStore
 
     public let player: BayaanAudioPlayer
     public let compact: Bool
@@ -374,7 +376,7 @@ public struct BayaanTabletDockedPlayer: View {
 
     public var body: some View {
         // Adhkar and Mushaf audio only pause the Quran player, which stays here to be resumed.
-        if let track = player.mainPlayerTrack {
+        if let track = player.mainPlayerTrack.map({ uploadStore?.shownTrack($0) ?? $0 }) {
             let isMainActive = player.isMainPlayerActive
             let isLoading = isMainActive && player.currentPlaybackStatus == .loading
             let showSpinner = isMainActive && player.showBufferingSpinner
