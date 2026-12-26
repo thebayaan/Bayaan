@@ -148,6 +148,47 @@ internal fun BayaanPlaybackController.saveMainPlace(state: PlayerUiState, track:
     saveSession { savePlace(place) }
 }
 
+/**
+ * Saves a change of the main queue while verse audio, an adhkar or a word clip owns the player:
+ * [saveMainSession] looks only at a main player in front.
+ */
+internal suspend fun BayaanPlaybackController.saveQueueSetAside(command: AudioCommand) {
+    when (command) {
+        is AudioCommand.AddToQueue,
+        is AudioCommand.PlayNext,
+        is AudioCommand.RemoveQueueItem,
+        is AudioCommand.RemoveUploadsFromQueue,
+        is AudioCommand.MoveQueueItem,
+        is AudioCommand.ClearUpNext,
+        is AudioCommand.ShuffleQueue,
+        is AudioCommand.ShuffleUpNext,
+        is AudioCommand.UnshuffleQueue,
+        -> Unit
+        else -> return
+    }
+    if (_uiState.value.activeChannel == FfiAudioChannel.MAIN) return
+    val snapshot = runSuspendCatching { repository.audioQueueSnapshot(AudioSourceKind.MAIN) }.getOrNull() ?: return
+    val queue = snapshot.tracks.map { it.toAppModel() }
+    if (queue == savedQueue) return
+    val index = snapshot.currentIndex.toInt()
+    val track = queue.getOrNull(index)
+    if (track == null) {
+        if (savedQueue == null) return
+        savedQueue = null
+        savedPlace = null
+        saveSession { clearQueue() }
+        return
+    }
+    val place = savedPlace?.takeIf { it.trackId == track.id }?.copy(index = index)
+        ?: PlaybackPlace(trackId = track.id, index = index, positionMs = 0L, durationMs = track.durationMs ?: 0L)
+    savedQueue = queue
+    savedPlace = place
+    saveSession {
+        saveQueue(queue)
+        savePlace(place)
+    }
+}
+
 internal fun BayaanPlaybackController.noteCommand(command: AudioCommand) {
     when (command) {
         is AudioCommand.LoadQueue,

@@ -690,6 +690,7 @@ class BayaanPlaybackController(
             handleCommand(command)
             applySavedTransport()
             saveAfterCommand(command, sourceBefore)
+            saveQueueSetAside(command)
         }
     }
 
