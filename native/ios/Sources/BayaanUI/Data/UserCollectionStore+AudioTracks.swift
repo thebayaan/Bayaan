@@ -69,6 +69,13 @@ extension UserCollectionStore {
         uploads.first(where: { $0.id == uploadId }).map { displayTitle(for: $0, language: language) }
     }
 
+    /// The surah and reciter that a saved row shows. Edit Details can change those of an upload, and the row
+    /// keeps the ones it was saved with, which still find and remove it. Surah 0 is an upload without one.
+    func shownIds(surahId: UInt16, reciterId: String, uploadId: String?) -> (surahId: UInt16, reciterId: String) {
+        guard let uploadId, let upload = uploads.first(where: { $0.id == uploadId }) else { return (surahId, reciterId) }
+        return (upload.uploadType == .surah ? upload.surahId ?? 0 : 0, upload.reciterId ?? "")
+    }
+
     static func uploadTitle(_ title: String?, originalFilename: String) -> String {
         if let title, title != originalFilename,
            !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty

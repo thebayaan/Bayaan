@@ -159,6 +159,64 @@ final class ParityPlaylistsTests: XCTestCase {
         XCTAssertNil(store.displayTitle(forUploadId: "missing"))
     }
 
+    /// The row follows Edit Details; what was saved stays, because it finds and removes the row.
+    @MainActor
+    func testSavedUploadRowShowsWhatEditDetailsChanged() throws {
+        let (engine, tempDir) = try openEngine()
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+        let reciters = try engine.listRecitersSortedByName(arabic: false)
+        let before = try XCTUnwrap(reciters.first).id
+        let after = try XCTUnwrap(reciters.last).id
+        XCTAssertNotEqual(before, after)
+        try engine.upsertUserUpload(UserUploadRecord(
+            id: "u1",
+            localPath: "u1.m4a",
+            originalFilename: "voice_012.m4a",
+            title: nil,
+            reciterId: before,
+            surahNumber: 18,
+            uploadType: .surah,
+            createdAtMs: 1_000,
+            updatedAtMs: 1_000
+        ))
+        let store = UserCollectionStore(engine: engine, documentsDirectory: tempDir)
+        XCTAssertTrue(store.toggleLovedRecitation(
+            surahNumber: 18, reciterId: before, rewayatId: nil, userRecitationId: "u1"
+        ))
+        func shown() throws -> (surahId: UInt16, reciterId: String) {
+            let row = try XCTUnwrap(store.lovedTracks.first)
+            return store.shownIds(surahId: row.surahId, reciterId: row.reciterId, uploadId: row.userRecitationId)
+        }
+        XCTAssertEqual(try shown().surahId, 18)
+        XCTAssertEqual(try shown().reciterId, before)
+
+        try store.organizeUploadThrowing(
+            uploadId: "u1",
+            update: UserUploadOrganizeUpdateModel(reciterId: .set(after), surahNumber: .set(36))
+        )
+        XCTAssertEqual(try shown().surahId, 36)
+        XCTAssertEqual(try shown().reciterId, after)
+
+        try store.organizeUploadThrowing(
+            uploadId: "u1",
+            update: UserUploadOrganizeUpdateModel(uploadType: .set(.other), title: .set("Lecture"), reciterId: .clear)
+        )
+        XCTAssertEqual(try shown().surahId, 0, "Not a surah any more")
+        XCTAssertEqual(try shown().reciterId, "")
+
+        let row = try XCTUnwrap(store.lovedTracks.first)
+        XCTAssertEqual(row.surahId, 18)
+        store.toggleLovedTrack(row)
+        XCTAssertEqual(store.lovedTracks, [])
+
+        // A recitation of the catalogue, and an upload that is gone, show what was saved.
+        for uploadId in [nil, "missing"] {
+            let kept = store.shownIds(surahId: 2, reciterId: "someone", uploadId: uploadId)
+            XCTAssertEqual(kept.surahId, 2)
+            XCTAssertEqual(kept.reciterId, "someone")
+        }
+    }
+
     @MainActor
     func testUploadTrackUsesCatalogStreamIdAndNoCustomReciterId() throws {
         let (engine, tempDir) = try openEngine()
