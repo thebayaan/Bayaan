@@ -805,17 +805,19 @@ def widget_box():
 
 def pull(edge, target):
     """Pulls the right (2) or the lower (3) edge of the only widget as far as the launcher lets it."""
-    before = widget_box()
-    for _ in range(3):
+    before = widest = widget_box()
+    for _ in range(4):
         left, top, right, bottom = widget_box()
         x, y = (right + 4, (top + bottom) // 2) if edge == 2 else ((left + right) // 2, bottom + 4)
         shell(f"input swipe {x} {y} {target if edge == 2 else x} {y if edge == 2 else target} 2000")
         time.sleep(2)
-        if widget_box()[edge] > before[edge] + 100:
+        now = widget_box()
+        if now[edge] > before[edge] + 100 and now[edge] <= widest[edge] + 100:
             return
+        widest = now
         # The handles show again after a long press.
         hold((left + right) // 2, (top + bottom) // 2)
-    raise Failed(f"the widget cannot be made larger than {before}")
+    expect(widest[edge] > before[edge] + 100, f"the widget cannot be made larger than {before}")
 
 
 def large_widget():
@@ -843,8 +845,8 @@ def large_widget():
     rows, reciters = below[::2], below[1::2]
     names = [e.text for e in rows]
     print(f"        {width:.0f} x {height:.0f} dp: {names}, the queue {queue}", flush=True)
-    # One row from 250 dp on, and another one for each 50 dp more.
-    room = min(4, int((height - 250) // 50) + 1)
+    # One row from 250 dp on, and another one for each 50 dp more. The app hands the widget three of the queue.
+    room = min(3, int((height - 250) // 50) + 1)
     expect(len(rows) == len(reciters) == room, f"{len(rows)} rows with {len(reciters)} reciters at {height:.0f} dp, not {room}")
     expect(all(shown == queued for shown, queued in zip(names, queue)), f"the rows are {names}, the queue is {queue}")
     heights = [e.box[3] - e.box[1] for e in reciters]
