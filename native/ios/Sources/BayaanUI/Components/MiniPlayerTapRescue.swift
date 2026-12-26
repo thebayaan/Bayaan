@@ -2,6 +2,7 @@ import SwiftUI
 #if os(iOS)
 import OSLog
 import UIKit
+import UIKit.UIGestureRecognizerSubclass
 
 /// Finds the taps that the mini player's buttons miss inside the system's tab accessory.
 ///
@@ -74,6 +75,7 @@ private final class MiniPlayerTapWatcher: UITapGestureRecognizer, UIGestureRecog
 
     private struct SeenTouch {
         let begin: Date
+        let start: CGPoint
         let fromLeading: CGFloat
         let width: CGFloat
         let act: (CGFloat, CGFloat) -> Void
@@ -93,6 +95,13 @@ private final class MiniPlayerTapWatcher: UITapGestureRecognizer, UIGestureRecog
         watcher.delegate = watcher
         window.addGestureRecognizer(watcher)
         return watcher
+    }
+
+    /// UIKit also calls a short, quick swipe a tap. The mini player's swipe answers for that one.
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
+        super.touchesMoved(touches, with: event)
+        guard let start = seen?.start, let point = touches.first?.location(in: view) else { return }
+        if hypot(point.x - start.x, point.y - start.y) >= MiniPlayerView.swipeDistance { seen = nil }
     }
 
     @objc private func tapped() {
@@ -128,6 +137,7 @@ private final class MiniPlayerTapWatcher: UITapGestureRecognizer, UIGestureRecog
         let width = place.bounds.width
         seen = SeenTouch(
             begin: Date(),
+            start: received.location(in: view),
             fromLeading: place.isRightToLeft ? width - point.x : point.x,
             width: width,
             act: act
