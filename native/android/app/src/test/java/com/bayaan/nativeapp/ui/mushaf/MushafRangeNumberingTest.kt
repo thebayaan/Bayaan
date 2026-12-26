@@ -127,6 +127,21 @@ class MushafRangeNumberingTest {
     }
 
     @Test
+    fun aHafsRangeOpensOnTheVersesThatBeginAndEndWithIt() {
+        fun holding(from: Int, to: Int, recited: Int? = null) =
+            numbering.rangeHolding(VerseKey(2, from) to VerseKey(2, to), recited?.let { VerseKey(2, it) })
+                .let { it.first.ayah to it.second.ayah }
+        assertEquals(1 to 1, holding(2, 2))
+        assertEquals(1 to 1, holding(1, 2))
+        assertEquals(2 to 5, holding(3, 5))
+        // Hafs 5 is two verses here: the one being recited, else the first.
+        assertEquals(4 to 4, holding(5, 5))
+        assertEquals(5 to 5, holding(5, 5, recited = 5))
+        assertEquals(4 to 4, holding(5, 5, recited = 2))
+        assertEquals(VerseKey(2, 5) to VerseKey(2, 6), RangeNumbering.Hafs.rangeHolding(VerseKey(2, 5) to VerseKey(2, 6)))
+    }
+
+    @Test
     fun aRunningRangeReopensOnThePartOfAHafsVerseItWasStartedWith() {
         val part = VerseKey(2, 4) to VerseKey(2, 4)
         val hafs = VerseKey(2, 5) to VerseKey(2, 5)

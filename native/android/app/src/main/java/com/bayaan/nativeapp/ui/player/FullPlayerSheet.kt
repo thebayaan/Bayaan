@@ -687,6 +687,7 @@ fun FullPlayerSheet(
         surahId = surahId,
         repeatSeed = repeatSeed,
         track = track,
+        trackRewayah = trackRewayah,
         prefs = prefs,
         useTabletOptionsDropdown = useTabletOptionsDropdown,
         aboutSurah = aboutSurah,
