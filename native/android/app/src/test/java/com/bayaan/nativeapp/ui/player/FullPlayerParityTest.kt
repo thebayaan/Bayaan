@@ -79,6 +79,7 @@ import com.bayaan.nativeapp.ui.player.sheets.PlaybackSpeed
 import com.bayaan.nativeapp.ui.player.sheets.RepeatSeed
 import com.bayaan.nativeapp.ui.player.sheets.RepeatStudioSheet
 import com.bayaan.nativeapp.ui.player.sheets.SleepTimerSheet
+import com.bayaan.nativeapp.ui.reciters.resolveUploadRewayahId
 import com.bayaan.nativeapp.ui.theme.BayaanTheme
 import com.bayaan.nativeapp.ui.theme.ReadingThemeCatalog
 import com.bayaan.nativeapp.ui.uploads.UploadType
@@ -723,6 +724,33 @@ class FullPlayerParityTest {
         assertEquals("u1", plainText.numberedTitle)
         assertEquals("My Recitations", plainText.artist)
         assertEquals("not read yet", queued, shownTrack(queued, details = null))
+    }
+
+    @Test
+    fun anUploadThatWasNotEditedIsShownAsItWasQueued() = withEngine { engine, _ ->
+        engine.engine.upsertCustomReciter(FfiCustomReciter("own", "Uncle Yusuf", null, 1L))
+        val base = UserUpload(id = "u1", localPath = "u1.mp3", originalFilename = "u1.mp3", createdAtMs = 1L, updatedAtMs = 1L)
+        val tagged = base.copy(uploadType = UploadType.SURAH, surahNumber = 18)
+        val uploads = listOf(
+            base,
+            base.copy(uploadType = UploadType.OTHER, title = "Lesson"),
+            tagged,
+            tagged.copy(rewayah = "Warsh A'n Nafi'"),
+            tagged.copy(rewayah = "Warsh A'n Nafi'", customReciterId = "own"),
+            tagged.copy(rewayah = "Something else", reciterId = "left-the-catalogue"),
+        )
+        for (upload in uploads) {
+            engine.engine.upsertUserUpload(upload.toFfi())
+            val queued = upload.toAudioTrack(
+                filesDir = File("/files"),
+                resolvedTitle = upload.displayTitle("Al-Kahf"),
+                resolvedSubtitle = "",
+                resolvedArtist = "Uncle Yusuf",
+                rewayahId = resolveUploadRewayahId(upload.toFfi(), emptyList()),
+                artworkUrl = "file:///portrait.png",
+            )
+            assertEquals("$upload", queued, shownTrack(queued, loadTrackDetails(engine.engine, queued)))
+        }
     }
 
     /** Header, text, menu and repeat all follow the new tag; the verse times are those of the old surah. */
