@@ -36,6 +36,7 @@ import {
 import {useMushafSettingsStore} from '@/store/mushafSettingsStore';
 import type {EngineChoice} from '@/services/recitation/engineHost';
 import {V1_DOWNLOAD_MB} from '@/services/recitation/v1/assets';
+import {nativeFbankState} from '@/services/recitation/v1/nativeFbank';
 
 // Phase 0 spike for offline recitation tracking (Tilawa). Hidden screen,
 // reachable from the dev menu or bayaan://recitation-spike. Not user-facing.
@@ -381,6 +382,7 @@ function RecitationSpikeScreen(): React.JSX.Element {
         {renderStat('ONNX', stats ? formatMs(stats.ortMs) : '-')}
         {renderStat('JS', stats ? formatMs(jsMs) : '-')}
         {renderStat('Max feed', stats ? formatMs(stats.maxFeedMs) : '-')}
+        {renderStat('Fbank (2.1)', fbankLabel())}
         {renderStat('Backlog', stats ? String(stats.backlog) : '-')}
         {renderStat('Mic rate', deviceRate ? `${deviceRate} Hz` : '-')}
         {renderStat('Input RMS (gate 0.005)', inputRms.toFixed(4))}
@@ -445,3 +447,12 @@ const styles = StyleSheet.create({
     marginTop: moderateScale(4),
   },
 });
+
+/** Which fbank Tilawa 2.1's listener runs, once a 2.1 model has loaded. */
+function fbankLabel(): string {
+  const state = nativeFbankState();
+  if (state.status === 'unchecked') return '-';
+  if (state.status === 'native')
+    return `native (diff ${state.maxDiff.toExponential(1)})`;
+  return `JS (${state.reason}: ${state.detail})`;
+}

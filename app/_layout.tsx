@@ -54,6 +54,7 @@ import {preloadTajweedData} from '@/utils/tajweedLoader';
 import {bootApp} from '@/services/appBoot';
 import {NetworkStatusMonitor} from '@/components/NetworkStatusMonitor';
 import {PlaybackFailureNotice} from '@/components/PlaybackFailureNotice'; // @ai
+import {QuickIdentifyCard} from '@/components/recitation/QuickIdentifyCard'; // @ai
 import {useNetworkMonitor} from '@/hooks/useNetworkMonitor';
 import {PostHogProvider, usePostHog} from 'posthog-react-native';
 import {startWidgetSync} from '@/services/widgets/syncWidgets';
@@ -598,6 +599,22 @@ function RootLayout() {
                             name="adhkar-playing"
                             options={{headerShown: false, animation: 'none'}}
                           />
+                          {/* @ai A link route that only opens a sheet. */}
+                          <Stack.Screen
+                            name="which-ayah"
+                            options={{headerShown: false, animation: 'none'}}
+                          />
+                          {/* @ai The hifz coach: its own stack, with headers. */}
+                          <Stack.Screen
+                            name="hifz"
+                            options={{
+                              headerShown: false,
+                              animation:
+                                isRTL && Platform.OS === 'android'
+                                  ? 'slide_from_left'
+                                  : 'slide_from_right',
+                            }}
+                          />
                           <Stack.Screen
                             name="mushaf"
                             options={{
@@ -667,6 +684,7 @@ function RootLayout() {
                     </ReaderRestoreContext.Provider>
                     {/* @ai-end */}
                     <PlayerHost />
+                    <QuickIdentifyCard /* @ai: quick Which ayah? */ />
                     {keyCommandsSupported() && <AppKeyCommands />}
                     <WhatsNewModal ref={whatsNewModalRef} />
                     <DevMenu whatsNewModalRef={whatsNewModalRef} />

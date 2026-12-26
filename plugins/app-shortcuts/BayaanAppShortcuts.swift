@@ -33,6 +33,19 @@ struct BayaanAppShortcuts: AppShortcutsProvider {
       ],
       shortTitle: "Resume",
       systemImageName: "play.circle.fill")
+    // @ai-start
+    // Opens the listening sheet; recognition runs in the app.
+    AppShortcut(
+      intent: WhichAyahIntent(),
+      phrases: [
+        "What ayah is this in \(.applicationName)",
+        "Which ayah is this in \(.applicationName)",
+        "Find this ayah in \(.applicationName)",
+        "Which ayah in \(.applicationName)",
+      ],
+      shortTitle: "Which Ayah?",
+      systemImageName: "waveform.badge.magnifyingglass")
+    // @ai-end
   }
 }
 

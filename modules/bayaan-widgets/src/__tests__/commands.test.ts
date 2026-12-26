@@ -21,6 +21,7 @@ describe('isWidgetCommand', () => {
       }),
     ).toBe(true);
     expect(isWidgetCommand({type: 'playReciter', reciterId: 'r1'})).toBe(true);
+    expect(isWidgetCommand({type: 'whichAyah'})).toBe(true); // @ai
   });
 
   it('rejects unknown types and bad fields', () => {

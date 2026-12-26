@@ -138,6 +138,30 @@ public class BayaanWidgetsModule: Module {
       await AdhkarSessionActivityBridge.endAll(dismissAtMs: dismissAtMs)
     }
 
+    // @ai-start
+    AsyncFunction("startRecitationActivity") { (json: String, staleAtMs: Double) async -> String in
+      await RecitationActivityBridge.start(json, staleAtMs: staleAtMs)
+    }
+
+    AsyncFunction("updateRecitationActivity") { (json: String, staleAtMs: Double) async -> Bool in
+      await RecitationActivityBridge.update(json, staleAtMs: staleAtMs)
+    }
+
+    AsyncFunction("endRecitationActivities") { (dismissAtMs: Double?) async in
+      await RecitationActivityBridge.endAll(dismissAtMs: dismissAtMs)
+    }
+
+    // The Which Ayah? card (WhichAyahActivityBridge): the control's intent
+    // starts it; JS updates and ends it.
+    AsyncFunction("updateWhichAyahActivity") { (json: String, staleAtMs: Double?) async -> Bool in
+      await WhichAyahActivityBridge.update(json, staleAtMs: staleAtMs)
+    }
+
+    AsyncFunction("endWhichAyahActivities") { (finalJson: String?, dismissAtMs: Double?) async in
+      await WhichAyahActivityBridge.endAll(final: finalJson, dismissAtMs: dismissAtMs)
+    }
+    // @ai-end
+
     Function("writeCatalog") { (json: String) in
       guard let dir = widgetsDir() else { return }
       try? json.data(using: .utf8)?.write(

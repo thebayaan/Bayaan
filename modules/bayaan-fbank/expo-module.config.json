@@ -1,0 +1,5 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": {"modules": ["BayaanFbankModule"]},
+  "android": {"modules": ["expo.modules.bayaanfbank.BayaanFbankModule"]}
+}
