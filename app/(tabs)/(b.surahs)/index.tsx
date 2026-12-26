@@ -1,5 +1,5 @@
-import React, {useCallback, useLayoutEffect} from 'react';
-import {useRouter, useNavigation} from 'expo-router';
+import React, {useCallback} from 'react';
+import {useRouter} from 'expo-router';
 import {useSettings} from '@/hooks/useSettings';
 import {useReciterStore} from '@/store/reciterStore';
 import {useReciterSelection} from '@/hooks/useReciterSelection';
@@ -10,14 +10,9 @@ import {showSheet} from '@/components/sheets/sheetControl'; // @ai
 
 function SurahsScreen() {
   const router = useRouter();
-  const navigation = useNavigation();
   const {askEveryTime, defaultReciterSelection} = useSettings();
   const defaultReciter = useReciterStore(state => state.defaultReciter);
   const {playWithReciter, playWithRandomReciter} = useReciterSelection();
-
-  useLayoutEffect(() => {
-    navigation.setOptions({headerShown: false});
-  }, [navigation]);
 
   // Tap -> open mushaf at surah's page
   const handleSurahPress = useCallback(
