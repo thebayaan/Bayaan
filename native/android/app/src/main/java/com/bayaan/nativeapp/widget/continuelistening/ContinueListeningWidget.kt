@@ -13,6 +13,7 @@ import android.graphics.Shader
 import android.net.Uri
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
@@ -78,6 +79,7 @@ import com.bayaan.nativeapp.widget.ui.SurahTint
 import com.bayaan.nativeapp.widget.ui.WholeText
 import com.bayaan.nativeapp.widget.ui.WidgetColors
 import com.bayaan.nativeapp.widget.ui.WidgetPalette
+import com.bayaan.nativeapp.widget.ui.fontScaleOf
 import com.bayaan.nativeapp.widget.ui.reciterNames
 import com.bayaan.nativeapp.widget.ui.surahNames
 import com.bayaan.nativeapp.widget.ui.widgetSp
@@ -221,7 +223,7 @@ class ContinueListeningWidget : GlanceAppWidget() {
             val override = remember(overrideJson) { PlaybackOverrideState.decodeOverride(overrideJson) }
             val artCache = remember(json) { HashMap<String, Bitmap?>() }
             CompositionLocalProvider(LocalArtCache provides artCache) {
-                Content(context, snapshot, override)
+                key(fontScaleOf(context)) { Content(context, snapshot, override) }
             }
         }
     }

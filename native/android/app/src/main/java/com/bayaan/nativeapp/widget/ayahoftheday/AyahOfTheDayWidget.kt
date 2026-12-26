@@ -2,6 +2,7 @@ package com.bayaan.nativeapp.widget.ayahoftheday
 
 import android.content.Context
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.unit.dp
 import androidx.glance.GlanceId
@@ -46,6 +47,7 @@ import com.bayaan.nativeapp.widget.ui.ReadingColors
 import com.bayaan.nativeapp.widget.ui.WidgetSizes
 import com.bayaan.nativeapp.widget.ui.appLink
 import com.bayaan.nativeapp.widget.ui.commandAction
+import com.bayaan.nativeapp.widget.ui.fontScaleOf
 import com.bayaan.nativeapp.widget.ui.isNightMode
 import com.bayaan.nativeapp.widget.ui.playOrPause
 import com.bayaan.nativeapp.widget.ui.playTrackCommand
@@ -74,7 +76,7 @@ class AyahOfTheDayWidget : GlanceAppWidget() {
             val ayah = remember(inputs.situationalJson, inputs.pushedAt) {
                 WidgetWireModels.decodeSituational(inputs.situationalJson)?.ayahOfTheDay
             }
-            Content(context, ayah, playing)
+            key(fontScaleOf(context)) { Content(context, ayah, playing) }
         }
     }
 

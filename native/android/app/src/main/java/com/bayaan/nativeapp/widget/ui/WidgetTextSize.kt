@@ -36,8 +36,11 @@ val Int.boxedSp: TextUnit
 val Float.boxedSp: TextUnit
     @Composable get() = (this / fontScaleOf(LocalContext.current)).sp
 
-/** Glance has no `LocalConfiguration`. See [WidgetFontSize] for a font size that changes later. */
-private fun fontScaleOf(context: Context): Float = context.resources.configuration.fontScale
+/**
+ * Glance has no `LocalConfiguration`, so nothing is drawn again by itself when this changes. [WidgetFontSize] starts
+ * that, and a widget that may be alive then uses this as the key of its content, which else keeps the old sizes.
+ */
+internal fun fontScaleOf(context: Context): Float = context.resources.configuration.fontScale
 
 /** The font size the placed widgets were drawn for. Their texts are made for it, so a new one draws them again. */
 internal class WidgetFontSize(private var drawnFor: Float) {
