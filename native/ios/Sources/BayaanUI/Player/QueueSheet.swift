@@ -352,6 +352,10 @@ public struct PlayerQueueListView: View {
         let repeatActive = player.playbackState.repeatMode != .off
         let canShuffle = upNextCount >= 2
         let canClear = upNextCount > 0
+        // The iPad pane marks what can be done and what is on with the accent (`QueuePane.tsx`). The phone's
+        // controls stay in the text colour, as its player's do; "on" is that much above a chip's resting fill.
+        let markColor = isPane ? theme.readableAccent() : theme.text
+        let onFill = isPane ? theme.readableAccent().opacity(0.12) : theme.text.opacity(0.14)
         let countLabel = BayaanPlayerStudyL10n.tPlural(
             "common:counts.tracks",
             count: isPane ? upNextCount : trackCount,
@@ -391,7 +395,7 @@ public struct PlayerQueueListView: View {
                 } label: {
                     Text(tr("common:actions.clear", en: "Clear", ar: "مسح"))
                         .font(BayaanFont.ui(size: pt(14, pad: 15), weight: .semibold, language: language))
-                        .foregroundStyle(canClear ? theme.readableAccent() : theme.textSecondary.opacity(0.4))
+                        .foregroundStyle(canClear ? markColor : theme.textSecondary.opacity(0.4))
                 }
                 .buttonStyle(.plain)
                 .disabled(!canClear)
@@ -407,20 +411,15 @@ public struct PlayerQueueListView: View {
                         BayaanIconView(
                             player.playbackState.repeatMode == .one ? .repeatOne : .repeat,
                             size: pt(15),
-                            color: repeatActive ? theme.readableAccent() : theme.text
+                            color: repeatActive ? markColor : theme.text
                         )
                         Text(repeatChipLabel)
                             .font(BayaanFont.ui(size: pt(13), weight: .semibold, language: language))
-                            .foregroundStyle(repeatActive ? theme.readableAccent() : theme.text)
+                            .foregroundStyle(repeatActive ? markColor : theme.text)
                     }
                     .frame(height: pt(32))
                     .padding(.horizontal, pt(12))
-                    .background(
-                        repeatActive
-                            ? theme.readableAccent().opacity(0.12)
-                            : theme.text.opacity(0.06),
-                        in: Capsule()
-                    )
+                    .background(repeatActive ? onFill : theme.text.opacity(0.06), in: Capsule())
                 }
                 .buttonStyle(BayaanPressScaleStyle())
                 .accessibilityIdentifier("queue_repeat_chip")
