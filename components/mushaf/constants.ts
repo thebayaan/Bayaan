@@ -655,6 +655,19 @@ export function canvasBottomOverflow(fontSize: number): number {
 
 // @ai-start
 /**
+ * Room (pt) a mushaf page canvas keeps above its first line. A mark over a
+ * tall letter of the first line (a hamza with its vowel over an alef) reaches
+ * above that line's box, and a canvas that starts at the box cuts it flat.
+ * The canvas starts this much higher and draws everything this much lower, so
+ * the lines keep their places on the page.
+ */
+export function canvasTopOverflow(fontSize: number): number {
+  return Math.ceil(fontSize / 2);
+}
+// @ai-end
+
+// @ai-start
+/**
  * Calculate Y positions for mushaf page lines with uniform line heights.
  * Every line (surah_name, basmallah, ayah) gets exactly `baseLineHeight`.
  * Pages 1-2 center the block vertically, and so does a page passed with

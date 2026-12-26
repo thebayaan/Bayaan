@@ -9,6 +9,7 @@ import React, {
 import {View} from 'react-native';
 import {
   Canvas,
+  Group, // @ai
   type SkParagraph,
   type SkTypefaceFontProvider, // @ai
 } from '@shopify/react-native-skia';
@@ -88,6 +89,7 @@ import {
   BASE_LINE_HEIGHT as DEFAULT_BASE_LINE_HEIGHT,
   calculateLineYPositions,
   canvasBottomOverflow, // @ai
+  canvasTopOverflow, // @ai
 } from '../constants';
 
 // @ai-start
@@ -754,31 +756,82 @@ const SkiaPage: React.FC<SkiaPageProps> = ({
   }
   // @ai-end
 
+  const overflowTop = canvasTopOverflow(fontSize); // @ai
+
   const content = (
     <View style={pageStyle}>
       <Canvas
         style={{
           width: CONTENT_WIDTH,
-          // Room below the last line for its marks (canvasBottomOverflow). @ai
-          height: CONTENT_HEIGHT + canvasBottomOverflow(fontSize), // @ai
+          // @ai-start
+          // Room above the first line and below the last for their marks
+          // (canvasTopOverflow, canvasBottomOverflow).
+          height: overflowTop + CONTENT_HEIGHT + canvasBottomOverflow(fontSize),
+          marginTop: PAGE_PADDING_TOP - overflowTop,
+          // @ai-end
           marginLeft: contentMarginLeft ?? PAGE_PADDING_HORIZONTAL,
-          marginTop: PAGE_PADDING_TOP,
         }}>
-        {pageLines.map((line, lineIndex) => {
-          if (line.line_type === 'surah_name') {
-            if (!surahHeaderFonts.dividerFont || !fontMgr) return null;
+        {/* @ai The lines' own coordinates start below that room. */}
+        <Group transform={[{translateY: overflowTop}]}>
+          {pageLines.map((line, lineIndex) => {
+            if (line.line_type === 'surah_name') {
+              if (!surahHeaderFonts.dividerFont || !fontMgr) return null;
+              return (
+                <SkiaSurahHeader
+                  key={`surah-header-${pageNumber}-${lineIndex}`}
+                  dividerFont={surahHeaderFonts.dividerFont}
+                  fontMgr={fontMgr}
+                  nameFontSize={surahHeaderFonts.nameFontSize}
+                  surahNumber={line.surah_number}
+                  yPos={lineYPositions[lineIndex]}
+                  pageWidth={lineWidth}
+                  xOffset={margin}
+                  dividerColor={dividerColor}
+                  nameColor={textColor}
+                  lineHeight={
+                    lineIndex < lineYPositions.length - 1
+                      ? lineYPositions[lineIndex + 1] -
+                        lineYPositions[lineIndex]
+                      : CONTENT_HEIGHT - lineYPositions[lineIndex]
+                  }
+                />
+              );
+            }
+            if (!justResults[lineIndex]) return null;
+
+            const yPos = lineYPositions[lineIndex];
+
+            const lineInfo = quranTextService.getLineInfo(
+              pageNumber,
+              lineIndex,
+              fontFamily, // @ai
+            );
+            let lineMargin = margin;
+            if (lineInfo.lineWidthRatio !== 1) {
+              const newLineWidth = lineWidth * lineInfo.lineWidthRatio;
+              lineMargin += (lineWidth - newLineWidth) / 2;
+            }
+
             return (
-              <SkiaSurahHeader
-                key={`surah-header-${pageNumber}-${lineIndex}`}
-                dividerFont={surahHeaderFonts.dividerFont}
+              <SkiaLine
+                key={`${pageNumber}-${lineIndex}`}
+                pageNumber={pageNumber}
+                lineIndex={lineIndex}
                 fontMgr={fontMgr}
-                nameFontSize={surahHeaderFonts.nameFontSize}
-                surahNumber={line.surah_number}
-                yPos={lineYPositions[lineIndex]}
-                pageWidth={lineWidth}
-                xOffset={margin}
-                dividerColor={dividerColor}
-                nameColor={textColor}
+                justResult={justResults[lineIndex]}
+                pageWidth={CONTENT_WIDTH}
+                fontSize={fontSize}
+                margin={lineMargin}
+                yPos={yPos}
+                textColor={textColor}
+                charToRule={lineCharRuleMaps?.[lineIndex] ?? undefined}
+                charToColor={lineCharColors?.[lineIndex] ?? undefined}
+                fontFamily={fontFamily}
+                arabicTextWeight={arabicTextWeight}
+                textIdentity={textIdentity} // @ai
+                onParagraphReady={handleParagraphReady}
+                onParagraphDisposed={handleParagraphDisposed}
+                backgroundHighlights={lineHighlights.get(lineIndex)}
                 lineHeight={
                   lineIndex < lineYPositions.length - 1
                     ? lineYPositions[lineIndex + 1] - lineYPositions[lineIndex]
@@ -786,50 +839,8 @@ const SkiaPage: React.FC<SkiaPageProps> = ({
                 }
               />
             );
-          }
-          if (!justResults[lineIndex]) return null;
-
-          const yPos = lineYPositions[lineIndex];
-
-          const lineInfo = quranTextService.getLineInfo(
-            pageNumber,
-            lineIndex,
-            fontFamily, // @ai
-          );
-          let lineMargin = margin;
-          if (lineInfo.lineWidthRatio !== 1) {
-            const newLineWidth = lineWidth * lineInfo.lineWidthRatio;
-            lineMargin += (lineWidth - newLineWidth) / 2;
-          }
-
-          return (
-            <SkiaLine
-              key={`${pageNumber}-${lineIndex}`}
-              pageNumber={pageNumber}
-              lineIndex={lineIndex}
-              fontMgr={fontMgr}
-              justResult={justResults[lineIndex]}
-              pageWidth={CONTENT_WIDTH}
-              fontSize={fontSize}
-              margin={lineMargin}
-              yPos={yPos}
-              textColor={textColor}
-              charToRule={lineCharRuleMaps?.[lineIndex] ?? undefined}
-              charToColor={lineCharColors?.[lineIndex] ?? undefined}
-              fontFamily={fontFamily}
-              arabicTextWeight={arabicTextWeight}
-              textIdentity={textIdentity} // @ai
-              onParagraphReady={handleParagraphReady}
-              onParagraphDisposed={handleParagraphDisposed}
-              backgroundHighlights={lineHighlights.get(lineIndex)}
-              lineHeight={
-                lineIndex < lineYPositions.length - 1
-                  ? lineYPositions[lineIndex + 1] - lineYPositions[lineIndex]
-                  : CONTENT_HEIGHT - lineYPositions[lineIndex]
-              }
-            />
-          );
-        })}
+          })}
+        </Group>
       </Canvas>
     </View>
   );
