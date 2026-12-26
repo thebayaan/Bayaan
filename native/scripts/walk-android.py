@@ -494,6 +494,9 @@ def run(flows, after_each=lambda: None, prefix="walk", prepare=lambda: None):
     out, files = Path(sys.argv[1]), prefix
     out.mkdir(parents=True, exist_ok=True)
     chosen = [flow for flow in flows if not sys.argv[2:] or flow.__name__ in sys.argv[2:]]
+    # The flows read English. The screens before them switch to Arabic and back, and an emulator that restarts in
+    # between has forgotten the way back. Before Android 13 there is no such command.
+    shell(f"cmd locale set-app-locales {PACKAGE} --locales en >/dev/null 2>&1; true")
 
     failed = 0
     hung = set()
