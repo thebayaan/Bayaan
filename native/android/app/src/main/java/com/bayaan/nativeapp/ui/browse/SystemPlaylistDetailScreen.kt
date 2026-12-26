@@ -616,7 +616,7 @@ fun SystemPlaylistDetailScreen(
 
         val optDownloadTask = if (rec != null && stream != null) {
             activeDownloadTasks.values.firstOrNull { task ->
-                task.isActive && matchesSurahDownloadTask(task, rec.id, stream.id, optSurah.id)
+                task.isActive && !task.waitsInBatch && matchesSurahDownloadTask(task, rec.id, stream.id, optSurah.id)
             }
         } else {
             null

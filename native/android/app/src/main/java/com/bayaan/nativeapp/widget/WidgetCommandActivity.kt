@@ -409,6 +409,7 @@ object NativeBayaanWidgetCommandDispatcher : WidgetCommandDispatcher {
                 }
                 return true
             }
+            awaitRestoredSession(controller, engine)
             val coordinator = adhkarCoordinator(controller, engine)
             val session = coordinator.hydrateSessionIfNeeded()
             if (session != null) {
@@ -449,6 +450,8 @@ object NativeBayaanWidgetCommandDispatcher : WidgetCommandDispatcher {
         // A dhikr without audio starts from the next one that has some.
         val targetId = queue.items.drop(requested).firstOrNull { it.playable }?.dhikrId ?: return true
 
+        // Adhkar that start before it would keep the saved queue away until the next launch.
+        awaitRestoredSession(controller, engine)
         val coordinator = adhkarCoordinator(controller, engine)
         coordinator.hydrateSessionIfNeeded()
         val title = localizedAdhkarListTitle(

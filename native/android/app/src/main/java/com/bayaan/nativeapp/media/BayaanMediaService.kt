@@ -13,8 +13,6 @@ import android.os.Build
 import android.os.Bundle
 import android.util.Log
 import androidx.core.content.ContextCompat
-import androidx.media3.common.AudioAttributes
-import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
@@ -153,19 +151,7 @@ class BayaanMediaService : MediaLibraryService() {
             assetsRootDir = assetsRootDir,
         )
 
-        val speechAudioAttributes = AudioAttributes.Builder()
-            .setUsage(C.USAGE_MEDIA)
-            .setContentType(C.AUDIO_CONTENT_TYPE_SPEECH)
-            .build()
-
-        // Sole OS AudioManager focus owner is AudioFocusCoordinator (driven by Rust
-        // ConfigureAudioSession), so ExoPlayer runs with handleAudioFocus = false and
-        // handleAudioBecomingNoisy = false (handled via becomingNoisyReceiver -> Rust).
-        val player = ExoPlayer.Builder(this)
-            .setAudioAttributes(speechAudioAttributes, /* handleAudioFocus = */ false)
-            .setHandleAudioBecomingNoisy(false)
-            .setWakeMode(C.WAKE_MODE_LOCAL)
-            .build()
+        val player = createListeningPlayer(this)
         exoPlayer = player
 
         val engine = ExoPlayerPrimaryEngine(

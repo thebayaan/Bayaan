@@ -25,6 +25,7 @@ data class DownloadTaskProjection(
     val title: String = taskId,
     val subtitle: String = "",
     val metadataJson: String = "",
+    val isInBatch: Boolean = false,
 ) {
     val progress: Float
         get() = when {
@@ -39,6 +40,10 @@ data class DownloadTaskProjection(
             state == DownloadState.DOWNLOADING ||
             state == DownloadState.VERIFYING
 
+    /** Queued with many others and not begun: it can still be chosen by itself, to come first. */
+    val waitsInBatch: Boolean
+        get() = isInBatch && state == DownloadState.PENDING
+
     val isTerminal: Boolean
         get() = state == DownloadState.COMPLETED ||
             state == DownloadState.FAILED ||
@@ -50,6 +55,7 @@ data class DownloadTaskProjection(
             title: String = status.taskId,
             subtitle: String = "",
             metadataJson: String = "",
+            isInBatch: Boolean = false,
         ): DownloadTaskProjection = DownloadTaskProjection(
             taskId = status.taskId,
             kind = status.kind,
@@ -66,6 +72,7 @@ data class DownloadTaskProjection(
             title = title,
             subtitle = subtitle,
             metadataJson = metadataJson,
+            isInBatch = isInBatch,
         )
     }
 }
