@@ -454,7 +454,7 @@ final class AppWalkReadingUITests: AppWalkReadingCase {
         }
 
         jump(tab: "surah") { row in
-            // The keyboard leaves room for two rows.
+            // The keyboard leaves room for one row until the first drag closes it.
             scrollTo(row, "surah 18 in the list", bottomMargin: 30, from: 0.6, to: 0.5, swipes: 40)
         }
         notePage(293, "after a jump to surah 18")
