@@ -203,6 +203,7 @@ internal fun PlayerDisplayOptionsSheet(
             scope.launch {
                 repository.setPreference(RustSettingsBridge.KEY_TRANSLITERATION_FONT_SCALE, scale.toString())
             }
+            shell.onSetTransliterationFontScale?.invoke(scale)
         },
         onToggleTranslationEdition = { id ->
             val current = uiState.selectedTranslationIds

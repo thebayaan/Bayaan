@@ -14,6 +14,11 @@ data class PlayerShell(
     val openReciter: ((reciterId: String) -> Unit)? = null,
     /** Applies the light or dark mode that a reading theme chosen in the player needs. */
     val onSelectAppearanceMode: ((AppearanceMode) -> Unit)? = null,
+    /**
+     * Hands a transliteration size chosen in the player to the settings pages, which can be open under it. It is
+     * saved without an event, so they would keep the old one and could write it back.
+     */
+    val onSetTransliterationFontScale: ((Float) -> Unit)? = null,
     /** Shows the translations and tafaseer to choose from; null hides the links to it in the verse sheet. */
     val openContentSettings: (() -> Unit)? = null,
     /** Closes the player and opens the Mushaf where the surah starts, lighting no verse. */

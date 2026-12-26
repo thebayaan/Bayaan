@@ -23,7 +23,9 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.core.app.ApplicationProvider
 import com.bayaan.core.ffi.BayaanEngine
+import com.bayaan.core.models.LanguageCode as FfiLanguageCode
 import com.bayaan.core.ffi.FfiMappedAyahTiming
+import com.bayaan.core.ffi.FfiReadingAidsPatch
 import com.bayaan.core.ffi.FfiSurahTimingMapping
 import com.bayaan.core.ffi.FfiTimingNumberingMode
 import com.bayaan.nativeapp.core.AudioCommand
@@ -45,6 +47,8 @@ import com.bayaan.nativeapp.i18n.BayaanLocalizationController
 import com.bayaan.nativeapp.i18n.BayaanLocalizationProvider
 import com.bayaan.nativeapp.i18n.UniFfiRustI18nBridge
 import com.bayaan.nativeapp.ui.components.LocalBayaanRepository
+import com.bayaan.nativeapp.ui.mushaf.readTransliterationScale
+import com.bayaan.nativeapp.ui.settings.translationLevelToScale
 import com.bayaan.nativeapp.ui.theme.BayaanTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
@@ -346,5 +350,28 @@ class PlayFromVerseTest {
         composeRule.onNodeWithText("Highlight Allah / Rabb", substring = true).performScrollTo().performClick()
         composeRule.waitForIdle()
         assertEquals(emerald, color())
+    }
+
+    @Test
+    fun aTransliterationSizeChosenInThePlayerReachesTheSettingsPagesUnderIt() = withSession { session ->
+        val engine = session.nativeEngine.engine
+        engine.updateReadingAidsForLanguage(FfiLanguageCode.EN, FfiReadingAidsPatch(showTransliteration = true))
+        val handedOver = mutableListOf<Float>()
+        show(session, session.repository) {
+            CompositionLocalProvider(
+                LocalPlayerShell provides PlayerShell(onSetTransliterationFontScale = { handedOver += it }),
+            ) {
+                PlayerDisplayOptionsSheet(session.repository, isTablet = false, onDismiss = {})
+            }
+        }
+        composeRule.mainClock.advanceTimeBy(1_000L)
+        composeRule.onNodeWithTag("mushaf_settings_list").performScrollToKey("list_translations")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("mushaf_transliteration_font_size")
+            .performSemanticsAction(SemanticsActions.SetProgress) { it(8f) }
+        composeRule.waitForIdle()
+
+        assertEquals(listOf(translationLevelToScale(8)), handedOver)
+        assertEquals(translationLevelToScale(8), readTransliterationScale(session.repository), 0.001f)
     }
 }

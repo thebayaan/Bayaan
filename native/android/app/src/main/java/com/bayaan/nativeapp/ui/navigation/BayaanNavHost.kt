@@ -712,6 +712,12 @@ fun BayaanNavHost(
                         bayaan.settingsBridge.update { it.copy(appearanceMode = mode) }
                     }
                 },
+            onSetTransliterationFontScale = outerPlayerShell.onSetTransliterationFontScale
+                ?: app?.let { bayaan ->
+                    { scale: Float ->
+                        bayaan.settingsBridge.update { it.copy(transliterationFontScale = scale) }
+                    }
+                },
         )
     }
 
