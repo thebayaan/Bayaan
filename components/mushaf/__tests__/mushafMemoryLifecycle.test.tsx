@@ -237,7 +237,9 @@ jest.mock('react-native-reanimated', () => {
     __esModule: true,
     default: {View: AnimatedView},
     Easing: {
+      bezier: () => () => 0,
       cubic: () => 0,
+      linear: () => 0,
       out: (fn: unknown) => fn,
       inOut: (fn: unknown) => fn,
     },
@@ -249,7 +251,10 @@ jest.mock('react-native-reanimated', () => {
 });
 jest.mock('expo-router', () => ({
   useRouter: () => ({back: jest.fn()}),
-  useNavigation: () => ({setOptions: jest.fn(), addListener: jest.fn()}),
+  useNavigation: () => ({
+    setOptions: jest.fn(),
+    addListener: jest.fn(() => () => undefined),
+  }),
   useIsFocused: () => true,
 }));
 jest.mock('expo-router/react-navigation', () => ({useHeaderHeight: () => 0}));

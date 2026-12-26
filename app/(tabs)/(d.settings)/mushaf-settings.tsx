@@ -1,4 +1,4 @@
-import React, {forwardRef} from 'react';
+import React, {forwardRef, type ComponentRef} from 'react';
 import {View, StyleSheet, ScrollView, type ScrollViewProps} from 'react-native';
 import {useLocalSearchParams} from 'expo-router';
 import {useTheme} from '@/hooks/useTheme';
@@ -15,17 +15,18 @@ const VALID_CARDS = new Set<OptionsCard>([
 
 // @ai: the screen's scroll view sits under the large title, as on every
 // settings screen.
-const SettingsScrollView = forwardRef<ScrollView, ScrollViewProps>(
-  function SettingsScrollView(props, ref) {
-    return (
-      <ScrollView
-        ref={ref}
-        {...props}
-        contentInsetAdjustmentBehavior="automatic"
-      />
-    );
-  },
-);
+const SettingsScrollView = forwardRef<
+  ComponentRef<typeof ScrollView>,
+  ScrollViewProps
+>(function SettingsScrollView(props, ref) {
+  return (
+    <ScrollView
+      ref={ref}
+      {...props}
+      contentInsetAdjustmentBehavior="automatic"
+    />
+  );
+});
 
 export default function MushafSettingsScreen() {
   const {theme} = useTheme();

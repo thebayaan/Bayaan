@@ -1,5 +1,12 @@
 // @ai-generated
-import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentRef,
+} from 'react';
 import {
   Pressable,
   ScrollView as RNScrollView,
@@ -105,7 +112,7 @@ export function MushafOptionsContent({
   const [openCard, setOpenCard] = useState<OptionsCard | null>(initialCard);
   const [pushed, setPushed] = useState(false);
   const [pushMounted, setPushMounted] = useState(false);
-  const scrollRef = useRef<RNScrollView>(null);
+  const scrollRef = useRef<ComponentRef<typeof RNScrollView>>(null);
 
   useEffect(() => {
     if (initialCard) setOpenCard(initialCard);

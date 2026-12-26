@@ -149,8 +149,9 @@ beforeEach(() => {
   );
   fsMock.deleteAsync.mockImplementation(async (uri: string) => {
     vfs.delete(uri);
+    const dirPrefix = uri.endsWith('/') ? uri : `${uri}/`;
     for (const key of [...vfs.keys()]) {
-      if (key.startsWith(uri)) vfs.delete(key);
+      if (key.startsWith(dirPrefix)) vfs.delete(key);
     }
   });
   fsMock.createDownloadResumable.mockImplementation(
