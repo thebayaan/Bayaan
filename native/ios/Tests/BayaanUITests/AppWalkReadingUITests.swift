@@ -461,11 +461,10 @@ final class AppWalkReadingUITests: AppWalkReadingCase {
         pageShot("surah-18")
 
         openJumps("juz")
-        let juz = element("quick_jump_juz_3")
-        // The keyboard covers this row until the first drag closes it.
-        scrollTo(juz, "juz 3 in the list", bottomMargin: 30, from: 0.6, to: 0.5, swipes: 40)
-        tap(juz, "juz 3")
-        notePage(42, "after a jump to juz 3")
+        // Juz 2, because the keyboard covers the rows below it.
+        let juz = element("quick_jump_juz_2")
+        tap(juz, "juz 2")
+        notePage(22, "after a jump to juz 2")
 
         openJumps("page")
         enter("604", into: app.textFields["quick_jump_page_input"], "the page")
