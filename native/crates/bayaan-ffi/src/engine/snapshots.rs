@@ -22,6 +22,7 @@ impl BayaanEngine {
         let model = time.to_model()?;
         let _ = self.ensure_reciters();
         let _ = self.ensure_adhkar();
+        let shipped_reciters = self.bundled_reciters()?;
         // Acquire `adhkar` and `reciters` sequentially — never nest them.
         let adhkar_categories = {
             let adhkar_guard = read_lock(&self.adhkar, "adhkar")?;
@@ -33,6 +34,7 @@ impl BayaanEngine {
             &model,
             &self.user_db,
             reciters_guard.as_ref(),
+            shipped_reciters,
             adhkar_categories,
         )
     }

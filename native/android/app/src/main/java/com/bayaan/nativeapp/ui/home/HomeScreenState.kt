@@ -93,8 +93,10 @@ internal fun hydrateHomeStateFromRust(
     val uploadPalettes = HashMap<String, FfiSurahMeshPalette>()
 
     for (shelf in feed.shelves) {
+        // A favourite who left the catalogue has no recordings here and only a stand-in name,
+        // which must not replace the one saved with a recent card.
         for (r in shelf.reciters) {
-            reciters[r.id] = r
+            if (r.rewayat.isNotEmpty()) reciters[r.id] = r
         }
         for (hist in shelf.listeningHistory) {
             // An upload tagged with a catalogue reciter shows that reciter's photo.

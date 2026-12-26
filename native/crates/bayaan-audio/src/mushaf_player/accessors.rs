@@ -44,6 +44,7 @@ impl MushafPlaybackController {
             available_surahs: None,
             ignored_start_verse_key: None,
             in_basmala_intro: false,
+            seek_on_resume: false,
             seek_settle_ticks: 0,
             pending_seek_target_ms: None,
             pending_seek_trigger_ms: None,
