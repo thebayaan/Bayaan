@@ -206,6 +206,7 @@ class CarMediaLibraryCallback(
             next.carConnected -> CarSessionCommands.buildMediaButtonPreferences(
                 isLoved = isLoved,
                 repeatMode = repeatMode,
+                channel = next.channel,
             )
             labels != null -> CarSessionCommands.buildPhoneMediaButtonPreferences(
                 channel = next.channel,

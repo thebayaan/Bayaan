@@ -97,6 +97,7 @@ class CarControllerPolicyTest {
         val buttonsUnlovedOff = CarSessionCommands.buildMediaButtonPreferences(
             isLoved = false,
             repeatMode = RepeatMode.OFF,
+            channel = FfiAudioChannel.MAIN,
         )
         assertEquals(3, buttonsUnlovedOff.size)
         assertEquals(CarSessionCommands.ACTION_CYCLE_RATE, buttonsUnlovedOff[0].sessionCommand?.customAction)
@@ -109,6 +110,7 @@ class CarControllerPolicyTest {
         val buttonsLovedOne = CarSessionCommands.buildMediaButtonPreferences(
             isLoved = true,
             repeatMode = RepeatMode.ONE,
+            channel = FfiAudioChannel.MAIN,
         )
         assertEquals(CommandButton.ICON_REPEAT_ONE, buttonsLovedOne[1].icon)
         assertEquals(CommandButton.ICON_HEART_FILLED, buttonsLovedOne[2].icon)
@@ -116,9 +118,25 @@ class CarControllerPolicyTest {
         val buttonsLovedAll = CarSessionCommands.buildMediaButtonPreferences(
             isLoved = true,
             repeatMode = RepeatMode.ALL,
+            channel = FfiAudioChannel.MAIN,
         )
         assertEquals(CommandButton.ICON_REPEAT_ALL, buttonsLovedAll[1].icon)
     }
+
+    // @ai-start
+    @Test
+    fun theCarOffersNoRepeatWhileVerseAudioPlays() {
+        fun actions(channel: FfiAudioChannel) =
+            CarSessionCommands.buildMediaButtonPreferences(isLoved = false, repeatMode = RepeatMode.OFF, channel = channel)
+                .map { it.sessionCommand?.customAction }
+
+        assertTrue(CarSessionCommands.ACTION_CYCLE_REPEAT in actions(FfiAudioChannel.MAIN))
+        assertEquals(
+            listOf(CarSessionCommands.ACTION_CYCLE_RATE, CarSessionCommands.ACTION_TOGGLE_LOVE),
+            actions(FfiAudioChannel.MUSHAF),
+        )
+    }
+    // @ai-end
 
     // @ai-start
     @Test
