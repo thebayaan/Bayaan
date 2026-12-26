@@ -1,6 +1,7 @@
 // @ai-generated
-import React, {useMemo} from 'react';
+import React, {useCallback, useMemo, useState} from 'react';
 import {Pressable, Text, View, useWindowDimensions} from 'react-native';
+import type {LayoutChangeEvent} from 'react-native';
 import {useTheme} from '@/hooks/useTheme';
 import {moderateScale, ScaledSheet} from '@/utils/scale';
 import {Theme} from '@/utils/themeUtils';
@@ -9,9 +10,25 @@ import {Theme} from '@/utils/themeUtils';
 export const GRID_PADDING = moderateScale(16); // iOS list margin, same as the panels
 export const GRID_GAP = moderateScale(12);
 
-/** The width of one tile when `columns` tiles share the screen. */
-export function useGridTileWidth(columns: number): number {
-  const {width} = useWindowDimensions();
+/**
+ * The measured width of the view a grid fills, and the `onLayout` for that
+ * view. On iPad the pane beside the sidebar is narrower than the window.
+ */
+export function usePaneWidth() {
+  const [paneWidth, setPaneWidth] = useState<number | undefined>(undefined);
+  const onPaneLayout = useCallback((event: LayoutChangeEvent) => {
+    setPaneWidth(event.nativeEvent.layout.width);
+  }, []);
+  return {paneWidth, onPaneLayout};
+}
+
+/**
+ * The width of one tile when `columns` tiles share `paneWidth`, or the
+ * window until that is known.
+ */
+export function useGridTileWidth(columns: number, paneWidth?: number): number {
+  const {width: windowWidth} = useWindowDimensions();
+  const width = paneWidth || windowWidth;
   return Math.floor(
     (width - GRID_PADDING * 2 - GRID_GAP * (columns - 1)) / columns,
   );

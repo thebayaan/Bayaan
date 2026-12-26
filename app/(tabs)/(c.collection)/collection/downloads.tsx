@@ -76,6 +76,7 @@ import {
   GRID_GAP,
   GRID_PADDING,
   useGridTileWidth,
+  usePaneWidth,
 } from '@/components/collection/CollectionGridTile';
 import {NativeSegmentedControl} from '@/components/native/NativeSegmentedControl';
 import {ReciterImage} from '@/components/ReciterImage';
@@ -156,8 +157,9 @@ export default function DownloadsScreen() {
   const {q: initialQuery} = useLocalSearchParams<{q?: string}>(); // @ai
   const [searching, setSearching] = useState(Boolean(initialQuery));
   const [query, setQuery] = useState(initialQuery ?? '');
-  const reciterTileWidth = useGridTileWidth(3);
-  const surahTileWidth = useGridTileWidth(3);
+  const {paneWidth, onPaneLayout} = usePaneWidth();
+  const reciterTileWidth = useGridTileWidth(3, paneWidth);
+  const surahTileWidth = useGridTileWidth(3, paneWidth);
   const formatSize = useCallback(
     (bytes: number) =>
       bytes >= 1024 * 1024 * 1024
@@ -171,7 +173,7 @@ export default function DownloadsScreen() {
           }),
     [t],
   );
-  // The order picked in the view and sort menu; Play all follows it.
+  // The order picked in the view and sort menu.
   const sortedData = useMemo(() => {
     const list = [...downloadData];
     if (sort === 'surah') {
@@ -457,19 +459,10 @@ export default function DownloadsScreen() {
   );
 
   // @ai-start
-  const groupedItems = useMemo<GroupedItem[]>(() => {
-    if (grouping === 'surah') {
-      return visibleData.map((downloadData, i) => ({
-        type: 'track',
-        downloadData,
-        inGroup: false,
-        first: i === 0,
-        last: i === visibleData.length - 1,
-      }));
-    }
-    // By reciter: a heading (or tile) for each reciter, its surahs under
-    // it in the list. Reciters keep the order of their first surah in the
-    // sort, so "Size" puts the reciter whose downloads are largest first.
+  // By reciter: each reciter's surahs together. Reciters keep the order of
+  // their first surah in the sort, so "Size" puts the reciter whose
+  // downloads are largest first.
+  const reciterGroups = useMemo<DownloadDataItem[][]>(() => {
     const order: string[] = [];
     const byReciter: Record<string, DownloadDataItem[]> = {};
     for (const item of visibleData) {
@@ -491,12 +484,29 @@ export default function DownloadsScreen() {
       };
       order.sort((a, b) => name(a).localeCompare(name(b)));
     }
+    return order.map(rid => byReciter[rid]);
+  }, [visibleData, sort]);
+  // The surahs in the order on screen, which is the order Play all queues.
+  const orderedData = useMemo(
+    () => (grouping === 'surah' ? visibleData : reciterGroups.flat()),
+    [grouping, visibleData, reciterGroups],
+  );
+  const groupedItems = useMemo<GroupedItem[]>(() => {
+    if (grouping === 'surah') {
+      return visibleData.map((downloadData, i) => ({
+        type: 'track',
+        downloadData,
+        inGroup: false,
+        first: i === 0,
+        last: i === visibleData.length - 1,
+      }));
+    }
+    // A heading (or tile) for each reciter, its surahs under it in the list.
     const items: GroupedItem[] = [];
-    for (const rid of order) {
-      const group = byReciter[rid];
+    for (const group of reciterGroups) {
       items.push({
         type: 'reciter',
-        reciterId: rid,
+        reciterId: group[0].download.reciterId,
         reciter: group[0].reciter,
         count: group.length,
         bytes: group.reduce((n, d) => n + (d.download.fileSize || 0), 0),
@@ -514,7 +524,7 @@ export default function DownloadsScreen() {
       }
     }
     return items;
-  }, [visibleData, grouping, view, sort]);
+  }, [visibleData, reciterGroups, grouping, view]);
   // @ai-end
 
   const handleSurahPress = useCallback(
@@ -585,7 +595,7 @@ export default function DownloadsScreen() {
 
   const buildReciterGroupOptions = useCallback(
     (reciterId: string): CollectionOptionsPayload => {
-      const reciterDownloads = downloadData.filter(
+      const reciterDownloads = sortedData.filter(
         item => item.download.reciterId === reciterId,
       );
       const firstReciter = reciterDownloads[0]?.reciter;
@@ -650,7 +660,7 @@ export default function DownloadsScreen() {
         ],
       };
     },
-    [downloadData, updateQueue, play, removeDownload, theme.colors.text, t],
+    [sortedData, updateQueue, play, removeDownload, theme.colors.text, t],
   );
 
   const handleReciterGroupOptions = useCallback(
@@ -663,10 +673,10 @@ export default function DownloadsScreen() {
   );
 
   const handlePlayAll = useCallback(async () => {
-    if (downloadData.length === 0) return;
+    if (orderedData.length === 0) return;
 
     try {
-      const trackPromises = downloadData.map(async item => {
+      const trackPromises = orderedData.map(async item => {
         if (!item.reciter || !item.surah) return null;
         return createDownloadedTrack(
           item.reciter,
@@ -688,7 +698,7 @@ export default function DownloadsScreen() {
     } catch (error) {
       console.error('Error playing all downloads:', error);
     }
-  }, [downloadData, updateQueue, play]);
+  }, [orderedData, updateQueue, play]);
 
   const handleShuffle = useCallback(async () => {
     if (downloadData.length === 0) return;
@@ -933,7 +943,7 @@ export default function DownloadsScreen() {
   // @ai-end
 
   return (
-    <View style={styles.container}>
+    <View style={styles.container} onLayout={onPaneLayout}>
       {/* Not at the stack root: nothing to go back to. @ai */}
       {!USE_GLASS &&
         !isStackRoot &&
