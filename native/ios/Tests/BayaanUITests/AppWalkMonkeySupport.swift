@@ -47,6 +47,7 @@ class AppWalkMonkeyCase: AppWalkCase {
         if skip.waitForExistence(timeout: 5) { skip.tap() }
 
         var actions = 0
+        let begin = Date()
         let end = Date().addingTimeInterval(Self.seconds)
         while Date() < end {
             // A link can lead to Safari, and a share sheet to another app.
@@ -59,6 +60,9 @@ class AppWalkMonkeyCase: AppWalkCase {
             let asked = Date()
             act(turning: turning)
             actions += 1
+            if actions.isMultiple(of: 50) {
+                print("by hand: \(actions) actions in \(flow) after \(Int(Date().timeIntervalSince(begin))) s")
+            }
             let took = Int(Date().timeIntervalSince(asked))
             if took >= 20 { print("by hand: action \(actions) in \(name) took \(took) s with seed \(seed)") }
         }
