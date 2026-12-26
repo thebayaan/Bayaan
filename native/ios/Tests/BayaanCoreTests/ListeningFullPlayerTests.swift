@@ -812,10 +812,11 @@ final class ListeningFullPlayerTests: XCTestCase {
         surah: UInt16?,
         reciterId: String?,
         rewayatId: String?,
-        source: BayaanCoreModels.AudioSourceKind = .main
+        source: BayaanCoreModels.AudioSourceKind = .main,
+        id: String = "share-test"
     ) -> BayaanCoreModels.AudioTrack {
         BayaanCoreModels.AudioTrack(
-            id: "share-test",
+            id: id,
             source: source,
             title: "Al-Baqarah",
             subtitle: "",
@@ -853,6 +854,8 @@ final class ListeningFullPlayerTests: XCTestCase {
             "https://app.thebayaan.com/reciter/\(reciter.slug)/2?rewayah=\(rewayatId)"
         )
         XCTAssertNil(link(track(surah: nil, reciterId: nil, rewayatId: nil), positionMs: 0))
+        // An own recording that is tagged like the catalogue's.
+        XCTAssertNil(link(track(surah: 2, reciterId: reciter.id, rewayatId: rewayatId, id: "upload-1"), positionMs: 0))
         XCTAssertNil(link(track(surah: 2, reciterId: "no-such-reciter", rewayatId: rewayatId), positionMs: 0))
         XCTAssertNil(link(track(surah: 2, reciterId: reciter.id, rewayatId: "no-such-rewayat"), positionMs: 0))
         XCTAssertNil(

@@ -20,6 +20,15 @@ extension BayaanRootView {
         #endif
     }
 
+    /// Under test: whether iOS keeps the mini player's views when its bar comes after the first picture.
+    static var miniPlayerBarDelayMs: Int {
+        #if DEBUG
+        UserDefaults.standard.integer(forKey: "BayaanMiniPlayerBarDelayMs")
+        #else
+        0
+        #endif
+    }
+
     static var usesLiquidGlassTabs: Bool {
         #if os(iOS) && compiler(>=6.2)
         if #available(iOS 26.0, *) {
@@ -90,9 +99,14 @@ extension BayaanRootView {
         // Keep `.tabViewBottomAccessory` mounted while FullPlayer covers the screen (`zIndex(2000)`)
         // so opening/closing FullPlayer never triggers a synchronous iOS 27 `UITabBarController`
         // accessory teardown/re-insert layout hitch mid-morph.
-        let showPhoneMiniPlayer = player.mainPlayerTrack != nil && selectedTab != .mushaf
+        let showPhoneMiniPlayer = player.mainPlayerTrack != nil && selectedTab != .mushaf && showsMiniPlayerBar
         if #available(iOS 26.1, *) {
             tabView
+                .task {
+                    guard !showsMiniPlayerBar else { return }
+                    try? await Task.sleep(for: .milliseconds(Self.miniPlayerBarDelayMs))
+                    showsMiniPlayerBar = true
+                }
                 .tabViewBottomAccessory(isEnabled: showPhoneMiniPlayer) {
                     MiniPlayerView(
                         player: player,

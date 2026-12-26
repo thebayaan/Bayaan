@@ -33,6 +33,8 @@ public struct BayaanRootView: View {
     @State private var errorBoundary: AppErrorBoundaryState
 
     @State var selectedTab: BayaanTab = .home
+    /// False until the first picture is up, only in the test of the mini player's bar.
+    @State var showsMiniPlayerBar = BayaanRootView.miniPlayerBarDelayMs == 0
     @State var currentPage: UInt16 = 1
     @State var script: MushafScript = .madani1421
     @State var rewayah: RewayahId = .hafs
