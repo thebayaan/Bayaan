@@ -215,7 +215,8 @@ PY
 }
 
 # How much of one processor core the app uses while nobody asks it anything, for AppWalkProcessorUITests.
-# "15-home" is 15 seconds of the screen "home". Prints "percent <n>", or nothing when the app ended meanwhile.
+# "15-home" is 15 seconds of the screen "home". Prints "percent <n>", or nothing when the app ended meanwhile,
+# and "links <n>", the display links that wait for a glass surface to come into view.
 # Where the app is busy, its threads are recorded, a few times at most: naming the functions takes long.
 processor() {
   local seconds="${1%%-*}" name="${1#*-}" pid answer
@@ -243,6 +244,7 @@ print(f"percent {100 * (after - before) / (end - start):.1f}")
 PY
   )" || true
   echo "$answer"
+  echo "links $(sed -nE 's/.*Bayaan\['"$pid"'[]:].*Display links running: ([0-9]+).*/\1/p' "$OUT/mini-player.log" 2>/dev/null | tail -1 | grep . || echo 0)"
   if [[ "$answer" =~ ^percent\ ([0-9]+) && "${BASH_REMATCH[1]}" -ge 15 ]] &&
     [[ "$(find "$OUT" -name 'processor-*.txt' | wc -l)" -lt 4 ]]; then
     sudo -n spindump "$pid" 3 10 -file "$work/processor.txt" >/dev/null 2>&1 || true
@@ -409,10 +411,10 @@ watch_for_hangs &
 watcher=$!
 help_flows &
 helper=$!
-# What the mini player says about each tap on it. Written while the walk runs, so that a walk that is cut
-# short has it too.
+# What the mini player says about each tap on it, and how many display links the glass surfaces run. Written
+# while the walk runs, so that a walk that is cut short has it too.
 xcrun simctl spawn "$UDID" log stream --level info --style compact \
-  --predicate 'subsystem == "com.bayaan.app" AND category == "MiniPlayer"' >"$OUT/mini-player.log" 2>/dev/null &
+  --predicate 'subsystem == "com.bayaan.app" AND category IN {"MiniPlayer", "DisplayLinks"}' >"$OUT/mini-player.log" 2>/dev/null &
 listener=$!
 xcodebuild test-without-building \
   -project Bayaan.xcodeproj \
