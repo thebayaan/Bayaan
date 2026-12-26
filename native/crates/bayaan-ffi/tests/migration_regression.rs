@@ -17,7 +17,7 @@ use bayaan_db::{IosMigrationPaths, UserDb};
 use bayaan_ffi::{
     BayaanEngine, BayaanEngineObserver, FfiAndroidMigrationPaths, FfiAppSettingsPatch,
     FfiCancellationToken, FfiEditionInstallState, FfiEngineEvent, FfiIosMigrationPaths,
-    FfiMemoryTier, FfiTafseerCatalogEntry,
+    FfiMemoryTier, FfiTafseerCatalogEntry, FfiUserDataDomain,
 };
 use bayaan_models::{BayaanError, LanguageCode, MushafScript, RewayahId};
 use rusqlite::Connection;
@@ -429,6 +429,43 @@ fn an_upgrade_cancelled_before_settings_are_applied_runs_again() {
         drop(engine);
 
         assert!(upgrade_completed(&device.launch()), "{platform:?}");
+    }
+}
+
+/// Cancels like [`CancelAfterLastStage`] and counts the news about bookmarks.
+struct BookmarkNews {
+    cancel: CancelAfterLastStage,
+    heard: Arc<AtomicU32>,
+}
+
+impl BayaanEngineObserver for BookmarkNews {
+    fn on_engine_event(&self, event: FfiEngineEvent) {
+        if let FfiEngineEvent::UserDataChanged { domains } = &event
+            && domains.contains(&FfiUserDataDomain::Bookmarks)
+        {
+            self.heard.fetch_add(1, Ordering::Relaxed);
+        }
+        self.cancel.on_engine_event(event);
+    }
+}
+
+/// The app can be opened without the rest of the old data then, and has to show what is there.
+#[test]
+fn an_import_that_fails_announces_what_it_has_brought_in() {
+    for platform in [Platform::Ios, Platform::Android] {
+        let device = Device::new();
+        device.write_legacy_settings();
+        let engine = device.launch();
+        let token = FfiCancellationToken::new();
+        let heard = Arc::new(AtomicU32::new(0));
+        engine
+            .set_observer(Box::new(BookmarkNews {
+                cancel: CancelAfterLastStage(Arc::clone(&token)),
+                heard: Arc::clone(&heard),
+            }))
+            .expect("observe the import");
+        assert!(device.upgrade(&engine, platform, Some(token)).is_err());
+        assert_eq!(heard.load(Ordering::Relaxed), 1, "{platform:?}");
     }
 }
 
