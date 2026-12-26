@@ -1,5 +1,6 @@
 // @ai-generated
 import React, {useState, useCallback, useMemo, useEffect} from 'react';
+import {qfTranslationAction} from '@/services/analytics/qf/qfAction'; // @ai
 import {Alert} from 'react-native';
 import Color from 'color';
 import {useTranslation} from 'react-i18next';
@@ -73,6 +74,7 @@ export function TranslationsTab() {
     (id: string) => {
       lightHaptics();
       setSelectedTranslationId(id);
+      qfTranslationAction('translation_selected', id); // @ai
     },
     [setSelectedTranslationId],
   );
@@ -91,6 +93,7 @@ export function TranslationsTab() {
       }
       try {
         await downloadTranslation(editionId);
+        qfTranslationAction('translation_downloaded', editionId); // @ai
       } catch (error) {
         const {title, message} = translationDownloadFailure(error);
         Alert.alert(title, message);
@@ -113,6 +116,7 @@ export function TranslationsTab() {
             setSelectedTranslationId(DEFAULT_TRANSLATION_ID);
           }
           await deleteTranslation(meta.identifier);
+          qfTranslationAction('translation_deleted', meta.identifier); // @ai
         },
       });
     },

@@ -20,6 +20,7 @@ import {
   StyleSheet,
   ActivityIndicator,
 } from 'react-native';
+import * as qfMushaf from '@/services/analytics/mushafActions'; // @ai
 import {Feather, Ionicons} from '@expo/vector-icons';
 import {moderateScale} from '@/utils/scale';
 import {SheetManager} from 'react-native-actions-sheet';
@@ -141,6 +142,7 @@ export const MushafPlayerBar: React.FC<MushafPlayerBarProps> = ({
   }, [isPlaying]);
 
   const handleStop = useCallback(() => {
+    qfMushaf.mushafAudioAction('mushaf_audio_stopped', {}); // @ai
     useMushafPlayerStore.getState().stop();
   }, []);
 

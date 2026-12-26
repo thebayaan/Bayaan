@@ -1,4 +1,5 @@
 import React, {useMemo, useCallback, useState} from 'react';
+import {qfAction} from '@/services/analytics/qf/qfAction'; // @ai
 import {
   View,
   Text,
@@ -123,6 +124,7 @@ export const ReadingThemeContent: React.FC<ReadingThemeContentProps> = ({
   const handleThemeSelect = useCallback(
     (themeId: string) => {
       setReadingTheme(themeId);
+      qfAction('theme_changed', {kind: 'reading', theme: themeId}); // @ai
     },
     [setReadingTheme],
   );
@@ -156,6 +158,7 @@ export const ReadingThemeContent: React.FC<ReadingThemeContentProps> = ({
       }
 
       setThemeMode(newMode);
+      qfAction('theme_changed', {kind: 'app', theme: newMode}); // @ai
     },
     [setThemeMode, setReadingTheme, effectiveMode, lightThemeId, darkThemeId],
   );

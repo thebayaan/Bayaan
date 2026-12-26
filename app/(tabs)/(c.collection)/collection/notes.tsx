@@ -1,4 +1,5 @@
 import React, {useState, useCallback, useRef} from 'react';
+import {qfAction, qfAyahKey} from '@/services/analytics/qf/qfAction'; // @ai
 import {
   View,
   Text,
@@ -128,6 +129,7 @@ const NotesScreen = () => {
       }
       await verseAnnotationService.runInScope(async operation => {
         await operation.deleteNoteById(note.id);
+        qfAction('note_deleted', {ayah_key: qfAyahKey(note.verseKey)}); // @ai
         const remaining = await operation.getNotesCountForVerse(note.verseKey);
         if (!operation.isCurrent()) return;
         if (remaining === 0) {
@@ -142,6 +144,7 @@ const NotesScreen = () => {
   // @ai-start
   const handleNotePress = useCallback(
     async (item: NoteData) => {
+      qfAction('note_opened', {ayah_key: qfAyahKey(item.note.verseKey)});
       // show() resolves when the sheet has closed. The sheet saves or deletes
       // straight in the database and a sheet does not change screen focus, so
       // without this reload the row kept its old text, and a deleted note
@@ -171,6 +174,7 @@ const NotesScreen = () => {
     (note: VerseNote) => {
       if (openingRef.current) return;
       openingRef.current = true;
+      qfAction('note_opened', {ayah_key: qfAyahKey(note.verseKey)});
       router.push({
         pathname: '/mushaf',
         params: savedVerseRouteParams(note),

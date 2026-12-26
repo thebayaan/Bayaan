@@ -82,7 +82,7 @@ export async function installedChapter(
          .join(',')}) ORDER BY rowid DESC LIMIT 1`,
       [language, chapter, ...keys],
     );
-    if (row) return row;
+    if (row) return {...row, language}; // @ai: the language it was found in
   }
   return null;
 }

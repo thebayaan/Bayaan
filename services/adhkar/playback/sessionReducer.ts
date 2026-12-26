@@ -172,7 +172,12 @@ export function reduceSession(
       }
       const first = nextPlayableIndex(event.source.items, 0);
       if (first < 0) return state;
-      return startSession(event.source, first, 'all', token, now);
+      // @ai-start
+      return {
+        ...startSession(event.source, first, 'all', token, now),
+        playAllProgress: {startedAt: now, finishedIds: []},
+      };
+      // @ai-end
     }
     case 'swipedTo':
     case 'trackSkipped': {
@@ -188,7 +193,23 @@ export function reduceSession(
       if (state.mode === 'single') return null;
       const next = nextPlayableIndex(state.items, state.index + 1);
       if (next < 0) return null;
-      return moveTo(state, next, false, now);
+      // @ai-start
+      const advanced = moveTo(state, next, false, now);
+      // A skip or a swipe is not a finish. Replaying a row counts only once.
+      const progress = state.playAllProgress;
+      const item = currentItem(state);
+      if (
+        progress &&
+        item?.playable &&
+        !progress.finishedIds.includes(item.dhikrId)
+      ) {
+        advanced.playAllProgress = {
+          ...progress,
+          finishedIds: [...progress.finishedIds, item.dhikrId],
+        };
+      }
+      return advanced;
+      // @ai-end
     }
     case 'toggle':
       return state ? toggled(state, now) : state;

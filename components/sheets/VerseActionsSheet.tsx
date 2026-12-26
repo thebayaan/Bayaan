@@ -1,4 +1,8 @@
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react'; // @ai
+// @ai-start
+import {qfAction} from '@/services/analytics/qf/qfAction';
+import type {QfEventProps} from '@/services/analytics/qf/qfEventCatalog';
+// @ai-end
 import {
   View,
   Text,
@@ -255,6 +259,32 @@ const pendingStyles = StyleSheet.create({
 });
 // @ai-end
 
+// @ai-start
+/** The verse sheet's study screens, by their Quran Foundation name. */
+const QF_SCREENS: Partial<
+  Record<
+    NonNullable<ActiveScreen>,
+    QfEventProps['verse_screen_opened']['screen']
+  >
+> = {
+  tafseer: 'tafsir',
+  translation: 'translation',
+  'community-reflections': 'reflections',
+  wbw: 'wbw',
+  words: 'word_study',
+  similar: 'similar_verses',
+  phrases: 'similar_verses',
+  theme: 'themes',
+  root: 'root_search',
+};
+
+function qfScreenOpened(screen: ActiveScreen, ayahKey: string): void {
+  const name = screen ? QF_SCREENS[screen] : undefined;
+  if (name && ayahKey)
+    qfAction('verse_screen_opened', {screen: name, ayah_key: ayahKey});
+}
+// @ai-end
+
 export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
   const {theme} = useTheme();
   const {isScopeCurrent, scopeIsCurrent} =
@@ -276,6 +306,11 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
   const [activeScreen, setActiveScreenRaw] = useState<ActiveScreen>(
     props.payload?.initialScreen === 'words' || wordStudyOnly ? 'words' : null,
   );
+  // @ai-start
+  // The verse key for analytics, and whether a screen change is a step back.
+  const qfKeyRef = useRef('');
+  const backingRef = useRef(false);
+  // @ai-end
   // iPad: the translations picker open over the card (the gear on the
   // Translation and Tafsir screens). @ai
   const [translationsOpen, setTranslationsOpen] = useState(false);
@@ -283,10 +318,11 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
   const [wordTarget, setWordTarget] = useState<WordRef | undefined>(
     props.payload?.word,
   );
-  // The root (and lemma) the root screen shows.
+  // The root (and lemma) the root screen shows, and the studied word's verse.
   const [rootTarget, setRootTarget] = useState<{
     root: string;
     lemma: string | null;
+    verseKey: string;
   } | null>(null);
   // @ai-end
   // Word Study opened by a long-press in Word by Word goes back there.
@@ -297,6 +333,8 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
       LayoutAnimation.create(250, 'easeInEaseOut', 'opacity'),
     );
     setActiveScreenRaw(screen);
+    // @ai: a study screen opened (back to one is not a new opening)
+    if (!backingRef.current) qfScreenOpened(screen, qfKeyRef.current);
   }, []);
 
   const hideCurrentSheet = useCallback(() => {
@@ -307,6 +345,20 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
 
   const payload = props.payload;
   const verseKey = payload?.verseKey ?? '';
+  // @ai-start
+  // Quran Foundation actions: the verse tapped (the sheet opens: it unmounts
+  // when hidden, so this runs once per opening), and Word Study when the
+  // sheet opens on it. Hafs key of the first verse.
+  qfKeyRef.current = props.payload?.word?.verseKey ?? verseKey;
+  useEffect(() => {
+    const key = qfKeyRef.current;
+    if (!key) return;
+    if (!wordStudyOnly) qfAction('verse_tapped', {ayah_key: key});
+    if (activeScreen === 'words') qfScreenOpened('words', key);
+    // Once per opening.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  // @ai-end
   const surahNumber = payload?.surahNumber ?? 0;
   const ayahNumber = payload?.ayahNumber ?? 0;
   const verseKeys = payload?.verseKeys;
@@ -467,6 +519,11 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
       // Removing deletes every row that marks a selected verse; adding
       // writes one row per verse at its anchor. @ai
       await setSelectionBookmarked(ready, !isBookmarked); // @ai
+      // @ai-start
+      qfAction(isBookmarked ? 'bookmark_removed' : 'bookmark_added', {
+        ayah_key: selectionPlaybackKeys(ready).firstHafsKey,
+      });
+      // @ai-end
     } catch (error) {
       console.error('[VerseActionsSheet] Bookmark toggle failed:', error);
     }
@@ -491,6 +548,11 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
       // the sheet open, as in handleToggleBookmark.
       try {
         await setSelectionHighlight(readySelection, null);
+        // @ai-start
+        qfAction('highlight_removed', {
+          ayah_key: selectionPlaybackKeys(readySelection).firstHafsKey,
+        });
+        // @ai-end
       } catch (error) {
         console.error('[VerseActionsSheet] Highlight removal failed:', error);
       }
@@ -548,6 +610,11 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
           formatQuranCitation(ready.label, result.rewayah),
         ),
       );
+      // @ai-start
+      qfAction('verse_copied', {
+        ayah_key: selectionPlaybackKeys(ready).firstHafsKey,
+      });
+      // @ai-end
       await SheetManager.hide(props.sheetId);
     } finally {
       setIsCopying(false);
@@ -666,6 +733,12 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
       const units = ready.units;
       const {firstHafsKey: firstKey, lastHafsKey: lastKey} =
         selectionPlaybackKeys(ready);
+      if (loop)
+        qfAction('verse_repeat_set', {
+          ayah_key: firstKey,
+          end_ayah_key: lastKey,
+        });
+      else qfAction('play_from_verse', {ayah_key: firstKey});
       // @ai-end
       const store = useMushafPlayerStore.getState();
 
@@ -785,6 +858,7 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
       return;
     }
 
+    qfAction('play_from_verse', {ayah_key: firstKey}); // @ai
     const playerState = usePlayerStore.getState();
     playerState.seekTo(target.entry.timestampFrom / 1000);
     if (playerState.playback.state !== 'playing') {
@@ -809,6 +883,10 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
     // surah:ayah (both Warsh 1:6 and 1:7). surah / ayah stay Hafs; Hafs
     // passes no anchor, as before.
     const anchorKey = ready.units ? ready.anchors[0].key : null;
+    qfAction('verse_repeat_set', {
+      ayah_key: firstKey,
+      end_ayah_key: selectionPlaybackKeys(ready).lastHafsKey,
+    });
     // @ai-end
     const [sStr, aStr] = firstKey.split(':');
     const sNum = parseInt(sStr, 10);
@@ -859,7 +937,7 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
   const handleRootPress = useCallback(
     (root: string, lemma: string | null, word: WordRef) => {
       setWordTarget(word);
-      setRootTarget({root, lemma});
+      setRootTarget({root, lemma, verseKey: word.verseKey});
       setActiveScreen('root');
     },
     [setActiveScreen],
@@ -873,6 +951,7 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
   // Word by Word to Word by Word; any other screen to the verse menu, or,
   // in Word Study only mode (no verse, so no menu), closes the sheet.
   const handleBack = useCallback(() => {
+    backingRef.current = true; // @ai
     if (activeScreen === 'root') {
       setActiveScreen('words');
     } else if (activeScreen === 'words' && wordStudyFromWbw) {
@@ -883,6 +962,7 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
     } else {
       setActiveScreen(null);
     }
+    backingRef.current = false; // @ai
   }, [
     activeScreen,
     wordStudyFromWbw,
@@ -1155,6 +1235,7 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
                       sheetId={props.sheetId}
                       root={rootTarget.root}
                       initialLemma={rootTarget.lemma ?? undefined}
+                      verseKey={rootTarget.verseKey}
                       rewayah={resolvedRewayah}
                     />
                   )}

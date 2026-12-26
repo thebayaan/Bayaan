@@ -36,6 +36,7 @@ import {flipX, isRTL, latinLetterSpacing} from '@/utils/rtl';
 import {useTranslation} from 'react-i18next';
 import {getSurahDisplayName, localizeDigits} from '@/i18n/format';
 // @ai-end
+import {useQfContentTime, useSheetFront} from '@/hooks/useQfContentTime'; // @ai
 
 const surahData = require('@/data/surahData.json') as Array<{
   id: number;
@@ -191,6 +192,24 @@ export const SimilarVersesContent: React.FC<SimilarVersesContentProps> = ({
       cancelled = true;
     };
   }, [verseKey, section]);
+
+  // @ai-start
+  // Reading time while the list (shared phrases or similar wording) shows.
+  const listed =
+    section === 'phrases' ? mutashabihat.length : similarAyahs.length;
+  useQfContentTime(
+    !loading && listed > 0
+      ? {
+          name: 'similar_verses_reading_time',
+          props: {
+            ayah_key: verseKey,
+            list: section === 'phrases' ? 'shared_phrases' : 'similar_wording',
+          },
+        }
+      : null,
+    useSheetFront(),
+  );
+  // @ai-end
 
   const handleVersePress = (targetVerseKey: string) => {
     const page = digitalKhattDataService.getPageForVerse(targetVerseKey);

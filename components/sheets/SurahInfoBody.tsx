@@ -9,6 +9,7 @@ import RenderHtml, {
 import {useTranslation} from 'react-i18next';
 
 import {useChapterInfo} from '@/hooks/useChapterInfo';
+import {useQfContentTime, useSheetFront} from '@/hooks/useQfContentTime';
 import {useTheme} from '@/hooks/useTheme';
 import {appDirection} from '@/utils/rtl';
 import {useSheetWidth} from './AdaptiveActionSheet';
@@ -76,6 +77,20 @@ export function SurahInfoBody({surahId, contentWidth}: SurahInfoBodyProps) {
       ol: list,
     };
   }, [direction, theme.colors.text, theme.colors.primary]);
+
+  // Reading time while the introduction shows, in the sheet it is in.
+  useQfContentTime(
+    info
+      ? {
+          name: 'surah_info_reading_time',
+          props: {
+            surah_number: surahId,
+            language: (info.language ?? 'English').toLowerCase(),
+          },
+        }
+      : null,
+    useSheetFront(),
+  );
 
   if (!info) return null;
 

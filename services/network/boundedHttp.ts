@@ -139,9 +139,13 @@ async function readJson(
 
 async function withDeadline<T>(
   timeoutMs: number,
+  parent: AbortSignal | null | undefined,
   task: (signal: AbortSignal) => Promise<T>,
 ): Promise<T> {
   const controller = new AbortController();
+  const abort = () => controller.abort();
+  if (parent?.aborted) abort();
+  else parent?.addEventListener('abort', abort, {once: true});
   let timeout: ReturnType<typeof setTimeout> | undefined;
   try {
     return await new Promise<T>((resolve, reject) => {
@@ -152,6 +156,7 @@ async function withDeadline<T>(
       task(controller.signal).then(resolve, reject);
     });
   } finally {
+    parent?.removeEventListener('abort', abort);
     if (timeout !== undefined) clearTimeout(timeout);
   }
 }
@@ -162,7 +167,7 @@ export async function boundedJsonRequest(
   init: RequestInit,
   options: BoundedRequestOptions,
 ): Promise<{response: Response; body: unknown | null}> {
-  return withDeadline(options.timeoutMs, async signal => {
+  return withDeadline(options.timeoutMs, init.signal, async signal => {
     let response: Response;
     try {
       response = await fetchImpl(input, {...init, signal});
@@ -195,7 +200,7 @@ export async function boundedRequest(
   init: RequestInit,
   timeoutMs: number,
 ): Promise<Response> {
-  return withDeadline(timeoutMs, async signal => {
+  return withDeadline(timeoutMs, init.signal, async signal => {
     try {
       return await fetchImpl(input, {...init, signal});
     } catch {

@@ -63,6 +63,7 @@ import {
 } from '@/utils/enhancedVerseData';
 import {getRenderedTranslationName} from '@/utils/translationLookup';
 import {useEnhancedVersesVersion} from '@/utils/enhancedVersesVersion'; // @ai
+import {usePlayerReadingTime} from './usePlayerReadingTime'; // @ai
 import {useCurrentTrackRewayah} from '@/hooks/useCurrentTrackRewayah';
 import {usePlayerStore} from '@/services/player/store/playerStore';
 import branding from '@/config/branding';
@@ -665,6 +666,15 @@ export const QuranView: React.FC<QuranViewProps> = ({
   // still reports rows as viewable then, so none counts until it is open.
   const playerOpen = usePlayerStore(s => s.sheetMode === 'full');
   const rowVisibility = useListRowVisibility(playerOpen);
+  // Reading time on the verses on screen.
+  usePlayerReadingTime({
+    rows: rowVisibility.rows,
+    listData,
+    unitRows: unitRows !== null,
+    rewayah: trackRewayah,
+    showTranslation,
+    showTransliteration,
+  });
   // @ai-end
 
   const effectivePaddingTop = Math.max(

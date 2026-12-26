@@ -11,14 +11,21 @@ import {pickRewayatId, reciterHasSurah} from '@/utils/rewayatPreference'; // @ai
 import i18n from '@/i18n';
 import {getReciterDisplayName, getSurahDisplayName} from '@/i18n/format';
 import {showToast} from '@/utils/toastUtils';
-import {reciterBrowsePathname} from '@/hooks/useTabReciterPath';
+import {
+  reciterBrowsePathname,
+  reciterTabStack,
+} from '@/hooks/useTabReciterPath';
 // @ai-end
 
 export function useReciterSelection() {
-  const {updateQueue, play} = usePlayerActions();
+  // @ai-start
+  const segments = useSegments();
+  const {updateQueue, play} = usePlayerActions(
+    reciterTabStack(segments) === '(b.search)' ? 'search' : 'home',
+  );
+  // @ai-end
   const startNewChain = useRecentlyPlayedStore(s => s.startNewChain); // @ai
   const router = useRouter(); // @ai
-  const segments = useSegments(); // @ai
 
   const playWithReciter = useCallback(
     async (reciter: Reciter, surahId: string) => {

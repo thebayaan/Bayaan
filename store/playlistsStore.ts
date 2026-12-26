@@ -6,6 +6,7 @@ import {
   PlaylistItem,
 } from '@/services/playlist/PlaylistService';
 import {analyticsService} from '@/services/analytics/AnalyticsService';
+import {qfAction} from '@/services/analytics/qf/qfAction'; // @ai
 
 interface PlaylistsState {
   // State
@@ -35,7 +36,16 @@ interface PlaylistsState {
     rewayatId?: string,
     userRecitationId?: string,
   ) => Promise<void>;
-  removeFromPlaylist: (itemId: string) => Promise<void>;
+  removeFromPlaylist: (
+    itemId: string,
+    /** The item, for analytics. @ai */
+    item?: {
+      playlistId: string;
+      surahId: string;
+      reciterId: string;
+      userRecitationId?: string;
+    },
+  ) => Promise<void>;
   /** Removes deleted uploads from every playlist. @ai */
   removeUploads: (userRecitationIds: readonly string[]) => Promise<void>; // @ai
   reorderPlaylistItems: (
@@ -44,6 +54,24 @@ interface PlaylistsState {
   ) => Promise<void>;
   refreshPlaylists: () => Promise<void>;
 }
+
+// @ai-start
+/** The surah and reciter of a playlist item; none for an own upload. */
+function qfPlaylistItem(
+  surahId: string,
+  reciterId: string,
+  userRecitationId?: string,
+): {surah_number?: number; recitation_id?: string} {
+  if (userRecitationId) return {};
+  const surah = Number(surahId);
+  return {
+    ...(Number.isInteger(surah) && surah >= 1 && surah <= 114
+      ? {surah_number: surah}
+      : {}),
+    ...(reciterId ? {recitation_id: reciterId} : {}),
+  };
+}
+// @ai-end
 
 export const usePlaylistsStore = create<PlaylistsState>((set, get) => ({
   // Initial state
@@ -90,6 +118,7 @@ export const usePlaylistsStore = create<PlaylistsState>((set, get) => ({
         action: 'create',
         track_count: 0,
       });
+      qfAction('playlist_created', {playlist_id: newPlaylist.id}); // @ai
       return newPlaylist;
     } catch (err) {
       const errorMessage =
@@ -199,6 +228,12 @@ export const usePlaylistsStore = create<PlaylistsState>((set, get) => ({
         action: 'add_track',
         track_count: playlist?.itemCount ?? 0,
       });
+      // @ai-start
+      qfAction('playlist_item_added', {
+        playlist_id: playlistId,
+        ...qfPlaylistItem(surahId, reciterId, userRecitationId),
+      });
+      // @ai-end
     } catch (err) {
       const errorMessage =
         err instanceof Error ? err.message : 'Failed to add item to playlist';
@@ -208,7 +243,7 @@ export const usePlaylistsStore = create<PlaylistsState>((set, get) => ({
   },
 
   // Remove item from playlist
-  removeFromPlaylist: async (itemId: string) => {
+  removeFromPlaylist: async (itemId: string, item) => {
     try {
       set({error: null});
       await playlistService.removeFromPlaylist(itemId);
@@ -219,6 +254,17 @@ export const usePlaylistsStore = create<PlaylistsState>((set, get) => ({
         action: 'remove_track',
         track_count: 0,
       });
+      // @ai-start
+      if (item)
+        qfAction('playlist_item_removed', {
+          playlist_id: item.playlistId,
+          ...qfPlaylistItem(
+            item.surahId,
+            item.reciterId,
+            item.userRecitationId,
+          ),
+        });
+      // @ai-end
     } catch (err) {
       const errorMessage =
         err instanceof Error
