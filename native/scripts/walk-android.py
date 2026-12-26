@@ -31,7 +31,7 @@ PAUSED = 2
 out = Path(".")
 files = "walk"
 steps = 0
-restless = 0
+never_rests = False
 
 
 class Failed(Exception):
@@ -66,16 +66,26 @@ class Element:
 
 def read_tree(options=""):
     """The element tree as XML, or nothing while the screen keeps changing."""
-    global restless
+    global never_rests
     target = "/data/local/tmp/walk.xml"
-    shell(f"rm -f {target}; uiautomator dump {options} {target}")
-    tree = shell(f"cat {target} 2>/dev/null")
-    restless = 0 if tree else restless + 1
-    if restless == 4:
-        # Android 9 gives no tree at all while a cursor blinks or a bar moves.
-        print("        animations off, the screen never rests", flush=True)
-        shell("settings put global animator_duration_scale 0")
-    return tree
+    dump = f"uiautomator dump {options} {target}"
+    if not never_rests:
+        shell(f"rm -f {target}; {dump}")
+        tree = shell(f"cat {target} 2>/dev/null")
+        if tree or shell("getprop ro.build.version.sdk").strip() != "28":
+            return tree
+        never_rests = True
+        print("        the screen never rests; the app is held still for each look at it", flush=True)
+    # On Android 9 every blink of a cursor and every moving bar is an event, and the dump waits for a second without
+    # one. The app is stopped for that second and goes on in time to answer.
+    try:
+        shell(
+            f"rm -f {target}; app=$(pidof {PACKAGE}); trap 'su 0 kill -CONT $app' EXIT; {dump} & "
+            "sleep 1; su 0 kill -STOP $app; sleep 3; su 0 kill -CONT $app; wait"
+        )
+    finally:
+        shell(f"su 0 kill -CONT $(pidof {PACKAGE})")
+    return shell(f"cat {target} 2>/dev/null")
 
 
 def elements(options=""):
@@ -480,7 +490,7 @@ def start_emulator_again():
 def run(flows, after_each=lambda: None, prefix="walk", prepare=lambda: None):
     """Runs the flows named on the command line, or all, and tells how many failed as an exit code. When the
     emulator hangs, it is started again, made ready by `prepare`, and the flow runs once more."""
-    global out, files
+    global out, files, never_rests
     out, files = Path(sys.argv[1]), prefix
     out.mkdir(parents=True, exist_ok=True)
     chosen = [flow for flow in flows if not sys.argv[2:] or flow.__name__ in sys.argv[2:]]
@@ -492,6 +502,7 @@ def run(flows, after_each=lambda: None, prefix="walk", prepare=lambda: None):
         flow = remaining.pop(0)
         started = time.monotonic()
         problem = ""
+        never_rests = False
         try:
             adb("logcat", "-b", "crash", "-c")
             flow()

@@ -110,8 +110,7 @@ jobs:
 
       - name: Use the app
         if: always() && steps.smoke.outcome != 'skipped'
-        continue-on-error: true
-        timeout-minutes: 20
+        timeout-minutes: 35
         run: ./scripts/walk-android.py "$RUNNER_TEMP/screens"
 
       - name: Upload screenshots
