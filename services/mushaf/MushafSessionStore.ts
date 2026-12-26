@@ -88,10 +88,11 @@ export const mushafSessionStore = {
     accountId: string,
     p: number,
     updatedAt?: number,
+    edition: PageEdition = 'madani',
   ): void => {
     if (useQfSyncStore.getState().activeAccountId !== accountId) return;
     mmkv.set(lastReadPageKey(accountId), p);
-    mmkv.set(lastReadEditionKey(accountId), 'madani');
+    mmkv.set(lastReadEditionKey(accountId), edition);
     if (updatedAt !== undefined) {
       mmkv.set(lastReadPageUpdatedAtKey(accountId), updatedAt);
     }

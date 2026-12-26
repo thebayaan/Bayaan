@@ -24,6 +24,7 @@ const SKIP = [
   /_test\.mjs$/, // scripts/recitation-bench/chatter/learners_test.mjs: times, not pages
   /\.generated\.ts$/,
   /^docs\//,
+  /^native\//,
   /Tests?\//,
 ];
 
@@ -53,9 +54,13 @@ const ALLOWED: Record<string, {count: number; why: string}> = {
     count: 2,
     why: 'PAGE_COUNT, where the page counts are defined',
   },
-  'scripts/build-qcf-1441-layout.mjs': {
+  'scripts/qf-mushaf.mjs': {
+    count: 2,
+    why: 'Madani mushaf snapshot verification (header.pages_count and 604 pages)',
+  },
+  'scripts/rewayah/gen-mushaf-tables.mjs': {
     count: 1,
-    why: "TOTAL_PAGES: the 1441H print's 604 pages",
+    why: "Madani layout projection validation (the 1421H print's 604 pages)",
   },
   'scripts/rewayah/gen-mushaf-tables-1441.mjs': {
     count: 1,

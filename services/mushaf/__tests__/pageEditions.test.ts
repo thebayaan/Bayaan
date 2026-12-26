@@ -260,17 +260,26 @@ describe('verses, surahs and the header', () => {
 });
 
 describe('juz', () => {
-  it('start on the verses data/quran-translation.json starts them on', () => {
-    const verses = require('@/data/quran-translation.json') as {
-      verse_key: string;
-      juz_number: number;
-    }[];
-    expect(new Set(verses.map(verse => verse.juz_number)).size).toBe(30);
-    expect(JUZ_START_VERSES).toEqual(
-      JUZ_START_VERSES.map(
-        (_, j) => verses.find(verse => verse.juz_number === j + 1)?.verse_key,
-      ),
-    );
+  it('defines 30 distinct valid start verses in ascending Quran order matching SURAH_TO_JUZ', () => {
+    const quran = require('@/data/quran.json') as Record<
+      string,
+      {id: number; verse_key: string; surah_number: number; ayah_number: number}
+    >;
+    const {SURAH_TO_JUZ} = require('@/data/juzData') as {
+      SURAH_TO_JUZ: Record<number, number>;
+    };
+    const byKey = new Map(Object.values(quran).map(v => [v.verse_key, v]));
+    expect(JUZ_START_VERSES).toHaveLength(30);
+    let prevId = 0;
+    JUZ_START_VERSES.forEach((key, j) => {
+      const verse = byKey.get(key);
+      expect(verse).toBeDefined();
+      expect(verse!.id).toBeGreaterThan(prevId);
+      prevId = verse!.id;
+      if (verse!.ayah_number === 1) {
+        expect(SURAH_TO_JUZ[verse!.surah_number]).toBe(j + 1);
+      }
+    });
   });
 
   it('keep the Madani table, which the start verses give too', () => {

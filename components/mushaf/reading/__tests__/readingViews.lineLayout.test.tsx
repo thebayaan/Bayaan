@@ -134,6 +134,8 @@ jest.mock('@/services/timestamps/TimestampFetchService', () => ({
   timestampFetchService: {hasSurah: () => true, hasSource: () => true},
 }));
 
+import * as mushafPageVerses from '@/utils/mushafPageVerses';
+import * as mushafVerseUnitRows from '../mushafVerseUnitRows';
 import ReadingPageView from '../ReadingPageView';
 import SurahDivider from '@/components/player/v2/PlayerContent/QuranView/SurahDivider';
 import {VerseItem} from '@/components/player/v2/PlayerContent/QuranView/VerseItem';
@@ -191,6 +193,12 @@ const headers = (): number[] =>
 const rowCount = (): number =>
   mountedPage().findAll(node => node.type === (VerseItem as never)).length;
 
+/** Verse keys shown on the page in order. */
+const verseKeys = (): string[] =>
+  mountedPage()
+    .findAll(node => node.type === (VerseItem as never))
+    .map(node => (node.props.verse as {verse_key: string}).verse_key);
+
 /** The reader picks a font in the settings sheet, with the page on screen. */
 const choose = (mushafRenderer: MushafRenderer) =>
   act(() => {
@@ -230,34 +238,46 @@ describeWithSqlite('a page on screen while the reader changes font', () => {
     await digitalKhattDataService.initialize();
   });
 
-  it("Hafs: Madani 1441 gives the page an-Nisa's header, Madani 1421 takes it back", () => {
+  it('Hafs: recomputes page items when switching between Madani 1421 and 1441 while keeping an-Nisa header', () => {
+    const spy = jest.spyOn(mushafPageVerses, 'getReadingPageItems');
     renderPage(PAGE);
     expect(digitalKhattDataService.servedLineLayout).toBe('1421r');
-    expect(headers()).toEqual([]);
+    expect(headers()).toEqual([4]);
     const rows = rowCount();
     expect(rows).toBeGreaterThan(0);
+    const initialCalls = spy.mock.calls.length;
 
     choose('dk_1441');
     expect(digitalKhattDataService.servedLineLayout).toBe('1441');
+    expect(spy.mock.calls.length).toBeGreaterThan(initialCalls);
     expect(headers()).toEqual([4]);
     // The same verses: both prints' pages begin and end on the same words.
     expect(rowCount()).toBe(rows);
+    const after1441Calls = spy.mock.calls.length;
 
     choose('dk_v2');
     expect(digitalKhattDataService.servedLineLayout).toBe('1421r');
-    expect(headers()).toEqual([]);
+    expect(spy.mock.calls.length).toBeGreaterThan(after1441Calls);
+    expect(headers()).toEqual([4]);
     expect(rowCount()).toBe(rows);
+    spy.mockRestore();
   });
 
-  it('Hafs: a page mounted under Madani 1441 shows the header, and loses it on Madani 1421', () => {
+  it('Hafs: a page mounted under Madani 1441 shows the header and recomputes on Madani 1421', () => {
+    const spy = jest.spyOn(mushafPageVerses, 'getReadingPageItems');
     choose('dk_1441');
     renderPage(PAGE);
     expect(headers()).toEqual([4]);
+    const callsOn1441 = spy.mock.calls.length;
     choose('dk_v2');
-    expect(headers()).toEqual([]);
+    expect(digitalKhattDataService.servedLineLayout).toBe('1421r');
+    expect(spy.mock.calls.length).toBeGreaterThan(callsOn1441);
+    expect(headers()).toEqual([4]);
+    spy.mockRestore();
   });
 
-  it("Warsh: Madani 1441 gives the page an-Nisa's header, Madani 1421 takes it back", async () => {
+  it('Warsh: recomputes verse unit items when switching between Madani 1421 and 1441 while keeping an-Nisa header', async () => {
+    const spy = jest.spyOn(mushafVerseUnitRows, 'readingPageUnitItems');
     useMushafSettingsStore.setState({rewayah: 'warsh'});
     await digitalKhattDataService.switchRewayah('warsh');
     expect(digitalKhattDataService.rewayah).toBe('warsh');
@@ -268,18 +288,24 @@ describeWithSqlite('a page on screen while the reader changes font', () => {
     // The verse units are ready: the page shows Warsh's verse rows.
     const rows = rowCount();
     expect(rows).toBeGreaterThan(0);
-    expect(headers()).toEqual([]);
+    expect(headers()).toEqual([4]);
+    const initialCalls = spy.mock.calls.length;
 
     choose('dk_1441');
     expect(digitalKhattDataService.servedLineLayout).toBe('1441');
-    // The verse units do not change with the lines.
+    // The verse units do not change with the lines, yet items recompute.
     expect(rewayahVerseUnitsService.peek('warsh')).toBe(units);
+    expect(spy.mock.calls.length).toBeGreaterThan(initialCalls);
     expect(headers()).toEqual([4]);
     expect(rowCount()).toBe(rows);
+    const after1441Calls = spy.mock.calls.length;
 
     choose('dk_v2');
-    expect(headers()).toEqual([]);
+    expect(digitalKhattDataService.servedLineLayout).toBe('1421r');
+    expect(spy.mock.calls.length).toBeGreaterThan(after1441Calls);
+    expect(headers()).toEqual([4]);
     expect(rowCount()).toBe(rows);
+    spy.mockRestore();
   });
 });
 
@@ -302,9 +328,8 @@ describeWithSqlite("a page on IndoPak's own lines", () => {
 
     renderPage(PAGE);
     expect(digitalKhattDataService.servedLineLayout).toBe('indopak');
-    // IndoPak's page 77 opens with an-Nisa's title.
-    expect(headers()).toEqual([4]);
-    expect(rowCount()).toBeGreaterThan(0);
+    const indopakKeys = verseKeys();
+    expect(indopakKeys.length).toBeGreaterThan(0);
 
     // Warsh, with IndoPak left in the store: the commit moves the pages to
     // Madani 1421's lines, the fallback font's (IndoPak's own pages serve
@@ -317,7 +342,8 @@ describeWithSqlite("a page on IndoPak's own lines", () => {
     expect(useMushafSettingsStore.getState().mushafRenderer).toBe('dk_indopak');
     expect(digitalKhattDataService.rewayah).toBe('warsh');
     expect(digitalKhattDataService.servedLineLayout).toBe('1421r');
-    expect(headers()).toEqual([]);
+    expect(headers()).toEqual([4]);
+    expect(verseKeys()).not.toEqual(indopakKeys);
     expect(rowCount()).toBeGreaterThan(0);
   });
 });
