@@ -13,10 +13,8 @@ import android.util.Log
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.SystemBarStyle
-import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -28,9 +26,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
@@ -500,11 +495,6 @@ class MainActivity : AppCompatActivity() {
                         )
                     },
                     reciterDetail = { scope, args ->
-                        val importForReciter = rememberReciterUploadPicker(
-                            app = app,
-                            deps = deps,
-                            onImported = { uploadId -> scope.actions.openUploadsWithOrganize(uploadId) },
-                        )
                         ReciterDetailScreen(
                             repository = scope.repository,
                             playerBridge = scope.playerBridge,
@@ -514,7 +504,6 @@ class MainActivity : AppCompatActivity() {
                             initialSurahId = args.initialSurahId,
                             initialStartSeconds = args.initialStartSeconds,
                             onOpenSurah = { surah -> openSurahInMushaf(scope, surah.id) },
-                            onRequestImportUploadForReciter = importForReciter,
                             engine = engine,
                             downloadExecutor = deps.downloadExecutor,
                         )
@@ -695,40 +684,6 @@ class MainActivity : AppCompatActivity() {
             val script = scope.repository.observePreferences().value.mushafScript
             val page = scope.repository.getPageForVerse(VerseKey(surahId, 1), script)
             scope.actions.openMushafSurah(page, surahId)
-        }
-    }
-
-    /**
-     * Returns an action that picks one audio file and imports it already tagged with the given
-     * reciter, so it stays on that reciter's page even if the organize sheet is closed unsaved.
-     */
-    @Composable
-    private fun rememberReciterUploadPicker(
-        app: BayaanApplication,
-        deps: ShellDependencies,
-        onImported: (uploadId: String) -> Unit,
-    ): (reciterId: String) -> Unit {
-        val coroutineScope = rememberCoroutineScope()
-        val currentOnImported by rememberUpdatedState(onImported)
-        var targetReciterId by rememberSaveable { mutableStateOf<String?>(null) }
-        val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-            val reciterId = targetReciterId
-            targetReciterId = null
-            if (uri == null || reciterId == null) return@rememberLauncherForActivityResult
-            coroutineScope.launch {
-                val result = withContext(Dispatchers.IO) {
-                    val uploads = RustUploadsRepository(app.nativeEngine.engine, filesDir)
-                    UploadImporter(this@MainActivity, uploads).importUri(uri, reciterId = reciterId)
-                }
-                when (result) {
-                    is ImportResult.Success -> currentOnImported(result.upload.id)
-                    is ImportResult.Failure -> showImportFailure(result, deps)
-                }
-            }
-        }
-        return { reciterId ->
-            targetReciterId = reciterId
-            picker.launch(arrayOf("audio/*"))
         }
     }
 
