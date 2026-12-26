@@ -13,6 +13,7 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.longPreferencesKey
@@ -26,6 +27,7 @@ import com.bayaan.core.ffi.FfiListeningHistoryEntry
 import com.bayaan.core.ffi.FfiWidgetKind
 import com.bayaan.nativeapp.core.StagedRustSession
 import com.bayaan.nativeapp.core.StagedRustTestHarness
+import com.bayaan.nativeapp.widget.continuelistening.ContinueListeningWidget
 import com.bayaan.nativeapp.widget.ui.WidgetFontSize
 import com.bayaan.nativeapp.widget.ui.WidgetSizes
 import java.io.File
@@ -35,7 +37,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import org.json.JSONArray
+import org.json.JSONObject
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -43,8 +48,10 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowLog
 
 /** The widgets as a launcher shows them in their smallest cells: nothing may be cut off. */
 @RunWith(RobolectricTestRunner::class)
@@ -101,6 +108,8 @@ class WidgetSmallestCellTest {
                 withTimeout(15_000L) { widget.compose(context, id, size = size, state = state) }
             }
         }
+        val dropped = ShadowLog.getLogs().filter { it.msg.orEmpty().startsWith("Truncated ") }
+        assertTrue("Glance left elements out: ${dropped.map { it.msg }}", dropped.isEmpty())
         val host = FrameLayout(context)
         host.addView(views.apply(context, host))
         val width = px(size.width.value)
@@ -163,7 +172,18 @@ class WidgetSmallestCellTest {
     @Config(fontScale = 2f)
     fun nothingIsCutOffInTheSmallestCellsWithTheLargestText() = checkSmallestCells()
 
-    private fun checkSmallestCells() = withWidgets { session ->
+    private val largeCells = listOf(250.dp, 300.dp, 350.dp, 400.dp).map { DpSize(250.dp, it) }
+
+    @Test
+    fun nothingIsCutThroughInLargeCells() = checkCells(largeCells, longTextsMayEndInDots = true)
+
+    @Test
+    @Config(fontScale = 1.3f)
+    fun nothingIsCutThroughInLargeCellsWithLargeText() = checkCells(largeCells, longTextsMayEndInDots = true)
+
+    private fun checkSmallestCells() = checkCells(listOf(WidgetSizes.SMALL, WidgetSizes.MEDIUM))
+
+    private fun checkCells(sizes: List<DpSize>, longTextsMayEndInDots: Boolean = false) = withWidgets { session ->
         val engine = session.nativeEngine.engine
         // The longest name the catalogue has, and one of the longest surah names.
         val reciter = engine.listRecitersSortedByName(false).filter { it.rewayat.isNotEmpty() }.maxBy { it.name.length }
@@ -199,18 +219,81 @@ class WidgetSmallestCellTest {
         val problems = mutableListOf<String>()
         for (kind in BayaanWidgetSyncManager.ALL_ANDROID_WIDGET_KINDS) {
             val widget = requireNotNull(BayaanWidgetSyncManager.widgetForKind(kind))
-            for (size in listOf(WidgetSizes.SMALL, WidgetSizes.MEDIUM)) {
+            for (size in sizes) {
                 val isWideOnly = kind == FfiWidgetKind.RECENTLY_PLAYED || kind == FfiWidgetKind.LIBRARY_SHELF
                 if (isWideOnly && size == WidgetSizes.SMALL) continue
                 val id = nextWidgetId++
                 configured[kind]?.let { WidgetStorage.writeConfig(context, id, it) }
                 val view = show(widget, size, id)
-                val name = "widget_cell_${kind.name.lowercase()}_${size.width.value.toInt()}_${context.resources.configuration.fontScale}"
+                val cell = "${size.width.value.toInt()}" + if (size.height > 110.dp) "x${size.height.value.toInt()}" else ""
+                val name = "widget_cell_${kind.name.lowercase()}_${cell}_${context.resources.configuration.fontScale}"
                 save(view, name)
-                problems += cutOff(view).map { "$name: $it" }
+                problems += cutOff(view)
+                    .filterNot { longTextsMayEndInDots && it.endsWith(" is shortened") }
+                    .map { "$name: $it" }
             }
         }
         assertTrue(problems.joinToString("\n", prefix = "\n"), problems.isEmpty())
+    }
+
+    private fun track(surah: Int, rewayah: String) = JSONObject()
+        .put("surahId", surah)
+        .put("surahName", "Surah $surah in $rewayah")
+        .put("reciterId", "reciter")
+        .put("reciterName", "Reciter")
+        .put("rewayatId", rewayah)
+        .put("isUserUpload", false)
+
+    /** Continue Listening while surah 1 plays and [upNext] waits. */
+    private fun playing(vararg upNext: JSONObject): Preferences {
+        val snapshot = JSONObject()
+            .put("version", WidgetWireModels.SCHEMA_VERSION)
+            .put("generatedAt", System.currentTimeMillis())
+            .put("theme", "system")
+            .put(
+                "nowPlaying",
+                JSONObject().put("track", track(1, "hafs")).put("isPlaying", false)
+                    .put("positionSec", 0.0).put("durationSec", 100.0).put("rate", 1.0),
+            )
+            .put("upNext", JSONArray(upNext.toList()))
+            .put("recent", JSONArray())
+            .put("defaultReciter", JSONObject.NULL)
+            .put("reciterRecents", JSONObject())
+            .put("lastRead", JSONObject.NULL)
+            .put("tasbeeh", JSONObject())
+        return preferencesOf(ContinueListeningWidget.SNAPSHOT_KEY to snapshot.toString())
+    }
+
+    @Test
+    fun aHigherCellShowsMoreOfTheQueue() = withWidgets {
+        val state = playing(*(2..6).map { track(it, "hafs") }.toTypedArray())
+        for ((height, rows) in listOf(250 to 1, 300 to 2, 350 to 3, 400 to 4)) {
+            val view = show(ContinueListeningWidget(), DpSize(250.dp, height.dp), state = state)
+            save(view, "widget_queue_$height")
+            assertEquals("$height dp", rows, (2..6).count { textView(view, "Surah $it in hafs") != null })
+            assertEquals("$height dp", emptyList<String>(), cutOff(view))
+        }
+    }
+
+    @Test
+    fun rowsOfOneSurahInTwoRewayatEachPlayTheirOwn() = withWidgets {
+        val state = playing(track(2, "hafs"), track(2, "warsh"))
+        val view = show(ContinueListeningWidget(), DpSize(250.dp, 400.dp), state = state)
+
+        for (rewayah in listOf("hafs", "warsh")) {
+            var row: View? = textView(view, "Surah 2 in $rewayah")
+            while (row != null && !row.hasOnClickListeners()) row = row.parent as? View
+            requireNotNull(row) { "no row for $rewayah" }.performClick()
+            val started = shadowOf(context as Application).nextStartedActivity
+            val command = JSONObject(started.getStringExtra(WidgetCommandActivity.EXTRA_COMMAND)!!)
+            assertEquals(rewayah, command.getString("rewayatId"))
+        }
+    }
+
+    private fun textView(root: View, text: String): TextView? = when {
+        root is TextView && root.text.toString() == text -> root
+        root is ViewGroup -> (0 until root.childCount).firstNotNullOfOrNull { textView(root.getChildAt(it), text) }
+        else -> null
     }
 
     @Test
