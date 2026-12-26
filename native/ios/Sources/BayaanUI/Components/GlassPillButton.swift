@@ -1,3 +1,4 @@
+import os
 import SwiftUI
 
 #if os(iOS)
@@ -56,6 +57,8 @@ private final class BayaanUIKitGlassContainerView: UIView {
     private var currentCornerRadius: CGFloat?
     private var currentInteractive: Bool = true
     private var currentDarkMode: Bool = false
+    /// On a page that nobody can see, such as the closed player, waiting for the first visible frame would never end.
+    private var isUnseen: Bool = false
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -80,7 +83,9 @@ private final class BayaanUIKitGlassContainerView: UIView {
         fatalError("init(coder:) has not been implemented")
     }
 
-    func configure(cornerRadius: CGFloat?, interactive: Bool, isDarkMode: Bool) {
+    func configure(cornerRadius: CGFloat?, interactive: Bool, isDarkMode: Bool, isUnseen: Bool) {
+        self.isUnseen = isUnseen
+        if isUnseen { stopVisibilityLink() }
         let radiusChanged = currentCornerRadius != cornerRadius
         let interactiveChanged = currentInteractive != interactive
         let darkModeChanged = currentDarkMode != isDarkMode
@@ -189,16 +194,33 @@ private final class BayaanUIKitGlassContainerView: UIView {
     }
 
     private func startVisibilityLink() {
-        guard visibilityLink == nil else { return }
+        guard visibilityLink == nil, !isUnseen else { return }
         let proxy = WeakGlassDisplayLinkProxy(self)
         let link = CADisplayLink(target: proxy, selector: #selector(WeakGlassDisplayLinkProxy.tick(_:)))
         link.add(to: .main, forMode: .common)
         visibilityLink = link
+        Self.countLinks(1)
     }
 
     private func stopVisibilityLink() {
-        visibilityLink?.invalidate()
-        visibilityLink = nil
+        guard let visibilityLink else { return }
+        visibilityLink.invalidate()
+        self.visibilityLink = nil
+        Self.countLinks(-1)
+    }
+
+    #if DEBUG
+    private static var runningLinks = 0
+    private static let logger = Logger(subsystem: "com.bayaan.app", category: "DisplayLinks")
+    #endif
+
+    /// `walk-ios.sh` reads the last of these lines when it measures the processor time.
+    private static func countLinks(_ change: Int) {
+        #if DEBUG
+        runningLinks += change
+        let running = runningLinks
+        logger.info("Display links running: \(running, privacy: .public)")
+        #endif
     }
 
     func onVisibilityTick() {
@@ -223,15 +245,16 @@ private struct BayaanUIKitGlassBackdrop: UIViewRepresentable {
     let cornerRadius: CGFloat?
     let interactive: Bool
     let isDarkMode: Bool
+    let isUnseen: Bool
 
     func makeUIView(context: Context) -> BayaanUIKitGlassContainerView {
         let view = BayaanUIKitGlassContainerView()
-        view.configure(cornerRadius: cornerRadius, interactive: interactive, isDarkMode: isDarkMode)
+        view.configure(cornerRadius: cornerRadius, interactive: interactive, isDarkMode: isDarkMode, isUnseen: isUnseen)
         return view
     }
 
     func updateUIView(_ uiView: BayaanUIKitGlassContainerView, context: Context) {
-        uiView.configure(cornerRadius: cornerRadius, interactive: interactive, isDarkMode: isDarkMode)
+        uiView.configure(cornerRadius: cornerRadius, interactive: interactive, isDarkMode: isDarkMode, isUnseen: isUnseen)
     }
 }
 #endif
@@ -240,6 +263,7 @@ private struct BayaanUIKitGlassBackdrop: UIViewRepresentable {
 /// with clean frosted fallback on iOS 17–18 and macOS.
 public struct BayaanGlassSurfaceModifier<S: Shape>: ViewModifier {
     @Environment(\.bayaanTheme) private var theme
+    @Environment(\.bayaanPageIsUnseen) private var isUnseen
     @Environment(\.displayScale) private var displayScale
     public let shape: S
     public let interactive: Bool
@@ -267,7 +291,8 @@ public struct BayaanGlassSurfaceModifier<S: Shape>: ViewModifier {
                     BayaanUIKitGlassBackdrop(
                         cornerRadius: resolvedCornerRadius,
                         interactive: interactive,
-                        isDarkMode: theme.isDarkMode
+                        isDarkMode: theme.isDarkMode,
+                        isUnseen: isUnseen
                     )
                     .allowsHitTesting(false)
                 }
