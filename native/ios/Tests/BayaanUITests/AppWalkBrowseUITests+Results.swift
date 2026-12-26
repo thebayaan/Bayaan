@@ -405,6 +405,70 @@ extension AppWalkBrowseUITests {
         shot("tapped")
     }
 
+    /// Above a page of Collection the reciter opens in a sheet. A finger that drifts while it moves sideways
+    /// still changes the rewayah there, and a scroll starts no surah.
+    func testT_SwipesInTheReciterSheet() {
+        flow = "reciter-sheet"
+        openMishary()
+        play(surah: 2)
+        miniPlayerButton.tap()
+        require(waitUntil(10) { miniPlayerButton.label == "Play" }, "the player to wait")
+        openTab("Collection")
+        tap(element("collection_category_playlists"), "Playlists in Collection")
+        see(element("collection_playlists_screen"), "the list of playlists")
+        waitForStillScreen()
+        openPlayer()
+        tap(element("player_options_button"), "the options of the player")
+        tap(element("player_option_go_to_reciter"), "Go to Reciter")
+        see(element("reciter_detail_screen"), "the reciter's page")
+        let done = button("Done")
+        see(done, "Done above the reciter's page, which is a sheet here")
+        chooseReciterTab("Hafs")
+        waitForStillScreen()
+
+        let hafs = reciterTab("Hafs")
+        let other = reciterTab("Kisa")
+        require(waitUntil(10) { hafs.isSelected }, "Hafs to be selected")
+        let toOther: CGFloat = other.frame.midX > hafs.frame.midX ? -160 : 160
+        shot("sheet")
+        swipeSheet(across: toOther, down: 40)
+        require(waitUntil(5) { other.isSelected && !hafs.isSelected }, "the other rewayah after a sideways swipe that drifts down")
+        shot("other-rewayah")
+        waitForStillScreen()
+        swipeSheet(across: -toOther, down: -40)
+        require(waitUntil(5) { hafs.isSelected && !other.isSelected }, "Hafs after a sideways swipe back that drifts up")
+
+        waitForStillScreen()
+        for _ in 0..<3 {
+            swipeSheet(across: 0, down: -110)
+            waitForStillScreen()
+        }
+        shot("scrolled")
+        swipeSheet(across: 0, down: 110)
+        waitForStillScreen()
+        require(hafs.isSelected, "Hafs to stay selected while the page scrolls")
+        tap(done, "Done")
+        gone(done, "the sheet to close")
+        // A surah that starts needs a moment to show.
+        waitUntil(4) { false }
+        require(
+            miniPlayer.label.hasPrefix("Al-Baqarah") && miniPlayerButton.label == "Play",
+            "no surah to start by a swipe, not \(miniPlayer.label) with '\(miniPlayerButton.label)'"
+        )
+        shot("closed")
+    }
+
+    private func reciterTab(_ rewayah: String) -> XCUIElement {
+        app.buttons.matching(
+            NSPredicate(format: "identifier BEGINSWITH 'reciter_tab_' AND label CONTAINS %@", rewayah)
+        ).firstMatch
+    }
+
+    private func swipeSheet(across: CGFloat, down: CGFloat) {
+        let middle = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
+        middle.press(forDuration: 0.1, thenDragTo: middle.withOffset(CGVector(dx: across, dy: down)))
+    }
+
     // MARK: - Bars below iOS 26
 
     /// A touch beside the buttons of the floating bars must not reach the list behind them. iOS gives such a

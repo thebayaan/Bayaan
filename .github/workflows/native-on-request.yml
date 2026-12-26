@@ -930,7 +930,7 @@ jobs:
           IOS_VERSION: '18'
         run: >-
           ./scripts/walk-ios.sh ios "$RUNNER_TEMP/screens/walk18" 'iPhone 16'
-          AppWalkUITests,AppWalkBrowseUITests/testP_BarsKeepTheirTouches,AppWalkBrowseUITests/testS_SwipesInASheetChooseNothing
+          AppWalkUITests,AppWalkBrowseUITests/testP_BarsKeepTheirTouches,AppWalkBrowseUITests/testS_SwipesInASheetChooseNothing,AppWalkBrowseUITests/testT_SwipesInTheReciterSheet
 
       - name: Upload
         if: always()
