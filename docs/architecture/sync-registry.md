@@ -39,6 +39,7 @@ and conflict rules.
 | `services/player/store/playerStore.ts` | `settings/audio` | Only `repeatMode`, `shuffle` and `skipSilence`. The queue, position and sleep timer stay on the device. |
 | `store/ambientStore.ts` | `settings/audio` | Ambient sound and volume |
 | `store/adhkarSettingsStore.ts` | `settings/adhkar` | Adhkar display and font sizes |
+| `store/remindersStore.ts` | `settings/reminders` | Reading reminders: which are on (`dailyEnabled`, `kahfEnabled`) and their local clock times (`dailyMinutes`, `kahfMinutes`, minutes after midnight), so 8 PM stays 8 PM in another time zone. Whether the phone allows notifications, and the notifications already scheduled, stay on each device. A reminder turned on elsewhere is scheduled here only once this phone allows notifications; sync never asks for permission. |
 
 The reading aids (translation and transliteration in the reader, word by
 word and the adhkar) are saved per UI language
@@ -155,6 +156,12 @@ then they stay on the device.
 
 `recitationEngine` and `recitationCancelMayCancel` are engine and
 calibration state, so they stay on the device.
+
+A whole document added later (`settings/reminders`) works the same way: its
+fields are registered with their store defaults, so a device whose account
+synced before the document existed doesn't upload its untouched defaults over
+reminders another device already saved. A device context saved before it
+existed loads with it empty, which restores the defaults.
 
 Newly synced fields (the memorisation practice choices, `showCommunityReflections` and `wbwTranslationId`)
 are missing from the baselines older builds saved. After the update, a

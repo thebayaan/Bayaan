@@ -15,6 +15,8 @@ export const featureFlags = {
   userUploads: true,
   wordByWordTransliteration: true,
   pushNotifications: true,
+  /** Local reading reminders (daily, Al-Kahf on Fridays). */
+  readingReminders: true,
   coloredHighlights: true,
   verseNotes: true,
   backgroundVideoOverlay: false, // deprecated; removed from UI

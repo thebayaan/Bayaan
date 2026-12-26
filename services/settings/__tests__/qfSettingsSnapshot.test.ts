@@ -81,6 +81,7 @@ jest.mock('@/services/mushaf/DigitalKhattDataService', () => ({
 
 import {useMushafSettingsStore} from '@/store/mushafSettingsStore';
 import {useThemeStore} from '@/store/themeStore';
+import {REMINDER_DEFAULTS, useRemindersStore} from '@/store/remindersStore';
 import {
   applyRemotePreferences,
   applySettingsDocuments,
@@ -179,6 +180,45 @@ describe('QF settings snapshot mapping', () => {
   });
 
   // @ai-start
+  test('syncs the reminder choices and clock times, nothing else', async () => {
+    try {
+      useRemindersStore.setState({dailyEnabled: true, dailyMinutes: 21 * 60});
+      expect(captureSettingsDocuments().reminders).toEqual({
+        ...REMINDER_DEFAULTS,
+        dailyEnabled: true,
+        dailyMinutes: 21 * 60,
+      });
+
+      expect(
+        sanitizeRemoteDocument('reminders', {
+          dailyEnabled: 'yes',
+          dailyMinutes: 1440,
+          kahfEnabled: true,
+          kahfMinutes: 9 * 60 + 30,
+          permission: 'granted',
+        }),
+      ).toEqual({kahfEnabled: true, kahfMinutes: 9 * 60 + 30});
+      expect(
+        sanitizeRemoteDocument('reminders', {
+          dailyMinutes: 12.5,
+          kahfMinutes: -1,
+        }),
+      ).toEqual({});
+
+      await applySettingsDocuments({
+        reminders: {kahfEnabled: true, kahfMinutes: 600, dailyMinutes: 'x'},
+      });
+      expect(useRemindersStore.getState()).toMatchObject({
+        dailyEnabled: true,
+        dailyMinutes: 21 * 60,
+        kahfEnabled: true,
+        kahfMinutes: 600,
+      });
+    } finally {
+      useRemindersStore.setState({...REMINDER_DEFAULTS});
+    }
+  });
+
   test('always writes the word-by-word edition, English included', () => {
     useMushafSettingsStore.getState().setWbwTranslationId('59');
     expect(captureSettingsDocuments().mushaf.wbwTranslationId).toBe('59');

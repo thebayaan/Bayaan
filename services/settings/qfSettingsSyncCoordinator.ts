@@ -32,6 +32,7 @@ const DOCUMENT_KEYS: SettingsDocumentKey[] = [
   'audio',
   'adhkar',
   'browsing',
+  'reminders',
 ];
 const CAPTURE_DEBOUNCE_MS = 350;
 const MAX_RETRY_MS = 60_000;

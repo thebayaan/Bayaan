@@ -22,6 +22,11 @@ import {
   useMushafSettingsStore,
 } from '@/store/mushafSettingsStore';
 import {useReciterStore} from '@/store/reciterStore';
+import {
+  isMinuteOfDay,
+  reminderPreferences,
+  useRemindersStore,
+} from '@/store/remindersStore';
 import {useTafseerStore} from '@/store/tafseerStore';
 import {useThemeStore} from '@/store/themeStore';
 import {useTranslationStore} from '@/store/translationStore';
@@ -167,6 +172,9 @@ export function captureSettingsDocuments(): SettingsDocuments {
       reciterProfileViewMode: settings.reciterProfileViewMode,
       reciterProfileSortOption: settings.reciterProfileSortOption,
     },
+    // Which reminders are on and their local clock times. The notification
+    // permission is per device and isn't here.
+    reminders: {...reminderPreferences()},
   };
 }
 
@@ -368,6 +376,13 @@ export function sanitizeRemoteDocument(
     number('arabicFontSize', 10, 46);
     number('translationFontSize', 10, 46);
     number('transliterationFontSize', 10, 46);
+  } else if (key === 'reminders') {
+    boolean('dailyEnabled');
+    boolean('kahfEnabled');
+    if (isMinuteOfDay(value.dailyMinutes))
+      result.dailyMinutes = value.dailyMinutes;
+    if (isMinuteOfDay(value.kahfMinutes))
+      result.kahfMinutes = value.kahfMinutes;
   } else {
     enumeration('browseViewMode', ['card', 'list']);
     enumeration('browseSortOption', ['asc', 'desc', 'revelation']);
@@ -558,6 +573,13 @@ export async function applySettingsDocuments(
   if (documents.browsing) {
     useSettings.setState(
       sanitizeRemoteDocument('browsing', documents.browsing),
+    );
+  }
+  if (documents.reminders) {
+    // Scheduling follows the store (ReminderNotificationsBridge), and never
+    // asks for permission: Settings shows how to allow notifications here.
+    useRemindersStore.setState(
+      sanitizeRemoteDocument('reminders', documents.reminders),
     );
   }
   // Return the exact applied projection, before a caller's await can yield

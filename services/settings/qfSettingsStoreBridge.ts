@@ -6,6 +6,7 @@ import {useAmbientStore} from '@/store/ambientStore';
 import {useMushafPlayerStore} from '@/store/mushafPlayerStore';
 import {useMushafSettingsStore} from '@/store/mushafSettingsStore';
 import {useReciterStore} from '@/store/reciterStore';
+import {useRemindersStore} from '@/store/remindersStore';
 import {useTafseerStore} from '@/store/tafseerStore';
 import {useThemeStore} from '@/store/themeStore';
 import type {
@@ -54,6 +55,7 @@ const stores = [
   useMushafPlayerStore,
   usePlayerStore,
   useSettings,
+  useRemindersStore,
 ];
 
 function observePreference<TState>(
@@ -200,6 +202,17 @@ export const qfSettingsStoreBridge: QfSettingsStoreBridge = {
           state.browseSortOption,
           state.reciterProfileViewMode,
           state.reciterProfileSortOption,
+        ),
+      onChange,
+    ),
+    observePreference(
+      useRemindersStore,
+      state =>
+        values(
+          state.dailyEnabled,
+          state.dailyMinutes,
+          state.kahfEnabled,
+          state.kahfMinutes,
         ),
       onChange,
     ),

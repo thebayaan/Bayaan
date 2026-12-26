@@ -15,6 +15,7 @@ const DOCUMENT_KEYS: SettingsDocumentKey[] = [
   'audio',
   'adhkar',
   'browsing',
+  'reminders',
 ];
 
 export interface PendingSettingsDocument {
@@ -98,9 +99,24 @@ function validDocuments(value: unknown): value is Partial<SettingsDocuments> {
   );
 }
 
+/**
+ * Documents added after the device context was first saved. A context saved
+ * before one existed lacks it; it loads with that document empty, which
+ * restores nothing for it.
+ */
+const ADDED_DOCUMENT_KEYS: SettingsDocumentKey[] = ['reminders'];
+
 function validCompleteDocuments(value: unknown): value is SettingsDocuments {
   if (!validDocuments(value)) return false;
-  return DOCUMENT_KEYS.every(key => isObject(value[key]));
+  return DOCUMENT_KEYS.every(
+    key => isObject(value[key]) || ADDED_DOCUMENT_KEYS.includes(key),
+  );
+}
+
+function withAddedDocuments(documents: SettingsDocuments): SettingsDocuments {
+  const result = {...documents};
+  for (const key of ADDED_DOCUMENT_KEYS) result[key] ??= {};
+  return result;
 }
 
 function validPreferences(value: unknown): value is PreferenceMutation[] {
@@ -177,7 +193,14 @@ export class QfSettingsStorage {
       ) {
         return null;
       }
-      return parsed as unknown as PersistedSettingsDeviceContext;
+      const context = parsed as unknown as PersistedSettingsDeviceContext;
+      return {
+        ...context,
+        baselineDocuments: withAddedDocuments(context.baselineDocuments),
+        ...(context.signedOutDocuments
+          ? {signedOutDocuments: withAddedDocuments(context.signedOutDocuments)}
+          : {}),
+      };
     } catch {
       return null;
     }

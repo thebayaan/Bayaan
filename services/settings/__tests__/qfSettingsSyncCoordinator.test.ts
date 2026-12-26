@@ -66,6 +66,7 @@ const KEYS: SettingsDocumentKey[] = [
   'audio',
   'adhkar',
   'browsing',
+  'reminders',
 ];
 
 function documents(themeMode = 'system'): SettingsDocuments {
@@ -75,6 +76,7 @@ function documents(themeMode = 'system'): SettingsDocuments {
     audio: {shuffle: false},
     adhkar: {showTranslation: true},
     browsing: {browseViewMode: 'card'},
+    reminders: {dailyEnabled: true},
   };
 }
 
@@ -1358,6 +1360,51 @@ describe('QfSettingsSyncCoordinator', () => {
     return {api, storage, bridge, resumed, sync, uploaded};
   }
 
+  test("a device synced before reminders existed takes another device's reminders", async () => {
+    const defaults = {
+      dailyEnabled: false,
+      dailyMinutes: 1200,
+      kahfEnabled: false,
+      kahfMinutes: 600,
+    };
+    const remote: Partial<Record<SettingsDocumentKey, RemoteSettingsDocument>> =
+      {};
+    const api = fakeApi(remote);
+    const storage = new MemoryStorage();
+    const bridge = new MemoryBridge();
+    bridge.currentDocuments.reminders = {...defaults};
+    const initial = coordinator(api, storage, bridge);
+    await initial.value.activateLocal('account-a');
+    await initial.value.syncRemote('account-a', 'session-a');
+    await initial.value.deactivate();
+    // Untouched defaults are never uploaded.
+    expect(api.puts.map(put => put.key)).not.toContain('reminders');
+    // What a version without the reminders document left behind.
+    const state = storage.requireState('account-a');
+    delete state.syncedDocuments.reminders;
+    delete state.syncedLocalDocuments.reminders;
+    delete state.localDocuments.reminders;
+    delete state.etags.reminders;
+    // Another, already upgraded device turned the daily reminder on.
+    remote.reminders = {
+      key: 'reminders',
+      value: {...defaults, dailyEnabled: true, dailyMinutes: 1260},
+      etag: '"other-device"',
+    };
+    api.puts.length = 0;
+
+    const resumed = coordinator(api, storage, bridge);
+    await resumed.value.activateLocal('account-a');
+    await resumed.value.syncRemote('account-a', 'session-a');
+
+    expect(api.puts).toEqual([]);
+    expect(bridge.currentDocuments.reminders).toMatchObject({
+      dailyEnabled: true,
+      dailyMinutes: 1260,
+    });
+    await resumed.value.deactivate();
+  });
+
   test("an upgraded device at the default adopts the account's value", async () => {
     const device = await upgradedDevice({remote: true, local: false});
     expect(
@@ -1646,6 +1693,7 @@ describe('QfSettingsSyncCoordinator', () => {
       'audio',
       'adhkar',
       'browsing',
+      'reminders',
     ]);
   });
 

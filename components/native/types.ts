@@ -32,3 +32,13 @@ export interface NativeSliderProps {
   style?: StyleProp<ViewStyle>;
   testID?: string;
 }
+
+export interface NativeTimePickerProps {
+  /** Minutes after midnight, local time. */
+  minutes: number;
+  onChange: (minutes: number) => void;
+  disabled?: boolean;
+  accessibilityLabel?: string;
+  style?: StyleProp<ViewStyle>;
+  testID?: string;
+}

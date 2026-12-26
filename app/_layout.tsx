@@ -89,6 +89,7 @@ import Constants from 'expo-constants';
 import * as Sentry from '@sentry/react-native';
 import {BayaanAuthProvider} from '@/providers/BayaanAuthProvider';
 import {QfSyncLifecycleBridge} from '@/components/auth/QfSyncLifecycleBridge';
+import {ReminderNotificationsBridge} from '@/components/notifications/ReminderNotificationsBridge';
 
 import {usePhoneOrientation} from '@/hooks/usePhoneOrientation'; // @ai
 import {ConfirmationDialogHost} from '@/components/native/ConfirmationDialogHost'; // @ai
@@ -609,6 +610,7 @@ function RootLayout() {
                     <ConfirmationDialogHost /* @ai: iPad confirmations */ />
                     <SheetProvider>
                       <QfSyncLifecycleBridge />
+                      <ReminderNotificationsBridge />
                       {/* @ai-start */}
                       <ReaderRestoreContext.Provider value={dispatchRestore}>
                         <HomeHeldContext.Provider

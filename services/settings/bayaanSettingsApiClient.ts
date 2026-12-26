@@ -18,7 +18,8 @@ export type SettingsDocumentKey =
   | 'mushaf'
   | 'audio'
   | 'adhkar'
-  | 'browsing';
+  | 'browsing'
+  | 'reminders';
 
 /**
  * Every document of the `settings` collection. `content` lists installed

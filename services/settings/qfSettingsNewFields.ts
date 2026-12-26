@@ -4,6 +4,7 @@ import {
   DEFAULT_SHOW_COMMUNITY_REFLECTIONS,
   RECITATION_PRACTICE_DEFAULTS,
 } from '@/store/mushafSettingsStore';
+import {REMINDER_DEFAULTS} from '@/store/remindersStore';
 import type {SettingsDocumentKey} from './bayaanSettingsApiClient';
 import type {SettingsChange} from './qfSettingsMerge';
 import type {SettingsDocuments} from './qfSettingsSnapshot';
@@ -24,6 +25,10 @@ export const NEWLY_SYNCED_DEFAULTS: Partial<
     ...RECITATION_PRACTICE_DEFAULTS,
     wbwTranslationId: DEFAULT_WBW_TRANSLATION_ID,
   },
+  // A whole document added later: an account synced before it has no
+  // baseline for it, and untouched defaults must not overwrite the choices
+  // another device already uploaded.
+  reminders: REMINDER_DEFAULTS,
 };
 
 /**

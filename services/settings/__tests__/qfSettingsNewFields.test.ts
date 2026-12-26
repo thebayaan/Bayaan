@@ -9,6 +9,7 @@ import {
   RECITATION_PRACTICE_DEFAULTS,
   useMushafSettingsStore,
 } from '@/store/mushafSettingsStore';
+import {REMINDER_DEFAULTS} from '@/store/remindersStore';
 
 describe('newly synced settings fields', () => {
   it("reads the mushaf defaults from the store's own defaults", () => {
@@ -83,6 +84,41 @@ describe('newly synced settings fields', () => {
     expect(baselineWithoutUnsyncedNewFields('audio', baseline, {})).toBe(
       baseline,
     );
+  });
+});
+
+describe('the reminders document', () => {
+  it('is added whole, with every field at its store default', () => {
+    expect(NEWLY_SYNCED_DEFAULTS.reminders).toBe(REMINDER_DEFAULTS);
+  });
+
+  it("doesn't upload untouched defaults over another device's reminders", () => {
+    // An account synced before reminders existed has no baseline for them.
+    for (const [field, value] of Object.entries(REMINDER_DEFAULTS)) {
+      expect(isUntouchedNewField('reminders', {}, {path: [field], value})).toBe(
+        true,
+      );
+    }
+    expect(
+      isUntouchedNewField(
+        'reminders',
+        {},
+        {path: ['dailyEnabled'], value: true},
+      ),
+    ).toBe(false);
+    expect(
+      isUntouchedNewField(
+        'reminders',
+        {},
+        {path: ['kahfMinutes'], value: 600 + 30},
+      ),
+    ).toBe(false);
+  });
+
+  it('restores an older device baseline with reminders off', () => {
+    expect(withNewFieldDefaults({reminders: {}})).toEqual({
+      reminders: REMINDER_DEFAULTS,
+    });
   });
 });
 

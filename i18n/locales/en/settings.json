@@ -9,7 +9,8 @@
     "account": "Account",
     "translations": "Translations & Tafaseer",
     "readingTheme": "Reading Theme",
-    "whatsNew": "What's New"
+    "whatsNew": "What's New",
+    "reminders": "Reminders"
   },
   "index": {
     "appearance": "Appearance",
@@ -29,6 +30,10 @@
       "translations": {
         "title": "Translations & Tafaseer",
         "description": "Manage Quran translations and commentary"
+      },
+      "reminders": {
+        "title": "Reminders",
+        "description": "Daily reading and Al-Kahf on Fridays"
       },
       "defaultReciter": {
         "title": "Default Reciter",
@@ -494,6 +499,37 @@
       "tafsirs_other": "{{count}} tafsirs",
       "notNow": "Not now",
       "download": "Download"
+    }
+  },
+  "reminders": {
+    "subtitle": "Gentle reminders to spend time with the Quran. Nothing else is ever sent.",
+    "footnote": "If you're signed in with Quran ID, these choices follow you to your other devices. Each phone asks separately to allow notifications.",
+    "time": "Time",
+    "fridayTime": "Friday at",
+    "channelName": "Reading reminders",
+    "daily": {
+      "title": "Daily reading",
+      "description": "Skipped on days you've already read or listened."
+    },
+    "kahf": {
+      "title": "Surat Al-Kahf on Fridays",
+      "description": "A reminder to read Al-Kahf each Friday."
+    },
+    "permission": {
+      "offTitle": "Notifications are off for {{appName}}",
+      "offDescription": "Your reminders won't appear on this phone until notifications are allowed.",
+      "openSettings": "Open Settings",
+      "allow": "Allow notifications"
+    },
+    "notification": {
+      "daily": {
+        "title": "Time with the Quran",
+        "body": "A few verses today? Pick up where you left off."
+      },
+      "kahf": {
+        "title": "Jumu'ah Mubarak",
+        "body": "Take a moment to read Surat Al-Kahf today."
+      }
     }
   }
 }

@@ -145,6 +145,7 @@ describe('QfSettingsStorage device context', () => {
         audio: {},
         adhkar: {},
         browsing: {},
+        reminders: {},
       },
       baselinePreferences: [
         {
@@ -175,6 +176,35 @@ describe('QfSettingsStorage device context', () => {
     await expect(storage.load('account-b')).resolves.toMatchObject({
       initialized: false,
       localDocuments: {},
+    });
+  });
+
+  test('loads a device context saved before the reminders document existed', async () => {
+    const storage = new QfSettingsStorage();
+    const baselineDocuments = {
+      appearance: {themeMode: 'dark'},
+      mushaf: {},
+      audio: {},
+      adhkar: {},
+      browsing: {},
+    };
+    await AsyncStorage.setItem(
+      'qf-settings-device-context-v1',
+      JSON.stringify({
+        version: 1,
+        ownerAccountId: 'account-a',
+        baselineDocuments,
+        baselinePreferences: [],
+        signedOutDocuments: baselineDocuments,
+      }),
+    );
+
+    await expect(storage.loadDeviceContext()).resolves.toEqual({
+      version: 1,
+      ownerAccountId: 'account-a',
+      baselineDocuments: {...baselineDocuments, reminders: {}},
+      baselinePreferences: [],
+      signedOutDocuments: {...baselineDocuments, reminders: {}},
     });
   });
 });

@@ -119,6 +119,10 @@ export default function SettingsLayout() {
         name="translations"
         options={pageOptions(t('layout.translations'))}
       />
+      <Stack.Screen
+        name="reminders"
+        options={pageOptions(t('layout.reminders'))}
+      />
       {/* Opened from inside Mushaf settings, so it keeps its back button. */}
       <Stack.Screen
         name="reading-theme"
