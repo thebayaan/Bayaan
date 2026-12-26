@@ -745,6 +745,11 @@ final class AppWalkListeningMoreUITests: AppWalkCase {
         shot("picker-\(name)")
         tap(file, "\(name) in Files")
         let open = app.buttons["Open"].firstMatch
-        if open.waitForExistence(timeout: 5), open.isEnabled { open.tap() }
+        guard open.waitForExistence(timeout: 5) else { return }
+        // It slides in, and a tap before it stands still is lost.
+        for _ in 0..<4 where open.exists {
+            if waitUntil(3, { open.isEnabled && open.isHittable }) { open.tap() }
+            waitUntil(4) { !open.exists }
+        }
     }
 }
