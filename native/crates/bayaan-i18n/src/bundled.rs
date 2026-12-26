@@ -32,39 +32,39 @@ pub const CORE_NAMESPACES: [&str; 8] = [
 pub const NATIVE_NAMESPACE: &str = "native";
 
 /// Authoritative M8 total base key count across all 8 core namespaces (`en`/`ar`).
-pub const EXPECTED_EN_AR_BASE_KEYS: usize = 1_741;
+pub const EXPECTED_EN_AR_BASE_KEYS: usize = 1_823;
 
 /// Authoritative M8 total English leaf key count across all 8 core namespaces.
-pub const EXPECTED_EN_LEAF_KEYS: usize = 1_786;
+pub const EXPECTED_EN_LEAF_KEYS: usize = 1_874;
 
 /// Authoritative M8 total Arabic leaf key count across all 8 core namespaces.
-pub const EXPECTED_AR_LEAF_KEYS: usize = 1_966;
+pub const EXPECTED_AR_LEAF_KEYS: usize = 2_078;
 
 /// Expected `(namespace, base_keys, en_leaf_keys, ar_leaf_keys)` counts pinned by
 /// `settings_i18n_contract_reference.json`.
 pub const EXPECTED_NAMESPACE_COUNTS: [(&str, usize, usize, usize); 8] = [
-    ("common", 121, 127, 151),
-    ("home", 201, 210, 246),
+    ("common", 122, 128, 152),
+    ("home", 206, 215, 251),
     ("collection", 103, 111, 143),
-    ("settings", 295, 295, 295),
-    ("sheets", 386, 398, 446),
-    ("player", 114, 119, 139),
-    ("content", 421, 421, 421),
-    ("reader", 100, 105, 125),
+    ("settings", 357, 361, 377),
+    ("sheets", 391, 403, 451),
+    ("player", 113, 118, 138),
+    ("content", 426, 428, 436),
+    ("reader", 105, 110, 130),
 ];
 
 /// Pinned SHA-256 digests for all 16 embedded `en`/`ar` locale JSON files from
-/// `origin/develop@e7495f2e` (`m8_fixtures/MANIFEST.json`).
+/// the React Native app's `main` at `b4f6b26ea`.
 pub const BUNDLED_LOCALE_SHA256: [(LanguageCode, &str, &str); 16] = [
     (
         LanguageCode::En,
         "common",
-        "2a8966d927948bc69235d2273add2d456defe53adcffba2d3528f412e7e2533e",
+        "27dadbe346c5bb89187803f2c8d4d831284df8b3cf4765704cceb7c937b1a9a3",
     ),
     (
         LanguageCode::En,
         "home",
-        "cf23bbd99ae36d2e370643c9c63b7e1e856b6fc71e7acd7c85065c41a8aabeea",
+        "76168717ff043942cba304f62e595a96809b4a81e195ef699451983667d2b532",
     ),
     (
         LanguageCode::En,
@@ -74,37 +74,37 @@ pub const BUNDLED_LOCALE_SHA256: [(LanguageCode, &str, &str); 16] = [
     (
         LanguageCode::En,
         "settings",
-        "284b0fbff5b5d91991ce69ed1cc8a251a33bae4ab4ef924b0796c66c6edff327",
+        "35cf0ec97110fcd7004be1c31d6f79fe06dd758e3c67328a9e4453dbe9be2fc5",
     ),
     (
         LanguageCode::En,
         "sheets",
-        "29e75717580d3003987f090c48047906a1b61c2335d5e60b4b40b089a65dd41b",
+        "036ab5bb4e9161b614818c0166cd05cf59115ff5c5a03d4a107a5f6abc5fe82e",
     ),
     (
         LanguageCode::En,
         "player",
-        "2a837df42e4e0de080758a268a53466d4f711151c78da92267c1be21ffb18a56",
+        "0714cfb1e0ebc89a892c92823ba13cd02bf005b0d34fadf28f69062971237073",
     ),
     (
         LanguageCode::En,
         "content",
-        "869f45a5723c8c14920275bea4a4fd4cba769cd79a7bfdb5ae7442d6b264cf14",
+        "ae5723b9504936530a31f1770e7684236f70987b021ef4a7bf05ae5dd84b19f2",
     ),
     (
         LanguageCode::En,
         "reader",
-        "d12f4072033b740ac89d70edbb63f81d88d3b53a0356ac813041e60986d8c61e",
+        "4a43f78c8efbbd518c5d1e42ba0732f372514d8fad11e73bfccda4363e4e59dd",
     ),
     (
         LanguageCode::Ar,
         "common",
-        "7c33f1a3bc921da9d3507c208ae8fe1723edc5eb62fa6c20ce6f8aa0b1ed465a",
+        "16e555439a50889c8dc9a72c3c99417801d797d0f8000c3977356ff34f24896f",
     ),
     (
         LanguageCode::Ar,
         "home",
-        "f3de0cabbb9d8ad5692c3965a36b1c6abc15b967e18ca0c49689e5e1745e458e",
+        "3b3bd07825171ff155a934406feb774f13fb010048058daa17ddd5a222b46ef9",
     ),
     (
         LanguageCode::Ar,
@@ -114,27 +114,27 @@ pub const BUNDLED_LOCALE_SHA256: [(LanguageCode, &str, &str); 16] = [
     (
         LanguageCode::Ar,
         "settings",
-        "464ef7ce9a54b19d9564fea66bb142f0c9028aadf9727790bef224d455082291",
+        "0ec0460dca4e07f8ed18d670cfcf9591d658063a4c9df4c2a351976deccb4e49",
     ),
     (
         LanguageCode::Ar,
         "sheets",
-        "55a1ac2f215932afe32ac08695a12679021231a19af7c0e61578dbce9fd5d1ad",
+        "0d669cdbb18dfe600edd0aedb80f98bec32b06aeb1e414bb35325a021fc410cd",
     ),
     (
         LanguageCode::Ar,
         "player",
-        "c3768d468a8ea353d88c52b3a9a94f4e26c1d300585d8487297efb6f72121c7d",
+        "e35a91cbc169c2e898b22215fa1a897528df24facf253af9053879d69d2f5c7f",
     ),
     (
         LanguageCode::Ar,
         "content",
-        "aaeb477c6db26be53c649d3b02304bcb3fbd1cb3884a596bf138f9f8392efaf5",
+        "8fb4968eb78df3899dc60f28a959e18db5cc61f58ab9a5900014f8d644fe4a9f",
     ),
     (
         LanguageCode::Ar,
         "reader",
-        "6ad32b405db6d3be1ab58f4cf62d5a114c07d59796aa0c0429e44ae53079c23f",
+        "93251618e5362e3c88ce26e699551f8eabb6951953022d22270a11164cbff8ba",
     ),
 ];
 

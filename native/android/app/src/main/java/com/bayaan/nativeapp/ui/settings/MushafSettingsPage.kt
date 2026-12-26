@@ -24,6 +24,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -60,6 +61,7 @@ import com.bayaan.nativeapp.core.BayaanApplication
 import com.bayaan.nativeapp.core.BayaanRepository
 import com.bayaan.nativeapp.core.model.MushafRenderer
 import com.bayaan.nativeapp.core.model.RewayahId
+import com.bayaan.nativeapp.core.model.TranslationEdition
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.ui.components.BayaanMushafIcons
 import com.bayaan.nativeapp.ui.hifz.RecitationAvailability
@@ -68,6 +70,7 @@ import com.bayaan.nativeapp.ui.mushaf.QuranText
 import com.bayaan.nativeapp.ui.mushaf.rememberMushafFontFamily
 import com.bayaan.nativeapp.ui.mushaf.translationWithFootnotes
 import com.bayaan.nativeapp.ui.study.RustTajweedFormatter
+import com.bayaan.nativeapp.ui.study.translationSourceLine
 import com.bayaan.nativeapp.ui.study.withAllahNames
 import com.bayaan.nativeapp.ui.theme.Bayaan
 import com.bayaan.nativeapp.ui.theme.verticalDp
@@ -121,6 +124,9 @@ fun MushafSettingsPage(
     val scope = rememberCoroutineScope()
     val settings by bridge.state.collectAsState()
     val prefs by repository.observePreferences().collectAsState()
+    val translationEditions by produceState(emptyList<TranslationEdition>(), repository, prefs.activeTranslationIds) {
+        value = repository.getAvailableTranslations()
+    }
     val systemDark = isSystemInDarkTheme()
 
     val isDark = when (settings.appearanceMode) {
@@ -464,7 +470,11 @@ fun MushafSettingsPage(
             SettingsGroupedCard(modifier = Modifier.padding(bottom = verticalDp(16f))) {
                 MushafSwitchRow(
                     title = strings.get("settings:mushafSettings.translation"),
-                    subtitle = strings.get("settings:mushafSettings.translationSource"),
+                    subtitle = translationSourceLine(
+                        strings,
+                        prefs.activeTranslationIds.firstOrNull() ?: prefs.translationEditionId,
+                        translationEditions,
+                    ),
                     checked = readingAids.showTranslation,
                     onCheckedChange = { v -> patchReadingAids(FfiReadingAidsPatch(showTranslation = v)) },
                     modifier = Modifier.testTag("mushaf_list_translation_toggle"),

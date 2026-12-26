@@ -119,7 +119,7 @@ internal fun ReadingListTranslationBlock(
             if (expandedKey != null) {
                 val expandedBody = translation.footnotes[expandedKey]?.takeIf { it.isNotBlank() }
                     ?: strings.get(
-                        "player:verse.footnoteContentUnavailable",
+                        "native:verse.footnoteContentUnavailable",
                         fallback = "Footnote content not available",
                     )
                 FootnoteCard(body = expandedBody, themeSpec = themeSpec, onClose = { activeFootnoteKey = null })
