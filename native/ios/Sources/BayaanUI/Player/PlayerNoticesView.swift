@@ -114,6 +114,33 @@ public struct AudioNoticeToastBanner: View {
     }
 }
 
+// MARK: - VoiceOver
+
+/// Says a notice once, although the host of every page and sheet in the window shows it.
+@MainActor
+struct PlayerNoticeAnnouncer {
+    static var shared = PlayerNoticeAnnouncer()
+
+    private var saidId: String?
+
+    /// Whether the notice on show is still to be said. Nil, when none is, lets the same one be said again.
+    mutating func shouldSay(_ id: String?) -> Bool {
+        guard id != saidId else { return false }
+        saidId = id
+        return id != nil
+    }
+
+    static func update(_ notice: AudioNoticeModel?, language: LanguageCode) {
+        guard shared.shouldSay(notice?.id), let notice else { return }
+        #if os(iOS)
+        var text = AttributedString(AudioNoticeToastBanner.accessibilityText(for: notice, language: language))
+        // Else the name of the button just tapped cuts it off.
+        text.accessibilitySpeechAnnouncementPriority = .high
+        AccessibilityNotification.Announcement(text).post()
+        #endif
+    }
+}
+
 // MARK: - Playback Failure Notice & Playing Rewayah Observer Host
 
 /// Mountable overlay host observing Rust-emitted `player.activeNotice` & `player.playbackFailureMessage`
@@ -250,9 +277,11 @@ public struct PlayerNoticesOverlayHost: View {
         .allowsHitTesting(displayedNotice != nil)
         .animation(.spring(response: 0.30, dampingFraction: 0.84), value: displayedNotice?.id)
         .onAppear {
+            PlayerNoticeAnnouncer.update(displayedNotice, language: language)
             scheduleAutoDismiss(for: displayedNotice, id: displayedNotice?.id)
         }
         .onChange(of: displayedNotice?.id) { _, newId in
+            PlayerNoticeAnnouncer.update(displayedNotice, language: language)
             scheduleAutoDismiss(for: displayedNotice, id: newId)
         }
         .onDisappear {

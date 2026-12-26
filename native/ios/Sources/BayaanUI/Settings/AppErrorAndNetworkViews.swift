@@ -98,6 +98,22 @@ public struct AppErrorScreen: View {
         let textColor = Color(bayaanHex: isDark ? "#f2f2f7" : "#1c1c1e")
         let secondaryColor = Color(bayaanHex: isDark ? "#a1a1a6" : "#5a5a5f")
 
+        // At the largest text sizes the text is taller than the screen.
+        ViewThatFits(in: .vertical) {
+            content(background: bgColor, text: textColor, secondary: secondaryColor)
+            ScrollView {
+                content(background: bgColor, text: textColor, secondary: secondaryColor)
+                    .padding(.bottom, 24)
+                    .frame(maxWidth: .infinity)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(bgColor.ignoresSafeArea())
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("app-error-screen")
+    }
+
+    private func content(background bgColor: Color, text textColor: Color, secondary secondaryColor: Color) -> some View {
         VStack(spacing: 0) {
             Text(title)
                 .font(.title3.weight(.semibold))
@@ -149,10 +165,6 @@ public struct AppErrorScreen: View {
         }
         .padding(.horizontal, 32)
         .padding(.top, 64)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(bgColor.ignoresSafeArea())
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("app-error-screen")
     }
 }
 
