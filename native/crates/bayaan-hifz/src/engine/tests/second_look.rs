@@ -320,6 +320,63 @@ fn second_look_after_a_restart_listens_to_the_new_reading() {
     assert!(check.slice_end_sample > first_end);
 }
 
+/// What the second model hears when ayah 1:`ayah` is recited right.
+fn judged_as_recited(ref_idx: &ReferenceIndex, ayah: u16) -> (Vec<f32>, u32) {
+    let (first, end) = ref_idx.ayah_word_range(1, ayah).expect("ayah");
+    let mut heard = vec![0usize; 3];
+    for g in first..end {
+        if g > first {
+            heard.extend([usize::from(judge::WORD), 0]);
+        }
+        for &letter in ref_idx.letters(g) {
+            heard.extend([usize::from(letter), 0]);
+        }
+    }
+    let mut log_probs = Vec::new();
+    for &hot in &heard {
+        let mut row = vec![-12.0f32; judge::VOCAB];
+        row[hot] = -0.01;
+        log_probs.extend(row);
+    }
+    (log_probs, heard.len() as u32)
+}
+
+/// The follower doubts a word again that was marked before. When the second look clears it, the reader has read
+/// it right this time, so its mark is corrected like that of any word read right the second time.
+#[test]
+fn a_second_look_that_clears_a_word_read_again_corrects_its_mark() {
+    let ref_idx = Arc::new(ReferenceIndex::from_json_bytes(MINI).expect("ref"));
+    let mut pipe = second_look_pipe(&ref_idx, (1, 5));
+    let _ = pipe.push_pcm(&voiced_pcm(60.0));
+    let _ = feed(
+        &mut pipe,
+        &slow_logits_for(&recited(&ref_idx, 0..8, &[5], &[])),
+    );
+    let _ = pipe.judge_fail_open(5);
+    let marks = |pipe: &HifzPipeline| {
+        let log = pipe.session.summary().mistake_log;
+        log.iter()
+            .filter(|m| m.index == 5)
+            .map(|m| m.resolved)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(marks(&pipe), [false], "the first reading is marked");
+
+    let again = feed(
+        &mut pipe,
+        &slow_logits_for(&recited(&ref_idx, 0..8, &[5], &[])),
+    );
+    assert!(
+        again.iter().any(|r| r.word_index == 5),
+        "the follower doubts it again"
+    );
+    let (log_probs, frames) = judged_as_recited(&ref_idx, 2);
+    let _ = pipe.submit_judge_logits(5, &log_probs, frames);
+
+    assert_eq!(pipe.snapshot()[5].status, WordStatus::Revealed);
+    assert_eq!(marks(&pipe), [true]);
+}
+
 #[test]
 fn first_word_is_checked_once_the_reader_has_read_on() {
     let ref_idx = Arc::new(ReferenceIndex::from_json_bytes(MINI).expect("ref"));

@@ -415,4 +415,22 @@ class BayaanPlaybackControllerHistoryTest : BayaanPlaybackControllerTestBase() {
             assertEquals(1u, repo.history().single().playCount)
         }
     }
+
+    @Test
+    fun aTrackPickedAfterItWaitedStartsAtItsBeginning() = runTest {
+        TestBayaanRepository().use { repo ->
+            val harness = createControllerHarness(repo = repo)
+            val track = sampleSurahTrack(surah = 2, source = AudioSourceKind.MAIN, durationMs = 7_200_000L)
+            harness.controller.dispatchSuspending(
+                AudioCommand.LoadQueue(AudioSourceKind.ADHKAR, listOf(sampleAdhkarTrack("dhikr-1", "Ayat al-Kursi"))),
+            )
+            harness.controller.dispatchSuspending(AudioCommand.AddToQueue(tracks = listOf(track), resumeAtMs = 600_000L))
+
+            harness.controller.dispatchSuspending(AudioCommand.LoadQueue(AudioSourceKind.MAIN, listOf(track)))
+            runCurrent()
+            assertEquals(AudioSourceKind.MAIN, harness.controller.uiState.value.activeSource)
+            assertEquals(0L, harness.controller.uiState.value.positionMs)
+            assertEquals(0L, harness.engine.simulatedPositionMs)
+        }
+    }
 }

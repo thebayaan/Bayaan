@@ -205,14 +205,15 @@ class UniFfiBayaanNativeEngine(
         }
     }
 
-    override fun parseSearchJump(rawQuery: String, script: MushafScript): SearchJumpTarget? {
-        val cmd = engine.parseNavigationCommand(rawQuery, script.toFfi()) ?: return null
-        return when (cmd) {
+    override fun parseSearchJump(rawQuery: String, script: MushafScript, rewayah: RewayahId): SearchJumpTarget? {
+        val parsed = engine.parseNavigationCommandForRewayah(rawQuery, script.toFfi(), rewayah.toFfi()) ?: return null
+        return when (val cmd = parsed.command) {
             is FfiNavigationCommand.Page -> SearchJumpTarget.Page(cmd.page.toInt())
             is FfiNavigationCommand.Verse -> {
                 val vk = cmd.verseKey.toAppModel()
                 val page = getPageForVerse(vk, script)
-                SearchJumpTarget.Verse(vk, page)
+                val here = parsed.rewayahVerse?.let { VerseKey(it.surah.toInt(), it.ayah.toInt()) }
+                SearchJumpTarget.Verse(vk, page, rewayahVerse = here ?: vk)
             }
             is FfiNavigationCommand.Surah -> {
                 val meta = getSurah(cmd.surah.toInt())

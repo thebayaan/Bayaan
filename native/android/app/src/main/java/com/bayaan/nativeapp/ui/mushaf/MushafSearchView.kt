@@ -321,7 +321,7 @@ private fun MushafSearchContent(
             surahs = surahs,
             juzStartPages = juzStartPages,
             rankSurahs = { source.rankSurahs(it, surahs) },
-            parseJump = { orDefault(null) { repository.parseSearchJump(it, script) } },
+            parseJump = { orDefault(null) { repository.parseSearchJump(it, script, shownRewayah) } },
             typedVerse = { surah, ayah ->
                 typedVerseTarget(surah, ayah, shownRewayah, unitsOf(shownRewayah, surah.id))
             },

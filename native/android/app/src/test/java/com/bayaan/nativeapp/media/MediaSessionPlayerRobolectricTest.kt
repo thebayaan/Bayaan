@@ -12,6 +12,7 @@ import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.common.util.Util
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaController
 import androidx.media3.session.MediaSession
@@ -136,6 +137,22 @@ class MediaSessionPlayerRobolectricTest {
             carMode = true,
         )
         assertFalse(forwarding.isCommandAvailable(Player.COMMAND_SEEK_TO_NEXT))
+    }
+
+    /** Media3 rewinds an ended track before every Play from the notification, the lock screen or a headset. */
+    @Test
+    fun playFromOutsideDoesNotRewindVerseAudioThatHasEnded() {
+        exo.prepare()
+        assertEquals("a player without tracks is at its end", Player.STATE_ENDED, sessionPlayer.playbackState)
+
+        showLockScreen(source = AudioSourceKind.MUSHAF)
+        Util.handlePlayButtonAction(sessionPlayer)
+        assertEquals(listOf<AudioCommand>(AudioCommand.Play), commands)
+
+        commands.clear()
+        showLockScreen(source = AudioSourceKind.MAIN)
+        Util.handlePlayButtonAction(sessionPlayer)
+        assertEquals(listOf(AudioCommand.SeekTo(0L), AudioCommand.Play), commands)
     }
 
     @Test

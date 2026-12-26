@@ -545,7 +545,10 @@ public struct SettingsView: View {
                             controller: controller,
                             onConfirmDownloadAndStart: {
                                 controller.startModelDownload(includeJudge: true, autoStartAfter: false) {
-                                    sheetCoordinator?.dismissActive()
+                                    // Another sheet may be open by the time the download ends.
+                                    if sheetCoordinator?.activeSheetId == .recitationIntro {
+                                        sheetCoordinator?.dismissActive()
+                                    }
                                 }
                             },
                             onNotNow: {

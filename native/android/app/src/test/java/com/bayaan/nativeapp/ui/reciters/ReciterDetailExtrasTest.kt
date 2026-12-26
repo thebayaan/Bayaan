@@ -18,6 +18,8 @@ import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.longClick
@@ -30,6 +32,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
@@ -259,6 +262,22 @@ class ReciterDetailExtrasTest {
         for (key in listOf("addToLoved", "removeFromLoved", "addToCollection", "learnAboutSurah")) {
             assertTrue(key, !shows(strings.get("sheets:options.$key")))
         }
+    }
+
+    @Test
+    fun editedDetailsOfAnUploadShowOnThePage() = withShell("upload_edit_details") {
+        val reciter = anyReciter()
+        seedUpload(reciter, id = "up-1", title = "My recording", surah = null)
+        openUploads(reciter)
+        openOptions("My recording", strings.get("player:uploadPlaceholder.editDetails"))
+        tap(strings.get("player:uploadPlaceholder.editDetails"))
+        waitForText(strings.get("common:actions.save"))
+        composeRule.onNode(hasSetTextAction() and hasText("My recording")).performTextReplacement("Corrected title")
+        tap(strings.get("common:actions.save"))
+
+        waitFor { !shows(strings.get("common:actions.save")) }
+        assertEquals("Corrected title", engine.getUserUpload("up-1")?.title)
+        waitForText("Corrected title")
     }
 
     @Test

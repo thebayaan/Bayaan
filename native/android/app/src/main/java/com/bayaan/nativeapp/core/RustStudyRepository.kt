@@ -17,6 +17,7 @@ import com.bayaan.nativeapp.core.model.IrabWord
 import com.bayaan.nativeapp.core.model.LanguageCode
 import com.bayaan.nativeapp.core.model.MushafScript
 import com.bayaan.nativeapp.core.model.RasmNote
+import com.bayaan.nativeapp.core.model.RewayahId
 import com.bayaan.nativeapp.core.model.SearchHit
 import com.bayaan.nativeapp.core.model.SearchJumpTarget
 import com.bayaan.nativeapp.core.model.SimilarVerseGroup
@@ -41,8 +42,9 @@ internal class RustStudyRepository(
     override suspend fun parseSearchJump(
         rawQuery: String,
         script: MushafScript,
+        rewayah: RewayahId,
     ): SearchJumpTarget? = withContext(ioDispatcher) {
-        nativeEngine.parseSearchJump(rawQuery, script)
+        nativeEngine.parseSearchJump(rawQuery, script, rewayah)
     }
 
     override suspend fun searchSurahs(query: String): List<SurahMeta> = withContext(ioDispatcher) {

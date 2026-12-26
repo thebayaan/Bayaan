@@ -53,7 +53,7 @@ interface BayaanNativeEngine :
     fun getPageForJuz(juzNumber: Int, script: MushafScript): Int
     fun getSupportedRewayat(): List<RewayahId>
     fun isValidMushafPage(script: MushafScript, pageNumber: Int): Boolean
-    fun parseSearchJump(rawQuery: String, script: MushafScript): SearchJumpTarget?
+    fun parseSearchJump(rawQuery: String, script: MushafScript, rewayah: RewayahId): SearchJumpTarget?
     fun searchSurahs(query: String): List<SurahMeta>
     fun rankReciterIds(query: String): List<String>
 
