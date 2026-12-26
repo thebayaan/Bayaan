@@ -16,7 +16,7 @@ import org.w3c.dom.Node
 /** A cloud backup over 25 MB is dropped as a whole, so the rules must hold the user's data and nothing big. */
 class BackupRulesTest {
 
-    private data class Rule(val tag: String, val domain: String, val path: String)
+    private data class Rule(val tag: String, val domain: String, val path: String, val requiredFlags: String = "")
 
     private val cloudRules = rules(
         parse("res/xml/data_extraction_rules.xml").childElements().single { it.tagName == "cloud-backup" },
@@ -34,6 +34,18 @@ class BackupRulesTest {
     @Test
     fun olderAndroidVersionsBackUpTheSameFiles() {
         assertEquals(cloudRules, rules(parse("res/xml/full_backup_content.xml")))
+    }
+
+    /** Android 9 to 11 read these rules for a direct transfer too, where own recordings have to come along. */
+    @Test
+    fun aDirectTransferFromAndroid9TakesTheFilesThatTheCloudBackupLeavesOut() {
+        val rules = rules(parse("res/xml-v28/full_backup_content.xml"))
+        val transferOnly = listOf(
+            Rule("include", "file", ".", requiredFlags = "deviceToDeviceTransfer"),
+            Rule("exclude", "file", "${BayaanDataPaths.ROOT_DIR_NAME}/"),
+        )
+        assertEquals(cloudRules, rules - transferOnly.toSet())
+        assertTrue(rules.containsAll(transferOnly))
     }
 
     @Test
@@ -89,7 +101,7 @@ class BackupRulesTest {
     }
 
     private fun rules(parent: Element): List<Rule> = parent.childElements().map {
-        Rule(it.tagName, it.getAttribute("domain"), it.getAttribute("path"))
+        Rule(it.tagName, it.getAttribute("domain"), it.getAttribute("path"), it.getAttribute("requireFlags"))
     }
 
     private fun parse(path: String): Element =

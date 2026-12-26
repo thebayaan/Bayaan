@@ -1,6 +1,7 @@
 package com.bayaan.nativeapp.data.download
 
 import com.bayaan.core.ffi.BayaanEngine
+import com.bayaan.core.ffi.FfiDownloadedSurah
 import com.bayaan.core.ffi.FfiMemoryTier
 import com.bayaan.core.models.DownloadCommitAction
 import com.bayaan.core.models.DownloadKind
@@ -278,6 +279,44 @@ class BayaanDownloadExecutorTest {
             assertTrue("Expected orphan sweep to remove legacy QCF2001.ttf", swept >= 1)
             assertFalse(legacyQcf.exists())
             assertTrue("Valid p1-v4.ttf must be preserved by orphan sweep", validQcf.isFile)
+        }
+    }
+
+    /** A backup restored on a new phone holds the records, not the audio. */
+    @Test
+    fun recordsOfDownloadsThatAreNotOnThisPhoneAreForgotten() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val docsDir = tempFolder.newFolder("restored_docs")
+        UniFfiBayaanNativeEngine.inMemory().use { engine ->
+            val executor = BayaanDownloadExecutor(
+                engineProvider = { engine.engine },
+                documentsDir = docsDir,
+                cachesDir = tempFolder.newFolder("restored_cache"),
+                scheduler = FakeScheduler(),
+                okHttpClient = testOkHttp(),
+                ioDispatcher = dispatcher,
+                scope = CoroutineScope(SupervisorJob() + dispatcher),
+            )
+            fun record(surah: Int, localPath: String) = engine.engine.upsertDownloadedSurah(
+                FfiDownloadedSurah(
+                    reciterId = "reciter",
+                    rewayatId = "rewayah",
+                    surahNumber = surah.toUShort(),
+                    localPath = localPath,
+                    fileSizeBytes = 3uL,
+                    downloadedAtMs = 1_000L,
+                ),
+            )
+            File(docsDir, "reciter_001.mp3").writeBytes(byteArrayOf(1, 2, 3))
+            File(docsDir, "reciter_002.mp3").writeBytes(byteArrayOf(1, 2, 3))
+            record(1, "reciter_001.mp3")
+            record(2, "file:///data/user/0/of.an.older.install/files/reciter_002.mp3")
+            record(3, "reciter_003.mp3")
+            record(4, "/data/user/0/of.an.older.install/files/reciter_004.mp3")
+
+            assertEquals(2, executor.forgetDownloadsWithoutFile())
+            assertEquals(listOf(1, 2), engine.engine.listDownloadedSurahs().map { it.surahNumber.toInt() }.sorted())
+            assertEquals(0, executor.forgetDownloadsWithoutFile())
         }
     }
 
