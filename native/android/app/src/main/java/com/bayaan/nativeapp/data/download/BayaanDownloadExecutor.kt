@@ -14,6 +14,7 @@ import com.bayaan.core.models.DownloadSpec
 import com.bayaan.core.models.DownloadState
 import com.bayaan.core.models.DownloadStatus
 import com.bayaan.core.models.OrphanSweepPlan
+import com.bayaan.nativeapp.core.downloadedSurahFile
 import com.bayaan.nativeapp.core.model.TOTAL_SURAHS
 import java.io.Closeable
 import java.io.File
@@ -474,6 +475,18 @@ class BayaanDownloadExecutor(
         }
         return deleted
     }
+
+    /**
+     * Removes the records of downloaded surahs whose file is not here. Google's backup brings the records to a new
+     * phone but not the audio, and the pages would go on calling those surahs downloaded.
+     */
+    fun forgetDownloadsWithoutFile(): Int = runCatching {
+        val engine = engineProvider()
+        engine.listDownloadedSurahs().count { record ->
+            !downloadedSurahFile(documentsDir, record.localPath).isFile &&
+                engine.removeDownloadedSurah(record.reciterId, record.rewayatId, record.surahNumber)
+        }
+    }.onFailure { err -> Log.w(TAG, "Could not check the downloaded surahs", err) }.getOrDefault(0)
 
     // ── Downloaded Text Editions ──────────────────────────────────────────────
 

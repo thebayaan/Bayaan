@@ -41,7 +41,7 @@ fun findDownloadedSurahFile(
 }.getOrNull()
 
 /** Old records hold an absolute path from another install; only its file name is still valid. */
-private fun downloadedSurahFile(documentsDir: File, storedPath: String): File {
+internal fun downloadedSurahFile(documentsDir: File, storedPath: String): File {
     val path = storedPath.trim()
     return if (path.startsWith("file://") || path.startsWith("/")) {
         File(documentsDir, path.substringAfterLast('/'))

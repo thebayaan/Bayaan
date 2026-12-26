@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Auto Backup on Android 11 and older. Keep the list equal to <cloud-backup> in data_extraction_rules.xml,
-     where the choice of files is explained. -->
+     where the choice of files is explained, and to res/xml-v28. -->
 <full-backup-content>
     <include domain="file" path="bayaan_user.db" />
     <include domain="file" path="bayaan_user.db-wal" />

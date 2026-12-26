@@ -661,6 +661,7 @@ open class BayaanApplication : Application(), Configuration.Provider {
 
     private fun startPhase2BootstrapIfNeeded() {
         if (!phase2BootstrapStarted.compareAndSet(false, true)) return
+        applicationScope.launch { downloadExecutor.forgetDownloadsWithoutFile() }
         applicationScope.launch {
             runPhase2Bootstrap(isRetry = false)
             sweepOrphanedDownloads()
