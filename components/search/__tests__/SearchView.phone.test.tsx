@@ -25,7 +25,7 @@ jest.mock('@/services/dataService', () => ({
 }));
 jest.mock('@/utils/search/catalog', () => ({
   createCatalogSearch: () => ({search: () => []}),
-  rankSurahs: () => [],
+  rankSurahs: jest.requireActual('@/utils/search/catalog').rankSurahs,
 }));
 jest.mock('@/components/LoadingIndicator', () => ({
   LoadingIndicator: () => null,
@@ -148,4 +148,30 @@ it('opens an upload hit with the Library home under it', async () => {
     },
     {withAnchor: true},
   );
+});
+
+it.each([
+  ['page 42', {kind: 'page', page: 42}],
+  ['p50', {kind: 'page', page: 50}],
+  ['juz 30', {kind: 'juz', juz: 30, page: 582}],
+  ['2:255-257', {kind: 'range', startSurah: 2, startAyah: 255, endAyah: 257}],
+  ['ayat al kursi', {kind: 'verse', surah: 2, ayah: 255}],
+  ['kahf 10', {kind: 'verse', surah: 18, ayah: 10}],
+  ['2:255', {kind: 'verse', surah: 2, ayah: 255}],
+  ['2.255', {kind: 'verse', surah: 2, ayah: 255}],
+])('offers to go to "%s"', async (query, ref) => {
+  const results = await search(query);
+
+  expect(results().goTo[0].ref).toMatchObject(ref);
+});
+
+it('opens the page of a page reference in the Mushaf', async () => {
+  const results = await search('page 42');
+
+  act(() => results().onGoTo(results().goTo[0].ref));
+
+  expect(mockPush).toHaveBeenCalledWith({
+    pathname: '/mushaf',
+    params: {page: '42'},
+  });
 });

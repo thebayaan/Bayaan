@@ -20,15 +20,16 @@ import {
   type CatalogSearchResult,
 } from '@/utils/search/catalog';
 import {SEARCH_DEBOUNCE_MS} from '@/utils/search/constants';
+import {HAFS_SHOWN, parseQuranReference} from '@/utils/search/references';
 import {
-  HAFS_SHOWN,
-  parseQuranReference,
-  type QuranReference,
-} from '@/utils/search/references';
+  goToRefLabel,
+  type GoToItem,
+  type GoToRef,
+} from '@/components/search/goTo';
 import {useRecentSearches} from '@/hooks/useRecentSearches';
 import {SearchEmptyState} from '@/components/search/SearchEmptyState';
 import {Feather} from '@expo/vector-icons';
-import {getSurahDisplayName, localizeDigits} from '@/i18n/format';
+import {getSurahDisplayName} from '@/i18n/format';
 // @ai-end
 import {ReciterItem} from '@/components/ReciterItem';
 import {SurahItem} from '@/components/SurahItem';
@@ -145,11 +146,7 @@ function recentId(item: RecentSearchItem): string | number {
 }
 
 type SearchResult = CatalogSearchResult;
-type GoToListItem = {
-  type: 'goto';
-  key: string;
-  ref: Exclude<QuranReference, {kind: 'surah'} | {kind: 'juz-list'}>;
-};
+type GoToListItem = GoToItem & {type: 'goto'};
 // Go-to reference rows, then catalogue rows, then Quran results ("Ayahs").
 type SearchListItem = GoToListItem | SearchResult | QuranResultRow;
 const NO_CATALOGUE_RESULTS: SearchResult[] = [];
@@ -162,7 +159,7 @@ function isCatalogResult(item: SearchListItem): item is SearchResult {
   return item.type === 'surah' || item.type === 'reciter';
 }
 
-function goToKey(ref: GoToListItem['ref'], index: number): string {
+function goToKey(ref: GoToRef, index: number): string {
   switch (ref.kind) {
     case 'verse':
       return `goto-verse-${ref.surah}:${ref.ayah}-${index}`;
@@ -389,15 +386,20 @@ export function SearchView({
   );
   const goToItems = useMemo<GoToListItem[]>(() => {
     if (!catalogueShown || !debouncedQuery.trim()) return [];
-    const refs = parseQuranReference(debouncedQuery, {
-      shown: HAFS_SHOWN,
-      includeSurahNames: false,
-      includePlainNumber: false,
-      includeJuzList: false,
-    });
+    // "2.255" is a reference only to parseVerseReference.
+    const verse = parseVerseReference(debouncedQuery);
+    const refs = parseQuranReference(
+      verse ? `${verse.surah}:${verse.ayah}` : debouncedQuery,
+      {
+        shown: HAFS_SHOWN,
+        includeSurahNames: false,
+        includePlainNumber: false,
+        includeJuzList: false,
+      },
+    );
     return refs
       .filter(
-        (ref): ref is GoToListItem['ref'] =>
+        (ref): ref is GoToRef =>
           ref.kind !== 'surah' && ref.kind !== 'juz-list',
       )
       .map((ref, i) => ({type: 'goto', key: goToKey(ref, i), ref}));
@@ -515,11 +517,6 @@ export function SearchView({
     catalogueShown ? debouncedQuery : '',
     visible && isSearchMode,
   );
-  const verseRef = useMemo(
-    () => parseVerseReference(debouncedQuery),
-    [debouncedQuery],
-  );
-
   const addToRecentSearches = useCallback(
     (result: SearchResult) =>
       rememberSearch({
@@ -831,7 +828,7 @@ export function SearchView({
   );
 
   const handleGoToPress = useCallback(
-    (ref: GoToListItem['ref']) => {
+    (ref: GoToRef) => {
       dismissKeyboard();
       switch (ref.kind) {
         case 'verse':
@@ -864,36 +861,17 @@ export function SearchView({
   const renderGoToItem = useCallback(
     (item: GoToListItem) => {
       const {ref} = item;
-      let primary = '';
-      let secondary = '';
+      const label = goToRefLabel(ref, t);
+      let primary = label;
+      let secondary = t('search.sections.goTo');
+      if (ref.kind === 'verse' || ref.kind === 'range') {
+        const surah =
+          SURAHS[(ref.kind === 'verse' ? ref.surah : ref.startSurah) - 1];
+        primary = `${surah ? getSurahDisplayName(surah) : ''} ${label}`;
+      }
       if (ref.kind === 'verse') {
-        const surah = SURAHS[ref.surah - 1];
-        const surahName = surah ? getSurahDisplayName(surah) : '';
-        primary = `${surahName} ${localizeDigits(ref.surah)}:${localizeDigits(
-          ref.ayah,
-        )}`;
         secondary = t('common:labels.ayahNumber', {number: ref.ayah});
-      } else if (ref.kind === 'range') {
-        const surah = SURAHS[ref.startSurah - 1];
-        const surahName = surah ? getSurahDisplayName(surah) : '';
-        const end =
-          ref.startSurah === ref.endSurah
-            ? localizeDigits(ref.endAyah)
-            : `${localizeDigits(ref.endSurah)}:${localizeDigits(ref.endAyah)}`;
-        primary = `${surahName} ${localizeDigits(
-          ref.startSurah,
-        )}:${localizeDigits(ref.startAyah)}–${end}`;
-        secondary = t('search.sections.goTo');
-      } else if (ref.kind === 'page') {
-        primary = t('common:labels.pageNumber', {number: ref.page});
-        secondary = t('search.sections.goTo');
       } else if (ref.kind === 'juz') {
-        primary =
-          ref.juz === 30
-            ? t('reader:search.juzAmma')
-            : ref.juz === 29
-              ? t('reader:search.juzTabarak')
-              : t('common:labels.juzNumber', {number: ref.juz});
         secondary = t('common:labels.pageNumber', {number: ref.page});
       }
       return (
@@ -1126,12 +1104,17 @@ export function SearchView({
             rootRows={rootRows}
             adhkar={appWide.adhkar}
             uploads={appWide.uploads}
-            verseRef={verseRef}
+            goTo={goToItems}
             pending={resultsPending}
             quranQuery={typedQuranQuery}
             onResultPress={handleResultPress}
             onSurahLongPress={handleSurahLongPress}
-            onGoTo={ref => openVerse(`${ref.surah}:${ref.ayah}`, [])}
+            // A verse is remembered in the recent searches.
+            onGoTo={ref =>
+              ref.kind === 'verse'
+                ? openVerse(`${ref.surah}:${ref.ayah}`, [])
+                : handleGoToPress(ref)
+            }
             onAdhkarPress={handleAdhkarPress}
             onUploadPress={handleUploadPress}
             onRecite={openReciteToSearch}
