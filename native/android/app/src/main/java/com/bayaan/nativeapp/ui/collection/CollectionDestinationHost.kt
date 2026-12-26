@@ -13,6 +13,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.bayaan.core.ffi.FfiUserDataDomain
 import com.bayaan.core.models.RewayahId as FfiRewayahId
 import com.bayaan.nativeapp.core.AudioCommand
 import com.bayaan.nativeapp.core.PlayerBridge
@@ -21,6 +22,8 @@ import com.bayaan.nativeapp.core.model.AudioTrack
 import com.bayaan.nativeapp.core.model.LanguageCode
 import com.bayaan.nativeapp.core.model.VerseKey
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
+import com.bayaan.nativeapp.ui.components.LocalBayaanRepository
+import com.bayaan.nativeapp.ui.player.rememberUserDataRevision
 import com.bayaan.nativeapp.ui.reciters.PlaylistPickerDialog
 import com.bayaan.nativeapp.ui.resilience.NetworkStatusMonitor
 import com.bayaan.nativeapp.ui.surahs.SurahInfoSheet
@@ -278,7 +281,12 @@ internal fun CollectionDestinationHost(
             }
             var reloadNonce by remember(destination.playlistId) { mutableStateOf(0) }
 
-            LaunchedEffect(controller, destination.playlistId, state.playlists, state.downloadedSurahs, reloadNonce) {
+            // The details of a recording in it can change in the full player, which opens above this page.
+            val uploadsRevision = rememberUserDataRevision(LocalBayaanRepository.current, FfiUserDataDomain.UPLOADS)
+
+            LaunchedEffect(
+                controller, destination.playlistId, state.playlists, state.downloadedSurahs, reloadNonce, uploadsRevision,
+            ) {
                 tracks = try {
                     controller?.loadPlaylistTracks(destination.playlistId).orEmpty()
                 } catch (cancel: CancellationException) {

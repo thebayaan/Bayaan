@@ -38,6 +38,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.bayaan.core.ffi.FfiShareExtensionPostImportAction
+import com.bayaan.core.ffi.FfiUserDataDomain
 import com.bayaan.nativeapp.analytics.currentAnalyticsEvents
 import com.bayaan.nativeapp.core.AudioCommand
 import com.bayaan.nativeapp.core.BayaanApplication
@@ -51,10 +52,12 @@ import com.bayaan.nativeapp.ui.collection.CollectionMaxWidthWrapper
 import com.bayaan.nativeapp.ui.collection.CollectionOptionAction
 import com.bayaan.nativeapp.ui.collection.CollectionProfileIconFilled
 import com.bayaan.nativeapp.ui.collection.CollectionTopBar
+import com.bayaan.nativeapp.ui.components.LocalBayaanRepository
 import com.bayaan.nativeapp.ui.components.LocalFloatingChromeBottomPadding
 import com.bayaan.nativeapp.ui.components.icons.BayaanIcon
 import com.bayaan.nativeapp.ui.components.icons.BayaanIconImage
 import com.bayaan.nativeapp.ui.player.collectStateWithoutPlace
+import com.bayaan.nativeapp.ui.player.rememberUserDataRevision
 import com.bayaan.nativeapp.ui.reciters.PlaylistPickerDialog
 import com.bayaan.nativeapp.ui.surahs.A5FeatherIcons
 import com.bayaan.nativeapp.ui.surahs.SurahInfoSheet
@@ -218,6 +221,14 @@ fun UploadsScreen(
         }
         // It only removes files without a row, so the list above does not need it first.
         withContext(ioDispatcher) { runCatching { repo.runOrphanCheckIfDue() } }
+    }
+
+    // The full player opens above this page and can love a recording or change its details.
+    val userData = LocalBayaanRepository.current
+    val uploadsRevision = rememberUserDataRevision(userData, FfiUserDataDomain.UPLOADS)
+    val lovedRevision = rememberUserDataRevision(userData, FfiUserDataDomain.LOVED_TRACKS)
+    LaunchedEffect(uploadsRevision, lovedRevision) {
+        if (uploadsRevision + lovedRevision > 0) reloadRows()
     }
 
     // Multi-file SAF picker (`OpenMultipleDocuments`) routed strictly through Rust `postImportAction`
