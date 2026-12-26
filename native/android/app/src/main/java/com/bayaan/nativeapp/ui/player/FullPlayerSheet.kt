@@ -72,7 +72,9 @@ import com.bayaan.nativeapp.ui.theme.BayaanDimens
 import com.bayaan.nativeapp.ui.theme.InterfaceDensity
 import com.bayaan.nativeapp.ui.theme.RealDensity
 import com.bayaan.nativeapp.ui.theme.inWindowDp
+import com.bayaan.nativeapp.ui.uploads.EditUploadDetails
 import com.bayaan.nativeapp.ui.uploads.UserUpload
+import com.bayaan.nativeapp.ui.uploads.rememberUploadsRepository
 import kotlinx.coroutines.launch
 
 /** From this width the player shows two columns (`PLAYER_EXPANDED_MIN_WIDTH`). */
@@ -710,9 +712,9 @@ fun FullPlayerSheet(
         )
     }
     editedUpload?.takeIf { engine != null }?.let { upload ->
-        PlayerOrganizeUpload(
-            engine = engine ?: return@let,
+        EditUploadDetails(
             upload = upload,
+            repository = rememberUploadsRepository(engine ?: return@let),
             onSaved = {
                 editedUpload = null
                 detailsRevision += 1

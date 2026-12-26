@@ -341,11 +341,9 @@ fun ReciterDetailScreen(
         val currentRec = reciter ?: return@LaunchedEffect
         val eng = resolvedEngine ?: return@LaunchedEffect
         val refreshed = withContext(Dispatchers.IO) {
-            runCatching { eng.listUserUploadsByReciter(currentRec.id) }.getOrDefault(emptyList())
+            runCatching { eng.listUserUploadsByReciter(currentRec.id) }.getOrNull()
         }
-        withContext(Dispatchers.Main.immediate) {
-            uploads = refreshed
-        }
+        if (refreshed != null) uploads = refreshed
     }
 
     // Hearts, the loved filter and the star also change from the player, which covers this page.
