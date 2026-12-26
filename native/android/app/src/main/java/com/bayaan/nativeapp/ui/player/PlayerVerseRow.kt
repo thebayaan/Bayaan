@@ -258,7 +258,8 @@ internal fun PlayerVerseRow(
                     mutableStateOf<TextLayoutResult?>(null)
                 }
 
-                fun toggleFootnote(key: String) {
+                // A value, not a function: references to a local function are equal even when it sees another translation.
+                val toggleFootnote: (String) -> Unit = { key ->
                     val body = translation.footnotes[key]?.takeIf { it.isNotBlank() }
                         ?: strings.get(
                             "player:verse.footnoteContentUnavailable",
@@ -286,7 +287,7 @@ internal fun PlayerVerseRow(
                             onTextLayout = { transLayout = it },
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .footnoteActions(annotated, onOpen = ::toggleFootnote)
+                                .footnoteActions(annotated, onOpen = toggleFootnote)
                                 .pointerInput(annotated) {
                                     detectTapGestures(
                                         onTap = { tapOffset ->
