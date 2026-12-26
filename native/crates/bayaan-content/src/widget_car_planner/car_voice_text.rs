@@ -12,8 +12,18 @@ const VOICE_HONORIFICS: [&str; 10] = [
     "sheikh", "shaykh", "shaikh", "imam", "qari", "al", "el", "ash", "as", "ad",
 ];
 
-const VOICE_SURAH_PREFIXES: [&str; 6] =
-    ["surah ", "surat ", "suratul ", "sura ", "soorah ", "the "];
+const VOICE_SURAH_PREFIXES: [&str; 10] = [
+    "surah ",
+    "surat ",
+    "suratul ",
+    "sura ",
+    "soorah ",
+    "the ",
+    "سورة ",
+    "سوره ",
+    "سورۃ ",
+    "سورہ ",
+];
 
 const VOICE_LATIN_ARTICLES: [&str; 10] =
     ["adh", "ash", "al", "an", "ar", "as", "at", "ad", "az", "ul"];
@@ -111,9 +121,19 @@ pub struct CarVoiceMatch {
     pub score: u32,
 }
 
+/// A number the assistant wrote in Arabic-Indic or Persian digits, as the surah ids have it.
+fn fold_digit(c: char) -> char {
+    match c {
+        '\u{0660}'..='\u{0669}' => char::from(b'0' + (c as u32 - 0x0660) as u8),
+        '\u{06F0}'..='\u{06F9}' => char::from(b'0' + (c as u32 - 0x06F0) as u8),
+        other => other,
+    }
+}
+
 fn fold_voice_text(text: &str) -> String {
     text.nfd()
         .filter(|c| !is_combining_mark(*c))
+        .map(fold_digit)
         .collect::<String>()
         .to_lowercase()
         .trim()

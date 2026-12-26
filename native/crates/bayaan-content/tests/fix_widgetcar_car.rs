@@ -487,6 +487,49 @@ fn an_unlisted_rate_returns_to_normal_speed() {
     assert_eq!(car_next_playback_rate(1.25), 1.5);
 }
 
+/// The assistants keep the word "surah" in what they pass on, in the language it was said in.
+#[test]
+fn voice_search_understands_surah_in_arabic_and_urdu() -> TestResult {
+    let snap = build_car_snapshot(
+        &CarSnapshotInput {
+            reciters: vec![full("a", "Mishary Alafasi")],
+            default_reciter_id: Some("a".to_owned()),
+            ..CarSnapshotInput::default()
+        },
+        &at(TUESDAY, 8),
+    )?;
+    let best = |query| {
+        car_voice_search(
+            &snap,
+            CarVoiceSurface::Siri,
+            Some(query),
+            None,
+            false,
+            false,
+            5,
+        )
+        .into_iter()
+        .next()
+        .and_then(|m| match m.request {
+            CarPlayRequest::Surah { surah_id, .. } => Some(surah_id),
+            _ => None,
+        })
+    };
+    for query in [
+        "البقرة",
+        "سورة البقرة",
+        "سُورَة البقرة",
+        "سوره البقرة",
+        "سورۃ البقرة",
+        "سورة ٢",
+        "سورہ ۲",
+    ] {
+        assert_eq!(best(query), Some(2), "{query}");
+    }
+    assert_eq!(best("سورة الكهف"), Some(18));
+    Ok(())
+}
+
 /// c17-8, c17-9: RN Android (`CarSearch.kt`) and iOS (`CarVoiceSearch.swift`) differ here.
 #[test]
 fn android_auto_search_is_strict_on_reciters_and_lists_favorites() -> TestResult {
