@@ -24,6 +24,7 @@ jest.mock('@/services/dataService', () => ({
 
 type ListProps = {
   surahs: Surah[];
+  ranked?: boolean;
   rewayatId: string;
   onSurahPress: (surah: Surah) => void;
 };
@@ -393,5 +394,31 @@ describe('loved only', () => {
     expect(mockUpdateQueue.mock.calls[0][0]).toEqual([
       expect.objectContaining({surahId: '36'}),
     ]);
+  });
+});
+
+describe('search', () => {
+  // Without it the pager swallows the first tap to close the keyboard.
+  it('lets a result take the first tap while the keyboard is up', () => {
+    const renderer = open();
+    const scrollViews = renderer.root.findAll(
+      node => node.props.pagingEnabled === true && node.props.horizontal,
+    );
+
+    expect(scrollViews[0].props.keyboardShouldPersistTaps).toBe('handled');
+  });
+
+  it('marks the lists as ranked while a query is typed', () => {
+    open();
+    expect(mockLists.hafs.ranked).toBe(false);
+
+    act(() => {
+      mockNav.openSearch!();
+    });
+    act(() => {
+      mockSearch.onChangeText!('baqara');
+    });
+
+    expect(mockLists.hafs.ranked).toBe(true);
   });
 });

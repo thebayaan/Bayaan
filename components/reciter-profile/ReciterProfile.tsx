@@ -1599,6 +1599,8 @@ const ReciterProfileContent: React.FC<ReciterProfileProps> = ({
                 style={[{opacity: pagerOpacity}, forceLTR]}
                 onLayout={handlePagerLayout} // @ai
                 onContentSizeChange={handlePagerContentSizeChange}
+                // A tap on a search result must not only close the keyboard.
+                keyboardShouldPersistTaps="handled"
                 onScrollBeginDrag={() => {
                   scrollTargetRef.current = null;
                 }}
