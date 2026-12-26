@@ -22,8 +22,8 @@
 import React, {act} from 'react';
 import TestRenderer from 'react-test-renderer';
 
-jest.mock('@/services/verse-annotations/VerseAnnotationService', () => ({
-  verseAnnotationService: {
+jest.mock('@/services/verse-annotations/VerseAnnotationService', () => {
+  const service: Record<string, unknown> = {
     addBookmark: jest.fn(async () => undefined),
     removeBookmark: jest.fn(async () => undefined),
     upsertHighlight: jest.fn(async () => undefined),
@@ -35,8 +35,14 @@ jest.mock('@/services/verse-annotations/VerseAnnotationService', () => ({
       notes: [],
       highlights: [],
     })),
-  },
-}));
+  };
+  // The Hafs path writes a whole selection in one account scope.
+  service.runInScope = jest.fn(
+    async (task: (operation: Record<string, unknown>) => unknown) =>
+      task({...service, isCurrent: () => true}),
+  );
+  return {verseAnnotationService: service};
+});
 jest.mock('@/services/mushaf/DigitalKhattDataService', () => ({
   digitalKhattDataService: {
     isRewayahReady: () => true,

@@ -7,6 +7,7 @@
 
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react'; // @ai
 import {View, Text, Pressable, StyleSheet} from 'react-native';
+import * as qfMushaf from '@/services/analytics/mushafActions'; // @ai
 import {ScaledSheet, moderateScale as ms} from '@/utils/scale';
 import {Ionicons} from '@expo/vector-icons';
 import Animated, {
@@ -57,7 +58,7 @@ import {
 // Constants
 // ---------------------------------------------------------------------------
 
-const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
+const SPEEDS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
 
 // @ai-start
 const REPEAT_VALUES = [1, 2, 3, 0];
@@ -275,6 +276,7 @@ export const MushafPlayerOptionsSheet = (
   // Apply rate change immediately. Reactive `storeRate` selector above
   // reflects this in the chip on the next render.
   const handleRateChange = useCallback((newRate: number) => {
+    qfMushaf.mushafSpeedChanged(useMushafPlayerStore.getState().rate, newRate); // @ai
     useMushafPlayerStore.getState().setRate(newRate);
   }, []);
 
@@ -398,6 +400,18 @@ export const MushafPlayerOptionsSheet = (
 
     startedRef.current = true; // @ai
     const store = useMushafPlayerStore.getState();
+    // @ai-start
+    if (store.rewayatId && store.rewayatId !== selectedRewayatId)
+      qfMushaf.mushafReciterSelected(selectedRewayatId);
+    if (verseRepeat !== 1 || rangeRepeat !== 1)
+      qfMushaf.mushafRepeatSet(
+        selectedRewayatId,
+        startVerseKey,
+        endVerseKey,
+        verseRepeat,
+        rangeRepeat,
+      );
+    // @ai-end
     store.stop();
 
     // Apply settings

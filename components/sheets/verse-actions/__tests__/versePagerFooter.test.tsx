@@ -155,7 +155,7 @@ function expectComfortableFooter(row: ReturnType<typeof footer>) {
 beforeEach(() => {
   useMushafSettingsStore.setState({
     rewayah: 'hafs',
-    selectedTranslationId: 'saheeh',
+    selectedTranslationId: 'clear-quran',
   });
   useTafseerStore.setState({
     selectedTafseerId: 'tf-1',
@@ -203,7 +203,7 @@ describe('the Previous / Next row', () => {
 });
 
 describe('translation names in English', () => {
-  it('shows the bundled names in capitals, as before', async () => {
+  it('shows the bundled name in capitals, as before', async () => {
     await render(
       <TranslationContent
         surahNumber={1}
@@ -212,7 +212,8 @@ describe('translation names in English', () => {
         onBack={() => undefined}
       />,
     );
-    for (const name of ['Saheeh International', 'The Clear Quran']) {
+    // Clear Quran is the one bundled translation now.
+    for (const name of ['The Clear Quran']) {
       const style = StyleSheet.flatten(textNode(name).props.style);
       expect(style.textTransform).toBe('uppercase');
     }

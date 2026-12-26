@@ -25,6 +25,8 @@ import {
 // @ai-end
 
 interface VerseAnnotationsState {
+  /** Bumped when the active account scope changes; stale work is dropped. */
+  scopeRevision: number;
   /**
    * Surahs whose annotations are currently in the store — ACCUMULATED, never
    * narrowed. Multi-surah loads exist because a single mushaf page can span
@@ -38,6 +40,9 @@ interface VerseAnnotationsState {
    * changes.
    */
   loadedSurahs: Set<number>;
+  // Surahs requested in this scope, including loads still in flight or queued,
+  // so a scope change can reload what the mounted views are waiting for.
+  requestedSurahs: Set<number>;
   bookmarkedVerseKeys: Set<string>;
   notedVerseKeys: Set<string>;
   highlights: Record<string, HighlightColor>;
@@ -59,6 +64,8 @@ interface VerseAnnotationsState {
 
   loadAnnotationsForSurah: (surahNumber: number) => Promise<void>;
   loadAnnotationsForSurahs: (surahNumbers: number[]) => Promise<void>;
+  /** Empties the view for an account scope change (QF sign-in/out). */
+  clearActiveView: () => void;
 
   // Optimistic mutations, keyed by the stored verse_key. `rewayahId` is the
   // rewayah the row was saved in; pass the one given to the database service
@@ -265,7 +272,9 @@ let inFlightLoad: Promise<void> | null = null;
 
 export const useVerseAnnotationsStore = create<VerseAnnotationsState>()(
   (set, get) => ({
+    scopeRevision: 0,
     loadedSurahs: new Set<number>(),
+    requestedSurahs: new Set<number>(),
     bookmarkedVerseKeys: new Set<string>(),
     notedVerseKeys: new Set<string>(),
     highlights: {},
@@ -277,15 +286,18 @@ export const useVerseAnnotationsStore = create<VerseAnnotationsState>()(
     // @ai-end
 
     loadAnnotationsForSurah: async (surahNumber: number) => {
-      // Already-loaded no-op. `loadedSurahs` accumulates, so this also covers
-      // "this surah arrived as part of a wider page-level load". @ai
-      if (get().loadedSurahs.has(surahNumber)) return;
+      // Routed through the multi-surah load so the request is recorded in
+      // requestedSurahs; an already-loaded surah returns there.
       await get().loadAnnotationsForSurahs([surahNumber]);
     },
 
     loadAnnotationsForSurahs: async (surahNumbers: number[]) => {
+      const scopeRevision = get().scopeRevision;
       const wanted = [...new Set(surahNumbers)].sort((a, b) => a - b);
       if (wanted.length === 0) return;
+      if (!wanted.every(n => get().requestedSurahs.has(n))) {
+        set({requestedSurahs: new Set([...get().requestedSurahs, ...wanted])});
+      }
       if (wanted.every(n => get().loadedSurahs.has(n))) return;
 
       // Wait out any in-flight load, THEN recompute what's still missing. The
@@ -294,8 +306,10 @@ export const useVerseAnnotationsStore = create<VerseAnnotationsState>()(
       // flight). An exact-key recheck would compare '112,113,114' === '113',
       // decide it still had work to do, re-fetch 113 alone and REPLACE the
       // store — wiping 112/114's bookmarks. @ai
+      // A queued old-account request must not read the new scope.
       while (inFlightLoad) {
         await inFlightLoad;
+        if (get().scopeRevision !== scopeRevision) return;
       }
       const missing = wanted.filter(n => !get().loadedSurahs.has(n));
       if (missing.length === 0) return;
@@ -307,6 +321,7 @@ export const useVerseAnnotationsStore = create<VerseAnnotationsState>()(
           const results = await Promise.all(
             missing.map(n => verseAnnotationService.getAnnotationsForSurah(n)),
           );
+          if (get().scopeRevision !== scopeRevision) return;
 
           // MERGE into whatever is in the store now (read at set-time, not a
           // stale snapshot) — never replace. Only clone collections that
@@ -390,7 +405,7 @@ export const useVerseAnnotationsStore = create<VerseAnnotationsState>()(
             '[VerseAnnotationsStore] Failed to load annotations:',
             error,
           );
-          set({loading: false});
+          if (get().scopeRevision === scopeRevision) set({loading: false});
         }
       })();
 
@@ -401,6 +416,20 @@ export const useVerseAnnotationsStore = create<VerseAnnotationsState>()(
         if (inFlightLoad === load) inFlightLoad = null;
       }
     },
+
+    clearActiveView: () =>
+      set(state => ({
+        scopeRevision: state.scopeRevision + 1,
+        loadedSurahs: new Set<number>(),
+        requestedSurahs: new Set<number>(),
+        bookmarkedVerseKeys: new Set<string>(),
+        notedVerseKeys: new Set<string>(),
+        highlights: {},
+        loading: false,
+        bookmarkRows: {},
+        noteRows: {},
+        highlightRows: {},
+      })),
 
     // Optimistic mutations
     addBookmark: (verseKey: string, rewayahId?: RewayahId) => {
@@ -488,11 +517,13 @@ export const useVerseAnnotationsStore = create<VerseAnnotationsState>()(
 
     // @ai-start
     setUnitsBookmarked: async (units, selected, bookmarked) => {
+      const scopeRevision = get().scopeRevision;
       const picked = anchorsOf(units, selected);
       if (picked.length === 0) return;
       // Every row that can mark these units is in the store once their
       // surahs are loaded (rows are loaded per anchor surah = unit surah).
       await get().loadAnnotationsForSurahs(picked.map(p => p.unit.surah));
+      if (get().scopeRevision !== scopeRevision) return;
       const marks = selectUnitAnnotations(get(), units);
       if (bookmarked) {
         // bookmarks.verse_key is UNIQUE (INSERT OR IGNORE): an existing row
@@ -508,6 +539,7 @@ export const useVerseAnnotationsStore = create<VerseAnnotationsState>()(
         await verseAnnotationService.applyAnnotationChanges({
           addBookmarks: added,
         });
+        if (get().scopeRevision !== scopeRevision) return;
         set(state => bookmarkFieldsAfter(state, [], added));
         return;
       }
@@ -519,13 +551,16 @@ export const useVerseAnnotationsStore = create<VerseAnnotationsState>()(
       await verseAnnotationService.applyAnnotationChanges({
         removeBookmarks: [...removed],
       });
+      if (get().scopeRevision !== scopeRevision) return;
       set(state => bookmarkFieldsAfter(state, removed, []));
     },
 
     setUnitsHighlight: async (units, selected, color) => {
+      const scopeRevision = get().scopeRevision;
       const picked = anchorsOf(units, selected);
       if (picked.length === 0) return;
       await get().loadAnnotationsForSurahs(picked.map(p => p.unit.surah));
+      if (get().scopeRevision !== scopeRevision) return;
       const marks = selectUnitAnnotations(get(), units);
       if (!color) {
         // Exactly the rows that mark a picked verse, whole (see
@@ -538,6 +573,7 @@ export const useVerseAnnotationsStore = create<VerseAnnotationsState>()(
         await verseAnnotationService.applyAnnotationChanges({
           removeHighlights: [...removed],
         });
+        if (get().scopeRevision !== scopeRevision) return;
         set(state => highlightFieldsAfter(state, removed, []));
         return;
       }
@@ -575,6 +611,7 @@ export const useVerseAnnotationsStore = create<VerseAnnotationsState>()(
       await verseAnnotationService.applyAnnotationChanges({
         upsertHighlights: upserts,
       });
+      if (get().scopeRevision !== scopeRevision) return;
       set(state => highlightFieldsAfter(state, [], upserts));
     },
 
@@ -583,6 +620,7 @@ export const useVerseAnnotationsStore = create<VerseAnnotationsState>()(
       if (picked.length === 0) {
         throw new Error('[VerseAnnotationsStore] a note needs a verse');
       }
+      const scopeRevision = get().scopeRevision;
       const first = picked[0].anchor;
       const note = await verseAnnotationService.addNote(
         first.verseKey,
@@ -592,8 +630,10 @@ export const useVerseAnnotationsStore = create<VerseAnnotationsState>()(
         picked.length > 1 ? picked.map(p => p.anchor.verseKey) : undefined,
         first.rewayahId,
       );
-      for (const {anchor} of picked) {
-        get().addNote(anchor.verseKey, anchor.rewayahId);
+      if (get().scopeRevision === scopeRevision) {
+        for (const {anchor} of picked) {
+          get().addNote(anchor.verseKey, anchor.rewayahId);
+        }
       }
       return note;
     },

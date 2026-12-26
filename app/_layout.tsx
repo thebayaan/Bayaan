@@ -13,7 +13,13 @@ import React, {
   useMemo,
   useReducer, // @ai
 } from 'react';
-import {Stack, useNavigationContainerRef, useRouter} from 'expo-router';
+import {
+  Stack,
+  useNavigationContainerRef,
+  usePathname,
+  useRouter,
+  useSegments,
+} from 'expo-router';
 import {GestureHandlerRootView} from 'react-native-gesture-handler';
 import {useFonts} from 'expo-font';
 import * as SplashScreen from 'expo-splash-screen';
@@ -69,6 +75,9 @@ import {startContentWidgetSync} from '@/services/widgets/syncContentWidgets';
 import {startConfiguredWidgetSync} from '@/services/widgets/syncConfiguredWidgets';
 import {startLiveActivitySync} from '@/services/widgets/live-activity/syncLiveActivity';
 import {analyticsService} from '@/services/analytics/AnalyticsService';
+import {qfAnalytics} from '@/services/analytics/qf';
+import {createAnalyticsDependencies} from '@/services/analytics/qf/appDependencies';
+import {routeFromSegments} from '@/services/analytics/qf/qfRoutes'; // @ai
 import {ExpoAudioProvider} from '@/services/audio';
 import {useShareIntent} from 'expo-share-intent';
 import {useUploadsStore} from '@/store/uploadsStore';
@@ -88,9 +97,14 @@ import {
   type ReaderRestorePhase,
 } from '@/hooks/readerRestoreState';
 // @ai-end
+import {useAccountScopeSettled} from '@/hooks/useAccountScopeSettled';
 import {USE_GLASS} from '@/hooks/useGlassProps';
 import Constants from 'expo-constants';
 import * as Sentry from '@sentry/react-native';
+import {BayaanAuthProvider} from '@/providers/BayaanAuthProvider';
+import {QfSyncLifecycleBridge} from '@/components/auth/QfSyncLifecycleBridge';
+import {ReminderNotificationsBridge} from '@/components/notifications/ReminderNotificationsBridge';
+
 import {usePhoneOrientation} from '@/hooks/usePhoneOrientation'; // @ai
 import {ConfirmationDialogHost} from '@/components/native/ConfirmationDialogHost'; // @ai
 import {readVersionInfo} from '@/utils/appVersion'; // @ai
@@ -175,11 +189,25 @@ function AnalyticsConnector(): null {
 
   // Track app foreground/background transitions
   useEffect(() => {
-    const subscription = AppState.addEventListener('change', state =>
-      analyticsService.handleAppStateChange(state),
-    ); // @ai
+    qfAnalytics.start(createAnalyticsDependencies);
+    // @ai-start
+    const subscription = AppState.addEventListener('change', state => {
+      analyticsService.handleAppStateChange(state);
+      qfAnalytics.handleAppStateChange(state);
+    });
+    // @ai-end
     return () => subscription.remove();
   }, []);
+
+  // @ai-start
+  // QF page_view: one per path shown, reported by its route pattern.
+  const pathname = usePathname();
+  const segments = useSegments();
+  const route = routeFromSegments(segments);
+  useEffect(() => {
+    qfAnalytics.screenViewed(pathname, route);
+  }, [pathname, route]);
+  // @ai-end
 
   return null;
 }
@@ -497,9 +525,13 @@ function RootLayout() {
 
   // Restore mushaf screen if it was open when the app was killed.
   // MMKV reads are synchronous — no hydration wait needed.
+  // The last-read page is per account: read it once the signed-in account's
+  // scope is installed, never the guest's during startup.
+  const accountScopeSettled = useAccountScopeSettled();
   useEffect(() => {
     if (!appIsReady || !isPlayerReady || hasShareIntent) return;
     if (restorePhase !== 'pushing') return; // @ai
+    if (!accountScopeSettled) return;
 
     let cancelled = false;
     // A launch from a deep link (widget tap, notification) already routed
@@ -524,7 +556,13 @@ function RootLayout() {
     return () => {
       cancelled = true;
     };
-  }, [appIsReady, isPlayerReady, hasShareIntent, restorePhase]);
+  }, [
+    appIsReady,
+    isPlayerReady,
+    hasShareIntent,
+    restorePhase,
+    accountScopeSettled,
+  ]);
 
   // @ai-start
   // The one hide of the splash: the boot, the fonts and a share have ended,
@@ -582,117 +620,122 @@ function RootLayout() {
         <LocaleDirContext.Provider value={appDirection}>
           <ThemeProvider value={navigationTheme}>
             <SafeAreaProvider>
-              <ExpoAudioProvider>
-                <GestureHandlerRootView
-                  style={[
-                    {flex: 1, backgroundColor: theme.colors.background},
-                    appLayoutDirection,
-                  ]}
-                  // @ts-ignore - RN supports this on iOS to override system theme for native UI (keyboard, menus, alerts)
-                  overrideUserInterfaceStyle={isDarkMode ? 'dark' : 'light'}
-                  onTouchStart={recordTouch} // @ai
-                >
-                  <NetworkStatusMonitor />
-                  <PlaybackFailureNotice />
-                  <ConfirmationDialogHost /* @ai: iPad confirmations */ />
-                  <SheetProvider>
-                    {/* @ai-start */}
-                    <ReaderRestoreContext.Provider value={dispatchRestore}>
-                      <HomeHeldContext.Provider value={holdsHome(restorePhase)}>
-                        {/* @ai-end */}
-                        <Stack
-                          screenOptions={{
-                            headerShown: false,
-                            contentStyle: {
-                              direction: appDirection,
-                              paddingTop: 0,
-                              backgroundColor: theme.colors.background,
-                            },
-                            animation: 'fade',
-                          }}>
-                          <Stack.Screen
-                            name="(tabs)"
-                            options={{headerShown: false}}
-                          />
-                          <Stack.Screen
-                            name="adhkar-playing"
-                            options={{headerShown: false, animation: 'none'}}
-                          />
-                          <Stack.Screen
-                            name="mushaf"
-                            options={{
-                              headerShown: USE_GLASS,
-                              headerTransparent: true,
-                              headerStyle: {backgroundColor: 'transparent'},
-                              headerShadowVisible: false,
-                              headerTitle: '',
-                              headerTitleAlign: 'center',
-                              headerBackButtonDisplayMode: 'minimal',
-                              // @ai-start
-                              // iOS mirrors the push by itself in a
-                              // right-to-left app, so asking for
-                              // slide_from_left there mirrored it twice: the
-                              // Mushaf came in from the right, as in English.
-                              // Android has no mirrored variant.
-                              animation:
-                                isRTL && Platform.OS === 'android'
-                                  ? 'slide_from_left'
-                                  : 'slide_from_right',
-                              // @ai-end
-                              fullScreenGestureEnabled: false,
-                            }}
-                          />
-                          {/* @ai-start */}
-                          <Stack.Screen
-                            name="translations"
-                            options={
-                              isTablet
-                                ? {
-                                    // iPad: a centered card over the reader
-                                    // (TabletDialog), not a full page.
-                                    presentation: 'transparentModal',
-                                    animation: 'fade',
-                                    headerShown: false,
-                                    contentStyle: {
-                                      direction: appDirection,
-                                      backgroundColor: 'transparent',
-                                    },
-                                  }
-                                : {
-                                    title: i18n.t('home:translations.title'),
-                                    headerShown: true,
-                                    headerTintColor: theme.colors.text,
-                                    ...(USE_GLASS
-                                      ? {
-                                          headerTransparent: true,
-                                          headerStyle: {
-                                            backgroundColor: 'transparent',
-                                          },
-                                        }
-                                      : {
-                                          headerStyle: {
-                                            backgroundColor:
-                                              theme.colors.background,
-                                          },
-                                        }),
-                                    headerShadowVisible: false,
-                                    headerBackButtonDisplayMode: 'minimal',
-                                  }
-                            }
-                          />
+              <BayaanAuthProvider>
+                <ExpoAudioProvider>
+                  <GestureHandlerRootView
+                    style={[
+                      {flex: 1, backgroundColor: theme.colors.background},
+                      appLayoutDirection,
+                    ]}
+                    // @ts-expect-error - RN supports this on iOS to override system theme for native UI (keyboard, menus, alerts)
+                    overrideUserInterfaceStyle={isDarkMode ? 'dark' : 'light'}
+                    onTouchStart={recordTouch} // @ai
+                  >
+                    <NetworkStatusMonitor />
+                    <PlaybackFailureNotice />
+                    <ConfirmationDialogHost /* @ai: iPad confirmations */ />
+                    <SheetProvider>
+                      <QfSyncLifecycleBridge />
+                      <ReminderNotificationsBridge />
+                      {/* @ai-start */}
+                      <ReaderRestoreContext.Provider value={dispatchRestore}>
+                        <HomeHeldContext.Provider
+                          value={holdsHome(restorePhase)}>
                           {/* @ai-end */}
-                        </Stack>
-                        {/* @ai-start */}
-                      </HomeHeldContext.Provider>
-                    </ReaderRestoreContext.Provider>
-                    {/* @ai-end */}
-                    <PlayerHost />
-                    {keyCommandsSupported() && <AppKeyCommands />}
-                    <WhatsNewModal ref={whatsNewModalRef} />
-                    <DevMenu whatsNewModalRef={whatsNewModalRef} />
-                  </SheetProvider>
-                </GestureHandlerRootView>
-              </ExpoAudioProvider>
+                          <Stack
+                            screenOptions={{
+                              headerShown: false,
+                              contentStyle: {
+                                direction: appDirection,
+                                paddingTop: 0,
+                                backgroundColor: theme.colors.background,
+                              },
+                              animation: 'fade',
+                            }}>
+                            <Stack.Screen
+                              name="(tabs)"
+                              options={{headerShown: false}}
+                            />
+                            <Stack.Screen
+                              name="adhkar-playing"
+                              options={{headerShown: false, animation: 'none'}}
+                            />
+                            <Stack.Screen
+                              name="mushaf"
+                              options={{
+                                headerShown: USE_GLASS,
+                                headerTransparent: true,
+                                headerStyle: {backgroundColor: 'transparent'},
+                                headerShadowVisible: false,
+                                headerTitle: '',
+                                headerTitleAlign: 'center',
+                                headerBackButtonDisplayMode: 'minimal',
+                                // @ai-start
+                                // iOS mirrors the push by itself in a
+                                // right-to-left app, so asking for
+                                // slide_from_left there mirrored it twice: the
+                                // Mushaf came in from the right, as in English.
+                                // Android has no mirrored variant.
+                                animation:
+                                  isRTL && Platform.OS === 'android'
+                                    ? 'slide_from_left'
+                                    : 'slide_from_right',
+                                // @ai-end
+                                fullScreenGestureEnabled: false,
+                              }}
+                            />
+                            {/* @ai-start */}
+                            <Stack.Screen
+                              name="translations"
+                              options={
+                                isTablet
+                                  ? {
+                                      // iPad: a centered card over the reader
+                                      // (TabletDialog), not a full page.
+                                      presentation: 'transparentModal',
+                                      animation: 'fade',
+                                      headerShown: false,
+                                      contentStyle: {
+                                        direction: appDirection,
+                                        backgroundColor: 'transparent',
+                                      },
+                                    }
+                                  : {
+                                      title: i18n.t('home:translations.title'),
+                                      headerShown: true,
+                                      headerTintColor: theme.colors.text,
+                                      ...(USE_GLASS
+                                        ? {
+                                            headerTransparent: true,
+                                            headerStyle: {
+                                              backgroundColor: 'transparent',
+                                            },
+                                          }
+                                        : {
+                                            headerStyle: {
+                                              backgroundColor:
+                                                theme.colors.background,
+                                            },
+                                          }),
+                                      headerShadowVisible: false,
+                                      headerBackButtonDisplayMode: 'minimal',
+                                    }
+                              }
+                            />
+                            {/* @ai-end */}
+                          </Stack>
+                          {/* @ai-start */}
+                        </HomeHeldContext.Provider>
+                      </ReaderRestoreContext.Provider>
+                      {/* @ai-end */}
+                      <PlayerHost />
+                      {keyCommandsSupported() && <AppKeyCommands />}
+                      <WhatsNewModal ref={whatsNewModalRef} />
+                      <DevMenu whatsNewModalRef={whatsNewModalRef} />
+                    </SheetProvider>
+                  </GestureHandlerRootView>
+                </ExpoAudioProvider>
+              </BayaanAuthProvider>
             </SafeAreaProvider>
           </ThemeProvider>
         </LocaleDirContext.Provider>

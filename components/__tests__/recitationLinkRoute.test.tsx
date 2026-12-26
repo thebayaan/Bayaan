@@ -134,6 +134,8 @@ describe('a link to a recitation', () => {
         }),
       ],
       0,
+      0,
+      'direct',
     );
 
     await settle();

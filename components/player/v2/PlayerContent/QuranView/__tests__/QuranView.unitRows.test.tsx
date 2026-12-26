@@ -16,6 +16,7 @@ import TestRenderer from 'react-test-renderer';
 type Props = Record<string, unknown>;
 interface RowProps {
   verse: {verse_key: string};
+  visible?: boolean; // @ai: what the reflections slot would be told
   unitRow?: unknown;
   isActive?: boolean;
   rewayah?: string;
@@ -30,12 +31,19 @@ const mockUnits: {status: string; ready: boolean} = {
   ready: true,
 };
 
-jest.mock('../VerseItem', () => ({
-  VerseItem: (props: RowProps) => {
-    mockRows.push(props);
-    return null;
-  },
-}));
+jest.mock('../VerseItem', () => {
+  // @ai-start
+  const {useRowVisible} = jest.requireActual(
+    '@/components/mushaf/reflectionsVisibility',
+  );
+  return {
+    VerseItem: (props: RowProps) => {
+      mockRows.push({...props, visible: useRowVisible(props.verse.verse_key)});
+      return null;
+    },
+  };
+  // @ai-end
+});
 
 jest.mock('../BasmalaHeader', () => ({__esModule: true, default: () => null}));
 
@@ -151,6 +159,12 @@ jest.mock('@/store/verseAnnotationsStore', () => {
   };
 });
 
+// QuranView reads the selected edition's download time from the translation
+// store (content sync replacing it rebuilds the verses); nothing is downloaded.
+jest.mock('@/store/translationStore', () => {
+  const {create} = jest.requireActual('zustand');
+  return {useTranslationStore: create(() => ({downloadedMeta: []}))};
+});
 jest.mock('@/store/tajweedStore', () => {
   const {create} = jest.requireActual('zustand');
   return {useTajweedStore: create(() => ({indexedTajweedData: null}))};
@@ -171,6 +185,7 @@ jest.mock('@/services/timestamps/TimestampService', () => ({
 
 jest.mock('@/utils/translationLookup', () => ({
   getTranslationName: () => 'Translation',
+  getRenderedTranslationName: () => 'Translation',
 }));
 
 jest.mock('@/config/branding', () => ({
@@ -228,6 +243,7 @@ import {QuranView} from '../index';
 import type {VerseUnitRow} from '../verseUnitRows';
 import {useTimestampStore} from '@/store/timestampStore';
 import {useMushafSettingsStore} from '@/store/mushafSettingsStore';
+import {usePlayerStore} from '@/services/player/store/playerStore'; // @ai
 import {
   registerTimingNumbering,
   type TimingNumbering,
@@ -527,3 +543,26 @@ describe('until the verse units are ready: no rows, never Hafs rows', () => {
     expect(useTimestampStore.getState().isLocked).toBe(true);
   });
 });
+
+// @ai-start
+describe('the reflections slot is told which rows are seen', () => {
+  afterEach(() => usePlayerStore.setState({sheetMode: 'hidden'}));
+
+  it('only while the player is open', () => {
+    render(1);
+    const list = mockList.props.at(-1) as {
+      onViewableItemsChanged: (info: {viewableItems: {key: string}[]}) => void;
+    };
+    act(() => list.onViewableItemsChanged({viewableItems: [{key: '1:1'}]}));
+    // Closed, the list stays mounted and still reports rows as viewable.
+    expect(rows().get('1:1')?.visible).toBe(false);
+
+    act(() => usePlayerStore.setState({sheetMode: 'full'}));
+    expect(rows().get('1:1')?.visible).toBe(true);
+    expect(rows().get('1:2')?.visible).toBe(false);
+
+    act(() => usePlayerStore.setState({sheetMode: 'hidden'}));
+    expect(rows().get('1:1')?.visible).toBe(false);
+  });
+});
+// @ai-end

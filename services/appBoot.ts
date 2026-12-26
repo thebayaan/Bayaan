@@ -6,6 +6,7 @@ import {getAllReciters} from '@/services/dataService';
 import {useDownloadStore} from '@/services/player/store/downloadStore';
 import {usePlayerStore} from '@/services/player/store/playerStore';
 import {restoreSession} from '@/services/player/utils/restoreSession';
+import {startContentSyncAfterInit} from '@/services/startContentSync';
 import {PERSISTED_STORES} from '@/services/persistedStores'; // @ai
 import {initForegroundRehydration} from '@/services/rehydrateOnForeground'; // @ai
 
@@ -71,7 +72,10 @@ async function runBoot(): Promise<void> {
 
     // Initialize all SQLite services, adhkar, playlists, mushaf, fonts, stores, etc.
     // This blocks splash screen so everything is ready when the user sees the app
-    await appInitializer.initialize();
+    const appInitPromise = appInitializer.initialize();
+    // Content sync starts only after initialize() resolves; never blocks splash.
+    void startContentSyncAfterInit(appInitPromise);
+    await appInitPromise;
     markBoot('app-initializer-ready');
     if (__DEV__) console.log('[App] AppInitializer complete');
 

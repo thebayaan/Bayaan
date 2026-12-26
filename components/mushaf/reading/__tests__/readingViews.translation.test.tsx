@@ -153,8 +153,9 @@ global.IS_REACT_ACT_ENVIRONMENT = true;
 
 const dk = digitalKhattDataService as unknown as FakeDKService;
 
-const SAHEEH_1_2 =
-  '[All] praise is [due] to Allāh, Lord<sup foot_note="226404">1</sup> of the worlds -';
+// Clear Quran is the only bundled translation, so the starting point is a
+// downloaded one and each test switches to Clear Quran.
+const DOWNLOADED_1_2 = 'urdu 1:2';
 const CLEAR_QURAN_1_2 = 'All praise is for Allah—Lord of all worlds,';
 
 let renderer: TestRenderer.ReactTestRenderer | null = null;
@@ -183,7 +184,8 @@ afterAll(() => mushafVerseMapService.clear());
 
 beforeEach(async () => {
   mockGetAllVerses.mockReset();
-  await rebuildEnhancedVerses('saheeh');
+  mockGetAllVerses.mockResolvedValue({'1:2': DOWNLOADED_1_2});
+  await rebuildEnhancedVerses('ur.jalandhry');
   mockShown.clear();
   mockRecorded.flashList = null;
 });
@@ -230,7 +232,7 @@ function renderList(): void {
 describe('the paged list view (ReadingPageView)', () => {
   it('shows the newly applied translation on a page that is already open', async () => {
     renderPage();
-    expect(mockShown.get('1:2')).toBe(SAHEEH_1_2);
+    expect(mockShown.get('1:2')).toBe(DOWNLOADED_1_2);
     await apply('clear-quran');
     expect(mockShown.get('1:2')).toBe(CLEAR_QURAN_1_2);
   });
@@ -246,17 +248,19 @@ describe('the paged list view (ReadingPageView)', () => {
   });
 
   it('shows a downloaded translation once it has been read', async () => {
-    mockGetAllVerses.mockResolvedValue({'1:2': 'urdu 1:2'});
+    await apply('clear-quran');
+    mockGetAllVerses.mockResolvedValue({'1:2': 'other 1:2'});
     renderPage();
-    await apply('ur.jalandhry');
-    expect(mockShown.get('1:2')).toBe('urdu 1:2');
+    expect(mockShown.get('1:2')).toBe(CLEAR_QURAN_1_2);
+    await apply('ur.other');
+    expect(mockShown.get('1:2')).toBe('other 1:2');
   });
 });
 
 describe('the vertical list view (ContinuousListView)', () => {
   it('shows the newly applied translation in the open list', async () => {
     renderList();
-    expect(mockShown.get('1:2')).toBe(SAHEEH_1_2);
+    expect(mockShown.get('1:2')).toBe(DOWNLOADED_1_2);
     const before = mockRecorded.flashList;
     await apply('clear-quran');
     expect(mockShown.get('1:2')).toBe(CLEAR_QURAN_1_2);

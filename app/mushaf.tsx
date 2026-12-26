@@ -3,6 +3,7 @@ import React, {
   useCallback,
   useContext, // @ai
 } from 'react';
+import * as qfMushaf from '@/services/analytics/mushafActions'; // @ai
 import {
   View,
   ActivityIndicator,
@@ -401,6 +402,7 @@ export function MushafToolbar() {
   }, [isPlaying]);
 
   const handleStop = useCallback(() => {
+    qfMushaf.mushafAudioAction('mushaf_audio_stopped', {}); // @ai
     useMushafPlayerStore.getState().stop();
   }, []);
 

@@ -17,6 +17,9 @@ import {computeQueueRemoval} from './queueRemoval'; // @ai
 import {expoAudioService} from '@/services/audio/ExpoAudioService';
 import {audioCoordinator} from '@/services/audio/AudioCoordinator';
 import {analyticsService} from '@/services/analytics/AnalyticsService';
+import {qfAction} from '@/services/analytics/qf/qfAction'; // @ai
+import {formatPlaybackSpeed} from '@/services/analytics/qf/qfListening'; // @ai
+import type {PlaybackStartSource} from '@/services/analytics/events'; // @ai
 // @ai-start
 import {pendingRestoreLoad} from '../utils/restoreLoad';
 import {reportPlaybackFailed} from '../utils/playbackFailure';
@@ -50,7 +53,7 @@ export interface PlayerStoreState extends Omit<UnifiedPlayerState, 'ui'> {
   setImmersive: (value: boolean) => void;
 
   // Playback Actions
-  play: () => Promise<void>;
+  play: (source?: PlaybackStartSource) => Promise<void>; // @ai
   pause: () => Promise<void>;
   skipToNext: () => Promise<void>;
   skipToPrevious: () => Promise<void>;
@@ -62,6 +65,7 @@ export interface PlayerStoreState extends Omit<UnifiedPlayerState, 'ui'> {
     tracks: Track[],
     currentIndex?: number,
     startPosition?: number,
+    source?: PlaybackStartSource, // @ai
   ) => Promise<void>;
   addToQueue: (tracks: Track[]) => Promise<void>;
   removeFromQueue: (indices: number[]) => Promise<void>;
@@ -132,6 +136,27 @@ export function setTrackUrlResolver(resolver: TrackUrlResolver): void {
 // The url last handed to the player, and the track it was for. play() uses
 // it to tell whether the player still holds the current track.
 let loadedSource: {trackId: string; url: string} | null = null;
+
+// @ai-start
+// When the store's playback position last changed (Date.now()). The store
+// follows the player only every second or two, and a seek's target only once
+// the seek returns: the listening time needs to know whether the position it
+// reads from here was taken before or after the latest seek.
+let positionWrittenAt = 0;
+// @ai-end
+
+// @ai-start
+// A source belongs to one start, not to the saved queue or later skips.
+let pendingStart: {track: Track; source: PlaybackStartSource} | undefined;
+
+export function takePlaybackSource(
+  track: Track,
+): PlaybackStartSource | undefined {
+  const pending = pendingStart;
+  pendingStart = undefined;
+  return pending?.track === track ? pending.source : undefined;
+}
+// @ai-end
 
 /** The url that the player holds, or would be given, for `track`. */
 function sourceUrlFor(track: Track): string {
@@ -228,8 +253,16 @@ async function loadTrackAtIndex(
   index: number,
   startPosition = 0,
   autoPlay = false,
+  source?: PlaybackStartSource, // @ai
 ): Promise<LoadOutcome> {
   const track = tracks[index];
+  pendingStart = track && source ? {track, source} : undefined; // @ai
+  // @ai-start
+  // A selection ends the listening session of what was loaded, even when it
+  // is the same track picked again. Left open, the new source's first
+  // status read as a resume of the old session before the new start.
+  if (track && source) analyticsService.listenSession.end('replaced');
+  // @ai-end
   if (!track?.url) {
     if (__DEV__) console.warn('[PlayerStore] No track at index:', index);
     // Not superseded — nothing was loaded, but the caller's op is still the
@@ -261,6 +294,7 @@ async function loadTrackAtIndex(
     // A superseded load that failed is not the user's problem any more: the
     // newer action owns the state, so do not surface the failure.
     if (opId !== playOpId) return 'superseded';
+    pendingStart = undefined; // @ai
     noteLoadFailure(track.id);
     throw error;
   }
@@ -345,6 +379,32 @@ function failedLoadState(
 }
 // @ai-end
 
+// @ai-start
+// A batch is one edit. The event has room for one surah, so use the first
+// affected track with a surah number and never substitute an upload title.
+function trackQueueEdit(
+  action: 'add' | 'remove' | 'reorder',
+  affected: readonly Track[],
+  queueLength: number,
+): void {
+  for (const track of affected) {
+    const surah = Number(track?.surahId);
+    if (!Number.isInteger(surah) || surah < 1 || surah > 114) continue;
+    analyticsService.trackQueueModified({
+      action,
+      surah_id: surah,
+      queue_length: queueLength,
+    });
+    qfAction('audio_queue_modified', {
+      action,
+      surah_number: surah,
+      queue_length: queueLength,
+    });
+    return;
+  }
+}
+// @ai-end
+
 export const usePlayerStore = create<PlayerStoreState>()(
   persist(
     (set, get) => ({
@@ -378,7 +438,9 @@ export const usePlayerStore = create<PlayerStoreState>()(
       },
 
       // Playback Actions
-      play: async () => {
+      play: async (
+        source, // @ai
+      ) => {
         try {
           // @ai-start
           // This play answers every pause so far (see answeredPauseEpoch).
@@ -411,6 +473,12 @@ export const usePlayerStore = create<PlayerStoreState>()(
           if (track?.url) {
             const {playback, settings} = get();
             const ready = expoAudioService.isSourceReady(sourceUrlFor(track));
+            // @ai-start
+            // Home can play the restored track without building a queue.
+            if (ready && source && !analyticsService.listenSession.isOpen) {
+              pendingStart ??= {track, source};
+            }
+            // @ai-end
             // Where the track stands: the player knows once it holds the
             // source; before that, the saved position does.
             const position = ready
@@ -467,6 +535,7 @@ export const usePlayerStore = create<PlayerStoreState>()(
                   index,
                   startPosition,
                   true,
+                  source, // @ai
                 );
                 if (outcome === 'superseded') return; // a newer action won
               }
@@ -506,6 +575,7 @@ export const usePlayerStore = create<PlayerStoreState>()(
 
       pause: async () => {
         try {
+          pendingStart = undefined; // @ai
           pauseEpoch++; // @ai A load that is still in flight must not play.
           set(state => ({
             loading: {...state.loading, trackLoading: true},
@@ -688,12 +758,32 @@ export const usePlayerStore = create<PlayerStoreState>()(
       seekTo: async (position: number) => {
         try {
           const currentTrack = get().queue.tracks[get().queue.currentIndex];
+          // @ai-start
+          const fromMs = Math.round(get().playback.position * 1000);
+          const toMs = Math.round(position * 1000);
+          analyticsService.listenSession.seeked(
+            fromMs,
+            toMs,
+            positionWrittenAt,
+          );
+          // @ai-end
           if (currentTrack?.surahId && !currentTrack.isUserUpload) {
             analyticsService.trackPlaybackSeeked({
               surah_id: parseInt(currentTrack.surahId, 10),
-              from_ms: Math.round(get().playback.position * 1000),
-              to_ms: Math.round(position * 1000),
+              from_ms: fromMs, // @ai
+              to_ms: toMs, // @ai
             });
+            // @ai-start
+            qfAction('audio_seeked', {
+              surah_number: parseInt(currentTrack.surahId, 10),
+              recitation_id: currentTrack.reciterId,
+              ...(currentTrack.rewayatId
+                ? {rewayah_id: currentTrack.rewayatId}
+                : {}),
+              from_seconds: Math.round(fromMs / 1000),
+              to_seconds: Math.round(toMs / 1000),
+            });
+            // @ai-end
           }
 
           await expoAudioService.seekTo(position);
@@ -727,6 +817,14 @@ export const usePlayerStore = create<PlayerStoreState>()(
             old_rate: get().playback.rate,
             new_rate: rate,
           });
+          // @ai-start
+          if (rate !== get().playback.rate)
+            qfAction('audio_speed_changed', {
+              playback_speed: formatPlaybackSpeed(rate),
+              previous_speed: formatPlaybackSpeed(get().playback.rate),
+              player: 'main',
+            });
+          // @ai-end
 
           expoAudioService.setRate(rate);
           set(state => ({
@@ -746,6 +844,7 @@ export const usePlayerStore = create<PlayerStoreState>()(
         tracks: Track[],
         currentIndex = 0,
         startPosition = 0,
+        source: PlaybackStartSource = 'queue', // @ai
       ) => {
         try {
           if (__DEV__)
@@ -793,6 +892,7 @@ export const usePlayerStore = create<PlayerStoreState>()(
               currentIndex,
               startPosition,
               true,
+              source, // @ai
             );
             // A cleanup() or a newer play landed while the load awaited the
             // network — keep ITS state; writing 'ready' here would report the
@@ -896,6 +996,7 @@ export const usePlayerStore = create<PlayerStoreState>()(
           }
           // @ai-end
 
+          trackQueueEdit('add', tracks, get().queue.tracks.length); // @ai
           if (__DEV__)
             console.log(
               '[PlayerStore] Added',
@@ -938,6 +1039,23 @@ export const usePlayerStore = create<PlayerStoreState>()(
               break;
             // @ai-start
             case 'newCurrent': {
+              // The current track leaves the queue: its listening session
+              // ends here, at its own last position. Left open until the
+              // reload returns, it took the next track's first positions
+              // as its own (a seek back to 0:00 in the removed surah).
+              analyticsService.listenSession.end('replaced');
+              // A reload that plays says so, as a skip does: while the store
+              // is loading, ExpoAudioProvider ignores the player's statuses,
+              // which are the next track's under the removed one's id.
+              if (autoPlay) {
+                set(state => ({
+                  loading: {...state.loading, trackLoading: true},
+                  playback: {
+                    ...state.playback,
+                    state: 'loading' as StorePlaybackState,
+                  },
+                }));
+              }
               const outcome = await loadTrackAtIndex(
                 tracks,
                 index,
@@ -979,6 +1097,15 @@ export const usePlayerStore = create<PlayerStoreState>()(
               ? {...state.playback, state: settled, position: 0}
               : state.playback,
           }));
+          // @ai-start
+          if (tracks.length < queue.tracks.length) {
+            trackQueueEdit(
+              'remove',
+              indices.map(i => queue.tracks[i]),
+              tracks.length + added.length,
+            );
+          }
+          // @ai-end
         } catch (error) {
           console.error('[PlayerStore] Remove from queue failed:', error);
           if (error instanceof Error) {
@@ -992,6 +1119,11 @@ export const usePlayerStore = create<PlayerStoreState>()(
       },
 
       moveInQueue: async (fromIndex: number, toIndex: number) => {
+        // @ai-start
+        const {tracks: before} = get().queue;
+        if (fromIndex === toIndex || !before[fromIndex] || !before[toIndex])
+          return;
+        // @ai-end
         try {
           set(state => ({
             loading: {...state.loading, queueLoading: true},
@@ -1026,6 +1158,7 @@ export const usePlayerStore = create<PlayerStoreState>()(
               loading: {...state.loading, queueLoading: false},
             };
           });
+          trackQueueEdit('reorder', [before[fromIndex]], before.length); // @ai
         } catch (error) {
           console.error('[PlayerStore] Move in queue failed:', error);
           if (error instanceof Error) {
@@ -1039,6 +1172,10 @@ export const usePlayerStore = create<PlayerStoreState>()(
 
       // @ai-start
       shuffleUpNext: () => {
+        // @ai
+        qfAction('audio_queue_shuffled', {
+          queue_length: get().queue.tracks.length,
+        });
         set(state => {
           const {tracks, currentIndex} = state.queue;
           return {
@@ -1057,6 +1194,9 @@ export const usePlayerStore = create<PlayerStoreState>()(
       setRepeatMode: (mode: PlaybackSettings['repeatMode']) => {
         // Just update store state - expo-audio doesn't have native repeat mode
         // Repeat logic is handled in skipToNext/handleTrackEnd
+        // @ai
+        if (get().settings.repeatMode !== mode)
+          qfAction('audio_repeat_changed', {mode});
         set(state => ({
           settings: {...state.settings, repeatMode: mode},
         }));
@@ -1079,6 +1219,7 @@ export const usePlayerStore = create<PlayerStoreState>()(
       },
 
       setSleepTimer: (minutes: number) => {
+        qfAction('sleep_timer_set', {minutes: Math.max(0, minutes)}); // @ai
         if (__DEV__)
           console.log('[PlayerStore] Setting sleep timer:', minutes, 'minutes');
 
@@ -1158,6 +1299,7 @@ export const usePlayerStore = create<PlayerStoreState>()(
       },
 
       reset: () => {
+        pendingStart = undefined; // @ai
         const defaultState = createDefaultUnifiedPlayerState();
         set(defaultState);
       },
@@ -1174,6 +1316,7 @@ export const usePlayerStore = create<PlayerStoreState>()(
           clearInterval(state.settings.sleepTimerInterval as NodeJS.Timeout);
         }
         expoAudioService.cleanup();
+        pendingStart = undefined; // @ai
         loadedSource = null; // @ai
         set(createDefaultUnifiedPlayerState());
       },
@@ -1258,6 +1401,15 @@ export const usePlayerStore = create<PlayerStoreState>()(
 
 // Export singleton instance for use in service worker
 export const playerStore = usePlayerStore;
+
+// @ai-start
+// See positionWrittenAt.
+usePlayerStore.subscribe((state, previous) => {
+  if (state.playback.position !== previous.playback.position) {
+    positionWrittenAt = Date.now();
+  }
+});
+// @ai-end
 
 // @ai-start
 /**

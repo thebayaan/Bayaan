@@ -191,7 +191,10 @@ jest.mock('@/utils/shareUtils', () => ({
   shareUrl: jest.fn(),
 }));
 jest.mock('@/services/analytics/AnalyticsService', () => ({
-  analyticsService: {trackReciterSelected: jest.fn()},
+  analyticsService: {
+    trackReciterSelected: jest.fn(),
+    trackRewayahChanged: jest.fn(),
+  },
 }));
 jest.mock('@/components/sheets/options/surahOptions', () => ({
   SurahOptionsScope: ({children}: {children: React.ReactNode}) => children,
@@ -213,6 +216,7 @@ jest.mock('@/components/player/v2/recitationStyle', () => ({
   getRecitationStyleLabel: (style: string) => style,
 }));
 
+import {analyticsService} from '@/services/analytics/AnalyticsService';
 import ReciterProfile from '../ReciterProfile';
 
 function open() {
@@ -282,6 +286,7 @@ describe('one batch per rewayah', () => {
 
     showTab('hafs');
     expect(mockActions.props!.isDownloadingAll).toBe(true);
+    expect(analyticsService.trackRewayahChanged).toHaveBeenCalledTimes(2);
   });
 
   it("starts the other rewayah's batch instead of cancelling this one", async () => {
@@ -385,7 +390,9 @@ describe('result alerts', () => {
         'جميع سور Reciter متاحة الآن دون اتصال.',
       );
     } finally {
-      await i18n.changeLanguage('en');
+      await act(async () => {
+        await i18n.changeLanguage('en');
+      });
     }
   });
 });

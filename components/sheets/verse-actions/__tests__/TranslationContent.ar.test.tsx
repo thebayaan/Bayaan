@@ -74,7 +74,6 @@ import {registerRemoteTranslationName} from '@/utils/translationLookup';
 declare const global: {IS_REACT_ACT_ENVIRONMENT?: boolean};
 global.IS_REACT_ACT_ENVIRONMENT = true;
 
-const SAHEEH_AR = 'صحيح إنترناشونال (بالإنجليزية)';
 const CLEAR_QURAN_AR = 'القرآن الواضح (بالإنجليزية)';
 
 let renderer: TestRenderer.ReactTestRenderer | null = null;
@@ -109,7 +108,9 @@ beforeAll(async () => {
 beforeEach(() => {
   useMushafSettingsStore.setState({
     rewayah: 'hafs',
-    selectedTranslationId: 'saheeh',
+    // Clear Quran is the one bundled translation (Saheeh is retired from
+    // the bundle and arrives through content sync).
+    selectedTranslationId: 'clear-quran',
   });
   useTranslationStore.setState({
     downloadedMeta: [
@@ -151,42 +152,37 @@ async function open() {
   }
 }
 
-it('names the bundled translations in Arabic and a downloaded one as given, never in capitals', async () => {
+it('names the bundled translation in Arabic and a downloaded one as given, never in capitals', async () => {
   expect(currentLanguage).toBe('ar');
   await open();
   const shown = texts();
-  expect(shown).toEqual(
-    expect.arrayContaining([SAHEEH_AR, CLEAR_QURAN_AR, 'Jalandhry']),
-  );
+  expect(shown).toEqual(expect.arrayContaining([CLEAR_QURAN_AR, 'Jalandhry']));
   expect(shown).not.toEqual(
     expect.arrayContaining([expect.stringMatching(/SAHEEH|CLEAR QURAN/)]),
   );
   expect(shown).not.toContain('JALANDHRY');
-  for (const name of [SAHEEH_AR, CLEAR_QURAN_AR, 'Jalandhry']) {
+  for (const name of [CLEAR_QURAN_AR, 'Jalandhry']) {
     const style = StyleSheet.flatten(textNode(name).props.style);
     expect(style.textTransform).not.toBe('uppercase');
   }
 });
 
-it('switching shows the chosen translation by its Arabic name on top', async () => {
+it('switching from the Arabic page selects the downloaded translation', async () => {
   await open();
   const switchTo = root()
     .findAll(
       n =>
         typeof n.props.onPress === 'function' &&
-        n.findAll(c => c.props.children === CLEAR_QURAN_AR).length > 0,
+        n.findAll(c => c.props.children === 'Jalandhry').length > 0,
     )
     .pop();
-  if (!switchTo) throw new Error('no switch for The Clear Quran');
+  if (!switchTo) throw new Error('no switch for Jalandhry');
   await act(async () => {
     switchTo.props.onPress();
   });
   expect(useMushafSettingsStore.getState().selectedTranslationId).toBe(
-    'clear-quran',
+    'ur.jalandhry',
   );
-  const shown = texts();
-  // The active name comes first, then the others.
-  expect(shown.indexOf(CLEAR_QURAN_AR)).toBeLessThan(shown.indexOf(SAHEEH_AR));
 });
 
 it('keeps 44pt Previous and Next buttons in Arabic', async () => {

@@ -1,9 +1,10 @@
-import React, {useMemo, useState, useCallback} from 'react';
+import React, {useMemo, useState, useCallback, useSyncExternalStore} from 'react';
 import {View, Text, StyleSheet} from 'react-native';
 import {moderateScale, verticalScale} from '@/utils/scale';
 import {useTheme} from '@/hooks/useTheme';
 import {Theme} from '@/utils/themeUtils';
 import Color from 'color';
+import {digitalKhattDataService} from '@/services/mushaf/DigitalKhattDataService'; // @ai
 import {SheetScrollView} from './sheetGestures';
 import {HafsWordGrid} from './HafsWordGrid'; // @ai
 // @ai-start
@@ -21,6 +22,7 @@ import {
 import {unitSelection} from '@/components/share/rewayahVerseSelection'; // @ai
 import {dkPositionsForWbwWord} from '@/services/mushaf/wordReadingsFormat'; // @ai
 import type {WordRef} from './wordStudy'; // @ai
+import {useQfContentTime, useSheetFront} from '@/hooks/useQfContentTime'; // @ai
 
 interface WBWContentProps {
   surahNumber: number;
@@ -115,6 +117,20 @@ export const WBWContent: React.FC<WBWContentProps> = ({
 
   // no-op handlers (not needed in sheet context)
   const noop = useCallback(() => undefined, []);
+
+  // @ai-start
+  // Reading time once the words can be drawn; the first Hafs verse shown.
+  const hafsWordsReady = useSyncExternalStore(
+    digitalKhattDataService.subscribeCacheChanges,
+    () => digitalKhattDataService.isRewayahReady('hafs'),
+  );
+  useQfContentTime(
+    hafsWordsReady && parts.length > 0
+      ? {name: 'wbw_reading_time', props: {ayah_key: parts[0].verseKey}}
+      : null,
+    useSheetFront(),
+  );
+  // @ai-end
 
   return (
     <SheetScrollView

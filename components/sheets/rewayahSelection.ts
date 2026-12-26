@@ -11,6 +11,7 @@
  * re-aligned with the text the service actually serves.
  */
 import i18n from '@/i18n'; // @ai the app's instance, set up on import
+import {qfAction} from '@/services/analytics/qf/qfAction';
 import {
   digitalKhattDataService,
   isRewayahSwitchSuperseded,
@@ -136,8 +137,14 @@ export function announceRewayahSelection(
 export async function chooseMushafRewayah(
   value: RewayahId,
 ): Promise<RewayahSelectionOutcome> {
+  const before = useMushafSettingsStore.getState().rewayah;
   const outcome = await selectMushafRewayah(value);
   announceRewayahSelection(outcome);
+  if (outcome.kind === 'switched' && outcome.rewayah !== before)
+    qfAction('display_setting_changed', {
+      setting: 'rewayah',
+      value: outcome.rewayah,
+    });
   return outcome;
 }
 
@@ -168,4 +175,15 @@ export async function selectMushafRenderer(
 }
 
 /** The font picker's tap (selectMushafRenderer; no outcome needs a toast). */
-export const chooseMushafRenderer = selectMushafRenderer;
+export async function chooseMushafRenderer(
+  value: MushafRenderer,
+): Promise<RendererSelectionOutcome> {
+  const before = useMushafSettingsStore.getState().mushafRenderer;
+  const outcome = await selectMushafRenderer(value);
+  if (outcome.kind === 'switched' && outcome.renderer !== before)
+    qfAction('display_setting_changed', {
+      setting: 'script',
+      value: outcome.renderer,
+    });
+  return outcome;
+}

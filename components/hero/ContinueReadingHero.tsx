@@ -5,6 +5,7 @@ import {useFocusEffect} from 'expo-router';
 import {Surah} from '@/data/surahData';
 import {useTranslation} from 'react-i18next';
 import {mushafSessionStore} from '@/services/mushaf/MushafSessionStore';
+import {useQfSyncStore} from '@/store/qfSyncStore';
 import {getSurahOfTheDay, getLastReadSurah} from '@/utils/quranPages'; // @ai
 import {digitalKhattDataService} from '@/services/mushaf/DigitalKhattDataService'; // @ai
 import {HeroSection} from './HeroSection';
@@ -39,23 +40,20 @@ export function ContinueReadingHero({
   const showListening = useRecentlyPlayedStore(
     state => isTablet && findResumableIndex(state.recentTracks) >= 0,
   );
-  // MMKV reads aren't reactive, and this component is typically cached
-  // inside a memoized FlashList header — so re-read the session value
-  // every time the Surahs tab regains focus (e.g. after backing out of
-  // the mushaf) to keep "Continue Reading" in sync with the latest page.
-  const [lastReadPage, setLastReadPage] = useState<number | null>(() =>
-    mushafSessionStore.getLastReadPage(),
-  );
-  // The surah the reader's header showed on that page, saved with it.
-  const [lastReadSurahId, setLastReadSurahId] = useState<number | null>(() =>
-    mushafSessionStore.getLastReadSurahId(),
-  );
+  // MMKV reads aren't reactive, so the last-read page is read during render.
+  // These subscriptions re-render when the account scope or its synced data
+  // changes, and a focus change re-renders after leaving the Mushaf.
+  useQfSyncStore(state => state.scopeRevision);
+  useQfSyncStore(state => state.dataRevision);
+  const [, setFocusRevision] = useState(0);
   useFocusEffect(
     useCallback(() => {
-      setLastReadPage(mushafSessionStore.getLastReadPage());
-      setLastReadSurahId(mushafSessionStore.getLastReadSurahId());
+      setFocusRevision(revision => revision + 1);
     }, []),
   );
+  const lastReadPage = mushafSessionStore.getLastReadPage();
+  // The surah the reader's header showed on that page, saved with it.
+  const lastReadSurahId = mushafSessionStore.getLastReadSurahId();
 
   const surahOfTheDay = useMemo(() => getSurahOfTheDay(new Date()), []);
 

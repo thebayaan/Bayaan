@@ -22,6 +22,9 @@ export const ANALYTICS_EVENTS = {
   REWAYAH_CHANGED: 'rewayah_changed',
   DOWNLOAD_STARTED: 'download_started',
   DOWNLOAD_COMPLETED: 'download_completed',
+  CONTENT_UPDATE_APPLIED: 'content_update_applied',
+  CONTENT_WITHDRAWN: 'content_withdrawn',
+  CONTENT_UPDATE_FAILED: 'content_update_failed',
   AMBIENT_TOGGLED: 'ambient_toggled',
   FAVORITE_TOGGLED: 'favorite_toggled',
   PLAYLIST_MODIFIED: 'playlist_modified',
@@ -42,12 +45,24 @@ export const ANALYTICS_EVENTS = {
   APP_BACKGROUNDED: 'app_backgrounded',
 } as const;
 
+// @ai-start
+export type PlaybackStartSource =
+  | 'home'
+  | 'reciter_page'
+  | 'playlist'
+  | 'search'
+  | 'mushaf'
+  | 'autoplay'
+  | 'queue'
+  | 'direct';
+// @ai-end
+
 export interface PlaybackStartedProps {
   surah_id: number;
   reciter_id: string;
   reciter_name: string;
   rewayah_id: string;
-  source: 'queue' | 'direct' | 'autoplay' | 'playlist';
+  source: PlaybackStartSource; // @ai
   position_ms: number;
 }
 
@@ -149,6 +164,12 @@ export interface ReciterSelectedProps {
 export interface RewayahChangedProps {
   rewayah_id: string;
   rewayah_name: string;
+}
+
+export interface ContentEventProps {
+  key: string;
+  version: number;
+  reason?: string;
 }
 
 export type RecitationStopReason =

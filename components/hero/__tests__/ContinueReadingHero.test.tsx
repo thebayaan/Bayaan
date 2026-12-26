@@ -56,6 +56,7 @@ jest.mock('@/services/mushaf/DigitalKhattDataService', () => ({
 
 import {ContinueReadingHero} from '../ContinueReadingHero';
 import {SurahHeroSection} from '../SurahsHero';
+import {useQfSyncStore} from '@/store/qfSyncStore';
 
 const YA_SIN = 36;
 
@@ -78,6 +79,7 @@ beforeEach(() => {
   mockFocus = null;
   mockLastRead = {page: null, surahId: null};
   mockPageToSurah = null;
+  useQfSyncStore.getState().resetForTesting();
 });
 
 describe('ContinueReadingHero', () => {
@@ -117,5 +119,29 @@ describe('ContinueReadingHero', () => {
     const props = card(render());
     expect(props.title).toBe('hero.surahOfTheDay');
     expect(props.resumePage).toBeUndefined();
+  });
+});
+
+describe('ContinueReadingHero with QF sync', () => {
+  it('refreshes a mounted card after pulled progress is applied', () => {
+    mockLastRead = {page: 8, surahId: null};
+    const renderer = render();
+    expect(card(renderer).resumePage).toBe(8);
+    mockLastRead = {page: 293, surahId: null};
+    act(() => useQfSyncStore.getState().refreshData());
+    expect(card(renderer).resumePage).toBe(293);
+  });
+
+  it('renders an account switch from the new account page', () => {
+    mockLastRead = {page: 42, surahId: null};
+    const renderer = render();
+    mockLastRead = {page: 99, surahId: null};
+    act(() =>
+      useQfSyncStore.setState(state => ({
+        activeAccountId: 'account-b',
+        scopeRevision: state.scopeRevision + 1,
+      })),
+    );
+    expect(card(renderer).resumePage).toBe(99);
   });
 });

@@ -41,10 +41,13 @@ import {
   VerseRowReflections,
   type UnitRowWord,
 } from './VerseUnitRowContent';
+import {ReflectionLinkContext} from '@/components/mushaf/reflectionLinkAction';
+import {useReflectionLinkActions} from '@/components/mushaf/useReflectionLinkActions';
 // @ai-end
 import {
-  isBundledTranslation,
-  getBundledFootnotes,
+  getEffectiveTranslationId,
+  getFootnoteText,
+  getRenderedTranslationName,
 } from '@/utils/translationLookup';
 // @ai-start
 import {useTranslation} from 'react-i18next';
@@ -70,16 +73,6 @@ interface FootnoteData {
   content?: string;
 }
 
-// Type for the Saheeh International JSON structure
-interface SaheehFootnoteEntry {
-  t: string; // Translation text
-  f?: {[key: string]: string}; // Optional footnotes object
-}
-
-interface SaheehData {
-  [verseKey: string]: SaheehFootnoteEntry;
-}
-
 // @ai-start
 // Text of a left-to-right script (the transliteration, an English
 // translation) starts at the physical left, text of a right-to-left one at
@@ -91,10 +84,6 @@ const PHYSICAL_RIGHT = isRTL ? 'left' : 'right';
 
 // Shown in place of the Arabic line when the rewayah's words fail to load. @ai
 const TEXT_UNAVAILABLE_MESSAGE = "Verse text couldn't be loaded.";
-
-// Load Saheeh data at module scope (require() is cached — zero cost since QuranView already loaded it)
-const saheehDataForFootnotes =
-  require('@/data/SaheehInternational.translation-with-footnote-tags.json') as SaheehData;
 
 interface VerseItemProps {
   verse: Verse & {translation?: string; transliteration?: string};
@@ -307,6 +296,9 @@ export const VerseItem = memo<VerseItemProps>(
     const [selectedUnitWord, setSelectedUnitWord] =
       useState<UnitRowWord | null>(null);
 
+    // RFC-018: the inline reflection's link, as an action of this row.
+    const reflectionLinks = useReflectionLinkActions(); // @ai
+
     // Reset footnote and word highlight when cell is recycled by FlashList
     useEffect(() => {
       setActiveFootnote(null);
@@ -327,50 +319,33 @@ export const VerseItem = memo<VerseItemProps>(
       [textColor],
     );
 
-    // Handle footnote press - uses module-scope cached data or translationLookup
-    // @ai — `footnoteVerseKey`: the Hafs verse whose translation holds the
-    // footnote (a verse row passes each of its Hafs verses' own).
+    // Handle footnote press: the footnote body of the edition actually shown
+    // (the bundled Clear Quran has none; its markers are stripped). Footnote
+    // ids are unique within an edition, so a verse row's Hafs verses share
+    // this handler. @ai
     const toggleFootnote = useCallback(
-      (
-        footnoteVerseKey: string,
-        footnoteId: string,
-        footnoteNumber: string,
-      ) => {
+      (footnoteId: string, footnoteNumber: string) => {
         // If tapping the same footnote again, close it
         if (activeFootnote && activeFootnote.id === footnoteId) {
           setActiveFootnote(null);
           return;
         }
 
-        // For bundled translations, use translationLookup; for remote, no footnotes
-        const effectiveId = translationId ?? 'saheeh';
-        const footnotes = isBundledTranslation(effectiveId)
-          ? getBundledFootnotes(footnoteVerseKey, effectiveId) // @ai
-          : undefined;
-
-        if (footnotes) {
-          const footnoteContent = footnotes[footnoteId];
-          setActiveFootnote({
-            id: footnoteId,
-            number: footnoteNumber,
-            content: footnoteContent ?? t('verse.footnoteContentUnavailable'),
-          });
-        } else {
-          setActiveFootnote({
-            id: footnoteId,
-            number: footnoteNumber,
-            content: t('verse.footnoteDataUnavailable'),
-          });
-        }
+        setActiveFootnote({
+          id: footnoteId,
+          number: footnoteNumber,
+          content:
+            getFootnoteText(
+              getEffectiveTranslationId(translationId),
+              footnoteId,
+            ) ?? t('verse.footnoteDataUnavailable'),
+        });
       },
       [activeFootnote, translationId, t], // @ai
     );
-    // A Hafs verse row: the footnotes of its own verse. @ai
-    const handleFootnotePress = useCallback(
-      (footnoteId: string, footnoteNumber: string) =>
-        toggleFootnote(verseKey, footnoteId, footnoteNumber),
-      [toggleFootnote, verseKey],
-    );
+
+    const translationSourceName =
+      translationName ?? getRenderedTranslationName(translationId);
 
     // Close the footnote display
     const closeFootnote = useCallback(() => {
@@ -710,7 +685,9 @@ export const VerseItem = memo<VerseItemProps>(
       <Pressable
         style={containerStyle}
         onPress={handlePress}
-        onLongPress={handleLongPress}>
+        onLongPress={handleLongPress}
+        accessibilityActions={reflectionLinks.accessibilityActions} // @ai
+        onAccessibilityAction={reflectionLinks.onAccessibilityAction}>
         {/* @ai — the unnumbered basmala row: no number, no actions */}
         {isUnnumbered ? null : (
           <View style={styles.verseInfoContainer}>
@@ -838,18 +815,22 @@ export const VerseItem = memo<VerseItemProps>(
         )}
         {/* ---> End Conditional Rendering <--- */}
         {/* RFC-018 — inline community-reflections slot, directly under the
-         *  Arabic line. Default-noop for Bayaan (no
-         *  branding.ayahCommunityReflectionsComponent wired → returns null).
+         *  Arabic line (Bayaan: the QuranReflect card; nothing without
+         *  branding.ayahCommunityReflectionsComponent).
          *  Mounted unconditionally here, which means it appears in ALL THREE
          *  VerseItem callers (player QuranView, ContinuousListView,
-         *  ReadingPageView) — intentional: a fork's reflections surface in
-         *  every verse-list context. The noop + the toggle/provider gates
-         *  inside the component keep it free for forks that don't opt in. */}
-        <VerseRowReflections // @ai — a verse row: per Hafs verse it owns
-          unitRow={unitRow} // @ai
-          surahNumber={verse.surah_number}
-          ayahNumber={verse.ayah_number}
-        />
+         *  ReadingPageView) — intentional: reflections surface in every
+         *  verse-list context. With the toggle off (the default) a row pays
+         *  one store subscription; see AyahCommunityReflections.tsx. */}
+        {/* @ai — the card hands its link to this row (a11y action) */}
+        <ReflectionLinkContext.Provider value={reflectionLinks.register}>
+          <VerseRowReflections // @ai — a verse row: per Hafs verse it owns
+            unitRow={unitRow} // @ai
+            surahNumber={verse.surah_number}
+            ayahNumber={verse.ayah_number}
+            rowKey={verseKey} // @ai — the list's key, for its visibility
+          />
+        </ReflectionLinkContext.Provider>
         {/* @ai — the transliteration spells the Hafs reading: never under a
          *  rewayah's text, where it would read as that rewayah's. */}
         {showTransliteration && isHafsText && verse.transliteration && (
@@ -863,13 +844,13 @@ export const VerseItem = memo<VerseItemProps>(
             <FormattedTextRenderer
               text={verse.translation}
               baseStyle={translationStyle}
-              onFootnotePress={handleFootnotePress}
+              onFootnotePress={toggleFootnote}
             />
 
             {/* Display Translation Source */}
             {verse.translation && (
               <Text style={translationSourceStyle}>
-                {translationName ?? 'Saheeh International'}
+                {translationSourceName}
               </Text>
             )}
           </View>
@@ -887,7 +868,7 @@ export const VerseItem = memo<VerseItemProps>(
             transliterationStyle={transliterationStyle}
             translationSourceStyle={translationSourceStyle}
             noteStyle={unitNoteStyle}
-            translationName={translationName}
+            translationName={translationSourceName}
             onFootnotePress={toggleFootnote}
           />
         ) : null}

@@ -58,6 +58,9 @@ jest.mock('expo-router', () => {
       getRootState: () => ({key: 'root', index: 0, routes: [{name: '(tabs)'}]}),
       dispatch: jest.fn(),
     }),
+    // The QF page_view reporter in AnalyticsConnector. @ai
+    usePathname: () => '/',
+    useSegments: () => [],
   };
 });
 jest.mock('expo-share-intent', () => ({
@@ -124,6 +127,20 @@ jest.mock('@/components/modals/WhatsNewOnboarding', () => ({
   WhatsNewModal: () => null,
 }));
 jest.mock('@/components/DevMenu', () => ({DevMenu: () => null}));
+// QF account sync: signed out, with its scope settled, as on a launch with
+// no account.
+jest.mock('@/providers/BayaanAuthProvider', () => ({
+  BayaanAuthProvider: mockChildren,
+}));
+jest.mock('@/components/auth/QfSyncLifecycleBridge', () => ({
+  QfSyncLifecycleBridge: () => null,
+}));
+jest.mock('@/components/notifications/ReminderNotificationsBridge', () => ({
+  ReminderNotificationsBridge: () => null,
+}));
+jest.mock('@/hooks/useAccountScopeSettled', () => ({
+  useAccountScopeSettled: () => true,
+}));
 jest.mock('react-native-actions-sheet', () => ({
   SheetProvider: mockChildren,
   SheetManager: {show: jest.fn()},

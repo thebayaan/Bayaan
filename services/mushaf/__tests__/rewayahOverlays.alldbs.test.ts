@@ -8,7 +8,7 @@
  *
  * The directory holds dk_words_<id>.db (warsh, qaloon, bazzi, qumbul, doori,
  * soosi, shouba) and/or digital-khatt-v2.db (Hafs), optionally <id>-diff.json
- * next to them ('bundled' = data/mushaf/digitalkhatt). The layout DB and the
+ * next to them ('bundled' = data/mushaf/digitalkhatt). The generated layout and
  * Hafs QPC tajweed JSON always come from the repo.
  *
  * Per line it asserts: spans index exactly into the getLineText string (one
@@ -27,6 +27,7 @@
  */
 import * as path from 'path';
 import * as fs from 'fs';
+import {loadPageLineRows} from '../mushafTables';
 
 jest.mock('@react-native-async-storage/async-storage', () =>
   require('@react-native-async-storage/async-storage/jest/async-storage-mock'),
@@ -153,12 +154,7 @@ function readRows(file: string, sql: string): Record<string, unknown>[] {
 }
 
 run('overlay walkers on every line of every words DB (local only)', () => {
-  const layoutRows = DB_DIR
-    ? (readRows(
-        path.join(DK_DIR, 'digital-khatt-15-lines.db'),
-        'SELECT * FROM pages ORDER BY page_number, line_number',
-      ) as unknown as DKLine[])
-    : [];
+  const layoutRows = DB_DIR ? loadPageLineRows() : [];
   const linesByPage = new Map<number, DKLine[]>();
   for (const line of layoutRows) {
     const list = linesByPage.get(line.page_number);

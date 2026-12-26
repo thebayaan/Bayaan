@@ -1,5 +1,8 @@
 // Import version information from Git-based generator
 const versionInfo = require('./scripts/generate-version');
+const {
+  assertNoForbiddenPublicBayaanAuthEnv,
+} = require('./config/bayaanAuth.build');
 
 // Get version string
 const getVersionString = () => versionInfo.semanticVersion;
@@ -21,6 +24,8 @@ const IOS_BUNDLE_ID = process.env.IOS_BUNDLE_ID ?? 'com.bayaan.app';
 const ASSOCIATED_DOMAIN = process.env.EXPO_PUBLIC_ASSOCIATED_DOMAIN;
 const PRIVACY_POLICY_URL =
   process.env.EXPO_PUBLIC_PRIVACY_POLICY_URL ?? 'https://thebayaan.com/privacy';
+
+assertNoForbiddenPublicBayaanAuthEnv(process.env);
 
 // @ai-start
 module.exports = {
@@ -176,6 +181,7 @@ module.exports = {
       : {enabled: false},
     plugins: [
       'expo-router',
+      'expo-secure-store',
       [
         'expo-build-properties',
         {

@@ -1,4 +1,5 @@
 import React, {useState, useCallback, useRef} from 'react';
+import {qfAction, qfAyahKey} from '@/services/analytics/qf/qfAction'; // @ai
 import {
   View,
   Text,
@@ -24,6 +25,7 @@ import {SheetManager} from 'react-native-actions-sheet';
 import Color from 'color';
 import {useCollectionNativeHeader} from '@/hooks/useCollectionNativeHeader';
 import type {VerseBookmark} from '@/types/verse-annotations';
+import {useQfSyncStore} from '@/store/qfSyncStore';
 import {useMushafSettingsStore} from '@/store/mushafSettingsStore';
 import {getRewayahShortLabel} from '@/utils/rewayahLabels';
 import {showToast} from '@/utils/toastUtils';
@@ -68,6 +70,11 @@ const BookmarksScreen = () => {
   const [bookmarks, setBookmarks] = useState<BookmarkData[]>([]);
   const [loading, setLoading] = useState(true);
   const scrollY = useRef(new RNAnimated.Value(0)).current;
+  const loadRequestRef = useRef(0);
+  const activeScopeKey = useQfSyncStore(
+    state => state.activeAccountId ?? 'guest',
+  );
+  const dataRevision = useQfSyncStore(state => state.dataRevision);
   // Ignore taps while a bookmark is opening: a second tap during the rewayah
   // load would start a competing switch.
   const openingRef = useRef(false); // @ai
@@ -79,6 +86,8 @@ const BookmarksScreen = () => {
   });
 
   const loadBookmarks = useCallback(async () => {
+    const requestId = ++loadRequestRef.current;
+    const requestDataRevision = dataRevision;
     try {
       // @ai `loading` starts true and is not raised again: coming back from
       // the mushaf refreshes the list in place instead of blanking it to
@@ -95,32 +104,58 @@ const BookmarksScreen = () => {
               }),
         };
       });
-      setBookmarks(enriched);
+      if (
+        requestId === loadRequestRef.current &&
+        useQfSyncStore.getState().dataRevision === requestDataRevision &&
+        (useQfSyncStore.getState().activeAccountId ?? 'guest') ===
+          activeScopeKey
+      ) {
+        setBookmarks(enriched);
+      }
     } catch (error) {
       console.error('Failed to load bookmarks:', error);
     } finally {
-      setLoading(false);
+      if (requestId === loadRequestRef.current) setLoading(false);
     }
-  }, []);
+  }, [activeScopeKey, dataRevision]);
 
   useFocusEffect(
     useCallback(() => {
       openingRef.current = false; // @ai: ignores taps after one opened the reader
       loadBookmarks();
+      return () => {
+        loadRequestRef.current += 1;
+      };
     }, [loadBookmarks]),
   );
 
-  const handleRemoveBookmark = useCallback(async (bookmark: VerseBookmark) => {
-    await verseAnnotationService.removeBookmark(bookmark.verseKey);
-    useVerseAnnotationsStore.getState().removeBookmark(bookmark.verseKey);
-    setBookmarks(prev => prev.filter(b => b.bookmark.id !== bookmark.id));
-  }, []);
+  const handleRemoveBookmark = useCallback(
+    async (bookmark: VerseBookmark) => {
+      if (
+        (useQfSyncStore.getState().activeAccountId ?? 'guest') !==
+        activeScopeKey
+      ) {
+        return;
+      }
+      await verseAnnotationService.runInScope(async operation => {
+        await operation.removeBookmark(bookmark.verseKey);
+        // @ai-start
+        qfAction('bookmark_removed', {ayah_key: qfAyahKey(bookmark.verseKey)});
+        // @ai-end
+        if (!operation.isCurrent()) return;
+        useVerseAnnotationsStore.getState().removeBookmark(bookmark.verseKey);
+        setBookmarks(prev => prev.filter(b => b.bookmark.id !== bookmark.id));
+      });
+    },
+    [activeScopeKey],
+  );
 
   // @ai-start
   const handleOpenBookmark = useCallback(
     (bookmark: VerseBookmark) => {
       if (openingRef.current) return;
       openingRef.current = true;
+      qfAction('bookmark_opened', {ayah_key: qfAyahKey(bookmark.verseKey)});
       router.push({
         pathname: '/mushaf',
         params: savedVerseRouteParams(bookmark),
