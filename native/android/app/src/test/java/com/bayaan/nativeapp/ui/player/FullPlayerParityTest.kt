@@ -743,6 +743,41 @@ class FullPlayerParityTest {
     }
 
     @Test
+    fun theOpenOptionsStayWithTheirRecordingWhenTheNextOneBegins() = withEngine { engine, i18n ->
+        RustBayaanRepository(nativeEngine = engine, ioDispatcher = Dispatchers.Unconfined).use { repository ->
+            var state by mutableStateOf(playing(track(111), track(110), index = 0).copy(activeVerseKey = VerseKey(111, 3)))
+            val opened = mutableListOf<Pair<Int, Int>>()
+            composeRule.setContent {
+                Shell(engine, i18n, repository = repository) {
+                    FullPlayerSheet(
+                        state,
+                        PlayerActions(onJumpToMushaf = { surah, ayah -> opened += surah to ayah }),
+                        onDismiss = {},
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithContentDescription("More options").performClick()
+            composeRule.waitForIdle()
+            state = playing(track(111), track(110), index = 1).copy(activeVerseKey = VerseKey(110, 2))
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithText("Add to Loved").performClick()
+            composeRule.waitForIdle()
+            assertEquals(listOf(111), runBlocking { repository.listFavoriteSurahs() }.map { it.surahNumber.toInt() })
+            composeRule.onNodeWithText("Remove from Loved").assertExists()
+
+            // The verse is one of the surah that plays now.
+            composeRule.onNodeWithText("Open in mushaf").performClick()
+            composeRule.waitForIdle()
+            assertEquals(listOf(111 to 1), opened)
+
+            chooseOption("Learn About Surah")
+            composeRule.onNodeWithText("About An-Nasr").assertExists()
+        }
+    }
+
+    @Test
     fun openInMushafLightsNoVerseWhenNoneIsRecited() = withEngine { engine, i18n ->
         val surahs = mutableListOf<Int>()
         val verses = mutableListOf<Pair<Int, Int>>()

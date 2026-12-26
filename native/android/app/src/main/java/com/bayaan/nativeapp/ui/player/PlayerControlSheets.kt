@@ -10,6 +10,7 @@ import com.bayaan.nativeapp.core.BayaanRepository
 import com.bayaan.nativeapp.core.PlayerActions
 import com.bayaan.nativeapp.core.PlayerUiState
 import com.bayaan.nativeapp.core.RepeatStudioUiState
+import com.bayaan.nativeapp.core.RustQuranMetadata
 import com.bayaan.nativeapp.core.model.AudioSourceKind
 import com.bayaan.nativeapp.core.model.AudioTrack
 import com.bayaan.nativeapp.core.model.LanguageCode
@@ -39,14 +40,10 @@ internal fun PlayerControlSheets(
     track: AudioTrack,
     prefs: UserPreferences,
     useTabletOptionsDropdown: Boolean,
-    uploadId: String?,
-    trackText: PlayerTrackText,
-    surahMeta: SurahMeta?,
+    /** The surah whose text was asked for; the player may have gone on to the next one since. */
+    aboutSurah: SurahMeta?,
     strings: BayaanStrings,
-    options: List<PlayerOption>,
-    download: TrackDownload,
-    isLoved: Boolean,
-    handleSelectOption: (PlayerOption) -> Unit,
+    optionsOf: @Composable (AudioTrack) -> PlayerTrackOptions,
     repository: BayaanRepository?,
     isTablet: Boolean,
     shell: PlayerShell,
@@ -119,17 +116,21 @@ internal fun PlayerControlSheets(
         }
         PlayerSheet.OPTIONS -> {
             if (!useTabletOptionsDropdown) {
+                // They stay with the recording they were opened for when the next one begins.
+                val opened = optionsOf(remember { track })
+                val uploadId = uploadIdOf(opened.track.id)
+                val surah = remember(opened.track.surah) { opened.track.surah?.let(RustQuranMetadata::surahById) }
                 PlayerOptionsSheet(
-                    title = if (surahId == null && uploadId != null) track.title else trackText.title,
+                    title = if (surah == null && uploadId != null) opened.track.title else opened.text.title,
                     subtitle = when {
-                        uploadId == null -> trackText.artist
-                        surahMeta != null -> surahMeaningOrNull(surahMeta, strings.isRtl).orEmpty()
+                        uploadId == null -> opened.text.artist
+                        surah != null -> surahMeaningOrNull(surah, strings.isRtl).orEmpty()
                         else -> strings.get("sheets:uploads.upload", fallback = "Upload")
                     },
-                    options = options,
-                    download = download,
-                    isLoved = isLoved,
-                    onSelect = handleSelectOption,
+                    options = opened.options,
+                    download = opened.download,
+                    isLoved = opened.isLoved,
+                    onSelect = opened.onSelect,
                     onDismiss = { overlay = overlay.reduce(PlayerOverlayEvent.CloseSheet) },
                 )
             }
@@ -155,11 +156,9 @@ internal fun PlayerControlSheets(
             )
         }
         PlayerSheet.ABOUT_SURAH -> {
-            // Someone reads it: it stays with its surah when the next one begins.
-            val about = remember { surahMeta }
-            if (about != null) {
+            if (aboutSurah != null) {
                 AboutSurahSheet(
-                    surah = about,
+                    surah = aboutSurah,
                     onDismiss = { overlay = overlay.reduce(PlayerOverlayEvent.CloseSheet) },
                 )
             }

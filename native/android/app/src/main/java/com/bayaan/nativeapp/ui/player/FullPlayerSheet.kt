@@ -43,15 +43,16 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.bayaan.core.ffi.FfiAudioChannel
-import com.bayaan.core.ffi.FfiUserDataDomain
 import com.bayaan.nativeapp.analytics.currentAnalyticsEvents
 import com.bayaan.nativeapp.core.AudioCommand
 import com.bayaan.nativeapp.core.PlayerActions
 import com.bayaan.nativeapp.core.PlayerUiState
 import com.bayaan.nativeapp.core.RustQuranMetadata
 import com.bayaan.nativeapp.core.TimingLoadStatus
+import com.bayaan.nativeapp.core.model.AudioTrack
 import com.bayaan.nativeapp.core.model.LanguageCode
 import com.bayaan.nativeapp.core.model.RewayahId
+import com.bayaan.nativeapp.core.model.SurahMeta
 import com.bayaan.nativeapp.core.model.UserPreferences
 import com.bayaan.nativeapp.i18n.BayaanStrings
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
@@ -66,17 +67,13 @@ import com.bayaan.nativeapp.ui.components.OptionsSurfaceKind
 import com.bayaan.nativeapp.ui.mushaf.shownIn
 import com.bayaan.nativeapp.ui.player.sheets.RepeatSeed
 import com.bayaan.nativeapp.ui.reciters.PlaylistPickerDialog
-import com.bayaan.nativeapp.ui.surahs.resolveDownloadExecutor
 import com.bayaan.nativeapp.ui.theme.Bayaan
 import com.bayaan.nativeapp.ui.theme.BayaanDimens
 import com.bayaan.nativeapp.ui.theme.InterfaceDensity
 import com.bayaan.nativeapp.ui.theme.RealDensity
 import com.bayaan.nativeapp.ui.theme.inWindowDp
 import com.bayaan.nativeapp.ui.uploads.UserUpload
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 /** From this width the player shows two columns (`PLAYER_EXPANDED_MIN_WIDTH`). */
 
@@ -190,13 +187,18 @@ fun FullPlayerSheet(
     }
     val reciterId = track.reciterId?.takeIf { it.isNotBlank() }
     // An upload can name a reciter of the user's own, who has no profile.
-    val hasReciterProfile = reciterId != null && (uploadId == null || details?.reciter != null)
-    val openReciter: (() -> Unit)? = shell.openReciter?.takeIf { hasReciterProfile }?.let { open ->
-        {
-            onDismiss()
-            open(reciterId.orEmpty())
+    fun reciterOpener(of: AudioTrack, ofDetails: PlayerTrackDetails?): (() -> Unit)? {
+        val id = of.reciterId?.takeIf { it.isNotBlank() } ?: return null
+        if (uploadIdOf(of.id) != null && ofDetails?.reciter == null) return null
+        return shell.openReciter?.let { open ->
+            {
+                onDismiss()
+                open(id)
+            }
         }
     }
+    val hasReciterProfile = reciterId != null && (uploadId == null || details?.reciter != null)
+    val openReciter = reciterOpener(track, details)
     val ambientActive = state.ambient.isEnabled && state.ambient.sound != null
     val repeatStudioActive = state.repeatStudio.isActive ||
         (state.activeChannel == FfiAudioChannel.MUSHAF &&
@@ -258,13 +260,12 @@ fun FullPlayerSheet(
     }
 
     val latestState by rememberUpdatedState(state)
+    val tellOtherSurah: () -> Unit = {
+        Toast.makeText(context, strings.get("native:playFromHere.otherSurah"), Toast.LENGTH_SHORT).show()
+    }
     // A verse of the surah before must not be played or repeated in the next one.
     val isOfPlayingSurah: (PlayerVerseSelection) -> Boolean = { selection ->
-        (selection.verseKey.surah == surahId).also { isPlaying ->
-            if (!isPlaying) {
-                Toast.makeText(context, strings.get("native:playFromHere.otherSurah"), Toast.LENGTH_SHORT).show()
-            }
-        }
+        (selection.verseKey.surah == surahId).also { isPlaying -> if (!isPlaying) tellOtherSurah() }
     }
     val playFromVerse: (PlayerVerseSelection) -> Unit = { selection ->
         when {
@@ -303,131 +304,67 @@ fun FullPlayerSheet(
         }
     }
 
-    // Loving needs a surah and a reciter: Loved cannot show anything else.
-    val canLove = surahId != null && reciterId != null
-    var isLoved by remember(track.id) { mutableStateOf(false) }
-    val lovedRevision = rememberUserDataRevision(repository, FfiUserDataDomain.LOVED_TRACKS)
-    LaunchedEffect(repository, track.id, surahId, reciterId, track.rewayahId, lovedRevision) {
-        if (repository == null || surahId == null || !canLove) {
-            isLoved = false
-            return@LaunchedEffect
-        }
-        isLoved = try {
-            repository.listFavoriteSurahs().any { fav ->
-                PlayerFormat.matchesFavoriteSurah(
-                    favSurahNumber = fav.surahNumber.toInt(),
-                    favReciterId = fav.reciterId,
-                    favRewayatId = fav.rewayatId,
-                    surahId = surahId,
-                    reciterId = reciterId,
-                    rewayatId = track.rewayahId,
-                    favUserRecitationId = fav.userRecitationId,
-                    uploadId = uploadId,
-                )
-            }
-        } catch (cancel: CancellationException) {
-            throw cancel
-        } catch (_: Throwable) {
-            false
-        }
-    }
-
-    val handleToggleLove: () -> Unit = {
-        if (surahId != null && canLove) {
-            isLoved = !isLoved
-            coroutineScope.launch {
-                try {
-                    // An upload is loved as itself: by its own id and without a rewayah (`toggleTrackLoved`).
-                    repository?.toggleFavoriteSurah(
-                        surahNumber = surahId,
-                        reciterId = reciterId,
-                        rewayatId = track.rewayahId.takeIf { uploadId == null },
-                        userRecitationId = uploadId,
-                        nowMs = System.currentTimeMillis(),
-                    )?.let {
-                        isLoved = it
-                        analyticsEvents?.favoriteToggled(surahId, reciterId.orEmpty(), isAdded = it)
-                    }
-                } catch (cancel: CancellationException) {
-                    throw cancel
-                } catch (_: Throwable) {
-                    // Keep optimistic toggle if UserDb is unavailable in isolated previews.
-                }
-            }
-        }
-    }
-
-    val download = rememberTrackDownload(repository, track)
-    var requestedDownload by remember { mutableStateOf<String?>(null) }
-    val showDownloadFailure: () -> Unit = {
-        requestedDownload = null
-        val title = strings.format(
-            "sheets:options.downloadFailedTitle",
-            mapOf("surah" to trackText.title),
-            fallback = "Couldn't download ${trackText.title}",
-        )
-        val hint = strings.get(
-            "sheets:options.downloadFailedHint",
-            fallback = "Check your internet connection and try again.",
-        )
-        Toast.makeText(context, "$title: $hint", Toast.LENGTH_LONG).show()
-    }
-    LaunchedEffect(download.hasFailed) {
-        if (download.hasFailed && requestedDownload == track.id) showDownloadFailure()
-    }
-    val handleDownload: () -> Unit = {
-        val downloads = resolveDownloadExecutor(context, null)
-        if (downloads != null && surahId != null && reciterId != null) {
-            requestedDownload = track.id
-            coroutineScope.launch {
-                val queued = withContext(Dispatchers.IO) {
-                    runCatching {
-                        downloads.enqueueSurah(
-                            reciterId = reciterId,
-                            rewayatId = track.rewayahId,
-                            surah = surahId,
-                            title = trackText.title,
-                            subtitle = trackText.artist,
-                        )
-                    }
-                }
-                if (queued.isFailure) showDownloadFailure()
-            }
-        }
-    }
-
-    val options = playerOptionsFor(track, canOpenReciter = openReciter != null)
-    val handleSelectOption: (PlayerOption) -> Unit = { option ->
-        // The love and download rows show their result in place.
-        if (option != PlayerOption.LOVE && option != PlayerOption.DOWNLOAD) {
-            overlay = overlay.reduce(PlayerOverlayEvent.CloseSheet)
-        }
+    var aboutSurah by remember { mutableStateOf<SurahMeta?>(null) }
+    val selectOption: (PlayerOption, AudioTrack, PlayerTrackDetails?) -> Unit = { option, chosen, chosenDetails ->
+        overlay = overlay.reduce(PlayerOverlayEvent.CloseSheet)
+        val isPlaying = chosen.id == track.id
+        val chosenSurah = chosen.surah
+        val chosenReciter = chosen.reciterId?.takeIf { it.isNotBlank() }
         when (option) {
-            PlayerOption.EDIT_DETAILS -> editedUpload = details?.upload
-            PlayerOption.DOWNLOAD -> handleDownload()
+            PlayerOption.EDIT_DETAILS -> editedUpload = chosenDetails?.upload
             PlayerOption.ADD_TO_COLLECTION ->
-                if (surahId != null && reciterId != null) {
+                if (chosenSurah != null && chosenReciter != null) {
                     // As in React Native, an upload is stored without a rewayah: its own id names it.
-                    playlistPick = PlaylistPick(surahId, reciterId, track.rewayahId.takeIf { uploadId == null }, uploadId)
+                    val upload = uploadIdOf(chosen.id)
+                    playlistPick = PlaylistPick(chosenSurah, chosenReciter, chosen.rewayahId.takeIf { upload == null }, upload)
                 }
-            PlayerOption.LOVE -> handleToggleLove()
-            PlayerOption.SHARE -> shareRecording(context, strings, track, details, positionMs())
-            PlayerOption.GO_TO_RECITER -> openReciter?.invoke()
-            PlayerOption.ABOUT_SURAH ->
+            PlayerOption.SHARE ->
+                shareRecording(context, strings, chosen, chosenDetails, if (isPlaying) positionMs() else 0L)
+            PlayerOption.GO_TO_RECITER -> reciterOpener(chosen, chosenDetails)?.invoke()
+            PlayerOption.ABOUT_SURAH -> {
+                aboutSurah = chosenSurah?.let(RustQuranMetadata::surahById)
                 overlay = overlay.reduce(PlayerOverlayEvent.OpenSheet(PlayerSheet.ABOUT_SURAH))
+            }
             PlayerOption.OPEN_MUSHAF ->
-                if (surahId != null) {
-                    val ayah = state.activeVerseKey?.ayah
+                if (chosenSurah != null) {
+                    val ayah = state.activeVerseKey?.ayah?.takeIf { isPlaying }
                     val openSurah = shell.openSurahInMushaf
-                    if (ayah == null && openSurah != null) openSurah(surahId) else actions.onJumpToMushaf(surahId, ayah ?: 1)
+                    if (ayah == null && openSurah != null) {
+                        openSurah(chosenSurah)
+                    } else {
+                        actions.onJumpToMushaf(chosenSurah, ayah ?: 1)
+                    }
                 }
-            PlayerOption.REPEAT -> openRepeatStudio(null)
+            PlayerOption.REPEAT -> if (isPlaying) openRepeatStudio(null) else tellOtherSurah()
+            // These show their result in their own row.
+            PlayerOption.DOWNLOAD, PlayerOption.LOVE -> Unit
         }
     }
+    val trackOptions = rememberPlayerTrackOptions(
+        track = track,
+        text = trackText,
+        canOpenReciter = openReciter != null,
+        onSelect = { option -> selectOption(option, track, details) },
+    )
+    // On phones the options stay with the recording they were opened for (`player-options` payload).
+    val optionsOf: @Composable (AudioTrack) -> PlayerTrackOptions = { opened ->
+        if (opened.id == track.id) {
+            trackOptions
+        } else {
+            val openedDetails = rememberTrackDetails(opened, detailsRevision)
+            rememberPlayerTrackOptions(
+                track = opened,
+                text = rememberPlayerTrackText(opened, openedDetails, strings),
+                canOpenReciter = reciterOpener(opened, openedDetails) != null,
+                onSelect = { option -> selectOption(option, opened, openedDetails) },
+            )
+        }
+    }
+    val options = trackOptions.options
     val optionMenuEntries: List<BayaanMenuEntry> = options
         .partition { it != PlayerOption.OPEN_MUSHAF && it != PlayerOption.REPEAT }
-        .let { (trackOptions, playbackOptions) ->
-            listOf("player_options_track" to trackOptions, "player_options_playback" to playbackOptions)
+        .let { (recordingOptions, playbackOptions) ->
+            listOf("player_options_track" to recordingOptions, "player_options_playback" to playbackOptions)
         }
         .filter { (_, group) -> group.isNotEmpty() }
         .map { (id, group) ->
@@ -436,10 +373,10 @@ fun FullPlayerSheet(
                 items = group.map { option ->
                     BayaanMenuItem(
                         id = option.id,
-                        title = playerOptionTitle(option, strings, download, isLoved),
+                        title = playerOptionTitle(option, strings, trackOptions.download, trackOptions.isLoved),
                         checked = option == PlayerOption.REPEAT && repeatStudioActive,
                         enabled = option != PlayerOption.DOWNLOAD ||
-                            (!download.isDownloaded && download.progress == null),
+                            (!trackOptions.download.isDownloaded && trackOptions.download.progress == null),
                     )
                 },
             )
@@ -472,9 +409,9 @@ fun FullPlayerSheet(
             state = state,
             positionMs = positionMs,
             actions = actions,
-            isLoved = isLoved,
-            handleToggleLove = handleToggleLove,
-            canLove = canLove,
+            isLoved = trackOptions.isLoved,
+            handleToggleLove = trackOptions.toggleLove,
+            canLove = trackOptions.canLove,
             openReciter = openReciter,
             numbering = numbering,
             ambientActive = ambientActive,
@@ -593,7 +530,7 @@ fun FullPlayerSheet(
             showOptions = options.isNotEmpty(),
             optionsMenuExpanded = useTabletOptionsDropdown && overlay.sheet == PlayerSheet.OPTIONS,
             optionsMenuEntries = optionMenuEntries,
-            onSelectOption = { id -> options.firstOrNull { it.id == id }?.let(handleSelectOption) },
+            onSelectOption = { id -> options.firstOrNull { it.id == id }?.let(trackOptions.onSelect) },
             onDismissOptionsMenu = { overlay = overlay.reduce(PlayerOverlayEvent.CloseSheet) },
             modifier = cardModifier.playerDismissHandle(dismissDrag).testTag("player_header"),
         )
@@ -603,7 +540,7 @@ fun FullPlayerSheet(
             onOptions = { overlay = overlay.reduce(PlayerOverlayEvent.OpenSheet(PlayerSheet.OPTIONS)) },
             menuExpanded = useTabletOptionsDropdown && overlay.sheet == PlayerSheet.OPTIONS,
             menuEntries = optionMenuEntries,
-            onSelectOption = { id -> options.firstOrNull { it.id == id }?.let(handleSelectOption) },
+            onSelectOption = { id -> options.firstOrNull { it.id == id }?.let(trackOptions.onSelect) },
             onDismissMenu = { overlay = overlay.reduce(PlayerOverlayEvent.CloseSheet) },
         )
     }
@@ -684,8 +621,8 @@ fun FullPlayerSheet(
                         rewayah = rememberTrackRewayahLabel(track, details),
                         numbering = numbering,
                         language = language,
-                        isLoved = isLoved,
-                        onToggleLove = handleToggleLove.takeIf { canLove },
+                        isLoved = trackOptions.isLoved,
+                        onToggleLove = trackOptions.toggleLove.takeIf { trackOptions.canLove },
                         onOpenReciter = openReciter,
                         isRepeatStudioActive = repeatStudioActive,
                         isAmbientActive = ambientActive,
@@ -753,14 +690,9 @@ fun FullPlayerSheet(
         track = track,
         prefs = prefs,
         useTabletOptionsDropdown = useTabletOptionsDropdown,
-        uploadId = uploadId,
-        trackText = trackText,
-        surahMeta = surahMeta,
+        aboutSurah = aboutSurah,
         strings = strings,
-        options = options,
-        download = download,
-        isLoved = isLoved,
-        handleSelectOption = handleSelectOption,
+        optionsOf = optionsOf,
         repository = repository,
         isTablet = isTablet,
         shell = shell,
