@@ -922,6 +922,10 @@ jobs:
           ./scripts/smoke-ios.sh "$app" "$RUNNER_TEMP/screens/ios17-ipad" 'iPad Air' || result=1
           exit "$result"
 
+      - name: iOS 17 was not tried
+        if: always() && steps.ios17.outcome == 'failure'
+        run: echo "::warning::iOS 17 could not be downloaded, so the app was not opened on it."
+
       # The second one skips itself from iOS 26 on, where the system draws the bars.
       - name: Walk through the app on iOS 18
         if: always() && steps.build.outcome == 'success'
