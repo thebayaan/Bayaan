@@ -95,12 +95,10 @@ jobs:
       - name: Build the app
         uses: ./native/ci/android-app
 
-      # The image of Android 13 with Google's services hangs when the window changes size.
       - name: Start the emulator
         uses: ./native/ci/android-emulator
         with:
           api: ${{ matrix.api }}
-          target: ${{ matrix.api == 33 && 'default' || 'google_apis' }}
 
       - name: Open the app in the emulator
         id: smoke
