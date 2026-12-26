@@ -245,7 +245,9 @@ extension FullPlayerView {
         positionMs: UInt64,
         engine: any BayaanEngineProtocol
     ) -> URL? {
+        // An upload can be tagged with a reciter of the catalogue, whose own recording the link would name.
         guard track.source != .adhkar,
+              !track.id.hasPrefix("upload-"),
               let surah = track.surah,
               let reciterId = track.reciterId,
               let rewayatId = track.rewayahId,
