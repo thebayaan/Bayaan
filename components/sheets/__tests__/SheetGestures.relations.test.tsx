@@ -65,7 +65,7 @@ jest.mock('react-native-actions-sheet/dist/src/context', () => ({
 import {GestureHandlerRootView} from 'react-native-gesture-handler';
 import {
   SheetFooter,
-  SheetNoDrag,
+  SheetNestedScrollView,
   SheetScrollView,
 } from '@/components/sheets/SheetGestures';
 
@@ -142,11 +142,11 @@ it('runs a sheet scroll view with the sheet drag at the top, and makes the drag 
   });
 });
 
-it('makes the sheet drag wait for touches on a no-drag area', async () => {
+it('makes the sheet drag wait for touches on a nested list', async () => {
   await render(
-    <SheetNoDrag>
+    <SheetNestedScrollView>
       <Text>Next</Text>
-    </SheetNoDrag>,
+    </SheetNestedScrollView>,
   );
   const relations = nativeViewRelations();
   expect(relations?.blocksHandlers).toEqual([SHEET_DRAG_TAG]);

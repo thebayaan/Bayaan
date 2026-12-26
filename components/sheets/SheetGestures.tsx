@@ -13,7 +13,6 @@ import {
   GestureDetector,
   LegacyFlatList,
   LegacyScrollView,
-  NativeViewGestureHandler,
   useLongPressGesture,
 } from 'react-native-gesture-handler';
 // The sheet's drag gesture. The package reads it from this context for its
@@ -42,8 +41,8 @@ import {usePanGestureContext} from 'react-native-actions-sheet/dist/src/context'
 // when it starts, cancels the press under the finger, so a tap that moves
 // 5pt is lost. `SheetFooter` holds the buttons a sheet ends with (Play,
 // Start, Done, Save) and claims their touches, so a tap on them that
-// wobbles is still a tap. `SheetNoDrag` keeps the drag off a list that
-// scrolls by itself inside a sheet.
+// wobbles is still a tap. `SheetNestedScrollView` is a list with a height
+// of its own inside a `SheetScrollView`.
 //
 // The sheet itself must not stretch up while content scrolls, so phone
 // sheets turn off its overdraw (see AdaptiveActionSheet).
@@ -181,24 +180,37 @@ export function SheetFlatList<ItemT>({
   );
 }
 
+// @ai-start
+export type SheetNestedScrollViewProps = Omit<
+  SheetScrollViewProps,
+  'nestedScrollEnabled' | 'bounces'
+>;
+
 /**
- * A list that scrolls by itself inside a sheet (one in React Native's own
- * ScrollView, nested in the sheet's). The sheet's drag waits for its
- * touches to end, so the list scrolls in either direction and a drag on it
- * never moves the sheet.
+ * A list with a height of its own inside a `SheetScrollView`. The sheet's
+ * drag waits for its touches to end, so the list scrolls in either
+ * direction and a drag on it never moves the sheet.
  *
- * Not for buttons: the drag only waits until the finger lifts, so on iOS
- * a tap that moved 5pt may start it then, and starting cancels the press.
- * Buttons go in a `SheetFooter`.
+ * It is Gesture Handler's scroll view on purpose. On Android a React Native
+ * ScrollView does not scroll inside a sheet, also not in a
+ * NativeViewGestureHandler that holds the sheet's drag off.
  */
-export function SheetNoDrag({children, ...props}: ViewProps) {
+export function SheetNestedScrollView({
+  ref,
+  ...props
+}: SheetNestedScrollViewProps) {
   const drag = useSheetDrag();
   return (
-    <NativeViewGestureHandler blocksHandlers={blocking(drag.tag)}>
-      <View {...props}>{children}</View>
-    </NativeViewGestureHandler>
+    <LegacyScrollView
+      {...props}
+      ref={ref}
+      nestedScrollEnabled
+      bounces={false}
+      blocksHandlers={blocking(drag.tag)}
+    />
   );
 }
+// @ai-end
 
 /**
  * The footer's claim: active as the finger lands (no hold time), held

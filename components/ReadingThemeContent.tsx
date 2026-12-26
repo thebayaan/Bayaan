@@ -79,12 +79,15 @@ const SPACEWIDTH = 100;
 interface ReadingThemeContentProps {
   onBack: () => void;
   contentInsetAdjustmentBehavior?: ScrollViewProps['contentInsetAdjustmentBehavior'];
+  /** A sheet passes its own ScrollView, or Android does not scroll. @ai */
+  ScrollComponent?: React.ComponentType<ScrollViewProps>;
 }
 
 // @ai-start
 export const ReadingThemeContent: React.FC<ReadingThemeContentProps> = ({
   onBack,
   contentInsetAdjustmentBehavior,
+  ScrollComponent = ScrollView,
 }) => {
   const {theme, themeMode, setThemeMode} = useTheme();
   const styles = useMemo(() => createStyles(theme), [theme]);
@@ -183,7 +186,7 @@ export const ReadingThemeContent: React.FC<ReadingThemeContentProps> = ({
   const fontMgr = fontsReady ? subscribedFontMgr : null;
 
   return (
-    <ScrollView
+    <ScrollComponent
       showsVerticalScrollIndicator={false}
       contentInsetAdjustmentBehavior={contentInsetAdjustmentBehavior}
       contentContainerStyle={styles.container}>
@@ -257,7 +260,7 @@ export const ReadingThemeContent: React.FC<ReadingThemeContentProps> = ({
           );
         })}
       </View>
-    </ScrollView>
+    </ScrollComponent>
   );
 };
 // @ai-end

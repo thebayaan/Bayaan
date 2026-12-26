@@ -6,13 +6,7 @@
  */
 
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react'; // @ai
-import {
-  View,
-  Text,
-  Pressable,
-  ScrollView as RNScrollView,
-  StyleSheet,
-} from 'react-native';
+import {View, Text, Pressable, StyleSheet} from 'react-native';
 import {ScaledSheet, moderateScale as ms} from '@/utils/scale';
 import {Ionicons} from '@expo/vector-icons';
 import Animated, {
@@ -26,7 +20,11 @@ import {useTheme} from '@/hooks/useTheme';
 import {Theme} from '@/utils/themeUtils';
 import {SheetProps, SheetManager} from 'react-native-actions-sheet';
 import ActionSheet from '@/components/sheets/AdaptiveActionSheet';
-import {SheetFooter, SheetNoDrag, SheetScrollView} from './SheetGestures';
+import {
+  SheetFooter,
+  SheetNestedScrollView, // @ai
+  SheetScrollView,
+} from './SheetGestures';
 import {
   useMushafPlayerStore,
   AvailableReciter,
@@ -133,15 +131,11 @@ const ACCORDION_MAX_HEIGHT = ms(240);
 const AccordionScrollList: React.FC<{children: React.ReactNode}> = ({
   children,
 }) => (
-  <SheetNoDrag>
-    <RNScrollView
-      style={{maxHeight: ACCORDION_MAX_HEIGHT}}
-      nestedScrollEnabled
-      showsVerticalScrollIndicator={false}
-      bounces={false}>
-      {children}
-    </RNScrollView>
-  </SheetNoDrag>
+  <SheetNestedScrollView // @ai
+    style={{maxHeight: ACCORDION_MAX_HEIGHT}}
+    showsVerticalScrollIndicator={false}>
+    {children}
+  </SheetNestedScrollView>
 );
 
 // ---------------------------------------------------------------------------

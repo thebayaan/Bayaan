@@ -52,7 +52,7 @@ jest.mock('@/components/sheets/SheetGestures', () => {
     SheetScrollView: (props: object) => (
       <MockScrollView {...props} testID="sheet-scroll" />
     ),
-    SheetNoDrag: MockView,
+    SheetNestedScrollView: MockScrollView,
     SheetFooter: (props: object) => (
       <MockView {...props} testID="sheet-footer" />
     ),
