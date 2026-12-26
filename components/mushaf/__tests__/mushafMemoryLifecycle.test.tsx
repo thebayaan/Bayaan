@@ -239,6 +239,7 @@ jest.mock('react-native-reanimated', () => {
 jest.mock('expo-router', () => ({
   useRouter: () => ({back: jest.fn()}),
   useNavigation: () => ({setOptions: jest.fn(), addListener: jest.fn()}),
+  useIsFocused: () => true,
 }));
 jest.mock('expo-router/react-navigation', () => ({useHeaderHeight: () => 0}));
 jest.mock('@/hooks/useTheme', () => ({

@@ -1,9 +1,10 @@
-import React, {useMemo, useState, useCallback} from 'react';
+import React, {useMemo, useState, useCallback, useSyncExternalStore} from 'react';
 import {View, Text, StyleSheet} from 'react-native';
 import {moderateScale, verticalScale} from '@/utils/scale';
 import {useTheme} from '@/hooks/useTheme';
 import {Theme} from '@/utils/themeUtils';
 import Color from 'color';
+import {digitalKhattDataService} from '@/services/mushaf/DigitalKhattDataService'; // @ai
 import {SheetScrollView} from './sheetGestures';
 import {HafsWordGrid} from './HafsWordGrid'; // @ai
 // @ai-start
@@ -119,6 +120,10 @@ export const WBWContent: React.FC<WBWContentProps> = ({
 
   // @ai-start
   // Reading time once the words can be drawn; the first Hafs verse shown.
+  const hafsWordsReady = useSyncExternalStore(
+    digitalKhattDataService.subscribeCacheChanges,
+    () => digitalKhattDataService.isRewayahReady('hafs'),
+  );
   useQfContentTime(
     hafsWordsReady && parts.length > 0
       ? {name: 'wbw_reading_time', props: {ayah_key: parts[0].verseKey}}
