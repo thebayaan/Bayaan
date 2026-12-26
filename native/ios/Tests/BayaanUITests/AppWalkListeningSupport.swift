@@ -216,6 +216,20 @@ extension AppWalkCase {
 
     func chooseInQueue(_ option: String, row: Int) {
         let more = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'queue_row_more_'")).element(boundBy: row)
+        // On a phone the controls lie over the lower rows and would take the tap.
+        let controls = element("player_love_button")
+        if UIDevice.current.userInterfaceIdiom == .phone, controls.exists, more.exists {
+            let window = app.windows.firstMatch
+            for _ in 0..<4 where more.frame.maxY > controls.frame.minY - 24 {
+                window.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.5)).press(
+                    forDuration: 0.05,
+                    thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.38)),
+                    withVelocity: .slow,
+                    thenHoldForDuration: 0.3
+                )
+                waitForStillScreen()
+            }
+        }
         tap(more, "the options of row \(row + 1) in the queue")
         tap(menuOption(option), "\(option) in the queue")
     }

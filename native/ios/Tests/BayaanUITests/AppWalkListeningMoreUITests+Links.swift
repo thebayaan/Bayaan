@@ -6,7 +6,12 @@ import XCTest
 extension AppWalkListeningMoreUITests {
     private func closeFullPlayer() {
         tap(element("player_close_button"), "the button that closes the player")
-        require(waitUntil(15) { !playPause.exists || !playPause.isHittable }, "the full player to close")
+        // Not `isHittable`, which fails the test when the button is on its way out.
+        let window = app.windows.firstMatch.frame
+        require(waitUntil(15) {
+            guard playPause.exists, let button = try? playPause.snapshot() else { return true }
+            return button.frame.isEmpty || !window.intersects(button.frame)
+        }, "the full player to close")
         waitForStillScreen()
     }
 

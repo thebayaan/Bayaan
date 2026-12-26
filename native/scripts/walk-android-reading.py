@@ -806,6 +806,9 @@ def word_audio():
     try:
         for _ in range(5):
             tap("Next word")
+        # A taller word can leave the button half behind the footer, and the message in it unread.
+        if scroll_to("Play the word").center[1] > screen_size()[1] * 0.75:
+            swipe()
         tap_at(scroll_to("Play the word"))
         find("Couldn't play", seconds=30)
         save("word-offline")

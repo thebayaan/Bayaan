@@ -411,6 +411,9 @@ public struct BayaanRootView: View {
                     .preference(key: BayaanSafeTopKey.self, value: proxy.safeAreaInsets.top)
                 }
                 .background(keyboardFreeSizeReader)
+                #if os(iOS)
+                .background(SheetScrollTouchGuard().accessibilityHidden(true))
+                #endif
                 .id(errorBoundaryRetryToken)
                 .allowsHitTesting(!showFullPlayer && !whatsNewController.isPresented && errorBoundary.activeErrorMessage == nil)
                 .accessibilityHidden(showFullPlayer || whatsNewController.isPresented || errorBoundary.activeErrorMessage != nil)
