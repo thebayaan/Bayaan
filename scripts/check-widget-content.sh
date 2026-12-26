@@ -138,7 +138,7 @@ for case let c as [String: Any] in sv["completion"] as! [Any] {
 for case let c as [String: Any] in sv["link"] as! [Any] {
   precondition(AdhkarSessionLogic.link(superId: "morning-adhkar", session: session(c["session"]!)!, ids: ids) == c["expect"] as! String, "link")
 }
-precondition(adhkar.morning.items.count == 24 && adhkar.morning.items.allSatisfy { $0.repeatCount >= 1 }, "adhkar items")
+precondition(adhkar.morning.items.count == adhkar.morning.count && adhkar.morning.items.allSatisfy { $0.repeatCount >= 1 }, "adhkar items")
 print("swift adhkar session: OK")
 print("swift content logic: OK")
 SWIFT
