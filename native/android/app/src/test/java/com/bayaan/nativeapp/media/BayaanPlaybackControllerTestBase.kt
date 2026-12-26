@@ -314,6 +314,11 @@ abstract class BayaanPlaybackControllerTestBase {
         override var wantsToPlay: Boolean = false
             private set
 
+        // @ai-start
+        override var hasEnded: Boolean = false
+            private set
+        // @ai-end
+
         override fun loadAndPlay(track: AudioTrack, startPositionMs: Long, autoPlay: Boolean) {
             // @ai-start
             loadedTracks += track
@@ -321,6 +326,7 @@ abstract class BayaanPlaybackControllerTestBase {
             loadedTrackIds += track.id
             loadedStartPositions += startPositionMs
             simulatedPositionMs = startPositionMs
+            hasEnded = false
             simulatedDurationMs = track.durationMs ?: simulatedDurationMs
             wantsToPlay = autoPlay
             isPlaying = autoPlay && autoReadyOnLoad
@@ -347,6 +353,7 @@ abstract class BayaanPlaybackControllerTestBase {
 
         override fun resume() {
             resumeCount++
+            hasEnded = false
             wantsToPlay = true
             isPlaying = true
             operationLog += "resume"
@@ -354,6 +361,7 @@ abstract class BayaanPlaybackControllerTestBase {
 
         override fun seekTo(positionMs: Long) {
             seeks += positionMs
+            hasEnded = false
             simulatedPositionMs = positionMs
             operationLog += "seek:$positionMs"
         }
@@ -397,6 +405,7 @@ abstract class BayaanPlaybackControllerTestBase {
         // @ai-end
 
         fun emitTrackEnded() {
+            hasEnded = true
             wantsToPlay = false
             isPlaying = false
             listener?.onTrackEnded()

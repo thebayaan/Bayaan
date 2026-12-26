@@ -719,4 +719,52 @@ class BayaanPlaybackControllerMushafTest : BayaanPlaybackControllerTestBase() {
         hafsFirstAyah = 7u,
         hafsLastAyah = 7u,
     )
+
+    @Test
+    fun playAfterTheEndOfSurahTimerGoesOnWithTheNextSurah() = runTest {
+        for (isTimedAgain in listOf(false, true)) {
+            TestBayaanRepository().use { repo ->
+                repo.cacheTimings("timer_1_$isTimedAgain", "alafasy-hafs", surah = 1, verses = 7, startMs = 0L)
+                repo.timestampsCacheSurahJson("alafasy-hafs", 2, buildSurahTimestampsJson(286, 0L, 1_000L), "r2")
+                val harness = createControllerHarness(repo = repo)
+                val mushaf = { requireNotNull(harness.controller.uiState.value.mushafState) }
+                val endOfSurah = AudioCommand.SetSleepTimer(durationMs = null, stopAtEndOfSurah = true)
+                harness.controller.dispatchSuspending(
+                    AudioCommand.StartMushafPlayback(mushafRequest("alafasy-hafs", surah = 1, startAyah = 7)),
+                )
+                harness.controller.dispatchSuspending(endOfSurah)
+                harness.engine.emitTrackEnded()
+                runCurrent()
+                assertTrue(mushaf().paused)
+                assertEquals(1, mushaf().currentSurah.toInt())
+
+                if (isTimedAgain) harness.controller.dispatchSuspending(endOfSurah)
+                harness.controller.dispatchSuspending(AudioCommand.MushafResume)
+                runCurrent()
+                assertEquals(2, mushaf().currentSurah.toInt())
+                assertFalse(mushaf().paused)
+                assertTrue(harness.engine.isPlaying)
+                assertEquals(isTimedAgain, harness.controller.uiState.value.sleepTimer.stopAtEndOfSurah)
+            }
+        }
+    }
+
+    @Test
+    fun playAfterTheTimerAtTheEndOfTheChosenRangePlaysItAgain() = runTest {
+        TestBayaanRepository().use { repo ->
+            repo.cacheTimings("timer_range", "alafasy-hafs", surah = 1, verses = 7, startMs = 0L)
+            val harness = createControllerHarness(repo = repo)
+            val request = mushafRequest("alafasy-hafs", surah = 1, startAyah = 1)
+                .copy(rangeStartSurah = 1u, rangeStartAyah = 1u, rangeEndSurah = 1u, rangeEndAyah = 7u)
+            harness.controller.dispatchSuspending(AudioCommand.StartMushafPlayback(request))
+            harness.controller.dispatchSuspending(AudioCommand.SetSleepTimer(durationMs = null, stopAtEndOfSurah = true))
+            harness.engine.emitTrackEnded()
+            runCurrent()
+
+            harness.controller.dispatchSuspending(AudioCommand.MushafResume)
+            runCurrent()
+            assertEquals(true, harness.controller.uiState.value.mushafState?.active)
+            assertTrue(harness.engine.isPlaying)
+        }
+    }
 }

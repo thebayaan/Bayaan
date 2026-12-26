@@ -140,6 +140,9 @@ class ExoPlayerPrimaryEngine(
     override val wantsToPlay: Boolean
         get() = _wantsToPlay
 
+    override val hasEnded: Boolean
+        get() = exoPlayer.playbackState == Player.STATE_ENDED
+
     override fun loadAndPlay(track: AudioTrack, startPositionMs: Long, autoPlay: Boolean) {
         loadAndPlay(track, startPositionMs, autoPlay, desiredPlaybackRate)
     }
