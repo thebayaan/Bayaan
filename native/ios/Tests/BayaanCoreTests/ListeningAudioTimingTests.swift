@@ -340,7 +340,7 @@ final class ListeningAudioTimingTests: XCTestCase {
     func testADhikrInBetweenLeavesTheRepeatedRangeAlone() throws {
         let engine = try makeEngine()
         try cache(engine, rewayatId: "rw-hafs-t", surah: 112, json: timingsJson(surah: 112, ayahs: 4))
-        let (player, _) = try makePlayer(engine: engine)
+        let (player, backend) = try makePlayer(engine: engine)
         try play(player, engine: engine, surah: 112)
         player.startVerseRepeatStudio(VerseRepeatStudioConfig(surahNumber: 112, fromAyah: 2, toAyah: 3, rangeRepeatCount: 0))
         player.audioBackendDidBecomeReady(durationMs: 60_000)
@@ -355,10 +355,24 @@ final class ListeningAudioTimingTests: XCTestCase {
             items: [AdhkarItemSpecModel(track: dhikr, repeatCount: 1)]
         )
         player.audioBackendDidBecomeReady(durationMs: 10_000)
+        // What the reader of the adhkar sends for each one.
+        player.dispatch(.setRepeatMode(mode: .off))
+        player.dispatch(.seekTo(positionMs: 0))
         for ms in stride(from: UInt64(0), through: 9_000, by: 500) { tick(player, ms) }
         XCTAssertEqual(player.playbackState.activeSource, .adhkar)
         XCTAssertEqual(player.playbackState.positionMs, 9_000, "The range does not move the dhikr")
         XCTAssertTrue(player.repeatStudio.isActive)
+
+        // Back in the surah, 112:3 ends at 12 s and leads to 112:2 again, at 4 s.
+        player.playMainPlayer()
+        player.audioBackendDidBecomeReady(durationMs: 60_000)
+        XCTAssertEqual(player.playbackState.currentTrack?.surah, 112)
+        XCTAssertEqual(player.playbackState.repeatMode, .ayahRange)
+        XCTAssertTrue(player.repeatStudio.isActive)
+        backend.recordedEffects.removeAll()
+        for ms in stride(from: UInt64(4_000), through: 12_400, by: 200) where backend.seeks.isEmpty { tick(player, ms) }
+        XCTAssertEqual(backend.seeks, [4_000], "The range repeats")
+        XCTAssertEqual(player.currentPlaybackStatus, .playing)
     }
 
     @MainActor
