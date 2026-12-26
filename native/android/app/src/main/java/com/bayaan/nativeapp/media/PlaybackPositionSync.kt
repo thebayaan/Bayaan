@@ -63,7 +63,12 @@ internal suspend fun BayaanPlaybackController.countDownSleepTimer(): Boolean {
 }
 
 internal suspend fun BayaanPlaybackController.handleSleepTimerTickTransition(transition: FfiUnifiedAudioTransition) {
-    if (transition.sleepTimer?.mode !is FfiSleepTimerMode.Minutes) clearSavedSleepTimer()
+    if (transition.sleepTimer?.mode !is FfiSleepTimerMode.Minutes) {
+        clearSavedSleepTimer()
+        // Whoever slept through a call does not want the recitation back after it.
+        resumeChannelAfterTransientLoss = null
+        resumeAmbientAfterTransientLoss = null
+    }
     if (transition.effects.isNotEmpty() || transition.transitionSeq > lastExecutedTransitionSeq) {
         applyUnifiedTransition(transition = transition, owned = true)
     } else {

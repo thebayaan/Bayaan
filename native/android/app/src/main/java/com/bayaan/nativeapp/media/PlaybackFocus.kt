@@ -8,6 +8,8 @@ import com.bayaan.nativeapp.core.model.PlaybackStatus
 import com.bayaan.nativeapp.media.BayaanPlaybackController.Companion.DUCKED_PRIMARY_VOLUME
 
 internal suspend fun BayaanPlaybackController.handleAudioFocusEvent(event: AudioFocusEvent) {
+    // The time a sleeping phone skipped counts before the recitation can return by itself.
+    if (event == AudioFocusEvent.FocusGained && sleepTimerTickerJob?.isActive == true) countDownSleepTimer()
     val current = _uiState.value
     when (event) {
         AudioFocusEvent.BecomingNoisy -> {

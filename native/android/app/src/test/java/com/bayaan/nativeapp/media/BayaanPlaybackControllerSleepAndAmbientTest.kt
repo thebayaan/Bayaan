@@ -342,4 +342,53 @@ class BayaanPlaybackControllerSleepAndAmbientTest : BayaanPlaybackControllerTest
         }
     }
     // @ai-end
+
+    @Test
+    fun aSleepTimerThatEndsDuringACallKeepsTheRecitationSilentAfterIt() = runTest {
+        // Once counted by the running timer, once only when the call ends: the phone slept meanwhile.
+        for (isCountedDuringTheCall in listOf(true, false)) {
+            TestBayaanRepository().use { repo ->
+                var nowMs = 1_000_000L
+                val harness = createControllerHarness(repo = repo, clockMs = { nowMs })
+                val state = { harness.controller.uiState.value }
+                harness.controller.dispatchSuspending(
+                    AudioCommand.LoadQueue(
+                        AudioSourceKind.MAIN,
+                        listOf(sampleSurahTrack(surah = 36, source = AudioSourceKind.MAIN)),
+                    ),
+                )
+                // A sound of its own, which the call pauses by itself.
+                harness.controller.dispatchSuspending(AudioCommand.SetAmbientPauseWithMain(false))
+                harness.controller.dispatchSuspending(
+                    AudioCommand.SetAmbient(AmbientSound.RAIN, enabled = true, volume = 0.4f),
+                )
+                harness.controller.dispatchSuspending(AudioCommand.SetSleepTimer(durationMs = 60_000L))
+                runCurrent()
+
+                // A shorter call than the timer: both return.
+                harness.focusCoordinator.emitTestEvent(AudioFocusEvent.FocusLostTransient)
+                runCurrent()
+                assertEquals(PlaybackStatus.PAUSED, state().status)
+                nowMs += 10_000L
+                harness.focusCoordinator.emitTestEvent(AudioFocusEvent.FocusGained)
+                runCurrent()
+                assertEquals(PlaybackStatus.PLAYING, state().status)
+                assertTrue(state().ambient.isAudible)
+
+                harness.focusCoordinator.emitTestEvent(AudioFocusEvent.FocusLostTransient)
+                runCurrent()
+                nowMs += 60_000L
+                if (isCountedDuringTheCall) {
+                    advanceTimeBy(1_001L)
+                    runCurrent()
+                    assertFalse(state().sleepTimer.isActive)
+                }
+                harness.focusCoordinator.emitTestEvent(AudioFocusEvent.FocusGained)
+                runCurrent()
+                assertFalse(state().sleepTimer.isActive)
+                assertEquals("counted during the call: $isCountedDuringTheCall", PlaybackStatus.PAUSED, state().status)
+                assertFalse(state().ambient.isAudible)
+            }
+        }
+    }
 }
