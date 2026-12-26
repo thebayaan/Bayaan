@@ -16,12 +16,13 @@ appId: com.bayaan.app
     env:
       LINK: 'bayaan://mushaf-settings'
       NAME: settings-before-${SCRIPT}
-# The row is below the fold on a phone.
+# The row is below the fold on a phone. The long timeouts are for the CI
+# Android emulator, where one read of the screen can take a minute.
 - scrollUntilVisible:
     element:
       text: 'Mushaf text.*'
     direction: DOWN
-    timeout: 30000
+    timeout: 240000
 # Bring the row clear of the floating tab bar.
 - swipe:
     direction: UP
@@ -36,7 +37,7 @@ appId: com.bayaan.app
     element:
       text: '${SCRIPT}.*'
     direction: DOWN
-    timeout: 20000
+    timeout: 240000
 - tapOn:
     text: '${SCRIPT}.*'
 - waitForAnimationToEnd:

@@ -68,7 +68,7 @@ appId: com.bayaan.app
     element:
       text: 'Word details.*'
     direction: DOWN
-    timeout: 30000
+    timeout: 240000
 # Bring the row clear of the floating tab bar.
 - swipe:
     direction: UP
