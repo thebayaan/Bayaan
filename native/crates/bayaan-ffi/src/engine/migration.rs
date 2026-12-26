@@ -93,34 +93,10 @@ impl BayaanEngine {
         cancel: Option<Arc<FfiCancellationToken>>,
     ) -> Result<FfiRnV2FullMigrationReport, BayaanError> {
         check_cancelled(&cancel)?;
-        let now_ms = current_unix_ms();
-        let paths: bayaan_db::IosMigrationPaths = (&request).into();
-        let cancel_flag = cancel.as_deref().map(FfiCancellationToken::atomic_flag);
-        let was_complete = self.begin_migration_run()?;
-        let mut report = self
-            .user_db
-            .migrate_ios_rn_v2(&paths, now_ms, cancel_flag, |update| {
-                self.emit_event(FfiEngineEvent::MigrationProgress {
-                    stage: update.stage_name,
-                    completed_stages: update.completed_stages,
-                    total_stages: update.total_stages,
-                });
-            })?;
-
-        self.finalize_live_post_migration_hydration(
-            &request.current_apple_languages,
-            now_ms,
-            &cancel,
-        )?;
-        self.project_migrated_main_queue(now_ms)?;
-        self.settle_resumed_migration(
-            was_complete,
-            request.app_group_defaults_json.as_deref(),
-            &mut report,
-        )?;
-
+        let imported = self.import_ios_rn_v2(&request, &cancel);
+        // Every stage is committed by itself: a run that failed has left rows to be shown as well.
         self.emit_all_migration_user_data_changed();
-        Ok(report.into())
+        imported
     }
 
     /// Verifies that an iOS React Native v2.x upgrade migration is complete and lossless across
@@ -161,33 +137,10 @@ impl BayaanEngine {
         cancel: Option<Arc<FfiCancellationToken>>,
     ) -> Result<FfiRnV2FullMigrationReport, BayaanError> {
         check_cancelled(&cancel)?;
-        let now_ms = current_unix_ms();
-        let paths: bayaan_db::AndroidMigrationPaths = (&request).into();
-        let cancel_flag = cancel.as_deref().map(FfiCancellationToken::atomic_flag);
-        let was_complete = self.begin_migration_run()?;
-        let mut report =
-            self.user_db
-                .migrate_android_rn_v2(&paths, now_ms, cancel_flag, |update| {
-                    self.emit_event(FfiEngineEvent::MigrationProgress {
-                        stage: update.stage_name,
-                        completed_stages: update.completed_stages,
-                        total_stages: update.total_stages,
-                    });
-                })?;
-
-        self.finalize_live_post_migration_hydration(
-            &request.current_system_locales,
-            now_ms,
-            &cancel,
-        )?;
-        self.settle_resumed_migration(
-            was_complete,
-            request.widgets_prefs_json.as_deref(),
-            &mut report,
-        )?;
-
+        let imported = self.import_android_rn_v2(&request, &cancel);
+        // Every stage is committed by itself: a run that failed has left rows to be shown as well.
         self.emit_all_migration_user_data_changed();
-        Ok(report.into())
+        imported
     }
 
     /// Verifies that an Android React Native v2.x upgrade migration (`IR-AND-001`) is complete and
@@ -268,6 +221,73 @@ impl BayaanEngine {
 }
 
 impl BayaanEngine {
+    fn import_ios_rn_v2(
+        &self,
+        request: &FfiIosMigrationPaths,
+        cancel: &Option<Arc<FfiCancellationToken>>,
+    ) -> Result<FfiRnV2FullMigrationReport, BayaanError> {
+        let now_ms = current_unix_ms();
+        let paths: bayaan_db::IosMigrationPaths = request.into();
+        let cancel_flag = cancel.as_deref().map(FfiCancellationToken::atomic_flag);
+        let was_complete = self.begin_migration_run()?;
+        let mut report = self
+            .user_db
+            .migrate_ios_rn_v2(&paths, now_ms, cancel_flag, |update| {
+                self.emit_event(FfiEngineEvent::MigrationProgress {
+                    stage: update.stage_name,
+                    completed_stages: update.completed_stages,
+                    total_stages: update.total_stages,
+                });
+            })?;
+
+        self.finalize_live_post_migration_hydration(
+            &request.current_apple_languages,
+            now_ms,
+            cancel,
+        )?;
+        self.project_migrated_main_queue(now_ms)?;
+        self.settle_resumed_migration(
+            was_complete,
+            request.app_group_defaults_json.as_deref(),
+            &mut report,
+        )?;
+
+        Ok(report.into())
+    }
+
+    fn import_android_rn_v2(
+        &self,
+        request: &FfiAndroidMigrationPaths,
+        cancel: &Option<Arc<FfiCancellationToken>>,
+    ) -> Result<FfiRnV2FullMigrationReport, BayaanError> {
+        let now_ms = current_unix_ms();
+        let paths: bayaan_db::AndroidMigrationPaths = request.into();
+        let cancel_flag = cancel.as_deref().map(FfiCancellationToken::atomic_flag);
+        let was_complete = self.begin_migration_run()?;
+        let mut report =
+            self.user_db
+                .migrate_android_rn_v2(&paths, now_ms, cancel_flag, |update| {
+                    self.emit_event(FfiEngineEvent::MigrationProgress {
+                        stage: update.stage_name,
+                        completed_stages: update.completed_stages,
+                        total_stages: update.total_stages,
+                    });
+                })?;
+
+        self.finalize_live_post_migration_hydration(
+            &request.current_system_locales,
+            now_ms,
+            cancel,
+        )?;
+        self.settle_resumed_migration(
+            was_complete,
+            request.widgets_prefs_json.as_deref(),
+            &mut report,
+        )?;
+
+        Ok(report.into())
+    }
+
     /// Records that the user deleted `edition_id`, if it came from React Native, so that running
     /// the import again neither brings it back nor reports it as lost.
     pub(super) fn mark_migrated_tafseer_deleted(
