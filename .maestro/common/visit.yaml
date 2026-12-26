@@ -1,0 +1,16 @@
+# Opens ${LINK} and screenshots whatever shows as ${NAME}. Unlike open-link.yaml
+# it expects nothing in particular: the screenshot is what gets checked.
+appId: com.bayaan.app
+---
+- openLink: ${LINK}
+- extendedWaitUntil:
+    visible: 'Open'
+    timeout: 4000
+    optional: true
+- tapOn:
+    text: 'Open'
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 8000
+- assertNotVisible: '.*keeps stopping.*'
+- takeScreenshot: ${NAME}

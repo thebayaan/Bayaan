@@ -126,6 +126,35 @@ jobs:
           path: ios/Pods
           key: pods-${{ runner.os }}-${{ hashFiles('ios/Podfile.lock', 'package-lock.json') }}
 
+      # download.onnxruntime.ai, where the onnxruntime-c pod comes from, has
+      # served a wrong certificate and 404s. When it does, take the same
+      # framework from Microsoft's NuGet package.
+      - name: ONNX Runtime pod fallback
+        working-directory: ios
+        run: |
+          version=$(sed -nE 's/^  - onnxruntime-c \(([0-9.]+)\)$/\1/p' Podfile.lock)
+          url=https://download.onnxruntime.ai/pod-archive-onnxruntime-c-$version.zip
+          if [ -z "$version" ] || curl -fsSIL "$url" >/dev/null 2>&1; then
+            echo "No fallback needed."
+            exit 0
+          fi
+          dir="$RUNNER_TEMP/onnxruntime-c"
+          mkdir -p "$dir/Headers"
+          curl -fsSL -o "$RUNNER_TEMP/ort.nupkg" \
+            "https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime/$version/microsoft.ml.onnxruntime.$version.nupkg"
+          unzip -q -o "$RUNNER_TEMP/ort.nupkg" runtimes/ios/native/onnxruntime.xcframework.zip -d "$RUNNER_TEMP/ort"
+          ditto -x -k "$RUNNER_TEMP/ort/runtimes/ios/native/onnxruntime.xcframework.zip" "$dir"
+          cp "$dir"/onnxruntime.xcframework/ios-arm64/onnxruntime.framework/Headers/*.h "$dir/Headers/"
+          jq -n --arg v "$version" '{name: "onnxruntime-c", version: $v,
+            summary: "ONNX Runtime from NuGet", homepage: "https://github.com/microsoft/onnxruntime",
+            license: {type: "MIT"}, authors: "Microsoft", source: {path: "."},
+            platforms: {ios: "15.1"}, static_framework: true, libraries: "c++",
+            vendored_frameworks: "onnxruntime.xcframework", weak_frameworks: ["CoreML"],
+            source_files: "Headers/*.h"}' > "$dir/onnxruntime-c.podspec.json"
+          sed -i '' "s|^target 'Bayaan' do\$|&\\
+            pod 'onnxruntime-c', :path => '$dir'|" Podfile
+          grep -n "onnxruntime-c" Podfile
+
       - name: Pod install
         working-directory: ios
         run: |
@@ -221,7 +250,7 @@ jobs:
   android:
     name: Android APK
     needs: plan
-    if: needs.plan.outputs.android == 'true'
+    if: needs.plan.outputs.android == 'true' && needs.plan.outputs.build_ios == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
@@ -260,4 +289,55 @@ jobs:
         with:
           name: android-apk
           path: android/app/build/outputs/apk/release/*.apk
+          retention-days: 14
+
+  qa-android:
+    name: Maestro QA (Android emulator)
+    needs: [plan, android]
+    if: >-
+      always() && needs.plan.result == 'success' && needs.plan.outputs.qa == 'true' &&
+      needs.plan.outputs.android == 'true' &&
+      (needs.android.result == 'success' || needs.android.result == 'skipped')
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      # Flows and the runner script come from the workflow's own commit.
+      - name: Checkout flows
+        uses: actions/checkout@v4
+
+      - name: Download APK
+        uses: actions/download-artifact@v4
+        with:
+          name: android-apk
+          path: apk
+          run-id: ${{ inputs.builds_from_run || github.run_id }}
+          github-token: ${{ github.token }}
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Install Maestro
+        run: |
+          curl -fsSL https://get.maestro.mobile.dev | bash
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+
+      - name: Start the emulator
+        uses: ./native/ci/android-emulator
+
+      - name: Run flows
+        env:
+          QA_OUT: ${{ github.workspace }}/qa-output
+          MAESTRO_DRIVER_STARTUP_TIMEOUT: '300000'
+          MAESTRO_CLI_NO_ANALYTICS: '1'
+        run: scripts/ci/run-android-qa.sh apk/*.apk
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qa-output-android
+          path: qa-output
           retention-days: 14

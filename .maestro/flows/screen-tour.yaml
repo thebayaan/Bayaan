@@ -1,0 +1,134 @@
+# Fresh install: every tab, then each screen a link can reach, screenshotted.
+appId: com.bayaan.app
+---
+- runFlow: ../common/launch.yaml
+- takeScreenshot: tab-home
+- tapOn:
+    text: 'Surahs'
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: tab-surahs
+- tapOn:
+    text: 'Search'
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: tab-search
+- tapOn:
+    text: 'Collection'
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: tab-collection
+- tapOn:
+    text: 'Settings'
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: tab-settings
+- runFlow:
+    file: ../common/visit.yaml
+    env:
+      LINK: 'bayaan://hifz'
+      NAME: hifz
+- runFlow:
+    file: ../common/visit.yaml
+    env:
+      LINK: 'bayaan://hifz/setup'
+      NAME: hifz-setup
+- runFlow:
+    file: ../common/visit.yaml
+    env:
+      LINK: 'bayaan://collection/downloads'
+      NAME: downloads
+- runFlow:
+    file: ../common/visit.yaml
+    env:
+      LINK: 'bayaan://collection/playlists'
+      NAME: playlists
+- runFlow:
+    file: ../common/visit.yaml
+    env:
+      LINK: 'bayaan://collection/loved'
+      NAME: loved
+- runFlow:
+    file: ../common/visit.yaml
+    env:
+      LINK: 'bayaan://collection/uploads'
+      NAME: uploads
+- runFlow:
+    file: ../common/visit.yaml
+    env:
+      LINK: 'bayaan://collection/bookmarks'
+      NAME: bookmarks
+- runFlow:
+    file: ../common/visit.yaml
+    env:
+      LINK: 'bayaan://collection/notes'
+      NAME: notes
+- runFlow:
+    file: ../common/visit.yaml
+    env:
+      LINK: 'bayaan://collection/favorite-reciters'
+      NAME: favorite-reciters
+- runFlow:
+    file: ../common/visit.yaml
+    env:
+      LINK: 'bayaan://mushaf-settings'
+      NAME: mushaf-settings
+- runFlow:
+    file: ../common/visit.yaml
+    env:
+      LINK: 'bayaan://default-reciter'
+      NAME: default-reciter
+- runFlow:
+    file: ../common/visit.yaml
+    env:
+      LINK: 'bayaan://storage'
+      NAME: storage
+- runFlow:
+    file: ../common/visit.yaml
+    env:
+      LINK: 'bayaan://language'
+      NAME: language
+- runFlow:
+    file: ../common/visit.yaml
+    env:
+      LINK: 'bayaan://reading-theme'
+      NAME: reading-theme
+- runFlow:
+    file: ../common/visit.yaml
+    env:
+      LINK: 'bayaan://about'
+      NAME: about
+- runFlow:
+    file: ../common/visit.yaml
+    env:
+      LINK: 'bayaan://reminders'
+      NAME: reminders
+- runFlow:
+    file: ../common/visit.yaml
+    env:
+      LINK: 'bayaan://whats-new'
+      NAME: whats-new
+- runFlow:
+    file: ../common/visit.yaml
+    env:
+      LINK: 'bayaan://reciter/browse'
+      NAME: browse-reciters
+- runFlow:
+    file: ../common/visit.yaml
+    env:
+      LINK: 'bayaan://browse-all-surahs'
+      NAME: browse-all-surahs
+- runFlow:
+    file: ../common/visit.yaml
+    env:
+      LINK: 'bayaan://adhkar'
+      NAME: adhkar
+- runFlow:
+    file: ../common/visit.yaml
+    env:
+      LINK: 'bayaan://which-ayah'
+      NAME: which-ayah

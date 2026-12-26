@@ -1,0 +1,36 @@
+# Leaves the mushaf if it is open, then picks ${SCRIPT} under Settings > Mushaf
+# > Mushaf text, and comes back to the settings screen.
+appId: com.bayaan.app
+---
+- runFlow:
+    when:
+      visible:
+        id: 'BackButton'
+    commands:
+      - tapOn:
+          id: 'BackButton'
+      - waitForAnimationToEnd:
+          timeout: 10000
+- runFlow:
+    file: visit.yaml
+    env:
+      LINK: 'bayaan://mushaf-settings'
+      NAME: settings-before-${SCRIPT}
+- tapOn:
+    text: 'Mushaf text.*'
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: script-picker-${SCRIPT}
+- scrollUntilVisible:
+    element:
+      text: '${SCRIPT}.*'
+    direction: DOWN
+    timeout: 20000
+    optional: true
+- tapOn:
+    text: '${SCRIPT}.*'
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 15000
+- takeScreenshot: picked-${SCRIPT}

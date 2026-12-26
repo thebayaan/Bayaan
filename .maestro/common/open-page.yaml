@@ -3,6 +3,15 @@
 # are slow.
 appId: com.bayaan.app
 ---
+# Android has no BackButton id and draws the player bar, not the toolbar.
+- runFlow:
+    when:
+      platform: Android
+      visible: 'Playback options'
+    commands:
+      - back
+      - waitForAnimationToEnd:
+          timeout: 10000
 - runFlow:
     when:
       visible:
@@ -16,6 +25,6 @@ appId: com.bayaan.app
     file: open-link.yaml
     env:
       LINK: 'bayaan://mushaf?page=${PAGE}'
-      EXPECT: 'Options'
+      EXPECT: 'Options|Playback options'
 - waitForAnimationToEnd:
     timeout: 15000
