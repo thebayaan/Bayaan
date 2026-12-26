@@ -21,6 +21,8 @@ import {
 } from '@/utils/search/catalog';
 import {SEARCH_DEBOUNCE_MS} from '@/utils/search/constants';
 import {HAFS_SHOWN, parseQuranReference} from '@/utils/search/references';
+import {useServedPageEdition} from '@/hooks/useServedPageEdition';
+import {editionParams} from '@/utils/pageEditionParams';
 import {
   goToRefLabel,
   type GoToItem,
@@ -384,6 +386,8 @@ export function SearchView({
       }),
     [quranState, paging.shown, paging.lemma, hafsNote, quranQuery],
   );
+  // Page and juz references number the pages of the mushaf being served.
+  const pageEdition = useServedPageEdition();
   const goToItems = useMemo<GoToListItem[]>(() => {
     if (!catalogueShown || !debouncedQuery.trim()) return [];
     // "2.255" is a reference only to parseVerseReference.
@@ -392,6 +396,7 @@ export function SearchView({
       verse ? `${verse.surah}:${verse.ayah}` : debouncedQuery,
       {
         shown: HAFS_SHOWN,
+        edition: pageEdition,
         includeSurahNames: false,
         includePlainNumber: false,
         includeJuzList: false,
@@ -403,7 +408,7 @@ export function SearchView({
           ref.kind !== 'surah' && ref.kind !== 'juz-list',
       )
       .map((ref, i) => ({type: 'goto', key: goToKey(ref, i), ref}));
-  }, [catalogueShown, debouncedQuery]);
+  }, [catalogueShown, debouncedQuery, pageEdition]);
 
   const listData = useMemo<SearchListItem[]>(
     () => [...goToItems, ...searchResults, ...quranRows],
@@ -850,12 +855,12 @@ export function SearchView({
         case 'juz':
           router.push({
             pathname: '/mushaf',
-            params: {page: String(ref.page)},
+            params: {page: String(ref.page), ...editionParams(pageEdition)},
           });
           break;
       }
     },
-    [dismissKeyboard, router],
+    [dismissKeyboard, router, pageEdition],
   );
 
   const renderGoToItem = useCallback(

@@ -6,6 +6,10 @@ import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
 
 const mockPush = jest.fn();
+let mockEdition: 'madani' | 'indopak' = 'madani';
+jest.mock('@/hooks/useServedPageEdition', () => ({
+  useServedPageEdition: () => mockEdition,
+}));
 jest.mock('expo-router', () => ({
   useSegments: () => ['(tabs)', '(b.search)'],
   useRouter: () => ({push: mockPush}),
@@ -107,6 +111,7 @@ jest.mock('@/services/analytics/AnalyticsService', () => ({
 }));
 
 import {SearchView} from '../SearchView';
+import {juzStartPage} from '@/services/mushaf/pageEditions';
 
 /** The phone results for `query`, once the debounce has passed. */
 async function search(query: string) {
@@ -126,6 +131,7 @@ async function search(query: string) {
 beforeEach(() => {
   jest.useFakeTimers();
   mockPush.mockClear();
+  mockEdition = 'madani';
 });
 afterEach(() => jest.useRealTimers());
 
@@ -173,5 +179,20 @@ it('opens the page of a page reference in the Mushaf', async () => {
   expect(mockPush).toHaveBeenCalledWith({
     pathname: '/mushaf',
     params: {page: '42'},
+  });
+});
+
+it('numbers pages and juz in the IndoPak mushaf when it is served', async () => {
+  mockEdition = 'indopak';
+  const juz = await search('juz 30');
+  expect(juz().goTo[0].ref.page).toBe(juzStartPage(30, 'indopak'));
+
+  // A page only IndoPak has, opened as an IndoPak page.
+  const results = await search('page 610');
+  act(() => results().onGoTo(results().goTo[0].ref));
+
+  expect(mockPush).toHaveBeenCalledWith({
+    pathname: '/mushaf',
+    params: {page: '610', edition: 'indopak'},
   });
 });

@@ -195,6 +195,9 @@ jest.mock('@/store/mushafSettingsStore', () => ({
 }));
 
 jest.mock('@expo/vector-icons', () => ({Feather: () => null}));
+jest.mock('@/hooks/useServedPageEdition', () => ({
+  useServedPageEdition: () => 'madani',
+}));
 jest.mock('@/components/search/ReciteToSearchRow', () => ({
   ReciteToSearchRow: () => null,
 }));

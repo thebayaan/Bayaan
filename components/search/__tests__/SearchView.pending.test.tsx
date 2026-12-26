@@ -71,6 +71,9 @@ jest.mock('@/store/mushafSettingsStore', () => ({
     select({rewayah: 'hafs'}),
 }));
 jest.mock('expo-router/react-navigation', () => ({useHeaderHeight: () => 0}));
+jest.mock('@/hooks/useServedPageEdition', () => ({
+  useServedPageEdition: () => 'madani',
+}));
 jest.mock('@/hooks/useSettings', () => ({
   useSettings: () => ({askEveryTime: true, defaultReciterSelection: null}),
 }));
