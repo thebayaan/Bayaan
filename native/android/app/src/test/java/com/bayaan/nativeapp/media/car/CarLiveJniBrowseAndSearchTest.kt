@@ -22,6 +22,7 @@ import com.bayaan.nativeapp.core.AudioCommand
 import com.bayaan.nativeapp.core.InMemoryPlayerBridge
 import com.bayaan.nativeapp.core.PlayerUiState
 import com.bayaan.nativeapp.core.StagedRustTestHarness
+import com.bayaan.nativeapp.core.model.RewayahId
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -329,6 +330,21 @@ class CarLiveJniBrowseAndSearchTest : CarLiveJniTestBase() {
             CarBrowseTree.playId(kahf, "more:r1:18"),
         )
         assertNull(CarBrowseTree.playRequestFromPlayId("tab:home"))
+    }
+
+    /** The "Y" of "Ayah X of Y". */
+    @Test
+    fun aSurahHasTheVersesOfItsRewayah() {
+        StagedRustTestHarness.openHydratedSession(
+            tempRoot = tempFolder.newFolder("car_verse_count"),
+            ioDispatcher = Dispatchers.Unconfined,
+            seedSampleTranslationsAndTafseer = false,
+        ).use { session ->
+            val port = UniFfiCarEnginePort(session.nativeEngine.engine)
+            assertEquals(286, port.verseCount(2u, RewayahId.HAFS))
+            assertEquals(285, port.verseCount(2u, RewayahId.WARSH))
+            assertEquals(7, port.verseCount(1u, RewayahId.WARSH))
+        }
     }
 
     @Test

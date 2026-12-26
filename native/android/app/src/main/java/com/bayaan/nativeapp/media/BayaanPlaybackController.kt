@@ -1124,8 +1124,9 @@ class BayaanPlaybackController(
 
     // ── 20 Hz Position Polling & 1 Hz Rust Sleep-Timer Ticker ────────────────
 
+    /** In the numbers of the recitation; null for what it does not number, such as the basmala of Warsh. */
     internal fun FfiTrackedPositionResult.recitedAyah(): Int? =
-        activeAyah?.takeUnless { inBasmalaIntro }?.primaryHafsAyah?.toInt()
+        activeAyah?.takeUnless { inBasmalaIntro }?.unitKeys?.firstOrNull()?.substringAfterLast(':')?.toIntOrNull()
 
     // ── Helpers & State Projection ───────────────────────────────────────────
 

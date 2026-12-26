@@ -371,6 +371,30 @@ final class ListeningAudioHandoverTests: XCTestCase {
         XCTAssertEqual(backend.forgottenInterruptions, 0)
     }
 
+    /// iOS does not promise the end of an interruption. Once the listener plays again it is over all the same.
+    @MainActor
+    func testPauseReleasesTheSessionAfterAnInterruptionThatNeverEnded() async throws {
+        let engine = try UniFfiBayaanEngine.inMemory()
+        let (player, _, coordinator) = try makePlayer(engine: engine)
+        coordinator.idleReleaseDelayNs = 1_000_000
+        player.loadQueue(source: .main, tracks: [track("t1")])
+        player.audioBackendDidBecomeReady(durationMs: 600_000)
+
+        coordinator.handleSystemEvent(.interruptionBegan)
+        player.dispatch(.pause)
+        try await Task.sleep(nanoseconds: 50_000_000)
+        XCTAssertTrue(coordinator.isInterrupted)
+        XCTAssertEqual(coordinator.currentMode, .playback, "Not released during the call")
+
+        player.dispatch(.play)
+        // As the real backend does before it starts the recording.
+        coordinator.apply(mode: .playback, synchronous: true)
+        XCTAssertFalse(coordinator.isInterrupted)
+        player.dispatch(.pause)
+        try await Task.sleep(nanoseconds: 100_000_000)
+        XCTAssertEqual(coordinator.currentMode, .inactive)
+    }
+
     #if os(iOS)
     /// The same with the real backend, which starts the recitation again after a call.
     @MainActor

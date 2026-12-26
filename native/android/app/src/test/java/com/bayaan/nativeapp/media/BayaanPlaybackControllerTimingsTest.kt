@@ -119,6 +119,7 @@ class BayaanPlaybackControllerTimingsTest : BayaanPlaybackControllerTestBase() {
             assertEquals(VerseKey(2, 3), state.activeVerseKey)
             // Warsh 2:1 is Hafs 2:1 and 2:2.
             assertEquals(listOf("2:2"), state.activeMappedAyah?.unitKeys)
+            assertEquals("the car names the verse as the reciter counts it", 2, state.recitedAyah)
         }
     }
 

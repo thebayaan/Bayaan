@@ -64,7 +64,7 @@ extension FullPlayerView {
     }
 
     @MainActor
-    private static func postOtherSurahNotice(_ player: BayaanAudioPlayer) {
+    static func postOtherSurahNotice(_ player: BayaanAudioPlayer) {
         let engine = player.engine
         let language = engine.currentLanguage()
         player.postNotice(AudioNoticeModel(
@@ -245,7 +245,9 @@ extension FullPlayerView {
         positionMs: UInt64,
         engine: any BayaanEngineProtocol
     ) -> URL? {
+        // An upload can be tagged with a reciter of the catalogue, whose own recording the link would name.
         guard track.source != .adhkar,
+              !track.id.hasPrefix("upload-"),
               let surah = track.surah,
               let reciterId = track.reciterId,
               let rewayatId = track.rewayahId,

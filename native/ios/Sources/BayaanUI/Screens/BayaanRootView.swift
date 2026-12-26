@@ -33,6 +33,8 @@ public struct BayaanRootView: View {
     @State private var errorBoundary: AppErrorBoundaryState
 
     @State var selectedTab: BayaanTab = .home
+    /// False until the first picture is up, only in the test of the mini player's bar.
+    @State var showsMiniPlayerBar = BayaanRootView.miniPlayerBarDelayMs == 0
     @State var currentPage: UInt16 = 1
     @State var script: MushafScript = .madani1421
     @State var rewayah: RewayahId = .hafs
@@ -415,6 +417,7 @@ public struct BayaanRootView: View {
                 .background(SheetScrollTouchGuard().accessibilityHidden(true))
                 #endif
                 .environment(\.bayaanPageIsUnseen, showFullPlayer || scenePhase == .background)
+                .environment(\.playerUploads, collectionStore)
                 .id(errorBoundaryRetryToken)
                 .allowsHitTesting(!showFullPlayer && !whatsNewController.isPresented && errorBoundary.activeErrorMessage == nil)
                 .accessibilityHidden(showFullPlayer || whatsNewController.isPresented || errorBoundary.activeErrorMessage != nil)
@@ -494,6 +497,7 @@ public struct BayaanRootView: View {
                     .environment(\.bayaanLanguage, language)
                     .environment(\.bayaanCatalogRevision, hydrationRevision)
                     .environment(\.bayaanSheetCoordinator, sheetCoordinator)
+                    .environment(\.playerUploads, collectionStore)
                 }
 
                 // The Mushaf cover hosts its own while it is open.

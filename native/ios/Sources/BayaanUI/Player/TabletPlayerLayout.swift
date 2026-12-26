@@ -19,6 +19,7 @@ public struct TabletPlayerLayout: View {
     @Environment(\.bayaanTheme) private var theme
     @Environment(\.bayaanLanguage) private var language
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.playerUploads) private var uploadStore
 
     public let player: BayaanAudioPlayer
     public let engine: any BayaanEngineProtocol
@@ -115,13 +116,17 @@ public struct TabletPlayerLayout: View {
         BayaanPlayerStudyL10n.t(key, engine: engine, language: language, en: en, ar: ar)
     }
 
+    private var shownTrack: AudioTrack? {
+        FullPlayerView.shownTrack(of: player, uploads: uploadStore)
+    }
+
     private var supportsSurahControls: Bool {
-        guard let track = player.currentTrackSummary else { return false }
+        guard let track = shownTrack else { return false }
         return track.surah != nil && track.source != .adhkar
     }
 
     private var hasReciter: Bool {
-        supportsSurahControls && !(player.currentTrackSummary?.reciterId ?? "").isEmpty
+        supportsSurahControls && !(shownTrack?.reciterId ?? "").isEmpty
     }
 
     private var resolvedPane: TabletPlayerPane {
@@ -198,7 +203,7 @@ public struct TabletPlayerLayout: View {
             // A drag the system cancels never reaches `onEnded`.
             if !dragging { endDismissDrag(translationY: 0, velocityY: 0) }
         }
-        .onChange(of: [player.currentTrackSummary?.reciterId, player.currentTrackSummary?.rewayahId]) {
+        .onChange(of: [shownTrack?.reciterId, shownTrack?.rewayahId]) {
             // The pane follows a new recitation (`TabletPlayerReciterColumn.tsx`).
             selectedReciterRewayahId = nil
         }
@@ -427,7 +432,7 @@ public struct TabletPlayerLayout: View {
     /// `nil` when there is no page to open, as for an upload tagged with the user's own reciter.
     private var openableReciterId: String? {
         guard hasReciter, onGoToReciter != nil,
-              let track = player.currentTrackSummary,
+              let track = shownTrack,
               let reciterId = track.reciterId
         else { return nil }
         if track.id.hasPrefix("upload-"), (try? engine.reciter(id: reciterId)) == nil { return nil }
@@ -440,7 +445,7 @@ public struct TabletPlayerLayout: View {
     }
 
     private var nowPlayingColumn: some View {
-        let track = player.currentTrackSummary
+        let track = shownTrack
         let isLoved = track.map { player.isTrackLoved($0.id) } ?? false
         let resolvedChip = rewayahChipLabel(for: track)
         let canSwitchReciter = supportsSurahControls
@@ -598,7 +603,7 @@ public struct TabletPlayerLayout: View {
     // MARK: - Floating `TransportCard` (< 900pt Medium Tablet)
 
     private var floatingTransportCard: some View {
-        let track = player.currentTrackSummary
+        let track = shownTrack
         let isLoved = track.map { player.isTrackLoved($0.id) } ?? false
         let chip = rewayahChipLabel(for: track)
         let canSwitchReciter = supportsSurahControls
@@ -1007,7 +1012,7 @@ public struct TabletPlayerLayout: View {
     private var isFollowAlongSupported: Bool {
         guard player.currentSurahMapping?.mode != .disabled else { return false }
         return player.isFollowAlongAvailable
-            || FullPlayerView.hasFollowAlongTimings(track: player.currentTrackSummary, engine: engine)
+            || FullPlayerView.hasFollowAlongTimings(track: shownTrack, engine: engine)
     }
 
     private func handleFollowAlongTap() {

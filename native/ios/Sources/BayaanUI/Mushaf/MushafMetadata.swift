@@ -471,6 +471,11 @@ public enum QuickJumpParser {
                 return results
             case .juz(let j):
                 results.append(buildJuzResult(j, script: script, surahs: surahs))
+                // A nickname is a surah's too: "tabarak" is Al-Mulk, "amma" An-Naba. "juz 30" names only the juz.
+                if !q.contains(where: \.isNumber) {
+                    let ranked = rankedSurahs(q, surahs: surahs, engine: engine) ?? []
+                    results += ranked.map { buildSurahResult($0, script: script) }
+                }
                 return results
             case .hizb(let h):
                 results.append(buildHizbResult(h, script: script, surahs: surahs))

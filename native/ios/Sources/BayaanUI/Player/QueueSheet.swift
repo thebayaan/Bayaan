@@ -70,6 +70,8 @@ public struct PlayerQueueListView: View {
     @Environment(\.bayaanTheme) private var theme
     @Environment(\.bayaanLanguage) private var language
 
+    @Environment(\.playerUploads) private var uploadStore
+
     public let player: BayaanAudioPlayer
     public let topInset: CGFloat
     public let bottomInset: CGFloat
@@ -151,6 +153,10 @@ public struct PlayerQueueListView: View {
         player.ambientMixer.localizationEngine
     }
 
+    private func shown(_ track: AudioTrack) -> AudioTrack {
+        uploadStore?.shownTrack(track) ?? track
+    }
+
     private func loadUploads(trackIds: [String]) {
         guard !trackIds.isEmpty else {
             uploads = [:]
@@ -227,7 +233,7 @@ public struct PlayerQueueListView: View {
                     // Now Playing section (inert tap while playing/paused; playable when ended)
                     if let currentTrack {
                         queueSection(tr("player:queue.nowPlaying", en: "Now Playing", ar: "قيد التشغيل")) {
-                            nowPlayingRow(track: currentTrack, index: currentIndex)
+                            nowPlayingRow(track: shown(currentTrack), index: currentIndex)
                                 .listRowBackground(Color.clear)
                                 .listRowSeparator(.hidden)
                                 .listRowInsets(rowInsets(paneTop: 2, paneBottom: 6))
@@ -334,6 +340,9 @@ public struct PlayerQueueListView: View {
                 .modifier(PlayerPullDownToClose(isAtTop: isAtTop))
                 .onChange(of: tracks.map(\.id).filter { $0.hasPrefix("upload-") }, initial: true) { _, ids in
                     loadUploads(trackIds: ids)
+                }
+                .onChange(of: uploadStore?.uploads) { _, _ in
+                    loadUploads(trackIds: tracks.map(\.id).filter { $0.hasPrefix("upload-") })
                 }
             }
         }
@@ -600,7 +609,7 @@ public struct PlayerQueueListView: View {
         canMoveUp: Bool = false,
         canMoveDown: Bool = false
     ) -> some View {
-        let track = item.track
+        let track = shown(item.track)
         let idx = item.queueIndex
         let displayTitle = rowTitle(for: track)
         let displayArtist = BayaanPlayerStudyL10n.localizedTrackArtist(track, engine: localizationEngine, language: language)
