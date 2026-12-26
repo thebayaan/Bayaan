@@ -75,6 +75,7 @@ import com.bayaan.nativeapp.core.model.MushafRenderer
 import com.bayaan.nativeapp.core.model.MushafScript
 import com.bayaan.nativeapp.core.model.RewayahId
 import com.bayaan.nativeapp.core.model.TranslationEdition
+import com.bayaan.nativeapp.ui.study.shownTranslationId
 import com.bayaan.nativeapp.ui.study.translationSourceLine
 import com.bayaan.nativeapp.core.toAppModel
 import com.bayaan.nativeapp.i18n.BayaanStrings
@@ -509,7 +510,10 @@ fun MushafSettingsSheet(
                                             ),
                                             subtitle = translationSourceLine(
                                                 strings,
-                                                uiState.selectedTranslationIds.firstOrNull() ?: "saheeh",
+                                                shownTranslationId(
+                                                    uiState.selectedTranslationIds,
+                                                    sheetData.installedTranslationIds,
+                                                ),
                                                 uiState.availableTranslations,
                                             ),
                                             checked = uiState.showTranslationsInVerseMode,

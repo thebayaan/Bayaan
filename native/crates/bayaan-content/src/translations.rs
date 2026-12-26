@@ -20,6 +20,7 @@ mod language;
 mod markup;
 mod model;
 mod query;
+mod rn_qf;
 
 pub use language::{
     capitalize_language_code_fallback, direction_for_language,
@@ -35,6 +36,10 @@ pub(crate) use markup::{
 pub use model::{
     EditionInstallState, SurahVerseTranslations, TranslationCatalogEntry, TranslationEditionMeta,
     TranslationSearchHit, TranslationVerseInput, VerseTranslation,
+};
+pub use rn_qf::{
+    footnotes_of_verse, is_qf_translation_id, native_translation_id,
+    normalize_qf_translation_markup, translation_language_code,
 };
 
 /// Default AlQuran.cloud REST API base URL (`AlQuranCloudTranslationProvider.ts`).

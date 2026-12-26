@@ -311,7 +311,7 @@ private fun isDiskFull(message: String, cause: Throwable?): Boolean =
     }
 
 /**
- * Exhaustive EN/AR localized label mapper for all 24 Rust `FfiCategoryVerification.category`
+ * Exhaustive EN/AR localized label mapper for all 25 Rust `FfiCategoryVerification.category`
  * slugs emitted by `verify_android_rn_v2_migration`, delegating canonical collection terms
  * directly to Rust `bayaan-i18n` via [strings].
  */
@@ -340,6 +340,7 @@ internal fun localizedVerificationCategoryLabel(
         "tafaseer_verses" -> if (isArabic) "آيات التفاسير" else "Tafaseer verses"
         "translation_editions" -> strings.get("common:terms.translations")
         "translation_verses" -> if (isArabic) "آيات الترجمات" else "Translation verses"
+        "translation_footnotes" -> if (isArabic) "حواشي الترجمات" else "Translation footnotes"
         "favorite_reciters" -> strings.get("collection:favoriteRecitersScreen.title")
         "favorite_surahs" -> strings.get("collection:collectionScreen.loved")
         "listening_history" -> if (isArabic) "سجل الاستماع" else "Listening history"

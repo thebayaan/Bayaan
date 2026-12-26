@@ -73,9 +73,32 @@ final class AppWalkListeningUITests: AppWalkCase {
 
     // MARK: - Queue
 
+    /// On GitHub's runners the first drag that a booted simulator is asked for has mostly lifted the row without
+    /// following the finger, on this phone as on the iPad (`AppWalkListeningMorePadUITests`). That points to the
+    /// simulator without proving it. So one drag that should move its row comes ahead of the flow, which starts the
+    /// app again: the drag that the flow checks is still the first that its app is given. The line says what the
+    /// simulator's first one did.
+    private func spendTheSimulatorsFirstDrag() {
+        openMishary()
+        showShortSurahs()
+        play(surah: 112)
+        openPlayer()
+        // The short surah would end meanwhile and move the rows.
+        tap(playPause, "Pause")
+        tap(element("player_queue_button"), "Queue in the player")
+        require(waitUntil(15) { upNext().count > 1 }, "surahs up next, not \(upNext())")
+        let second = upNext()[1]
+        dragToTopOfQueue(row: 1)
+        let moved = waitUntil(10) { upNext().first == second }
+        print("by hand: the simulator's first drag \(moved ? "moved the row" : "did NOT move the row")")
+        waitForStillScreen()
+    }
+
     func testC_Queue() {
         flow = "lc"
-        executionTimeAllowance = 600
+        // The app is started twice. walk-ios.sh grants no flow more than this.
+        executionTimeAllowance = 660
+        spendTheSimulatorsFirstDrag()
         openMishary()
         showShortSurahs()
         play(surah: 114)
@@ -120,11 +143,6 @@ final class AppWalkListeningUITests: AppWalkCase {
 
         // By the finger: the second row up to the first.
         let rows = app.buttons.matching(NSPredicate(format: "identifier MATCHES 'queue_row_[0-9]+'"))
-        // The first row's drag to the top changes nothing. It goes first because the simulator has lifted the first
-        // row that was dragged after its start without moving it, on this phone and on the iPad.
-        dragToTopOfQueue(row: 0)
-        require(waitUntil(10) { upNext() == moved }, "\(moved) still, after the first row is dragged to the top")
-        waitForStillScreen()
         dragToTopOfQueue(row: 1)
         note(waitUntil(10) { upNext() == names }, "dragging the second row to the top gave \(upNext()), not \(names)")
         shot("moved")

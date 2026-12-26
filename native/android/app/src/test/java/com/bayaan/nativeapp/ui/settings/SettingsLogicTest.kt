@@ -224,6 +224,7 @@ class SettingsLogicTest {
                 "recitation_takes", "recitation_take_ayat", "recitation_word_results",
                 "recitation_dismissed_flags", "timestamps_cached_surahs", "timestamps_ayahs",
                 "tafaseer_editions", "tafaseer_verses", "translation_editions", "translation_verses",
+                "translation_footnotes",
                 "favorite_reciters", "favorite_surahs", "listening_history", "downloaded_surahs",
                 "khatmah_plans",
             )

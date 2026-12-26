@@ -209,6 +209,23 @@ pub fn mmkv_snapshot_to_json_map(
     if let Some(ref v) = snapshot.mushaf_session.last_opening_text {
         session_map.insert("lastOpeningText".to_owned(), Value::String(v.clone()));
     }
+    // Signed in to an account, the RN app keeps the reading place under keys that name it.
+    if let Some(store) = snapshot.stores.get("mushaf-session")
+        && store.exists
+    {
+        for key in store
+            .keys()
+            .filter(|key| key.starts_with("lastReadPage:qf:"))
+        {
+            // Pages, surahs and times of change are all whole numbers.
+            if let Some(n) = store
+                .get_f64(key)
+                .filter(|n| n.is_finite() && *n >= 0.0 && n.fract() == 0.0)
+            {
+                session_map.insert(key.to_owned(), Value::from(n as u64));
+            }
+        }
+    }
     if !session_map.is_empty() {
         out.insert("mushaf-session".to_owned(), session_map);
     }

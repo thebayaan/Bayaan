@@ -70,6 +70,8 @@ import com.bayaan.nativeapp.ui.mushaf.QuranText
 import com.bayaan.nativeapp.ui.mushaf.rememberMushafFontFamily
 import com.bayaan.nativeapp.ui.mushaf.translationWithFootnotes
 import com.bayaan.nativeapp.ui.study.RustTajweedFormatter
+import com.bayaan.nativeapp.ui.study.installedTranslationIds
+import com.bayaan.nativeapp.ui.study.shownTranslationId
 import com.bayaan.nativeapp.ui.study.translationSourceLine
 import com.bayaan.nativeapp.ui.study.withAllahNames
 import com.bayaan.nativeapp.ui.theme.Bayaan
@@ -126,6 +128,9 @@ fun MushafSettingsPage(
     val prefs by repository.observePreferences().collectAsState()
     val translationEditions by produceState(emptyList<TranslationEdition>(), repository, prefs.activeTranslationIds) {
         value = repository.getAvailableTranslations()
+    }
+    val installedTranslationIds by produceState(emptySet<String>(), resolvedEngine, prefs.activeTranslationIds) {
+        value = withContext(ioDispatcher) { resolvedEngine.installedTranslationIds() }
     }
     val systemDark = isSystemInDarkTheme()
 
@@ -472,7 +477,10 @@ fun MushafSettingsPage(
                     title = strings.get("settings:mushafSettings.translation"),
                     subtitle = translationSourceLine(
                         strings,
-                        prefs.activeTranslationIds.firstOrNull() ?: prefs.translationEditionId,
+                        shownTranslationId(
+                            prefs.activeTranslationIds.ifEmpty { listOf(prefs.translationEditionId) },
+                            installedTranslationIds,
+                        ),
                         translationEditions,
                     ),
                     checked = readingAids.showTranslation,

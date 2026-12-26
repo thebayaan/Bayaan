@@ -148,8 +148,17 @@ public struct MushafSettingsSheetView: View {
     /// The edition whose text the verses show (`mushafSettings.translationSource` with its name), as
     /// `components/MushafSettingsContent.tsx` writes it under the translation switch.
     private var translationSourceHelperText: String {
-        let stored = (try? store.engine.getAppSettings())?.activeTranslationIds.first ?? ""
-        let activeId = stored.isEmpty ? "saheeh" : stored
+        let chosen = (try? store.engine.getAppSettings())?.activeTranslationIds ?? []
+        let bundled = ["saheeh", "clear-quran"]
+        var catalog: [TranslationCatalogEntryModel] = []
+        if !chosen.allSatisfy({ bundled.contains($0) }) {
+            catalog = (try? store.engine.listTranslationCatalog(language: activeLanguage)) ?? []
+        }
+        // An edition that is not on the device has no text: the verses then show Saheeh International.
+        let activeId = chosen.first { id in
+            bundled.contains(id) || catalog.isEmpty
+                || catalog.contains { $0.id == id && $0.installState != .available }
+        } ?? "saheeh"
         let name: String
         switch activeId {
         case "saheeh":
@@ -165,8 +174,7 @@ public struct MushafSettingsSheetView: View {
                 fallbackAr: "القرآن الواضح (بالإنجليزية)"
             )
         default:
-            let entry = (try? store.engine.listTranslationCatalog(language: activeLanguage))?
-                .first { $0.id == activeId }
+            let entry = catalog.first { $0.id == activeId }
             name = entry.map { $0.name.isEmpty ? $0.englishName : $0.name } ?? activeId
         }
         return t(

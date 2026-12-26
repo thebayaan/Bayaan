@@ -402,6 +402,18 @@ class RewayahVerseStudyTest {
     // @ai-end
 
     @Test
+    fun theSourceLineNamesTheEditionWhoseTextShows() {
+        val onDevice = setOf("saheeh", "clear-quran", "19")
+        assertEquals("19", shownTranslationId(listOf("19"), onDevice))
+        // Chosen in the RN app and not on the phone: the verses show Saheeh, or the next chosen edition.
+        assertEquals("saheeh", shownTranslationId(listOf("ur.jalandhry"), onDevice))
+        assertEquals("clear-quran", shownTranslationId(listOf("ur.jalandhry", "clear-quran"), onDevice))
+        assertEquals("saheeh", shownTranslationId(emptyList(), onDevice))
+        // Until the phone's editions are known the choice stands.
+        assertEquals("ur.jalandhry", shownTranslationId(listOf("ur.jalandhry"), emptySet()))
+    }
+
+    @Test
     fun resultTextFollowsTheMushafFontAndTheAllahNameColour() {
         assertEquals(MushafScript.MADANI_1405, studyArabicScript(MushafScript.MADANI_1405, RewayahId.HAFS))
         assertEquals(MushafScript.MADANI_1421, studyArabicScript(MushafScript.INDO_PAK, RewayahId.WARSH))

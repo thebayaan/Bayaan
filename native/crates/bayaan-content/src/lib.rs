@@ -207,3 +207,7 @@ pub use translations::{
     sort_translation_language_codes_by_display_name, sort_translation_language_codes_for_picker,
     static_translation_language_codes, strip_translation_markup,
 };
+pub use translations::{
+    footnotes_of_verse, is_qf_translation_id, native_translation_id,
+    normalize_qf_translation_markup, translation_language_code,
+};
