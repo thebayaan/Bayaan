@@ -214,6 +214,44 @@ PY
   echo "files $(sudo -n lsof -n -P -p "$pid" 2>/dev/null | awk '$4 ~ /^[0-9]/' | wc -l | tr -d ' ')"
 }
 
+# How much of one processor core the app uses while nobody asks it anything, for AppWalkProcessorUITests.
+# "15-home" is 15 seconds of the screen "home". Prints "percent <n>", or nothing when the app ended meanwhile.
+# Where the app is busy, its threads are recorded, a few times at most: naming the functions takes long.
+processor() {
+  local seconds="${1%%-*}" name="${1#*-}" pid answer
+  pid="$(app_pid)"
+  [[ -n "$pid" ]] || return 0
+  answer="$(python3 -I - "$pid" "$seconds" <<'PY'
+import subprocess, sys, time
+
+
+def used():
+    """Seconds of processor time so far, from "1:02.34" or "1:02:03.45"."""
+    text = subprocess.run(["ps", "-o", "time=", "-p", sys.argv[1]], capture_output=True, text=True).stdout.strip()
+    if not text:
+        sys.exit()
+    total = 0.0
+    for part in text.replace(",", ".").replace("-", ":").split(":"):
+        total = total * 60 + float(part)
+    return total
+
+
+before, start = used(), time.monotonic()
+time.sleep(float(sys.argv[2]))
+after, end = used(), time.monotonic()
+print(f"percent {100 * (after - before) / (end - start):.1f}")
+PY
+  )" || true
+  echo "$answer"
+  if [[ "$answer" =~ ^percent\ ([0-9]+) && "${BASH_REMATCH[1]}" -ge 15 ]] &&
+    [[ "$(find "$OUT" -name 'processor-*.txt' | wc -l)" -lt 4 ]]; then
+    sudo -n spindump "$pid" 3 10 -file "$work/processor.txt" >/dev/null 2>&1 || true
+    sudo -n cat "$work/processor.txt" 2>/dev/null |
+      awk '/^Process: /{keep = /^Process: +Bayaan /} NR < 40 || keep' >"$OUT/processor-$name.txt" || true
+    sudo -n rm -f "$work/processor.txt"
+  fi
+}
+
 # Where the traces of files that were shared into the app are: the note that the share extension leaves
 # (bayaanShareKey), the shared files and the app's own copies. Only paths below the simulator's containers.
 share_state() {
@@ -242,7 +280,7 @@ share_state() {
 help_flows() {
   local ask="$OUT/live/ask" request name
   while sleep 1; do
-    for request in "$ask"/measure-* "$ask"/footprint-* "$ask"/leaks-*; do
+    for request in "$ask"/measure-* "$ask"/footprint-* "$ask"/leaks-* "$ask"/processor-*; do
       [[ -e "$request" && "$request" != *-done && "$request" != *-part ]] || continue
       rm -f "$request"
       name="$(basename "$request")"
@@ -251,6 +289,8 @@ help_flows() {
         measure "${name#measure-}" yes >"$request-part" || true
       elif [[ "$name" == footprint-* ]]; then
         measure "${name#footprint-}" no >"$request-part" || true
+      elif [[ "$name" == processor-* ]]; then
+        processor "${name#processor-}" >"$request-part" || true
       else
         inspect leaks "$(app_pid)" "$OUT/memory-$name.txt"
         cp "$OUT/memory-$name.txt" "$request-part"
