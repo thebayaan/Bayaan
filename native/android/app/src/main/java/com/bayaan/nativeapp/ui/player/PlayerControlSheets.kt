@@ -159,9 +159,11 @@ internal fun PlayerControlSheets(
             )
         }
         PlayerSheet.ABOUT_SURAH -> {
-            if (surahMeta != null) {
+            // Someone reads it: it stays with its surah when the next one begins.
+            val about = remember { surahMeta }
+            if (about != null) {
                 AboutSurahSheet(
-                    surah = surahMeta,
+                    surah = about,
                     onDismiss = { overlay = overlay.reduce(PlayerOverlayEvent.CloseSheet) },
                 )
             }
