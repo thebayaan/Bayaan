@@ -114,7 +114,6 @@ public struct BayaanAudioDocumentPicker: UIViewControllerRepresentable {
         )
         picker.allowsMultipleSelection = allowsMultipleSelection
         picker.delegate = context.coordinator
-        NSLog("BayaanPicker: made")
         return picker
     }
 
@@ -131,12 +130,10 @@ public struct BayaanAudioDocumentPicker: UIViewControllerRepresentable {
         }
 
         public func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
-            NSLog("BayaanPicker: picked %d", urls.count)
             onPickURLs(urls)
         }
 
         public func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
-            NSLog("BayaanPicker: cancelled")
             onCancel()
         }
     }

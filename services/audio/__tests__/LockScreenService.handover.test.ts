@@ -112,6 +112,7 @@ beforeEach(async () => {
     currentVerseKey: null,
     currentVerseLabel: null,
     numberingMode: null,
+    reciterName: 'Test Reciter',
   });
   await lockScreenService.startSync();
   jest.clearAllMocks();
@@ -210,6 +211,241 @@ describe('verse audio and the lock screen', () => {
     mockMushafPlayer.setActiveForLockScreen.mockClear();
 
     setMushaf({currentVerseKey: '2:7', currentVerseLabel: '2:7'});
+    expect(mockMushafPlayer.setActiveForLockScreen).not.toHaveBeenCalled();
+  });
+
+  it('a paused Mushaf cuing the next surah does not steal it back from the main player', () => {
+    setMain({queue: {tracks: [track('a')], currentIndex: 0}});
+    setMushaf({
+      playbackState: 'playing',
+      currentSurah: 2,
+      numberingMode: 'hafs',
+      currentVerseKey: '2:286',
+      currentVerseLabel: '2:286',
+    });
+    setMushaf({playbackState: 'paused'});
+    mockActiveSource = 'main';
+    setMain({
+      queue: {tracks: [track('b')], currentIndex: 0},
+      playback: {state: 'playing'},
+    });
+    mockMainPlayer.clearLockScreenControls.mockClear();
+
+    // Next on the last verse while paused: loads surah 3 in a new player and
+    // stays paused while the main player is still playing.
+    mockMushafPlayer = {
+      setActiveForLockScreen: jest.fn(),
+      updateLockScreenMetadata: jest.fn(),
+      clearLockScreenControls: jest.fn(),
+    };
+    setMushaf({playbackState: 'loading', currentSurah: 3});
+    setMushaf({
+      playbackState: 'paused',
+      currentSurah: 3,
+      currentVerseKey: '3:1',
+      currentVerseLabel: '3:1',
+    });
+
+    expect(mockMushafPlayer.setActiveForLockScreen).not.toHaveBeenCalled();
+    expect(mockMainPlayer.clearLockScreenControls).not.toHaveBeenCalled();
+  });
+
+  it('loading a Mushaf surah while the main player plays does not re-activate main', () => {
+    mockActiveSource = 'main';
+    setMain({
+      queue: {tracks: [track('a')], currentIndex: 0},
+      playback: {state: 'playing'},
+    });
+    mockMainPlayer.setActiveForLockScreen.mockClear();
+
+    setMushaf({playbackState: 'loading', currentSurah: 2});
+    // Main player emits progress ticks while Mushaf is still loading.
+    setMain({playback: {state: 'playing', position: 10}});
+    setMain({playback: {state: 'playing', position: 12}});
+    // Load fails and returns to idle.
+    setMushaf({playbackState: 'idle'});
+
+    expect(mockMainPlayer.setActiveForLockScreen).not.toHaveBeenCalled();
+    expect(mockMushafPlayer.setActiveForLockScreen).not.toHaveBeenCalled();
+  });
+
+  it('re-claims the lock screen when the same Mushaf player resumes after main took over', () => {
+    setMain({queue: {tracks: [track('a')], currentIndex: 0}});
+    mockActiveSource = 'mushaf';
+    setMushaf({
+      playbackState: 'playing',
+      currentSurah: 2,
+      numberingMode: 'hafs',
+      currentVerseKey: '2:5',
+      currentVerseLabel: '2:5',
+    });
+    expect(mockMushafPlayer.setActiveForLockScreen).toHaveBeenCalledTimes(1);
+
+    // Main takes over, pausing the Mushaf (same player instance kept).
+    setMushaf({playbackState: 'paused'});
+    mockActiveSource = 'main';
+    setMain({
+      queue: {tracks: [track('b')], currentIndex: 0},
+      playback: {state: 'playing'},
+    });
+    mockMainPlayer.clearLockScreenControls.mockClear();
+
+    // User resumes the paused Mushaf player.
+    mockActiveSource = 'mushaf';
+    setMushaf({playbackState: 'playing'});
+
+    expect(mockMushafPlayer.setActiveForLockScreen).toHaveBeenCalledTimes(2);
+    expect(mockMushafPlayer.setActiveForLockScreen.mock.calls[1][1]).toEqual({
+      title: 'Al-Baqarah · 2:5',
+      artist: 'Test Reciter',
+    });
+    expect(mockMainPlayer.clearLockScreenControls).toHaveBeenCalledTimes(1);
+  });
+
+  it('uses the new surah name rather than a stale previous surah title before verse 1 arrives', () => {
+    mockActiveSource = 'mushaf';
+    setMushaf({
+      playbackState: 'playing',
+      currentSurah: 2,
+      numberingMode: 'hafs',
+      currentVerseKey: '2:286',
+      currentVerseLabel: '2:286',
+    });
+    expect(mockMushafPlayer.setActiveForLockScreen).toHaveBeenCalledTimes(1);
+    // Initial activation already passed the verse title, no redundant update.
+    expect(mockMushafPlayer.updateLockScreenMetadata).not.toHaveBeenCalled();
+
+    // Advance into Surah 3 while in its basmala intro (no verse key yet).
+    const nextPlayer = {
+      setActiveForLockScreen: jest.fn(),
+      updateLockScreenMetadata: jest.fn(),
+      clearLockScreenControls: jest.fn(),
+    };
+    mockMushafPlayer = nextPlayer;
+    setMushaf({
+      playbackState: 'loading',
+      currentSurah: 3,
+      numberingMode: 'hafs',
+      currentVerseKey: null,
+      currentVerseLabel: null,
+    });
+    expect(nextPlayer.updateLockScreenMetadata).not.toHaveBeenCalled();
+
+    setMushaf({playbackState: 'playing'});
+    expect(nextPlayer.setActiveForLockScreen).toHaveBeenCalledTimes(1);
+    expect(nextPlayer.setActiveForLockScreen.mock.calls[0][1]).toEqual({
+      title: "Ali 'Imran",
+      artist: 'Test Reciter',
+    });
+    expect(nextPlayer.updateLockScreenMetadata).not.toHaveBeenCalled();
+
+    // First verse arrives after the intro.
+    setMushaf({currentVerseKey: '3:1', currentVerseLabel: '3:1'});
+    expect(nextPlayer.updateLockScreenMetadata).toHaveBeenCalledTimes(1);
+    expect(nextPlayer.updateLockScreenMetadata).toHaveBeenCalledWith({
+      title: "Ali 'Imran · 3:1",
+      artist: 'Test Reciter',
+    });
+  });
+
+  it('updates lock screen metadata when the Mushaf reciter changes while active', () => {
+    mockActiveSource = 'mushaf';
+    setMushaf({
+      playbackState: 'playing',
+      currentSurah: 2,
+      numberingMode: 'hafs',
+      currentVerseKey: '2:5',
+      currentVerseLabel: '2:5',
+      reciterName: 'Test Reciter',
+    });
+    expect(mockMushafPlayer.updateLockScreenMetadata).not.toHaveBeenCalled();
+
+    setMushaf({reciterName: 'Other Reciter'});
+    expect(mockMushafPlayer.updateLockScreenMetadata).toHaveBeenCalledWith({
+      title: 'Al-Baqarah · 2:5',
+      artist: 'Other Reciter',
+    });
+  });
+
+  it('retries Mushaf activation if setActiveForLockScreen throws, and does not claim ownership until it succeeds', () => {
+    const originalOS = Platform.OS;
+    Platform.OS = 'ios';
+    const warn = jest
+      .spyOn(console, 'warn')
+      .mockImplementation(() => undefined);
+    try {
+      const nextVerse = jest.fn();
+      mockMushafPlayer.setActiveForLockScreen.mockImplementationOnce(() => {
+        throw new Error('transient native failure');
+      });
+      mockActiveSource = 'mushaf';
+      setMushaf({
+        playbackState: 'playing',
+        currentSurah: 2,
+        numberingMode: 'hafs',
+        currentVerseKey: '2:5',
+        currentVerseLabel: '2:5',
+        nextVerse,
+      });
+
+      // Activation failed, so car skip does not claim Mushaf holds the entry.
+      expect(lockScreenService.skipMushafVerseIfHeld(true)).toBe(false);
+      expect(nextVerse).not.toHaveBeenCalled();
+
+      // Next verse retries activation and succeeds.
+      setMushaf({currentVerseKey: '2:6', currentVerseLabel: '2:6'});
+      expect(mockMushafPlayer.setActiveForLockScreen).toHaveBeenCalledTimes(2);
+      expect(mockMushafPlayer.setActiveForLockScreen.mock.calls[1][1]).toEqual({
+        title: 'Al-Baqarah · 2:6',
+        artist: 'Test Reciter',
+      });
+      expect(lockScreenService.skipMushafVerseIfHeld(true)).toBe(true);
+      expect(nextVerse).toHaveBeenCalledTimes(1);
+    } finally {
+      warn.mockRestore();
+      Platform.OS = originalOS;
+    }
+  });
+
+  it('restores the Mushaf entry on startSync() after a provider handover while Mushaf plays or owns pause', async () => {
+    setMain({queue: {tracks: [track('a')], currentIndex: 0}});
+    mockActiveSource = 'mushaf';
+    setMushaf({
+      playbackState: 'playing',
+      currentSurah: 2,
+      numberingMode: 'disabled',
+      currentVerseKey: null,
+      currentVerseLabel: null,
+    });
+
+    // Simulate ExpoAudioProvider stopSync -> startSync handover while playing.
+    lockScreenService.stopSync();
+    jest.clearAllMocks();
+    await lockScreenService.startSync();
+
+    expect(mockMushafPlayer.setActiveForLockScreen).toHaveBeenCalledTimes(1);
+    expect(mockMushafPlayer.setActiveForLockScreen.mock.calls[0][1]).toEqual({
+      title: 'Al-Baqarah',
+      artist: 'Test Reciter',
+    });
+    expect(mockMainPlayer.setActiveForLockScreen).not.toHaveBeenCalled();
+
+    // Handover while Mushaf is paused as the active source also keeps Mushaf.
+    setMushaf({playbackState: 'paused'});
+    lockScreenService.stopSync();
+    jest.clearAllMocks();
+    await lockScreenService.startSync();
+
+    expect(mockMushafPlayer.setActiveForLockScreen).toHaveBeenCalledTimes(1);
+    expect(mockMainPlayer.setActiveForLockScreen).not.toHaveBeenCalled();
+
+    // Handover when main is the active source restores main instead.
+    mockActiveSource = 'main';
+    lockScreenService.stopSync();
+    jest.clearAllMocks();
+    await lockScreenService.startSync();
+
+    expect(mockMainPlayer.setActiveForLockScreen).toHaveBeenCalledTimes(1);
     expect(mockMushafPlayer.setActiveForLockScreen).not.toHaveBeenCalled();
   });
   // @ai-end

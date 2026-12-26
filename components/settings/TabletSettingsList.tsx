@@ -13,6 +13,7 @@ import {useBottomInset} from '@/hooks/useBottomInset';
 import {useDevSettingsStore} from '@/store/devSettingsStore';
 import {useAnalyticsConsentStore} from '@/store/analyticsConsentStore';
 import {ThemePicker} from '@/components/settings/ThemePicker';
+import {QfAccountCard} from '@/components/auth/QfAccountCard';
 import branding from '@/config/branding';
 import {flipX, latinLetterSpacing} from '@/utils/rtl';
 import {
@@ -181,6 +182,9 @@ export function TabletSettingsList({
 
       <SectionHeader>{t('settings:index.appearance')}</SectionHeader>
       <ThemePicker />
+
+      <SectionHeader>{t('settings:index.account')}</SectionHeader>
+      <QfAccountCard />
 
       {sections.map(section => (
         <View key={section.section}>

@@ -296,7 +296,11 @@ it('removing a surah drops its row in place', async () => {
     await options.onRemoveFromPlaylist();
   });
 
-  expect(mockRemoveFromPlaylist).toHaveBeenCalledWith('i2');
+  // @ai: the item goes along, for analytics
+  expect(mockRemoveFromPlaylist).toHaveBeenCalledWith(
+    'i2',
+    expect.objectContaining({playlistId: 'p1', surahId: '3'}),
+  );
   expect(rows(tree).map(row => row.props.surahId)).toEqual(['2']);
   expect(texts(tree)).not.toContain('Loading…');
   expect(listOf(tree)).toBe(list);

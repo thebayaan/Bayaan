@@ -51,8 +51,8 @@ jest.mock('@/hooks/useTheme', () => ({
     isDarkMode: false,
   }),
 }));
-jest.mock('@/services/verse-annotations/VerseAnnotationService', () => ({
-  verseAnnotationService: {
+jest.mock('@/services/verse-annotations/VerseAnnotationService', () => {
+  const service: Record<string, unknown> = {
     upsertHighlight: jest.fn(async () => undefined),
     removeHighlight: jest.fn(async () => undefined),
     addNote: jest.fn(async () => undefined),
@@ -62,8 +62,14 @@ jest.mock('@/services/verse-annotations/VerseAnnotationService', () => ({
       notes: [],
       highlights: [],
     })),
-  },
-}));
+  };
+  // The Hafs path writes a whole selection in one account scope.
+  service.runInScope = jest.fn(
+    async (task: (operation: Record<string, unknown>) => unknown) =>
+      task({...service, isCurrent: () => true}),
+  );
+  return {verseAnnotationService: service};
+});
 jest.mock('@/services/mushaf/DigitalKhattDataService', () => ({
   digitalKhattDataService: {},
   getRewayahDataIdentityKey: () => null,
@@ -218,7 +224,11 @@ describe('Highlight screen', () => {
   it('a legacy row on a Hafs verse the verse holds is its colour; Remove deletes it', async () => {
     setStoredRows([], {'103:2': 'yellow'});
     await render(
-      <HighlightContent selection={warshSelection('103:1')} onDone={onDone} />,
+      <HighlightContent
+        isScopeCurrent={() => true}
+        selection={warshSelection('103:1')}
+        onDone={onDone}
+      />,
     );
     expect(activeColors()).toEqual(['yellow']);
     expect(hasText('Remove Highlight')).toBe(true);
@@ -236,7 +246,11 @@ describe('Highlight screen', () => {
       .mockImplementation(() => undefined);
     service.applyAnnotationChanges.mockRejectedValueOnce(new Error('disk'));
     await render(
-      <HighlightContent selection={warshSelection('1:6')} onDone={onDone} />,
+      <HighlightContent
+        isScopeCurrent={() => true}
+        selection={warshSelection('1:6')}
+        onDone={onDone}
+      />,
     );
     await pressNode(swatch('green'));
     expect(onDone).toHaveBeenCalledTimes(1);
@@ -245,7 +259,11 @@ describe('Highlight screen', () => {
     setStoredRows([], {'1:7:1': 'green'});
     service.applyAnnotationChanges.mockRejectedValueOnce(new Error('disk'));
     await render(
-      <HighlightContent selection={warshSelection('1:6')} onDone={onDone} />,
+      <HighlightContent
+        isScopeCurrent={() => true}
+        selection={warshSelection('1:6')}
+        onDone={onDone}
+      />,
     );
     await pressText('Remove Highlight');
     expect(onDone).toHaveBeenCalledTimes(2);
@@ -256,6 +274,7 @@ describe('Highlight screen', () => {
   it('a colour is written at every selected verse anchor', async () => {
     await render(
       <HighlightContent
+        isScopeCurrent={() => true}
         selection={warshSelection('1:6', '1:7')}
         onDone={onDone}
       />,
@@ -278,7 +297,11 @@ describe('Highlight screen', () => {
   it('Hafs: the Hafs key, as before', async () => {
     setStoredRows([], {'2:255': 'blue'}, 'hafs');
     await render(
-      <HighlightContent selection={hafsSelection('2:255')} onDone={onDone} />,
+      <HighlightContent
+        isScopeCurrent={() => true}
+        selection={hafsSelection('2:255')}
+        onDone={onDone}
+      />,
     );
     expect(activeColors()).toEqual(['blue']);
     await pressNode(swatch('purple'));
@@ -290,7 +313,11 @@ describe('Highlight screen', () => {
   it('keeps the sheet drag off the colours and Remove', async () => {
     setStoredRows([], {'2:255': 'blue'}, 'hafs');
     await render(
-      <HighlightContent selection={hafsSelection('2:255')} onDone={onDone} />,
+      <HighlightContent
+        isScopeCurrent={() => true}
+        selection={hafsSelection('2:255')}
+        onDone={onDone}
+      />,
     );
     const footers = renderer!.root.findAllByType(SheetFooter);
     expect(footers).toHaveLength(1);
@@ -305,6 +332,37 @@ describe('Highlight screen', () => {
   });
 });
 
+describe('Account scope', () => {
+  it('a highlight sheet from a previous account writes nothing', async () => {
+    await render(
+      <HighlightContent
+        isScopeCurrent={() => false}
+        selection={warshSelection('1:6')}
+        onDone={onDone}
+      />,
+    );
+    await pressNode(swatch('green'));
+    expect(service.applyAnnotationChanges).not.toHaveBeenCalled();
+    expect(service.upsertHighlight).not.toHaveBeenCalled();
+    expect(onDone).not.toHaveBeenCalled();
+  });
+
+  it('a note sheet from a previous account writes nothing', async () => {
+    await render(
+      <NoteContent
+        isScopeCurrent={() => false}
+        selection={hafsSelection('2:255')}
+        onDone={onDone}
+      />,
+    );
+    const input = renderer!.root.find(n => (n.type as unknown) === TextInput);
+    act(() => input.props.onChangeText('draft from account A'));
+    await pressText('Save Note');
+    expect(service.addNote).not.toHaveBeenCalled();
+    expect(onDone).not.toHaveBeenCalled();
+  });
+});
+
 describe('Add Note screen', () => {
   async function saveNote(text: string) {
     const input = renderer!.root.find(n => (n.type as unknown) === TextInput);
@@ -314,7 +372,11 @@ describe('Add Note screen', () => {
 
   it('a note on several verses stores every verse anchor', async () => {
     await render(
-      <NoteContent selection={warshSelection('1:6', '1:7')} onDone={onDone} />,
+      <NoteContent
+        isScopeCurrent={() => true}
+        selection={warshSelection('1:6', '1:7')}
+        onDone={onDone}
+      />,
     );
     await saveNote(' my note ');
     expect(service.addNote.mock.calls).toEqual([
@@ -333,7 +395,11 @@ describe('Add Note screen', () => {
         }),
     );
     await render(
-      <NoteContent selection={hafsSelection('2:255')} onDone={onDone} />,
+      <NoteContent
+        isScopeCurrent={() => true}
+        selection={hafsSelection('2:255')}
+        onDone={onDone}
+      />,
     );
     const input = renderer!.root.find(n => (n.type as unknown) === TextInput);
     act(() => input.props.onChangeText('my note'));
@@ -360,7 +426,11 @@ describe('Add Note screen', () => {
   it('a save that fails can be tried again', async () => {
     service.addNote.mockRejectedValueOnce(new Error('disk'));
     await render(
-      <NoteContent selection={hafsSelection('2:255')} onDone={onDone} />,
+      <NoteContent
+        isScopeCurrent={() => true}
+        selection={hafsSelection('2:255')}
+        onDone={onDone}
+      />,
     );
     await expect(saveNote('my note')).rejects.toThrow('disk');
     expect(onDone).not.toHaveBeenCalled();
@@ -372,7 +442,11 @@ describe('Add Note screen', () => {
 
   it('Hafs: the Hafs key, as before', async () => {
     await render(
-      <NoteContent selection={hafsSelection('2:255')} onDone={onDone} />,
+      <NoteContent
+        isScopeCurrent={() => true}
+        selection={hafsSelection('2:255')}
+        onDone={onDone}
+      />,
     );
     await saveNote('my note');
     expect(service.addNote.mock.calls).toEqual([
@@ -383,7 +457,11 @@ describe('Add Note screen', () => {
   // The note field is a native view: a footer would keep the touch from it.
   it('keeps the sheet drag off Save, not off the note field', async () => {
     await render(
-      <NoteContent selection={hafsSelection('2:255')} onDone={onDone} />,
+      <NoteContent
+        isScopeCurrent={() => true}
+        selection={hafsSelection('2:255')}
+        onDone={onDone}
+      />,
     );
     const footers = renderer!.root.findAllByType(SheetFooter);
     expect(footers).toHaveLength(1);

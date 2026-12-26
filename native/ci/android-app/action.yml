@@ -76,15 +76,6 @@ runs:
         EOF
         ./scripts/stage-android-assets.sh --profile phone
 
-    # The app itself ships for 64-bit processors only.
-    - name: 32-bit package
-      if: inputs.abi == 'x86'
-      shell: bash
-      working-directory: native/android
-      run: |
-        sed -i 's/abiFilters += listOf("arm64-v8a", "x86_64")/abiFilters += listOf("x86")/' app/build.gradle.kts
-        grep -n 'abiFilters += listOf("x86")' app/build.gradle.kts
-
     # "benchmark" is the release build with a debug signature, so it can be installed.
     - name: Shrunk app
       shell: bash

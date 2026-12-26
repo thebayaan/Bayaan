@@ -172,12 +172,28 @@ extension AppWalkBrowseUITests {
         longPressSurah(4)
         see(element("browse_reciters_screen"), "all reciters to choose from")
         shot("browse")
+        openAndCloseReciterFilter()
 
         setReciterChoice(asksEveryTime: true, method: nil)
         longPressSurah(1)
         see(element("bayaan_sheet_select-reciter"), "the question for a reciter")
         shot("ask")
         setReciterChoice(asksEveryTime: false, method: "Browse All Reciters")
+    }
+
+    /// The filter of the list of reciters: a panel over the lower part of the window with its own buttons.
+    private func openAndCloseReciterFilter() {
+        tap(element("browse_reciters_filter_button"), "the filter button of the reciters")
+        let close = see(element("browse_reciters_filter_close"), "the close button of the filter")
+        see(element("browse_reciters_filter_reset"), "Reset in the filter")
+        see(element("browse_reciters_filter_apply"), "Apply in the filter")
+        waitForStillScreen()
+        shot("filter")
+        // The panel is 82% of the window high, so its header leaves the top of the window free.
+        let height = app.windows.firstMatch.frame.height
+        require(close.frame.minY > height * 0.18, "the filter below the top of the window; its close is at \(close.frame)")
+        tap(close, "the close button of the filter")
+        gone(close, "the filter to close")
     }
 
     func setReciterChoice(asksEveryTime: Bool, method: String?) {

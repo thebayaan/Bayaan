@@ -414,7 +414,9 @@ final class AppWalkListeningMoreUITests: AppWalkCase {
         tap(element("player_queue_button"), "Queue in the player")
         chooseInQueue("Play Next", row: 1)
         waitUntil(2) { false }
-        let names = upNext()
+        let before = queueRows()
+        let names = before.map(\.title)
+        require(names.count > 2, "more surahs up next than \(names)")
         let playing = surahOnShow
         let left = elapsedSeconds() ?? 0
         shot("before")
@@ -426,11 +428,10 @@ final class AppWalkListeningMoreUITests: AppWalkCase {
         let now = elapsedSeconds() ?? -99
         require(abs(now - left) <= 6, "\(left) s after a restart, not \(now) s")
         tap(element("player_queue_button"), "Queue after a restart")
-        // The list makes only the rows that fit.
-        require(
-            waitUntil(15) { upNext().count > 2 && Array(upNext().prefix(5)) == Array(names.prefix(upNext().count).prefix(5)) },
-            "\(names) up next after a restart, not \(upNext())"
-        )
+        require(waitUntil(15) { !upNext().isEmpty }, "surahs up next after a restart")
+        // The list need not make as many rows now as before the restart, so every one of those is looked up.
+        let after = queueTitles(at: before.map(\.place))
+        require(after == names, "\(names) up next after a restart, not \(after)")
         tap(element("player_next_button"), "Next")
         require(waitUntil(30) { element("queue_now_playing_row").label.contains(names[0]) }, "\(names[0]) after Next")
         shot("after")
@@ -690,7 +691,10 @@ final class AppWalkListeningMoreUITests: AppWalkCase {
     // MARK: - Uploads
 
     func testP_Uploads() {
+        // Files can take minutes to index On My iPhone after the simulator has started, see waitForFiles().
+        executionTimeAllowance = 660
         flow = "mp"
+        waitForFiles()
         importRecording("walk-short")
         let details = button("Edit Details")
         tap(details, "Edit Details after the import")
@@ -732,24 +736,61 @@ final class AppWalkListeningMoreUITests: AppWalkCase {
         report()
     }
 
-    private func importRecording(_ name: String) {
+    /// The first look into On My iPhone after the simulator has started also starts Apple's storage provider, which
+    /// then indexes the folder; on GitHub's runners that took from 40 seconds to more than three minutes. In five
+    /// runs, the picker failed to find a file that it listed (FP -1005) only while that was not yet done.
+    private func waitForFiles() {
+        showInFiles("walk-short")
+        if scriptAnswer("files-indexed", timeout: 240) == nil {
+            print("PICKER: Files did not say that it has indexed On My iPhone")
+        }
+    }
+
+    /// Opens Add Recitation and goes to a file of the Files app. The app starts anew first, which also takes away
+    /// a picker that stayed.
+    @discardableResult
+    private func showInFiles(_ name: String) -> XCUIElement {
         openCollection("uploads")
         tap(buttons(containing: "Add Recitation").firstMatch, "Add Recitation")
-        let file = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
+        // The cell is "walk-short, m4a, 9:53 AM, 63 KB" around the text "walk-short". Neither form matches walk-short-2.
+        let file = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@", name, "\(name),")).firstMatch
         if !file.waitForExistence(timeout: 10) {
             let browse = app.buttons["Browse"].firstMatch
             if browse.exists { browse.tap() }
             let phone = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'On My iPhone'")).firstMatch
             if phone.waitForExistence(timeout: 5) { phone.tap() }
         }
+        return see(file, "\(name) in Files")
+    }
+
+    /// Imports a recording of the Files app through the system's picker. Where the picker hands over nothing, it
+    /// stays open after Open and the app hears nothing; a copy under a new name is a new item to the Files app.
+    private func importRecording(_ name: String) {
+        for attempt in 1...4 {
+            let file = attempt == 1 ? name : "\(name)-\(attempt)"
+            if attempt > 1 {
+                require(askScript("recording-\(file)"), "walk-ios.sh to put \(file) into the Files app")
+            }
+            if pickInFiles(file) { return }
+            print("PICKER: Files handed over nothing for \(file)")
+            shot("picker-stayed-\(file)")
+        }
+        require(false, "the Files app to hand over \(name) or one of its copies")
+    }
+
+    /// Chooses a file and opens it; false when the picker is still there after that.
+    private func pickInFiles(_ name: String) -> Bool {
+        let file = showInFiles(name)
         shot("picker-\(name)")
         tap(file, "\(name) in Files")
         let open = app.buttons["Open"].firstMatch
-        guard open.waitForExistence(timeout: 5) else { return }
+        guard open.waitForExistence(timeout: 5) else { return true }
         // It slides in, and a tap before it stands still is lost.
         for _ in 0..<4 where open.exists {
             if waitUntil(3, { open.isEnabled && open.isHittable }) { open.tap() }
             waitUntil(4) { !open.exists }
         }
+        return !open.exists
     }
 }

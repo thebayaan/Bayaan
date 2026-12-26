@@ -1,4 +1,6 @@
 import React, {useMemo, useCallback} from 'react';
+import {qfAction} from '@/services/analytics/qf/qfAction'; // @ai
+import {selectionPlaybackKeys} from '@/components/share/rewayahVerseSelection'; // @ai
 import {View, Text, Pressable} from 'react-native';
 import {ScaledSheet, moderateScale, verticalScale} from '@/utils/scale';
 import {useTheme} from '@/hooks/useTheme';
@@ -37,12 +39,14 @@ interface HighlightContentProps {
   selection: ReadyVerseSelection;
   // @ai-end
   onDone: () => void;
+  isScopeCurrent: () => boolean;
 }
 
 // @ai-start
 export const HighlightContent: React.FC<HighlightContentProps> = ({
   selection, // @ai
   onDone,
+  isScopeCurrent,
 }) => {
   const {theme} = useTheme();
   const styles = useMemo(() => createStyles(theme), [theme]);
@@ -56,14 +60,21 @@ export const HighlightContent: React.FC<HighlightContentProps> = ({
   // the screen open, as the bookmark toggle in VerseActionsSheet.
   const writeHighlight = useCallback(
     async (color: HighlightColor | null) => {
+      // A sheet opened in another account scope must not write into this one.
+      if (!isScopeCurrent()) return;
       try {
         await setSelectionHighlight(selection, color);
+        // @ai-start
+        qfAction(color ? 'highlight_added' : 'highlight_removed', {
+          ayah_key: selectionPlaybackKeys(selection).firstHafsKey,
+        });
+        // @ai-end
       } catch (error) {
         console.error('[HighlightContent] Highlight change failed:', error);
       }
       onDone();
     },
-    [selection, onDone],
+    [selection, onDone, isScopeCurrent],
   );
 
   const handleSelectColor = useCallback(

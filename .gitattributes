@@ -1,2 +1,7 @@
+# The mushaf generators hash the layout and compare both outputs byte for byte.
+data/mushaf/digitalkhatt/qf-mushaf-1.txt text eol=lf
+services/mushaf/mushafTables.generated.ts text eol=lf
+services/mushaf/rewayahDataManifest.ts text eol=lf
+
 # Prevent auto-merging of the signing configuration
 android/signing.gradle merge=ours 

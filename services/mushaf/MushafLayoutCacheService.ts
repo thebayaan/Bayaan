@@ -87,7 +87,7 @@ export function isUsablePageLayout(
  *
  * Pages are computed on-demand by SkiaPage when first viewed, then persisted
  * here so subsequent app launches can read them synchronously without
- * recomputing. The FlatList windowSize={7} ensures adjacent pages are
+ * recomputing. The FlatList windowSize={3} ensures adjacent pages are
  * pre-mounted and cached before the user swipes to them.
  *
  * Reads and writes use the data identity of the text DigitalKhattDataService

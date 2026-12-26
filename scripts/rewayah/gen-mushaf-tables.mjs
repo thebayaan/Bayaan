@@ -3,8 +3,8 @@
  * Generates services/mushaf/mushafTables.generated.ts: the verse index (word
  * counts) and the page lines of the Mushaf (a code for each line). Both are
  * the same for every rewayah (this script checks that), so the app does not
- * read them from a database at load, and digital-khatt-15-lines.db is not
- * bundled. It stays in the repository as the source of the page lines.
+ * read them from a database at load. Refresh the compact page source with:
+ *   node scripts/rewayah/gen-mushaf-tables.mjs --snapshot snap-1.raw
  *
  *   node scripts/rewayah/gen-mushaf-tables.mjs           # rewrite the module
  *   node scripts/rewayah/gen-mushaf-tables.mjs --check   # exit 1 if it is stale
@@ -23,6 +23,8 @@ import {existsSync, readFileSync, writeFileSync} from 'node:fs';
 import path from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {fileURLToPath} from 'node:url';
+import {parseArgs} from 'node:util'; // @ai
+import {lineCode, readSnapshot} from '../qf-mushaf.mjs'; // @ai
 
 const REPO_ROOT = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -31,7 +33,7 @@ const REPO_ROOT = path.resolve(
 );
 const ASSET_DIR = path.join(REPO_ROOT, 'data/mushaf/digitalkhatt');
 const OUT_FILE = 'services/mushaf/mushafTables.generated.ts';
-const LAYOUT_DB = 'digital-khatt-15-lines.db';
+const LAYOUT_SOURCE = 'qf-mushaf-1.txt'; // @ai
 const WORDS_DBS = [
   'digital-khatt-v2.db',
   'dk_words_shouba.db',
@@ -47,7 +49,6 @@ const WORDS_DBS = [
 // line is centred.
 const SURAH_NAME = '#';
 const BASMALA = '*';
-const MAX_LINE_WORDS = 26;
 
 function fail(message) {
   console.error(`[gen-mushaf-tables] ${message}`);
@@ -92,78 +93,40 @@ function readVerseCounts(file) {
   return {wordCounts, surahVerses};
 }
 
-// A value a line type does not have: '' in the layout DB.
-const none = value => value === '' || value === null;
-
-/**
- * One string of line codes for each page. The rest of a line follows from the
- * order, so this checks it: the pages and the lines on a page have no gaps,
- * the ayah lines hold the word ids one after the other from 1 to `wordTotal`,
- * and the surah name lines come in surah order, one for each surah.
- */
-function readPageLines(wordTotal, surahTotal) {
-  const rows = readRows(
-    LAYOUT_DB,
-    'SELECT * FROM pages ORDER BY page_number, line_number',
-  );
-  const pages = [];
-  let lastWord = 0;
-  let surah = 0;
-  for (const row of rows) {
-    const where = `page ${row.page_number}, line ${row.line_number}`;
-    if (row.page_number === pages.length + 1) pages.push('');
-    if (row.page_number !== pages.length) fail(`${where}: a page is missing`);
-    if (row.line_number !== pages[pages.length - 1].length + 1) {
-      fail(`${where}: a line is missing`);
-    }
-    let code;
-    if (row.line_type === 'surah_name') {
-      surah += 1;
-      if (row.surah_number !== surah) fail(`${where}: not surah ${surah}`);
-      if (!none(row.first_word_id) || !none(row.last_word_id)) {
-        fail(`${where}: a surah name line has word ids`);
-      }
-      if (row.is_centered !== 1) fail(`${where}: is not centred`);
-      code = SURAH_NAME;
-    } else if (row.line_type === 'basmallah') {
-      if (
-        !none(row.first_word_id) ||
-        !none(row.last_word_id) ||
-        !none(row.surah_number)
-      ) {
-        fail(`${where}: a basmala line has a word id or a surah`);
-      }
-      if (row.is_centered !== 1) fail(`${where}: is not centred`);
-      code = BASMALA;
-    } else if (row.line_type === 'ayah') {
-      const words = row.last_word_id - row.first_word_id + 1;
-      if (row.first_word_id !== lastWord + 1) {
-        fail(`${where}: does not start at word ${lastWord + 1}`);
-      }
-      if (!(words >= 1 && words <= MAX_LINE_WORDS)) {
-        fail(`${where}: has ${words} words`);
-      }
-      if (!none(row.surah_number)) fail(`${where}: an ayah line has a surah`);
-      if (row.is_centered !== 0 && row.is_centered !== 1) {
-        fail(`${where}: is_centered is ${row.is_centered}`);
-      }
-      code = String.fromCharCode(
-        (row.is_centered ? 'a' : 'A').charCodeAt(0) + words - 1,
-      );
-      lastWord = row.last_word_id;
+// @ai-start
+// Keep the checked-in projection small enough for offline CI and rewayah
+// updates. Only an explicit snapshot refresh can change this source.
+function readPageLines(snapshot, check) {
+  const file = path.join(ASSET_DIR, LAYOUT_SOURCE);
+  const source = snapshot
+    ? readSnapshot(snapshot, 1)
+        .map(page => page.l.map(lineCode).join(''))
+        .join('\n')
+    : readFileSync(file, 'utf8').trimEnd();
+  const pages = source.split('\n');
+  if (
+    pages.length !== 604 ||
+    pages.some(
+      (page, i) => page.length !== (i < 2 ? 8 : 15) || /[^#*a-zA-Z]/.test(page),
+    )
+  )
+    fail('Invalid Madani layout');
+  let slots = 0;
+  for (const code of source.toUpperCase()) {
+    if (code >= 'A' && code <= 'Z') slots += code.charCodeAt(0) - 64;
+  }
+  if (slots !== 83668) fail('Invalid Madani slot count');
+  if (snapshot) {
+    if (check) {
+      if (readFileSync(file, 'utf8') !== `${source}\n`)
+        fail(`${LAYOUT_SOURCE} is stale`);
     } else {
-      fail(`${where}: unknown line type ${row.line_type}`);
+      writeFileSync(file, `${source}\n`);
     }
-    pages[pages.length - 1] += code;
-  }
-  if (lastWord !== wordTotal) {
-    fail(`the ayah lines end at word ${lastWord}, not ${wordTotal}`);
-  }
-  if (surah !== surahTotal) {
-    fail(`${surah} surah name lines, not ${surahTotal}`);
   }
   return pages;
 }
+// @ai-end
 
 // Prettier's output for a number array: as many as fit in 80 columns.
 function renderNumbers(name, values) {
@@ -196,7 +159,9 @@ function render({wordCounts, surahVerses}, pages) {
     '// rewayah). services/mushaf/mushafTables.ts decodes them on first use.',
     '// Generated from these files (sha256); gen-manifest.mjs fails when one',
     '// of them changes:',
-    ...[LAYOUT_DB, ...WORDS_DBS].map(file => `//   ${sha256(file)} ${file}`),
+    ...[LAYOUT_SOURCE, ...WORDS_DBS].map(
+      file => `//   ${sha256(file)} ${file}`,
+    ), // @ai
     '',
     ...renderNumbers('SURAH_VERSE_COUNTS', surahVerses),
     ...renderNumbers('VERSE_WORD_COUNTS', wordCounts),
@@ -210,9 +175,13 @@ function render({wordCounts, surahVerses}, pages) {
 }
 
 function main() {
-  const args = process.argv.slice(2);
-  const unknown = args.filter(a => a !== '--check');
-  if (unknown.length > 0) fail(`unknown argument(s): ${unknown.join(' ')}`);
+  // @ai-start
+  const {
+    values: {snapshot, check},
+  } = parseArgs({
+    options: {snapshot: {type: 'string'}, check: {type: 'boolean'}},
+  });
+  // @ai-end
 
   const verses = readVerseCounts(WORDS_DBS[0]);
   const reference = JSON.stringify(verses);
@@ -223,11 +192,20 @@ function main() {
   }
 
   const wordTotal = verses.wordCounts.reduce((sum, n) => sum + n, 0);
-  const pages = readPageLines(wordTotal, verses.surahVerses.length);
+  // @ai-start
+  if (
+    wordTotal !== 83668 ||
+    verses.surahVerses.length !== 114 ||
+    verses.wordCounts.length !== 6236
+  )
+    fail('unexpected Hafs verse index');
+  const pages = readPageLines(snapshot, check);
+  // @ai-end
   const rendered = render(verses, pages);
   const outPath = path.join(REPO_ROOT, OUT_FILE);
   const existing = existsSync(outPath) ? readFileSync(outPath, 'utf8') : null;
-  if (args.includes('--check')) {
+  if (check) {
+    // @ai
     if (existing !== rendered) {
       fail(
         `${OUT_FILE} is stale. Run: node scripts/rewayah/gen-mushaf-tables.mjs`,

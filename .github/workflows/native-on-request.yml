@@ -8,7 +8,7 @@ name: Native checks on request
 
 on:
   push:
-    branches: [main, native-parity-fixes]
+    branches: [main, native-parity-fixes, ios-upload-check]
     paths:
       - 'native/**'
       - '.github/workflows/native-on-request.yml'
@@ -70,16 +70,16 @@ jobs:
             echo "ios=$ios"
           } | tee -a "$GITHUB_OUTPUT"
 
-  # Opens the app on the older Android versions it promises to run on. Android 7 does not boot in
-  # GitHub's emulator.
+  # Opens and uses the app on Android versions it promises to run on besides the Android 15 of the other
+  # jobs: 8 to 11, 13, 14, and 16, which it is built for. Android 7 does not boot in GitHub's emulator.
   android-old:
-    name: Old Android ${{ matrix.api }}
+    name: Android ${{ matrix.api }}
     needs: asked
     if: contains(needs.asked.outputs.checks, '[old-android]')
     strategy:
       fail-fast: false
       matrix:
-        api: [26, 28, 29, 30]
+        api: [26, 28, 29, 30, 33, 34, 36]
     concurrency:
       group: native-android-old-${{ matrix.api }}-${{ github.ref }}
       cancel-in-progress: true
@@ -125,11 +125,20 @@ jobs:
   # its arm64 code, which is what phones get; every other job runs code made for the emulator.
   #
   android-store:
-    name: Android store bundle
+    name: Android store bundle (${{ matrix.abi }})
     needs: asked
     if: contains(needs.asked.outputs.checks, '[android-store]')
+    # @ai-start
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {abi: arm64-v8a, api: '35'}
+          # Android 11 is the last x86_64 image that also runs 32-bit ARM code.
+          - {abi: armeabi-v7a, api: '30'}
+    # @ai-end
     concurrency:
-      group: native-android-store-${{ github.ref }}
+      group: native-android-store-${{ matrix.abi }}-${{ github.ref }} # @ai
       cancel-in-progress: true
     runs-on: ubuntu-latest
     timeout-minutes: 120
@@ -162,18 +171,23 @@ jobs:
 
       - name: Rust libraries
         env:
+          CARGO_TARGET_ARMV7_LINUX_ANDROIDEABI_RUSTFLAGS: '-C link-arg=-Wl,-z,max-page-size=16384' # @ai
           CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS: '-C link-arg=-Wl,-z,max-page-size=16384'
+          CARGO_TARGET_I686_LINUX_ANDROID_RUSTFLAGS: '-C link-arg=-Wl,-z,max-page-size=16384' # @ai
           CARGO_TARGET_X86_64_LINUX_ANDROID_RUSTFLAGS: '-C link-arg=-Wl,-z,max-page-size=16384'
         run: |
           rustup toolchain install stable --profile minimal
           rustup default stable
-          rustup target add aarch64-linux-android x86_64-linux-android
+          # @ai-start
+          rustup target add armv7-linux-androideabi aarch64-linux-android i686-linux-android x86_64-linux-android
           command -v cargo-ndk >/dev/null || cargo install cargo-ndk --version 4.1.2 --locked
           ./scripts/sync-assets.sh
-          ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME" cargo ndk --platform 24 -t arm64-v8a -t x86_64 \
+          ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME" cargo ndk --platform 24 \
+            -t armeabi-v7a -t arm64-v8a -t x86 -t x86_64 \
             -o android/app/src/main/jniLibs \
             build --manifest-path crates/bayaan-ffi/Cargo.toml --release --no-default-features --lib
           rm -rf target
+          # @ai-end
 
       # The walk needs a recitation with verse timings, which only the live catalogue marks.
       - name: Bundled assets
@@ -218,13 +232,15 @@ jobs:
       - name: Start the emulator
         if: always() && steps.audit.outcome != 'skipped'
         uses: ./native/ci/android-emulator
+        with:
+          api: ${{ matrix.api }} # @ai
 
       - name: Open the app in the emulator
         id: smoke
         if: always() && steps.audit.outcome != 'skipped'
         timeout-minutes: 30
         env:
-          INSTALL_FLAGS: --abi arm64-v8a
+          INSTALL_FLAGS: --abi ${{ matrix.abi }} # @ai
         run: |
           adb shell getprop ro.product.cpu.abilist
           ./scripts/smoke-android.sh "$RUNNER_TEMP/app.apk" "$RUNNER_TEMP/screens"
@@ -240,7 +256,7 @@ jobs:
         if: always() && steps.audit.outcome != 'skipped'
         uses: actions/upload-artifact@v4
         with:
-          name: android-store
+          name: android-store-${{ matrix.abi }} # @ai
           path: |
             ${{ runner.temp }}/screens
             ${{ runner.temp }}/audit.json
@@ -725,17 +741,7 @@ jobs:
       - name: ONNX Runtime
         if: steps.app.outputs.cache-hit != 'true'
         id: ort
-        env:
-          NUPKG_SHA256: e4ab3b236c1b803e1e7167fe9a75caa1b82a2fd4ae82abbd130937c07517bcdb
-        run: |
-          if ./scripts/stage-ios-ort.sh; then exit 0; fi
-          dir="$RUNNER_TEMP/ort" && mkdir -p "$dir" && cd "$dir"
-          curl -fsSL --retry 3 -o ort.nupkg https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime/1.24.3/microsoft.ml.onnxruntime.1.24.3.nupkg
-          echo "$NUPKG_SHA256  ort.nupkg" | shasum -a 256 -c -
-          unzip -q ort.nupkg runtimes/ios/native/onnxruntime.xcframework.zip
-          unzip -q runtimes/ios/native/onnxruntime.xcframework.zip
-          cd "$GITHUB_WORKSPACE/native"
-          BAYAAN_ORT_XCFRAMEWORK="$dir/onnxruntime.xcframework" BAYAAN_ORT_SKIP_VERIFY=1 ./scripts/stage-ios-ort.sh
+        run: ./scripts/stage-ios-ort.sh
 
       - name: Generate the Xcode project
         if: steps.app.outputs.cache-hit != 'true'
@@ -850,8 +856,8 @@ jobs:
           path: ${{ runner.temp }}/lab
           retention-days: 7
 
-  # Opens the app on the older iOS versions it promises to run on; below iOS 26 it draws its tab bar
-  # itself.
+  # Opens and walks through the app on the older iOS versions it promises to run on; below iOS 26 it
+  # draws its tab bar itself.
   ios-18:
     name: iPhone and iPad on iOS 18
     needs: asked
@@ -860,7 +866,7 @@ jobs:
       group: native-ios-18-${{ github.ref }}
       cancel-in-progress: true
     runs-on: macos-15
-    timeout-minutes: 170
+    timeout-minutes: 220
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
     defaults:
@@ -921,9 +927,16 @@ jobs:
           ./scripts/smoke-ios.sh "$app" "$RUNNER_TEMP/screens/ios17-ipad" 'iPad Air' || result=1
           exit "$result"
 
+      - name: Walk through the app on iOS 17
+        if: always() && steps.ios17.outcome == 'success'
+        timeout-minutes: 45
+        env:
+          IOS_VERSION: '17'
+        run: ./scripts/walk-ios.sh ios "$RUNNER_TEMP/screens/walk17" 'iPhone 15' AppWalkUITests
+
       - name: iOS 17 was not tried
         if: always() && steps.ios17.outcome == 'failure'
-        run: echo "::warning::iOS 17 could not be downloaded, so the app was not opened on it."
+        run: echo "::warning::iOS 17 could not be downloaded, so the app was not tried on it."
 
       # The second one skips itself from iOS 26 on, where the system draws the bars.
       - name: Walk through the app on iOS 18

@@ -31,6 +31,7 @@ import {
 import {TabletSettingsHome} from '@/components/settings/TabletSettingsList';
 import MushafSettingsScreen from './mushaf-settings';
 // @ai-end
+import {QfAccountCard} from '@/components/auth/QfAccountCard';
 
 const renderIcon = (
   item: {icon: string; iconType: string},
@@ -142,6 +143,14 @@ function PhoneSettingsScreen() {
             {t('settings:index.appearance')}
           </Text>
           <ThemePicker />
+        </View>
+
+        {/* Account */}
+        <View style={styles.section}>
+          <Text style={styles.sectionHeader}>
+            {t('settings:index.account')}
+          </Text>
+          <QfAccountCard />
         </View>
 
         {/* Settings Sections */}

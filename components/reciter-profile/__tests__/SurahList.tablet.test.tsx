@@ -48,25 +48,45 @@ jest.mock('@shopify/flash-list', () => ({FlashList: () => null}));
 
 const surahs = SURAHS.slice(0, 10);
 
-// Render every batch at once instead of after the test has finished.
+// Defer or run inline batch expansion on demand so tests can verify both
+// the initial batch (INITIAL_LIST_BATCH) and the full 114-surah expansion.
+let mockDeferAfterInteractions = false;
+let mockPendingAfterInteractions: Array<() => void> = [];
 jest.mock('@/utils/afterInteractions', () => ({
   runAfterInteractions: (task: () => void) => {
+    if (mockDeferAfterInteractions) {
+      mockPendingAfterInteractions.push(task);
+      return {
+        cancel: () => {
+          mockPendingAfterInteractions = mockPendingAfterInteractions.filter(
+            fn => fn !== task,
+          );
+        },
+      };
+    }
     task();
     return {cancel: jest.fn()};
   },
 }));
 
+afterEach(() => {
+  mockDeferAfterInteractions = false;
+  mockPendingAfterInteractions = [];
+});
+
 function render(props: {
   viewMode: 'list' | 'card';
   tabletMargin?: number;
   hideTableHeader?: boolean;
+  surahs?: typeof SURAHS;
 }) {
+  const {surahs: listSurahs = surahs, ...rest} = props;
   let renderer!: TestRenderer.ReactTestRenderer;
   act(() => {
     renderer = TestRenderer.create(
       <SurahList
         inline
-        surahs={surahs}
+        surahs={listSurahs}
         onSurahPress={jest.fn()}
         reciterId="r"
         isLoved={() => false}
@@ -74,7 +94,7 @@ function render(props: {
         onOptionsPress={jest.fn()}
         sortOption="asc"
         getColorForSurah={() => '#cccccc'}
-        {...props}
+        {...rest}
       />,
     );
   });
@@ -166,5 +186,32 @@ describe('SurahList on iPad', () => {
       renderer.root.findAll(n => typeof n.type === 'string')[0].props.style,
     ).paddingHorizontal;
     expect(headerPadding).toBe(listPadding);
+  });
+
+  it('draws all 114 surahs on iPad once the deferred inline batch expands (#529)', () => {
+    mockDeferAfterInteractions = true;
+    const renderer = render({
+      viewMode: 'list',
+      tabletMargin: 32,
+      surahs: SURAHS,
+    });
+    layout(renderer, 944);
+
+    // Initial batch (INITIAL_LIST_BATCH = 20 items: 2 Juz headers + 18 surahs with the test Juz mock).
+    const firstBatch = rows(renderer);
+    expect(firstBatch).toHaveLength(18);
+    expect(firstBatch[0]).toBe('1:table');
+
+    expect(mockPendingAfterInteractions).toHaveLength(1);
+    act(() => {
+      mockPendingAfterInteractions.forEach(task => task());
+    });
+
+    const allRows = rows(renderer);
+    expect(allRows).toHaveLength(114);
+    expect(allRows[0]).toBe('1:table');
+    expect(allRows[11]).toBe('12:table');
+    expect(allRows[113]).toBe('114:table');
+    expect(allRows.every(r => r.endsWith(':table'))).toBe(true);
   });
 });

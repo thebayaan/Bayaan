@@ -14,6 +14,7 @@ import {moderateScale, verticalScale} from '@/utils/scale';
 import {useTheme} from '@/hooks/useTheme';
 import {Theme} from '@/utils/themeUtils';
 import Color from 'color';
+import {WbwTextOptions} from '@/components/settings/WbwTextOptions'; // @ai
 import {Feather} from '@expo/vector-icons';
 import {
   MushafPagePillIcon,
@@ -81,6 +82,11 @@ import {flipX, latinLetterSpacing} from '@/utils/rtl';
 import {useTranslation} from 'react-i18next';
 import {localizeDigits} from '@/i18n/format';
 // @ai-end
+
+import {
+  getRenderedTranslationName,
+  getTranslationPlainText,
+} from '@/utils/translationLookup';
 
 // --- Pre-cache Translation/Transliteration Data --- //
 interface TransliterationData {
@@ -784,13 +790,9 @@ export const MushafSettingsContent: React.FC<MushafSettingsContentProps> = ({
     scrollDirection,
     setScrollDirection,
     showWBW,
-    wbwShowTranslation,
-    wbwShowTransliteration,
     showThemes,
     showCommunityReflections,
     toggleWBW,
-    toggleWBWTranslation,
-    toggleWBWTransliteration,
     toggleAllahNameHighlight,
     toggleThemes,
     toggleCommunityReflections,
@@ -804,6 +806,7 @@ export const MushafSettingsContent: React.FC<MushafSettingsContentProps> = ({
     showRewayahDiffs,
     toggleRewayahDiffs,
     setAllahNameHighlightColor,
+    selectedTranslationId,
   } = useMushafSettingsStore();
 
   const verseKey = '1:1';
@@ -835,21 +838,14 @@ export const MushafSettingsContent: React.FC<MushafSettingsContentProps> = ({
       ? subscribedFontMgr
       : null;
 
-  const actualTranslationText = useMemo(() => {
-    try {
-      const saheehInternationalData = require('@/data/SaheehInternational.translation-with-footnote-tags.json');
-      return (
-        saheehInternationalData[verseKey]?.t ||
-        t('mushafSettings.translationError')
-      );
-    } catch (error) {
-      console.error(
-        '[MushafSettingsContent] Error loading translation:',
-        error,
-      );
-      return t('mushafSettings.translationError');
-    }
-  }, [t]);
+  // The shown edition's 1:1 as plain text; the bundled Clear Quran until a
+  // downloaded edition is loaded.
+  const actualTranslationText = useMemo(
+    () =>
+      getTranslationPlainText(verseKey, selectedTranslationId) ||
+      t('mushafSettings.translationError'),
+    [selectedTranslationId, t],
+  );
 
   const actualTransliterationText = useMemo(
     () =>
@@ -1117,45 +1113,8 @@ export const MushafSettingsContent: React.FC<MushafSettingsContentProps> = ({
             <View style={styles.divider} />
           </>
         )}
-        <Pressable
-          accessibilityRole="checkbox"
-          accessibilityState={{checked: wbwShowTranslation}}
-          style={({pressed}) => [
-            styles.settingRow,
-            pressed && styles.settingRowPressed,
-          ]}
-          onPress={toggleWBWTranslation}>
-          <Text style={styles.settingRowLabel}>
-            {t('mushafSettings.englishMeanings')}
-          </Text>
-          {wbwShowTranslation && (
-            <Feather
-              name="check"
-              size={moderateScale(18)}
-              color={Color(theme.colors.text).alpha(0.7).toString()}
-            />
-          )}
-        </Pressable>
-        <View style={styles.divider} />
-        <Pressable
-          accessibilityRole="checkbox"
-          accessibilityState={{checked: wbwShowTransliteration}}
-          style={({pressed}) => [
-            styles.settingRow,
-            pressed && styles.settingRowPressed,
-          ]}
-          onPress={toggleWBWTransliteration}>
-          <Text style={styles.settingRowLabel}>
-            {t('mushafSettings.transliteration')}
-          </Text>
-          {wbwShowTransliteration && (
-            <Feather
-              name="check"
-              size={moderateScale(18)}
-              color={Color(theme.colors.text).alpha(0.7).toString()}
-            />
-          )}
-        </Pressable>
+        {/* Meanings and transliteration rows, and the meanings language. @ai */}
+        <WbwTextOptions styles={styles} theme={theme} />
       </View>
 
       {/* Translation/Transliteration Section (shown in player context OR list view mode) */}
@@ -1220,7 +1179,9 @@ export const MushafSettingsContent: React.FC<MushafSettingsContentProps> = ({
               />
             </View>
             <Text style={styles.helperText}>
-              {t('mushafSettings.translationSource')}
+              {t('mushafSettings.translationSource', {
+                name: getRenderedTranslationName(selectedTranslationId),
+              })}
             </Text>
             {showTranslation && (
               <>
@@ -1302,8 +1263,8 @@ export const MushafSettingsContent: React.FC<MushafSettingsContentProps> = ({
           the inline render slot: the helper text promises the under-each-ayah
           display, which only `ayahCommunityReflectionsComponent` provides. A
           fork that ships only a provider (action-sheet surface, no inline slot)
-          gets no toggle whose description does nothing; Bayaan wires neither,
-          so it shows no orphan toggle. */}
+          gets no toggle whose description does nothing. Bayaan wires both
+          (QuranReflect, see config/branding.js). */}
       {branding.communityReflectionsProvider != null &&
         branding.ayahCommunityReflectionsComponent != null && (
           <View style={styles.card}>

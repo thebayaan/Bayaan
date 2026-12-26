@@ -8,6 +8,7 @@ import {
   StatusBar,
   Animated as RNAnimated,
 } from 'react-native';
+import {qfPlayAll} from '@/services/analytics/qf/qfAction'; // @ai
 import {useTheme} from '@/hooks/useTheme';
 import {USE_GLASS} from '@/hooks/useGlassProps';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
@@ -334,6 +335,7 @@ const LovedScreen = () => {
       if (allTracks.length === 0) return;
 
       await updateQueue(allTracks, 0);
+      qfPlayAll('loved', allTracks.length, false); // @ai
 
       const firstItem = lovedData.find(item => item.reciter && item.surah);
       if (firstItem?.reciter && firstItem?.surah) {
@@ -392,6 +394,7 @@ const LovedScreen = () => {
         .filter((qt): qt is NonNullable<typeof qt> => qt !== null);
 
       await updateQueue(allTracks, 0);
+      qfPlayAll('loved', allTracks.length, true); // @ai
 
       const firstItem = shuffledItems[0];
       if (firstItem.reciter && firstItem.surah) {

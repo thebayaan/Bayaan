@@ -1,6 +1,8 @@
+import zlib from 'zlib'; // @ai
 import {
   decodeEntries,
   decodeMorph,
+  decodePassageText, // @ai
   mergeBookPassages,
   parseWordKey,
   quotableWord,
@@ -70,6 +72,22 @@ describe('splitRefs', () => {
     ]);
   });
 });
+
+// @ai-start
+describe('decodePassageText', () => {
+  it('inflates raw-deflated UTF-8 blobs and passes plain strings through', () => {
+    const text = 'التبيان في إعراب القرآن\nبِسم الله الرَّحْمَن الرَّحِيم';
+    const compressed = zlib.deflateRawSync(Buffer.from(text, 'utf8'));
+    expect(decodePassageText(compressed)).toBe(text);
+    const ab = compressed.buffer.slice(
+      compressed.byteOffset,
+      compressed.byteOffset + compressed.byteLength,
+    );
+    expect(decodePassageText(ab)).toBe(text);
+    expect(decodePassageText(text)).toBe(text);
+  });
+});
+// @ai-end
 
 describe('parseWordKey', () => {
   it('parses s:a:w', () => {

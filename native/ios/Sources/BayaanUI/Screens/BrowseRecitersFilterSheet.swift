@@ -7,6 +7,8 @@ import UIKit
 
 // MARK: - FilterModal Sheet (`develop-ref/components/browse/FilterModal.tsx` 1:1)
 
+/// The reciter filter with its own header and footer. The phone shows it as a panel over the lower part of
+/// the window, the iPad as a sheet.
 struct BrowseRecitersFilterSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.bayaanTheme) private var theme
@@ -16,8 +18,10 @@ struct BrowseRecitersFilterSheet: View {
     let availableChips: [AvailableRewayatChipModel]
     @Binding var selectedStyles: Set<RecitationStyleKind>
     @Binding var selectedRewayatChipKeys: Set<String>
+    let isTablet: Bool
     let onApply: () -> Void
 
+    @State private var footerWidth: CGFloat = 0
     @State private var draftStyles: Set<RecitationStyleKind>
     @State private var draftRewayatChipKeys: Set<String>
 
@@ -26,145 +30,198 @@ struct BrowseRecitersFilterSheet: View {
         availableChips: [AvailableRewayatChipModel],
         selectedStyles: Binding<Set<RecitationStyleKind>>,
         selectedRewayatChipKeys: Binding<Set<String>>,
+        isTablet: Bool,
         onApply: @escaping () -> Void
     ) {
         self.engine = engine
         self.availableChips = availableChips
         self._selectedStyles = selectedStyles
         self._selectedRewayatChipKeys = selectedRewayatChipKeys
+        self.isTablet = isTablet
         self.onApply = onApply
         self._draftStyles = State(initialValue: selectedStyles.wrappedValue)
         self._draftRewayatChipKeys = State(initialValue: selectedRewayatChipKeys.wrappedValue)
     }
 
     var body: some View {
-        NavigationStack {
+        VStack(spacing: 0) {
+            header
+            divider
             ScrollView(.vertical, showsIndicators: false) {
-                VStack(alignment: .leading, spacing: BayaanScale.ms(22)) {
+                VStack(alignment: .leading, spacing: 0) {
                     // 1. Recitation Styles (`FilterModal.tsx:47-51`: Mojawwad / Molim / Murattal)
-                    VStack(alignment: .leading, spacing: BayaanScale.ms(10)) {
-                        sectionHeader(BayaanLocalizedText.t(
-                            engine,
-                            "home:filters.recitationStyles",
-                            language: language,
-                            en: "Recitation Styles",
-                            ar: "أساليب التلاوة"
-                        ))
-                        HStack(spacing: BayaanScale.ms(8)) {
-                            ForEach([RecitationStyleKind.mojawwad, .muallim, .murattal]) { style in
-                                let active = draftStyles.contains(style)
-                                toggleChip(
-                                    title: M5Formatting.localizedRecitationStyle(style, engine: engine, language: language),
-                                    active: active,
-                                    id: "filter_style_\(style.rawValue)"
-                                ) {
-                                    if active { draftStyles.remove(style) }
-                                    else { draftStyles.insert(style) }
-                                }
+                    section(BayaanLocalizedText.t(
+                        engine,
+                        "home:filters.recitationStyles",
+                        language: language,
+                        en: "Recitation Styles",
+                        ar: "أساليب التلاوة"
+                    )) {
+                        ForEach([RecitationStyleKind.mojawwad, .muallim, .murattal]) { style in
+                            let active = draftStyles.contains(style)
+                            toggleChip(
+                                title: M5Formatting.localizedRecitationStyle(style, engine: engine, language: language),
+                                active: active,
+                                id: "filter_style_\(style.rawValue)"
+                            ) {
+                                if active { draftStyles.remove(style) }
+                                else { draftStyles.insert(style) }
                             }
                         }
                     }
 
                     // 2. Available Catalog Rewayat Chips (sourced strictly from Rust `availableRewayatChips`)
                     if !availableChips.isEmpty {
-                        VStack(alignment: .leading, spacing: BayaanScale.ms(10)) {
-                            sectionHeader(BayaanLocalizedText.t(
-                                engine,
-                                "home:filters.rewayatTypes",
-                                language: language,
-                                en: "Rewayat Types",
-                                ar: "الروايات"
-                            ))
-                            let cols = [GridItem(.adaptive(minimum: 145), spacing: BayaanScale.ms(8))]
-                            LazyVGrid(columns: cols, alignment: .leading, spacing: BayaanScale.ms(8)) {
-                                ForEach(availableChips) { chip in
-                                    let active = draftRewayatChipKeys.contains(chip.key)
-                                    Button {
-                                        if active {
-                                            draftRewayatChipKeys.remove(chip.key)
-                                        } else {
-                                            draftRewayatChipKeys.insert(chip.key)
-                                        }
-                                    } label: {
-                                        Text(language == .ar ? chip.labelAr : chip.labelEn)
-                                            .font(BayaanFont.ui(size: BayaanScale.ms(12), weight: .semibold, language: language))
-                                            .foregroundStyle(active ? theme.background : theme.text)
-                                            .lineLimit(1)
-                                            .frame(maxWidth: .infinity)
-                                            .padding(.horizontal, BayaanScale.ms(10))
-                                            .frame(height: BayaanScale.ms(34))
-                                            .background(
-                                                active ? theme.text : theme.text.opacity(0.06),
-                                                in: RoundedRectangle(cornerRadius: BayaanScale.ms(10), style: .continuous)
-                                            )
-                                    }
-                                    .buttonStyle(.plain)
-                                    .accessibilityAddTraits(active ? .isSelected : [])
-                                    .accessibilityIdentifier("filter_rewayah_\(chip.key)")
+                        section(BayaanLocalizedText.t(
+                            engine,
+                            "home:filters.rewayatTypes",
+                            language: language,
+                            en: "Rewayat Types",
+                            ar: "الروايات"
+                        )) {
+                            ForEach(availableChips) { chip in
+                                let active = draftRewayatChipKeys.contains(chip.key)
+                                toggleChip(
+                                    title: language == .ar ? chip.labelAr : chip.labelEn,
+                                    active: active,
+                                    id: "filter_rewayah_\(chip.key)"
+                                ) {
+                                    if active { draftRewayatChipKeys.remove(chip.key) }
+                                    else { draftRewayatChipKeys.insert(chip.key) }
                                 }
                             }
                         }
                     }
                 }
-                .padding(BayaanScale.ms(20))
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.bottom, BayaanScale.ms(16))
             }
-            .background(theme.background.ignoresSafeArea())
-            .background {
-                // Escape closes the sheet without applying, like swiping it down.
-                Button("") { dismiss() }
-                    .keyboardShortcut(.cancelAction)
-                    .opacity(0)
-                    .accessibilityHidden(true)
-            }
-            .navigationTitle(BayaanLocalizedText.t(
+            divider
+            footer
+        }
+        .background(theme.background)
+        .background {
+            // Escape closes the filter without applying, like its close button.
+            Button("") { dismiss() }
+                .keyboardShortcut(.cancelAction)
+                .opacity(0)
+                .accessibilityHidden(true)
+        }
+        .accessibilityAction(.escape) { dismiss() }
+    }
+
+    private var header: some View {
+        HStack {
+            Text(BayaanLocalizedText.t(
                 engine,
                 "home:filters.title",
                 language: language,
                 en: "Filter Reciters",
                 ar: "تصفية القرّاء"
             ))
-            #if os(iOS)
-            .navigationBarTitleDisplayMode(.inline)
-            #endif
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(BayaanLocalizedText.t(
-                        engine,
-                        "common:actions.reset",
-                        language: language,
-                        en: "Reset",
-                        ar: "إعادة تعيين"
-                    )) {
-                        draftStyles.removeAll()
-                        draftRewayatChipKeys.removeAll()
-                    }
-                    .accessibilityIdentifier("browse_reciters_filter_reset")
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(BayaanLocalizedText.t(
-                        engine,
-                        "common:actions.apply",
-                        language: language,
-                        en: "Apply",
-                        ar: "تطبيق"
-                    )) {
-                        selectedStyles = draftStyles
-                        selectedRewayatChipKeys = draftRewayatChipKeys
-                        onApply()
-                        dismiss()
-                    }
-                    .fontWeight(.bold)
-                    .accessibilityIdentifier("browse_reciters_filter_apply")
-                }
+            .font(BayaanFont.ui(size: BayaanScale.ms(18), weight: .semibold, language: language))
+            .foregroundStyle(theme.text)
+            .accessibilityAddTraits(.isHeader)
+
+            Spacer()
+
+            Button { dismiss() } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: BayaanScale.ms(17), weight: .medium))
+                    .foregroundStyle(theme.text)
+                    .frame(width: BayaanScale.ms(44), height: BayaanScale.ms(44))
+                    .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
+            .accessibilityLabel(BayaanLocalizedText.t(
+                engine,
+                "common:actions.close",
+                language: language,
+                en: "Close",
+                ar: "إغلاق"
+            ))
+            .accessibilityIdentifier("browse_reciters_filter_close")
         }
-        .presentationDetents([.medium, .large])
+        .padding(BayaanScale.ms(16))
     }
 
-    private func sectionHeader(_ text: String) -> some View {
-        Text(text)
-            .font(BayaanFont.ui(size: BayaanScale.ms(14), weight: .bold, language: language))
-            .foregroundStyle(theme.text)
+    private var divider: some View {
+        Rectangle()
+            .fill(theme.border.opacity(0.1))
+            .frame(height: 1)
+    }
+
+    /// Reset takes a third of the row and Apply the rest. Reset changes only what is chosen here.
+    private var footer: some View {
+        let gap = BayaanScale.ms(8)
+        let corner = RoundedRectangle(cornerRadius: BayaanScale.ms(12), style: .continuous)
+        return HStack(spacing: gap) {
+            Button {
+                draftStyles.removeAll()
+                draftRewayatChipKeys.removeAll()
+            } label: {
+                Text(BayaanLocalizedText.t(
+                    engine,
+                    "common:actions.reset",
+                    language: language,
+                    en: "Reset",
+                    ar: "إعادة تعيين"
+                ))
+                .font(BayaanFont.ui(size: BayaanScale.ms(16), weight: .medium, language: language))
+                .foregroundStyle(theme.text)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, BayaanScale.ms(12))
+                .overlay(corner.strokeBorder(theme.border.opacity(0.2), lineWidth: 1))
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .frame(width: footerWidth > gap ? (footerWidth - gap) / 3 : nil)
+            .accessibilityIdentifier("browse_reciters_filter_reset")
+
+            Button {
+                selectedStyles = draftStyles
+                selectedRewayatChipKeys = draftRewayatChipKeys
+                onApply()
+                dismiss()
+            } label: {
+                Text(BayaanLocalizedText.t(
+                    engine,
+                    "common:actions.apply",
+                    language: language,
+                    en: "Apply",
+                    ar: "تطبيق"
+                ))
+                .font(BayaanFont.ui(size: BayaanScale.ms(16), weight: .semibold, language: language))
+                .foregroundStyle(theme.background)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, BayaanScale.ms(12))
+                .background(theme.text.opacity(0.9), in: corner)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("browse_reciters_filter_apply")
+        }
+        .onGeometryChange(for: CGFloat.self) { geo in
+            geo.size.width
+        } action: { width in
+            footerWidth = width
+        }
+        .padding(BayaanScale.ms(16))
+        // The phone's panel ends at the window's edge, the iPad's sheet does not.
+        .padding(.bottom, isTablet ? BayaanScale.ms(20) : BayaanWindowInsets.shared.bottom + BayaanScale.ms(30))
+    }
+
+    private func section<Chips: View>(_ title: String, @ViewBuilder chips: () -> Chips) -> some View {
+        VStack(alignment: .leading, spacing: BayaanScale.ms(12)) {
+            Text(title)
+                .font(BayaanFont.ui(size: BayaanScale.ms(16), weight: .medium, language: language))
+                .foregroundStyle(theme.text)
+            RtlFlowLayout(horizontalSpacing: BayaanScale.ms(8), verticalSpacing: BayaanScale.ms(8)) {
+                chips()
+            }
+        }
+        .padding(.horizontal, BayaanScale.ms(16))
+        .padding(.vertical, BayaanScale.ms(12))
     }
 
     private func toggleChip(
@@ -173,16 +230,15 @@ struct BrowseRecitersFilterSheet: View {
         id: String,
         action: @escaping () -> Void
     ) -> some View {
-        Button(action: action) {
+        let shape = RoundedRectangle(cornerRadius: BayaanScale.ms(16), style: .continuous)
+        return Button(action: action) {
             Text(title)
-                .font(BayaanFont.ui(size: BayaanScale.ms(12.5), weight: .semibold, language: language))
-                .foregroundStyle(active ? theme.background : theme.text)
-                .padding(.horizontal, BayaanScale.ms(14))
-                .frame(height: BayaanScale.ms(34))
-                .background(
-                    active ? theme.text : theme.text.opacity(0.06),
-                    in: Capsule()
-                )
+                .font(BayaanFont.ui(size: BayaanScale.ms(14), weight: active ? .medium : .regular, language: language))
+                .foregroundStyle(active ? theme.text : theme.textSecondary)
+                .padding(.horizontal, BayaanScale.ms(12))
+                .padding(.vertical, BayaanScale.ms(8))
+                .background(active ? theme.text.opacity(0.1) : theme.card.opacity(0.5), in: shape)
+                .overlay(shape.strokeBorder(active ? theme.text.opacity(0.2) : theme.border.opacity(0.1), lineWidth: 1))
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(active ? .isSelected : [])

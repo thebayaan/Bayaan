@@ -16,6 +16,7 @@ import {
   type WordInfo,
   type SubWordInfo,
 } from './QuranTextService';
+import {LruMap} from '@/utils/lruMap';
 
 const lineParStyle = {
   textAlign: TextAlign.Left,
@@ -99,6 +100,7 @@ export class JustService {
   private desiredWidth: number;
   private fontSize: number;
   private paraBuilder: SkParagraphBuilder;
+  private ownsParaBuilder: boolean;
   private fontFamily: string;
 
   constructor(
@@ -124,12 +126,24 @@ export class JustService {
 
     if (pParBuilder) {
       this.paraBuilder = pParBuilder;
+      this.ownsParaBuilder = false;
     } else {
       this.paraBuilder = Skia.ParagraphBuilder.Make(lineParStyle, this.fontMgr);
+      this.ownsParaBuilder = true;
     }
   }
 
   justifyLine(): JustResultByLine {
+    try {
+      return this.justifyLineInternal();
+    } finally {
+      if (this.ownsParaBuilder) {
+        this.paraBuilder?.dispose?.();
+      }
+    }
+  }
+
+  private justifyLineInternal(): JustResultByLine {
     const desiredWidth = this.desiredWidth;
     const scale = this.fontSize / FONTSIZE;
     const defaultSpaceWidth = SPACEWIDTH * scale;
@@ -874,38 +888,45 @@ export class JustService {
     const paraBuilder = Skia.ParagraphBuilder.Make(lineParStyle, fontMgr);
     const result: JustResultByLine[] = [];
 
-    // Get all lines for this page from the data service
-    const {digitalKhattDataService} = require('./DigitalKhattDataService');
-    const pageLines = digitalKhattDataService.getPageLines(pageNumber);
+    try {
+      // Get all lines for this page from the data service
+      const {digitalKhattDataService} = require('./DigitalKhattDataService');
+      const pageLines = digitalKhattDataService.getPageLines(pageNumber);
 
-    for (let lineIndex = 0; lineIndex < pageLines.length; lineIndex++) {
-      const lineInfo = quranTextService.getLineInfo(pageNumber, lineIndex);
-      const lineTextInfo = quranTextService.analyzeText(pageNumber, lineIndex);
-
-      if (
-        lineInfo.lineType === 1 ||
-        (lineInfo.lineType === 2 && pageNumber !== 1 && pageNumber !== 2)
-      ) {
-        result.push({
-          fontFeatures: new Map(),
-          simpleSpacing: SPACEWIDTH,
-          ayaSpacing: SPACEWIDTH,
-          fontSizeRatio: 1,
-        });
-      } else {
-        const lineWidthRatio = lineInfo.lineWidthRatio;
-        const justService = new JustService(
+      for (let lineIndex = 0; lineIndex < pageLines.length; lineIndex++) {
+        const lineInfo = quranTextService.getLineInfo(pageNumber, lineIndex);
+        const lineTextInfo = quranTextService.analyzeText(
           pageNumber,
           lineIndex,
-          lineTextInfo,
-          fontMgr,
-          fontSizeLineWidthRatio,
-          lineWidthRatio,
-          paraBuilder,
-          fontFamily,
         );
-        result.push(justService.justifyLine());
+
+        if (
+          lineInfo.lineType === 1 ||
+          (lineInfo.lineType === 2 && pageNumber !== 1 && pageNumber !== 2)
+        ) {
+          result.push({
+            fontFeatures: new Map(),
+            simpleSpacing: SPACEWIDTH,
+            ayaSpacing: SPACEWIDTH,
+            fontSizeRatio: 1,
+          });
+        } else {
+          const lineWidthRatio = lineInfo.lineWidthRatio;
+          const justService = new JustService(
+            pageNumber,
+            lineIndex,
+            lineTextInfo,
+            fontMgr,
+            fontSizeLineWidthRatio,
+            lineWidthRatio,
+            paraBuilder,
+            fontFamily,
+          );
+          result.push(justService.justifyLine());
+        }
       }
+    } finally {
+      paraBuilder?.dispose?.();
     }
 
     JustService.cachePageLayout(
@@ -1021,10 +1042,9 @@ function getPageLayoutCache(
 }
 
 // Each entry is a per-rewayah/font/ratio partition, itself capped at
-// MAX_CACHED_PAGES_PER_PARTITION pages. The partition COUNT is currently
-// unbounded (one per font-size ratio the user drags through); benign in
-// practice, worth a follow-up if ratio churn proves heavy.
-const pageLayoutsCache: Map<
-  string,
-  Map<number, JustResultByLine[]>
-> = new Map();
+// MAX_CACHED_PAGES_PER_PARTITION pages. Bound the partition count too so
+// orientation / iPad split-view / font-size churn never leaks old partitions.
+const MAX_LAYOUT_PARTITIONS = 4;
+const pageLayoutsCache = new LruMap<string, Map<number, JustResultByLine[]>>(
+  MAX_LAYOUT_PARTITIONS,
+);

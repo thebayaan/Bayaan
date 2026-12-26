@@ -156,6 +156,11 @@ public struct BrowseAllRecitersView: View {
     public var body: some View {
         let isTablet = BayaanScale.isTablet || sizeClass == .regular
         let layout = BrowseRecitersLayout(isTablet: isTablet, windowWidth: windowWidth)
+        #if os(iOS)
+        let usesFilterPanel = !isTablet
+        #else
+        let usesFilterPanel = false
+        #endif
 
         VStack(alignment: .leading, spacing: 0) {
             // 1. Inline `"Search reciters..."` input bar + trailing `ms(44)×ms(44)` sliders button (`BrowseReciters.tsx:671-723`)
@@ -186,15 +191,14 @@ public struct BrowseAllRecitersView: View {
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         #endif
-        .sheet(isPresented: $showFilterModal) {
-            BrowseRecitersFilterSheet(
-                engine: engine,
-                availableChips: availableRewayatChips,
-                selectedStyles: $selectedStyles,
-                selectedRewayatChipKeys: $selectedRewayatChipKeys,
-                onApply: { recomputeFilteredReciters() }
-            )
+        .sheet(isPresented: filterShown(when: !usesFilterPanel)) {
+            filterSheet(isTablet: isTablet)
         }
+        #if os(iOS)
+        .fullScreenCover(isPresented: filterShown(when: usesFilterPanel)) {
+            filterPanel
+        }
+        #endif
         .task(id: CatalogLoadKey(language: language, revision: catalogRevision)) {
             await loadCatalogMetadataAndReciters()
         }
@@ -224,6 +228,49 @@ public struct BrowseAllRecitersView: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("browse_reciters_screen")
     }
+
+    /// Whether one of the two ways to show the filter is up; `applies` picks the one of this device.
+    private func filterShown(when applies: Bool) -> Binding<Bool> {
+        Binding(get: { showFilterModal && applies }, set: { if !$0 { showFilterModal = false } })
+    }
+
+    private func filterSheet(isTablet: Bool) -> some View {
+        BrowseRecitersFilterSheet(
+            engine: engine,
+            availableChips: availableRewayatChips,
+            selectedStyles: $selectedStyles,
+            selectedRewayatChipKeys: $selectedRewayatChipKeys,
+            isTablet: isTablet,
+            onApply: { recomputeFilteredReciters() }
+        )
+    }
+
+    #if os(iOS)
+    /// The phone's filter (`FilterModal.tsx`): a panel 82% of the window high that leaves the page above it
+    /// as it is, without dimming. A tap there closes it.
+    private var filterPanel: some View {
+        GeometryReader { geo in
+            VStack(spacing: 0) {
+                Color.clear
+                    .contentShape(Rectangle())
+                    .onTapGesture { showFilterModal = false }
+                    .accessibilityHidden(true)
+                filterSheet(isTablet: false)
+                    .frame(height: geo.size.height * 0.82)
+                    .clipShape(
+                        UnevenRoundedRectangle(
+                            topLeadingRadius: BayaanScale.ms(20),
+                            topTrailingRadius: BayaanScale.ms(20),
+                            style: .continuous
+                        )
+                    )
+            }
+        }
+        .ignoresSafeArea()
+        .presentationBackground(.clear)
+        .reportsWindowInsets()
+    }
+    #endif
 
     private func screenTitle(isTablet: Bool) -> String {
         if let surahId, let surah = try? engine.surah(number: surahId) {

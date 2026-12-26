@@ -1,4 +1,8 @@
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react'; // @ai
+// @ai-start
+import {qfAction} from '@/services/analytics/qf/qfAction';
+import type {QfEventProps} from '@/services/analytics/qf/qfEventCatalog';
+// @ai-end
 import {
   View,
   Text,
@@ -15,6 +19,7 @@ import {
 import {ScaledSheet, moderateScale} from '@/utils/scale';
 import {useTheme} from '@/hooks/useTheme';
 import {useResponsive} from '@/hooks/useResponsive'; // @ai
+import {useAnnotationSheetScope} from '@/hooks/useAnnotationSheetScope';
 import {Theme} from '@/utils/themeUtils';
 import {SheetProps, SheetManager} from 'react-native-actions-sheet';
 import ActionSheet, {
@@ -43,6 +48,13 @@ import {
 } from '@/components/Icons';
 import Color from 'color';
 import {router} from 'expo-router';
+// @ai-start
+import {
+  leaveRootScreens,
+  openMushaf,
+  revealRootScreen,
+} from '@/services/navigation/openFromTabs';
+// @ai-end
 import {usePlayerStore} from '@/services/player/store/playerStore';
 // @ai-start
 import {
@@ -56,7 +68,7 @@ import {
 } from '@/store/timestampStore';
 import {useMushafSettingsStore} from '@/store/mushafSettingsStore';
 import {loadPlainTranslations} from '@/services/translation/plainTranslations'; // @ai
-import {stripTranslationMarkup} from '@/utils/translationMarkup'; // @ai
+import {translationPlainText} from '@/utils/translationText';
 import * as Clipboard from 'expo-clipboard';
 import {getRewayahShortLabel} from '@/utils/rewayahLabels';
 // @ai-start
@@ -254,8 +266,36 @@ const pendingStyles = StyleSheet.create({
 });
 // @ai-end
 
+// @ai-start
+/** The verse sheet's study screens, by their Quran Foundation name. */
+const QF_SCREENS: Partial<
+  Record<
+    NonNullable<ActiveScreen>,
+    QfEventProps['verse_screen_opened']['screen']
+  >
+> = {
+  tafseer: 'tafsir',
+  translation: 'translation',
+  'community-reflections': 'reflections',
+  wbw: 'wbw',
+  words: 'word_study',
+  similar: 'similar_verses',
+  phrases: 'similar_verses',
+  theme: 'themes',
+  root: 'root_search',
+};
+
+function qfScreenOpened(screen: ActiveScreen, ayahKey: string): void {
+  const name = screen ? QF_SCREENS[screen] : undefined;
+  if (name && ayahKey)
+    qfAction('verse_screen_opened', {screen: name, ayah_key: ayahKey});
+}
+// @ai-end
+
 export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
   const {theme} = useTheme();
+  const {isScopeCurrent, scopeIsCurrent} =
+    useAnnotationSheetScope('verse-actions');
   const {height: windowHeight} = useWindowDimensions(); // @ai
   const {isTablet} = useResponsive(); // @ai
   const styles = createStyles(theme);
@@ -273,6 +313,11 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
   const [activeScreen, setActiveScreenRaw] = useState<ActiveScreen>(
     props.payload?.initialScreen === 'words' || wordStudyOnly ? 'words' : null,
   );
+  // @ai-start
+  // The verse key for analytics, and whether a screen change is a step back.
+  const qfKeyRef = useRef('');
+  const backingRef = useRef(false);
+  // @ai-end
   // iPad: the translations picker open over the card (the gear on the
   // Translation and Tafsir screens). @ai
   const [translationsOpen, setTranslationsOpen] = useState(false);
@@ -280,10 +325,11 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
   const [wordTarget, setWordTarget] = useState<WordRef | undefined>(
     props.payload?.word,
   );
-  // The root (and lemma) the root screen shows.
+  // The root (and lemma) the root screen shows, and the studied word's verse.
   const [rootTarget, setRootTarget] = useState<{
     root: string;
     lemma: string | null;
+    verseKey: string;
   } | null>(null);
   // @ai-end
   // Word Study opened by a long-press in Word by Word goes back there.
@@ -294,6 +340,8 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
       LayoutAnimation.create(250, 'easeInEaseOut', 'opacity'),
     );
     setActiveScreenRaw(screen);
+    // @ai: a study screen opened (back to one is not a new opening)
+    if (!backingRef.current) qfScreenOpened(screen, qfKeyRef.current);
   }, []);
 
   const hideCurrentSheet = useCallback(() => {
@@ -304,6 +352,20 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
 
   const payload = props.payload;
   const verseKey = payload?.verseKey ?? '';
+  // @ai-start
+  // Quran Foundation actions: the verse tapped (the sheet opens: it unmounts
+  // when hidden, so this runs once per opening), and Word Study when the
+  // sheet opens on it. Hafs key of the first verse.
+  qfKeyRef.current = props.payload?.word?.verseKey ?? verseKey;
+  useEffect(() => {
+    const key = qfKeyRef.current;
+    if (!key) return;
+    if (!wordStudyOnly) qfAction('verse_tapped', {ayah_key: key});
+    if (activeScreen === 'words') qfScreenOpened('words', key);
+    // Once per opening.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  // @ai-end
   const surahNumber = payload?.surahNumber ?? 0;
   const ayahNumber = payload?.ayahNumber ?? 0;
   const verseKeys = payload?.verseKeys;
@@ -369,7 +431,7 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
       // as `<sup foot_note="…">1</sup>` in the middle of the verse.
       if (callerTranslation) {
         return joinTranslationParts(parts, () =>
-          stripTranslationMarkup(callerTranslation),
+          translationPlainText(callerTranslation),
         );
       }
       // Also reads a downloaded translation from its database when it is
@@ -448,6 +510,7 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
   // @ai-end
 
   const handleToggleBookmark = useCallback(async () => {
+    if (!isScopeCurrent()) return;
     lightHaptics();
     // @ai-start
     const ready = readySelection ?? (await requireSelection('saved'));
@@ -463,15 +526,22 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
       // Removing deletes every row that marks a selected verse; adding
       // writes one row per verse at its anchor. @ai
       await setSelectionBookmarked(ready, !isBookmarked); // @ai
+      // @ai-start
+      qfAction(isBookmarked ? 'bookmark_removed' : 'bookmark_added', {
+        ayah_key: selectionPlaybackKeys(ready).firstHafsKey,
+      });
+      // @ai-end
     } catch (error) {
       console.error('[VerseActionsSheet] Bookmark toggle failed:', error);
     }
-    await SheetManager.hide(props.sheetId);
+    // Never dismiss a replacement account's sheet after an async write.
+    if (isScopeCurrent()) await SheetManager.hide(props.sheetId);
   }, [
     readySelection, // @ai
     requireSelection, // @ai
     isBookmarked,
     props.sheetId,
+    isScopeCurrent,
   ]);
 
   const handleHighlight = useCallback(async () => {
@@ -479,20 +549,26 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
     // Highlighted implies a ready selection (its rows were looked up).
     // Removing deletes every row that marks a selected verse.
     if (isHighlighted && readySelection) {
+      if (!isScopeCurrent()) return;
       lightHaptics();
       // A failed write (one transaction: nothing changed) must not strand
       // the sheet open, as in handleToggleBookmark.
       try {
         await setSelectionHighlight(readySelection, null);
+        // @ai-start
+        qfAction('highlight_removed', {
+          ayah_key: selectionPlaybackKeys(readySelection).firstHafsKey,
+        });
+        // @ai-end
       } catch (error) {
         console.error('[VerseActionsSheet] Highlight removal failed:', error);
       }
-      hideCurrentSheet();
+      if (isScopeCurrent()) hideCurrentSheet();
     } else {
       setActiveScreen('highlight');
     }
     // @ai-end
-  }, [readySelection, isHighlighted, hideCurrentSheet]);
+  }, [readySelection, isHighlighted, hideCurrentSheet, isScopeCurrent]);
 
   const handleNote = useCallback(() => {
     setActiveScreen('note');
@@ -541,6 +617,11 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
           formatQuranCitation(ready.label, result.rewayah),
         ),
       );
+      // @ai-start
+      qfAction('verse_copied', {
+        ayah_key: selectionPlaybackKeys(ready).firstHafsKey,
+      });
+      // @ai-end
       await SheetManager.hide(props.sheetId);
     } finally {
       setIsCopying(false);
@@ -659,6 +740,12 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
       const units = ready.units;
       const {firstHafsKey: firstKey, lastHafsKey: lastKey} =
         selectionPlaybackKeys(ready);
+      if (loop)
+        qfAction('verse_repeat_set', {
+          ayah_key: firstKey,
+          end_ayah_key: lastKey,
+        });
+      else qfAction('play_from_verse', {ayah_key: firstKey});
       // @ai-end
       const store = useMushafPlayerStore.getState();
 
@@ -778,6 +865,7 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
       return;
     }
 
+    qfAction('play_from_verse', {ayah_key: firstKey}); // @ai
     const playerState = usePlayerStore.getState();
     playerState.seekTo(target.entry.timestampFrom / 1000);
     if (playerState.playback.state !== 'playing') {
@@ -802,6 +890,10 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
     // surah:ayah (both Warsh 1:6 and 1:7). surah / ayah stay Hafs; Hafs
     // passes no anchor, as before.
     const anchorKey = ready.units ? ready.anchors[0].key : null;
+    qfAction('verse_repeat_set', {
+      ayah_key: firstKey,
+      end_ayah_key: selectionPlaybackKeys(ready).lastHafsKey,
+    });
     // @ai-end
     const [sStr, aStr] = firstKey.split(':');
     const sNum = parseInt(sStr, 10);
@@ -834,14 +926,14 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
     // lookup here then gave an old page or page 1. Open the reader at once with
     // the verse and no page. The reader opens the page of the verse and shows
     // the options when the data is ready (app/mushaf.tsx).
-    router.push({
-      pathname: '/mushaf',
-      params: {
-        surah: String(sNum),
-        ayah: String(aNum),
-        ...(anchorKey !== null ? {anchor: anchorKey} : {}),
-        playerOptions: '1',
-      },
+    // When a Mushaf is already open under the player (or under Translations),
+    // openMushaf dismisses back to that one reader in place (useReaderLinkPage)
+    // instead of stacking or double-mounting a second reader.
+    openMushaf({
+      surah: String(sNum),
+      ayah: String(aNum),
+      ...(anchorKey !== null ? {anchor: anchorKey} : {}),
+      playerOptions: '1',
     });
     // @ai-end
   }, [readySelection, requireSelection, props.sheetId]); // @ai
@@ -852,7 +944,7 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
   const handleRootPress = useCallback(
     (root: string, lemma: string | null, word: WordRef) => {
       setWordTarget(word);
-      setRootTarget({root, lemma});
+      setRootTarget({root, lemma, verseKey: word.verseKey});
       setActiveScreen('root');
     },
     [setActiveScreen],
@@ -866,6 +958,7 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
   // Word by Word to Word by Word; any other screen to the verse menu, or,
   // in Word Study only mode (no verse, so no menu), closes the sheet.
   const handleBack = useCallback(() => {
+    backingRef.current = true; // @ai
     if (activeScreen === 'root') {
       setActiveScreen('words');
     } else if (activeScreen === 'words' && wordStudyFromWbw) {
@@ -876,6 +969,7 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
     } else {
       setActiveScreen(null);
     }
+    backingRef.current = false; // @ai
   }, [
     activeScreen,
     wordStudyFromWbw,
@@ -951,10 +1045,13 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
       await SheetManager.hide(props.sheetId);
       if (isReaderOpen()) {
         // From the full player, the open reader is under it: close the player
-        // too, or the reader jumps and flashes the verse out of sight.
+        // too, or the reader jumps and flashes the verse out of sight. If
+        // another root screen (e.g. Translations) covers the reader, pop back
+        // to the reader as well.
         if (source === 'player') {
           usePlayerStore.getState().setSheetMode('hidden');
         }
+        revealRootScreen('mushaf');
         useMushafNavigationStore
           .getState()
           .navigateTo({page, verseKey: targetVerseKey});
@@ -966,6 +1063,7 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
       // Open the reader at the verse instead, as the other ways into it do.
       const [surah, ayah] = targetVerseKey.split(':');
       usePlayerStore.getState().setSheetMode('hidden');
+      leaveRootScreens();
       router.push({
         pathname: '/mushaf',
         params: {page: String(page), surah, ayah},
@@ -998,540 +1096,563 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
       gestureEnabled={true}
       onRequestClose={handleRequestClose} // @ai
       onClose={handleOnClose}>
-      <View
-        style={[
-          styles.container,
-          isTablet && (activeScreen ? styles.tabletScreen : styles.tabletMenu), // @ai
-          activeScreen && {flex: 1},
-        ]}>
-        {/* @ai-start: Word Study only names no verse: no header, no menu */}
-        {!activeScreen && !wordStudyOnly && (
-          <View style={styles.header}>
-            <Text style={styles.surahName}>{surahName}</Text>
-            <Text style={styles.verseRef}>{localizeDigits(verseRefText)}</Text>
-          </View>
-        )}
-        {/* @ai-end */}
+      {scopeIsCurrent && (
+        <View
+          style={[
+            styles.container,
+            isTablet &&
+              (activeScreen ? styles.tabletScreen : styles.tabletMenu), // @ai
+            activeScreen && {flex: 1},
+          ]}>
+          {/* @ai-start: Word Study only names no verse: no header, no menu */}
+          {!activeScreen && !wordStudyOnly && (
+            <View style={styles.header}>
+              <Text style={styles.surahName}>{surahName}</Text>
+              <Text style={styles.verseRef}>
+                {localizeDigits(verseRefText)}
+              </Text>
+            </View>
+          )}
+          {/* @ai-end */}
 
-        {activeScreen ? (
-          <>
-            <View style={styles.backRowContainer}>
-              <Pressable
-                onPress={handleBack}
-                accessibilityRole="button" // @ai
-                // @ai-start: named by its screen; says so when it closes the sheet
-                accessibilityHint={
-                  backCloses ? t('common:actions.close') : undefined
-                }
-                // @ai-end
-                style={({pressed}) => [
-                  styles.backRow,
-                  pressed && {opacity: 0.6},
-                ]}
-                hitSlop={8}>
-                <Feather
-                  name="chevron-left"
-                  size={moderateScale(16)}
-                  color={theme.colors.text}
-                  style={flipX}
-                />
-                <Text style={styles.backRowText}>
-                  {t(SCREEN_TITLE_KEYS[activeScreen] ?? 'common:actions.back')}
-                </Text>
-              </Pressable>
-              {(activeScreen === 'translation' ||
-                activeScreen === 'tafseer') && (
+          {activeScreen ? (
+            <>
+              <View style={styles.backRowContainer}>
                 <Pressable
-                  onPress={() => {
-                    lightHaptics();
-                    // @ai-start
-                    // iPad: the picker opens over this card, which stays
-                    // on this screen for when it closes.
-                    if (isTablet) {
-                      setTranslationsOpen(true);
-                      return;
-                    }
-                    // @ai-end
-                    hideCurrentSheet();
-                    usePlayerStore.getState().setSheetMode('hidden');
-                    setTimeout(() => {
-                      router.push('/translations'); // @ai
-                    }, 300);
-                  }}
+                  onPress={handleBack}
+                  accessibilityRole="button" // @ai
+                  // @ai-start: named by its screen; says so when it closes the sheet
+                  accessibilityHint={
+                    backCloses ? t('common:actions.close') : undefined
+                  }
+                  // @ai-end
                   style={({pressed}) => [
-                    styles.settingsButton,
+                    styles.backRow,
                     pressed && {opacity: 0.6},
                   ]}
-                  hitSlop={8}
-                  // @ai
-                  accessibilityRole="button"
-                  accessibilityLabel={t('sheets:verseActions.contentSettings')}>
+                  hitSlop={8}>
                   <Feather
-                    name="settings"
+                    name="chevron-left"
                     size={moderateScale(16)}
-                    color={Color(theme.colors.text).alpha(0.5).toString()}
+                    color={theme.colors.text}
+                    style={flipX}
                   />
+                  <Text style={styles.backRowText}>
+                    {t(
+                      SCREEN_TITLE_KEYS[activeScreen] ?? 'common:actions.back',
+                    )}
+                  </Text>
                 </Pressable>
-              )}
-            </View>
-            {/* @ai-start */}
-            {/* Every screen acts on the selected verses; until another
+                {(activeScreen === 'translation' ||
+                  activeScreen === 'tafseer') && (
+                  <Pressable
+                    onPress={() => {
+                      lightHaptics();
+                      // @ai-start
+                      // iPad: the picker opens over this card, which stays
+                      // on this screen for when it closes.
+                      if (isTablet) {
+                        setTranslationsOpen(true);
+                        return;
+                      }
+                      // @ai-end
+                      hideCurrentSheet();
+                      usePlayerStore.getState().setSheetMode('hidden');
+                      setTimeout(() => {
+                        router.push('/translations'); // @ai
+                      }, 300);
+                    }}
+                    style={({pressed}) => [
+                      styles.settingsButton,
+                      pressed && {opacity: 0.6},
+                    ]}
+                    hitSlop={8}
+                    // @ai
+                    accessibilityRole="button"
+                    accessibilityLabel={t(
+                      'sheets:verseActions.contentSettings',
+                    )}>
+                    <Feather
+                      name="settings"
+                      size={moderateScale(16)}
+                      color={Color(theme.colors.text).alpha(0.5).toString()}
+                    />
+                  </Pressable>
+                )}
+              </View>
+              {/* @ai-start */}
+              {/* Every screen acts on the selected verses; until another
                 rewayah's verses can be named, a screen shows why instead
                 (never Hafs numbers under that rewayah's name). Hafs is
                 always ready. Word Study only studies words no verse holds:
                 it never waits for a selection. */}
-            {pendingSelection && !wordStudyOnly ? (
-              <SelectionPendingView
-                selection={pendingSelection}
-                theme={theme}
-                style={isFullScreen ? {flex: 1} : undefined}
-              />
-            ) : isFullScreen ? (
-              <View style={{flex: 1}}>
-                {activeScreen === 'translation' && (
-                  <TranslationContent
-                    surahNumber={surahNumber}
-                    ayahNumber={ayahNumber}
-                    rewayah={resolvedRewayah}
-                    unitStart={unitStart}
-                    onBack={handleBack}
-                  />
-                )}
-                {activeScreen === 'tafseer' && (
-                  <TafseerContent
-                    surahNumber={surahNumber}
-                    ayahNumber={ayahNumber}
-                    rewayah={resolvedRewayah}
-                    unitStart={unitStart}
-                    onBack={handleBack}
-                  />
-                )}
-                {activeScreen === 'theme' && (
-                  <ThemeContent
-                    surahNumber={surahNumber}
-                    ayahNumber={ayahNumber}
-                    unitStart={unitStart}
-                    onBack={handleBack}
-                  />
-                )}
-                {activeScreen === 'wbw' && (
-                  <WBWContent
-                    surahNumber={surahNumber}
-                    ayahNumber={ayahNumber}
-                    rewayah={resolvedRewayah}
-                    unitStart={unitStart}
-                    onOpenWord={handleOpenWord} // @ai
-                    onBack={handleBack}
-                  />
-                )}
-                {/* @ai-start */}
-                {/* The selected verses' words, in the sheet's rewayah
+              {pendingSelection && !wordStudyOnly ? (
+                <SelectionPendingView
+                  selection={pendingSelection}
+                  theme={theme}
+                  style={isFullScreen ? {flex: 1} : undefined}
+                />
+              ) : isFullScreen ? (
+                <View style={{flex: 1}}>
+                  {activeScreen === 'translation' && (
+                    <TranslationContent
+                      surahNumber={surahNumber}
+                      ayahNumber={ayahNumber}
+                      rewayah={resolvedRewayah}
+                      unitStart={unitStart}
+                      onBack={handleBack}
+                    />
+                  )}
+                  {activeScreen === 'tafseer' && (
+                    <TafseerContent
+                      surahNumber={surahNumber}
+                      ayahNumber={ayahNumber}
+                      rewayah={resolvedRewayah}
+                      unitStart={unitStart}
+                      onBack={handleBack}
+                    />
+                  )}
+                  {activeScreen === 'theme' && (
+                    <ThemeContent
+                      surahNumber={surahNumber}
+                      ayahNumber={ayahNumber}
+                      unitStart={unitStart}
+                      onBack={handleBack}
+                    />
+                  )}
+                  {activeScreen === 'wbw' && (
+                    <WBWContent
+                      surahNumber={surahNumber}
+                      ayahNumber={ayahNumber}
+                      rewayah={resolvedRewayah}
+                      unitStart={unitStart}
+                      onOpenWord={handleOpenWord} // @ai
+                      onBack={handleBack}
+                    />
+                  )}
+                  {/* @ai-start */}
+                  {/* The selected verses' words, in the sheet's rewayah
                     (another rewayah steps through its Hafs words), or Word
                     Study only's words. A root opens root search below. */}
-                {activeScreen === 'words' && wordStudy && (
-                  <WordStudyContent
-                    study={wordStudy}
-                    initialWord={wordTarget}
-                    onRootPress={handleRootPress}
-                  />
-                )}
-                {activeScreen === 'root' && rootTarget && (
-                  <RootSearchContent
-                    sheetId={props.sheetId}
-                    root={rootTarget.root}
-                    initialLemma={rootTarget.lemma ?? undefined}
-                    rewayah={resolvedRewayah}
-                  />
-                )}
-                {/* @ai-end */}
-                {activeScreen === 'community-reflections' && readySelection && (
-                  // Reflections are per Hafs verse: the one holding the
-                  // verse's first word; the badge is the verse's own label.
-                  <CommunityReflectionsContent
-                    surahNumber={readySelection.linkVerse.surah}
-                    ayahNumber={readySelection.linkVerse.ayah}
-                    label={
-                      readySelection.units ? readySelection.label : undefined
-                    }
-                  />
-                )}
-              </View>
-            ) : readySelection ? (
-              <>
-                {activeScreen === 'highlight' && (
-                  <HighlightContent
-                    selection={readySelection}
-                    onDone={handleDismiss}
-                  />
-                )}
-                {activeScreen === 'note' && (
-                  <NoteContent
-                    selection={readySelection}
-                    onDone={handleDismiss}
-                  />
-                )}
-                {activeScreen === 'share' && (
-                  <ShareContent
-                    verseKey={verseKey}
-                    surahNumber={surahNumber}
-                    ayahNumber={ayahNumber}
-                    verseKeys={verseKeys}
-                    unitKeys={
-                      readySelection.units ? readySelection.keys : undefined
-                    }
-                    rewayah={resolvedRewayah}
-                    onDone={handleDismiss}
-                  />
-                )}
-                {isSimilar && qulKey && (
-                  <SimilarVersesContent
-                    verseKey={qulKey}
-                    surahNumber={surahNumber}
-                    ayahNumber={ayahNumber}
-                    section={activeScreen === 'similar' ? 'similar' : 'phrases'}
-                    rewayah={resolvedRewayah} // @ai
-                    onDone={handleDismiss}
-                    hafsReferences={resolvedRewayah !== 'hafs'}
-                    onOpenVerse={handleOpenVerseInReader}
-                  />
-                )}
-              </>
-            ) : null}
-            {/* @ai-end */}
-          </>
-        ) : wordStudyOnly ? null /* @ai — never the verse menu */ : (
-          <SheetScrollView
-            showsVerticalScrollIndicator={false}
-            contentContainerStyle={{
-              // On iPad the menu scrolls into the card's bottom padding, so
-              // its end keeps that padding once scrolled to. @ai
-              paddingBottom:
-                moderateScale(10) + (isTablet ? CARD_BOTTOM_PADDING : 0),
-            }}>
-            {/* LISTEN */}
-            <View style={styles.card}>
-              <Pressable
-                accessibilityRole="button" // @ai
-                style={({pressed}) => [
-                  styles.option,
-                  pressed && styles.optionPressed,
-                ]}
-                onPress={
-                  source === 'player'
-                    ? isCurrentTrackTimestamped()
-                      ? handlePlayerPlayFromHere
-                      : handleShowFollowAlong
-                    : handlePlaySelection
-                }>
-                <PlayIcon size={moderateScale(18)} color={theme.colors.text} />
-                <Text style={styles.optionText}>
-                  {isRange
-                    ? t('verseActions.playSelection')
-                    : t('verseActions.playFromHere')}
-                </Text>
-              </Pressable>
-              <View style={styles.divider} />
-              <Pressable
-                accessibilityRole="button" // @ai
-                style={({pressed}) => [
-                  styles.option,
-                  pressed && styles.optionPressed,
-                ]}
-                onPress={
-                  source === 'player'
-                    ? isCurrentTrackTimestamped()
-                      ? handlePlayerRepeat
-                      : handleShowFollowAlong
-                    : handleRepeatSelection
-                }>
-                <RepeatIcon
-                  size={moderateScale(24)}
-                  color={theme.colors.text}
-                />
-                <Text style={styles.optionText}>
-                  {t('verseActions.repeat')}
-                </Text>
-              </Pressable>
-            </View>
-
-            {/* STUDY */}
-            <View style={styles.card}>
-              <Pressable
-                accessibilityRole="button" // @ai
-                style={({pressed}) => [
-                  styles.option,
-                  pressed && styles.optionPressed,
-                ]}
-                onPress={handleToggleBookmark}>
-                <Feather
-                  name={isBookmarked ? 'minus-circle' : 'bookmark'}
-                  size={moderateScale(18)}
-                  color={theme.colors.text}
-                />
-                <Text style={styles.optionText}>
-                  {isBookmarked
-                    ? t('verseActions.removeBookmark')
-                    : t('verseActions.bookmark')}
-                </Text>
-              </Pressable>
-              <View style={styles.divider} />
-              <Pressable
-                accessibilityRole="button" // @ai
-                style={({pressed}) => [
-                  styles.option,
-                  pressed && styles.optionPressed,
-                ]}
-                onPress={handleHighlight}>
-                {isHighlighted ? (
-                  <Feather
-                    name="minus-circle"
-                    size={moderateScale(18)}
-                    color={theme.colors.text}
-                  />
-                ) : (
-                  <HighlightIcon
-                    size={moderateScale(18)}
-                    color={theme.colors.text}
-                  />
-                )}
-                <Text style={styles.optionText}>
-                  {isHighlighted
-                    ? t('highlight.remove')
-                    : t('verseActions.highlight')}
-                </Text>
-              </Pressable>
-              <View style={styles.divider} />
-              <Pressable
-                accessibilityRole="button" // @ai
-                style={({pressed}) => [
-                  styles.option,
-                  pressed && styles.optionPressed,
-                ]}
-                onPress={handleNote}>
-                <PageQuillIcon
-                  size={moderateScale(18)}
-                  color={theme.colors.text}
-                />
-                <Text style={styles.optionText}>
-                  {t('verseActions.addNote')}
-                </Text>
-              </Pressable>
-            </View>
-
-            {/* EXPLORE */}
-            <View style={styles.card}>
-              <Pressable
-                accessibilityRole="button" // @ai
-                style={({pressed}) => [
-                  styles.option,
-                  pressed && styles.optionPressed,
-                ]}
-                onPress={handleTranslation}>
-                <MaterialCommunityIcons
-                  name="translate"
-                  size={moderateScale(19)}
-                  color={theme.colors.text}
-                />
-                <Text style={styles.optionText}>
-                  {t('verseActions.translation')}
-                </Text>
-              </Pressable>
-              {!isRange ? (
-                <>
-                  <View style={styles.divider} />
-                  <Pressable
-                    accessibilityRole="button" // @ai
-                    style={({pressed}) => [
-                      styles.option,
-                      pressed && styles.optionPressed,
-                    ]}
-                    onPress={handleTafseer}>
-                    <StackedVolumesIcon
-                      size={moderateScale(18)}
-                      color={theme.colors.text}
+                  {activeScreen === 'words' && wordStudy && (
+                    <WordStudyContent
+                      study={wordStudy}
+                      initialWord={wordTarget}
+                      onRootPress={handleRootPress}
                     />
-                    <Text style={styles.optionText}>
-                      {t('verseActions.tafseer')}
-                    </Text>
-                  </Pressable>
+                  )}
+                  {activeScreen === 'root' && rootTarget && (
+                    <RootSearchContent
+                      sheetId={props.sheetId}
+                      root={rootTarget.root}
+                      initialLemma={rootTarget.lemma ?? undefined}
+                      verseKey={rootTarget.verseKey}
+                      rewayah={resolvedRewayah}
+                    />
+                  )}
+                  {/* @ai-end */}
+                  {activeScreen === 'community-reflections' &&
+                    readySelection && (
+                      // Reflections are per Hafs verse: the one holding the
+                      // verse's first word; the badge is the verse's own label.
+                      <CommunityReflectionsContent
+                        surahNumber={readySelection.linkVerse.surah}
+                        ayahNumber={readySelection.linkVerse.ayah}
+                        label={
+                          readySelection.units
+                            ? readySelection.label
+                            : undefined
+                        }
+                      />
+                    )}
+                </View>
+              ) : readySelection ? (
+                <>
+                  {activeScreen === 'highlight' && (
+                    <HighlightContent
+                      isScopeCurrent={isScopeCurrent}
+                      selection={readySelection}
+                      onDone={handleDismiss}
+                    />
+                  )}
+                  {activeScreen === 'note' && (
+                    <NoteContent
+                      isScopeCurrent={isScopeCurrent}
+                      selection={readySelection}
+                      onDone={handleDismiss}
+                    />
+                  )}
+                  {activeScreen === 'share' && (
+                    <ShareContent
+                      verseKey={verseKey}
+                      surahNumber={surahNumber}
+                      ayahNumber={ayahNumber}
+                      verseKeys={verseKeys}
+                      unitKeys={
+                        readySelection.units ? readySelection.keys : undefined
+                      }
+                      rewayah={resolvedRewayah}
+                      onDone={handleDismiss}
+                    />
+                  )}
+                  {isSimilar && qulKey && (
+                    <SimilarVersesContent
+                      verseKey={qulKey}
+                      surahNumber={surahNumber}
+                      ayahNumber={ayahNumber}
+                      section={
+                        activeScreen === 'similar' ? 'similar' : 'phrases'
+                      }
+                      rewayah={resolvedRewayah} // @ai
+                      onDone={handleDismiss}
+                      hafsReferences={resolvedRewayah !== 'hafs'}
+                      onOpenVerse={handleOpenVerseInReader}
+                    />
+                  )}
                 </>
               ) : null}
-              {!isRange ? (
-                <>
-                  <View style={styles.divider} />
-                  <Pressable
-                    accessibilityRole="button" // @ai
-                    style={({pressed}) => [
-                      styles.option,
-                      pressed && styles.optionPressed,
-                    ]}
-                    onPress={handleTheme}>
-                    <GroupedLinesIcon
-                      size={moderateScale(18)}
-                      color={theme.colors.text}
-                    />
-                    <Text style={styles.optionText}>
-                      {t('verseActions.theme')}
-                    </Text>
-                  </Pressable>
-                </>
-              ) : null}
-              {!isRange ? (
-                <>
-                  <View style={styles.divider} />
-                  <Pressable
-                    accessibilityRole="button" // @ai
-                    style={({pressed}) => [
-                      styles.option,
-                      pressed && styles.optionPressed,
-                    ]}
-                    onPress={handleWBW}>
-                    <BreakdownIcon
-                      size={moderateScale(18)}
-                      color={theme.colors.text}
-                    />
-                    <Text style={styles.optionText}>
-                      {t('verseActions.wordByWord')}
-                    </Text>
-                  </Pressable>
-                </>
-              ) : null}
-              {/* @ai-start */}
-              {/* Word Study (was I'rab): one verse or several. After Word by
-                  Word for one verse; second, after Translation, for a range. */}
-              <View style={styles.divider} />
-              <Pressable
-                accessibilityRole="button"
-                style={({pressed}) => [
-                  styles.option,
-                  pressed && styles.optionPressed,
-                ]}
-                onPress={handleWordStudy}>
-                <MaterialCommunityIcons
-                  name="file-tree-outline"
-                  size={moderateScale(18)}
-                  color={theme.colors.text}
-                />
-                <Text style={styles.optionText}>
-                  {t('verseActions.wordStudy')}
-                </Text>
-              </Pressable>
               {/* @ai-end */}
-              {/* RFC-018 — Community Reflections row. Gated on a fork wiring
-                  branding.communityReflectionsProvider (so Bayaan never shows
-                  it) and single-ayah selection. Same predicate as the inline
-                  slot + settings toggle; no new seam. */}
-              {branding.communityReflectionsProvider && !isRange ? (
-                <>
-                  <View style={styles.divider} />
-                  <Pressable
-                    accessibilityRole="button" // @ai
-                    style={({pressed}) => [
-                      styles.option,
-                      pressed && styles.optionPressed,
-                    ]}
-                    onPress={handleCommunityReflections}>
-                    <MaterialCommunityIcons
-                      name="comment-quote-outline"
-                      size={moderateScale(19)}
-                      color={theme.colors.text}
-                    />
-                    <Text style={styles.optionText}>
-                      {t('verseActions.communityReflections')}
-                    </Text>
-                  </Pressable>
-                </>
-              ) : null}
-              {hasSimilarVerses && !isRange ? (
-                <>
-                  <View style={styles.divider} />
-                  <Pressable
-                    accessibilityRole="button" // @ai
-                    style={({pressed}) => [
-                      styles.option,
-                      pressed && styles.optionPressed,
-                    ]}
-                    onPress={handleSimilarVerses}>
-                    <MirrorWavesIcon
-                      size={moderateScale(18)}
-                      color={theme.colors.text}
-                    />
-                    <Text style={styles.optionText}>
-                      {t('verseActions.similarVerses')}
-                    </Text>
-                  </Pressable>
-                </>
-              ) : null}
-              {hasSharedPhrases && !isRange ? (
-                <>
-                  <View style={styles.divider} />
-                  <Pressable
-                    accessibilityRole="button" // @ai
-                    style={({pressed}) => [
-                      styles.option,
-                      pressed && styles.optionPressed,
-                    ]}
-                    onPress={handleSharedPhrases}>
-                    <ChainLinksIcon
-                      size={moderateScale(18)}
-                      color={theme.colors.text}
-                    />
-                    <Text style={styles.optionText}>
-                      {t('verseActions.sharedPhrases')}
-                    </Text>
-                  </Pressable>
-                </>
-              ) : null}
-            </View>
-
-            {/* SHARE */}
-            <View style={styles.card}>
-              <Pressable
-                accessibilityRole="button" // @ai
-                style={({pressed}) => [
-                  styles.option,
-                  pressed && styles.optionPressed,
-                ]}
-                onPress={handleCopy}
-                // @ai-start
-                disabled={isCopying}
-                accessibilityState={{busy: isCopying}}>
-                {isCopying ? (
-                  <ActivityIndicator
-                    size="small"
-                    color={theme.colors.text}
-                    style={{width: moderateScale(18)}}
-                  />
-                ) : (
-                  <CopyIcon
+            </>
+          ) : wordStudyOnly ? null /* @ai — never the verse menu */ : (
+            <SheetScrollView
+              showsVerticalScrollIndicator={false}
+              contentContainerStyle={{
+                // On iPad the menu scrolls into the card's bottom padding, so
+                // its end keeps that padding once scrolled to. @ai
+                paddingBottom:
+                  moderateScale(10) + (isTablet ? CARD_BOTTOM_PADDING : 0),
+              }}>
+              {/* LISTEN */}
+              <View style={styles.card}>
+                <Pressable
+                  accessibilityRole="button" // @ai
+                  style={({pressed}) => [
+                    styles.option,
+                    pressed && styles.optionPressed,
+                  ]}
+                  onPress={
+                    source === 'player'
+                      ? isCurrentTrackTimestamped()
+                        ? handlePlayerPlayFromHere
+                        : handleShowFollowAlong
+                      : handlePlaySelection
+                  }>
+                  <PlayIcon
                     size={moderateScale(18)}
                     color={theme.colors.text}
                   />
-                )}
+                  <Text style={styles.optionText}>
+                    {isRange
+                      ? t('verseActions.playSelection')
+                      : t('verseActions.playFromHere')}
+                  </Text>
+                </Pressable>
+                <View style={styles.divider} />
+                <Pressable
+                  accessibilityRole="button" // @ai
+                  style={({pressed}) => [
+                    styles.option,
+                    pressed && styles.optionPressed,
+                  ]}
+                  onPress={
+                    source === 'player'
+                      ? isCurrentTrackTimestamped()
+                        ? handlePlayerRepeat
+                        : handleShowFollowAlong
+                      : handleRepeatSelection
+                  }>
+                  <RepeatIcon
+                    size={moderateScale(24)}
+                    color={theme.colors.text}
+                  />
+                  <Text style={styles.optionText}>
+                    {t('verseActions.repeat')}
+                  </Text>
+                </Pressable>
+              </View>
+
+              {/* STUDY */}
+              <View style={styles.card}>
+                <Pressable
+                  accessibilityRole="button" // @ai
+                  style={({pressed}) => [
+                    styles.option,
+                    pressed && styles.optionPressed,
+                  ]}
+                  onPress={handleToggleBookmark}>
+                  <Feather
+                    name={isBookmarked ? 'minus-circle' : 'bookmark'}
+                    size={moderateScale(18)}
+                    color={theme.colors.text}
+                  />
+                  <Text style={styles.optionText}>
+                    {isBookmarked
+                      ? t('verseActions.removeBookmark')
+                      : t('verseActions.bookmark')}
+                  </Text>
+                </Pressable>
+                <View style={styles.divider} />
+                <Pressable
+                  accessibilityRole="button" // @ai
+                  style={({pressed}) => [
+                    styles.option,
+                    pressed && styles.optionPressed,
+                  ]}
+                  onPress={handleHighlight}>
+                  {isHighlighted ? (
+                    <Feather
+                      name="minus-circle"
+                      size={moderateScale(18)}
+                      color={theme.colors.text}
+                    />
+                  ) : (
+                    <HighlightIcon
+                      size={moderateScale(18)}
+                      color={theme.colors.text}
+                    />
+                  )}
+                  <Text style={styles.optionText}>
+                    {isHighlighted
+                      ? t('highlight.remove')
+                      : t('verseActions.highlight')}
+                  </Text>
+                </Pressable>
+                <View style={styles.divider} />
+                <Pressable
+                  accessibilityRole="button" // @ai
+                  style={({pressed}) => [
+                    styles.option,
+                    pressed && styles.optionPressed,
+                  ]}
+                  onPress={handleNote}>
+                  <PageQuillIcon
+                    size={moderateScale(18)}
+                    color={theme.colors.text}
+                  />
+                  <Text style={styles.optionText}>
+                    {t('verseActions.addNote')}
+                  </Text>
+                </Pressable>
+              </View>
+
+              {/* EXPLORE */}
+              <View style={styles.card}>
+                <Pressable
+                  accessibilityRole="button" // @ai
+                  style={({pressed}) => [
+                    styles.option,
+                    pressed && styles.optionPressed,
+                  ]}
+                  onPress={handleTranslation}>
+                  <MaterialCommunityIcons
+                    name="translate"
+                    size={moderateScale(19)}
+                    color={theme.colors.text}
+                  />
+                  <Text style={styles.optionText}>
+                    {t('verseActions.translation')}
+                  </Text>
+                </Pressable>
+                {!isRange ? (
+                  <>
+                    <View style={styles.divider} />
+                    <Pressable
+                      accessibilityRole="button" // @ai
+                      style={({pressed}) => [
+                        styles.option,
+                        pressed && styles.optionPressed,
+                      ]}
+                      onPress={handleTafseer}>
+                      <StackedVolumesIcon
+                        size={moderateScale(18)}
+                        color={theme.colors.text}
+                      />
+                      <Text style={styles.optionText}>
+                        {t('verseActions.tafseer')}
+                      </Text>
+                    </Pressable>
+                  </>
+                ) : null}
+                {!isRange ? (
+                  <>
+                    <View style={styles.divider} />
+                    <Pressable
+                      accessibilityRole="button" // @ai
+                      style={({pressed}) => [
+                        styles.option,
+                        pressed && styles.optionPressed,
+                      ]}
+                      onPress={handleTheme}>
+                      <GroupedLinesIcon
+                        size={moderateScale(18)}
+                        color={theme.colors.text}
+                      />
+                      <Text style={styles.optionText}>
+                        {t('verseActions.theme')}
+                      </Text>
+                    </Pressable>
+                  </>
+                ) : null}
+                {!isRange ? (
+                  <>
+                    <View style={styles.divider} />
+                    <Pressable
+                      accessibilityRole="button" // @ai
+                      style={({pressed}) => [
+                        styles.option,
+                        pressed && styles.optionPressed,
+                      ]}
+                      onPress={handleWBW}>
+                      <BreakdownIcon
+                        size={moderateScale(18)}
+                        color={theme.colors.text}
+                      />
+                      <Text style={styles.optionText}>
+                        {t('verseActions.wordByWord')}
+                      </Text>
+                    </Pressable>
+                  </>
+                ) : null}
+                {/* @ai-start */}
+                {/* Word Study (was I'rab): one verse or several. After Word by
+                  Word for one verse; second, after Translation, for a range. */}
+                <View style={styles.divider} />
+                <Pressable
+                  accessibilityRole="button"
+                  style={({pressed}) => [
+                    styles.option,
+                    pressed && styles.optionPressed,
+                  ]}
+                  onPress={handleWordStudy}>
+                  <MaterialCommunityIcons
+                    name="file-tree-outline"
+                    size={moderateScale(18)}
+                    color={theme.colors.text}
+                  />
+                  <Text style={styles.optionText}>
+                    {t('verseActions.wordStudy')}
+                  </Text>
+                </Pressable>
                 {/* @ai-end */}
-                <Text style={styles.optionText}>
-                  {t('common:actions.copy')}
-                </Text>
-              </Pressable>
-              <View style={styles.divider} />
-              <Pressable
-                accessibilityRole="button" // @ai
-                style={({pressed}) => [
-                  styles.option,
-                  pressed && styles.optionPressed,
-                ]}
-                onPress={handleShare}>
-                <ShareIcon size={moderateScale(18)} color={theme.colors.text} />
-                <Text style={styles.optionText}>
-                  {t('common:actions.share')}
-                </Text>
-              </Pressable>
-            </View>
-          </SheetScrollView>
-        )}
-      </View>
+                {/* RFC-018 — Community Reflections row. Gated on
+                  branding.communityReflectionsProvider (Bayaan wires
+                  QuranReflect) and single-ayah selection. Same predicate as
+                  the inline slot + settings toggle; no new seam. */}
+                {branding.communityReflectionsProvider && !isRange ? (
+                  <>
+                    <View style={styles.divider} />
+                    <Pressable
+                      accessibilityRole="button" // @ai
+                      style={({pressed}) => [
+                        styles.option,
+                        pressed && styles.optionPressed,
+                      ]}
+                      onPress={handleCommunityReflections}>
+                      <MaterialCommunityIcons
+                        name="comment-quote-outline"
+                        size={moderateScale(19)}
+                        color={theme.colors.text}
+                      />
+                      <Text style={styles.optionText}>
+                        {t('verseActions.communityReflections')}
+                      </Text>
+                    </Pressable>
+                  </>
+                ) : null}
+                {hasSimilarVerses && !isRange ? (
+                  <>
+                    <View style={styles.divider} />
+                    <Pressable
+                      accessibilityRole="button" // @ai
+                      style={({pressed}) => [
+                        styles.option,
+                        pressed && styles.optionPressed,
+                      ]}
+                      onPress={handleSimilarVerses}>
+                      <MirrorWavesIcon
+                        size={moderateScale(18)}
+                        color={theme.colors.text}
+                      />
+                      <Text style={styles.optionText}>
+                        {t('verseActions.similarVerses')}
+                      </Text>
+                    </Pressable>
+                  </>
+                ) : null}
+                {hasSharedPhrases && !isRange ? (
+                  <>
+                    <View style={styles.divider} />
+                    <Pressable
+                      accessibilityRole="button" // @ai
+                      style={({pressed}) => [
+                        styles.option,
+                        pressed && styles.optionPressed,
+                      ]}
+                      onPress={handleSharedPhrases}>
+                      <ChainLinksIcon
+                        size={moderateScale(18)}
+                        color={theme.colors.text}
+                      />
+                      <Text style={styles.optionText}>
+                        {t('verseActions.sharedPhrases')}
+                      </Text>
+                    </Pressable>
+                  </>
+                ) : null}
+              </View>
+
+              {/* SHARE */}
+              <View style={styles.card}>
+                <Pressable
+                  accessibilityRole="button" // @ai
+                  style={({pressed}) => [
+                    styles.option,
+                    pressed && styles.optionPressed,
+                  ]}
+                  onPress={handleCopy}
+                  // @ai-start
+                  disabled={isCopying}
+                  accessibilityState={{busy: isCopying}}>
+                  {isCopying ? (
+                    <ActivityIndicator
+                      size="small"
+                      color={theme.colors.text}
+                      style={{width: moderateScale(18)}}
+                    />
+                  ) : (
+                    <CopyIcon
+                      size={moderateScale(18)}
+                      color={theme.colors.text}
+                    />
+                  )}
+                  {/* @ai-end */}
+                  <Text style={styles.optionText}>
+                    {t('common:actions.copy')}
+                  </Text>
+                </Pressable>
+                <View style={styles.divider} />
+                <Pressable
+                  accessibilityRole="button" // @ai
+                  style={({pressed}) => [
+                    styles.option,
+                    pressed && styles.optionPressed,
+                  ]}
+                  onPress={handleShare}>
+                  <ShareIcon
+                    size={moderateScale(18)}
+                    color={theme.colors.text}
+                  />
+                  <Text style={styles.optionText}>
+                    {t('common:actions.share')}
+                  </Text>
+                </Pressable>
+              </View>
+            </SheetScrollView>
+          )}
+        </View>
+      )}
       {/* @ai */}
-      {isTablet && (
+      {isTablet && scopeIsCurrent && (
         <TranslationsDialog
           visible={translationsOpen}
           onClose={() => setTranslationsOpen(false)}

@@ -6,6 +6,17 @@
 | Date   | 2026-06-01               |
 | Author | Omar Zarka (Qariah fork) |
 
+## Bayaan's own provider (December 2026)
+
+Bayaan now wires both slots itself (`config/branding.js`), with the QuranReflect data behind its backend rather than in the app, which keeps Alt 4's concern (QF credentials in Bayaan source) out of the binary:
+
+- `services/reflections/quranReflectProvider.ts` calls the Bayaan backend (the QF BFF: `branding.qfBffBase`, else `EXPO_PUBLIC_BAYAAN_API_URL`) at `GET /v1/qf/reflections?verse_key=S:A&lang=…&sort=popular&limit=10` (API-key guarded). The backend reads the Quran Foundation gateway feed (`/quran-reflect/v1/posts/feed`) with its own `client_credentials` token (scope `post.read`) and the filters Quran.com uses for its ayah reflections tab: `tab=qdc`, `filter[verifiedOnly]=true`, and both post types, reflections and lessons (`filter[postTypeIds]=1,2`). Each post comes back with its `type` (`reflection` or `lesson`); the backend drops any other type, and so does the provider. The app sends its own language; the backend asks QuranReflect for that language only (`filter[strictLanguages]=true`) and returns the English reflections when an ayah has none in it. The provider reads it with `boundedJsonRequest` (`services/network/boundedHttp.ts`: a 10-second deadline and a 2 MiB cap, the backend's own feed cap), caches successful answers per ayah and language for five minutes, shares in-flight requests, so the inline card and the popup make one request, and runs at most three requests at once (the popup's first). When the popup asks for an ayah whose inline request is still queued, that request becomes the popup's: it moves to the front of the queue and skips the pause. The inline card passes an `AbortSignal` (`signal` in `CommunityReflectionsRequestOptions`); once every caller of a queued request has aborted (its card unmounted or left the screen), the request leaves the queue unsent. The backend already caches, serves stale pages and sends `Retry-After`, so the provider keeps two failure states only: `pausedUntil` and `stopped`. **Any single failure pauses every inline card**, on every ayah, for the backend's `Retry-After`, or for 30 seconds when there is none (a 503 without the header, a timeout, a malformed body), 15 minutes at most; a request already queued when the pause starts is dropped too. A refused API key (401, 403) or reflections turned off on the backend (`QF_REFLECTIONS_DISABLED`) stop requests for the session. Failed answers are not cached per ayah. Rejections are `ReflectionsError`s with a typed `code` (`unconfigured`, `refused`, `disabled`, `paused`, `unavailable` with its HTTP `status`, `network`, `malformed`, `aborted`). A failure during a pause carries `resumed`, a promise that resolves when the pause ends (one timer in the provider). The popup passes the provider's new optional `{refresh: true}` (`CommunityReflectionsRequestOptions`), so opening it, or its Retry button, asks again past the pause.
+- `components/mushaf/QuranReflectAyahReflection.tsx` is the inline slot. A row asks only after it has been on screen (`isVisible`) for 400 ms without a break, so rows drawn ahead of the reader, neighbouring pages and a fast scroll send no requests. It shows the most popular reflection, four lines, its author, and a separate "Read on QuranReflect" link to the post, so screen readers read the excerpt as text. The card sits inside the verse row's Pressable, which VoiceOver reads as one element, so the card also hands its link to the row (`components/mushaf/reflectionLinkAction.ts`) and the row offers it as a custom accessibility action ("Open … on QuranReflect") beside its tap and long-press. A lesson carries a "Lesson" label (درس in Arabic) in place of the "Reflection" heading, and in the popup next to its author; the link's accessibility label says lesson too. It renders nothing while loading, when an ayah has none, or on failure; after a failure the row asks again the next time it is on screen for 400 ms, or, if it stays on screen (the paged reader), when the failure's `resumed` resolves; the provider's pause keeps that cheap. It keeps its answer per ayah and app language, so a language change asks again. The verse row's side of the link lives in `components/mushaf/useReflectionLinkActions.ts`, and the card and the popup share the link check (`https:` only), the link's spoken label and the Lesson chip (`components/mushaf/reflectionCardParts.tsx`).
+- A provider MAY set `final` on the error it rejects with (`CommunityReflectionsFailure`) when asking again this session cannot help (Bayaan's provider sets it after a refused API key, reflections turned off on the backend, or no backend configured). The popup then says reflections are unavailable, without Try again. It is optional, so a fork provider that does not set it behaves as before.
+- With no backend configured (`EXPO_PUBLIC_BAYAAN_API_URL` and `branding.qfBffBase` unset) both branding getters return `undefined`, so the toggle, the inline card and the action-sheet row stay hidden.
+- `config/branding.js` resolves both getters on first read and leaves plain values behind, so verse rows read them without a `require()` or a URL check. With the toggle off, `<AyahCommunityReflections />` costs a verse row one store subscription; the visibility subscription lives in a child that mounts only while the toggle is on. The lists get their visibility from `useListRowVisibility()` (`components/mushaf/reflectionsVisibility.ts`).
+- The toggle still defaults to off. It syncs across devices in `settings/mushaf` (`showCommunityReflections`), which needs the bayaan-backend allowlist change deployed before this app change (see `docs/architecture/sync-registry.md`).
+
 ## Summary
 
 Add two optional, paired `Branding` slots so a fork can surface community-authored reflections on an ayah without forking the verse-render path:
@@ -44,6 +55,7 @@ export interface CommunityReflection {
   publishedAt: string; // ISO-8601
   url: string; // canonical permalink on the source platform
   language: string; // BCP-47-ish, e.g. 'en', 'ar'
+  type?: 'reflection' | 'lesson'; // added December 2026; absent = reflection
 }
 
 export type CommunityReflectionsProvider = (
@@ -86,6 +98,8 @@ export interface Branding {
   ayahCommunityReflectionsComponent?: ComponentType<{
     surahNumber: number;
     ayahNumber: number;
+    /** Whether the row is on screen; absent means visible. See §3. */
+    isVisible?: boolean;
   }>;
 }
 ```
@@ -102,6 +116,7 @@ Upstream ships a default-noop `<AyahCommunityReflections />` that returns `null`
 
 - **Non-blocking.** The render slot MUST NOT block the list item's render. It fetches asynchronously and renders an empty/placeholder state until data resolves; it never does synchronous I/O in render.
 - **Recycling-tolerant.** FlashList recycles `VerseItem` instances — the slot MUST tolerate rapid mount/unmount and `(surahNumber, ayahNumber)` prop churn as a row is reused for a different ayah. In-flight requests for a now-stale ayah MUST be ignored/aborted (key the fetch on the current ayah; drop late responses for a key that no longer matches the mounted props), so a recycled row never shows the previous ayah's reflections.
+- **Fetch only what is on screen.** The lists mount rows the reader cannot see: the player list and `ContinuousListView` draw ahead of the viewport, and the paged reader keeps neighbouring pages mounted, each with all its verses. Mount time is therefore not a signal of interest. The slot receives `isVisible`: the FlashLists publish their viewable rows (`onViewableItemsChanged`, `VERTICAL_READER_VIEWABILITY`) and the paged reader marks only the current page visible (`components/mushaf/reflectionsVisibility.ts`). The player list stays mounted while the player is closed and still reports viewable rows, so it publishes none unless the player is open (`sheetMode === 'full'`). A slot that fetches SHOULD start only while `isVisible` is true and cancel when it turns false. The prop is optional and absent means visible, so a fork's slot that ignores it behaves as before.
 - **ErrorBoundary at the mount site (recommended).** Because this slot does I/O — unlike RFC-008's slot, which deferred the ErrorBoundary — a throw in a fork's component would otherwise unmount the verse row. Wrapping the slot in an ErrorBoundary at the mount site in `VerseItem` is recommended so a provider/component failure degrades to "no reflections on this ayah" rather than a blank verse. This closes the gap RFC-008 left open, which is more acute here.
 
 ### 4. Action-sheet entry (optional, same gate)
@@ -110,7 +125,7 @@ Upstream ships a default-noop `<AyahCommunityReflections />` that returns `null`
 
 ## Backwards compatibility
 
-None broken. With both fields unset (Bayaan default): the toggle row never renders, `<AyahCommunityReflections />` returns `null`, the action-sheet row is hidden, and `MushafSettingsStore.showCommunityReflections` is inert. `VerseItem` mounts one extra component that immediately returns `null` — negligible. No store migration (the new boolean defaults `false`).
+None broken. With both fields unset (Bayaan default): the toggle row never renders, `<AyahCommunityReflections />` returns `null`, the action-sheet row is hidden, and `MushafSettingsStore.showCommunityReflections` is inert. `VerseItem` mounts one extra component that immediately returns `null` — negligible. No store migration (the new boolean defaults `false`). The optional `type` field (December 2026) is additive: a fork provider that never sets it gets reflections rendered exactly as before.
 
 ## Alternatives considered
 

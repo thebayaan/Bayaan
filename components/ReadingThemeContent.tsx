@@ -1,4 +1,5 @@
 import React, {useMemo, useCallback, useState} from 'react';
+import {qfAction} from '@/services/analytics/qf/qfAction'; // @ai
 import {
   View,
   Text,
@@ -79,12 +80,15 @@ const SPACEWIDTH = 100;
 interface ReadingThemeContentProps {
   onBack: () => void;
   contentInsetAdjustmentBehavior?: ScrollViewProps['contentInsetAdjustmentBehavior'];
+  /** A sheet passes its own ScrollView, or Android does not scroll. @ai */
+  ScrollComponent?: React.ComponentType<ScrollViewProps>;
 }
 
 // @ai-start
 export const ReadingThemeContent: React.FC<ReadingThemeContentProps> = ({
   onBack,
   contentInsetAdjustmentBehavior,
+  ScrollComponent = ScrollView,
 }) => {
   const {theme, themeMode, setThemeMode} = useTheme();
   const styles = useMemo(() => createStyles(theme), [theme]);
@@ -123,6 +127,7 @@ export const ReadingThemeContent: React.FC<ReadingThemeContentProps> = ({
   const handleThemeSelect = useCallback(
     (themeId: string) => {
       setReadingTheme(themeId);
+      qfAction('theme_changed', {kind: 'reading', theme: themeId}); // @ai
     },
     [setReadingTheme],
   );
@@ -156,6 +161,7 @@ export const ReadingThemeContent: React.FC<ReadingThemeContentProps> = ({
       }
 
       setThemeMode(newMode);
+      qfAction('theme_changed', {kind: 'app', theme: newMode}); // @ai
     },
     [setThemeMode, setReadingTheme, effectiveMode, lightThemeId, darkThemeId],
   );
@@ -183,7 +189,7 @@ export const ReadingThemeContent: React.FC<ReadingThemeContentProps> = ({
   const fontMgr = fontsReady ? subscribedFontMgr : null;
 
   return (
-    <ScrollView
+    <ScrollComponent
       showsVerticalScrollIndicator={false}
       contentInsetAdjustmentBehavior={contentInsetAdjustmentBehavior}
       contentContainerStyle={styles.container}>
@@ -257,7 +263,7 @@ export const ReadingThemeContent: React.FC<ReadingThemeContentProps> = ({
           );
         })}
       </View>
-    </ScrollView>
+    </ScrollComponent>
   );
 };
 // @ai-end

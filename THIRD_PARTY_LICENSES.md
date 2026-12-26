@@ -167,12 +167,13 @@ corpus's licences ask derived files to carry (`treebank_notice`,
   ```
 
 - **MASAQ: Morphologically-Analyzed and Syntactically-Annotated Quran
-  Dataset** v5 — https://data.mendeley.com/datasets/9yvrzxktmr/5, Majdi
-  Sawalha et al., University of Jordan, CC BY 4.0
-  (https://creativecommons.org/licenses/by/4.0/). Used to cross-check every
-  word; where it reads a word differently its reading is shown as «وجه آخر»,
-  and the build drops case signs it does not confirm. Changes were made:
-  roles and cases are mapped to Arabic grammar terms.
+  Dataset** v5 — https://data.mendeley.com/datasets/9yvrzxktmr/5
+  (DOI: https://doi.org/10.17632/9yvrzxktmr.5), Majdi Sawalha, Sane Yagi,
+  Faisal Alshargi, Bassam Hammo, and Abdallah Alshdaifat, University of
+  Jordan, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Used to
+  cross-check every word; where it reads a word differently its reading is
+  shown as «وجه آخر», and the build drops case signs it does not confirm.
+  Changes were made: roles and cases are mapped to Arabic grammar terms.
 - **Quranpedia** data dumps — https://quranpedia.net/dumps (version
   2026-08-10): the classical i'rab books *al-Tibyan fi I'rab al-Qur'an* of
   al-Ukbari (d. 616 AH) and *I'rab al-Qur'an* of al-Nahhas (d. 338 AH),

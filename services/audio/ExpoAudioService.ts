@@ -531,15 +531,16 @@ class ExpoAudioService {
   // ========== PLAYBACK SETTINGS ==========
 
   /**
-   * Set playback rate (0.5 to 2.0)
+   * Set playback rate (0.25 to 2.0)
    * Also enables pitch correction so audio doesn't sound distorted
    */
   setRate(rate: number): void {
     // @ai-start
-    // Clamp to valid range (expo-audio supports 0.1 to 2.0). A rate that is
-    // not a number (a damaged persisted value) falls back to 1x.
+    // Clamp to valid range (expo-audio supports 0.1 to 2.0). 0.25x is the
+    // slowest rate QF Preferences can sync in. A rate that is not a number
+    // (a damaged persisted value) falls back to 1x.
     const clampedRate = Number.isFinite(rate)
-      ? Math.max(0.5, Math.min(2.0, rate))
+      ? Math.max(0.25, Math.min(2.0, rate))
       : 1;
     // Remember it even with no player yet: setPlayer() applies it.
     this.desiredRate = clampedRate;

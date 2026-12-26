@@ -85,4 +85,35 @@ describe('loadAdhkarArtworkUri', () => {
       'http://localhost/travel.png',
     );
   });
+
+  it('rejects bare Android drawable names and caches the miss without poisoning', async () => {
+    mockFromModule.mockReturnValue({
+      downloadAsync: mockDownloadAsync,
+      localUri: 'assets_images_adhkar_morning_dark',
+      uri: 'assets_images_adhkar_morning_dark',
+    });
+    await expect(loadAdhkarArtworkUri('morning-adhkar')).resolves.toBeNull();
+    expect(cachedAdhkarArtworkUri('morning-adhkar')).toBeUndefined();
+    // Second call uses cached miss and does not re-download.
+    await expect(loadAdhkarArtworkUri('morning-adhkar')).resolves.toBeNull();
+    expect(mockDownloadAsync).toHaveBeenCalledTimes(1);
+  });
+
+  it('rejects data: URLs and empty strings', async () => {
+    mockFromModule.mockReturnValueOnce({
+      downloadAsync: mockDownloadAsync,
+      localUri: 'data:image/png;base64,abc',
+      uri: 'data:image/png;base64,abc',
+    });
+    await expect(loadAdhkarArtworkUri('after-prayer')).resolves.toBeNull();
+    expect(cachedAdhkarArtworkUri('after-prayer')).toBeUndefined();
+
+    mockFromModule.mockReturnValueOnce({
+      downloadAsync: mockDownloadAsync,
+      localUri: '',
+      uri: '',
+    });
+    await expect(loadAdhkarArtworkUri('before-sleep')).resolves.toBeNull();
+    expect(cachedAdhkarArtworkUri('before-sleep')).toBeUndefined();
+  });
 });

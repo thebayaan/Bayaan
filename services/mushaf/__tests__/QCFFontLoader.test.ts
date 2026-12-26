@@ -29,8 +29,7 @@ import {Skia} from '@shopify/react-native-skia';
 import {withQCFDarkPalette, withoutQCFColor} from '../QCFColorPalette';
 import {getQCFFontVariant, qcfFontLoader} from '../QCFFontLoader';
 
-const V4_CDN =
-  'https://static-cdn.tarteel.ai/qul/fonts/quran_fonts/v4-tajweed/ttf';
+const V4_CDN = 'https://verses.quran.foundation/fonts/quran/hafs/v4/colrv1/ttf';
 
 describe('Mushaf 1440 font variants', () => {
   beforeEach(() => jest.clearAllMocks());
@@ -53,7 +52,7 @@ describe('Mushaf 1440 font variants', () => {
     expect(FileSystem.downloadAsync).toHaveBeenCalledTimes(1);
     expect(FileSystem.downloadAsync).toHaveBeenCalledWith(
       `${V4_CDN}/p2.ttf`,
-      'file:///test/qcf-fonts/p2-v4.ttf.download',
+      'file:///test/qcf-fonts/p2-2026-12.ttf.download',
     );
     // The published file is the day palette; the others are made in memory.
     expect(Skia.Data.fromURI).toHaveBeenCalledTimes(1);
@@ -73,6 +72,9 @@ describe('Mushaf 1440 font variants', () => {
       .mocked(FileSystem.getInfoAsync)
       .mockResolvedValueOnce({exists: true, size: 1000} as never);
     await qcfFontLoader.ensure(8, 'v4-mono');
+    expect(FileSystem.getInfoAsync).toHaveBeenCalledWith(
+      'file:///test/qcf-fonts/p8-2026-12.ttf',
+    );
     expect(FileSystem.downloadAsync).not.toHaveBeenCalled();
   });
 
@@ -83,7 +85,7 @@ describe('Mushaf 1440 font variants', () => {
     await expect(qcfFontLoader.ensure(3, 'v4')).rejects.toThrow('HTTP 503');
     expect(qcfFontLoader.isReady(3, 'v4')).toBe(false);
     expect(FileSystem.deleteAsync).toHaveBeenCalledWith(
-      'file:///test/qcf-fonts/p3-v4.ttf.download',
+      'file:///test/qcf-fonts/p3-2026-12.ttf.download',
       {idempotent: true},
     );
     await qcfFontLoader.ensure(3, 'v4');
@@ -97,7 +99,7 @@ describe('Mushaf 1440 font variants', () => {
     await expect(qcfFontLoader.ensure(6, 'v4')).rejects.toThrow('offline');
     expect(FileSystem.moveAsync).not.toHaveBeenCalled();
     expect(FileSystem.deleteAsync).toHaveBeenCalledWith(
-      'file:///test/qcf-fonts/p6-v4.ttf.download',
+      'file:///test/qcf-fonts/p6-2026-12.ttf.download',
       {idempotent: true},
     );
     await qcfFontLoader.ensure(6, 'v4');
@@ -113,7 +115,7 @@ describe('Mushaf 1440 font variants', () => {
     );
     expect(qcfFontLoader.isReady(7, 'v4')).toBe(false);
     expect(FileSystem.deleteAsync).toHaveBeenCalledWith(
-      'file:///test/qcf-fonts/p7-v4.ttf',
+      'file:///test/qcf-fonts/p7-2026-12.ttf',
       {idempotent: true},
     );
     await qcfFontLoader.ensure(7, 'v4');
@@ -143,20 +145,190 @@ describe('Mushaf 1440 font variants', () => {
     expect(qcfFontLoader.isReady(201, 'v4-mono')).toBe(true);
   });
 
-  it('deletes the 1421H glyph fonts earlier releases downloaded', async () => {
+  // A loader that finds `files` in its font folder.
+  function loaderWithFiles(files: string[]) {
     jest.resetModules();
     const fs = jest.requireMock('expo-file-system/legacy');
-    fs.readDirectoryAsync.mockResolvedValueOnce([
+    const skia = jest.requireMock('@shopify/react-native-skia');
+    fs.readDirectoryAsync.mockResolvedValueOnce(files);
+    const {qcfFontLoader: loader} = require('../QCFFontLoader');
+    const deleted = () =>
+      fs.deleteAsync.mock.calls.map((call: unknown[]) => call[0]);
+    return {fs, skia, loader, deleted};
+  }
+  const flush = () => new Promise(resolve => setTimeout(resolve, 0));
+
+  it.each([55, 90, 132, 247, 250, 253, 266, 316, 372, 597])(
+    'downloads page %i from Quran Foundation under the current revision',
+    async page => {
+      const {fs, loader} = loaderWithFiles([]);
+      await loader.ensure(page, 'v4');
+      expect(fs.downloadAsync).toHaveBeenCalledWith(
+        `${V4_CDN}/p${page}.ttf`,
+        `file:///test/qcf-fonts/p${page}-2026-12.ttf.download`,
+      );
+    },
+  );
+
+  it('refreshes pages 55 and 597 from Quran Foundation one page at a time', async () => {
+    const {fs, loader, deleted} = loaderWithFiles([
+      'p55-2026-06.ttf',
+      'p55-v4.ttf',
+      'p597-v4.ttf',
+    ]);
+    const dir = 'file:///test/qcf-fonts/';
+    await loader.ensure(55, 'v4');
+    expect(fs.downloadAsync).toHaveBeenCalledTimes(1);
+    expect(fs.downloadAsync).toHaveBeenCalledWith(
+      `${V4_CDN}/p55.ttf`,
+      `${dir}p55-2026-12.ttf.download`,
+    );
+    expect(deleted().sort()).toEqual([
+      `${dir}p55-2026-06.ttf`,
+      `${dir}p55-v4.ttf`,
+    ]);
+
+    await loader.ensure(597, 'v4');
+    expect(fs.downloadAsync).toHaveBeenCalledWith(
+      `${V4_CDN}/p597.ttf`,
+      `${dir}p597-2026-12.ttf.download`,
+    );
+    expect(deleted()).toContain(`${dir}p597-v4.ttf`);
+  });
+
+  it('only current-revision files survive once their pages load', async () => {
+    const {fs, loader, deleted} = loaderWithFiles([
       'QCF2001.ttf',
       'QCF2604.ttf.download',
       'p1-v4.ttf',
+      'p1-2026-12.ttf',
+      'p300-v4qf.ttf',
+      'p604-v4.ttf.download',
+      'p12-2026-12.ttf.download',
     ]);
-    const {qcfFontLoader: fresh} = require('../QCFFontLoader');
-    await fresh.ensure(1, 'v4');
-    await new Promise(resolve => setTimeout(resolve, 0));
-    const deleted = fs.deleteAsync.mock.calls.map((call: unknown[]) => call[0]);
-    expect(deleted).toContain('file:///test/qcf-fonts/QCF2001.ttf');
-    expect(deleted).toContain('file:///test/qcf-fonts/QCF2604.ttf.download');
-    expect(deleted).not.toContain('file:///test/qcf-fonts/p1-v4.ttf');
+    fs.getInfoAsync.mockResolvedValueOnce({exists: true, size: 1000});
+    await loader.ensure(1, 'v4');
+    await flush();
+    const url = (name: string) => `file:///test/qcf-fonts/${name}`;
+    expect(deleted().sort()).toEqual(
+      [
+        'QCF2001.ttf',
+        'QCF2604.ttf.download',
+        'p1-v4.ttf',
+        'p604-v4.ttf.download',
+      ]
+        .map(url)
+        .sort(),
+    );
+    // Page 300 keeps its older file until its current revision loads.
+    await loader.ensure(300, 'v4');
+    expect(deleted()).toContain(url('p300-v4qf.ttf'));
+    expect(deleted()).not.toContain(url('p12-2026-12.ttf.download'));
+  });
+
+  it('deletes an older page font only once its current revision loads', async () => {
+    const {fs, skia, loader, deleted} = loaderWithFiles([
+      'p9-v4.ttf',
+      'p10-v4.ttf',
+    ]);
+    await loader.ensure(9, 'v4');
+    await flush();
+    expect(skia.Skia.Data.fromURI).toHaveBeenCalledWith(
+      'file:///test/qcf-fonts/p9-2026-12.ttf',
+    );
+    expect(deleted()).toEqual(['file:///test/qcf-fonts/p9-v4.ttf']);
+    expect(fs.deleteAsync.mock.invocationCallOrder[0]).toBeGreaterThan(
+      skia.Skia.Typeface.MakeFreeTypeFaceFromData.mock.invocationCallOrder[0],
+    );
+  });
+
+  it('uses the only released fallback for page 55 offline', async () => {
+    const {fs, skia, loader} = loaderWithFiles(['p55-v4.ttf']);
+    fs.downloadAsync.mockRejectedValueOnce(new Error('offline'));
+    await loader.ensure(55, 'v4');
+    expect(fs.downloadAsync).toHaveBeenCalledWith(
+      `${V4_CDN}/p55.ttf`,
+      'file:///test/qcf-fonts/p55-2026-12.ttf.download',
+    );
+    expect(skia.Skia.Data.fromURI).toHaveBeenCalledWith(
+      'file:///test/qcf-fonts/p55-v4.ttf',
+    );
+    expect(loader.isReady(55, 'v4')).toBe(true);
+  });
+
+  it('shows the older page font while the current revision cannot be downloaded', async () => {
+    const {fs, skia, loader, deleted} = loaderWithFiles(['p9-v4.ttf']);
+    fs.downloadAsync.mockRejectedValueOnce(new Error('offline'));
+    await loader.ensure(9, 'v4');
+    expect(loader.isReady(9, 'v4')).toBe(true);
+    expect(skia.Skia.Data.fromURI).toHaveBeenCalledWith(
+      'file:///test/qcf-fonts/p9-v4.ttf',
+    );
+    fs.downloadAsync.mockResolvedValueOnce({status: 503});
+    await loader.ensure(9, 'v4-dark');
+    await flush();
+    expect(deleted()).not.toContain('file:///test/qcf-fonts/p9-v4.ttf');
+
+    // Back online: the current revision replaces the older file.
+    await loader.ensure(9, 'v4-mono');
+    expect(fs.moveAsync).toHaveBeenCalledTimes(1);
+    expect(deleted()).toContain('file:///test/qcf-fonts/p9-v4.ttf');
+  });
+
+  it('keeps the older page font when a download saves a bad body', async () => {
+    const {skia, loader, deleted} = loaderWithFiles(['p9-v4.ttf']);
+    // HTTP 200, but not a font (a captive portal page, say).
+    skia.Skia.Typeface.MakeFreeTypeFaceFromData.mockReturnValueOnce(null);
+    await loader.ensure(9, 'v4');
+    expect(loader.isReady(9, 'v4')).toBe(true);
+    expect(skia.Skia.Data.fromURI).toHaveBeenLastCalledWith(
+      'file:///test/qcf-fonts/p9-v4.ttf',
+    );
+    await flush();
+    expect(deleted()).toEqual(['file:///test/qcf-fonts/p9-2026-12.ttf']);
+  });
+
+  it('prefers 2026-06 over v4 when the current file is empty', async () => {
+    const {fs, skia, loader, deleted} = loaderWithFiles([
+      'p9-2026-12.ttf',
+      'p9-v4.ttf',
+      'p9-2026-06.ttf',
+    ]);
+    fs.getInfoAsync.mockResolvedValueOnce({exists: true, size: 0});
+    fs.downloadAsync.mockRejectedValueOnce(new Error('offline'));
+    await loader.ensure(9, 'v4');
+    await flush();
+    expect(skia.Skia.Data.fromURI).toHaveBeenCalledWith(
+      'file:///test/qcf-fonts/p9-2026-06.ttf',
+    );
+    expect(deleted()).not.toContain('file:///test/qcf-fonts/p9-2026-06.ttf');
+  });
+
+  it('does not delete an older page font another load is reading', async () => {
+    const {fs, skia, loader, deleted} = loaderWithFiles(['p9-v4.ttf']);
+    let release: (data: object) => void = () => undefined;
+    skia.Skia.Data.fromURI.mockImplementationOnce(
+      () => new Promise(resolve => (release = resolve)),
+    );
+    fs.downloadAsync.mockRejectedValueOnce(new Error('offline'));
+    const reading = loader.ensure(9, 'v4');
+    await flush();
+    expect(skia.Skia.Data.fromURI).toHaveBeenCalledWith(
+      'file:///test/qcf-fonts/p9-v4.ttf',
+    );
+
+    // Another variant downloads and loads the current revision meanwhile.
+    await loader.ensure(9, 'v4-mono');
+    expect(fs.moveAsync).toHaveBeenCalledTimes(1);
+    expect(deleted()).not.toContain('file:///test/qcf-fonts/p9-v4.ttf');
+
+    release({});
+    await reading;
+    await flush();
+    expect(deleted()).not.toContain('file:///test/qcf-fonts/p9-v4.ttf');
+
+    // The next load of the current revision, with no other running, cleans up.
+    await loader.ensure(9, 'v4-dark');
+    expect(deleted()).toContain('file:///test/qcf-fonts/p9-v4.ttf');
   });
 });

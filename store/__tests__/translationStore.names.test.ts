@@ -13,11 +13,19 @@ jest.mock(
 );
 
 const mockFetchFullTranslation = jest.fn();
+// A fork's own provider downloads (content sync off): the path that saves
+// the rows in the store itself.
 jest.mock('@/services/translation/TranslationApiService', () => ({
-  translationApiService: {
+  getForkTranslationProvider: () => ({
     fetchFullTranslation: (...args: unknown[]) =>
       mockFetchFullTranslation(...args),
-  },
+  }),
+}));
+jest.mock('@/services/content/contentSync', () => ({
+  isEngineManagingTranslations: () => false,
+  getOfferedContent: async () => null,
+  installContent: jest.fn(),
+  removeContent: jest.fn(),
 }));
 
 import {useTranslationStore} from '../translationStore';

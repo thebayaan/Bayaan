@@ -11,7 +11,7 @@ import {useTranslationStore} from '@/store/translationStore'; // @ai
 import {whenSplashHidden} from '@/utils/splashHidden';
 import {tafseerDbService} from '@/services/tafseer/TafseerDbService';
 import {useTafseerStore} from '@/store/tafseerStore';
-import {wbwDataService} from '@/services/wbw/WBWDataService';
+import {startWbwEditionController} from '@/services/wbw/wbwEditionController'; // @ai
 import {warmBookmarkCache} from '@/components/mushaf/BookmarkChips';
 import {timestampService} from '@/services/timestamps/TimestampService';
 import {themeDataService} from '@/services/mushaf/ThemeDataService';
@@ -28,6 +28,7 @@ import {usePlayCountStore} from '@/store/playCountStore';
 import {useLovedStore} from '@/services/player/store/lovedStore';
 import {useRecentlyPlayedStore} from '@/services/player/store/recentlyPlayedStore';
 import {useFavoriteRecitersStore} from '@/services/player/store/favoriteRecitersStore';
+import {qfSyncDatabaseService} from '@/services/sync/qfSyncDatabaseService';
 import {startCarIntegration} from '@/services/car';
 import {applyReciterMergesToSavedData} from '@/services/reciterMergeMigration'; // @ai
 import * as Font from 'expo-font';
@@ -324,6 +325,20 @@ appInitializer.registerService({
 });
 
 /**
+ * QF Sync Storage (Priority 8)
+ * Opens the account-scoped durable sync state without requiring network/auth.
+ * Non-critical - guest and offline annotations remain fully usable.
+ */
+appInitializer.registerService({
+  name: 'QF Sync Storage',
+  priority: 8,
+  critical: false,
+  initialize: async () => {
+    await qfSyncDatabaseService.initialize();
+  },
+});
+
+/**
  * Timestamp Service (Priority 9)
  * Opens/creates local timestamp cache DB
  * Non-critical - app can function without ayah timestamps
@@ -445,7 +460,6 @@ appInitializer.registerService({
   critical: false,
   initialize: async () => {
     await tafseerDbService.initialize();
-    await tafseerDbService.importBundledIbnKathir();
     await useTafseerStore.getState().loadDownloadedMeta();
   },
 });
@@ -460,7 +474,8 @@ appInitializer.registerService({
   priority: 10,
   critical: false,
   initialize: async () => {
-    await wbwDataService.initialize();
+    // Follows the chosen meanings edition, then opens the words. @ai
+    await startWbwEditionController(); // @ai
   },
 });
 

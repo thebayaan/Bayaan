@@ -168,12 +168,14 @@ jest.mock('expo-router', () => {
   };
 });
 jest.mock('@/utils/translationLookup', () => ({
+  getTranslationPlainText: (verseKey: string) => `T(${verseKey})`,
+  // Copy and share read the raw text (services/translation/plainTranslations).
   getTranslationTextRaw: (verseKey: string) => `T(${verseKey})`,
 }));
 jest.mock('@/utils/timestampUtils', () => ({getPlayFromHereTarget: jest.fn()}));
 // The real annotations store over a mocked database service.
-jest.mock('@/services/verse-annotations/VerseAnnotationService', () => ({
-  verseAnnotationService: {
+jest.mock('@/services/verse-annotations/VerseAnnotationService', () => {
+  const service: Record<string, unknown> = {
     addBookmark: jest.fn(async () => undefined),
     removeBookmark: jest.fn(async () => undefined),
     upsertHighlight: jest.fn(async () => undefined),
@@ -185,8 +187,14 @@ jest.mock('@/services/verse-annotations/VerseAnnotationService', () => ({
       notes: [],
       highlights: [],
     })),
-  },
-}));
+  };
+  // The Hafs path writes a whole selection in one account scope.
+  service.runInScope = jest.fn(
+    async (task: (operation: Record<string, unknown>) => unknown) =>
+      task({...service, isCurrent: () => true}),
+  );
+  return {verseAnnotationService: service};
+});
 const mockPlayer = {
   rewayatId: 'r1' as string | null,
   currentPage: 1,
@@ -509,6 +517,20 @@ describe('Hafs (unchanged)', () => {
     );
   });
 
+  // The player passes the translation it shows: QF markup, footnote markers
+  // included. The copied text is plain.
+  it('copies the caller translation as plain text', async () => {
+    await openSheet({
+      ...payload,
+      translation:
+        'Allah<sup foot_note=254011>1</sup>, the <i class="s">Ever-Living</i> &amp; Sustainer',
+    });
+    await press('Copy');
+    expect(Clipboard.setStringAsync).toHaveBeenCalledWith(
+      'HAFS-2:255 ۝\n\nAllah, the Ever-Living & Sustainer\n\nQuran 2:255',
+    );
+  });
+
   it('removes exactly the bookmarked Hafs key, as before', async () => {
     setRows(['2:255'], {}, 'hafs');
     await openSheet(payload);
@@ -567,6 +589,34 @@ describe('Hafs (unchanged)', () => {
       pathname: '/mushaf',
       params: {surah: '2', ayah: '255', playerOptions: '1'},
     });
+  });
+
+  it('a player Repeat over an already-open Mushaf dismisses back to it instead of stacking a second reader', async () => {
+    const {
+      registerNavigationContainer,
+      unregisterNavigationContainer,
+    } = require('@/services/navigation/openFromTabs');
+    const navContainer = {
+      isReady: () => true,
+      getRootState: () => ({
+        key: 'root',
+        index: 2,
+        routes: [{name: '(tabs)'}, {name: 'mushaf'}, {name: 'translations'}],
+      }),
+      dispatch: jest.fn(),
+    };
+    registerNavigationContainer(navContainer);
+    try {
+      await openSheet({...payload, source: 'player'});
+      await press('Repeat');
+      expect(router.dismissTo).toHaveBeenCalledWith({
+        pathname: '/mushaf',
+        params: {surah: '2', ayah: '255', playerOptions: '1'},
+      });
+      expect(router.push).not.toHaveBeenCalled();
+    } finally {
+      unregisterNavigationContainer(navContainer);
+    }
   });
 
   // RFC-023 step 1: the player can show this sheet before the Mushaf data

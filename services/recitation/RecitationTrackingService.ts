@@ -1,4 +1,5 @@
 import * as Haptics from 'expo-haptics';
+import {qfAction} from '@/services/analytics/qf/qfAction'; // @ai
 import type {CorrectionIssue, ExpectedPassage, SearchHint} from '@tilawa/core';
 import {
   isTakeActive,
@@ -104,6 +105,7 @@ import {
 import {digitalKhattDataService} from '@/services/mushaf/DigitalKhattDataService';
 import {dkWordPosition} from '@/components/mushaf/skia/recitedWord';
 import {SURAHS} from '@/data/surahData';
+import {verseKeysToRanges} from '@/services/analytics/qf/qfReadingTimer'; // @ai
 
 // Follow-along: follows a live recitation in the mushaf and publishes the
 // ayah and word being recited to useRecitationTrackingStore. The session
@@ -880,6 +882,23 @@ function trackTakeStopped(
   reason: RecitationStopReason,
   stats: RecitationStats | null,
 ): void {
+  // @ai-start
+  // The verses recited in the take, and the one being recited at the stop.
+  const {recitedVerseKeys, verseKey} = useRecitationTrackingStore.getState();
+  const recited = [
+    ...new Set([...recitedVerseKeys, ...(verseKey ? [verseKey] : [])]),
+  ];
+  qfAction('recitation_practice_stopped', {
+    practice_seconds: Math.max(
+      0,
+      Math.round((Date.now() - takeStartedAt) / 1000),
+    ),
+    stop_reason: reason,
+    ...(recited.length > 0
+      ? {ranges: verseKeysToRanges(sortVerseKeys(recited))}
+      : {}),
+  });
+  // @ai-end
   analyticsService.trackRecitationTrackingStopped({
     duration_ms: Date.now() - takeStartedAt,
     locked: takeLockedAt !== null,
@@ -899,6 +918,46 @@ const STOP_ERRORS: Partial<Record<RecitationStopReason, () => string>> = {
   interruption: () => i18n.t('reader:recitation.errorInterruption'),
   mic_silent: () => i18n.t('reader:recitation.errorMicSilent'),
 };
+
+// @ai-start
+/** Recited verses already named in a recitation_practice_time event. */
+let practiceSent = 0;
+
+/**
+ * The verses recited since the previous practice-time event, and the one
+ * being recited now: verse keys only, never audio or what was said.
+ */
+function practiceProps(): {ranges?: string} {
+  const {recitedVerseKeys, verseKey} = useRecitationTrackingStore.getState();
+  const keys = new Set(recitedVerseKeys.slice(practiceSent));
+  practiceSent = recitedVerseKeys.length;
+  if (verseKey) keys.add(verseKey);
+  const sorted = sortVerseKeys([...keys]);
+  return sorted.length > 0 ? {ranges: verseKeysToRanges(sorted)} : {};
+}
+
+/** Verse keys in reading order. */
+function sortVerseKeys(keys: string[]): string[] {
+  return keys.sort((a, b) => {
+    const [sa, aa] = a.split(':').map(Number);
+    const [sb, ab] = b.split(':').map(Number);
+    return sa - sb || aa - ab;
+  });
+}
+
+/** Practice time runs while the microphone listens (best effort). */
+function practiceTime(running: boolean): void {
+  try {
+    const {practice} = (
+      require('@/services/analytics/qf') as typeof import('@/services/analytics/qf')
+    ).qfAnalytics;
+    if (running) practice.start(practiceProps, 'practice');
+    else practice.stop();
+  } catch (error) {
+    if (__DEV__) console.warn('[Recitation] practice time failed', error);
+  }
+}
+// @ai-end
 
 function onUpdate(update: SessionUpdate): void {
   switch (update.status) {
@@ -957,14 +1016,25 @@ function onUpdate(update: SessionUpdate): void {
         model_loaded: update.modelWasLoaded,
       });
       setState({status: 'listening'});
+      practiceSent = 0; // @ai
+      practiceTime(true); // @ai
+      // @ai-start
+      qfAction(
+        'recitation_practice_started',
+        takeHint?.surah ? {surah_number: takeHint.surah} : {},
+      );
+      // @ai-end
       return;
     case 'paused':
+      practiceTime(false); // @ai
       setState({status: 'paused'});
       return;
     case 'resumed':
       setState({status: 'listening'});
+      practiceTime(true); // @ai
       return;
     case 'off': {
+      practiceTime(false); // @ai: before the take's verses are cleared
       clearConfirmTimer();
       forgetJudgeWakes();
       const v1Shown = endV1Take();
@@ -991,6 +1061,7 @@ function onUpdate(update: SessionUpdate): void {
       return;
     }
     case 'error':
+      practiceTime(false); // @ai
       analyticsService.trackRecitationTrackingError({
         stage: update.stage,
         error_message: update.detail,

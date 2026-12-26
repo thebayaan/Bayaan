@@ -58,6 +58,7 @@ impl MushafPlaybackController {
             return Vec::new();
         }
         self.paused = false;
+        let stepped_away = std::mem::take(&mut self.seek_on_resume);
         if self.is_loading() {
             // The host still holds the previous surah's item, which must not sound again. It may
             // also have dropped the timings while another channel played, so ask for them again
@@ -72,7 +73,7 @@ impl MushafPlaybackController {
                 self.fetch_current_surah_timestamps(),
             ];
         }
-        vec![
+        let mut effects = vec![
             MushafPlayerEffect::ResumePlayer,
             MushafPlayerEffect::SetRate { rate: self.rate },
             MushafPlayerEffect::EmitState {
@@ -80,7 +81,34 @@ impl MushafPlaybackController {
                 surah: self.current_surah,
                 ayah: self.current_ayah,
             },
-        ]
+        ];
+        // A host that still holds the item resumes where it stopped, not at the verse stepped to.
+        if stepped_away {
+            effects.insert(
+                1,
+                MushafPlayerEffect::SeekToMs {
+                    position_ms: self.position_ms,
+                    surah: self.current_surah,
+                    ayah: self.current_ayah,
+                },
+            );
+        }
+        effects
+    }
+
+    /// Marks a verse stepped while the player was not following this session.
+    pub(crate) fn seek_on_next_resume(&mut self) {
+        self.seek_on_resume = true;
+    }
+
+    /// The timings of the surah are at hand, but it waits for the vote on their numbering.
+    pub(crate) const fn awaits_timing_vote(&self) -> bool {
+        self.pending_vote_timings.is_some()
+    }
+
+    /// The surah that waits for the vote is one that such a step moved into.
+    pub(crate) const fn step_awaits_timing_vote(&self) -> bool {
+        self.seek_on_resume && self.awaits_timing_vote()
     }
 
     pub fn stop(&mut self) -> Vec<MushafPlayerEffect> {
@@ -104,6 +132,7 @@ impl MushafPlaybackController {
         self.numbering_mode = TimingNumberingMode::Hafs;
         self.ignored_start_verse_key = None;
         self.in_basmala_intro = false;
+        self.seek_on_resume = false;
         self.clear_seek_settle();
         if was_active {
             vec![

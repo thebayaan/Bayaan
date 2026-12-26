@@ -184,14 +184,14 @@ Base scale at 375pt phone width (clamped at `PHONE_SCALE_CAP` so tablets do not 
 
 ## 3. Core Android Surface, Pill & Card Primitives
 
-### 3.1 Android Floating Pill Surface (`hooks/useFloatingPillStyle.ts`)
+### 3.1 Android Floating Pill Surface (`components/FrostedView.tsx`)
 
-Shared by **BottomTabBar**, **FloatingPlayer (Mini-Player)**, and **Adhkar Floating Player**:
+Shared by **BottomTabBar** (`components/BottomTabBar.tsx`), **FloatingPlayer (Mini-Player)** (`components/player/v2/FloatingPlayer/index.tsx`), and **Adhkar Floating Player** (`components/adhkar/AdhkarSessionPlayer.tsx`):
 - **Shape:** `CircleShape` / `RoundedCornerShape(100.dp)` (`overflow: hidden`)
-- **Light Mode Fill:** `#ffffff` (pure crisp white sheet lifted over `#f4f3ec` cream canvas)
-- **Dark Mode Fill:** `Color(theme.background).mix(#ffffff, 0.08)` (8% white overlay on active reading theme background — e.g. `#191f23` over `#050b10`)
-- **Elevation:** `shadowElevation = 6.dp`, `shadowColor = #000000`
-- **Border:** **NONE on Android** (reads as a clean raised pill, never a grey band with an outline).
+- **Fill:** `theme.colors.card` (light `#dcdeda`, dark `#050b10`; native follows the reading theme's card)
+- **Border:** `1.dp`, `theme.text @ 10%`
+- **Elevation:** `shadowElevation = 8.dp`, `shadowColor = #000000`
+- **iOS:** blur (`FrostedView`) or system glass instead of the solid fill.
 
 ### 3.2 Floating Pill Bottom Tab Bar (`components/BottomTabBar.tsx`, `utils/constants.ts`)
 
@@ -206,7 +206,7 @@ Shared by **BottomTabBar**, **FloatingPlayer (Mini-Player)**, and **Adhkar Float
 ### 3.3 Floating Capsule Mini-Player (`components/player/v2/FloatingPlayer/index.tsx`)
 
 - **Placement:** Floating capsule positioned `8.dp` above the floating tab bar (`bottom = 55.dp + navBarInset + 8.dp`, `left/right = 10.dp`). Hidden on `/mushaf` and on Tablets.
-- **Surface:** `useFloatingPillStyle()` (`height ≈ 50.dp`, full capsule).
+- **Surface:** the floating pill of §3.1 (`height ≈ 50.dp`, full capsule).
 - **Layout (concentric geometry):**
   - `paddingStart = 7.dp`, `paddingEnd = 14.dp`, `paddingVertical = 7.dp`, `gap = 10.dp`.
   - **Avatar:** `36.dp × 36.dp` circular (`CircleShape`) reciter portrait — sits `7.dp` from top, bottom, and start edge so it is perfectly concentric with the `50.dp` capsule (`radius = 25`, `25 - 7 = 18 = 36/2`).
@@ -315,6 +315,7 @@ Vertical scroll layout with `16.dp` horizontal margins (`HOME_MARGIN`):
        5. `Ambient` (`AmbientIcon`, filled when active → opens `AmbientSoundsSheet`)
        6. `FollowAlong` (`locate-outline`, `opacity = 0.35` when unavailable, active bg when locked)
        7. `Queue` (`44.dp` circular frosted button, `QueueIcon`, toggles `QueueList` in place of `QuranView`)
+    - **Active controls:** phone `theme.text` glyph on `theme.text @ 8%` (`ControlButtons/index.tsx`), tablet `primary` glyph on `primary @ 12%` (`tablet/PlayerParts.tsx`).
 
 ---
 
@@ -325,8 +326,8 @@ Every deviation below was verified directly against `bayaan-native/android/app/s
 | Component (`bayaan-native`) | Current Prototype Implementation | Production `Bayaan` Spec (Required 1:1 Fix) | Owner |
 |---|---|---|---|
 | `ui/theme/BayaanTheme.kt` | Invented Emerald `#0E5A46` + Gold `#B38632` M3 palette; Light bg `#F7F8F6`, Dark bg `#0C1210`; only 4 reading themes; uses `FontFamily.SansSerif` | Exact Light `#f4f3ec`/`#06151C`, Dark `#050b10`/`#ffffff`, all **14 Reading Themes** applied app-wide, 18 Primary Accents with `readableAccent()`, bundled `Manrope` + `IBMPlexSansArabic` + system fallback per §2.2 | `@android-mushaf-ui` / Wave 2 UI |
-| `ui/navigation/BayaanNavHost.kt` | Flush edge-to-edge Material 3 `NavigationBar` docked inside `Scaffold.bottomBar` | Floating capsule `BottomTabBar` (`height = 55.dp`, `radius = 100.dp`, `horizontalMargin = 10.dp`, elevation `6.dp`, `#ffffff` light / 8% white dark, no border) overlaid at bottom; `TabletSidebar` >= `768.dp` | Wave 2 UI |
-| `ui/player/MiniPlayerBar.kt` | Rectangular `18.dp` corner M3 card with top `LinearProgressIndicator`, `1.dp` border, `44.dp` rounded-square art, colored circular Play button + SkipNext button | Floating full-capsule pill (`50.dp` tall, `radius = 100.dp`, `8.dp` above tab bar, `10.dp` side margins, NO top progress bar, NO border, NO SkipNext, concentric `36.dp` circular avatar inset `7.dp`, transparent `34.dp` play/pause button) | Wave 2 UI |
+| `ui/navigation/BayaanNavHost.kt` | Flush edge-to-edge Material 3 `NavigationBar` docked inside `Scaffold.bottomBar` | Floating capsule `BottomTabBar` (`height = 55.dp`, `radius = 100.dp`, `horizontalMargin = 10.dp`, elevation `8.dp`, card fill, `text @ 10%` border) overlaid at bottom; `TabletSidebar` >= `768.dp` | Wave 2 UI |
+| `ui/player/MiniPlayerBar.kt` | Rectangular `18.dp` corner M3 card with top `LinearProgressIndicator`, `1.dp` border, `44.dp` rounded-square art, colored circular Play button + SkipNext button | Floating full-capsule pill (`50.dp` tall, `radius = 100.dp`, `8.dp` above tab bar, `10.dp` side margins, NO top progress bar, card fill with `text @ 10%` border (§3.1), NO SkipNext, concentric `36.dp` circular avatar inset `7.dp`, transparent `34.dp` play/pause button) | Wave 2 UI |
 | `ui/player/FullPlayerSheet.kt` | Standard Material 3 bottom sheet with album-card audio controls | Fullscreen `QuranView` (or `QueueList`) on active reading theme + floating `38.dp` continuous frosted Top Header (`SurahNameQCF`) and Bottom Controls (`TrackInfo`, scrubber, exact 7 `ControlButtons`) + 300ms Immersive tap toggle | Wave 2 UI |
 | `ui/verse/VerseActionsSheet.kt` | `PrimaryScrollableTabRow` horizontal tabs + inline 4 invented hex highlight swatches (`#E6C767`, `#67B89A`, `#72A8D8`, `#DF8B8B`) | Exact **4 stacked `24.dp` grouped cards** (**LISTEN / STUDY / EXPLORE / SHARE**) drilling into 12 full-height (`85%`) in-sheet sub-screens with `< Back` header; exact 5 pastel `rgba(..., 0.3)` highlight swatches + Bookmark Teal `rgba(64,190,190,0.34)` | `@android-mushaf-ui` / Wave 2 UI |
 | `ui/mushaf/MushafScreen.kt` & `MushafCanvas.kt` | Generic M3 top app bar + basic canvas without 14 themes, Tajweed, Allah-name highlight, Rewayah diffs, Book edge decoration, dual spreads, or 4-state `MushafPlayerBar` | Exact top overlay (`Back` | centered `headerBox` pill `text @ 6%` r10 opening `MushafSearchView` | `ReaderOptionsIcon`), 15-line `getMushafLayout` metrics, `SkiaSurahHeader`, `PageEdgeDecoration`, Tajweed/Allah/Diff overlays, 4-state `52.dp` `MushafPlayerBar`, tablet spreads | `@android-mushaf-ui` |

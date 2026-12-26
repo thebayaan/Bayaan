@@ -5,9 +5,12 @@ import React, {
   useEffect,
   useRef, // @ai
 } from 'react';
+import {qfAction, qfAyahKey} from '@/services/analytics/qf/qfAction'; // @ai
+import {selectionPlaybackKeys} from '@/components/share/rewayahVerseSelection'; // @ai
 import {View, Text, TextInput, Pressable} from 'react-native';
 import {ScaledSheet, moderateScale, verticalScale} from '@/utils/scale';
 import {useTheme} from '@/hooks/useTheme';
+import {useAnnotationSheetScope} from '@/hooks/useAnnotationSheetScope';
 import {Theme} from '@/utils/themeUtils';
 import {SheetProps, SheetManager} from 'react-native-actions-sheet';
 import ActionSheet from '@/components/sheets/AdaptiveActionSheet';
@@ -39,6 +42,8 @@ import {addSelectionNote} from './verse-actions/selectionAnnotations';
 // @ai-start
 export const VerseNoteSheet = (props: SheetProps<'verse-note'>) => {
   const {theme} = useTheme();
+  const {isScopeCurrent, scopeIsCurrent} =
+    useAnnotationSheetScope('verse-note');
   const styles = useMemo(() => createStyles(theme), [theme]);
   const {t} = useTranslation('sheets');
 
@@ -180,7 +185,7 @@ export const VerseNoteSheet = (props: SheetProps<'verse-note'>) => {
       verseAnnotationService
         .getNoteById(noteId)
         .then(note => {
-          if (note) {
+          if (note && isScopeCurrent()) {
             setNoteText(note.content);
             setIsEditMode(true);
             setSavedNoteRewayah(note.rewayahId ?? undefined);
@@ -190,11 +195,11 @@ export const VerseNoteSheet = (props: SheetProps<'verse-note'>) => {
         .finally(() => setNoteLoaded(true));
       // @ai-end
     }
-  }, [verseKey, noteId]);
+  }, [verseKey, noteId, isScopeCurrent]);
 
   // @ai Resolves true once the note is saved and the sheet is closing.
   const saveNote = useCallback(async (): Promise<boolean> => {
-    if (!noteText.trim()) return false; // @ai
+    if (!isScopeCurrent() || !noteText.trim()) return false; // @ai
 
     if (isEditMode && noteId) {
       await verseAnnotationService.updateNote(noteId, noteText.trim());
@@ -208,6 +213,7 @@ export const VerseNoteSheet = (props: SheetProps<'verse-note'>) => {
         isRange ? verseKeys : undefined,
         rewayah,
       );
+      if (!isScopeCurrent()) return false;
       const store = useVerseAnnotationsStore.getState();
       for (const vk of allKeys) {
         store.addNote(vk, rewayah); // @ai: the rewayah the row is saved in
@@ -219,8 +225,15 @@ export const VerseNoteSheet = (props: SheetProps<'verse-note'>) => {
       const ready = await requireSelection('saved');
       if (!ready || ready.anchors.length === 0) return false; // @ai
       await addSelectionNote(ready, noteText.trim());
+      qfAction('note_saved', {
+        ayah_key: selectionPlaybackKeys(ready).firstHafsKey,
+      });
       // @ai-end
     }
+    // @ai: an edit or a Hafs note (the other rewayah's is sent above)
+    if (isEditMode || isHafsNote || !noteRewayah)
+      qfAction('note_saved', {ayah_key: qfAyahKey(verseKey)});
+    if (!isScopeCurrent()) return false;
     SheetManager.hideAll();
     return true; // @ai
   }, [
@@ -236,6 +249,7 @@ export const VerseNoteSheet = (props: SheetProps<'verse-note'>) => {
     isHafsNote, // @ai
     noteRewayah, // @ai
     requireSelection, // @ai
+    isScopeCurrent,
   ]);
 
   // @ai-start
@@ -257,15 +271,18 @@ export const VerseNoteSheet = (props: SheetProps<'verse-note'>) => {
   // @ai-end
 
   const handleDelete = useCallback(async () => {
-    if (!noteId) return;
-    await verseAnnotationService.deleteNoteById(noteId);
-    const remaining =
-      await verseAnnotationService.getNotesCountForVerse(verseKey);
-    if (remaining === 0) {
-      useVerseAnnotationsStore.getState().removeNote(verseKey);
-    }
-    SheetManager.hideAll();
-  }, [verseKey, noteId]);
+    if (!isScopeCurrent() || !noteId) return;
+    await verseAnnotationService.runInScope(async operation => {
+      await operation.deleteNoteById(noteId);
+      qfAction('note_deleted', {ayah_key: qfAyahKey(verseKey)}); // @ai
+      const remaining = await operation.getNotesCountForVerse(verseKey);
+      if (!operation.isCurrent()) return;
+      if (remaining === 0) {
+        useVerseAnnotationsStore.getState().removeNote(verseKey);
+      }
+      SheetManager.hideAll();
+    });
+  }, [verseKey, noteId, isScopeCurrent]);
 
   const canSave = noteText.trim().length > 0;
 
@@ -275,82 +292,84 @@ export const VerseNoteSheet = (props: SheetProps<'verse-note'>) => {
       containerStyle={styles.sheetContainer}
       indicatorStyle={styles.indicator}
       gestureEnabled={true}>
-      <SheetScrollView
-        style={styles.container}
-        contentContainerStyle={styles.scrollContent}
-        keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}>
-        {/* @ai: the verses in the note's own rewayah numbering, once known */}
-        <Text style={styles.title}>
-          {isEditMode
-            ? verses?.label
-              ? t('note.editTitle', {ref: verses.label})
-              : t('note.editTitleWithoutRef')
-            : verses?.label
-              ? t('note.title', {ref: verses.label})
-              : t('note.titleWithoutRef')}
-        </Text>
+      {scopeIsCurrent && (
+        <SheetScrollView
+          style={styles.container}
+          contentContainerStyle={styles.scrollContent}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}>
+          {/* @ai: the verses in the note's own rewayah numbering, once known */}
+          <Text style={styles.title}>
+            {isEditMode
+              ? verses?.label
+                ? t('note.editTitle', {ref: verses.label})
+                : t('note.editTitleWithoutRef')
+              : verses?.label
+                ? t('note.title', {ref: verses.label})
+                : t('note.titleWithoutRef')}
+          </Text>
 
-        <View style={styles.ayahContainer}>
-          {/* @ai-start */}
-          {noteLoaded ? (
-            <SkiaVersePreview
-              verseKey={verseKey}
-              verseKeys={verseKeys}
-              numberOfLines={isRange || verses?.selection?.isRange ? 3 : 2} // @ai
-              rewayah={previewRewayah}
-              text={previewText} // @ai
-            />
-          ) : null}
-          {/* @ai-end */}
-        </View>
-
-        <TextInput
-          style={styles.textInput}
-          value={noteText}
-          onChangeText={setNoteText}
-          placeholder={t('note.placeholder')}
-          placeholderTextColor={theme.colors.textSecondary}
-          multiline
-          textAlignVertical="top"
-          autoFocus
-        />
-
-        {/* Save and Delete sit in SheetFooters: a tap that wobbles never
-            turns into a drag of the sheet. */}
-        <SheetFooter>
-          <Pressable
-            style={[styles.saveButton, !canSave && styles.saveButtonDisabled]}
-            onPress={handleSave}
-            disabled={!canSave}>
-            <Feather
-              name="save"
-              size={moderateScale(18)}
-              color={canSave ? theme.colors.text : theme.colors.textSecondary}
-            />
-            <Text
-              style={[
-                styles.saveButtonText,
-                !canSave && styles.saveButtonTextDisabled,
-              ]}>
-              {isEditMode ? t('note.update') : t('note.save')}
-            </Text>
-          </Pressable>
-        </SheetFooter>
-
-        {isEditMode && noteId ? (
-          <SheetFooter>
-            <Pressable style={styles.deleteButton} onPress={handleDelete}>
-              <Feather
-                name="minus-circle"
-                size={moderateScale(18)}
-                color="#ff4444"
+          <View style={styles.ayahContainer}>
+            {/* @ai-start */}
+            {noteLoaded ? (
+              <SkiaVersePreview
+                verseKey={verseKey}
+                verseKeys={verseKeys}
+                numberOfLines={isRange || verses?.selection?.isRange ? 3 : 2} // @ai
+                rewayah={previewRewayah}
+                text={previewText} // @ai
               />
-              <Text style={styles.deleteButtonText}>{t('note.delete')}</Text>
+            ) : null}
+            {/* @ai-end */}
+          </View>
+
+          <TextInput
+            style={styles.textInput}
+            value={noteText}
+            onChangeText={setNoteText}
+            placeholder={t('note.placeholder')}
+            placeholderTextColor={theme.colors.textSecondary}
+            multiline
+            textAlignVertical="top"
+            autoFocus
+          />
+
+          {/* Save and Delete sit in SheetFooters: a tap that wobbles never
+            turns into a drag of the sheet. */}
+          <SheetFooter>
+            <Pressable
+              style={[styles.saveButton, !canSave && styles.saveButtonDisabled]}
+              onPress={handleSave}
+              disabled={!canSave}>
+              <Feather
+                name="save"
+                size={moderateScale(18)}
+                color={canSave ? theme.colors.text : theme.colors.textSecondary}
+              />
+              <Text
+                style={[
+                  styles.saveButtonText,
+                  !canSave && styles.saveButtonTextDisabled,
+                ]}>
+                {isEditMode ? t('note.update') : t('note.save')}
+              </Text>
             </Pressable>
           </SheetFooter>
-        ) : null}
-      </SheetScrollView>
+
+          {isEditMode && noteId ? (
+            <SheetFooter>
+              <Pressable style={styles.deleteButton} onPress={handleDelete}>
+                <Feather
+                  name="minus-circle"
+                  size={moderateScale(18)}
+                  color="#ff4444"
+                />
+                <Text style={styles.deleteButtonText}>{t('note.delete')}</Text>
+              </Pressable>
+            </SheetFooter>
+          ) : null}
+        </SheetScrollView>
+      )}
     </ActionSheet>
   );
 };

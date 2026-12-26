@@ -1,22 +1,17 @@
 // @ai-generated
-// applyAnnotationChanges writes in a transaction on the app's one connection
-// (withTransactionAsync is not exclusive). A write issued while that
-// transaction is open must wait for it, not run inside it: there it would be
-// undone by the transaction's ROLLBACK.
+// applyAnnotationChangesInOwnerScope writes all or none in one transaction. A
+// write issued while that transaction is open must not run inside it: there
+// it would be undone by the transaction's ROLLBACK.
 jest.mock(
   'expo-sqlite',
   () => require('@/test-utils/mockExpoSqlite').expoSqliteModule,
 );
-import type {SqlParams} from '@/test-utils/sqliteAdapter';
 
 type MockModule = typeof import('@/test-utils/mockExpoSqlite');
 type Annotations =
   typeof import('../VerseAnnotationDatabaseService').verseAnnotationDatabaseService;
 
 const DB_FILE = 'verse-annotations.db';
-
-// Lets every pending promise callback and the next timer turn run.
-const settle = () => new Promise<void>(resolve => setImmediate(resolve));
 
 describe('annotation writes', () => {
   let mock: MockModule;
@@ -50,41 +45,26 @@ describe('annotation writes', () => {
       BEGIN SELECT RAISE(ABORT, 'disk I/O error'); END;
     `);
 
-    // Once the change's transaction has run its first statement, issue one
-    // of every other write and let everything that can run, run.
-    const issued: Promise<unknown>[] = [];
-    const run = db.runAsync.bind(db);
-    jest
-      .spyOn(db, 'runAsync')
-      .mockImplementation(async (source: string, ...params: SqlParams) => {
-        const result = await run(source, ...params);
-        if (issued.length === 0 && source.startsWith('DELETE FROM bookmarks')) {
-          issued.push(
-            annotations.addNote('3:3', 3, 3, 'kept', undefined, 'warsh'),
-            annotations.updateNote(edited.id, 'after'),
-            annotations.addBookmark('4:4', 4, 4, 'hafs'),
-            annotations.upsertHighlight('5:5', 5, 5, 'green', 'hafs'),
-            annotations.removeHighlight('7:7'),
-            annotations.removeBookmark('8:8'),
-            annotations.deleteNoteById(deleted.id),
-          );
-          await settle();
-          await settle();
-        }
-        return result;
-      });
-
-    await expect(
-      annotations.applyAnnotationChanges({
-        removeBookmarks: ['1:1'],
-        addBookmarks: [
-          {verseKey: '2:2', surahNumber: 2, ayahNumber: 2, rewayahId: 'warsh'},
-        ],
-      }),
-    ).rejects.toThrow('disk I/O error');
-    expect(issued).toHaveLength(7);
+    // Start the change, then issue one of every other write while it runs.
+    // The change is an exclusive transaction on its own connection, so these
+    // writes wait for it instead of joining it.
+    const change = annotations.applyAnnotationChangesInOwnerScope('guest', {
+      removeBookmarks: ['1:1'],
+      addBookmarks: [
+        {verseKey: '2:2', surahNumber: 2, ayahNumber: 2, rewayahId: 'warsh'},
+      ],
+    });
+    const issued: Promise<unknown>[] = [
+      annotations.addNote('3:3', 3, 3, 'kept', undefined, 'warsh'),
+      annotations.updateNote(edited.id, 'after'),
+      annotations.addBookmark('4:4', 4, 4, 'hafs'),
+      annotations.upsertHighlight('5:5', 5, 5, 'green', 'hafs'),
+      annotations.removeHighlight('7:7'),
+      annotations.removeBookmark('8:8'),
+      annotations.deleteNoteById(deleted.id),
+    ];
+    await expect(change).rejects.toThrow('disk I/O error');
     await Promise.all(issued);
-    jest.restoreAllMocks();
 
     // The change left nothing; every write issued during it was kept.
     const bookmarks = await annotations.getAllBookmarks();
@@ -96,7 +76,8 @@ describe('annotation writes', () => {
         .sort((a, b) => String(a[0]).localeCompare(String(b[0]))),
     ).toEqual([
       ['3:3', 'kept', 'warsh'],
-      ['6:6', 'after', null],
+      // An omitted rewayah is saved as 'hafs' (user_sync_v1 default).
+      ['6:6', 'after', 'hafs'],
     ]);
     const highlights = [
       ...(await annotations.getHighlightsBySurah(5)),

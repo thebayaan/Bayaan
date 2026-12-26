@@ -149,7 +149,10 @@ public final class KeyCommandCenter {
       modifierFlags: Self.flags(command.modifiers),
       propertyList: command.id)
     key.wantsPriorityOverSystemBehavior = command.typesText
-    key.repeatBehavior = command.repeatable ? .repeatable : .nonRepeatable
+    // The SDK offers this for every iOS, but iPadOS 18 and earlier have no such method and crash at launch.
+    if key.responds(to: NSSelectorFromString("setRepeatBehavior:")) {
+      key.repeatBehavior = command.repeatable ? .repeatable : .nonRepeatable
+    }
     return key
   }
 

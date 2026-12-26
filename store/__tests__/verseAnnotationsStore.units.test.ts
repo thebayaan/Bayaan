@@ -184,7 +184,8 @@ describe('rows keep their rewayah; the Hafs-keyed API is unchanged', () => {
       `INSERT INTO notes (id, verse_key, surah_number, ayah_number, content, verse_keys, created_at, updated_at, rewayah_id)
        VALUES ('n1', '1:7:1', 1, 7, 'note', '1:7:1,1:7:5', 3, 3, 'warsh')`,
     );
-    await seedHighlight('h1', '1:5', 'green', null, 4);
+    // user_sync_v1 backfills a legacy NULL rewayah to 'hafs' (NOT NULL).
+    await seedHighlight('h1', '1:5', 'green', 'hafs', 4);
     await state().loadAnnotationsForSurahs([1]);
     const s = state();
     // Exactly the base sets, keyed by the stored verse_key.
@@ -202,7 +203,7 @@ describe('rows keep their rewayah; the Hafs-keyed API is unchanged', () => {
       'warsh|1:7:1': {verseKey: '1:7:1', rewayahId: 'warsh'},
     });
     expect(s.highlightRows).toEqual({
-      '1:5': {verseKey: '1:5', rewayahId: undefined, color: 'green'},
+      '1:5': {verseKey: '1:5', rewayahId: 'hafs', color: 'green'},
     });
   });
 

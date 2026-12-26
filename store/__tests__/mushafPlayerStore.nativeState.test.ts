@@ -54,6 +54,13 @@ interface MockPlayer {
   emit(over?: Partial<MockStatus>): void;
 }
 
+const mockTrack = jest.fn();
+const mockStarted = jest.fn();
+jest.mock('@/services/analytics/qf', () => ({qfAnalytics: {track: mockTrack}}));
+jest.mock('@/services/analytics/AnalyticsService', () => ({
+  analyticsService: {trackPlaybackStarted: mockStarted},
+}));
+
 const mockPlayers: MockPlayer[] = [];
 const mockPageKeys: Record<number, string[]> = {};
 // The OS refuses play() without an error (no audio focus, silent mode).
@@ -256,6 +263,8 @@ beforeEach(() => {
   st().setRangeRepeatCount(1);
   st().clearRange();
   st().setRate(1);
+  mockTrack.mockClear();
+  mockStarted.mockClear();
   mockPlayers.length = 0;
   mockNative.refusePlay = false;
   mockCatalogue.covered = true;
@@ -393,6 +402,40 @@ describe('started from outside', () => {
   });
 });
 
+it('reports one mushaf start at native playback, not at load or resume', async () => {
+  st().setRate(1.25);
+  await playing();
+  player().emit({isBuffering: true});
+  expect(mockTrack).not.toHaveBeenCalled();
+  const position = player().currentTime;
+  player().emit();
+  player().emit();
+  pausedByTheSystem();
+  startedByTheSystem();
+  // @ai-start
+  // The pause and the resume are their own actions, not starts.
+  const names = mockTrack.mock.calls.map(([name]) => name);
+  expect(names.filter(name => name === 'audio_playback_started')).toHaveLength(
+    1,
+  );
+  expect(names).toEqual(
+    expect.arrayContaining(['mushaf_audio_paused', 'mushaf_audio_resumed']),
+  );
+  // @ai-end
+  expect(mockTrack).toHaveBeenCalledWith('audio_playback_started', {
+    source: 'mushaf',
+    surah_number: 2,
+    recitation_id: expect.any(String),
+    rewayah_id: 'hafs-clean',
+    position_seconds: Math.round(position),
+    playback_speed: '1.25x',
+  });
+  expect(mockStarted).toHaveBeenCalledTimes(1);
+  expect(mockStarted).toHaveBeenCalledWith(
+    expect.objectContaining({source: 'mushaf', surah_id: 2}),
+  );
+});
+
 describe('the end of the surah is not a pause', () => {
   async function playLastVerseOfFatihah() {
     st().setReciter('hafs-clean', 'Test Reciter');
@@ -416,6 +459,11 @@ describe('the end of the surah is not a pause', () => {
     expect(st()).toMatchObject({playbackState: 'playing', currentSurah: 2});
     expect(player()).not.toBe(fatihah);
     expect(player().playing).toBe(true);
+    player().emit();
+    expect(mockTrack).toHaveBeenCalledWith(
+      'audio_playback_started',
+      expect.objectContaining({source: 'autoplay', surah_number: 2}),
+    );
   });
 
   it('even when it was taken for a pause, the finish still moves on', async () => {

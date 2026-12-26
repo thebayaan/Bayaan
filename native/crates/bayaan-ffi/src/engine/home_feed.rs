@@ -8,8 +8,8 @@ use bayaan_content::downloads::{
 };
 use bayaan_content::widget_car_planner::DEFAULT_TASBEEH_DHIKR_ID;
 use bayaan_content::{
-    AdhkarEngine, ReciterCatalog, ReciterCollectionKind, SYSTEM_PLAYLISTS,
-    situational_surah_for_time, surah_of_the_day,
+    AdhkarEngine, CatalogReciter, ReciterCatalog, ReciterCollectionKind, SYSTEM_PLAYLISTS,
+    canonical_reciter_id, situational_surah_for_time, surah_of_the_day,
 };
 use bayaan_db::UserDb;
 use bayaan_models::{BayaanError, LocalTimeContext, SurahMeta};
@@ -88,6 +88,7 @@ pub(crate) fn build_home_feed(
     time: &LocalTimeContext,
     user_db: &UserDb,
     reciters: Option<&ReciterCatalog>,
+    shipped_reciters: Option<&ReciterCatalog>,
     adhkar_categories: Vec<FfiAdhkarSuperCategory>,
 ) -> Result<FfiHomeFeed, BayaanError> {
     let sotd = surah_of_the_day(time);
@@ -105,10 +106,13 @@ pub(crate) fn build_home_feed(
         .map(Into::into)
         .collect();
 
-    let fav_reciter_ids: HashSet<String> = user_db
+    // In the order they were added.
+    let mut seen = HashSet::new();
+    let fav_reciter_ids: Vec<String> = user_db
         .list_favorite_reciters()?
         .into_iter()
-        .map(|f| f.reciter_id)
+        .map(|f| canonical_reciter_id(&f.reciter_id).to_owned())
+        .filter(|id| seen.insert(id.clone()))
         .collect();
 
     let map_collection =
@@ -124,14 +128,22 @@ pub(crate) fn build_home_feed(
                 .unwrap_or_default()
         };
 
+    // A favourite who has left the catalogue stays, after the listed ones and with nothing to play,
+    // as RN shows the copy it saved (`useFavoriteReciters.ts`).
     let favorite_reciters: Vec<FfiCatalogReciter> = reciters
         .map(|cat| {
-            cat.all()
+            let listed = cat
+                .all()
                 .iter()
                 .filter(|r| fav_reciter_ids.contains(&r.id))
-                .cloned()
-                .map(Into::into)
-                .collect()
+                .cloned();
+            let departed = fav_reciter_ids
+                .iter()
+                .filter(|id| cat.get(id).is_none())
+                .map(|id| {
+                    CatalogReciter::departed(id, shipped_reciters.and_then(|list| list.get(id)))
+                });
+            listed.chain(departed).map(Into::into).collect()
         })
         .unwrap_or_default();
 

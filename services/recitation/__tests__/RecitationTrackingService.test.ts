@@ -51,6 +51,14 @@ jest.mock(
   () => mockRecitation.digitalKhattModule,
 );
 
+// @ai-start
+const mockPractice = {start: jest.fn(), stop: jest.fn()};
+const mockQfTrack = jest.fn(); // @ai
+jest.mock('@/services/analytics/qf', () => ({
+  qfAnalytics: {practice: mockPractice, track: mockQfTrack}, // @ai
+}));
+// @ai-end
+
 const mockLog = {
   recordTake: jest.fn(async (_take: unknown) => undefined),
   dismissedKeys: jest.fn(async () => new Set<string>()),
@@ -158,6 +166,33 @@ describe('RecitationTrackingService', () => {
       model_loaded: false,
     });
   });
+
+  // @ai-start
+  it('counts practice time while the microphone listens, naming only verse keys', async () => {
+    await service.startRecitationTracking({surah: 36, ayah: 1});
+    expect(mockPractice.start).toHaveBeenCalledTimes(1);
+    const props = mockPractice.start.mock.calls[0][0] as () => unknown;
+    expect(props()).toEqual({});
+    engineControl.sendEvent?.(wordProgress(36, 4, 2, 9));
+    expect(props()).toEqual({ranges: '36:4-36:4'});
+    await service.stopRecitationTracking();
+    expect(mockPractice.stop).toHaveBeenCalled();
+  });
+
+  it('sends practice started and stopped, naming only verse keys', async () => {
+    mockQfTrack.mockClear();
+    await service.startRecitationTracking({surah: 36, ayah: 1});
+    expect(mockQfTrack).toHaveBeenCalledWith('recitation_practice_started', {
+      surah_number: 36,
+    });
+    engineControl.sendEvent?.(wordProgress(36, 4, 2, 9));
+    await service.stopRecitationTracking();
+    expect(mockQfTrack).toHaveBeenCalledWith(
+      'recitation_practice_stopped',
+      expect.objectContaining({ranges: '36:4-36:4', stop_reason: 'user'}),
+    );
+  });
+  // @ai-end
 
   it('mic audio goes to the engine', async () => {
     await service.startRecitationTracking(null);

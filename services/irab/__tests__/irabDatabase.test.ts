@@ -6,12 +6,20 @@
  */
 import fs from 'fs';
 import path from 'path';
+import zlib from 'zlib'; // @ai
 import Database from 'better-sqlite3';
-import {IRAB_DB_NAME} from '@/constants/bundledDatabases'; // @ai
+import {
+  IRAB_DB_MD5,
+  IRAB_DB_NAME,
+  IRAB_DB_SHA256,
+} from '@/constants/bundledDatabases'; // @ai
+import crypto from 'crypto'; // @ai
 import {DB_VERSION} from '../../../scripts/irab/build-irab-db';
 import {
   decodeEntries,
   decodeMorph,
+  decodePassageText, // @ai
+  IRAB_PASSAGES_ENCODING, // @ai
   MORPH_LEMMA_LABEL, // @ai
   MORPH_ROOT_LABEL, // @ai
 } from '../irabFormat';
@@ -75,13 +83,24 @@ describe('completeness', () => {
       ).map(r => [r.key, r.value]),
     );
     expect(meta.version).toBe(String(DB_VERSION));
+    expect(meta.passages_encoding).toBe(IRAB_PASSAGES_ENCODING); // @ai
     // The app opens the file the build writes: one version in both names.
     expect(IRAB_DB_NAME).toBe(`irab-v${DB_VERSION}.db`);
     expect(meta.treebank).toMatch(/NoorBayan\/Quranic@[0-9a-f]{40}$/);
     expect(meta.masaq).toMatch(/sha256:[0-9a-f]{64}$/);
+    expect(meta.masaq).toContain('doi:10.17632/9yvrzxktmr.5'); // @ai
     expect(meta.masaq).toContain(
       'https://creativecommons.org/licenses/by/4.0/',
     );
+    // @ai-start
+    const bytes = fs.readFileSync(DB);
+    expect(crypto.createHash('sha256').update(bytes).digest('hex')).toBe(
+      IRAB_DB_SHA256,
+    );
+    expect(crypto.createHash('md5').update(bytes).digest('hex')).toBe(
+      IRAB_DB_MD5,
+    );
+    // @ai-end
   });
 
   it('keeps the notices its licences ask derived files to keep', () => {
@@ -99,23 +118,60 @@ describe('completeness', () => {
 });
 
 describe('book passages', () => {
-  const passages = db
+  // @ai-start
+  const rawPassages = db
     .prepare('SELECT id, book_id, part, page, text FROM passages')
     .all() as {
     id: number;
     book_id: number;
     part: string;
     page: string;
-    text: string;
+    text: Buffer;
   }[];
+  const passages = rawPassages.map(p => ({
+    ...p,
+    text: decodePassageText(p.text),
+  }));
   const forVerse = (verseKey: string, bookId: number) =>
-    db
+    (
+      db
+        .prepare(
+          `SELECT p.part || '/' || p.page AS page, p.text FROM verse_passages v
+             JOIN passages p ON p.id = v.passage_id
+            WHERE v.verse_key = ? AND v.book_id = ? ORDER BY v.ord`,
+        )
+        .all(verseKey, bookId) as {page: string; text: Buffer}[]
+    ).map(p => ({page: p.page, text: decodePassageText(p.text)}));
+
+  it('are stored raw-deflated and decode identically to zlib.inflateRawSync', () => {
+    expect(rawPassages.length).toBeGreaterThan(2000);
+    for (let i = 0; i < rawPassages.length; i++) {
+      expect(Buffer.isBuffer(rawPassages[i].text)).toBe(true);
+      expect(passages[i].text).toBe(
+        zlib.inflateRawSync(rawPassages[i].text).toString('utf8'),
+      );
+    }
+  });
+
+  it('key verse_passages on (verse_key, book_id, ord) so getBooks searches, never scans', () => {
+    const plan = db
       .prepare(
-        `SELECT p.part || '/' || p.page AS page, p.text FROM verse_passages v
+        `EXPLAIN QUERY PLAN
+         SELECT b.id AS book_id, b.name_ar, b.author_ar,
+                p.id AS passage_id, p.text, p.part, p.page
+           FROM verse_passages v
+           JOIN books b ON b.id = v.book_id
            JOIN passages p ON p.id = v.passage_id
-          WHERE v.verse_key = ? AND v.book_id = ? ORDER BY v.ord`,
+          WHERE v.verse_key = ?
+          ORDER BY v.book_id, v.ord`,
       )
-      .all(verseKey, bookId) as {page: string; text: string}[];
+      .all('1:1') as {detail: string}[];
+    const details = plan.map(row => row.detail);
+    expect(details[0]).toMatch(/SEARCH v USING PRIMARY KEY \(verse_key=\?\)/);
+    expect(details.some(d => /\bSCAN\b/.test(d))).toBe(false);
+    expect(details.some(d => /TEMP B-TREE/.test(d))).toBe(false);
+  });
+  // @ai-end
 
   it('hold no control character but the line break', () => {
     // eslint-disable-next-line no-control-regex

@@ -208,7 +208,7 @@ describe('a change of UI language', () => {
     choose(await launch('ar'), ALL_OFF);
 
     const mushaf = saved('mushaf-settings');
-    expect(mushaf.version).toBe(22);
+    expect(mushaf.version).toBe(23);
     expect(mushaf.state.readingAidsByLanguage).toEqual({
       en: ALL_ON.mushaf,
       ar: ALL_OFF.mushaf,
@@ -278,7 +278,7 @@ describe('settings saved before reading aids were per language', () => {
     expect(arabic.mushaf.getState().arabicFontSize).toBe(30);
     expect(arabic.adhkar.getState().arabicFontSize).toBe(34);
     // Saved at once in the new shape: the next launch reads it.
-    expect(saved('mushaf-settings').version).toBe(22);
+    expect(saved('mushaf-settings').version).toBe(23);
     expect(saved('adhkar-settings').version).toBe(1);
 
     expect(readingAids(await launch('en'))).toEqual(ALL_ON);

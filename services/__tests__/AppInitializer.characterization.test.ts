@@ -75,7 +75,6 @@ jest.mock('@/utils/splashHidden', () => ({
 jest.mock('@/services/tafseer/TafseerDbService', () => ({
   tafseerDbService: {
     initialize: mockStep('tafseerDb.initialize'),
-    importBundledIbnKathir: mockStep('tafseerDb.importBundledIbnKathir'),
   },
 }));
 jest.mock('@/store/tafseerStore', () => ({
@@ -83,8 +82,13 @@ jest.mock('@/store/tafseerStore', () => ({
     loadDownloadedMeta: mockStep('tafseerStore.loadDownloadedMeta'),
   }),
 }));
-jest.mock('@/services/wbw/WBWDataService', () => ({
-  wbwDataService: {initialize: mockStep('wbw.initialize')},
+jest.mock('@/store/translationStore', () => ({
+  useTranslationStore: mockStore({
+    loadDownloadedMeta: mockStep('translationStore.loadDownloadedMeta'),
+  }),
+}));
+jest.mock('@/services/wbw/wbwEditionController', () => ({
+  startWbwEditionController: mockStep('wbw.initialize'), // @ai
 }));
 jest.mock('@/components/mushaf/BookmarkChips', () => ({
   warmBookmarkCache: mockStep('bookmarkChips.warmBookmarkCache'),
@@ -181,6 +185,8 @@ const REGISTRATIONS = [
   {name: 'Adhkar Store Data', priority: 6, critical: false},
   {name: 'Uploads Service', priority: 6, critical: false},
   {name: 'Verse Annotations', priority: 7, critical: false},
+  // Added by QF user sync (#320): opens the sync tables after annotations.
+  {name: 'QF Sync Storage', priority: 8, critical: false},
   {name: 'Timestamps', priority: 9, critical: false},
   {name: 'Theme Data', priority: 10, critical: false},
   {name: 'Arabic Fonts', priority: 10, critical: false},
@@ -249,13 +255,13 @@ describe('AppInitializer startup (characterization, develop behavior)', () => {
     );
   });
 
-  it('runs the Tafseer DB steps in order: open, bundled import, store meta', async () => {
+  // Changed by content-sync Task 8: bundled Ibn Kathir removed (QF terms); tafsir now arrives via Content Sync.
+  it('runs the Tafseer DB steps in order: open, store meta (no bundled import)', async () => {
     await freshInitializer().initialize();
     const open = indexOf('tafseerDb.initialize');
-    const bundled = indexOf('tafseerDb.importBundledIbnKathir');
     const meta = indexOf('tafseerStore.loadDownloadedMeta');
-    expect(open).toBeLessThan(bundled);
-    expect(bundled).toBeLessThan(meta);
+    expect(open).toBeLessThan(meta);
+    expect(mockCalls).not.toContain('tafseerDb.importBundledIbnKathir');
   });
 
   // @ai-start
@@ -299,7 +305,6 @@ describe('AppInitializer startup (characterization, develop behavior)', () => {
       'translationStore.loadDownloadedMeta', // @ai
       'selectedTranslation.followSelectedTranslation', // @ai
       'tafseerDb.initialize',
-      'tafseerDb.importBundledIbnKathir',
       'tafseerStore.loadDownloadedMeta',
       'annotations.initialize',
       'database.initialize',
@@ -310,12 +315,12 @@ describe('AppInitializer startup (characterization, develop behavior)', () => {
     }
   });
 
+  // Changed by content-sync Task 8: bundled Ibn Kathir removed (QF terms); tafsir now arrives via Content Sync.
   it('completes startup when the Tafseer DB fails to open, skipping its later steps', async () => {
     mockFailing.add('tafseerDb.initialize');
     const initializer = freshInitializer();
     await expect(initializer.initialize()).resolves.toBeUndefined();
     expect(initializer.isInitialized()).toBe(true);
-    expect(mockCalls).not.toContain('tafseerDb.importBundledIbnKathir');
     expect(mockCalls).not.toContain('tafseerStore.loadDownloadedMeta');
     expect(mockCalls).toContain('translationDb.initialize');
     expect(mockCalls).toContain('annotations.initialize');
@@ -324,14 +329,6 @@ describe('AppInitializer startup (characterization, develop behavior)', () => {
       '[AppInitializer] Non-critical service Tafseer DB failed, continuing...',
       expect.any(Error),
     );
-  });
-
-  it('completes startup when the bundled Ibn Kathir import fails, skipping store meta', async () => {
-    mockFailing.add('tafseerDb.importBundledIbnKathir');
-    const initializer = freshInitializer();
-    await initializer.initialize();
-    expect(initializer.isInitialized()).toBe(true);
-    expect(mockCalls).not.toContain('tafseerStore.loadDownloadedMeta');
   });
 
   it('moves saved data off merged reciters before loading playlists, and still loads them if that fails', async () => {

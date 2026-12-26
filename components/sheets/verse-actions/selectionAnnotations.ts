@@ -109,20 +109,26 @@ export async function setSelectionBookmarked(
     await store.setUnitsBookmarked(model, units, bookmarked);
     return;
   }
-  for (const anchor of selection.anchors) {
-    if (bookmarked) {
-      await verseAnnotationService.addBookmark(
-        anchor.key,
-        anchor.surah,
-        anchor.ayah,
-        selection.rewayah,
-      );
-      store.addBookmark(anchor.key, selection.rewayah);
-    } else {
-      await verseAnnotationService.removeBookmark(anchor.key);
-      store.removeBookmark(anchor.key);
+  // One account scope for the whole selection: a range paused by an account
+  // switch finishes in the account it started in, out of the new view.
+  await verseAnnotationService.runInScope(async operation => {
+    for (const anchor of selection.anchors) {
+      if (bookmarked) {
+        await operation.addBookmark(
+          anchor.key,
+          anchor.surah,
+          anchor.ayah,
+          selection.rewayah,
+        );
+        if (operation.isCurrent()) {
+          store.addBookmark(anchor.key, selection.rewayah);
+        }
+      } else {
+        await operation.removeBookmark(anchor.key);
+        if (operation.isCurrent()) store.removeBookmark(anchor.key);
+      }
     }
-  }
+  });
 }
 
 /**
@@ -140,21 +146,25 @@ export async function setSelectionHighlight(
     await store.setUnitsHighlight(model, units, color);
     return;
   }
-  for (const anchor of selection.anchors) {
-    if (color === null) {
-      await verseAnnotationService.removeHighlight(anchor.key);
-      store.removeHighlight(anchor.key);
-    } else {
-      await verseAnnotationService.upsertHighlight(
-        anchor.key,
-        anchor.surah,
-        anchor.ayah,
-        color,
-        selection.rewayah,
-      );
-      store.setHighlight(anchor.key, color, selection.rewayah);
+  await verseAnnotationService.runInScope(async operation => {
+    for (const anchor of selection.anchors) {
+      if (color === null) {
+        await operation.removeHighlight(anchor.key);
+        if (operation.isCurrent()) store.removeHighlight(anchor.key);
+      } else {
+        await operation.upsertHighlight(
+          anchor.key,
+          anchor.surah,
+          anchor.ayah,
+          color,
+          selection.rewayah,
+        );
+        if (operation.isCurrent()) {
+          store.setHighlight(anchor.key, color, selection.rewayah);
+        }
+      }
     }
-  }
+  });
 }
 
 /**
@@ -176,16 +186,19 @@ export async function addSelectionNote(
   const [first] = selection.anchors;
   if (!first) return;
   const keys = selection.anchors.map(anchor => anchor.key);
-  await verseAnnotationService.addNote(
-    first.key,
-    first.surah,
-    first.ayah,
-    content,
-    keys.length > 1 ? keys : undefined,
-    selection.rewayah,
-  );
-  const store = useVerseAnnotationsStore.getState();
-  for (const key of keys) {
-    store.addNote(key, selection.rewayah);
-  }
+  await verseAnnotationService.runInScope(async operation => {
+    await operation.addNote(
+      first.key,
+      first.surah,
+      first.ayah,
+      content,
+      keys.length > 1 ? keys : undefined,
+      selection.rewayah,
+    );
+    if (!operation.isCurrent()) return;
+    const store = useVerseAnnotationsStore.getState();
+    for (const key of keys) {
+      store.addNote(key, selection.rewayah);
+    }
+  });
 }

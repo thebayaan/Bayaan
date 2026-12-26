@@ -19,7 +19,7 @@ jest.mock('@react-native-async-storage/async-storage', () =>
   require('@react-native-async-storage/async-storage/jest/async-storage-mock'),
 );
 jest.mock('@/services/translation/TranslationApiService', () => ({
-  translationApiService: {fetchFullTranslation: jest.fn()},
+  getForkTranslationProvider: () => null,
 }));
 
 interface App {
@@ -94,6 +94,22 @@ const CLEAR_QURAN_1_1 =
 
 const launched: App[] = [];
 
+// Clear Quran is the one bundled translation and the default, so a change
+// of selection goes to a downloaded translation, installed by an earlier run.
+async function installJalandhry(): Promise<void> {
+  const first = launch();
+  await first.translationDbService.initialize();
+  await first.translationDbService.saveTranslation(
+    'ur.jalandhry',
+    'جالندہری',
+    'Jalandhry',
+    'ur',
+    'rtl',
+    [{verseKey: '1:1', surahNumber: 1, ayahNumber: 1, text: 'urdu 1:1'}],
+  );
+  await first.quit();
+}
+
 beforeEach(() => {
   databaseDir = fs.mkdtempSync(path.join(os.tmpdir(), 'translations-'));
   jest.spyOn(console, 'log').mockImplementation(() => undefined);
@@ -108,24 +124,30 @@ afterEach(async () => {
 });
 
 describe('the selected translation at startup', () => {
-  it('applies a bundled translation with no audio player on screen', async () => {
+  it('applies a downloaded translation with no audio player on screen', async () => {
+    await installJalandhry();
     const app = launch();
-    expect(firstVerse(app)).toContain('In the name of Allāh,');
-    app.useMushafSettingsStore.setState({selectedTranslationId: 'clear-quran'});
+    expect(firstVerse(app)).toBe(CLEAR_QURAN_1_1);
+    app.useMushafSettingsStore.setState({
+      selectedTranslationId: 'ur.jalandhry',
+    });
     await runTranslationStartup(app);
     await settle();
-    expect(firstVerse(app)).toBe(CLEAR_QURAN_1_1);
+    expect(firstVerse(app)).toBe('urdu 1:1');
   });
 
   it('applies the saved selection when the settings arrive after startup', async () => {
+    await installJalandhry();
     const app = launch();
     await runTranslationStartup(app);
     await settle();
-    expect(firstVerse(app)).toContain('In the name of Allāh,');
-    // What hydration from storage does once the read resolves.
-    app.useMushafSettingsStore.setState({selectedTranslationId: 'clear-quran'});
-    await settle();
     expect(firstVerse(app)).toBe(CLEAR_QURAN_1_1);
+    // What hydration from storage does once the read resolves.
+    app.useMushafSettingsStore.setState({
+      selectedTranslationId: 'ur.jalandhry',
+    });
+    await settle();
+    expect(firstVerse(app)).toBe('urdu 1:1');
   });
 
   it('still applies a bundled translation when the database cannot be opened', async () => {
@@ -184,14 +206,17 @@ describe('the selected translation at startup', () => {
 
 describe('a change of the selected translation', () => {
   it('rebuilds the verse data each time, and only then', async () => {
+    await installJalandhry();
     const app = launch();
     await runTranslationStartup(app);
     await settle();
     const version = app.getEnhancedVersesVersion();
 
-    app.useMushafSettingsStore.setState({selectedTranslationId: 'clear-quran'});
+    app.useMushafSettingsStore.setState({
+      selectedTranslationId: 'ur.jalandhry',
+    });
     await settle();
-    expect(firstVerse(app)).toBe(CLEAR_QURAN_1_1);
+    expect(firstVerse(app)).toBe('urdu 1:1');
     expect(app.getEnhancedVersesVersion()).toBe(version + 1);
 
     // Another setting changing is not a reason to rebuild 6,236 verses.
@@ -199,19 +224,22 @@ describe('a change of the selected translation', () => {
     await settle();
     expect(app.getEnhancedVersesVersion()).toBe(version + 1);
 
-    app.useMushafSettingsStore.setState({selectedTranslationId: 'saheeh'});
+    app.useMushafSettingsStore.setState({selectedTranslationId: 'clear-quran'});
     await settle();
-    expect(firstVerse(app)).toContain('In the name of Allāh,');
+    expect(firstVerse(app)).toBe(CLEAR_QURAN_1_1);
     expect(app.getEnhancedVersesVersion()).toBe(version + 2);
   });
 
   it('follows once however often startup runs', async () => {
+    await installJalandhry();
     const app = launch();
     await runTranslationStartup(app);
     await runTranslationStartup(app);
     await settle();
     const version = app.getEnhancedVersesVersion();
-    app.useMushafSettingsStore.setState({selectedTranslationId: 'clear-quran'});
+    app.useMushafSettingsStore.setState({
+      selectedTranslationId: 'ur.jalandhry',
+    });
     await settle();
     expect(app.getEnhancedVersesVersion()).toBe(version + 1);
   });

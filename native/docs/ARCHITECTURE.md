@@ -73,7 +73,7 @@ All domain models, Quran data logic, localization, SQLite access, Mushaf layout/
 
 ### Android (`native/android/`)
 - **Gradle modules**: `:app` (Kotlin 2.1.20, Jetpack Compose + Material 3, Navigation Compose, Media3/ExoPlayer `BayaanMediaService`, 12 Glance AppWidgets, Android Auto, Share-In) and opt-in `:benchmark` (Macrobenchmark).
-- **16 KB page alignment**: Rust `libbayaan_ffi.so` is cross-compiled for `arm64-v8a` and `x86_64` with `-Wl,-z,max-page-size=16384`.
+- **16 KB page alignment**: Rust `libbayaan_ffi.so` is cross-compiled for `armeabi-v7a`, `arm64-v8a`, `x86` and `x86_64` with `-Wl,-z,max-page-size=16384`.
 - **Build-time recitation gating**: Release Android builds default to `RECITATION_AVAILABLE=false` (zero ONNX Runtime overhead); opt-in via `-PbayaanEnableAndroidRecitation=true`.
 
 ---

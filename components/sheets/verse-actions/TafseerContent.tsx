@@ -1,4 +1,5 @@
 import React, {useState, useMemo, useCallback, useEffect} from 'react';
+import {qfTafsirAction} from '@/services/analytics/qf/qfAction'; // @ai
 import {View, Text, Pressable, ActivityIndicator} from 'react-native';
 import {ScaledSheet, moderateScale, verticalScale} from '@/utils/scale';
 import {useTheme} from '@/hooks/useTheme';
@@ -10,7 +11,7 @@ import {SheetManager} from 'react-native-actions-sheet';
 import {lightHaptics} from '@/utils/haptics';
 import {usePlayerStore} from '@/services/player/store/playerStore';
 import {StackedVolumesIcon} from '@/components/Icons';
-import type {QuranData} from '@/types/quran';
+import {quranData} from '@/services/quran/quranText'; // @ai
 import {useTafseerStore} from '@/store/tafseerStore';
 import SkiaVersePreview from '@/components/share/SkiaVersePreview';
 import {
@@ -22,11 +23,8 @@ import {TafseerHtmlRenderer} from './TafseerHtmlRenderer';
 import {flipX, latinLetterSpacing} from '@/utils/rtl';
 import {useTranslation} from 'react-i18next';
 import {localizeDigits} from '@/i18n/format';
-import {
-  compareTafaseer,
-  getTafseerDisplayName,
-  getTafseerLanguageDisplayName,
-} from '@/i18n/tafseer';
+import {compareTafaseer, getTafseerDisplayName} from '@/i18n/tafseer';
+import {getEnglishLanguageDisplayName} from '@/i18n/languageNames';
 import {
   distinctTafseerResults,
   hafsPagerPage,
@@ -36,9 +34,7 @@ import {
 } from './verseUnitScreens';
 // @ai-end
 import {SheetFooter, SheetScrollView} from './sheetGestures';
-
-// ─── Data loading (module scope, runs once) ───────────────────────────────
-const quranData = require('@/data/quran.json') as QuranData;
+import {useQfContentTime, useSheetFront} from '@/hooks/useQfContentTime'; // @ai
 
 // ─── Build global verse array sorted by id (1–6236) ──────────────────────
 interface GlobalVerse {
@@ -49,7 +45,7 @@ interface GlobalVerse {
   arabicText: string;
 }
 
-const allVerses: GlobalVerse[] = Object.values(quranData)
+const allVerses: GlobalVerse[] = Object.values(quranData())
   .map(v => ({
     id: v.id,
     surahNumber: v.surah_number,
@@ -135,14 +131,16 @@ export const TafseerContent: React.FC<TafseerContentProps> = ({
   // @ai-end
 
   const activeTafseer = useMemo(
-    () => downloadedMeta.find(m => m.identifier === selectedTafseerId),
+    () =>
+      downloadedMeta.find(m => m.identifier === selectedTafseerId) ??
+      downloadedMeta[0],
     [downloadedMeta, selectedTafseerId],
   );
 
   // Load tafseer text when verse or tafseer changes
   useEffect(() => {
-    if (!selectedTafseerId) {
-      setTafseerResults([]); // @ai
+    if (!activeTafseer) {
+      setTafseerResults([]);
       setLoading(false);
       return;
     }
@@ -153,7 +151,7 @@ export const TafseerContent: React.FC<TafseerContentProps> = ({
     // @ai-start
     Promise.all(
       page.hafsKeys.map(hafsKey =>
-        tafseerDbService.getTafseerForVerse(hafsKey, selectedTafseerId),
+        tafseerDbService.getTafseerForVerse(hafsKey, activeTafseer.identifier),
       ),
     )
       .then(results => {
@@ -175,7 +173,25 @@ export const TafseerContent: React.FC<TafseerContentProps> = ({
     };
     // page.key changes exactly when page.hafsKeys can. @ai
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [page.key, selectedTafseerId]);
+  }, [page.key, activeTafseer]);
+
+  // @ai-start
+  // Reading time while a tafsir text is on screen (not while it loads).
+  const tafsirId = activeTafseer ? Number(activeTafseer.identifier) : NaN;
+  useQfContentTime(
+    !loading && tafseerResults.length > 0 && Number.isInteger(tafsirId)
+      ? {
+          name: 'tafsir_reading_time',
+          props: {
+            ayah_key: page.hafsKeys[0],
+            tafsir_resource_id: tafsirId,
+            tafsir_language: activeTafseer?.language.trim().toLowerCase() ?? '',
+          },
+        }
+      : null,
+    useSheetFront(),
+  );
+  // @ai-end
 
   const isFirst = currentIndex === 0;
   const isLast = currentIndex === total - 1; // @ai
@@ -192,6 +208,7 @@ export const TafseerContent: React.FC<TafseerContentProps> = ({
     (id: string) => {
       setSelectedTafseerId(id);
       setShowSelector(false);
+      qfTafsirAction('tafsir_selected', id); // @ai
     },
     [setSelectedTafseerId],
   );
@@ -292,7 +309,7 @@ export const TafseerContent: React.FC<TafseerContentProps> = ({
                         <Text
                           style={styles.selectorOptionNative}
                           numberOfLines={1}>
-                          {getTafseerLanguageDisplayName(meta.language)}
+                          {getEnglishLanguageDisplayName(meta.language)}
                         </Text>
                       </View>
                       {isActive && (

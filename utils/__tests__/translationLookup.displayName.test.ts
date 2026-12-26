@@ -16,22 +16,17 @@ afterEach(async () => {
 });
 
 describe('getTranslationDisplayName', () => {
-  it('English: the bundled names, as every caption shows them', () => {
-    expect(getTranslationDisplayName('saheeh')).toBe('Saheeh International');
+  // Clear Quran is the one bundled translation: Saheeh International is
+  // retired from the bundle and arrives through content sync (QF 20).
+  it('English: the bundled name, as every caption shows it', () => {
     expect(getTranslationDisplayName('clear-quran')).toBe('The Clear Quran');
-    expect(getTranslationDisplayName('saheeh')).toBe(
-      getTranslationName('saheeh'),
-    );
     expect(getTranslationDisplayName('clear-quran')).toBe(
       getTranslationName('clear-quran'),
     );
   });
 
-  it('Arabic: the bundled translations by their Arabic names, marked English', async () => {
+  it('Arabic: the bundled translation by its Arabic name, marked English', async () => {
     await i18n.changeLanguage('ar');
-    expect(getTranslationDisplayName('saheeh')).toBe(
-      'صحيح إنترناشونال (بالإنجليزية)',
-    );
     expect(getTranslationDisplayName('clear-quran')).toBe(
       'القرآن الواضح (بالإنجليزية)',
     );

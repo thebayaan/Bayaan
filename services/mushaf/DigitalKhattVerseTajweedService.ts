@@ -8,6 +8,9 @@ import {alignWordTajweed, detectWordTafkhim} from './TajweedAlignmentService';
 import type {IndexedTajweedData} from '@/utils/tajweedLoader';
 import type {RewayahId} from '@/services/rewayah/RewayahIdentity';
 import {slotTajweedSegments} from '@/utils/quranWordPositions';
+import {LruMap} from '@/utils/lruMap';
+
+export const MAX_VERSE_TAJWEED_CACHE_ENTRIES = 256;
 
 export interface VerseTajweedOptions {
   /** Rewayah of the rendered text. Defaults to the active mushaf rewayah. */
@@ -36,7 +39,9 @@ export interface VerseTajweedOptions {
  * (digitalKhattDataService.getCacheVersion) or the tajweed data changes. A
  * verse with no words yet (data still loading) is never cached.
  */
-const verseTajweedCache = new Map<string, Map<number, string> | null>();
+const verseTajweedCache = new LruMap<string, Map<number, string> | null>(
+  MAX_VERSE_TAJWEED_CACHE_ENTRIES,
+);
 let cacheVersion: number | null = null;
 let cacheTajweedData: IndexedTajweedData | null = null;
 

@@ -128,10 +128,10 @@ jest.mock('expo-router', () => ({
   router: {push: (route: unknown) => mockRoutes.push(route)},
 }));
 jest.mock('@/utils/translationLookup', () => ({
-  getTranslationTextRaw: (verseKey: string) => `T(${verseKey})`,
+  getTranslationPlainText: (verseKey: string) => `T(${verseKey})`,
 }));
-jest.mock('@/services/verse-annotations/VerseAnnotationService', () => ({
-  verseAnnotationService: {
+jest.mock('@/services/verse-annotations/VerseAnnotationService', () => {
+  const service: Record<string, unknown> = {
     getAnnotationsForSurah: async () => ({
       bookmarks: [],
       notes: [],
@@ -142,8 +142,14 @@ jest.mock('@/services/verse-annotations/VerseAnnotationService', () => ({
     upsertHighlight: async () => undefined,
     removeHighlight: async () => undefined,
     addNote: async () => undefined,
-  },
-}));
+  };
+  // The Hafs path writes a whole selection in one account scope.
+  service.runInScope = jest.fn(
+    async (task: (operation: Record<string, unknown>) => unknown) =>
+      task({...service, isCurrent: () => true}),
+  );
+  return {verseAnnotationService: service};
+});
 jest.mock('@/services/mushaf/QulDataService', () => ({
   qulDataService: {
     hasSimilarVerses: async () => false,

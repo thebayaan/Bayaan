@@ -1,5 +1,5 @@
 import {useCallback} from 'react';
-import {useRouter, useSegments} from 'expo-router'; // @ai
+import {useSegments} from 'expo-router'; // @ai
 import {getAllReciters, getSurahById} from '@/services/dataService';
 import {usePlayerActions} from '@/hooks/usePlayerActions';
 import {createTracksForReciter} from '@/utils/track';
@@ -11,14 +11,24 @@ import {pickRewayatId, reciterHasSurah} from '@/utils/rewayatPreference'; // @ai
 import i18n from '@/i18n';
 import {getReciterDisplayName, getSurahDisplayName} from '@/i18n/format';
 import {showToast} from '@/utils/toastUtils';
-import {reciterBrowsePathname} from '@/hooks/useTabReciterPath';
+import {
+  reciterBrowsePathname,
+  reciterTabStack,
+} from '@/hooks/useTabReciterPath';
+import {
+  currentTabGroup,
+  openFromTabs,
+} from '@/services/navigation/openFromTabs';
 // @ai-end
 
 export function useReciterSelection() {
-  const {updateQueue, play} = usePlayerActions();
+  // @ai-start
+  const segments = useSegments();
+  const {updateQueue, play} = usePlayerActions(
+    reciterTabStack(segments) === '(b.search)' ? 'search' : 'home',
+  );
+  // @ai-end
   const startNewChain = useRecentlyPlayedStore(s => s.startNewChain); // @ai
-  const router = useRouter(); // @ai
-  const segments = useSegments(); // @ai
 
   const playWithReciter = useCallback(
     async (reciter: Reciter, surahId: string) => {
@@ -48,8 +58,10 @@ export function useReciterSelection() {
             i18n.t('sheets:selectReciter.surahUnavailableHint'),
             'error',
           );
-          router.push({
-            pathname: reciterBrowsePathname(segments),
+          const tab = currentTabGroup();
+          const tabSegments = tab ? ['(tabs)', tab] : segments;
+          openFromTabs({
+            pathname: reciterBrowsePathname(tabSegments),
             params: {view: 'all', surahId: surah.id},
           });
           return false;
@@ -82,7 +94,7 @@ export function useReciterSelection() {
         return false;
       }
     },
-    [updateQueue, play, startNewChain, router, segments], // @ai
+    [updateQueue, play, startNewChain, segments], // @ai
   );
 
   const playWithRandomReciter = useCallback(

@@ -49,9 +49,7 @@ import {useReducedMotion} from 'react-native-reanimated';
 import {useTranslation} from 'react-i18next';
 import Color from 'color';
 import {Feather} from '@expo/vector-icons';
-import {WBWVerseView} from '@/components/player/v2/PlayerContent/QuranView/WBWVerseView';
 import {formatVerseRange} from '@/components/share/rewayahVerseText';
-import {getAllahNameHighlightColorHex} from '@/constants/mushafAllahHighlight';
 import {useHover} from '@/hooks/useHover';
 import {useKeyCommands} from '@/hooks/useKeyCommands';
 import {useMushafFontMgr} from '@/hooks/useMushafFontMgr';
@@ -66,13 +64,9 @@ import {
 import {digitalKhattDataService} from '@/services/mushaf/DigitalKhattDataService';
 import {mushafPreloadService} from '@/services/mushaf/MushafPreloadService';
 import {wordReadingsService} from '@/services/mushaf/WordReadingsService';
-import {
-  getDkFontFamily,
-  useMushafSettingsStore,
-} from '@/store/mushafSettingsStore';
-import {useTajweedStore} from '@/store/tajweedStore';
 import {moderateScale, verticalScale} from '@/utils/scale';
 import type {Theme} from '@/utils/themeUtils';
+import {HafsWordGrid} from './HafsWordGrid'; // @ai
 import {createIrabStyles, IrabBooksTab, ROW_FROM_RIGHT} from './IrabContent';
 import {SheetFooter, SheetScrollView} from './sheetGestures';
 import {
@@ -90,6 +84,7 @@ import {
   type CardSection,
 } from './WordCard';
 import {indexOfWord, type StudyWord, type WordRef} from './wordStudy';
+import {useQfContentTime, useSheetFront} from '@/hooks/useQfContentTime'; // @ai
 
 export interface WordStudyContentProps {
   // @ai-start
@@ -186,6 +181,7 @@ export const WordStudyContent: React.FC<WordStudyContentProps> = ({
     () => ({...DEFAULT_CARD_SECTIONS}),
   );
   const books = useIrabBooks(verseKeys, booksOpened);
+  const [readMore, setReadMore] = useState(false); // @ai
 
   const ready = data.status === 'ready' ? data : null;
   const sequence = ready ? ready.sequence : NO_WORDS;
@@ -199,6 +195,48 @@ export const WordStudyContent: React.FC<WordStudyContentProps> = ({
     [sequence, partIndex],
   );
   const verseStudy = useVerseWordStudy(current?.verseKey ?? null); // @ai
+
+  // @ai-start
+  // Reading time: the Words tab (one word's card, or the whole verse) or
+  // the I'rab books tab, once its content has loaded.
+  const shownBooks =
+    books.status === 'ready'
+      ? [
+          ...new Set(
+            verseKeys.flatMap(key =>
+              (books.books.get(key) ?? []).map(book => book.bookId),
+            ),
+          ),
+        ]
+      : [];
+  const shownVerse = current?.verseKey ?? parts[partIndex]?.verseKey;
+  useQfContentTime(
+    tab === 'books'
+      ? shownBooks.length > 0 && verseKeys.length > 0
+        ? {
+            name: 'irab_books_reading_time',
+            props: {
+              ayah_key: verseKeys[0],
+              books: shownBooks,
+              read_more: readMore,
+            },
+          }
+        : null
+      : ready && shownVerse
+        ? {
+            name: 'word_study_reading_time',
+            props: {
+              ayah_key: shownVerse,
+              ...(!showAll && current ? {word_position: current.position} : {}),
+              view: showAll ? 'verse' : 'word',
+              irab_open: expanded.irab,
+              morphology_open: expanded.morphology || expanded.morphologyMore,
+            },
+          }
+        : null,
+    useSheetFront(),
+  );
+  // @ai-end
 
   // The grid memoizes the Hafs words per verse: remount it once they are
   // in memory (as the I'rab and Word by Word screens do).
@@ -365,31 +403,11 @@ export const WordStudyContent: React.FC<WordStudyContentProps> = ({
   );
   useKeyCommands(keyBindings, keyCommandsSupported());
 
-  // --- The grid's Quran text settings (as the Word by Word screen) ---
-  const mushafRenderer = useMushafSettingsStore(s => s.mushafRenderer);
-  const arabicFontSize = useMushafSettingsStore(s => s.arabicFontSize);
-  const arabicTextWeight = useMushafSettingsStore(s => s.arabicTextWeight);
-  const showTajweed = useMushafSettingsStore(s => s.showTajweed);
-  const showAllahNameHighlight = useMushafSettingsStore(
-    s => s.showAllahNameHighlight,
-  );
-  const allahNameHighlightColorSetting = useMushafSettingsStore(
-    s => s.allahNameHighlightColor,
-  );
-  const allahNameHighlightColor = useMemo(
-    () =>
-      getAllahNameHighlightColorHex(
-        allahNameHighlightColorSetting,
-        theme.isDarkMode,
-      ),
-    [allahNameHighlightColorSetting, theme.isDarkMode],
-  );
-  const indexedTajweedData = useTajweedStore(s => s.indexedTajweedData);
+  // Shared Skia font manager for the word header (WordCard) and word grid.
   const isDK =
     mushafPreloadService.initialized && digitalKhattDataService.initialized;
   const subscribedFontMgr = useMushafFontMgr();
   const fontMgr = isDK ? subscribedFontMgr : null;
-  const noop = useCallback(() => undefined, []);
 
   // The current word's own Hafs slots (two for بَعْدَ مَا), for its header.
   const currentSlots = useMemo(() => {
@@ -449,28 +467,15 @@ export const WordStudyContent: React.FC<WordStudyContentProps> = ({
               accessible
               accessibilityLabel={t('wordView.gridLabel', {verse: verseName})}
               accessibilityHint={showAll ? undefined : t('wordView.gridHint')}>
-              <WBWVerseView
-                key={`${part.verseKey}:${hafsWordsReady ? 'ready' : 'loading'}`}
+              <HafsWordGrid
                 verseKey={part.verseKey}
                 wordRange={part.wordRange}
-                rewayah={rewayah} // @ai
-                textColor={theme.colors.text}
-                arabicFontSize={arabicFontSize}
-                dkFontFamily={getDkFontFamily(mushafRenderer, 'hafs')}
-                fontMgr={fontMgr}
-                showTranslation={false}
-                showTransliteration={false}
+                rewayah={rewayah}
                 onWordPress={onGridWord}
                 selectedWordPosition={
                   !showAll && inPart && current ? current.position : null
                 }
-                showTajweed={showTajweed}
-                indexedTajweedData={indexedTajweedData}
-                arabicTextWeight={arabicTextWeight}
-                showAllahNameHighlight={showAllahNameHighlight}
-                allahNameHighlightColor={allahNameHighlightColor}
-                onTap={noop}
-                selectOnTap
+                fontMgr={fontMgr}
               />
             </View>
             <View style={styles.modeRow}>
@@ -585,6 +590,7 @@ export const WordStudyContent: React.FC<WordStudyContentProps> = ({
         }))}
         styles={irabStyles}
         t={sheetsT}
+        onReadMoreChange={setReadMore} // @ai
       />
     );
   };

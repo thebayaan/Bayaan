@@ -62,7 +62,12 @@ function assetUri(asset: number): string {
 async function readTypeface(family: FontFamily): Promise<SkTypeface | null> {
   try {
     const data = await Skia.Data.fromURI(assetUri(FONT_ASSETS[family]));
-    const typeface = Skia.Typeface.MakeFreeTypeFaceFromData(data);
+    let typeface: SkTypeface | null;
+    try {
+      typeface = Skia.Typeface.MakeFreeTypeFaceFromData(data);
+    } finally {
+      data?.dispose?.();
+    }
     if (typeface) return typeface;
     console.warn(`[MushafPreload] Failed to create typeface for ${family}`);
   } catch (error) {

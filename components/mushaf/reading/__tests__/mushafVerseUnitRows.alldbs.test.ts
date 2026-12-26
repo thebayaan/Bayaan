@@ -7,8 +7,8 @@
  *   BAYAAN_OVERLAY_DB_DIR=/path/to/dbs npx jest mushafVerseUnitRows.alldbs --watchAll=false
  *
  * The directory holds dk_words_<id>.db (warsh, qaloon, bazzi, qumbul, doori,
- * soosi, shouba) and/or digital-khatt-v2.db (Hafs). The layout DB comes from
- * the repo. The units need Release 1 words DBs (inline verse markers).
+ * soosi, shouba) and/or digital-khatt-v2.db (Hafs). The generated tables supply
+ * the layout. The units need Release 1 words DBs (inline verse markers).
  *
  * For every words DB, on all 604 pages:
  *  - reading mode: a page's rows are exactly the verse units the mushaf page
@@ -50,10 +50,8 @@ jest.mock('@/services/mushaf/RewayahVerseUnitsService', () => ({
     .verseUnitsServiceStub({peek: () => mockUnits.current}),
 }));
 
-import {
-  digitalKhattDataService,
-  type DKLine,
-} from '@/services/mushaf/DigitalKhattDataService';
+import {digitalKhattDataService} from '@/services/mushaf/DigitalKhattDataService';
+import {loadPageLineRows} from '@/services/mushaf/mushafTables';
 import {
   mushafVerseMapService,
   shownVerseUnitsOf,
@@ -76,6 +74,7 @@ import {
   pageRowKeys,
   readingPageUnitItems,
   unitRowByKey,
+  unitRowsOfSurah,
   type UnitListItem,
 } from '../mushafVerseUnitRows';
 
@@ -137,12 +136,7 @@ const keyOf = (item: UnitListItem) =>
 run(
   'mushaf list and reading modes in verse units, every words DB (local only)',
   () => {
-    const layoutRows = DB_DIR
-      ? (readRows(
-          path.join(DK_DIR, 'digital-khatt-15-lines.db'),
-          'SELECT * FROM pages ORDER BY page_number, line_number',
-        ) as unknown as DKLine[])
-      : [];
+    const layoutRows = DB_DIR ? loadPageLineRows() : [];
     const present = DB_DIR
       ? FILES.filter(([file]) => fs.existsSync(path.join(DB_DIR, file)))
       : [];
@@ -214,15 +208,23 @@ run(
                 .filter(l => l.line_type === 'surah_name')
                 .map(l => l.surah_number),
             );
+            // @ai a surah's first row opens it: its header comes right before
+            // it, also when the header line ends the page before (18 surahs
+            // in the 15-line layout).
+            const opensSurah = (key: string, s: number) =>
+              unitRowsOfSurah(units, s)[0]?.verse_key === key;
             const rowKeys: string[] = [];
             let surah = 0;
             items.forEach((item, i) => {
               if (item.type === 'surah_header') {
                 const next = items[i + 1];
                 if (
-                  !headers.has(item.surahNumber) ||
                   next?.type !== 'verse' ||
-                  next.surahNumber !== item.surahNumber
+                  next.surahNumber !== item.surahNumber ||
+                  !(
+                    headers.has(item.surahNumber) ||
+                    opensSurah(next.verse.verse_key, item.surahNumber)
+                  )
                 ) {
                   fail(`p${page}: misplaced header ${item.surahNumber}`);
                 }
@@ -235,7 +237,8 @@ run(
               }
               if (row.surah_number !== surah) {
                 if (
-                  headers.has(row.surah_number) &&
+                  (headers.has(row.surah_number) ||
+                    opensSurah(row.verse_key, row.surah_number)) &&
                   items[i - 1]?.type !== 'surah_header'
                 ) {
                   fail(`p${page}: no header before ${row.verse_key}`);

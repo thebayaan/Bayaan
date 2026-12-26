@@ -119,6 +119,24 @@ export interface Branding {
    */
   catalogVersionEndpoint?: string;
   /**
+   * Base URL for the content freshness API (manifest and downloads).
+   * Absent: Bayaan's backend (`EXPO_PUBLIC_BAYAAN_API_URL`). Forks point
+   * this at their own backend, or leave it unset to reuse Bayaan's.
+   * No trailing slash.
+   */
+  contentApiBase?: string;
+  /**
+   * Base URL for the QF backend-for-frontend (sign-in, user-data sync and
+   * settings sync). Absent: `EXPO_PUBLIC_BAYAAN_API_URL`. A fork that runs
+   * its own BFF points this at it; catalog and content requests keep their
+   * own base. Must not be a Quran Foundation OAuth or API host.
+   * Origin only: an absolute http(s) URL with no path, query or fragment,
+   * such as `https://bff.example.com`. The BFF clients join absolute
+   * `/v1/...` paths onto it, which would drop a base path, so any other
+   * value throws at load.
+   */
+  qfBffBase?: string;
+  /**
    * RFC-008 — optional component that replaces the Listen-tab top
    * region (the default `RecitersHero`). Forks return a React
    * component; `undefined` keeps Bayaan's `RecitersHero` verbatim.
@@ -182,8 +200,9 @@ export interface Branding {
   initialPlayerVerseKey?: (track: Track) => string | undefined;
   /**
    * RFC-009 — optional translation source for Settings → Translations.
-   * `undefined` keeps Bayaan's default (the alQuran.cloud-backed
-   * `alQuranCloudTranslationProvider`).
+   * `undefined` keeps Bayaan's default: Quran Foundation translations
+   * installed through content sync. When set, the picker lists and
+   * downloads this provider's editions instead.
    */
   translationProvider?: TranslationProvider;
   /**
@@ -196,11 +215,12 @@ export interface Branding {
    * RFC-018 — optional fetcher for community-authored reflections on an
    * ayah. Paired with `ayahCommunityReflectionsComponent` below.
    *
-   * `undefined` (Bayaan default) → the entire community-reflections
-   * surface is off: the Mushaf-settings toggle row never renders, the
-   * inline slot returns nothing, and the action-sheet row is hidden.
-   * A fork supplies a provider (e.g. Qariah's QuranReflect-backed
-   * fetcher) to light it up without forking the verse-render path.
+   * `undefined` → the entire community-reflections surface is off: the
+   * Mushaf-settings toggle row never renders, the inline slot returns
+   * nothing, and the action-sheet row is hidden. Bayaan supplies a
+   * QuranReflect provider backed by its own backend
+   * (`services/reflections/quranReflectProvider.ts`); a fork replaces it
+   * or leaves it out.
    *
    * Resolves to a possibly-empty array of reflections for the
    * (surahNumber, ayahNumber). The provider owns filtering/sorting and
@@ -216,7 +236,8 @@ export interface Branding {
    * mounted under the Arabic line in the verse list when the user's
    * `MushafSettingsStore.showCommunityReflections` toggle is on.
    *
-   * `undefined` (Bayaan default) → nothing renders even if
+   * Bayaan supplies `QuranReflectAyahReflection`. `undefined` → nothing
+   * renders even if
    * `communityReflectionsProvider` is set (a fork can supply data
    * without inline UI, e.g. to power only the action-sheet popup). The
    * upstream default-noop `<AyahCommunityReflections />` wrapper checks
@@ -239,6 +260,12 @@ export interface Branding {
   ayahCommunityReflectionsComponent?: ComponentType<{
     surahNumber: number;
     ayahNumber: number;
+    /**
+     * Whether the row is on screen. Lists mount rows ahead of the reader, so
+     * a slot that fetches should wait for `true`. Absent (older mount
+     * sites) means visible.
+     */
+    isVisible?: boolean; // @ai
   }>;
   /**
    * RFC-014 — strategy for wiring the player Mushaf FlashList's scroll

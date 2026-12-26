@@ -49,3 +49,19 @@ it("ships the GPL version 3 text the corpus's licence page gives", () => {
     '3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986',
   );
 });
+
+// @ai-start
+it('lists the full MASAQ authors and v5 DOI in THIRD_PARTY_LICENSES.md', () => {
+  const doc = read('THIRD_PARTY_LICENSES.md').toString('utf8');
+  expect(doc).toContain('10.17632/9yvrzxktmr.5');
+  for (const author of [
+    'Majdi Sawalha',
+    'Sane Yagi',
+    'Faisal Alshargi',
+    'Bassam Hammo',
+    'Abdallah Alshdaifat',
+  ]) {
+    expect(doc).toContain(author);
+  }
+});
+// @ai-end

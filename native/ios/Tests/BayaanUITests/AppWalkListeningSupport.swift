@@ -192,14 +192,49 @@ extension AppWalkCase {
 
     /// The titles of Up Next, from the top.
     func upNext() -> [String] {
+        queueRows().map(\.title)
+    }
+
+    /// The rows that the queue's list has made, each with its place in the queue.
+    func queueRows() -> [(place: Int, title: String)] {
         let rows = app.buttons.matching(
             NSPredicate(format: "identifier MATCHES 'queue_row_[0-9]+'")
         ).allElementsBoundByIndex
         return rows.filter(\.exists).map { row in
             // "112. Al-Ikhlas, Mishary Alafasi · Hafs"
             let title = row.label.components(separatedBy: ", ").first ?? row.label
-            return title.replacingOccurrences(of: "^[0-9]+\\. ", with: "", options: .regularExpression)
+            return (
+                Int(row.identifier.dropFirst("queue_row_".count)) ?? -1,
+                title.replacingOccurrences(of: "^[0-9]+\\. ", with: "", options: .regularExpression)
+            )
         }
+    }
+
+    /// The titles at these places of the queue, "" for one that cannot be found. The list makes only the rows
+    /// near the screen, so it is scrolled down for the rest, and back up afterwards.
+    func queueTitles(at places: [Int]) -> [String] {
+        var titles: [Int: String] = [:]
+        var drags = 0
+        while true {
+            for row in queueRows() { titles[row.place] = row.title }
+            if places.allSatisfy({ titles[$0] != nil }) || drags == 6 { break }
+            dragQueue(from: 0.5, to: 0.38)
+            drags += 1
+        }
+        for _ in 0..<drags { dragQueue(from: 0.38, to: 0.5) }
+        return places.map { titles[$0] ?? "" }
+    }
+
+    /// Drags in the middle of the screen, slowly and held at the end, so that the list does not run on.
+    func dragQueue(from start: CGFloat, to end: CGFloat) {
+        let window = app.windows.firstMatch
+        window.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: start)).press(
+            forDuration: 0.05,
+            thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: end)),
+            withVelocity: .slow,
+            thenHoldForDuration: 0.3
+        )
+        waitForStillScreen()
     }
 
     /// Drags a row of Up Next to the top by its handle, as slowly as a finger: at the usual speed it is gone a
@@ -219,15 +254,8 @@ extension AppWalkCase {
         // On a phone the controls lie over the lower rows and would take the tap.
         let controls = element("player_love_button")
         if UIDevice.current.userInterfaceIdiom == .phone, controls.exists, more.exists {
-            let window = app.windows.firstMatch
             for _ in 0..<4 where more.frame.maxY > controls.frame.minY - 24 {
-                window.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.5)).press(
-                    forDuration: 0.05,
-                    thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.38)),
-                    withVelocity: .slow,
-                    thenHoldForDuration: 0.3
-                )
-                waitForStillScreen()
+                dragQueue(from: 0.5, to: 0.38)
             }
         }
         tap(more, "the options of row \(row + 1) in the queue")

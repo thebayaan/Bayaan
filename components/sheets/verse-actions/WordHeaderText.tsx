@@ -164,29 +164,38 @@ export const WordHeaderText: React.FC<WordHeaderTextProps> = ({
     };
     const build = (withStroke: boolean) => {
       const builder = Skia.ParagraphBuilder.Make(paragraphStyle, fontMgr);
-      const push = (style: SkTextStyle, styleColor: SkColor) => {
-        const stroke = withStroke
-          ? createTextStrokePaint(styleColor, strokeWidth)
-          : undefined;
-        if (stroke) builder.pushStyle(style, stroke);
-        else builder.pushStyle(style);
-      };
-      push(base, baseColor);
-      for (let i = 0; i < text.length; i++) {
-        const charColor = charColors.get(i);
-        if (charColor) {
-          const skColor = Skia.Color(charColor);
-          push({...base, color: skColor}, skColor);
-          builder.addText(text.charAt(i));
-          builder.pop();
-        } else {
-          builder.addText(text.charAt(i));
+      const stroke = withStroke
+        ? createTextStrokePaint(baseColor, strokeWidth)
+        : undefined;
+      try {
+        const push = (style: SkTextStyle, styleColor: SkColor) => {
+          if (stroke) {
+            stroke.setColor?.(styleColor);
+            builder.pushStyle(style, stroke);
+          } else {
+            builder.pushStyle(style);
+          }
+        };
+        push(base, baseColor);
+        for (let i = 0; i < text.length; i++) {
+          const charColor = charColors.get(i);
+          if (charColor) {
+            const skColor = Skia.Color(charColor);
+            push({...base, color: skColor}, skColor);
+            builder.addText(text.charAt(i));
+            builder.pop();
+          } else {
+            builder.addText(text.charAt(i));
+          }
         }
+        builder.pop();
+        const paragraph = builder.build();
+        paragraph.layout(width);
+        return paragraph;
+      } finally {
+        stroke?.dispose?.();
+        builder?.dispose?.();
       }
-      builder.pop();
-      const paragraph = builder.build();
-      paragraph.layout(width);
-      return paragraph;
     };
     const paragraph = build(false);
     const strokeParagraph = strokeWidth > 0 ? build(true) : null;
