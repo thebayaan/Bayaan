@@ -2,6 +2,7 @@ import React, {useCallback, useEffect} from 'react';
 import {
   ActivityIndicator,
   Alert,
+  AppState,
   Linking,
   Pressable,
   Text,
@@ -37,6 +38,7 @@ import {RECITATION_AVAILABLE} from '@/services/recitation/recitationAvailability
 import type {SearchHint} from '@tilawa/core';
 import {SURAHS} from '@/data/surahData';
 import {useRecitationMarkAnnouncements} from './useRecitationMarkAnnouncements';
+import {useRecitationModelUpdateStore} from '@/store/recitationModelUpdateStore';
 import {showSheet} from '@/components/sheets/sheetControl'; // @ai
 
 const LEAVE_MUSHAF_UNLOAD_MS = 60 * 1000;
@@ -66,7 +68,21 @@ async function confirmIntro(): Promise<boolean> {
 export function useRecitationFollowAlong(currentPage: number): void {
   const listening = useRecitationTrackingStore(s => isTakeActive(s.status));
   const hideText = useMushafSettingsStore(s => s.recitationHideText);
+  const follower = useMushafSettingsStore(s => s.recitationEngine);
   useRecitationMarkAnnouncements();
+
+  // Silently check the cloud recitation model manifest when opening the mushaf
+  // or returning to the foreground (throttled to 6h TTL, no-op offline).
+  useEffect(() => {
+    if (!RECITATION_AVAILABLE || follower !== 'v1') return;
+    void useRecitationModelUpdateStore.getState().checkForUpdate();
+    const sub = AppState.addEventListener('change', state => {
+      if (state === 'active') {
+        void useRecitationModelUpdateStore.getState().checkForUpdate();
+      }
+    });
+    return () => sub.remove();
+  }, [follower]);
 
   useEffect(() => {
     if (listening) {

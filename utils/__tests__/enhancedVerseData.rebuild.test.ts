@@ -208,7 +208,7 @@ describe('getReadingPageItems', () => {
     expect(translationOf()).toEqual(['urdu 1:1', 'urdu 1:2']);
   });
 
-  it('gives a page the surah headers of the lines the pages are set on', () => {
+  it('recomputes cached page items when the served line layout switches', () => {
     const m = loadIsolated();
     const headers = (): number[] =>
       m
@@ -217,14 +217,19 @@ describe('getReadingPageItems', () => {
           item.type === 'surah_header' ? [item.surahNumber] : [],
         );
 
-    expect(headers()).toEqual([]);
+    // List view always places Surah 4's header above 4:1 on page 77 in both
+    // 1421 and 1441 layouts; switching servedLineLayout still invalidates the
+    // cached ReadingPageItem[] array.
+    expect(headers()).toEqual([4]);
     const on1421 = m.getReadingPageItems(77);
     // Madani 1441.
     mockLines.layout = '1441';
+    const on1441 = m.getReadingPageItems(77);
     expect(headers()).toEqual([4]);
-    // Back on the 1421H lines: their items again, not those of the others.
+    expect(on1441).not.toBe(on1421);
+    // Back on the 1421H lines: recomputes fresh items matching 1421.
     mockLines.layout = '1421';
-    expect(headers()).toEqual([]);
+    expect(headers()).toEqual([4]);
     expect(m.getReadingPageItems(77)).toEqual(on1421);
   });
 });

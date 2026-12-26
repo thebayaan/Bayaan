@@ -150,13 +150,24 @@ describe('TrackItem native options menu', () => {
     expect(onOptionsPress).not.toHaveBeenCalled();
   });
 
-  it('keeps the sheet on phones', () => {
+  it('uses an overlay menu on ••• on phones too without wrapping the row in a long-press host', () => {
     mockIsTablet = false;
+    const onPress = jest.fn();
     const onOptionsPress = jest.fn();
-    const r = mount(onOptionsPress);
+    const onLongPress = jest.fn();
+    const r = mount(onOptionsPress, onLongPress, onPress);
 
-    expect(MockMenu).not.toHaveBeenCalled();
+    expect(menuTriggers()).not.toContain('longPress');
+    expect(
+      MockMenu.mock.calls.some(
+        ([props]) => (props as {layout?: string}).layout === 'overlay',
+      ),
+    ).toBe(true);
+    const playZone = r.root.findAll(
+      n => typeof n.type !== 'string' && n.props.onPress === onPress,
+    )[0];
+    expect(playZone.props.onLongPress).toBe(onLongPress);
     const optionsZone = findOptionsZone(r);
-    expect(optionsZone.props.onPress).toBe(onOptionsPress);
+    expect(optionsZone.props.onPress).toBeUndefined();
   });
 });

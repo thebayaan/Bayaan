@@ -2,7 +2,7 @@
 import React, {useCallback, useState} from 'react';
 import {ActivityIndicator, Text} from 'react-native';
 import {useFocusEffect} from 'expo-router';
-import {SheetManager} from 'react-native-actions-sheet';
+import {showSheet} from '@/components/sheets/sheetControl';
 import {useTranslation} from 'react-i18next';
 import {
   HifzCard,
@@ -70,7 +70,7 @@ export default function HifzHistoryScreen(): React.JSX.Element {
       recitationLogDatabase.dismissedKeys(),
     ]);
     if (!take) return;
-    void SheetManager.show('recitation-summary', {
+    void showSheet('recitation-summary', {
       payload: {summary: summaryOfTake(take, dismissed)},
     });
   };

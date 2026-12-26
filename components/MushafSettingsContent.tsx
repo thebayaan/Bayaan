@@ -74,6 +74,8 @@ import {
   type RewayahId,
 } from '@/store/mushafSettingsStore';
 import {useRecitationTrackingStore} from '@/store/recitationTrackingStore';
+import {useRecitationModelUpdateStore} from '@/store/recitationModelUpdateStore';
+import {localizedReleaseNote} from '@/services/recitation/v1/compatibility';
 import {RECITATION_AVAILABLE} from '@/services/recitation/recitationAvailability';
 import {
   recitationModelOnPhone,
@@ -568,19 +570,37 @@ interface RecitationModelControlProps {
   theme: Theme;
 }
 
-// Follow my recitation is always on; this only shows the downloaded model's
-// state so it can be removed to free space.
+// Follow my recitation is always on; this shows the downloaded model's
+// state, surfaces Cloud OTA updates when available, and lets the user remove
+// the model to free space.
 const RecitationModelControl: React.FC<RecitationModelControlProps> = ({
   styles,
   theme,
 }) => {
-  const {t} = useTranslation(['settings', 'common']);
+  const {t, i18n} = useTranslation(['settings', 'common']);
   const status = useRecitationTrackingStore(s => s.status);
   const progress = useRecitationTrackingStore(s => s.downloadProgress);
   const [downloaded, setDownloaded] = useState<boolean | null>(null);
   const follower = useMushafSettingsStore(s => s.recitationEngine);
   const [sizeMb, setSizeMb] = useState(recitationDownloadMb(follower));
+  const installedVersion = useRecitationModelUpdateStore(
+    s => s.installedVersion,
+  );
+  const availableUpdate = useRecitationModelUpdateStore(s => s.availableUpdate);
+  const updateStatus = useRecitationModelUpdateStore(s => s.updateStatus);
+  const updateProgress = useRecitationModelUpdateStore(s => s.updateProgress);
+  const checkForUpdate = useRecitationModelUpdateStore(s => s.checkForUpdate);
+  const refreshInstalledState = useRecitationModelUpdateStore(
+    s => s.refreshInstalledState,
+  );
+  const applyUpdate = useRecitationModelUpdateStore(s => s.applyUpdate);
   const size = formatNumber(sizeMb);
+
+  const isUpdating =
+    updateStatus === 'downloading' ||
+    updateStatus === 'verifying' ||
+    updateStatus === 'applying';
+  const busyTaking = status === 'listening' || status === 'paused';
 
   useEffect(() => {
     let cancelled = false;
@@ -589,10 +609,13 @@ const RecitationModelControl: React.FC<RecitationModelControlProps> = ({
       setDownloaded(onPhone.downloaded);
       setSizeMb(onPhone.sizeMb);
     });
+    if (follower === 'v1') {
+      void checkForUpdate({force: true});
+    }
     return () => {
       cancelled = true;
     };
-  }, [status, follower]);
+  }, [status, follower, updateStatus, checkForUpdate]);
 
   function confirmRemove(): void {
     Alert.alert(
@@ -607,6 +630,7 @@ const RecitationModelControl: React.FC<RecitationModelControlProps> = ({
             removeRecitationModel().then(() => {
               setDownloaded(false);
               setSizeMb(recitationDownloadMb(follower));
+              void refreshInstalledState();
             });
           },
         },
@@ -619,9 +643,28 @@ const RecitationModelControl: React.FC<RecitationModelControlProps> = ({
       ? t('mushafSettings.recitation.modelDownloading', {
           percent: localizeDigits(Math.round(progress * 100)),
         })
-      : downloaded
-        ? t('mushafSettings.recitation.modelDownloaded', {size})
-        : t('mushafSettings.recitation.modelNotDownloaded', {size});
+      : updateStatus === 'downloading'
+        ? t('mushafSettings.recitation.modelDownloading', {
+            percent: localizeDigits(Math.round(updateProgress * 100)),
+          })
+        : updateStatus === 'verifying'
+          ? t('mushafSettings.recitation.modelVerifying')
+          : updateStatus === 'applying'
+            ? t('mushafSettings.recitation.modelApplying')
+            : downloaded
+              ? follower === 'v1' && installedVersion
+                ? t('mushafSettings.recitation.modelDownloadedWithVersion', {
+                    version: installedVersion,
+                    size,
+                  })
+                : t('mushafSettings.recitation.modelDownloaded', {size})
+              : t('mushafSettings.recitation.modelNotDownloaded', {size});
+
+  const showUpdateRow =
+    follower === 'v1' && downloaded === true && availableUpdate !== null;
+  const updateNote = showUpdateRow
+    ? localizedReleaseNote(availableUpdate.releaseNotes, i18n.language)
+    : null;
 
   return (
     <View style={styles.card}>
@@ -630,11 +673,11 @@ const RecitationModelControl: React.FC<RecitationModelControlProps> = ({
           {t('mushafSettings.recitation.modelLabel')}
         </Text>
         <View style={styles.recitationModelState}>
-          {status === 'downloading' && (
+          {(status === 'downloading' || isUpdating) && (
             <ActivityIndicator size="small" color={theme.colors.text} />
           )}
           <Text style={styles.recitationModelLabel}>{modelLabel}</Text>
-          {downloaded && status !== 'downloading' && (
+          {downloaded && status !== 'downloading' && !isUpdating && (
             <Pressable
               onPress={confirmRemove}
               hitSlop={8}
@@ -652,6 +695,53 @@ const RecitationModelControl: React.FC<RecitationModelControlProps> = ({
       <Text style={styles.helperText}>
         {t('mushafSettings.recitation.modelHelper')}
       </Text>
+      {showUpdateRow && (
+        <>
+          <View style={styles.divider} />
+          <View style={styles.recitationUpdateRow}>
+            <View style={styles.recitationUpdateInfo}>
+              <Text style={styles.optionLabel}>
+                {t('mushafSettings.recitation.updateAvailableTitle', {
+                  version: availableUpdate.targetVersion,
+                })}
+              </Text>
+              {updateNote ? (
+                <Text
+                  style={styles.recitationUpdateNote}
+                  numberOfLines={2}>
+                  {updateNote}
+                </Text>
+              ) : null}
+              {updateStatus === 'error' ? (
+                <Text style={styles.recitationUpdateError}>
+                  {t('mushafSettings.recitation.updateFailed')}
+                </Text>
+              ) : (
+                <Text style={styles.recitationModelLabel}>
+                  {t('mushafSettings.recitation.updateSize', {
+                    size: formatNumber(availableUpdate.downloadMb),
+                  })}
+                </Text>
+              )}
+            </View>
+            <Pressable
+              onPress={() => void applyUpdate()}
+              disabled={isUpdating || busyTaking}
+              style={[
+                styles.recitationUpdateButton,
+                (isUpdating || busyTaking) &&
+                  styles.recitationUpdateButtonDisabled,
+              ]}
+              accessibilityRole="button">
+              <Text style={styles.recitationUpdateButtonText}>
+                {updateStatus === 'error'
+                  ? t('mushafSettings.recitation.retryUpdate')
+                  : t('mushafSettings.recitation.updateNow')}
+              </Text>
+            </Pressable>
+          </View>
+        </>
+      )}
       <RecitationHistoryRow styles={styles} />
     </View>
   );
@@ -1924,6 +2014,42 @@ const createStyles = (theme: Theme, onSheet: boolean) =>
       fontSize: moderateScale(12),
       fontFamily: 'Manrope-Regular',
       color: theme.colors.textSecondary,
+    },
+    recitationUpdateRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: moderateScale(12),
+      paddingVertical: verticalScale(10),
+    },
+    recitationUpdateInfo: {
+      flex: 1,
+      gap: verticalScale(2),
+    },
+    recitationUpdateNote: {
+      fontSize: moderateScale(12),
+      fontFamily: 'Manrope-Regular',
+      color: theme.colors.textSecondary,
+      lineHeight: moderateScale(17),
+    },
+    recitationUpdateError: {
+      fontSize: moderateScale(12),
+      fontFamily: 'Manrope-Regular',
+      color: '#D93829',
+    },
+    recitationUpdateButton: {
+      backgroundColor: theme.colors.text,
+      paddingHorizontal: moderateScale(12),
+      paddingVertical: verticalScale(7),
+      borderRadius: moderateScale(10),
+    },
+    recitationUpdateButtonDisabled: {
+      opacity: 0.45,
+    },
+    recitationUpdateButtonText: {
+      fontSize: moderateScale(12.5),
+      fontFamily: 'Manrope-SemiBold',
+      color: theme.colors.background,
     },
     optionLabel: {
       fontSize: theme.typography.mediumSize, // @ai

@@ -17,11 +17,22 @@ import {
   type RecitationEngine,
 } from './recitationEngine';
 import {unloadSecondLook} from './secondLook/checkWord';
-import {ensureV1Assets, getV1Assets, type V1AssetPaths} from './v1/assets';
+import {
+  commitPendingV1Release,
+  ensureV1Assets,
+  getInstalledV1ModelInfo,
+  getQuarantinedV1Versions,
+  getV1Assets,
+  hasPendingV1Release,
+  installOrUpdateV1Assets,
+  rollbackPendingV1Release,
+  type V1AssetPaths,
+} from './v1/assets';
+import type {DeviceModelPlan} from './v1/compatibility';
 
 /**
  * Which follower a session runs: 'v0' (Tilawa 0.4, the default) or 'v1' (the
- * Tilawa 1.0 preview, chosen on the hidden spike screen).
+ * Tilawa v5+ follower with Cloud OTA manifest updates).
  */
 export type EngineChoice = 'v0' | 'v1';
 
@@ -56,12 +67,18 @@ export interface AcquireCallbacks {
   onLoad: () => void;
 }
 
+export interface UpdateModelCallbacks {
+  onDownload?: (progress: number) => void;
+  onVerify?: () => void;
+  onApply?: () => void;
+}
+
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
 /**
- * Whether the models (~111 MB) still have to be downloaded before use. Only the
+ * Whether the models still have to be downloaded before use. Only the
  * follower's count: nothing waits for the second look's.
  */
 export async function recitationModelNeedsDownload(
@@ -85,6 +102,13 @@ export async function recitationModelOnPhone(
   sizeMb: number;
 }> {
   if (kind === 'v1') {
+    if (typeof getInstalledV1ModelInfo === 'function') {
+      const info = await getInstalledV1ModelInfo();
+      return {
+        downloaded: info.installed,
+        sizeMb: info.sizeMb,
+      };
+    }
     return {
       downloaded: !(await recitationModelNeedsDownload('v1')),
       sizeMb: recitationDownloadMb('v1'),
@@ -135,6 +159,26 @@ async function downloadModel(
   }
 }
 
+async function downloadLatestV1Assets(
+  onDownload: (progress: number) => void,
+): Promise<V1AssetPaths> {
+  if (typeof installOrUpdateV1Assets !== 'function') {
+    return ensureV1Assets(onDownload);
+  }
+  const {fetchRecitationModelManifest} =
+    require('./v1/manifest') as typeof import('./v1/manifest');
+  const {resolveDeviceModelPlan} =
+    require('./v1/compatibility') as typeof import('./v1/compatibility');
+  const [manifest, quarantined] = await Promise.all([
+    fetchRecitationModelManifest(),
+    typeof getQuarantinedV1Versions === 'function'
+      ? getQuarantinedV1Versions()
+      : Promise.resolve(new Set<string>()),
+  ]);
+  const plan = resolveDeviceModelPlan(manifest, {quarantined});
+  return installOrUpdateV1Assets(plan, {onDownload});
+}
+
 // The download and load in progress, shared by every caller, and the
 // callbacks of everyone waiting on it.
 let loading: Promise<RecitationEngine> | null = null;
@@ -163,7 +207,7 @@ async function loadV1Engine(): Promise<RecitationEngine> {
   if (!assets) {
     notify(callbacks => callbacks.onDownload(0));
     try {
-      assets = await ensureV1Assets(progress =>
+      assets = await downloadLatestV1Assets(progress =>
         notify(callbacks => callbacks.onDownload(progress)),
       );
     } catch (error) {
@@ -171,13 +215,38 @@ async function loadV1Engine(): Promise<RecitationEngine> {
     }
     notify(callbacks => callbacks.onLoad());
   }
+  const {createTilawaV1Engine} =
+    require('./v1/engine') as typeof import('./v1/engine');
+
   let created: RecitationEngine;
   try {
     // Loaded only when chosen: the 0.4 follower never pulls in the 1.0 SDK.
-    const {createTilawaV1Engine} =
-      require('./v1/engine') as typeof import('./v1/engine');
     created = await createTilawaV1Engine(assets, msg => listener?.(msg));
+    if (typeof commitPendingV1Release === 'function') {
+      await commitPendingV1Release();
+    }
   } catch (error) {
+    const isPending =
+      typeof hasPendingV1Release === 'function' &&
+      (await hasPendingV1Release());
+    if (isPending && typeof rollbackPendingV1Release === 'function') {
+      console.warn(
+        '[recitation] pending OTA model failed to load; rolling back',
+        error,
+      );
+      const fallback = await rollbackPendingV1Release();
+      if (fallback) {
+        try {
+          created = await createTilawaV1Engine(fallback, msg => listener?.(msg));
+          engine = created;
+          engineKind = 'v1';
+          watchMemory();
+          return created;
+        } catch (rollbackError) {
+          throw new EngineAcquireError('model_load', rollbackError);
+        }
+      }
+    }
     throw new EngineAcquireError('model_load', error);
   }
   engine = created;
@@ -251,6 +320,51 @@ export async function acquireEngine(
     return {engine: await loading, wasLoaded: false};
   } finally {
     waiting.delete(callbacks);
+  }
+}
+
+const POST_UPDATE_IDLE_UNLOAD_MS = 60 * 1000;
+
+/**
+ * Downloads, verifies, atomically swaps, and smoke-loads an updated Tilawa v5+
+ * model plan in ONNX Runtime. If the new release fails ONNX load, it is
+ * automatically rolled back and quarantined while keeping the previous model.
+ */
+export async function updateRecitationModel(
+  plan: DeviceModelPlan,
+  callbacks: UpdateModelCallbacks = {},
+): Promise<{rolledBack: boolean}> {
+  if (busy) {
+    throw new Error('Cannot update recitation model while a take is active');
+  }
+  await unloadRecitationModel();
+
+  const assets = await installOrUpdateV1Assets(plan, {
+    onDownload: callbacks.onDownload,
+    onVerify: callbacks.onVerify,
+  });
+
+  callbacks.onApply?.();
+
+  // Verify the new release actually loads in ONNX Runtime right away so any
+  // incompatible model rolls back & quarantines immediately.
+  const {createTilawaV1Engine} =
+    require('./v1/engine') as typeof import('./v1/engine');
+  try {
+    const created = await createTilawaV1Engine(assets, msg => listener?.(msg));
+    await commitPendingV1Release();
+    engine = created;
+    engineKind = 'v1';
+    watchMemory();
+    scheduleUnload(POST_UPDATE_IDLE_UNLOAD_MS);
+    return {rolledBack: false};
+  } catch (error) {
+    console.warn(
+      '[recitation] OTA model update failed ONNX verification; rolling back',
+      error,
+    );
+    await rollbackPendingV1Release();
+    throw new EngineAcquireError('model_load', error);
   }
 }
 

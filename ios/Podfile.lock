@@ -1,6 +1,8 @@
 PODS:
   - BayaanCar (1.0.0):
     - ExpoModulesCore
+  - BayaanFbank (1.0.0):
+    - ExpoModulesCore
   - BayaanKeyboard (1.0.0):
     - ExpoModulesCore
     - React-Core
@@ -240,6 +242,8 @@ PODS:
     - ReactCommon/turbomodule/core
     - ReactNativeDependencies
     - Yoga
+  - ExpoSecureStore (58.0.2):
+    - ExpoModulesCore
   - ExpoShareIntentModule (9.0.0):
     - ExpoModulesCore
   - ExpoSharing (58.0.21):
@@ -2807,6 +2811,7 @@ PODS:
 
 DEPENDENCIES:
   - BayaanCar (from `../modules/bayaan-car/ios`)
+  - BayaanFbank (from `../modules/bayaan-fbank/ios`)
   - BayaanKeyboard (from `../modules/bayaan-keyboard/ios`)
   - BayaanWidgets (from `../modules/bayaan-widgets/ios`)
   - boost (from `build/rndeps-facades/boost`)
@@ -2847,6 +2852,7 @@ DEPENDENCIES:
   - ExpoNotifications (from `../node_modules/expo-notifications/ios`)
   - ExpoRouter (from `../node_modules/expo-router/ios`)
   - ExpoScreenOrientation (from `../node_modules/expo-screen-orientation/ios`)
+  - ExpoSecureStore (from `../node_modules/expo-secure-store/ios`)
   - ExpoShareIntentModule (from `../node_modules/expo-share-intent/ios`)
   - ExpoSharing (from `../node_modules/expo-sharing/ios`)
   - ExpoSplashScreen (from `../node_modules/expo-splash-screen/ios`)
@@ -2978,6 +2984,8 @@ SPEC REPOS:
 EXTERNAL SOURCES:
   BayaanCar:
     :path: "../modules/bayaan-car/ios"
+  BayaanFbank:
+    :path: "../modules/bayaan-fbank/ios"
   BayaanKeyboard:
     :path: "../modules/bayaan-keyboard/ios"
   BayaanWidgets:
@@ -3058,6 +3066,8 @@ EXTERNAL SOURCES:
     :path: "../node_modules/expo-router/ios"
   ExpoScreenOrientation:
     :path: "../node_modules/expo-screen-orientation/ios"
+  ExpoSecureStore:
+    :path: "../node_modules/expo-secure-store/ios"
   ExpoShareIntentModule:
     :path: "../node_modules/expo-share-intent/ios"
   ExpoSharing:
@@ -3298,6 +3308,7 @@ EXTERNAL SOURCES:
 
 SPEC CHECKSUMS:
   BayaanCar: 61579859b861a8460d5edaf3a962d43efdba4e13
+  BayaanFbank: faaa877fcf64186d14daae0bb1d7adab80cf2c1a
   BayaanKeyboard: 4f8a866e2d0c920709d3eabe7be01ccd155a4d8c
   BayaanWidgets: 393454ec6630b0903957462f90e8bd6e42df19f6
   boost: 8502bfdc46e2804408af2e163049ece181009af4
@@ -3331,13 +3342,14 @@ SPEC CHECKSUMS:
   ExpoLinking: c4c98c2c889e183ab2cdd95c5d0739a3e187e6c0
   ExpoLocalization: ed930f5d68e7b3c2073a04787358839e1a8e1680
   ExpoLogBox: 624d64042d73abe0dc230a24b1a9f835adb2cec9
-  ExpoModulesCore: 55bad878a1243b56834e199703f9fa5ba338e57b
+  ExpoModulesCore: c9cd360727598fac17542d88c57283d2538e7743
   ExpoModulesJSI: 0c41d2327b3002cc736e81465a3e5e55b6d93b94
   ExpoModulesWorklets: e010ffcda2ad799980848396501c9cd2bea18ef5
   ExpoModulesWorkletsAdapter: a6e39a91d3e3b043a42872ad410e4f4b488dc68a
   ExpoNotifications: 490c89589ecd1df1c014f569d833b650b44deac2
   ExpoRouter: f9bcec9be9c8faf06cac2c5fb3b00fc570f9491b
   ExpoScreenOrientation: 6d18aac397d3adcf8397cf10742d435b163ae03f
+  ExpoSecureStore: 64e1fe78b5b0a1edb61beff044bb2cad03084f9c
   ExpoShareIntentModule: def6f9d4d3adf52a0079a0debf860f48de415c91
   ExpoSharing: 9357d62bd6b4ee872aa57d5f03f0d700dfcaf0ca
   ExpoSplashScreen: e60a9120f4e05377f92278b0c94cfb0ef39eb351

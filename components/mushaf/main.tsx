@@ -92,6 +92,7 @@ import type {RewayahId} from '@/services/rewayah/RewayahIdentity'; // @ai
 import {useMushafAutoPageTurn} from '@/hooks/useMushafAutoPageTurn';
 import {MushafPlayerBar} from './MushafPlayerBar';
 import {useRecitationFollowAlong} from './RecitationMicButton';
+import {RecitationModelUpdateBanner} from './RecitationModelUpdateBanner';
 import SkiaPage from './skia/SkiaPage';
 import QCFPage, {type QCFPageFrame} from './qcf/QCFPage';
 import {useDrawsQCF} from './qcf/useDrawsQCF'; // @ai
@@ -2303,6 +2304,22 @@ export default function MushafViewer({
           )}
           {/* @ai-end */}
 
+          {/* Non-intrusive Cloud OTA recitation model update banner (only shown when a newer compatible model is ready and recitation is idle) */}
+          <Animated.View
+            style={[
+              styles.modelUpdateBannerLayer,
+              overlayAnimatedStyle,
+              {
+                bottom:
+                  (USE_GLASS ? insets.bottom + moderateScale(66) : insets.bottom + moderateScale(78)),
+                left: Math.max(insets.left, moderateScale(16)),
+                right: Math.max(insets.right, moderateScale(16)),
+              },
+            ]}
+            pointerEvents={isImmersive ? 'none' : 'box-none'}>
+            <RecitationModelUpdateBanner />
+          </Animated.View>
+
           {/* ================================================================ */}
           {/* Normal mode bottom bar — non-glass (iOS 26 uses Stack.Toolbar)  */}
           {/* ================================================================ */}
@@ -2457,6 +2474,10 @@ const styles = StyleSheet.create({
   },
   glassFallbackBannerCard: {
     marginBottom: 0,
+  },
+  modelUpdateBannerLayer: {
+    position: 'absolute',
+    zIndex: 11,
   },
   // @ai-end
 });

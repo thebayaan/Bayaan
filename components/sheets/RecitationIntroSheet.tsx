@@ -9,6 +9,7 @@ import Color from 'color';
 import {useTranslation} from 'react-i18next';
 import {recitationDownloadMb} from '@/constants/recitation';
 import {useMushafSettingsStore} from '@/store/mushafSettingsStore';
+import {useRecitationModelUpdateStore} from '@/store/recitationModelUpdateStore';
 import {useTheme} from '@/hooks/useTheme';
 import {formatNumber} from '@/i18n/format';
 import {Theme} from '@/utils/themeUtils';
@@ -33,13 +34,16 @@ export const RecitationIntroSheet = (
   const sheetBottomPadding = useSheetBottomPadding(moderateScale(40));
   const {t} = useTranslation('sheets');
   const follower = useMushafSettingsStore(s => s.recitationEngine);
+  const planSizeMb = useRecitationModelUpdateStore(s => s.planSizeMb);
+  const downloadSizeMb =
+    follower === 'v1' ? planSizeMb : recitationDownloadMb(follower);
   const points: readonly IntroPoint[] = [
     {icon: 'book-open', text: t('recitationIntro.follows')},
     {icon: 'lock', text: t('recitationIntro.private')},
     {
       icon: 'download',
       text: t('recitationIntro.download', {
-        size: formatNumber(recitationDownloadMb(follower)),
+        size: formatNumber(downloadSizeMb),
       }),
     },
     {icon: 'info', text: t('recitationIntro.hafs')},

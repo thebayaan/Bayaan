@@ -1,7 +1,7 @@
 // @ai-generated
 import {AppState} from 'react-native';
 import {router} from 'expo-router';
-import {SheetManager} from 'react-native-actions-sheet';
+import {showSheet} from '@/components/sheets/sheetControl';
 import {
   endWhichAyahActivities,
   type WhichAyahActivityState,
@@ -233,7 +233,7 @@ export async function startQuickIdentify(
   }
   if (await recitationModelNeedsDownload()) {
     if (background) endActivity('openApp');
-    else void SheetManager.show('which-ayah');
+    else void showSheet('which-ayah');
     return !background;
   }
   if (background && !(await micPermissionGranted())) {

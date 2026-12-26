@@ -1,6 +1,6 @@
 // @ai-generated
 import {AppState} from 'react-native';
-import {SheetManager} from 'react-native-actions-sheet';
+import {showSheet} from '@/components/sheets/sheetControl';
 import {router} from 'expo-router';
 import {
   AYAH_IDENTIFY_IDLE,
@@ -8,8 +8,8 @@ import {
 } from '@/store/ayahIdentifyStore';
 import {useQuickIdentifyStore} from '@/store/quickIdentifyStore';
 
-jest.mock('react-native-actions-sheet', () => ({
-  SheetManager: {show: jest.fn(() => Promise.resolve())},
+jest.mock('@/components/sheets/sheetControl', () => ({
+  showSheet: jest.fn(() => Promise.resolve()),
 }));
 jest.mock('expo-router', () => ({router: {push: jest.fn()}}));
 
@@ -140,7 +140,7 @@ describe('quick Which ayah?', () => {
   it('asks first, in the sheet, before the model is downloaded', async () => {
     mockNeedsDownload = true;
     expect(await startQuickIdentify()).toBe(true);
-    expect(SheetManager.show).toHaveBeenCalledWith('which-ayah');
+    expect(showSheet).toHaveBeenCalledWith('which-ayah');
     expect(mockStart).not.toHaveBeenCalled();
   });
 
@@ -221,7 +221,7 @@ describe('quick Which ayah?', () => {
       mockMicAllowed = false;
       expect(await startQuickIdentify({background: true})).toBe(false);
       expect(mockStart).not.toHaveBeenCalled();
-      expect(SheetManager.show).not.toHaveBeenCalled();
+      expect(showSheet).not.toHaveBeenCalled();
       expect(mockEndActivities).toHaveBeenCalledTimes(2);
       expect(mockEndActivities).toHaveBeenLastCalledWith(
         expect.objectContaining({phase: 'openApp'}),
