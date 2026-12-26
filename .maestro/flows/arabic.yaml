@@ -1,0 +1,67 @@
+# The app in Arabic, right to left.
+appId: com.bayaan.app
+---
+- runFlow: ../common/launch.yaml
+- runFlow:
+    file: ../common/visit.yaml
+    env:
+      LINK: 'bayaan://language'
+      NAME: language
+- tapOn: 'العربية'
+- tapOn:
+    text: 'Restart|Open Settings|OK'
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 10000
+# Start it again in case the in-app restart did not bring it back.
+- stopApp
+- launchApp
+- extendedWaitUntil:
+    visible: 'الرئيسية'
+    timeout: 90000
+    optional: true
+- takeScreenshot: ar-home
+- tapOn:
+    text: 'السور'
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: ar-tab-surahs
+- tapOn:
+    text: 'بحث'
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: ar-tab-search
+- tapOn:
+    text: 'مكتبتي'
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: ar-tab-collection
+- tapOn:
+    text: 'الإعدادات'
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: ar-tab-settings
+- runFlow:
+    file: ../common/visit.yaml
+    env:
+      LINK: 'bayaan://mushaf?page=3'
+      NAME: ar-mushaf-3
+- runFlow:
+    file: ../common/visit.yaml
+    env:
+      LINK: 'bayaan://mushaf-settings'
+      NAME: ar-mushaf-settings
+- runFlow:
+    file: ../common/visit.yaml
+    env:
+      LINK: 'bayaan://collection/playlists'
+      NAME: ar-playlists
+- runFlow:
+    file: ../common/visit.yaml
+    env:
+      LINK: 'bayaan://reciter/browse'
+      NAME: ar-browse

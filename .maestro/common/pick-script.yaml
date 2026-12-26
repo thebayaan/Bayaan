@@ -16,9 +16,17 @@ appId: com.bayaan.app
     env:
       LINK: 'bayaan://mushaf-settings'
       NAME: settings-before-${SCRIPT}
+# The row is below the fold on a phone.
+- scrollUntilVisible:
+    element:
+      text: 'Mushaf text.*'
+    direction: DOWN
+    centerElement: true
+    timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 8000
 - tapOn:
     text: 'Mushaf text.*'
-    optional: true
 - waitForAnimationToEnd:
     timeout: 8000
 - takeScreenshot: script-picker-${SCRIPT}
@@ -27,10 +35,8 @@ appId: com.bayaan.app
       text: '${SCRIPT}.*'
     direction: DOWN
     timeout: 20000
-    optional: true
 - tapOn:
     text: '${SCRIPT}.*'
-    optional: true
 - waitForAnimationToEnd:
     timeout: 15000
 - takeScreenshot: picked-${SCRIPT}

@@ -4,11 +4,14 @@ appId: com.bayaan.app
 ---
 - runFlow: ../common/launch.yaml
 - runFlow:
+    file: ../common/pick-script.yaml
+    env:
+      SCRIPT: 'Madani 1421'
+- runFlow:
     file: ../common/visit.yaml
     env:
       LINK: 'bayaan://mushaf?page=254'
-      NAME: madani1421-254-opened
-- takeScreenshot: madani1421-254
+      NAME: madani1421-254
 - runFlow:
     file: ../common/pick-script.yaml
     env:
@@ -27,13 +30,3 @@ appId: com.bayaan.app
     env:
       LINK: 'bayaan://mushaf?page=586&edition=indopak'
       NAME: indopak-586
-- takeScreenshot: indopak-586-settled
-- runFlow:
-    file: ../common/pick-script.yaml
-    env:
-      SCRIPT: 'IndoPak'
-- runFlow:
-    file: ../common/visit.yaml
-    env:
-      LINK: 'bayaan://mushaf?page=610&edition=indopak'
-      NAME: indopak-610

@@ -1,0 +1,87 @@
+# Screens changed by the release fixes.
+appId: com.bayaan.app
+---
+- runFlow: ../common/launch.yaml
+# Phone search resolves page, juz and verse references.
+- tapOn: 'Search'
+- waitForAnimationToEnd:
+    timeout: 8000
+- tapOn:
+    text: 'Surahs, reciters, ayahs'
+    optional: true
+- inputText: 'page 42'
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: search-page-42
+- eraseText: 20
+- inputText: 'juz 30'
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: search-juz-30
+- eraseText: 20
+- hideKeyboard
+# The view, sort and filter menus.
+- runFlow:
+    file: ../common/visit.yaml
+    env:
+      LINK: 'bayaan://collection/playlists'
+      NAME: playlists
+- tapOn:
+    text: 'View and sort'
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: playlists-view-menu
+- tapOn:
+    point: '50%,10%'
+- runFlow:
+    file: ../common/visit.yaml
+    env:
+      LINK: 'bayaan://reciter/browse'
+      NAME: browse-reciters
+- tapOn:
+    text: 'View and sort'
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: browse-view-menu
+- tapOn:
+    point: '50%,10%'
+# Word-by-word meanings language.
+- runFlow:
+    file: ../common/visit.yaml
+    env:
+      LINK: 'bayaan://mushaf-settings'
+      NAME: mushaf-settings
+- scrollUntilVisible:
+    element:
+      text: 'Word details.*'
+    direction: DOWN
+    centerElement: true
+    timeout: 30000
+- tapOn: 'Word details.*'
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: word-details
+# IndoPak: the Listen sheet's Juz preset on a page of juz 30.
+- runFlow:
+    file: ../common/pick-script.yaml
+    env:
+      SCRIPT: 'IndoPak'
+- runFlow:
+    file: ../common/visit.yaml
+    env:
+      LINK: 'bayaan://mushaf?page=600&edition=indopak'
+      NAME: indopak-600
+- tapOn:
+    text: 'Playback options'
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 10000
+- takeScreenshot: listen-sheet
+- tapOn:
+    text: 'Juz'
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: listen-juz-30
