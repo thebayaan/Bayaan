@@ -402,7 +402,7 @@ xcodebuild test-without-building \
   ARCHS=arm64 ONLY_ACTIVE_ARCH=YES \
   CODE_SIGNING_ALLOWED=NO \
   COMPILER_INDEX_STORE_ENABLE=NO \
-  2>&1 | tee "$OUT/xcodebuild.log" | grep --line-buffered -E "^Test (Case|Suite) |: error: |TEST EXECUTE|^by hand: |^memory: "
+  2>&1 | tee "$OUT/xcodebuild.log" | grep --line-buffered -E "^Test (Case|Suite) |: error: |TEST EXECUTE|^by hand: |^memory: |^TAP LOST: "
 status=${PIPESTATUS[0]}
 kill "$watcher" "$helper" "$listener" 2>/dev/null
 wait "$watcher" "$helper" "$listener" 2>/dev/null
