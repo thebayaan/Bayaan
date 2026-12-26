@@ -399,6 +399,8 @@ extension AppWalkBrowseUITests {
         tap(button("Mushaf settings"), "the Mushaf settings button")
         let fonts = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'settings_format_'"))
         scrollTo(fonts.element(boundBy: 1), "the list of fonts", swipes: 25)
+        // At its end the list is still springing back, and a finger put on it then is not a swipe's start.
+        waitForStillScreen()
         let chosen = { fonts.allElementsBoundByIndex.first(where: \.isSelected)?.identifier ?? "none" }
         let before = chosen()
         require(before != "none", "a chosen font")
