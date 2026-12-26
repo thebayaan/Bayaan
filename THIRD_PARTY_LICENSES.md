@@ -46,6 +46,10 @@ Additional licensing:
 - **DigitalKhatt IndoPak** (`data/mushaf/indopak/DigitalKhattIndoPak.otf`) — SIL Open Font License 1.1 (the font's licence, name IDs 13 and 14: "This Font Software is licensed under the SIL Open Font License, Version 1.1.", at http://scripts.sil.org/OFL). Its copyright notice (name ID 0) begins "Copyright (c) 2024 Amine Anane" and names, after it, a second 2024 copyright holder, a company; the font file carries the full notice. From DigitalKhatt (https://github.com/DigitalKhatt). The mushaf page of the IndoPak option draws its text with it (see *IndoPak text and justification* below).
 - **surah_names / surah_names_2** — Custom glyphs bundled with this project
 
+## Icons
+
+- **settings-2** (`components/ActionIcons.tsx`, the iOS reader options icon) from Lucide: ISC License, © Lucide Contributors (https://lucide.dev/license)
+
 ## Qur'an texts of the other rewayat
 
 The word text of the seven non-Hafs rewayah databases (`data/mushaf/digitalkhatt/dk_words_<id>.db`: Warsh, Qalun, al-Bazzi, Qunbul, al-Duri, al-Susi, Shu'bah), the highlight and verse-map files derived from it (`<id>-diff.json`, `<id>-versemap.json`), the per-word readings index built from those files (`dk_readings.db`, which repeats words of these texts) and the basmala files (`<id>-basmala.json`) come from the official Uthmanic riwayah texts of the **King Fahd Glorious Qur'an Printing Complex** (KFGQPC, https://qurancomplex.gov.sa), version 2.x; the basmala lines come from KFGQPC's signed Word typesetting of each riwayah. The exact files and their checksums are listed in `scripts/rewayah/sources/SOURCES.md` and `scripts/rewayah/sources/sources.lock.json`. The text is used as published; the only changes are the display adaptations listed in `docs/features/rewayat.md`, needed because the Digital Khatt font cannot draw some riwayah marks. The word rows and page layout these texts are placed into come from Digital Khatt (above).
