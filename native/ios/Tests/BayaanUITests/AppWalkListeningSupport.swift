@@ -251,6 +251,7 @@ extension AppWalkCase {
     func dragToTopOfQueue(row: Int) {
         let handles = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Reorder'"))
         see(handles.element(boundBy: row), "the handle of row \(row + 1) in the queue")
+        scrollQueueClearOfControls(handles.element(boundBy: row))
         func point(_ row: Int, _ height: CGFloat) -> XCUICoordinate {
             handles.element(boundBy: row).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: height))
         }
@@ -259,14 +260,17 @@ extension AppWalkCase {
 
     func chooseInQueue(_ option: String, row: Int) {
         let more = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'queue_row_more_'")).element(boundBy: row)
-        // On a phone the controls lie over the lower rows and would take the tap.
-        let controls = element("player_love_button")
-        if UIDevice.current.userInterfaceIdiom == .phone, controls.exists, more.exists {
-            for _ in 0..<4 where more.frame.maxY > controls.frame.minY - 24 {
-                dragQueue(from: 0.5, to: 0.38)
-            }
-        }
+        scrollQueueClearOfControls(more)
         tap(more, "the options of row \(row + 1) in the queue")
         tap(menuOption(option), "\(option) in the queue")
+    }
+
+    /// On a phone the player's controls lie over the lower rows and would take a tap or a drag meant for them.
+    private func scrollQueueClearOfControls(_ part: XCUIElement) {
+        let controls = element("player_love_button")
+        guard UIDevice.current.userInterfaceIdiom == .phone, controls.exists, part.exists else { return }
+        for _ in 0..<4 where part.frame.maxY > controls.frame.minY - 24 {
+            dragQueue(from: 0.5, to: 0.38)
+        }
     }
 }

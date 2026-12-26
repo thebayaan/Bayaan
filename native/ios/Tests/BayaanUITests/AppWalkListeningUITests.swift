@@ -79,11 +79,11 @@ final class AppWalkListeningUITests: AppWalkCase {
 
     // MARK: - Queue
 
-    /// On GitHub's runners the first drag that a booted simulator is asked for has mostly lifted the row without
-    /// following the finger, on this phone as on the iPad (`AppWalkListeningMorePadUITests`). That points to the
-    /// simulator without proving it. So one drag that should move its row comes ahead of the flow, which starts the
-    /// app again: the drag that the flow checks is still the first that its app is given. The line says what the
-    /// simulator's first one did.
+    /// On GitHub's runners the first drags that a booted simulator is asked for have mostly lifted the row without
+    /// following the finger in time, on this phone as on the iPad (`AppWalkListeningMorePadUITests`). That points to
+    /// the simulator without proving it. So drags that should move their row come ahead of the flow, until one has or
+    /// three have not, and the flow then starts the app again: the drag that the flow checks is still the first that
+    /// its app is given. The lines say what those drags did.
     private func spendTheSimulatorsFirstDrag() {
         openMishary()
         showShortSurahs()
@@ -93,11 +93,14 @@ final class AppWalkListeningUITests: AppWalkCase {
         tap(playPause, "Pause")
         tap(element("player_queue_button"), "Queue in the player")
         require(waitUntil(15) { upNext().count > 1 }, "surahs up next, not \(upNext())")
-        let second = upNext()[1]
-        dragToTopOfQueue(row: 1)
-        let moved = waitUntil(10) { upNext().first == second }
-        print("by hand: the simulator's first drag \(moved ? "moved the row" : "did NOT move the row")")
-        waitForStillScreen()
+        for attempt in 1...3 {
+            let second = upNext()[1]
+            dragToTopOfQueue(row: 1)
+            let moved = waitUntil(10) { upNext().first == second }
+            print("by hand: drag \(attempt) ahead of the flow \(moved ? "moved the row" : "did NOT move the row")")
+            waitForStillScreen()
+            if moved { break }
+        }
     }
 
     func testC_Queue() {
@@ -121,7 +124,11 @@ final class AppWalkListeningUITests: AppWalkCase {
             waitForStillScreen()
             shot(appearance == .dark ? "head-dark" : "head-light")
             let paper = color(x: 0.01, y: 0.4).reduce(0, +)
-            note((paper < 300) == (appearance == .dark), "the queue is not \(appearance == .dark ? "dark" : "light"): \(paper) of 765")
+            // The words, and with them the visit to Settings, are only made when the look is wrong.
+            note(
+                (paper < 300) == (appearance == .dark),
+                "the queue is not \(appearance == .dark ? "dark" : "light"): \(paper) of 765; \(looksOnAVisitToSettings())"
+            )
             let window = app.windows.firstMatch.frame.height
             let head = color(x: 0.01, y: element("queue_repeat_chip").frame.midY / window)
             let list = color(x: 0.01, y: element("queue_nothing_next").frame.midY / window)
@@ -164,6 +171,23 @@ final class AppWalkListeningUITests: AppWalkCase {
         requirePlaying("after the jump")
         shot("jumped")
         report()
+    }
+
+    /// Whether iOS itself changed, which `AppWalkUITests.testE2_AutoFollowsTheSystem` asks too: a simulator whose
+    /// Settings app kept its look says nothing about Bayaan. The queue is read again after the way back. Each
+    /// number is a colour's parts added up, of 765.
+    private func looksOnAVisitToSettings() -> String {
+        let settings = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
+        settings.activate()
+        let isOpen = settings.wait(for: .runningForeground, timeout: 20)
+        waitForStillScreen()
+        shot("ios-settings")
+        let ofSettings = color(x: 0.01, y: 0.4).reduce(0, +)
+        app.activate()
+        require(app.wait(for: .runningForeground, timeout: 20), "Bayaan in front again")
+        waitForStillScreen()
+        let ofQueue = color(x: 0.01, y: 0.4).reduce(0, +)
+        return "the Settings app of iOS \(isOpen ? "is \(ofSettings)" : "did not open"), the queue back in front \(ofQueue)"
     }
 
     // MARK: - Repeat and shuffle
