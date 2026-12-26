@@ -356,6 +356,66 @@ def restart():
     expect(not missing, f"gone after a restart: {', '.join(missing)}")
 
 
+def screen_shapes(command, seconds=12):
+    """Runs a command on the phone and then watches how the screen is held: "wide" or "high", every change once."""
+    shell(command, timeout=90)
+    seen = shell(
+        f"end=$(($(date +%s) + {seconds})); while [ $(date +%s) -lt $end ]; do "
+        "dumpsys window displays | grep -m1 -oE 'cur=[0-9]+x[0-9]+'; sleep 0.2; done",
+        timeout=90,
+    )
+    shapes = ["wide" if int(w) > int(h) else "high" for w, h in re.findall(r"cur=(\d+)x(\d+)", seen)]
+    expect(len(shapes) > 10, f"Android does not tell the size of the screen: '{seen[:200]}'")
+    return [shape for n, shape in enumerate(shapes) if n == 0 or shape != shapes[n - 1]]
+
+
+def held(sideways):
+    adb("emu", "sensor", "set", "acceleration", "9.81:0:0" if sideways else "0:9.81:0")
+
+
+def small_tablet():
+    """A tablet of just 600 dp turns once when it is held sideways and stays so. A phone does not turn.
+
+    Before Android 15 an app is told a height without the system's bars, by which this tablet is a phone sideways.
+    """
+    start = f"am force-stop {PACKAGE}; am start -n {ACTIVITY}"
+    auto = shell("settings get system accelerometer_rotation").strip()
+    wrong = []
+
+    def watch(name, command, allowed):
+        shapes = screen_shapes(command)
+        print(f"        {name}: {' > '.join(shapes)}", flush=True)
+        if shapes not in allowed:
+            wrong.append(f"{name}: {' > '.join(shapes)}")
+
+    try:
+        shell("wm size 1200x1920; wm density 320; settings put system accelerometer_rotation 1")
+        held(sideways=True)
+        time.sleep(5)
+        # The home screen may be sideways already, and an app opens upright until it runs.
+        watch("tablet sideways, Home", start, (["wide"], ["high", "wide"], ["wide", "high", "wide"]))
+        find("Home", 40)
+        save("small-tablet-home")
+        sidebar = [e for e in elements() if e.says("Settings") and e.box[2] < 600]
+        expect(sidebar or wrong, "sideways it has no sidebar")
+        link = f"am start -a android.intent.action.VIEW -d 'bayaan://settings' {PACKAGE}"
+        watch("tablet sideways, Settings", link, (["wide"],))
+        save("small-tablet-settings")
+        held(sideways=False)
+        watch("tablet upright again", "true", (["high"], ["wide", "high"]))
+        save("small-tablet-upright")
+
+        shell(f"am force-stop {PACKAGE}; wm size reset; wm density reset")
+        held(sideways=True)
+        time.sleep(5)
+        watch("phone sideways", start, (["high"],))
+        save("phone-held-sideways")
+    finally:
+        held(sideways=False)
+        shell(f"wm size reset; wm density reset; settings put system accelerometer_rotation {auto if auto in ('0', '1') else 1}")
+    expect(not wrong, "; ".join(wrong))
+
+
 FLOWS = [
     listen,
     bookmark,
@@ -465,7 +525,9 @@ def main():
     if len(sys.argv) < 2:
         print(__doc__, file=sys.stderr)
         return 1
-    return run(FLOWS)
+    # From Android 15 on the height an app is told holds the system's bars.
+    older = int(shell("getprop ro.build.version.sdk").strip() or 0) < 35
+    return run([*FLOWS, small_tablet] if older else FLOWS)
 
 
 if __name__ == "__main__":
