@@ -22,10 +22,10 @@ jest.mock('@/hooks/useTheme', () => ({
 }));
 jest.mock('@expo/vector-icons', () => ({Feather: () => null}));
 jest.mock('@/components/ReciterImage', () => ({ReciterImage: () => null}));
-jest.mock('@/components/SearchInput', () => {
+jest.mock('@/components/search/SearchField', () => {
   const {TextInput} = jest.requireActual('react-native');
   return {
-    SearchInput: (props: {
+    SearchField: (props: {
       value: string;
       onChangeText: (s: string) => void;
       placeholder: string;
@@ -42,7 +42,36 @@ jest.mock('@/hooks/useBottomInset', () => ({useBottomInset: () => 0}));
 jest.mock('expo-router/react-navigation', () => ({useHeaderHeight: () => 0}));
 jest.mock('@/hooks/useGlassProps', () => ({USE_GLASS: false}));
 jest.mock('@/utils/haptics', () => ({lightHaptics: jest.fn()}));
-jest.mock('expo-router', () => ({useFocusEffect: () => undefined}));
+// @ai-start
+const mockSetOptions = jest.fn();
+jest.mock('expo-router', () => ({
+  useFocusEffect: () => undefined,
+  useNavigation: () => ({setOptions: mockSetOptions}),
+}));
+jest.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0}),
+}));
+jest.mock('@/components/search/SearchHeader', () => {
+  const {TextInput} = jest.requireActual('react-native');
+  return {
+    SEARCH_HEADER_ROW_HEIGHT: 44,
+    useHideHeaderWhileSearching: (searching: boolean) =>
+      mockSetOptions({headerShown: !searching}),
+    SearchHeader: (props: {
+      value: string;
+      onChangeText: (s: string) => void;
+      placeholder: string;
+    }) => (
+      <TextInput
+        testID="search-header"
+        value={props.value}
+        onChangeText={props.onChangeText}
+        placeholder={props.placeholder}
+      />
+    ),
+  };
+});
+// @ai-end
 jest.mock('expo-audio', () => ({createAudioPlayer: jest.fn()}));
 jest.mock('@/services/player/store/playerStore', () => ({
   usePlayerStore: {getState: () => ({playback: {state: 'paused'}})},
@@ -178,3 +207,20 @@ it('switches between playing the default and asking each time', () => {
   expect(useSettings.getState().askEveryTime).toBe(false);
   expect(useSettings.getState().defaultReciterSelection).toBe('useDefault');
 });
+
+// @ai-start
+it('opens search mode from the field: the capsule replaces the header', () => {
+  const screen = render();
+  expect(screen.root.findAllByProps({testID: 'search-header'})).toHaveLength(0);
+  const field = screen.root.find(
+    n => n.props.accessibilityRole === 'search' && !!n.props.onPress,
+  );
+  act(() => field.props.onPress());
+  expect(mockSetOptions).toHaveBeenLastCalledWith({headerShown: false});
+  const header = screen.root.findByProps({testID: 'search-header'});
+  act(() => header.props.onChangeText('Minshawi'));
+  expect(texts(screen, 'Al-Minshawi')).toHaveLength(1);
+  // The hero and the rest of the page step aside while searching.
+  expect(texts(screen, 'Ask each time')).toHaveLength(0);
+});
+// @ai-end

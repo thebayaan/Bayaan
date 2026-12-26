@@ -59,7 +59,7 @@
     "reciterOptions": "خيارات {{name}}"
   },
   "search": {
-    "placeholder": "ابحث عن سورة أو قارئ أو آية",
+    "placeholder": "سور، قرّاء، آيات",
     "recentSearches": "عمليات البحث الأخيرة",
     "noRecent": "لا توجد عمليات بحث حديثة",
     "noRecentHint": "سيظهر سجل البحث هنا",
@@ -114,7 +114,30 @@
     "uploadedReciter_two": "قارئك · تلاوتان",
     "uploadedReciter_few": "قارئك · {{n}} تلاوات",
     "uploadedReciter_many": "قارئك · {{n}} تلاوة",
-    "uploadedReciter_other": "قارئك · {{n}} تلاوة"
+    "uploadedReciter_other": "قارئك · {{n}} تلاوة",
+    "sections": {
+      "goTo": "الانتقال إلى",
+      "recitations": "التلاوات",
+      "themes": "المواضيع",
+      "collections": "في مكتبتك"
+    },
+    "filter": {
+      "title": "الفلاتر",
+      "addFilter": "فلتر",
+      "addAsFilter": "أضف «{{label}}» كفلتر",
+      "hiddenBy": "مخفي بسبب {{filters}}: {{kinds}}",
+      "rewaya": "الرواية",
+      "style": "الأسلوب",
+      "collection": "المجموعة",
+      "favourite": "المفضلة",
+      "followAlong": "المتابعة مع التلاوة",
+      "place": "النزول",
+      "juz": "الجزء",
+      "teacher": "الشيخ",
+      "student": "التلميذ",
+      "tags": "الوسوم",
+      "hasPhoto": "بصورة"
+    }
   },
   "systemPlaylist": {
     "invalidId": "معرّف قائمة التشغيل غير صالح",

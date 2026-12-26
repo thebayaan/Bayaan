@@ -20,17 +20,13 @@ import ActionSheet from '@/components/sheets/AdaptiveActionSheet';
 import {SheetFooter, SheetScrollView} from './SheetGestures';
 import Color from 'color';
 import {Feather} from '@expo/vector-icons';
-import {SearchIcon} from '@/components/ActionIcons'; // @ai
+import {SearchField} from '@/components/search/SearchField'; // @ai
 import {useUploadsStore} from '@/store/uploadsStore';
-import {
-  searchSurahs,
-  getSurahById,
-  getReciterName,
-} from '@/services/dataService';
+import {getSurahById, getReciterName} from '@/services/dataService';
 import {surahGlyphMap} from '@/utils/surahGlyphMap';
 import {RECITERS} from '@/data/reciterData';
-import {rankReciters} from '@/utils/search/catalog'; // @ai
-import {createSearchIndex} from '@/utils/search/createSearchIndex'; // @ai
+import {rankReciters, rankSurahs} from '@/utils/search/catalog'; // @ai
+import {rankList} from '@/utils/search/filterList'; // @ai
 import type {Surah} from '@/data/surahData';
 import type {UploadedRecitation} from '@/types/uploads';
 import {
@@ -55,6 +51,10 @@ import {
 import {hideSheet} from '@/components/sheets/sheetControl'; // @ai
 import {useSheetBottomPadding} from '@/components/sheets/useSheetBottomPadding'; // @ai
 // @ai-end
+
+const CUSTOM_RECITER_FIELDS = [
+  {get: (reciter: {name: string}) => reciter.name, weight: 1},
+] as const;
 
 type RecitationType = 'surah' | 'other';
 
@@ -369,7 +369,7 @@ export const OrganizeRecitationSheet = (
 
   const surahResults = useMemo(() => {
     if (!surahQuery.trim()) return [];
-    return searchSurahs(surahQuery).slice(0, 8);
+    return rankSurahs(surahQuery).slice(0, 8);
   }, [surahQuery]);
 
   const selectedSurah = useMemo(() => {
@@ -426,21 +426,17 @@ export const OrganizeRecitationSheet = (
   const [showReciterResults, setShowReciterResults] = useState(false);
 
   // @ai-start
-  const customReciterIndex = useMemo(
-    () =>
-      createSearchIndex(customReciters, {
-        fields: [{get: reciter => reciter.name, weight: 1}],
-      }),
-    [customReciters],
-  );
-
   const reciterResults = useMemo(() => {
     if (!reciterQuery.trim()) return {system: [], custom: []};
     return {
       system: rankReciters(reciterQuery).slice(0, 5),
-      custom: customReciterIndex.search(reciterQuery, 3).map(hit => hit.item),
+      custom: rankList(
+        customReciters,
+        reciterQuery,
+        CUSTOM_RECITER_FIELDS,
+      ).slice(0, 3),
     };
-  }, [reciterQuery, customReciterIndex]);
+  }, [reciterQuery, customReciters]);
   // @ai-end
 
   const hasReciterResults =
@@ -530,6 +526,7 @@ export const OrganizeRecitationSheet = (
         style={styles.scrollView}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
         onContentSizeChange={handleContentSizeChange}
         contentContainerStyle={[
           styles.contentContainer,
@@ -616,35 +613,21 @@ export const OrganizeRecitationSheet = (
               </View>
             ) : (
               <>
-                <View style={styles.searchInputContainer}>
-                  <SearchIcon
-                    size={moderateScale(14)}
-                    color={theme.colors.textSecondary}
-                  />
-                  <TextInput
-                    style={styles.searchInput}
-                    placeholder={t('organize.searchSurahs')}
-                    placeholderTextColor={Color(theme.colors.textSecondary)
-                      .alpha(0.5)
-                      .toString()}
-                    value={surahQuery}
-                    onChangeText={text => {
-                      setSurahQuery(text);
-                      setShowSurahResults(true);
-                    }}
-                    onFocus={() => {
-                      setShowSurahResults(true);
-                      scrollToSection(surahSectionY);
-                    }}
-                    onBlur={() => {
-                      activeSectionRef.current = null;
-                    }}
-                    keyboardAppearance="dark"
-                    returnKeyType="search"
-                    autoCapitalize="none"
-                    autoCorrect={false}
-                  />
-                </View>
+                <SearchField
+                  placeholder={t('organize.searchSurahs')}
+                  value={surahQuery}
+                  onChangeText={text => {
+                    setSurahQuery(text);
+                    setShowSurahResults(true);
+                  }}
+                  onFocus={() => {
+                    setShowSurahResults(true);
+                    scrollToSection(surahSectionY);
+                  }}
+                  onBlur={() => {
+                    activeSectionRef.current = null;
+                  }}
+                />
                 {showSurahResults && surahResults.length > 0 && (
                   <View style={styles.resultsList}>
                     {surahResults.map(surah => (
@@ -793,37 +776,23 @@ export const OrganizeRecitationSheet = (
               </View>
             ) : (
               <>
-                <View style={styles.searchInputContainer}>
-                  <SearchIcon
-                    size={moderateScale(14)}
-                    color={theme.colors.textSecondary}
-                  />
-                  <TextInput
-                    style={styles.searchInput}
-                    placeholder={t('organize.searchReciters')}
-                    placeholderTextColor={Color(theme.colors.textSecondary)
-                      .alpha(0.5)
-                      .toString()}
-                    value={reciterQuery}
-                    onChangeText={text => {
-                      setReciterQuery(text);
-                      setShowReciterResults(true);
-                    }}
-                    onFocus={() => {
-                      reciterInputFocused.current = true;
-                      setShowReciterResults(true);
-                      scrollToSection(reciterSectionY);
-                    }}
-                    onBlur={() => {
-                      reciterInputFocused.current = false;
-                      activeSectionRef.current = null;
-                    }}
-                    keyboardAppearance="dark"
-                    returnKeyType="search"
-                    autoCapitalize="words"
-                    autoCorrect={false}
-                  />
-                </View>
+                <SearchField
+                  placeholder={t('organize.searchReciters')}
+                  value={reciterQuery}
+                  onChangeText={text => {
+                    setReciterQuery(text);
+                    setShowReciterResults(true);
+                  }}
+                  onFocus={() => {
+                    reciterInputFocused.current = true;
+                    setShowReciterResults(true);
+                    scrollToSection(reciterSectionY);
+                  }}
+                  onBlur={() => {
+                    reciterInputFocused.current = false;
+                    activeSectionRef.current = null;
+                  }}
+                />
                 {showReciterResults &&
                   (hasReciterResults || showCreateOption) && (
                     <View style={styles.resultsList}>

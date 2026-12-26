@@ -37,8 +37,12 @@ import {rankReciters} from '@/utils/search/catalog'; // @ai
 import {
   CollectionHeaderActions,
   CollectionScreenHeader,
-  CollectionSearchField,
 } from '@/components/collection/CollectionScreenHeader';
+import {
+  SearchHeader,
+  useHideHeaderWhileSearching,
+} from '@/components/search/SearchHeader'; // @ai
+import {SearchEmptyState} from '@/components/search/SearchEmptyState';
 import {GRID_PADDING} from '@/components/collection/CollectionGridTile';
 import {useCollectionViewPref} from '@/store/collectionViewStore';
 // @ai-end
@@ -85,11 +89,16 @@ export default function FavoriteRecitersScreen() {
   );
   // @ai-end
 
+  useHideHeaderWhileSearching(showSearch); // @ai
   useCollectionNativeHeader({
     title: t('favoriteRecitersScreen.title'),
     scrollY,
     hasContent: favoriteReciters.length > 0,
-    headerRight: favoriteReciters.length > 0 ? renderHeaderRight : undefined,
+    headerRight:
+      // @ai: no empty glass pill while searching
+      favoriteReciters.length > 0 && !showSearch
+        ? renderHeaderRight
+        : undefined,
   });
 
   // @ai-start
@@ -374,31 +383,8 @@ export default function FavoriteRecitersScreen() {
   // input on every keystroke and drops focus.
   const renderListHeader = (): React.ReactElement => {
     // @ai-start
-    if (showSearch) {
-      return (
-        <CollectionSearchField
-          value={searchQuery}
-          onChangeText={setSearchQuery}
-          onCancel={() => {
-            setShowSearch(false);
-            setSearchQuery('');
-          }}
-          placeholder={t('favoriteRecitersScreen.searchPlaceholder')}
-          resultLabel={
-            searchQuery.trim()
-              ? t('collectionScreen.search.matches', {
-                  count: filteredReciters.length,
-                })
-              : undefined
-          }
-          style={{
-            paddingHorizontal: GRID_PADDING,
-            paddingTop: USE_GLASS ? moderateScale(8) : insets.top + 8,
-            paddingBottom: moderateScale(12),
-          }}
-        />
-      );
-    }
+    // @ai: in search mode the field is the top row, not a list header
+    if (showSearch) return <></>;
     return (
       <CollectionScreenHeader
         category="reciters"
@@ -414,33 +400,65 @@ export default function FavoriteRecitersScreen() {
   return (
     <View style={styles.container}>
       {/* Not at the stack root: nothing to go back to. @ai */}
-      {!USE_GLASS && !isStackRoot && (
-        <RNAnimated.View
-          style={[
-            styles.fixedBackButton,
-            {
-              opacity: scrollY.interpolate({
-                inputRange: [80, 120],
-                outputRange: [1, 0],
-                extrapolate: 'clamp',
-              }),
-            },
-          ]}>
-          <Pressable onPress={() => router.back()} hitSlop={8}>
-            <BackIcon
-              size={moderateScale(24)}
-              color={theme.colors.text}
-              style={flipX}
-            />
-          </Pressable>
-        </RNAnimated.View>
-      )}
+      {!USE_GLASS &&
+        !isStackRoot &&
+        !showSearch && ( // @ai
+          <RNAnimated.View
+            style={[
+              styles.fixedBackButton,
+              {
+                opacity: scrollY.interpolate({
+                  inputRange: [80, 120],
+                  outputRange: [1, 0],
+                  extrapolate: 'clamp',
+                }),
+              },
+            ]}>
+            <Pressable onPress={() => router.back()} hitSlop={8}>
+              <BackIcon
+                size={moderateScale(24)}
+                color={theme.colors.text}
+                style={flipX}
+              />
+            </Pressable>
+          </RNAnimated.View>
+        )}
 
+      {/* @ai: search mode, the capsule replaces the header row */}
+      {showSearch && (
+        <SearchHeader
+          value={searchQuery}
+          onChangeText={setSearchQuery}
+          onCancel={() => {
+            setShowSearch(false);
+            setSearchQuery('');
+          }}
+          placeholder={t('favoriteRecitersScreen.searchPlaceholder')}
+          resultLabel={
+            searchQuery.trim()
+              ? t('common:search.countOfTotal', {
+                  shown: filteredReciters.length,
+                  total: favoriteReciters.length,
+                  name: t('common:terms.reciters').toLowerCase(),
+                })
+              : undefined
+          }
+          horizontalInset={GRID_PADDING}
+        />
+      )}
       <RNAnimated.FlatList
         data={filteredReciters}
         renderItem={renderItem}
         keyExtractor={item => item.id}
         ListHeaderComponent={renderListHeader()} // @ai
+        ListEmptyComponent={
+          showSearch && searchQuery.trim() ? (
+            <SearchEmptyState
+              query={searchQuery}
+              hint={t('collectionScreen.search.hintReciters')}
+            />
+          ) : undefined
+        } // @ai
         keyboardShouldPersistTaps="handled" // @ai
         keyboardDismissMode="on-drag" // @ai
         contentContainerStyle={[
@@ -455,12 +473,13 @@ export default function FavoriteRecitersScreen() {
         showsVerticalScrollIndicator={false}
         contentInsetAdjustmentBehavior="automatic"
       />
-      {!USE_GLASS && (
-        <CollectionStickyHeader
-          title={t('favoriteRecitersScreen.title')}
-          scrollY={scrollY}
-        />
-      )}
+      {!USE_GLASS &&
+        !showSearch && ( // @ai
+          <CollectionStickyHeader
+            title={t('favoriteRecitersScreen.title')}
+            scrollY={scrollY}
+          />
+        )}
     </View>
   );
 }

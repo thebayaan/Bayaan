@@ -120,8 +120,11 @@ jest.mock('@/components/native/NativeMenu', () => ({NativeMenu: () => null}));
 jest.mock('@/components/native/nativeMenus', () => ({
   nativeMenusAvailable: false,
 }));
-jest.mock('@/components/collection/CollectionScreenHeader', () => ({
-  CollectionSearchField: () => null,
+jest.mock('@/components/search/SearchField', () => ({
+  SearchField: () => null,
+}));
+jest.mock('@/components/search/SearchEmptyState', () => ({
+  SearchEmptyState: () => null,
 }));
 jest.mock('@/components/TintedHeader', () => ({tintedHeaderRight: () => ({})}));
 jest.mock('@/components/ActionIcons', () => ({SearchIcon: () => null}));
@@ -177,7 +180,7 @@ const reciter = (id: string) =>
     id,
     name: `Reciter ${id}`,
     rewayat: [{id: `${id}-hafs`, name: '', style: 'murattal'}],
-  } as unknown as Reciter);
+  }) as unknown as Reciter;
 
 function renderForSurah() {
   act(() => {

@@ -1,6 +1,13 @@
 // @ai-generated
 import React, {useMemo} from 'react';
-import {Pressable, StyleSheet, Text, View} from 'react-native';
+import {
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+  type StyleProp,
+  type ViewStyle,
+} from 'react-native';
 import {useRouter} from 'expo-router';
 import {Feather} from '@expo/vector-icons';
 import Color from 'color';
@@ -20,6 +27,15 @@ import {
 // @ai-end
 import {Theme} from '@/utils/themeUtils';
 import {flipX} from '@/utils/rtl';
+import {SearchField} from '@/components/search/SearchField'; // @ai
+// @ai-start: the + is a glass circle beside the glass search capsule
+import {GlassView} from 'expo-glass-effect';
+import {
+  USE_GLASS,
+  useGlassColorScheme,
+  useGlassTint,
+} from '@/hooks/useGlassProps';
+// @ai-end
 import type {CollectionCategory} from '@/components/collection/TabletCollectionHome';
 import {
   CollectionPreview,
@@ -61,6 +77,11 @@ interface CollectionHomeListProps {
  * group in one rounded card. Each row keeps today's tinted icon and says
  * what's inside instead of only how many items there are.
  */
+// @ai: the preview capsule never edits
+function ignoreText(_text: string): void {
+  return undefined;
+}
+
 export function CollectionHomeList({
   categories,
   onAdd,
@@ -87,6 +108,7 @@ export function CollectionHomeList({
         search
       ) : (
         <View style={styles.titleRow}>
+          {/* @ai: the same capsule as every search field, as a tap target */}
           <Pressable
             onPress={onStartSearch}
             accessibilityRole="search"
@@ -95,27 +117,31 @@ export function CollectionHomeList({
               styles.searchPill,
               pressed && styles.pressed,
             ]}>
-            <Feather
-              name="search"
-              size={moderateScale(16)}
-              color={theme.colors.textSecondary}
-            />
-            <Text style={styles.searchPlaceholder} numberOfLines={1}>
-              {t('collectionScreen.search.placeholder')}
-            </Text>
-          </Pressable>
-          <Pressable
-            onPress={onAdd}
-            hitSlop={6}
-            style={({pressed}) => [styles.addButton, pressed && styles.pressed]}
-            accessibilityRole="button"
-            accessibilityLabel={t('collectionScreen.addToCollection')}>
-            <Feather
-              name="plus"
-              size={moderateScale(19)}
-              color={theme.colors.text}
+            <SearchField
+              value=""
+              onChangeText={ignoreText}
+              editable={false}
+              pointerEvents="none"
+              placeholder={t('collectionScreen.search.placeholder')}
             />
           </Pressable>
+          <AddButtonSurface style={styles.addButton}>
+            <Pressable
+              onPress={onAdd}
+              hitSlop={6}
+              style={({pressed}) => [
+                styles.addPress,
+                pressed && styles.pressed,
+              ]}
+              accessibilityRole="button"
+              accessibilityLabel={t('collectionScreen.addToCollection')}>
+              <Feather
+                name="plus"
+                size={moderateScale(19)}
+                color={theme.colors.text}
+              />
+            </Pressable>
+          </AddButtonSurface>
         </View>
       )}
 
@@ -198,29 +224,24 @@ const createStyles = (theme: Theme) =>
       alignItems: 'center',
       gap: '10@ms',
     },
-    searchPill: {
-      flex: 1,
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: '8@ms',
-      height: '40@ms',
-      borderRadius: '12@ms',
-      paddingHorizontal: '12@ms',
-      backgroundColor: Color(theme.colors.text).alpha(0.07).string(),
-    },
-    searchPlaceholder: {
-      flex: 1,
-      fontFamily: theme.fonts.regular,
-      fontSize: '15@ms',
-      color: theme.colors.textSecondary,
-    },
+    searchPill: {flex: 1}, // @ai
+    // @ai: as tall as the search capsule beside it
     addButton: {
-      width: '38@ms',
-      height: '38@ms',
-      borderRadius: '19@ms',
+      width: '44@ms',
+      height: '44@ms',
+      borderRadius: '22@ms',
       alignItems: 'center',
       justifyContent: 'center',
-      backgroundColor: Color(theme.colors.text).alpha(0.07).string(),
+      overflow: 'hidden',
+      backgroundColor: USE_GLASS
+        ? 'transparent'
+        : Color(theme.colors.text).alpha(0.07).string(),
+    },
+    addPress: {
+      flex: 1,
+      alignSelf: 'stretch',
+      alignItems: 'center',
+      justifyContent: 'center',
     },
     pressed: {opacity: 0.6},
     // @ai-start: the Settings grouped-list look
@@ -265,3 +286,38 @@ const createStyles = (theme: Theme) =>
       backgroundColor: groupedSeparatorColor(theme), // @ai
     },
   });
+
+// @ai-start
+/** The + button's circle: native glass on iOS 26, a soft fill elsewhere. */
+function AddButtonSurface({
+  style,
+  children,
+}: {
+  style: StyleProp<ViewStyle>;
+  children: React.ReactNode;
+}) {
+  if (!USE_GLASS) return <View style={style}>{children}</View>;
+  return <GlassAddSurface style={style}>{children}</GlassAddSurface>;
+}
+
+function GlassAddSurface({
+  style,
+  children,
+}: {
+  style: StyleProp<ViewStyle>;
+  children: React.ReactNode;
+}) {
+  const colorScheme = useGlassColorScheme();
+  const tintColor = useGlassTint();
+  return (
+    <GlassView
+      glassEffectStyle="regular"
+      colorScheme={colorScheme}
+      tintColor={tintColor}
+      isInteractive
+      style={style}>
+      {children}
+    </GlassView>
+  );
+}
+// @ai-end

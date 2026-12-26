@@ -14,6 +14,7 @@ import {
 import {getReciterDisplayName} from '@/i18n/format';
 import {sortRecitersByName} from '@/utils/sortReciters';
 import {rankReciters} from '@/utils/search/catalog';
+import {matchingRewayatForBrowse} from '@/utils/search/unified/units';
 
 export const FULL_QURAN = 114;
 /** Rewayat shown as chips before "More". */
@@ -22,10 +23,13 @@ export const CHIP_REWAYAT = 5;
 export type BrowseSort = 'name' | 'recent';
 export type BrowseView = 'list' | 'cards';
 
-/** The canonical rewayat a reciter recorded, in his catalogue order. */
-export function rewayahIdsOf(reciter: Reciter): RewayahId[] {
+/** The canonical rewayat a reciter recorded (optionally restricted to `surahId`). */
+export function rewayahIdsOf(reciter: Reciter, surahId?: number): RewayahId[] {
   const ids: RewayahId[] = [];
   for (const rewaya of reciter.rewayat) {
+    if (surahId !== undefined && !rewaya.surah_list?.includes(surahId)) {
+      continue;
+    }
     const id = resolveRewayahFromName(rewaya.name);
     if (id && !ids.includes(id)) ids.push(id);
   }
@@ -49,13 +53,14 @@ export function hasCompleteQuran(reciter: Reciter): boolean {
   return mostSurahs(reciter) >= FULL_QURAN;
 }
 
-/** Every rewayah in the catalogue, most recorded first. */
+/** Every rewayah in the catalogue (optionally having `surahId`), most recorded first. */
 export function rewayahCounts(
   reciters: readonly Reciter[],
+  surahId?: number,
 ): {id: RewayahId; count: number}[] {
   const counts = new Map<RewayahId, number>();
   for (const reciter of reciters) {
-    for (const id of rewayahIdsOf(reciter)) {
+    for (const id of rewayahIdsOf(reciter, surahId)) {
       counts.set(id, (counts.get(id) ?? 0) + 1);
     }
   }
@@ -106,31 +111,52 @@ export interface BrowseFilters {
   completeOnly: boolean;
   downloadedOnly: boolean;
   downloadedIds: ReadonlySet<string>;
+  /** `${rewayatId}:${surahId}` keys for unit-accurate download filtering. */
+  downloadedUnitSurahs?: ReadonlySet<string>;
   surahId?: number;
+  favoritesOnly?: boolean;
+  favoriteIds?: ReadonlySet<string>;
 }
 
 /**
- * The reciters that pass every filter. A query ranks them by match;
- * otherwise they follow `sort`.
+ * The reciters that pass every filter. All unit-side filters (surah, rewayah,
+ * complete Quran, downloaded) must pass on the SAME rewaya entry (RFC-024 §2).
+ * A query ranks them by match; otherwise they follow `sort`.
  */
 export function filterReciters(
   all: readonly Reciter[],
   filters: BrowseFilters,
   sort: BrowseSort,
 ): Reciter[] {
-  const {query, rewayah, completeOnly, downloadedOnly, downloadedIds, surahId} =
-    filters;
+  const {
+    query,
+    rewayah,
+    completeOnly,
+    downloadedOnly,
+    downloadedIds,
+    downloadedUnitSurahs,
+    surahId,
+    favoritesOnly,
+    favoriteIds,
+  } = filters;
   const passes = (reciter: Reciter) => {
-    if (
-      surahId &&
-      !reciter.rewayat.some(rewaya => rewaya.surah_list?.includes(surahId))
-    ) {
-      return false;
-    }
-    if (rewayah && !rewayahIdsOf(reciter).includes(rewayah)) return false;
-    if (completeOnly && !hasCompleteQuran(reciter)) return false;
-    if (downloadedOnly && !downloadedIds.has(reciter.id)) return false;
-    return true;
+    if (favoritesOnly && !favoriteIds?.has(reciter.id)) return false;
+    const needsUnitCheck =
+      surahId !== undefined ||
+      rewayah !== null ||
+      completeOnly ||
+      downloadedOnly;
+    if (!needsUnitCheck) return true;
+    return (
+      matchingRewayatForBrowse(reciter, {
+        surahId,
+        rewayahId: rewayah,
+        completeOnly,
+        downloadedOnly,
+        downloadedUnitSurahs,
+        downloadedReciterIds: downloadedIds,
+      }).length > 0
+    );
   };
   const kept = all.filter(passes);
   if (query.trim()) return [...rankReciters(query, kept)];

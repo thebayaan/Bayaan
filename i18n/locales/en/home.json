@@ -55,7 +55,7 @@
     "reciterOptions": "Options for {{name}}"
   },
   "search": {
-    "placeholder": "Search surahs, reciters or ayahs",
+    "placeholder": "Surahs, reciters, ayahs",
     "recentSearches": "Recent searches",
     "noRecent": "No recent searches",
     "noRecentHint": "Your search history will appear here",
@@ -90,7 +90,30 @@
     "nothingMatches": "Nothing matches “{{query}}”",
     "nothingHint": "Try a surah, reciter, dua or 2:255",
     "tryRecite": "Or recite it instead",
-    "recited": "Recited"
+    "recited": "Recited",
+    "sections": {
+      "goTo": "Go to",
+      "recitations": "Recitations",
+      "themes": "Topics",
+      "collections": "In your Collection"
+    },
+    "filter": {
+      "title": "Filters",
+      "addFilter": "Filter",
+      "addAsFilter": "Add {{label}} as filter",
+      "hiddenBy": "Hidden by {{filters}}: {{kinds}}",
+      "rewaya": "Rewayah",
+      "style": "Style",
+      "collection": "Collection",
+      "favourite": "Favorites",
+      "followAlong": "Follow Along",
+      "place": "Revelation",
+      "juz": "Juz",
+      "teacher": "Teacher",
+      "student": "Student",
+      "tags": "Tags",
+      "hasPhoto": "With photo"
+    }
   },
   "systemPlaylist": {
     "invalidId": "Invalid playlist ID",

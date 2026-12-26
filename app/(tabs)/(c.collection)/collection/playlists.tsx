@@ -42,8 +42,12 @@ import {useIsStackRoot} from '@/components/tablet/useIsStackRoot'; // @ai
 import {
   CollectionHeaderActions,
   CollectionScreenHeader,
-  CollectionSearchField,
 } from '@/components/collection/CollectionScreenHeader';
+import {
+  SearchHeader,
+  useHideHeaderWhileSearching,
+} from '@/components/search/SearchHeader'; // @ai
+import {SearchEmptyState} from '@/components/search/SearchEmptyState';
 import {SurahMosaic} from '@/components/collection/CollectionArt';
 import {
   CollectionGridTile,
@@ -53,7 +57,14 @@ import {
 } from '@/components/collection/CollectionGridTile';
 import {usePlaylistCovers} from '@/hooks/useCollectionPreviews';
 import {useCollectionViewPref} from '@/store/collectionViewStore';
-import {matchesQuery} from '@/utils/collectionSearch';
+import {rankList} from '@/utils/search/filterList';
+import type {SearchField as IndexField} from '@/utils/search/createSearchIndex';
+import type {UserPlaylist} from '@/services/playlist/PlaylistService';
+
+const PLAYLIST_SEARCH_FIELDS: readonly IndexField<UserPlaylist>[] = [
+  {get: p => p.name, weight: 1},
+  {get: p => p.description ?? '', weight: 0.7},
+];
 // @ai-end
 
 // @ai-start
@@ -91,9 +102,7 @@ export default function PlaylistsScreen() {
   const visiblePlaylists = useMemo(
     () =>
       searching && query.trim()
-        ? sortedPlaylists.filter(p =>
-            matchesQuery(query, [p.name, p.description]),
-          )
+        ? rankList(sortedPlaylists, query, PLAYLIST_SEARCH_FIELDS)
         : sortedPlaylists,
     [sortedPlaylists, searching, query],
   );
@@ -113,11 +122,14 @@ export default function PlaylistsScreen() {
     [searching, t],
   );
 
+  useHideHeaderWhileSearching(searching); // @ai
   useCollectionNativeHeader({
     title: t('common:terms.playlists'),
     scrollY,
     hasContent: playlists.length > 0,
-    headerRight: playlists.length > 0 ? renderHeaderRight : undefined,
+    headerRight:
+      // @ai: no empty glass pill while searching
+      playlists.length > 0 && !searching ? renderHeaderRight : undefined,
   });
   // @ai-end
 
@@ -438,31 +450,8 @@ export default function PlaylistsScreen() {
   }
 
   // @ai-start
-  const listHeader = searching ? (
-    <CollectionSearchField
-      value={query}
-      onChangeText={setQuery}
-      onCancel={() => {
-        setSearching(false);
-        setQuery('');
-      }}
-      placeholder={t('collectionScreen.search.placeholderIn', {
-        name: t('common:terms.playlists'),
-      })}
-      resultLabel={
-        query.trim()
-          ? t('collectionScreen.search.matches', {
-              count: visiblePlaylists.length,
-            })
-          : undefined
-      }
-      style={{
-        paddingHorizontal: GRID_PADDING,
-        paddingTop: USE_GLASS ? moderateScale(8) : insets.top + 8,
-        paddingBottom: moderateScale(12),
-      }}
-    />
-  ) : (
+  // @ai: in search mode the field is the top row, not a list header
+  const listHeader = searching ? undefined : (
     <CollectionScreenHeader
       category="playlists"
       preview={null}
@@ -479,34 +468,68 @@ export default function PlaylistsScreen() {
   return (
     <View style={styles.container}>
       {/* Not at the stack root: nothing to go back to. @ai */}
-      {!USE_GLASS && !isStackRoot && (
-        <RNAnimated.View
-          style={[
-            styles.fixedBackButton,
-            {
-              opacity: scrollY.interpolate({
-                inputRange: [80, 120],
-                outputRange: [1, 0],
-                extrapolate: 'clamp',
-              }),
-            },
-          ]}>
-          <Pressable onPress={() => router.back()} hitSlop={8}>
-            <BackIcon
-              size={moderateScale(24)}
-              color={theme.colors.text}
-              style={flipX}
-            />
-          </Pressable>
-        </RNAnimated.View>
-      )}
+      {!USE_GLASS &&
+        !isStackRoot &&
+        !searching && ( // @ai
+          <RNAnimated.View
+            style={[
+              styles.fixedBackButton,
+              {
+                opacity: scrollY.interpolate({
+                  inputRange: [80, 120],
+                  outputRange: [1, 0],
+                  extrapolate: 'clamp',
+                }),
+              },
+            ]}>
+            <Pressable onPress={() => router.back()} hitSlop={8}>
+              <BackIcon
+                size={moderateScale(24)}
+                color={theme.colors.text}
+                style={flipX}
+              />
+            </Pressable>
+          </RNAnimated.View>
+        )}
 
+      {/* @ai: search mode, the capsule replaces the header row */}
+      {searching && (
+        <SearchHeader
+          value={query}
+          onChangeText={setQuery}
+          onCancel={() => {
+            setSearching(false);
+            setQuery('');
+          }}
+          placeholder={t('collectionScreen.search.placeholderIn', {
+            name: t('common:terms.playlists'),
+          })}
+          resultLabel={
+            query.trim()
+              ? t('common:search.countOfTotal', {
+                  shown: visiblePlaylists.length,
+                  total: playlists.length,
+                  name: t('common:terms.playlists').toLowerCase(),
+                })
+              : undefined
+          }
+          horizontalInset={GRID_PADDING}
+        />
+      )}
       <RNAnimated.FlatList
         key={view} // @ai a FlatList can't change its columns in place
         data={visiblePlaylists} // @ai
         renderItem={renderItem}
         keyExtractor={item => item.id}
         ListHeaderComponent={listHeader} // @ai
+        ListEmptyComponent={
+          searching && query.trim() ? (
+            <SearchEmptyState
+              query={query}
+              hint={t('collectionScreen.search.hintPlaylists')}
+            />
+          ) : undefined
+        } // @ai
         numColumns={view === 'grid' ? 3 : 1} // @ai
         columnWrapperStyle={
           view === 'grid' // @ai
@@ -531,12 +554,13 @@ export default function PlaylistsScreen() {
         showsVerticalScrollIndicator={false}
         contentInsetAdjustmentBehavior="automatic"
       />
-      {!USE_GLASS && (
-        <CollectionStickyHeader
-          title={t('common:terms.playlists')}
-          scrollY={scrollY}
-        />
-      )}
+      {!USE_GLASS &&
+        !searching && ( // @ai
+          <CollectionStickyHeader
+            title={t('common:terms.playlists')}
+            scrollY={scrollY}
+          />
+        )}
     </View>
   );
 }
