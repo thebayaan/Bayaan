@@ -5,6 +5,8 @@ import android.app.Application
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
+import com.bayaan.core.ffi.FfiUserUpload
+import com.bayaan.core.ffi.FfiUserUploadType
 import androidx.compose.ui.test.performClick
 import com.bayaan.nativeapp.core.AudioCommand
 import com.bayaan.nativeapp.core.BayaanRepository
@@ -160,5 +162,50 @@ class HomeResumeQueueTest : HomeScreenTestBase() {
         val command = bridge.commands.single() as AudioCommand.AddToQueue
         assertEquals(18, command.tracks.single().surah)
         assertEquals(60_000L, command.resumeAtMs)
+    }
+
+    /** The history keeps the names of the last time it was played. */
+    @Test
+    fun anOwnRecordingIsNamedByItsTagsAsTheyAreNow() = withSession { session, engine ->
+        val (reciter) = twoReciters(session, engine)
+        fun save(surah: Int, reciterId: String?) = session.nativeEngine.engine.upsertUserUpload(
+            FfiUserUpload(
+                id = "u1",
+                localPath = "u1.mp3",
+                originalFilename = "u1.mp3",
+                title = null,
+                reciterId = reciterId,
+                customReciterId = null,
+                surahNumber = surah.toUShort(),
+                startVerse = null,
+                endVerse = null,
+                durationMs = 600_000uL,
+                uploadType = FfiUserUploadType.SURAH,
+                category = null,
+                rewayah = null,
+                style = null,
+                recordingType = null,
+                isPersonal = true,
+                createdAtMs = 1L,
+                updatedAtMs = 1L,
+            ),
+        )
+        save(surah = 2, reciterId = null)
+        engine.recordListeningHistory(
+            historyRow("row", "", null, 2, 60_000L, 600_000L, uploadId = "u1", updatedAtMs = System.currentTimeMillis())
+                .copy(titleOverride = "Al-Baqarah", artistOverride = "My Recitations"),
+            incrementPlays = true,
+        )
+        save(surah = 18, reciterId = reciter.id)
+
+        val bridge = RecordingPlayerBridge()
+        showHome(session, engine, bridge)
+        composeRule.onNodeWithTag("home_recent_card_row").performClick()
+        composeRule.waitForIdle()
+
+        val track = bridge.commands.filterIsInstance<AudioCommand.LoadQueue>().single().tracks.single()
+        assertEquals(18, track.surah)
+        assertEquals("Al-Kahf", track.title)
+        assertEquals(reciter.name, track.artist)
     }
 }

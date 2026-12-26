@@ -60,6 +60,7 @@ import com.bayaan.nativeapp.ui.adhkar.AdhkarSessionRuntime
 import com.bayaan.nativeapp.ui.adhkar.RustAdhkarBackend
 import com.bayaan.nativeapp.ui.adhkar.localizedAdhkarListTitle
 import com.bayaan.nativeapp.ui.adhkar.stripAdhkarTrackPrefix
+import com.bayaan.nativeapp.ui.collection.CollectionNames
 import com.bayaan.nativeapp.ui.components.LocalFloatingChromeBottomPadding
 import com.bayaan.nativeapp.ui.components.TabletLayout
 import com.bayaan.nativeapp.ui.components.shelfCardWidth
@@ -430,21 +431,22 @@ fun HomeScreen(
         if (engine == null) return null
         val surahNum = entry.surahNumber?.toInt()
         val reciterDisplay = when {
-            entry.isUserUpload -> entry.artistOverride?.takeIf { it.isNotBlank() }
-                ?: strings.get("home:home.myRecitations", fallback = "My Recitations")
             reciter != null -> localizedReciterName(reciter, strings.isRtl)
             else -> entry.artistOverride?.takeIf { it.isNotBlank() } ?: entry.reciterId
         }
 
         if (entry.isUserUpload) {
             val upload = entry.userRecitationId?.let { hydrated.uploadsById[it] } ?: return null
+            // Named by its tags as they are now: the entry has the names of the last time it was played.
+            val uploadReciter = withContext(ioDispatcher) {
+                runCatching { engine.uploadReciterName(upload, strings.isRtl) }.getOrNull()
+            } ?: strings.get("home:home.myRecitations", fallback = "My Recitations")
             val track = UserUpload.fromFfi(upload).toAudioTrack(
                 filesDir = context.filesDir,
-                resolvedTitle = entry.titleOverride?.takeIf { it.isNotBlank() }
-                    ?: upload.title?.takeIf { it.isNotBlank() }
+                resolvedTitle = CollectionNames().uploadDisplayTitle(upload, hydrated.surahsById, strings.isRtl)
                     ?: upload.originalFilename,
-                resolvedSubtitle = reciterDisplay,
-                resolvedArtist = reciterDisplay,
+                resolvedSubtitle = uploadReciter,
+                resolvedArtist = uploadReciter,
                 rewayahId = resolveUploadRewayahId(
                     upload,
                     upload.reciterId?.let { hydrated.recitersById[it] }?.rewayat.orEmpty(),
