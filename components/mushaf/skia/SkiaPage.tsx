@@ -9,11 +9,11 @@ import React, {
 import {View} from 'react-native';
 import {
   Canvas,
-  Skia,
   type SkParagraph,
   type SkTypefaceFontProvider, // @ai
 } from '@shopify/react-native-skia';
 import {useMushafFontMgr} from '@/hooks/useMushafFontMgr';
+import {getSharedSurahDividerFont} from '@/utils/skiaDividerFontCache';
 import {GestureDetector} from 'react-native-gesture-handler';
 import {
   quranTextService,
@@ -196,20 +196,18 @@ const SkiaPage: React.FC<SkiaPageProps> = ({
   // Re-running on the fontMgr transition rebuilds the divider with the
   // now-available typeface.
   const surahHeaderFonts = useMemo(() => {
-    const qcTypeface = mushafPreloadService.quranCommonTypeface;
-    if (!qcTypeface) return {dividerFont: null, nameFontSize: 0};
-
-    // Measure divider glyph at reference size to compute scale
-    const refFont = Skia.Font(qcTypeface, 100);
-    const ids = refFont.getGlyphIDs('\uE000');
-    const widths = refFont.getGlyphWidths(ids);
-    const measuredW = widths[0] || 1;
-    const scaledSize = (lineWidth / measuredW) * 100;
-
+    const shared = getSharedSurahDividerFont(
+      mushafPreloadService.quranCommonTypeface,
+      lineWidth,
+      0.4,
+    );
+    if (!shared) return {dividerFont: null, nameFontSize: 0};
     return {
-      dividerFont: Skia.Font(qcTypeface, scaledSize),
-      nameFontSize: scaledSize * 0.4,
+      dividerFont: shared.dividerFont,
+      nameFontSize: shared.nameFontSize,
     };
+    // fontMgr: rebuild once the preload finishes after this page mounted.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lineWidth, fontMgr]);
 
   const showTajweed = useMushafSettingsStore(s => s.showTajweed);

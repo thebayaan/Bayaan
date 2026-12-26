@@ -207,48 +207,54 @@ const SkiaVerseText: React.FC<SkiaVerseTextProps> = ({
         paragraphStyleFor(textAlign), // @ai
         fontMgr,
       );
+      const strokePaint = withStroke
+        ? createTextStrokePaint(color, strokeWidth)
+        : undefined;
 
-      const pushStyle = (style: SkTextStyle, styleColor: SkColor) => {
-        const strokePaint = withStroke
-          ? createTextStrokePaint(styleColor, strokeWidth)
-          : undefined;
-        if (strokePaint) {
-          builder.pushStyle(style, strokePaint);
-        } else {
-          builder.pushStyle(style);
+      try {
+        const pushStyle = (style: SkTextStyle, styleColor: SkColor) => {
+          if (strokePaint) {
+            strokePaint.setColor?.(styleColor);
+            builder.pushStyle(style, strokePaint);
+          } else {
+            builder.pushStyle(style);
+          }
+        };
+
+        pushStyle(baseStyle, color);
+
+        for (let i = 0; i < verseText.length; i++) {
+          const char = verseText.charAt(i);
+          const allahHighlight = charToAllahHighlight?.has(i);
+          const rule = charToRule?.get(i);
+          const resolvedColor = allahHighlight
+            ? allahNameHighlightColor
+            : rule && tajweedColors[rule]
+              ? tajweedColors[rule]
+              : null;
+
+          if (resolvedColor) {
+            const charColor = Skia.Color(resolvedColor);
+            const charStyle: SkTextStyle = {
+              ...baseStyle,
+              color: charColor,
+            };
+            pushStyle(charStyle, charColor);
+            builder.addText(char);
+            builder.pop();
+          } else {
+            builder.addText(char);
+          }
         }
-      };
 
-      pushStyle(baseStyle, color);
-
-      for (let i = 0; i < verseText.length; i++) {
-        const char = verseText.charAt(i);
-        const allahHighlight = charToAllahHighlight?.has(i);
-        const rule = charToRule?.get(i);
-        const resolvedColor = allahHighlight
-          ? allahNameHighlightColor
-          : rule && tajweedColors[rule]
-            ? tajweedColors[rule]
-            : null;
-
-        if (resolvedColor) {
-          const charColor = Skia.Color(resolvedColor);
-          const charStyle: SkTextStyle = {
-            ...baseStyle,
-            color: charColor,
-          };
-          pushStyle(charStyle, charColor);
-          builder.addText(char);
-          builder.pop();
-        } else {
-          builder.addText(char);
-        }
+        builder.pop();
+        const p = builder.build();
+        p.layout(width);
+        return p;
+      } finally {
+        strokePaint?.dispose?.();
+        builder?.dispose?.();
       }
-
-      builder.pop();
-      const p = builder.build();
-      p.layout(width);
-      return p;
     };
 
     const p = buildParagraph(false);

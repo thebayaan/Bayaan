@@ -1,6 +1,9 @@
 import {digitalKhattDataService} from '@/services/mushaf/DigitalKhattDataService';
 import {mushafVerseMapService} from '@/services/mushaf/MushafVerseMapService';
 import {enhancedVersesBySurah, type EnhancedVerse} from './enhancedVerseData';
+import {LruMap} from './lruMap';
+
+export const MAX_READING_PAGE_ITEMS_CACHE = 32;
 
 const surahData = require('@/data/surahData.json') as Array<{
   id: number;
@@ -12,8 +15,11 @@ export type ReadingPageItem =
   | {type: 'surah_header'; surahNumber: number; showBismillah: boolean}
   | {type: 'verse'; verse: EnhancedVerse};
 
-// Cache results per page number (604 entries max)
-const pageItemsCache = new Map<number, ReadingPageItem[]>();
+// Bounded LRU cache per page number so long reading sessions don't retain
+// every visited page's assembled item list in memory.
+const pageItemsCache = new LruMap<number, ReadingPageItem[]>(
+  MAX_READING_PAGE_ITEMS_CACHE,
+);
 // @ai-start
 // The verse arrays the cached items were taken from. Applying another
 // translation (rebuildEnhancedVerses) replaces every surah's array; items

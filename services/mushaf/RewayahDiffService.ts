@@ -5,6 +5,10 @@ import {
 import type {RewayahId} from '@/services/rewayah/RewayahIdentity';
 import {REWAYAH_DIFF_BACKGROUND} from '@/constants/tajweedColors';
 import {getLineWordSpans, layoutWords} from './lineWordSpans';
+import {LruMap} from '@/utils/lruMap';
+
+export const MAX_REWAYAH_DIFF_LINE_ENTRIES = 300;
+const MAX_REWAYAH_DIFF_CHAR_ENTRIES = 600;
 
 export interface PageDiffHighlight {
   start: number;
@@ -110,9 +114,15 @@ class RewayahDiffService {
   // "__format" of the loaded file; null for legacy files.
   private format: number | null = null;
   // per-line caches keyed by `${pageNumber}:${lineIndex}[:${category}]`.
-  private rangeCache: Map<string, DiffRange[]> = new Map();
-  private charCache: Map<string, number[]> = new Map();
-  private silahCache: Map<string, number[]> = new Map();
+  private rangeCache: LruMap<string, DiffRange[]> = new LruMap(
+    MAX_REWAYAH_DIFF_LINE_ENTRIES,
+  );
+  private charCache: LruMap<string, number[]> = new LruMap(
+    MAX_REWAYAH_DIFF_CHAR_ENTRIES,
+  );
+  private silahCache: LruMap<string, number[]> = new LruMap(
+    MAX_REWAYAH_DIFF_LINE_ENTRIES,
+  );
   // Words-cache version the line caches were computed on (-1 = none).
   private lineCacheVersion = -1;
   private currentRewayah: RewayahId = 'hafs';
