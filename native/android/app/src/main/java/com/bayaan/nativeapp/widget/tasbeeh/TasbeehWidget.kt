@@ -2,6 +2,7 @@ package com.bayaan.nativeapp.widget.tasbeeh
 
 import android.content.Context
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
@@ -57,6 +58,7 @@ import com.bayaan.nativeapp.widget.ui.WidgetSizes
 import com.bayaan.nativeapp.widget.ui.appLink
 import com.bayaan.nativeapp.widget.ui.dpToPx
 import com.bayaan.nativeapp.widget.ui.boxedSp
+import com.bayaan.nativeapp.widget.ui.fontScaleOf
 import com.bayaan.nativeapp.widget.ui.widgetSp
 import kotlin.math.roundToInt
 
@@ -69,7 +71,7 @@ class TasbeehWidget : GlanceAppWidget() {
         val stored = GlanceState.stored(context, GlanceState.appWidgetId(context, id))
         provideContent {
             val inputs = GlanceState.current(currentState(), stored)
-            Content(context, inputs)
+            key(fontScaleOf(context)) { Content(context, inputs) }
         }
     }
 
