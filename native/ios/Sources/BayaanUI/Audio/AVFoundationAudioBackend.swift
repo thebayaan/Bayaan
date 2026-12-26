@@ -1002,6 +1002,10 @@ public final class AVFoundationAudioBackend: LockScreenContextAwareAudioBackend 
         }
     }
 
+    public func forgetInterruption() {
+        wasPlayingBeforeInterruption = false
+    }
+
     private func applyUnifiedEffectsFallback(_ effects: [UnifiedAudioEffect]) {
         for effect in effects {
             switch effect {

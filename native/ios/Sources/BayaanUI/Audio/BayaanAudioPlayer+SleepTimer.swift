@@ -122,6 +122,7 @@ extension BayaanAudioPlayer {
                 applyOwnedUnifiedTransition(transition)
             }
             if transition.sleepTimer == nil {
+                backend.forgetInterruption()
                 sleepTimerTask?.cancel()
                 sleepTimerTask = nil
                 sleepTimerDeadline = nil
@@ -133,6 +134,7 @@ extension BayaanAudioPlayer {
         guard let remaining = sleepTimerRemainingSeconds else { return }
         let elapsedSec = max(1, Int((elapsedMs + 500) / 1_000))
         if remaining <= elapsedSec {
+            backend.forgetInterruption()
             cancelSleepTimer()
             dispatch(.pause)
             if ambientMixer.isMasterEnabled && !ambientMixer.isFadingOut {

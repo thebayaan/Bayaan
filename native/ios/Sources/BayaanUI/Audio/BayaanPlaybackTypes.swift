@@ -108,6 +108,12 @@ public protocol AudioExecutionBackend: AnyObject {
     func execute(effect: AudioEffect)
     func configureRemoteCommands(handler: @escaping @MainActor (PlayerCommand) -> Void)
     func currentPositionMs() -> UInt64
+    /// What an interruption such as a call stopped is not to start again.
+    func forgetInterruption()
+}
+
+public extension AudioExecutionBackend {
+    func forgetInterruption() {}
 }
 
 /// Optional refined protocol for backends that own `MPRemoteCommandCenter` / Lock Screen state
