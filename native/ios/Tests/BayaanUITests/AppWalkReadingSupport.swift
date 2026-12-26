@@ -20,7 +20,8 @@ class AppWalkReadingCase: AppWalkCase {
     /// Leaves the app as a person does, ends it, and starts it without naming a page.
     func restart() {
         XCUIDevice.shared.press(.home)
-        require(waitUntil(20) { app.state != .runningForeground }, "the app to leave the screen")
+        // A loaded runner can show the Home screen and go on saying for over 20 s that the app is in front.
+        require(waitUntil(60) { app.state != .runningForeground }, "the app to leave the screen")
         app.terminate()
         launch(["-BayaanSkipWhatsNew", "-BayaanLanguage", "en"])
         see(readerTitle, "the reader again after a restart", timeout: 60)
