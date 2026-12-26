@@ -177,8 +177,11 @@ interface MushafSettingsState {
   // text and reveal words as they are recited.
   recitationHideText: boolean;
   // While following the reader's recitation: mark missed and wrong words
-  // as they recite, and a short vibration on each one.
+  // as they recite, optional Tashkeel (Beta) & Tajweed (Alpha) checks, and a
+  // short vibration on each one.
   recitationCheckMistakes: boolean;
+  recitationCheckTashkeel: boolean;
+  recitationCheckTajweed: boolean;
   recitationMistakeHaptics: boolean;
   /**
    * What the cancel step may cancel, chosen on the hidden spike screen. Null until
@@ -259,6 +262,8 @@ interface MushafSettingsState {
   toggleCommunityReflections: () => void;
   toggleRecitationHideText: () => void;
   toggleRecitationCheckMistakes: () => void;
+  toggleRecitationCheckTashkeel: () => void;
+  toggleRecitationCheckTajweed: () => void;
   toggleRecitationMistakeHaptics: () => void;
   setRecitationCancelMayCancel: (choice: CancelMayCancel) => void;
   setRecitationEngine: (choice: EngineChoice) => void;
@@ -346,6 +351,8 @@ export const useMushafSettingsStore = create<MushafSettingsState>()(
       showThemes: false,
       showCommunityReflections: DEFAULT_SHOW_COMMUNITY_REFLECTIONS,
       ...RECITATION_PRACTICE_DEFAULTS, // @ai
+      recitationCheckTashkeel: false,
+      recitationCheckTajweed: false,
       recitationCancelMayCancel: null,
       recitationEngine: 'v1',
       showWBW: false,
@@ -404,6 +411,14 @@ export const useMushafSettingsStore = create<MushafSettingsState>()(
       toggleRecitationCheckMistakes: () =>
         set(state => ({
           recitationCheckMistakes: !state.recitationCheckMistakes,
+        })),
+      toggleRecitationCheckTashkeel: () =>
+        set(state => ({
+          recitationCheckTashkeel: !state.recitationCheckTashkeel,
+        })),
+      toggleRecitationCheckTajweed: () =>
+        set(state => ({
+          recitationCheckTajweed: !state.recitationCheckTajweed,
         })),
       toggleRecitationMistakeHaptics: () =>
         set(state => ({

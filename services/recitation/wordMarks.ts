@@ -85,8 +85,10 @@ export interface EngineWord {
  * 'missed': the word was not heard. 'wrong': something else was heard.
  * 'added': extra sounds were heard in the gap just before the word; the word
  * itself was read correctly.
+ * 'tashkeel': vowel (harakah) or shadda pronunciation note (Beta).
+ * 'tajweed': tajweed rule or letter articulation (makharij) note (Alpha).
  */
-export type MarkKind = 'missed' | 'wrong' | 'added';
+export type MarkKind = 'missed' | 'wrong' | 'added' | 'tashkeel' | 'tajweed';
 /**
  * 'noted': a bad verdict that is not a slip on its own (an ayah-edge
  * 'wrong', a word that fits the audio, a suspect that flipped back or was
@@ -135,6 +137,14 @@ export interface WordMark {
    * here or none did. At its Step 2 the cancel step leaves such a mark alone.
    */
   identified?: boolean;
+  /** Tilawa v5 error class (e.g. 'short_vowel', 'ghunna', 'consonant_sad_sin'). */
+  errorClass?: import('./v1/types').V1MarkClass;
+  /** Expected phonetic sequence (used to distinguish internal vowel omissions). */
+  expected?: string;
+  /** Observed phonetic sequence (never shown verbatim as Quran text). */
+  observed?: string;
+  /** Measured vs expected harakat for `madd_natural`. */
+  madd?: import('./v1/types').V1MaddDetail;
 }
 
 export type MarkBook = ReadonlyMap<string, WordMark>;
@@ -228,9 +238,14 @@ export function wordMarkKey(mark: WordMark): string {
     : markKey(mark.surah, mark.ayah, mark.word);
 }
 
-/** Junction and added marks are shown as they are, with no second look. */
+/** Junction, added, tashkeel, and tajweed marks are shown as they are, with no second look. */
 export function skipsSecondLook(mark: WordMark): boolean {
-  return mark.junction === true || mark.kind === 'added';
+  return (
+    mark.junction === true ||
+    mark.kind === 'added' ||
+    mark.kind === 'tashkeel' ||
+    mark.kind === 'tajweed'
+  );
 }
 
 export function emptyMarkBook(): MarkBook {

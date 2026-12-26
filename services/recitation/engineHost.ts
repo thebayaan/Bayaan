@@ -3,7 +3,7 @@ import type {EngineMessage} from './recitationEngine';
 import {
   RECITATION_DOWNLOAD_MB,
   RECITATION_FOLLOWER_MB,
-  RECITATION_V1_DOWNLOAD_MB,
+  recitationDownloadMb,
 } from '@/constants/recitation';
 import {analyticsService} from '@/services/analytics/AnalyticsService';
 import {
@@ -68,8 +68,7 @@ export async function recitationModelNeedsDownload(
   kind: EngineChoice = 'v0',
 ): Promise<boolean> {
   if (kind === 'v1') {
-    // @ai: only the follower's files. The second model arrives on its own and is
-    // never waited on.
+    // Tilawa v5 confirms mistakes directly (no secondLook model needed).
     return (await getV1Assets()) === null;
   }
   return (await getRecitationAssets()) === null;
@@ -88,7 +87,7 @@ export async function recitationModelOnPhone(
   if (kind === 'v1') {
     return {
       downloaded: !(await recitationModelNeedsDownload('v1')),
-      sizeMb: RECITATION_V1_DOWNLOAD_MB,
+      sizeMb: recitationDownloadMb('v1'),
     };
   }
   const [needed, second] = await Promise.all([

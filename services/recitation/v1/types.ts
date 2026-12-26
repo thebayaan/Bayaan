@@ -1,15 +1,16 @@
-// What the Tilawa 1.0 engine hands the app, in the app's word numbers (0-based,
-// the same split as the 0.4 engine and the app's text; see v1/__tests__/reference).
+// What the Tilawa v5 (@tilawa/core@2.5.1) engine hands the app, in the app's
+// word numbers (0-based, the same split as ref-v3 and the app's text; see
+// v1/__tests__/reference).
 
-export type V1MarkClass =
-  | 'wrong_word'
-  | 'omitted_word'
-  | 'added_word'
-  | 'skipped_passage';
+import type {ErrorClass, MaddDetail} from '@tilawa/core-v1';
+
+export type V1MarkClass = ErrorClass;
 
 export type V1MarkState = 'suspected' | 'confirmed' | 'resolved' | 'uncertain';
 
-/** One state of one of Tilawa's possible mistakes. */
+export type V1MaddDetail = MaddDetail;
+
+/** One state of one of Tilawa's possible mistakes (memorization, tashkeel, or tajweed). */
 export interface V1Mark {
   /** Stays the same across the mistake's states. */
   id: string;
@@ -25,6 +26,14 @@ export interface V1Mark {
   audioTime: number;
   /** Tilawa's mean decoder confidence. */
   confidence: number;
+  /** Expected phonetic sequence (used by short_vowel omission wording). */
+  expected?: string;
+  /** Observed phonetic sequence (never shown verbatim as Quran text). */
+  observed?: string;
+  /** Measured vs expected harakat for `madd_natural`. */
+  madd?: V1MaddDetail;
+  /** Provisional omission still owed (`suspected` with `due: true`). */
+  due?: true;
 }
 
 export interface V1MarkMessage extends V1Mark {

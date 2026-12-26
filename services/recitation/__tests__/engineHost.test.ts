@@ -149,6 +149,9 @@ describe('choosing the follower', () => {
     jest.doMock('@/services/recitation/v1/assets', () => ({
       getV1Assets: jest.fn(async () => V1_PATHS),
       ensureV1Assets: jest.fn(),
+      v1DownloadMb: jest.fn(() => 79),
+      V1_FULL_DOWNLOAD_MB: 79,
+      V1_LITE_DOWNLOAD_MB: 36,
     }));
     jest.doMock('@/services/recitation/v1/engine', () => ({
       createTilawaV1Engine: jest.fn(async () => v1Engine),

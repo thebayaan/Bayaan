@@ -1,3 +1,5 @@
+import {PAGE_COUNT as EDITION_PAGE_COUNT} from '@/services/mushaf/mushafLineLayout';
+
 // @ai-generated
 // The hifz coach's own facts: what the reader has memorised and how much they
 // revise a day. Everything else (page strength, the plan, quizzes) is worked
@@ -55,7 +57,7 @@ export interface QuranIndex {
   ayatOn: (page: number) => readonly AyahRef[];
 }
 
-export const PAGE_COUNT = 604;
+export const PAGE_COUNT = EDITION_PAGE_COUNT.madani;
 
 export function isMemorizedAyah(profile: HifzProfile, ref: AyahRef): boolean {
   if (profile.memorizedSurahs.includes(ref.surah)) return true;

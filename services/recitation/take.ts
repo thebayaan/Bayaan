@@ -6,6 +6,7 @@ import type {
 import type {RecitationStopReason} from '@/services/analytics/events';
 import type {SessionPurpose} from './activeSession';
 import type {EngineMessage} from './recitationEngine';
+import type {MarkKind} from './wordMarks';
 
 // One take as events, never audio: the ayat recited, where the reader
 // hesitated, what they peeked at, and anything the engine flagged. Pure
@@ -65,7 +66,7 @@ export interface TakeWord {
    * extra sounds were heard just before this word; this row stands beside the
    * word's own.
    */
-  kind: 'missed' | 'wrong' | 'added' | null;
+  kind: MarkKind | null;
   /** The page text was hidden when the word was judged. */
   hidden: boolean;
   /** When the word was last judged (ms). */

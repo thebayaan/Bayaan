@@ -1,5 +1,6 @@
-// Follow-along with the Tilawa 1.0 preview chosen: its marks reach the page only
-// through the app's check, and a stop lets it decide what is still open first.
+// Follow-along with Tilawa v5 (`v1`): confirmed memorization, Tashkeel (Beta),
+// and Tajweed (Alpha) marks reach the page directly (matching tilawa.dev), and
+// a stop lets Tilawa settle open decisions first.
 
 import * as mockRecitation from '@/test-utils/recitationMocks';
 import {
@@ -10,8 +11,8 @@ import {
   wordProgress,
 } from '@/test-utils/recitationMocks';
 import type {EngineMessage} from '../recitationEngine';
-import type {V1CheckAnswer} from '../v1/checkMark';
-import type {V1Mark, V1MarkMessage} from '../v1/types';
+import {TAJWEED_CLASSES, TASHKEEL_CLASSES} from '../v1/pronunciation';
+import type {V1MarkMessage} from '../v1/types';
 
 jest.mock(
   '@/services/recitation/recitationEngine',
@@ -53,6 +54,8 @@ const mockSettings = {
   recitationHideText: false,
   recitationMistakeHaptics: true,
   recitationCheckMistakes: true,
+  recitationCheckTashkeel: false,
+  recitationCheckTajweed: false,
   recitationCancelMayCancel: null,
   recitationEngine: 'v1',
 };
@@ -79,6 +82,7 @@ const mockV1Engine = {
   setMode: jest.fn(),
   setExpected: jest.fn(),
   setStructural: jest.fn(),
+  setPronunciation: jest.fn(),
   correct: jest.fn(async () => []),
   readMelFrames: (from: number) => ({
     first: from,
@@ -109,10 +113,13 @@ jest.mock('@/services/recitation/v1/assets', () => ({
   getV1Assets: async () => ({
     modelPath: 'file:///m',
     referencePath: 'file:///r',
+    verifierPath: 'file:///v',
+    tier: 'full',
   }),
   ensureV1Assets: jest.fn(),
   deleteV1Assets: jest.fn(async () => undefined),
-  V1_DOWNLOAD_MB: 76,
+  V1_DOWNLOAD_MB: 79,
+  v1DownloadMb: () => 79,
 }));
 jest.mock('@/services/recitation/v1/engine', () => ({
   createTilawaV1Engine: async (
@@ -123,20 +130,10 @@ jest.mock('@/services/recitation/v1/engine', () => ({
     return mockV1Engine;
   },
 }));
-// The app's check, answered by the test.
-const mockAnswers = new Map<string, V1CheckAnswer>();
-jest.mock('@/services/recitation/v1/checkMark', () => ({
-  ...jest.requireActual('@/services/recitation/v1/checkMark'),
-  checkV1Mark: async (mark: V1Mark) =>
-    mockAnswers.get(mark.id) ?? {
-      outcome: 'kept',
-      why: 'test',
-      detail: {},
-      ms: 1,
-    },
-}));
+const mockPrepareSecondLook = jest.fn();
 jest.mock('@/services/recitation/secondLook/checkWord', () => ({
   ...jest.requireActual('@/services/recitation/secondLook/checkWord'),
+  prepareSecondLook: () => mockPrepareSecondLook(),
   secondLookModelNow: async () => ({run: jest.fn()}),
 }));
 
@@ -169,7 +166,9 @@ function hear(seconds: number): void {
 beforeEach(() => {
   jest.clearAllMocks();
   resetRecitationControls();
-  mockAnswers.clear();
+  mockSettings.recitationCheckMistakes = true;
+  mockSettings.recitationCheckTashkeel = false;
+  mockSettings.recitationCheckTajweed = false;
   mockV1.atSettle = [];
   mockV1.settled = 0;
   digitalKhattModule.digitalKhattDataService.getPageForVerse.mockImplementation(
@@ -188,57 +187,110 @@ afterEach(async () => {
   await service.unloadRecitationModel();
 });
 
-describe('follow-along with the Tilawa 1.0 preview', () => {
-  it('runs the 1.0 engine when it is chosen', async () => {
+describe('follow-along with Tilawa v5', () => {
+  it('runs Tilawa v5 when chosen, skips secondLook, and passes pronunciation toggles', async () => {
+    mockSettings.recitationCheckTashkeel = true;
+    mockSettings.recitationCheckTajweed = true;
     await service.startRecitationTracking(null);
     expect(store.getState().status).toBe('listening');
     expect(mockV1.send).not.toBeNull();
+    expect(mockPrepareSecondLook).not.toHaveBeenCalled();
+    expect(mockV1Engine.setPronunciation).toHaveBeenCalledWith({
+      classes: [...TASHKEEL_CLASSES, ...TAJWEED_CLASSES],
+    });
     expect(
       mockRecitation.recitationEngineModule.createRecitationEngine,
     ).not.toHaveBeenCalled();
   });
 
-  it('a mark shows only once the check keeps it, and a cancelled one never does', async () => {
+  it('passes pronunciation: false when both Tashkeel (Beta) and Tajweed (Alpha) are off', async () => {
+    await service.startRecitationTracking(null);
+    expect(mockV1Engine.setPronunciation).toHaveBeenCalledWith(false);
+  });
+
+  it('shows confirmed memorization, tashkeel, and tajweed marks immediately with haptics', async () => {
     await service.startRecitationTracking(null);
     mockV1.send?.(wordProgress(1, 1, 0, 4));
-    mockAnswers.set('no', {
-      outcome: 'cancelled',
-      why: 'fits',
-      detail: {},
-      ms: 1,
-    });
-    mockV1.send?.(v1Mark({id: 'no', word: 1}));
-    mockV1.send?.(v1Mark({id: 'yes', word: 2}));
+    mockV1.send?.(v1Mark({id: 's1', state: 'suspected', word: 1}));
     expect(store.getState().marks).toEqual([]);
-    hear(3);
-    await wait();
+
+    mockV1.send?.(v1Mark({id: 'yes', word: 2}));
+    mockV1.send?.(
+      v1Mark({
+        id: 't1',
+        word: 1,
+        errorClass: 'short_vowel',
+        expected: 'kataba',
+        observed: 'katba',
+      }),
+    );
+    mockV1.send?.(
+      v1Mark({
+        id: 'j1',
+        word: 3,
+        errorClass: 'madd_natural',
+        madd: {held: 1, expected: {min: 4, max: 5}, direction: 'short', rule: 'muttasil'},
+      }),
+    );
     expect(store.getState().marks).toEqual([
       expect.objectContaining({
-        surah: 1,
-        ayah: 1,
+        word: 1,
+        kind: 'tashkeel',
+        errorClass: 'short_vowel',
+        expected: 'kataba',
+        observed: 'katba',
+      }),
+      expect.objectContaining({
         word: 2,
         kind: 'wrong',
         status: 'mistake',
       }),
+      expect.objectContaining({
+        word: 3,
+        kind: 'tajweed',
+        errorClass: 'madd_natural',
+        madd: {held: 1, expected: {min: 4, max: 5}, direction: 'short', rule: 'muttasil'},
+      }),
     ]);
-    expect(mockHaptics.notificationAsync).toHaveBeenCalledTimes(1);
+    expect(mockHaptics.notificationAsync).toHaveBeenCalledTimes(3);
   });
 
-  it('a stop first lets the engine settle and checks what it decides at the end', async () => {
+  it('a stop first lets the engine settle and keeps metadata on summary marks', async () => {
     await service.startRecitationTracking(null);
     mockV1.send?.(wordProgress(1, 1, 0, 4));
     hear(3);
     mockV1.atSettle = [
       v1Mark({id: 'end', word: 3, errorClass: 'omitted_word', audioTime: 2}),
+      v1Mark({
+        id: 'end-t',
+        word: 1,
+        errorClass: 'short_vowel',
+        expected: 'kataba',
+        observed: 'katba',
+        audioTime: 1.5,
+      }),
     ];
     await service.stopRecitationTracking('user');
     expect(mockV1.settled).toBe(1);
     const {summary, marks} = store.getState();
-    expect(marks).toEqual([expect.objectContaining({word: 3, kind: 'missed'})]);
+    expect(marks).toEqual([
+      expect.objectContaining({word: 1, kind: 'tashkeel'}),
+      expect.objectContaining({word: 3, kind: 'missed'}),
+    ]);
     expect(summary?.marks).toEqual([
       expect.objectContaining({
         surah: 1,
         ayah: 1,
+        word: 2,
+        kind: 'tashkeel',
+        errorClass: 'short_vowel',
+        expected: 'kataba',
+        observed: 'katba',
+      }),
+      expect.objectContaining({
+        surah: 1,
+        ayah: 1,
+        word: 4,
         kind: 'missed',
         status: 'mistake',
       }),
@@ -246,7 +298,11 @@ describe('follow-along with the Tilawa 1.0 preview', () => {
     const take = mockLog.recordTake.mock.calls[0][0] as {
       words: {result: string}[];
     };
-    expect(take.words.map(w => w.result)).toEqual(['correct', 'mistake']);
+    expect(take.words.map(w => w.result)).toEqual([
+      'correct',
+      'mistake',
+      'mistake',
+    ]);
   });
 
   it('the take does not settle the engine when the reader left the mushaf', async () => {

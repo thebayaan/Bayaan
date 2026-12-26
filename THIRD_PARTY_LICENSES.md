@@ -117,15 +117,15 @@ For now that file is built into the app's JavaScript, with no licence file besid
 That is a known gap: before a public release it must be delivered with the model and
 its licence file, as the model is.
 
-## Recitation follow-along (Tilawa 2.1)
+## Recitation follow-along (Tilawa v5 / `@tilawa/core` 2.5.1)
 
-Follow-along runs **Tilawa 2.1** by default (https://github.com/yazinsai/tilawa).
+Follow-along runs **Tilawa v5** by default (https://github.com/yazinsai/tilawa).
 
-- **SDK:** `@tilawa/core` 2.1.0, listed in `package.json` as `@tilawa/core-v1`. MIT.
-- **Model:** `tilawa-v2-full-c16-l128-int8-1.onnx`, from the Tilawa `models-v2` release.
-  It is not bundled: the app downloads it on first use. Licensed under **Creative Commons
-  Attribution 4.0** (https://creativecommons.org/licenses/by/4.0/), © Tilawa
-  contributors.
+- **SDK:** `@tilawa/core` 2.5.1, listed in `package.json` as `@tilawa/core-v1`. MIT.
+- **Acoustic models:** `tilawa-v3-full-c16-l128-int8-1.onnx` / `tilawa-v3-lite-c16-l128-int8-1.onnx`
+  and V5 word verifier (`tilawa-v5-word-verifier-int8-1.onnx`), downloaded on first use
+  from Tilawa releases. Licensed under **Creative Commons Attribution 4.0**
+  (https://creativecommons.org/licenses/by/4.0/), © Tilawa contributors.
   - Its notice says it is not derived from Quran-Lab, so NPL-1.2 does not apply to it.
   - Its teacher is w2v-BERT 2.0, trained on open recitation sets listed in the model
     manifest: `tarteel-ai/tlog` (CC-BY-4.0), `Salama1429/tarteel-ai-everyayah-Quran`,
@@ -133,7 +133,7 @@ Follow-along runs **Tilawa 2.1** by default (https://github.com/yazinsai/tilawa)
     `sobolev210/quran-recitation-errors` (MIT), `fawazahmed0/quran-audio` (CC0-1.0),
     `rabah2026/Quran-Ayah-Corpus` and `zaibihassan/Quranic-Recitation-Data` (Apache-2.0),
     and consented tilawa.dev recordings.
-- **Reference:** `ref-v3.json`, downloaded from the `v2.1.0` tag. It holds the Tanzil
+- **Reference:** `ref-v3.json`, downloaded from the `v2.5.1` tag. It holds the Tanzil
   Quran text (Creative Commons Attribution 3.0) phonemized with `quran-transcript` (MIT).
   The app uses it only to number words; it never shows that text.
 

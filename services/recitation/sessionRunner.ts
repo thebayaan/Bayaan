@@ -5,6 +5,7 @@ import type {
   SearchHint,
   WorkerOutbound,
 } from '@tilawa/core';
+import type {PronunciationConfig} from '@tilawa/core-v1';
 import type {RecitationStopReason} from '@/services/analytics/events';
 import {usePlayerStore} from '@/services/player/store/playerStore';
 import {useMushafPlayerStore} from '@/store/mushafPlayerStore';
@@ -114,7 +115,7 @@ export interface SessionOptions {
   expected?: ExpectedPassage | null;
   /** Correction mode: skipped-ayah and look-alike rules at the end. */
   structural?: boolean;
-  /** Which follower: 'v0' (Tilawa 0.4, the default) or 'v1' (the 1.0 preview). */
+  /** Which follower: 'v0' (Tilawa 0.4) or 'v1' (Tilawa v5). */
   engine?: EngineChoice;
   // @ai-start
   /**
@@ -125,6 +126,8 @@ export interface SessionOptions {
    */
   background?: boolean;
   // @ai-end
+  /** Tilawa v5 pronunciation/tajweed config (false when both Beta/Alpha toggles are off). */
+  pronunciation?: false | PronunciationConfig;
 }
 
 /** What configureSession can change on the running session. */
@@ -501,6 +504,9 @@ export async function startSession(
       if (!current()) return abandon();
     }
     stage = 'mic';
+    if ('setPronunciation' in engine && typeof engine.setPronunciation === 'function') {
+      engine.setPronunciation(options.pronunciation ?? false);
+    }
     engine.reset();
     recentAudio.reset();
     // Every session sets all of these: the engine keeps them across takes.

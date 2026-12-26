@@ -1,8 +1,8 @@
 diff --git a/node_modules/@tilawa/core-v1/dist/engine/tracker.js b/node_modules/@tilawa/core-v1/dist/engine/tracker.js
-index 1e32e37..f252593 100644
+index 238438f..dae18ed 100644
 --- a/node_modules/@tilawa/core-v1/dist/engine/tracker.js
 +++ b/node_modules/@tilawa/core-v1/dist/engine/tracker.js
-@@ -1160,6 +1160,11 @@ export function createTracker(index, options = {}) {
+@@ -1158,6 +1158,11 @@ export function createTracker(index, options = {}) {
          afterBasmala = null;
          afterPhrase = false;
          twin = null;
@@ -15,12 +15,12 @@ index 1e32e37..f252593 100644
      };
      /** Memorization holds the expected bookmark where a jump left it; free mode follows the reciter. */
 diff --git a/node_modules/@tilawa/core-v1/dist/index.d.ts b/node_modules/@tilawa/core-v1/dist/index.d.ts
-index 80e8b0f..146fd03 100644
+index dca4c75..421a217 100644
 --- a/node_modules/@tilawa/core-v1/dist/index.d.ts
 +++ b/node_modules/@tilawa/core-v1/dist/index.d.ts
-@@ -20,6 +20,8 @@ export type { ModelSet } from "./registry.js";
- export { MODEL_BUDGET_BYTES, fetchModel, memoryStorage } from "./runtime/models.js";
- export type { FetchModelOptions, FetchedModel, ModelRegistry, ModelStorage, ModelTier, TierName } from "./runtime/models.js";
+@@ -23,6 +23,8 @@ export type { FetchModelOptions, FetchWordVerifierOptions, FetchedModel, Fetched
+ export { createWordVerifier } from "./runtime/word-verifier.js";
+ export type { WordVerifier, WordVerifierSpec } from "./runtime/word-verifier.js";
  export { ortBackend } from "./runtime/ort.js";
 +export { Fbank, setFbankFactory } from "./runtime/fbank.js";
 +export type { FbankLike } from "./runtime/fbank.js";
@@ -28,12 +28,12 @@ index 80e8b0f..146fd03 100644
  export type { InferenceBackend, LoadedModel, ModelManifest, StateSpec, Tensor } from "./runtime/model.js";
  export { DEFAULTS, REFERENCE, REFERENCES } from "./defaults.js";
 diff --git a/node_modules/@tilawa/core-v1/dist/index.js b/node_modules/@tilawa/core-v1/dist/index.js
-index 54bdecb..9786fb7 100644
+index 411c7f6..00e1467 100644
 --- a/node_modules/@tilawa/core-v1/dist/index.js
 +++ b/node_modules/@tilawa/core-v1/dist/index.js
-@@ -15,6 +15,8 @@ export { withBase } from "./runtime/registry.js";
- export { MODEL_REGISTRY, MODEL_REGISTRY_V1 } from "./registry.js";
- export { MODEL_BUDGET_BYTES, fetchModel, memoryStorage } from "./runtime/models.js";
+@@ -16,6 +16,8 @@ export { MODEL_REGISTRY, MODEL_REGISTRY_V2, MODEL_REGISTRY_V1 } from "./registry
+ export { MODEL_BUDGET_BYTES, fetchModel, fetchWordVerifier, memoryStorage, verifierKey } from "./runtime/models.js";
+ export { createWordVerifier } from "./runtime/word-verifier.js";
  export { ortBackend } from "./runtime/ort.js";
 +// Bayaan patch: the listener's fbank, and a way to swap in a native one.
 +export { Fbank, setFbankFactory } from "./runtime/fbank.js";
@@ -76,7 +76,7 @@ index f1cc240..d09e62d 100644
 +    return fbankFactory ? fbankFactory() : new Fbank();
 +}
 diff --git a/node_modules/@tilawa/core-v1/dist/runtime/listener.js b/node_modules/@tilawa/core-v1/dist/runtime/listener.js
-index 7c0f02e..85a74f4 100644
+index 3ae5f36..dc50535 100644
 --- a/node_modules/@tilawa/core-v1/dist/runtime/listener.js
 +++ b/node_modules/@tilawa/core-v1/dist/runtime/listener.js
 @@ -1,6 +1,6 @@
@@ -86,7 +86,7 @@ index 7c0f02e..85a74f4 100644
 +import { createFbank } from "./fbank.js";
  import { SnrEstimator } from "./snr.js";
  /** Tilawa-v2 head names in one streaming graph (`modal/v2_student_export.py`). */
- export const V2_HEADS = ["inter1_log_probs", "timing_log_probs", "gem", "boundary", "conf", "tafkheem", "ghunna", "qalqalah"];
+ export const V2_HEADS = ["inter1_log_probs", "timing_log_probs", "gem", "boundary", "conf", "speech_state", "tafkheem", "ghunna", "qalqalah"];
 @@ -16,7 +16,7 @@ const round4 = (x) => Math.round(x * 1e4) / 1e4;
  export function createListener(model, options = {}) {
      const m = model.manifest;
