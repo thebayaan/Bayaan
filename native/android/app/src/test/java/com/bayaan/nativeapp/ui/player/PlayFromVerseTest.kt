@@ -278,6 +278,20 @@ class PlayFromVerseTest {
     }
 
     @Test
+    fun repeatSettingsKeepTheChosenVerseWhenTheNextSurahBegins() = withSession { session ->
+        var current by mutableStateOf(state(112, "hafs", PlaybackStatus.PLAYING))
+        show(session, session.repository) { FullPlayerSheet(current, actions, onDismiss = {}) }
+        openVerse("112:3")
+        choose("Repeat")
+        composeRule.mainClock.advanceTimeBy(1_000L)
+        composeRule.onNodeWithText("Al-Ikhlas 112:3").assertExists()
+
+        current = state(113, "hafs", PlaybackStatus.PLAYING)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Al-Ikhlas 112:3").assertExists()
+    }
+
+    @Test
     @Config(qualifiers = "w1280dp-h800dp-xhdpi")
     fun aSurahOfTheReciterPaneHasItsOptions() = withSession { session ->
         val reciter = session.nativeEngine.engine.sortedPaneReciter()

@@ -199,6 +199,49 @@ class BayaanPlaybackControllerSessionTest : BayaanPlaybackControllerTestBase() {
     }
 
     @Test
+    fun aQueueChangedBehindVerseAudioOrAnAdhkarIsSaved() = runTest {
+        for (front in listOf(AudioSourceKind.MUSHAF, AudioSourceKind.ADHKAR)) {
+            val saved = mutableMapOf<String, String>()
+            TestBayaanRepository().use { repo ->
+                val prefs = SavedPreferencesRepository(repo, saved)
+                val io = StandardTestDispatcher(testScheduler)
+                val controller = createControllerHarness(repo = prefs, ioDispatcher = io).controller
+                fun surah(number: Int) = sampleSurahTrack(surah = number, source = AudioSourceKind.MAIN)
+                suspend fun assertSaved(vararg surahs: Int) {
+                    runCurrent()
+                    val session = PlaybackSessionStore(prefs, io).loadSession()
+                    assertEquals("behind $front", surahs.toList(), session?.tracks?.map { it.surah })
+                    assertEquals(2, session?.tracks?.get(session.index)?.surah)
+                    assertEquals(12_000L, session?.positionMs)
+                }
+
+                controller.dispatchSuspending(
+                    AudioCommand.LoadQueue(AudioSourceKind.MAIN, listOf(surah(1), surah(2), surah(3)), startIndex = 1),
+                )
+                controller.dispatchSuspending(AudioCommand.SeekTo(12_000L))
+                controller.dispatchSuspending(AudioCommand.Pause)
+                controller.dispatchSuspending(
+                    AudioCommand.LoadQueue(front, listOf(sampleSurahTrack(surah = 18, source = front))),
+                )
+                assertEquals(front, controller.uiState.value.activeSource)
+
+                controller.dispatchSuspending(AudioCommand.AddToQueue(AudioSourceKind.MAIN, listOf(surah(4))))
+                assertSaved(1, 2, 3, 4)
+                controller.dispatchSuspending(AudioCommand.PlayNext(AudioSourceKind.MAIN, surah(5)))
+                assertSaved(1, 2, 5, 3, 4)
+                controller.dispatchSuspending(AudioCommand.ClearUpNext(AudioSourceKind.MAIN))
+                assertSaved(1, 2)
+
+                // The queue in front is not the one to save.
+                controller.dispatchSuspending(
+                    AudioCommand.AddToQueue(front, listOf(sampleSurahTrack(surah = 19, source = front))),
+                )
+                assertSaved(1, 2)
+            }
+        }
+    }
+
+    @Test
     fun theQueueOfTheReactNativeAppIsRestoredAfterTheUpgrade() = runTest {
         fun track(surah: Int) = """{"url":"https://cdn.bayaan.app/audio/alafasy/$surah.mp3","title":"Surah $surah",""" +
             """"artist":"Mishary Alafasy","reciterId":"alafasy","surahId":"$surah","rewayatId":"alafasy-hafs"}"""

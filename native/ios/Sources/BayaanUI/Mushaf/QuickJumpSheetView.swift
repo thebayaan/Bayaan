@@ -94,6 +94,7 @@ public struct QuickJumpSheetView: View {
 
                 if !trimmedQuery.isEmpty {
                     searchResultsList(theme: theme)
+                        .scrollDismissesKeyboard(.immediately)
                 } else {
                     // Horizontally scrollable pill tabs covering Surah, Page, Juz, Hizb / Rub', Ayah
                     ScrollView(.horizontal, showsIndicators: false) {
@@ -124,18 +125,23 @@ public struct QuickJumpSheetView: View {
                         .padding(.horizontal, BayaanScale.ms(16))
                     }
 
-                    switch selectedTab {
-                    case .surahs:
-                        surahsBrowseTab(theme: theme)
-                    case .page:
-                        pageBrowseTab(theme: theme)
-                    case .juz:
-                        juzBrowseTab(theme: theme)
-                    case .hizb:
-                        hizbAndRubBrowseTab(theme: theme)
-                    case .ayah:
-                        ayahBrowseTab(theme: theme)
+                    // A drag closes the keyboard, which leaves room for a single row
+                    // (`keyboardDismissMode="on-drag"`, `MushafSearchView.tsx`).
+                    Group {
+                        switch selectedTab {
+                        case .surahs:
+                            surahsBrowseTab(theme: theme)
+                        case .page:
+                            pageBrowseTab(theme: theme)
+                        case .juz:
+                            juzBrowseTab(theme: theme)
+                        case .hizb:
+                            hizbAndRubBrowseTab(theme: theme)
+                        case .ayah:
+                            ayahBrowseTab(theme: theme)
+                        }
                     }
+                    .scrollDismissesKeyboard(.immediately)
                 }
             }
             .padding(.top, BayaanScale.ms(12))

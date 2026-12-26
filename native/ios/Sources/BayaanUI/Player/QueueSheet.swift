@@ -417,7 +417,7 @@ public struct PlayerQueueListView: View {
                 .accessibilityIdentifier("queue_repeat_chip")
 
                 Button {
-                    player.shuffleUpNext(source: player.playbackState.activeSource ?? .main)
+                    player.shuffleUpNext(source: player.shownQueueSource)
                 } label: {
                     HStack(spacing: pt(6)) {
                         BayaanIconView(

@@ -59,14 +59,14 @@ final class AppWalkReadingMoreUITests: AppWalkReadingCase {
         followLink(to: 255, over: element("verse_action_bookmark"), "the verse sheet")
         tap(element("mushaf_toolbar_search"), "Search in the reader")
         see(element("quick_jump_tab_surah"), "Quick Jump")
-        // The heading of the juz stays above the rows that pass under it. With the keyboard up only two rows
-        // show, so no certain surah can be asked for.
+        // The heading of the juz stays above the rows that pass under it, and a drag closes the keyboard.
         let window = app.windows.firstMatch
         for _ in 0..<2 {
             window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.58))
                 .press(forDuration: 0.05, thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)))
         }
         waitForStillScreen()
+        note(!app.keyboards.firstMatch.exists, "the keyboard stays over the list of Quick Jump that is scrolled")
         shot("pinned-heading")
         followLink(to: 604, over: element("quick_jump_tab_surah"), "Quick Jump")
         report()

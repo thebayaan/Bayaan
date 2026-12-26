@@ -165,8 +165,7 @@ fun FullPlayerSheet(
     // What the user has open stays when the queue moves on: a note may be half written.
     val verseSelectionState = remember { mutableStateOf<PlayerVerseSelection?>(null) }
     var verseSelection by verseSelectionState
-    val repeatSeedState = remember(track.surah) { mutableStateOf<RepeatSeed?>(null) }
-    var repeatSeed by repeatSeedState
+    var repeatSeed by remember { mutableStateOf<RepeatSeed?>(null) }
     var playlistPick by remember { mutableStateOf<PlaylistPick?>(null) }
     var editedUpload by remember { mutableStateOf<UserUpload?>(null) }
     var detailsRevision by remember { mutableIntStateOf(0) }
@@ -205,6 +204,14 @@ fun FullPlayerSheet(
             (state.mushafState.verseRepeatCount.toInt() != 1 ||
                 state.mushafState.rangeRepeatCount.toInt() != 1 ||
                 state.mushafState.rangeStartAyah != null))
+    val openRepeatStudio: (RepeatSeed?) -> Unit = { seed ->
+        // Without verse timings a repeat would start and repeat nothing.
+        val canRepeat = followAlongSupported || state.activeChannel == FfiAudioChannel.MUSHAF || repeatStudioActive
+        repeatSeed = seed
+        overlay = overlay.reduce(
+            PlayerOverlayEvent.OpenSheet(if (canRepeat) PlayerSheet.REPEAT_STUDIO else PlayerSheet.FOLLOW_ALONG_INFO),
+        )
+    }
     val configuration = LocalConfiguration.current
     val isTablet = AdaptiveSheetMetrics.isTabletWindow(
         widthDp = configuration.screenWidthDp,
@@ -400,7 +407,8 @@ fun FullPlayerSheet(
             PlayerOption.DOWNLOAD -> handleDownload()
             PlayerOption.ADD_TO_COLLECTION ->
                 if (surahId != null && reciterId != null) {
-                    playlistPick = PlaylistPick(surahId, reciterId, track.rewayahId, uploadId != null, details?.upload)
+                    // As in React Native, an upload is stored without a rewayah: its own id names it.
+                    playlistPick = PlaylistPick(surahId, reciterId, track.rewayahId.takeIf { uploadId == null }, uploadId)
                 }
             PlayerOption.LOVE -> handleToggleLove()
             PlayerOption.SHARE -> shareRecording(context, strings, track, details, positionMs())
@@ -413,10 +421,7 @@ fun FullPlayerSheet(
                     val openSurah = shell.openSurahInMushaf
                     if (ayah == null && openSurah != null) openSurah(surahId) else actions.onJumpToMushaf(surahId, ayah ?: 1)
                 }
-            PlayerOption.REPEAT -> {
-                repeatSeed = null
-                overlay = overlay.reduce(PlayerOverlayEvent.OpenSheet(PlayerSheet.REPEAT_STUDIO))
-            }
+            PlayerOption.REPEAT -> openRepeatStudio(null)
         }
     }
     val optionMenuEntries: List<BayaanMenuEntry> = options
@@ -480,7 +485,7 @@ fun FullPlayerSheet(
             language = language,
             repeatStudioActive = repeatStudioActive,
             repository = repository,
-            repeatSeedState = repeatSeedState,
+            onRepeatStudioPress = { openRepeatStudio(null) },
             handleFollowAlongPress = handleFollowAlongPress,
         )
     }
@@ -685,10 +690,7 @@ fun FullPlayerSheet(
                         isRepeatStudioActive = repeatStudioActive,
                         isAmbientActive = ambientActive,
                         onSpeedPress = { overlay = overlay.reduce(PlayerOverlayEvent.OpenSheet(PlayerSheet.SPEED)) },
-                        onRepeatStudioPress = {
-                            repeatSeed = null
-                            overlay = overlay.reduce(PlayerOverlayEvent.OpenSheet(PlayerSheet.REPEAT_STUDIO))
-                        },
+                        onRepeatStudioPress = { openRepeatStudio(null) },
                         onSleepTimerPress = {
                             overlay = overlay.reduce(PlayerOverlayEvent.OpenSheet(PlayerSheet.SLEEP_TIMER))
                         },
@@ -747,7 +749,7 @@ fun FullPlayerSheet(
         actions = actions,
         language = language,
         surahId = surahId,
-        repeatSeedState = repeatSeedState,
+        repeatSeed = repeatSeed,
         track = track,
         prefs = prefs,
         useTabletOptionsDropdown = useTabletOptionsDropdown,
@@ -766,21 +768,14 @@ fun FullPlayerSheet(
     )
 
     playlistPick?.let { pick ->
-        if (!pick.isUpload) {
-            PlaylistPickerDialog(
-                surahId = pick.surahId,
-                reciterId = pick.reciterId,
-                rewayatId = pick.rewayatId,
-                engine = engine,
-                onDismiss = { playlistPick = null },
-            )
-        } else if (engine != null && pick.upload != null) {
-            PlayerUploadPlaylistSheet(
-                engine = engine,
-                upload = pick.upload,
-                onDismiss = { playlistPick = null },
-            )
-        }
+        PlaylistPickerDialog(
+            surahId = pick.surahId,
+            reciterId = pick.reciterId,
+            rewayatId = pick.rewayatId,
+            engine = engine,
+            userRecitationId = pick.uploadId,
+            onDismiss = { playlistPick = null },
+        )
     }
     editedUpload?.takeIf { engine != null }?.let { upload ->
         PlayerOrganizeUpload(
@@ -797,8 +792,6 @@ fun FullPlayerSheet(
     // 6. Word Study / Verse Actions of the chosen row
     PlayerVerseSheet(
         verseSelectionState = verseSelectionState,
-        overlayState = overlayState,
-        repeatSeedState = repeatSeedState,
         repository = repository,
         trackRewayah = trackRewayah,
         surahMeta = surahMeta,
@@ -808,7 +801,7 @@ fun FullPlayerSheet(
         playFromVerse = playFromVerse,
         isOfPlayingSurah = isOfPlayingSurah,
         actions = actions,
-        followAlongSupported = followAlongSupported,
+        onRepeat = openRepeatStudio,
         shell = shell,
         onDismiss = onDismiss,
     )
@@ -819,8 +812,7 @@ private data class PlaylistPick(
     val surahId: Int,
     val reciterId: String,
     val rewayatId: String?,
-    val isUpload: Boolean,
-    val upload: UserUpload?,
+    val uploadId: String?,
 )
 
 private tailrec fun Context.findActivity(): Activity? = when (this) {

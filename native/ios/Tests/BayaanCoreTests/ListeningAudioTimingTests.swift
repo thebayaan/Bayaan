@@ -336,6 +336,32 @@ final class ListeningAudioTimingTests: XCTestCase {
         }
     }
 
+    @MainActor
+    func testARepeatedRangeThatIsThroughEndsTheListeningTime() throws {
+        let engine = try makeEngine()
+        try cache(engine, rewayatId: "rw-hafs-t", surah: 112, json: timingsJson(surah: 112, ayahs: 4))
+        let (player, _) = try makePlayer(engine: engine)
+        final class Clock: @unchecked Sendable { var nowMs: Int64 = 1_000_000 }
+        let clock = Clock()
+        player.clockMsProvider = { clock.nowMs }
+        try play(player, engine: engine, surah: 112)
+        player.startVerseRepeatStudio(
+            VerseRepeatStudioConfig(surahNumber: 112, fromAyah: 2, toAyah: 2, verseRepeatCount: 1, rangeRepeatCount: 1)
+        )
+        player.audioBackendDidBecomeReady(durationMs: 60_000)
+        let startMs = player.playbackState.positionMs
+        for ms in stride(from: startMs, through: startMs + 12_000, by: 200) where player.currentPlaybackStatus == .playing {
+            clock.nowMs += 200
+            tick(player, ms)
+        }
+        XCTAssertEqual(player.currentPlaybackStatus, .paused, "The range is through")
+
+        let listened = player.listenedMsSinceLaunch
+        XCTAssertGreaterThan(listened, 0)
+        clock.nowMs += 3_600_000
+        XCTAssertEqual(player.listenedMsSinceLaunch, listened, "An hour of silence is not listening")
+    }
+
     /// Warsh divides Hafs 106:4 into its verses 4 and 5.
     @MainActor
     func testRepeatingTheSecondHalfOfADividedVerseStartsAndLoopsThere() throws {

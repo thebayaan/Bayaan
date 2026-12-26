@@ -530,6 +530,10 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
             resolvedBackend.configureRemoteCommands { [weak self] command in
                 self?.handleRemoteCommand(command)
             }
+            // The app sleeps during a call. A timer that ran out meanwhile ends before anything starts again.
+            audioSessionCoordinator.onInterruptionEnded = { [weak self] _ in
+                self?.syncSleepTimerWithWallClock()
+            }
             transitionCleanup.coordinator = audioSessionCoordinator
             transitionCleanup.token = audioSessionCoordinator.addTransitionListener { [weak self] transition in
                 self?.applyUnifiedTransition(transition)

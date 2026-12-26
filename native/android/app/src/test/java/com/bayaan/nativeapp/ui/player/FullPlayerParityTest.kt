@@ -39,7 +39,9 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.text.TextLayoutResult
@@ -269,7 +271,7 @@ class FullPlayerParityTest {
     @Test
     fun repeatSettingsStayWithTheSurahTheyWereOpenedFor() = withEngine { engine, i18n ->
         val calls = mutableListOf<String>()
-        var state by mutableStateOf(playing(track(111), track(110), index = 0))
+        var state by mutableStateOf(playing(track(111), track(110), index = 0).copy(isFollowAlongAvailable = true))
         composeRule.setContent {
             Shell(engine, i18n) {
                 FullPlayerSheet(
@@ -288,12 +290,55 @@ class FullPlayerParityTest {
         composeRule.onNodeWithText("111:1", substring = true).assertExists()
 
         // The next surah begins while the sheet is open.
-        state = playing(track(111), track(110), index = 1)
+        state = playing(track(111), track(110), index = 1).copy(isFollowAlongAvailable = true)
         composeRule.waitForIdle()
         composeRule.onNodeWithText("111:1", substring = true).assertExists()
         composeRule.onNodeWithText("Start").performClick()
         composeRule.waitForIdle()
         assertEquals(listOf("select 0", "repeat 111"), calls)
+    }
+
+    private fun assertRepeatExplainsItself(openRepeat: () -> Unit) = withEngine { engine, i18n ->
+        composeRule.setContent {
+            Shell(engine, i18n) { FullPlayerSheet(playing(track(2)), PlayerActions(), onDismiss = {}) }
+        }
+        composeRule.waitForIdle()
+        openRepeat()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Start").assertDoesNotExist()
+        composeRule.onNodeWithText("Verse-by-verse playback is not supported", substring = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun repeatWithoutVerseTimingsExplainsItself() = assertRepeatExplainsItself {
+        composeRule.onNodeWithContentDescription("Repeat").performTouchInput { longClick() }
+    }
+
+    @Test
+    fun repeatWithoutVerseTimingsExplainsItselfFromTheOptions() = assertRepeatExplainsItself {
+        chooseOption("Repeat Settings")
+    }
+
+    @Test
+    @Config(sdk = [34], application = Application::class, qualifiers = "w800dp-h1280dp-xhdpi")
+    fun repeatWithoutVerseTimingsExplainsItselfOnATablet() = assertRepeatExplainsItself {
+        composeRule.onNodeWithContentDescription("Repeat").performTouchInput { longClick() }
+    }
+
+    @Test
+    fun theTextAboutASurahStaysWhenTheNextOneBegins() = withEngine { engine, i18n ->
+        var state by mutableStateOf(playing(track(111), track(110), index = 0))
+        composeRule.setContent {
+            Shell(engine, i18n) { FullPlayerSheet(state, PlayerActions(), onDismiss = {}) }
+        }
+        composeRule.waitForIdle()
+        chooseOption("Learn About Surah")
+        composeRule.onNodeWithText("About Al-Masad").assertExists()
+
+        state = playing(track(111), track(110), index = 1)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("About Al-Masad").assertExists()
+        composeRule.onNodeWithText("About An-Nasr").assertDoesNotExist()
     }
 
     // ── Mini player and dock ─────────────────────────────────────────────────
@@ -659,6 +704,42 @@ class FullPlayerParityTest {
             assertEquals("u1", saved.userRecitationId)
             assertTrue(saved.rewayatId.isNullOrEmpty())
         }
+    }
+
+    private fun chooseOption(label: String) {
+        composeRule.onNodeWithContentDescription("More options").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(label).performScrollTo().performClick()
+        composeRule.waitForIdle()
+    }
+
+    @Test
+    fun anUploadGoesIntoANewPlaylistAsItself() = withEngine { engine, i18n ->
+        engine.engine.upsertUserUpload(
+            UserUpload(
+                id = "u1",
+                localPath = "u1.mp3",
+                originalFilename = "lesson.mp3",
+                createdAtMs = 1L,
+                updatedAtMs = 1L,
+            ).toFfi(),
+        )
+        composeRule.setContent {
+            Shell(engine, i18n) {
+                FullPlayerSheet(playing(track(36, id = "upload-u1")), PlayerActions(), onDismiss = {})
+            }
+        }
+        composeRule.waitForIdle()
+        chooseOption("Add to Collection")
+        composeRule.onNodeWithTag("playlist_picker_name").performTextReplacement("Lessons")
+        composeRule.onNodeWithTag("playlist_picker_create").performClick()
+        composeRule.waitUntil(10_000L) {
+            composeRule.waitForIdle()
+            engine.engine.listPlaylists().singleOrNull()?.itemCount == 1u
+        }
+        val saved = engine.engine.listPlaylistTracks(engine.engine.listPlaylists().single().id).single()
+        assertEquals("u1", saved.userRecitationId)
+        assertTrue(saved.rewayatId.isNullOrEmpty())
     }
 
     @Test

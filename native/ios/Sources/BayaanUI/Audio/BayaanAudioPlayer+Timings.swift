@@ -834,6 +834,7 @@ extension BayaanAudioPlayer {
             followPrimaryWithAmbient(unified, sawExplicitAmbientEffect: sawExplicitAmbientEffect)
             if executed.contains(.pause(source: source)) {
                 audioSessionCoordinator.releaseWhenIdle()
+                updateListenClock()
             }
         } else {
             let effects = engine.audioSyncPositionMs(source: source, positionMs: ms)
