@@ -25,6 +25,8 @@ import com.bayaan.nativeapp.core.AudioCommand
 import com.bayaan.nativeapp.core.PlayerBridge
 import com.bayaan.nativeapp.core.model.AudioSourceKind
 import com.bayaan.nativeapp.core.model.AudioTrack
+import com.bayaan.nativeapp.core.model.RewayahId
+import com.bayaan.nativeapp.core.toFfi
 import com.bayaan.nativeapp.media.RemoteCapabilitiesMapper
 import com.bayaan.nativeapp.ui.reciters.resolveUploadRewayahId
 import com.bayaan.nativeapp.ui.uploads.UserUpload
@@ -128,6 +130,9 @@ interface CarEnginePort {
 
     fun surah(number: UShort): SurahMeta?
 
+    /** How many verses the surah has in the numbers of [rewayah]. */
+    fun verseCount(surah: UShort, rewayah: RewayahId): Int?
+
     fun getReciter(id: String): FfiCatalogReciter?
 
     fun buildSurahAudioUrlFromServer(
@@ -225,6 +230,15 @@ class UniFfiCarEnginePort(
 
     override fun surah(number: UShort): SurahMeta? =
         runCatching { engineProvider().surah(number) }.getOrNull()
+
+    override fun verseCount(surah: UShort, rewayah: RewayahId): Int? =
+        if (rewayah == RewayahId.HAFS) {
+            surah(surah)?.versesCount?.toInt()
+        } else {
+            runCatching {
+                engineProvider().rewayahVerseUnitsForSurah(rewayah.toFfi(), surah).lastOrNull()?.ayah?.toInt()
+            }.getOrNull()
+        }
 
     override fun getReciter(id: String): FfiCatalogReciter? =
         runCatching { engineProvider().getReciter(id) }.getOrNull()
