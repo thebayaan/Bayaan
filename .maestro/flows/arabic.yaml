@@ -60,11 +60,23 @@ appId: com.bayaan.app
 - waitForAnimationToEnd:
     timeout: 8000
 - takeScreenshot: ar-tab-settings
-- runFlow:
-    file: ../common/visit.yaml
-    env:
-      LINK: 'bayaan://mushaf?page=3'
-      NAME: ar-mushaf-3
+# Slow simulators deliver a link late, so wait for the reader's own options
+# button before the screenshot.
+- openLink: 'bayaan://mushaf?page=3'
+- extendedWaitUntil:
+    visible: 'Open'
+    timeout: 20000
+    optional: true
+- tapOn:
+    text: 'Open'
+    optional: true
+- extendedWaitUntil:
+    visible: 'خيارات|خيارات التشغيل'
+    timeout: 90000
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 15000
+- takeScreenshot: ar-mushaf-3
 - runFlow:
     file: ../common/visit.yaml
     env:

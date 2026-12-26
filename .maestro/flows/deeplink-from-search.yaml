@@ -17,8 +17,17 @@ appId: com.bayaan.app
           point: '87%,93%'
 - waitForAnimationToEnd:
     timeout: 8000
-- runFlow:
-    file: ../common/visit.yaml
-    env:
-      LINK: 'bayaan://collection/playlists'
-      NAME: from-search-tab
+# One attempt, then wait: a screenshot taken straight away can beat the link
+# to the app on a slow simulator.
+- openLink: 'bayaan://collection/playlists'
+- extendedWaitUntil:
+    visible: 'Open'
+    timeout: 20000
+    optional: true
+- tapOn:
+    text: 'Open'
+    optional: true
+- extendedWaitUntil:
+    visible: '.*(first playlist|No playlists yet).*'
+    timeout: 90000
+- takeScreenshot: from-search-tab
