@@ -13,6 +13,7 @@ public struct HomeBrowseAllHeroView: View {
     @Environment(\.bayaanLanguage) private var language
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.bayaanZoomNamespace) private var zoomNamespace
+    @Environment(\.bayaanPageIsUnseen) private var isUnseen
 
     public let model: BrowseAllHeroCardModel
     public let sessionSeed: Int64
@@ -174,7 +175,7 @@ public struct HomeBrowseAllHeroView: View {
             ZStack(alignment: .bottomLeading) {
                 bg
 
-                TimelineView(.animation(minimumInterval: 1.0 / 12.0, paused: !isScreenActive || reduceMotion)) { timeline in
+                TimelineView(.animation(minimumInterval: 1.0 / 12.0, paused: !isScreenActive || isUnseen || reduceMotion)) { timeline in
                     let elapsedMs = max(0, timeline.date.timeIntervalSince(startDate) * 1000.0)
                     Canvas { ctx, size in
                         let totalMosaicWidth = CGFloat(columnsCount) * tileSize + CGFloat(max(0, columnsCount - 1)) * tileGap

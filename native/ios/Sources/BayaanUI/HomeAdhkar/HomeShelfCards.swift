@@ -53,6 +53,7 @@ public enum BayaanSystemSharePresenter {
 
 public struct HomeNowPlayingBarsView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.bayaanPageIsUnseen) private var isUnseen
 
     public let size: CGFloat
     public let color: Color
@@ -75,28 +76,25 @@ public struct HomeNowPlayingBarsView: View {
     private static let phaseOffsets: [Double] = [0.0, 0.18, 0.36]
 
     public var body: some View {
-        let shouldAnimate = isPlaying && isScreenActive && !reduceMotion
+        let isMoving = isPlaying && isScreenActive && !reduceMotion
         let barWidth = max(1.8, size * 0.22)
         let gap = max(1.2, size * 0.14)
 
-        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !shouldAnimate)) { timeline in
-            let t = timeline.date.timeIntervalSinceReferenceDate
-            HStack(alignment: .bottom, spacing: gap) {
-                ForEach(0..<3, id: \.self) { index in
-                    let scale: CGFloat = {
-                        if !shouldAnimate {
-                            return Self.stillScales[index]
-                        }
-                        let phase = (t / 0.42 + Self.phaseOffsets[index]).truncatingRemainder(dividingBy: 1.0)
-                        let wave = 0.5 - 0.5 * cos(phase * .pi * 2.0)
-                        return 0.25 + CGFloat(wave) * 0.75
-                    }()
-                    RoundedRectangle(cornerRadius: barWidth * 0.5, style: .continuous)
-                        .fill(color)
-                        .frame(width: barWidth, height: max(2, size * scale))
+        PlayingBarsCanvas(isMoving: isMoving && !isUnseen, size: CGSize(width: size, height: size)) { context, area, t in
+            let start = (area.width - 3 * barWidth - 2 * gap) / 2
+            for index in 0..<3 {
+                var scale = Self.stillScales[index]
+                if isMoving {
+                    let phase = (t / 0.42 + Self.phaseOffsets[index]).truncatingRemainder(dividingBy: 1.0)
+                    let wave = 0.5 - 0.5 * cos(phase * .pi * 2.0)
+                    scale = 0.25 + CGFloat(wave) * 0.75
                 }
+                let height = max(2, size * scale)
+                let bar = CGRect(
+                    x: start + CGFloat(index) * (barWidth + gap), y: area.height - height, width: barWidth, height: height
+                )
+                context.fill(Path(roundedRect: bar, cornerRadius: barWidth * 0.5, style: .continuous), with: .color(color))
             }
-            .frame(width: size, height: size, alignment: .bottom)
         }
         .accessibilityHidden(true)
     }

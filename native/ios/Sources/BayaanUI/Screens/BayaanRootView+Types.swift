@@ -74,6 +74,10 @@ struct ReciterPush: Hashable, Identifiable {
     var id: String { reciter.id }
 }
 
+private struct BayaanPageUnseenKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
 private struct BayaanPlayerParkedKey: EnvironmentKey {
     static let defaultValue = false
 }
@@ -83,6 +87,14 @@ extension EnvironmentValues {
     var bayaanPlayerIsParked: Bool {
         get { self[BayaanPlayerParkedKey.self] }
         set { self[BayaanPlayerParkedKey.self] = newValue }
+    }
+
+    /// True for a page that nobody can see although it stays in the window: behind the full player, in the
+    /// parked player, or with the app in the background. Endless animations rest there, as RN's do on a
+    /// screen without focus (`useScreenFocusEffect.ts`).
+    var bayaanPageIsUnseen: Bool {
+        get { self[BayaanPageUnseenKey.self] }
+        set { self[BayaanPageUnseenKey.self] = newValue }
     }
 }
 

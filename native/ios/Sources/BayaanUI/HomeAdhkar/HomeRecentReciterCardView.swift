@@ -85,6 +85,7 @@ public struct HomeRecentReciterCardView: View {
     @Environment(\.bayaanTheme) private var theme
     @Environment(\.bayaanLanguage) private var language
     @Environment(\.bayaanZoomNamespace) private var zoomNamespace
+    @Environment(\.bayaanPageIsUnseen) private var isUnseen
 
     public let entry: ListeningHistoryRecord
     public let reciter: CatalogReciter?
@@ -296,6 +297,9 @@ public struct HomeRecentReciterCardView: View {
         .onChange(of: isScreenActive) { _, _ in
             syncClockAttachment()
         }
+        .onChange(of: isUnseen) { _, _ in
+            syncClockAttachment()
+        }
         .onChange(of: isPlaying) { _, _ in
             if isCurrentTrack, let timeClock {
                 livePositionMs = timeClock.positionMs
@@ -322,7 +326,7 @@ public struct HomeRecentReciterCardView: View {
     }
 
     private func syncClockAttachment() {
-        guard isCurrentTrack, isScreenActive, let timeClock else {
+        guard isCurrentTrack, isScreenActive, !isUnseen, let timeClock else {
             detachClock()
             if !isCurrentTrack {
                 livePositionMs = nil
