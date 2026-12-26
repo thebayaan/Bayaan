@@ -400,6 +400,10 @@ helper=$!
 xcrun simctl spawn "$UDID" log stream --level info --style compact \
   --predicate 'subsystem == "com.bayaan.app" AND category IN {"MiniPlayer", "DisplayLinks"}' >"$OUT/mini-player.log" 2>/dev/null &
 listener=$!
+xcrun simctl spawn "$UDID" log stream --level info --style compact \
+  --predicate 'eventMessage CONTAINS "BayaanPicker" OR process CONTAINS[c] "Document" OR process CONTAINS[c] "FileProvider"' \
+  >"$OUT/picker.log" 2>/dev/null &
+pickerlog=$!
 xcodebuild test-without-building \
   -project Bayaan.xcodeproj \
   -scheme Bayaan \
@@ -418,8 +422,8 @@ xcodebuild test-without-building \
   COMPILER_INDEX_STORE_ENABLE=NO \
   2>&1 | tee "$OUT/xcodebuild.log" | grep --line-buffered -E "^Test (Case|Suite) |: error: |TEST EXECUTE|^by hand: |^memory: |^TAP LOST: "
 status=${PIPESTATUS[0]}
-kill "$watcher" "$helper" "$listener" 2>/dev/null
-wait "$watcher" "$helper" "$listener" 2>/dev/null
+kill "$watcher" "$helper" "$listener" "$pickerlog" 2>/dev/null
+wait "$watcher" "$helper" "$listener" "$pickerlog" 2>/dev/null
 set -e
 
 if [[ -d "$work/walk.xcresult" ]]; then

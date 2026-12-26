@@ -20,7 +20,8 @@ class AppWalkCase: XCTestCase {
     ///
     /// `OS_ACTIVITY_DT_MODE`: by itself XCTest has the app copy its log to a terminal that xcodebuild reads, and the app
     /// stands still while a busy Mac has no time for that. `log stream` gets the log either way.
-    var environment: [String: String] = ["OS_ACTIVITY_DT_MODE": "NO"]
+    var environment: [String: String] =
+        ProcessInfo.processInfo.environment["BAYAAN_WALK_PLAIN_ENV"] == "1" ? [:] : ["OS_ACTIVITY_DT_MODE": "NO"]
 
     override func setUpWithError() throws {
         continueAfterFailure = false

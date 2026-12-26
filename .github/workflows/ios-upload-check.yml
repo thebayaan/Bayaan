@@ -1,0 +1,31 @@
+# @ai-generated
+# Temporary, delete with its branch: why the upload walk of the store build fails.
+name: iOS upload check
+
+on:
+  push:
+    branches: [ios-upload-check]
+
+jobs:
+  check:
+    name: Upload check
+    runs-on: macos-26
+    timeout-minutes: 180
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build the app and its tests
+        uses: ./native/ci/ios-app
+
+      - name: Run the upload walk several ways
+        working-directory: native
+        run: ./scripts/ios-upload-check.sh "$RUNNER_TEMP"
+
+      - name: Upload screenshots and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: upload-check
+          path: ${{ runner.temp }}/screens
+          retention-days: 3
