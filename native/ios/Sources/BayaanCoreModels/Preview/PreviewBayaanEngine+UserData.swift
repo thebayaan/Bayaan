@@ -97,6 +97,10 @@ extension PreviewBayaanEngine {
         }
     }
 
+    public func analyticsSetConsent(_ enabled: Bool) throws {
+        try updateAppSettings(AppSettingsPatchModel(analyticsConsent: enabled))
+    }
+
     public func defaultReadingAidsForLanguage(_ language: LanguageCode) -> ReadingAidsSettingsModel {
         let showEnAids = language != .ar
         return ReadingAidsSettingsModel(
