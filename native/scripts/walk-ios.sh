@@ -91,7 +91,10 @@ xcrun simctl boot "$UDID" 2>/dev/null || true
 xcrun simctl bootstatus "$UDID" -b >/dev/null
 xcrun simctl uninstall "$UDID" "$BUNDLE_ID" >/dev/null 2>&1 || true
 xcrun simctl uninstall "$UDID" "$RUNNER_ID" >/dev/null 2>&1 || true
-# smoke-ios.sh leaves the simulator dark.
+# smoke-ios.sh leaves the simulator dark. A new one has never been dark, and on such a one the queue stayed light
+# when a walk switched it, twice, while it followed after smoke-ios.sh had run. That this is why is not proven.
+xcrun simctl ui "$UDID" appearance dark >/dev/null 2>&1 || true
+sleep 2
 xcrun simctl ui "$UDID" appearance light >/dev/null 2>&1 || true
 # A new simulator explains swipe typing on top of its first keyboard.
 xcrun simctl spawn "$UDID" defaults write com.apple.keyboard.preferences DidShowContinuousPathIntroduction -bool true \
