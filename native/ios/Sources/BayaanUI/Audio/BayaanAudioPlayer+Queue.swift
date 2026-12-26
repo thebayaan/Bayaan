@@ -153,6 +153,8 @@ extension BayaanAudioPlayer {
     public func jumpToQueueIndex(_ index: Int, autoPlay: Bool = true) {
         guard queueTracks.indices.contains(index) else { return }
         let targetSource = shownQueueSource
+        // A pick starts at its beginning, so nothing waits any more.
+        if targetSource == .main { waitingCue = nil }
         if let transition = try? engine.audioQueueJumpTo(
             source: targetSource,
             index: UInt32(index),
@@ -180,6 +182,7 @@ extension BayaanAudioPlayer {
     }
 
     public func clearQueue(source: AudioSourceKind = .main) {
+        if source == .main { waitingCue = nil }
         if let transition = try? engine.audioQueueClear(source: source) {
             applyOwnedUnifiedTransition(transition)
             refreshQueueSnapshot(source: source)

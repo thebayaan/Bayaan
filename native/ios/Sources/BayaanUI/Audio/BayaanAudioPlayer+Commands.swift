@@ -16,6 +16,8 @@ extension BayaanAudioPlayer {
     }
 
     public func dispatch(_ command: PlayerCommand) {
+        // Before Play loads the surah at 0.
+        takeWaitingCue()
         listeningAnalytics.willDispatch(command, on: self)
         switch command {
         case .seekTo, .stop:
