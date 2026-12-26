@@ -38,12 +38,14 @@ object CarSessionCommands {
     fun isCarCustomAction(action: String?): Boolean = action != null && action in ALL_CUSTOM_ACTIONS
 
     /**
-     * Builds the 3 Android Auto Now Playing action buttons (Speed, Repeat, Love) using
+     * Builds the Android Auto Now Playing action buttons (Speed, Repeat, Love) using
      * Media3's semantic [CommandButton] icons so head units render native vector icons.
+     * Verse audio has no queue to repeat, so there Repeat would do nothing.
      */
     fun buildMediaButtonPreferences(
         isLoved: Boolean,
         repeatMode: RepeatMode,
+        channel: FfiAudioChannel,
         speedLabel: String = "Speed",
         repeatLabel: String = "Repeat",
         loveLabel: String = "Love",
@@ -58,20 +60,22 @@ object CarSessionCommands {
         } else {
             CommandButton.ICON_HEART_UNFILLED
         }
-        return ImmutableList.of(
+        val repeat = CommandButton.Builder(repeatIcon)
+            .setDisplayName(repeatLabel)
+            .setSessionCommand(CYCLE_REPEAT)
+            .build()
+            .takeIf { channel != FfiAudioChannel.MUSHAF }
+        return ImmutableList.copyOf(listOfNotNull(
             CommandButton.Builder(CommandButton.ICON_PLAYBACK_SPEED)
                 .setDisplayName(speedLabel)
                 .setSessionCommand(CYCLE_RATE)
                 .build(),
-            CommandButton.Builder(repeatIcon)
-                .setDisplayName(repeatLabel)
-                .setSessionCommand(CYCLE_REPEAT)
-                .build(),
+            repeat,
             CommandButton.Builder(heartIcon)
                 .setDisplayName(loveLabel)
                 .setSessionCommand(TOGGLE_LOVE)
                 .build(),
-        )
+        ))
     }
 
     /**

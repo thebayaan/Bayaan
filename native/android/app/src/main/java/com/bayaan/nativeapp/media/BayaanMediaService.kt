@@ -295,6 +295,7 @@ class BayaanMediaService : MediaLibraryService() {
                 CarSessionCommands.buildMediaButtonPreferences(
                     isLoved = false,
                     repeatMode = initialRepeatMode,
+                    channel = activeController?.uiState?.value?.activeChannel ?: FfiAudioChannel.IDLE,
                 ),
             )
 
