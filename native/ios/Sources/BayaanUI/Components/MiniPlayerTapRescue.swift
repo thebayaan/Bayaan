@@ -52,13 +52,25 @@ final class MiniPlayerPlaceView: UIView {
     override func didMoveToWindow() {
         super.didMoveToWindow()
         guard let window else { return }
-        MiniPlayerTapWatcher.of(window).place = self
+        MiniPlayerTapWatcher.of(window).places.add(self)
+    }
+
+    /// False for a player that the system keeps, hidden, for the bar's other form: a tab may lie there now.
+    func isOnShow(in window: UIView?) -> Bool {
+        guard let window, self.window === window else { return false }
+        var view: UIView? = self
+        while let current = view {
+            if current.isHidden || current.alpha < 0.01 { return false }
+            view = current.superview
+        }
+        return true
     }
 }
 
 private final class MiniPlayerTapWatcher: UITapGestureRecognizer, UIGestureRecognizerDelegate {
-    /// The newest player of this window.
-    weak var place: MiniPlayerPlaceView?
+    /// All players of this window: the system makes one for each form of the accessory, and the newest is not
+    /// always the one on show.
+    let places = NSHashTable<MiniPlayerPlaceView>.weakObjects()
 
     private struct SeenTouch {
         let begin: Date
@@ -99,10 +111,16 @@ private final class MiniPlayerTapWatcher: UITapGestureRecognizer, UIGestureRecog
 
     func gestureRecognizer(_: UIGestureRecognizer, shouldReceive received: UITouch) -> Bool {
         seen = nil
-        guard let place, place.window != nil, let act = place.onMissedTap else { return false }
+        let touchedPlace = places.allObjects.first {
+            $0.isOnShow(in: view) && $0.bounds.contains(received.location(in: $0))
+        }
+        guard let place = touchedPlace, let act = place.onMissedTap else {
+            noteTouchWithoutPlayer(received)
+            return false
+        }
         let point = received.location(in: place)
-        guard place.bounds.contains(point) else { return false }
-        guard isInTabs(received.view) else {
+        // A tab's button answers for itself.
+        guard !(received.view is UIControl), isInTabs(received.view) else {
             let touched = received.view.map { String(describing: type(of: $0)) } ?? "nothing"
             MiniPlayerTapRescue.logger.notice("A touch over the mini player went to \(touched, privacy: .public)")
             return false
@@ -124,11 +142,27 @@ private final class MiniPlayerTapWatcher: UITapGestureRecognizer, UIGestureRecog
         true
     }
 
+    /// Says where the players are when a touch low in the tabs is on none of them, so that a lost tap explains
+    /// itself. The tab bar's own taps are among these.
+    private func noteTouchWithoutPlayer(_ received: UITouch) {
+        guard let window = view, isInTabs(received.view) else { return }
+        let point = received.location(in: window)
+        guard point.y > window.bounds.maxY - 160 else { return }
+        let frames = places.allObjects.map { place in
+            place.isOnShow(in: window) ? NSCoder.string(for: place.convert(place.bounds, to: window)) : "not on show"
+        }
+        MiniPlayerTapRescue.logger.notice(
+            "No mini player at \(NSCoder.string(for: point), privacy: .public): \(frames, privacy: .public)"
+        )
+    }
+
     /// A sheet, a menu or the full player over the tabs takes its own taps.
     private func isInTabs(_ touched: UIView?) -> Bool {
         var responder: UIResponder? = touched
         while let current = responder {
             if current is UITabBarController { return true }
+            // What is presented leads back to the tabs behind it.
+            if let controller = current as? UIViewController, controller.presentingViewController != nil { return false }
             responder = current.next
         }
         return false
