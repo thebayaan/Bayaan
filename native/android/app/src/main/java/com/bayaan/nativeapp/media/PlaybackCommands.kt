@@ -263,6 +263,7 @@ internal suspend fun BayaanPlaybackController.handleCommand(command: AudioComman
         }
 
         is AudioCommand.LoadQueue -> {
+            if (command.source == AudioSourceKind.MAIN) waitingPlace = null
             val transition = repository.audioUnifiedLoadQueue(
                 source = command.source,
                 tracks = command.tracks,
@@ -415,6 +416,7 @@ internal suspend fun BayaanPlaybackController.handleCommand(command: AudioComman
         }
 
         is AudioCommand.ClearQueue -> {
+            if (command.source == AudioSourceKind.MAIN) waitingPlace = null
             val transition = repository.audioQueueClear(command.source)
             applyUnifiedTransition(transition = transition, owned = true, refreshQueue = true)
         }

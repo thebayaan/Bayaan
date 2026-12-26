@@ -13,30 +13,17 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.bayaan.core.ffi.BayaanEngine
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.ui.components.icons.BayaanIcon
 import com.bayaan.nativeapp.ui.components.icons.BayaanIconImage
 import com.bayaan.nativeapp.ui.theme.Bayaan
-import com.bayaan.nativeapp.ui.uploads.OrganizeRecitationSheet
-import com.bayaan.nativeapp.ui.uploads.RustUploadsRepository
-import com.bayaan.nativeapp.ui.uploads.UserUpload
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 /** Shown in place of the verses for an upload that has no surah (`UploadPlaceholder.tsx`). */
 @Composable
@@ -89,40 +76,4 @@ internal fun PlayerUploadPlaceholder(
             }
         }
     }
-}
-
-/** Edits the surah, reciter and other details of the playing [upload]. */
-@Composable
-internal fun PlayerOrganizeUpload(
-    engine: BayaanEngine,
-    upload: UserUpload,
-    onSaved: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val strings = LocalBayaanStrings.current
-    val uploads = remember(engine, context) { RustUploadsRepository(engine, context.filesDir) }
-    var hasFailed by remember { mutableStateOf(false) }
-    var isSaving by remember { mutableStateOf(false) }
-    OrganizeRecitationSheet(
-        upload = upload,
-        repository = uploads,
-        onDismiss = onDismiss,
-        onSave = { draft ->
-            if (!isSaving) {
-                isSaving = true
-                hasFailed = false
-                scope.launch {
-                    val isSaved = withContext(Dispatchers.IO) {
-                        runCatching { uploads.organizeUpload(upload.id, draft) }.isSuccess
-                    }
-                    isSaving = false
-                    // Left open when it was not saved, so that nothing typed is lost.
-                    if (isSaved) onSaved() else hasFailed = true
-                }
-            }
-        },
-        errorMessage = if (hasFailed) strings.get("content:errors.unexpected") else null,
-    )
 }

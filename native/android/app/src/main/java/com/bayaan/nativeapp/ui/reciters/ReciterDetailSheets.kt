@@ -14,6 +14,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.NonSkippableComposable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -42,13 +43,11 @@ import com.bayaan.nativeapp.ui.surahs.SurahOptionsModalSheet
 import com.bayaan.nativeapp.ui.surahs.launchSystemShareText
 import com.bayaan.nativeapp.ui.surahs.surahDisplayName
 import com.bayaan.nativeapp.ui.theme.Bayaan
-import com.bayaan.nativeapp.ui.uploads.OrganizeRecitationSheet
-import com.bayaan.nativeapp.ui.uploads.RustUploadsRepository
+import com.bayaan.nativeapp.ui.uploads.EditUploadDetails
 import com.bayaan.nativeapp.ui.uploads.UserUpload
+import com.bayaan.nativeapp.ui.uploads.rememberUploadsRepository
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 @NonSkippableComposable
 @Composable
@@ -303,38 +302,21 @@ internal fun ReciterDetailSheets(
         ReciterNoticeDialog(title = title, message = message, onDismiss = { batchMessage = null })
     }
 
-    // Organize / Edit Recitation Sheet for Reciter Profile uploads (R2-m1)
+    // Edits an upload of this reciter; the page's list follows the change by itself.
     val editUpload = organizeUploadTarget
     if (editUpload != null && resolvedEngine != null) {
-        val uploadsRepo = remember(resolvedEngine, context) {
-            RustUploadsRepository(engine = resolvedEngine, filesDir = context.filesDir)
+        key(editUpload.id) {
+            EditUploadDetails(
+                upload = remember(editUpload) { UserUpload.fromFfi(editUpload) },
+                repository = rememberUploadsRepository(resolvedEngine),
+                onSaved = { organizeUploadTarget = null },
+                onDismiss = { organizeUploadTarget = null },
+                onDelete = {
+                    organizeUploadTarget = null
+                    deleteUploadTarget = editUpload
+                },
+            )
         }
-        OrganizeRecitationSheet(
-            upload = remember(editUpload) { UserUpload.fromFfi(editUpload) },
-            repository = uploadsRepo,
-            onDismiss = { organizeUploadTarget = null },
-            onSave = { draft ->
-                val targetId = editUpload.id
-                val recId = currentReciter.id
-                val fallbackUploads = uploads
-                organizeUploadTarget = null
-                scope.launch {
-                    val refreshed = withContext(Dispatchers.IO) {
-                        runCatching {
-                            uploadsRepo.organizeUpload(targetId, draft)
-                            resolvedEngine.listUserUploadsByReciter(recId)
-                        }.getOrDefault(fallbackUploads)
-                    }
-                    withContext(Dispatchers.Main.immediate) {
-                        uploads = refreshed
-                    }
-                }
-            },
-            onDelete = {
-                organizeUploadTarget = null
-                deleteUploadTarget = editUpload
-            },
-        )
     }
 
     // Rust UserDb Playlist Picker Dialog

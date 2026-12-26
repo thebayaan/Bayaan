@@ -17,6 +17,7 @@ import com.bayaan.nativeapp.core.model.IrabWord
 import com.bayaan.nativeapp.core.model.LanguageCode
 import com.bayaan.nativeapp.core.model.MushafScript
 import com.bayaan.nativeapp.core.model.RasmNote
+import com.bayaan.nativeapp.core.model.RewayahId
 import com.bayaan.nativeapp.core.model.SearchHit
 import com.bayaan.nativeapp.core.model.SearchJumpTarget
 import com.bayaan.nativeapp.core.model.SimilarVerseGroup
@@ -38,9 +39,11 @@ interface StudyRepository {
     /** Ids of the reciters matching [query], best first. */
     suspend fun rankReciterIds(query: String): List<String> = emptyList()
 
+    /** The place [rawQuery] names; a typed verse number is read in the numbering of [rewayah]. */
     suspend fun parseSearchJump(
         rawQuery: String,
         script: MushafScript = MushafScript.MADANI_1421,
+        rewayah: RewayahId = RewayahId.HAFS,
     ): SearchJumpTarget?
 
     suspend fun searchQuran(

@@ -1145,6 +1145,41 @@ class UploadsUiInteractionRobolectricTest {
         }
     }
 
+    /** The sheet of the reciter page and the player. It closed before it saved once, and what was typed was gone. */
+    @Test
+    fun detailsThatCannotBeSavedStayOpenWithTheError() {
+        withHarness("ui_edit_fails") { session, repo, i18n, fontProvider ->
+            val upload = seedUpload(repo)
+            var isFull = true
+            val failing = object : UploadsRepository by repo {
+                override fun organizeUpload(uploadId: String, draft: UploadOrganizeDraft, nowMs: Long): UserUpload? {
+                    check(!isFull) { "disk full" }
+                    return repo.organizeUpload(uploadId, draft, nowMs)
+                }
+            }
+            var saves = 0
+            composeRule.setContent {
+                TestShell(session, i18n, fontProvider) {
+                    if (saves == 0) {
+                        EditUploadDetails(upload = upload, repository = failing, onSaved = { saves += 1 }, onDismiss = {})
+                    }
+                }
+            }
+            composeRule.onNodeWithText("Studio").performScrollTo().performClick()
+            clickText("Save")
+            composeRule.waitUntil(timeoutMillis = 10_000L) {
+                composeRule.onAllNodesWithText("An unexpected error occurred. Please try again.")
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            assertEquals(0, saves)
+
+            isFull = false
+            clickText("Save")
+            composeRule.waitUntil(timeoutMillis = 10_000L) { saves == 1 }
+            assertEquals(UploadRecordingType.STUDIO, repo.getUpload(upload.id)?.recordingType)
+        }
+    }
+
     @Test
     fun aSavedReciterIsFoundWithoutItsHamza() {
         withHarness("ui_custom_reciter_search") { session, repo, i18n, fontProvider ->

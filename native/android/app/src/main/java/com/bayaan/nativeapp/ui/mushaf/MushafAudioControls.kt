@@ -171,10 +171,16 @@ fun MushafViewModel.togglePlayPause() {
     }
 }
 
-/** Whether another recording was chosen while the audio was paused, here or in a reader closed since. */
+/**
+ * Whether Play starts another recording than the paused one: one chosen during the pause, here or in a reader
+ * closed since. A recording that lacks the paused surah cannot take over, so the paused one goes on.
+ */
 private fun MushafViewModel.holdsAnotherRecording(): Boolean {
-    val chosen = _uiState.value.mushafRewayatId ?: return false
-    return playerBridge.uiState.value.mushafState?.let { it.rewayatId != chosen } == true
+    val state = _uiState.value
+    val chosen = state.mushafRewayatId ?: return false
+    val paused = playerBridge.uiState.value.mushafState ?: return false
+    if (paused.rewayatId == chosen) return false
+    return chosenMushafRecording(state.availableReciters, chosen)?.covers(paused.currentSurah.toInt()) != false
 }
 
 /** The options sheet opened: it answers a refusal, and lists reciters added meanwhile. */

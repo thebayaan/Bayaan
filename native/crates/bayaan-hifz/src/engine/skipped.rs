@@ -66,7 +66,7 @@ impl HifzPipeline {
         } else {
             self.judge_stats.cancelled += 1;
             for &idx in word_indices {
-                self.aligner.dismiss_kind(idx, false, &mut self.ev_scratch);
+                self.aligner.cancel_suspect(idx, &mut self.ev_scratch);
             }
             JudgeStep {
                 diff: self.apply_answer_events(),

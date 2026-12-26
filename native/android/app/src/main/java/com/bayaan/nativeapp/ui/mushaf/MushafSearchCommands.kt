@@ -104,9 +104,9 @@ internal suspend fun mushafSearchCommands(
             surahs.firstOrNull { it.id == jump.surah.id }?.let { commands += MushafSearchCommand.OpenSurah(it) }
         is SearchJumpTarget.Verse -> {
             // "baqarah 255" is a typed number; "ayat al-kursi" is one verse, whatever its number here.
-            val resolve = if (normalized.any(Char::isDigit)) typedVerse else hafsVerse
+            val isTyped = normalized.any(Char::isDigit)
             surahs.firstOrNull { it.id == jump.verseKey.surah }
-                ?.let { resolve(it, jump.verseKey.ayah) }
+                ?.let { if (isTyped) typedVerse(it, jump.rewayahVerse.ayah) else hafsVerse(it, jump.verseKey.ayah) }
                 ?.let { commands += MushafSearchCommand.OpenVerse(it) }
         }
         null -> Unit

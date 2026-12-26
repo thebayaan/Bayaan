@@ -491,7 +491,12 @@ class BayaanForwardingPlayer(
         seekTo(positionMs)
     }
 
-    override fun seekToDefaultPosition() = seekTo(0L)
+    override fun seekToDefaultPosition() {
+        // Media3 rewinds an ended track before every Play from outside the app. After the "End of surah"
+        // timer verse audio goes on with what follows instead.
+        if (activeChannel == FfiAudioChannel.MUSHAF && playbackState == Player.STATE_ENDED) return
+        seekTo(0L)
+    }
 
     override fun seekToDefaultPosition(mediaItemIndex: Int) = seekTo(mediaItemIndex, 0L)
 

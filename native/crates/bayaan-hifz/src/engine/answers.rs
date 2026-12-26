@@ -291,7 +291,7 @@ impl HifzPipeline {
             self.judge_stats.cancelled += 1;
             self.ev_scratch.clear();
             self.aligner
-                .dismiss_kind(word_index, false, &mut self.ev_scratch);
+                .cancel_suspect(word_index, &mut self.ev_scratch);
             return JudgeStep {
                 diff: self.apply_answer_events(),
                 answer: ans,
@@ -348,7 +348,7 @@ impl HifzPipeline {
             self.judge_stats.cancelled += 1;
             self.ev_scratch.clear();
             self.aligner
-                .dismiss_kind(word_index, false, &mut self.ev_scratch);
+                .cancel_suspect(word_index, &mut self.ev_scratch);
             return JudgeStep {
                 diff: self.apply_answer_events(),
                 answer: ans,
@@ -655,7 +655,7 @@ impl HifzPipeline {
         } else {
             self.judge_stats.cancelled += 1;
             self.aligner
-                .dismiss_kind(word_index, false, &mut self.ev_scratch);
+                .cancel_suspect(word_index, &mut self.ev_scratch);
         }
         self.apply_answer_events()
     }

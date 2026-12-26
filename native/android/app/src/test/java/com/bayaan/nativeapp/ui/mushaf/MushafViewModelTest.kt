@@ -1370,6 +1370,21 @@ class MushafViewModelTest {
     }
 
     @Test
+    fun aRecordingThatLacksThePausedSurahLeavesThePausedOneToGoOn() = withPlayback("paused_uncovered") { session, viewModel, bridge ->
+        val before = requireNotNull(viewModel.uiState.value.mushafRewayatId)
+        val partial = session.repository.getReciters().flatMap { it.rewayat }.first {
+            it.id != before && it.serverUrl.isNotBlank() && it.surahList.isNotEmpty() && 2 !in it.surahList
+        }
+        bridge.playMushaf(VerseKey(2, 5), status = PlaybackStatus.PAUSED, rewayatId = before)
+        advanceUntilIdle()
+        viewModel.selectReciter(partial.id)
+        advanceUntilIdle()
+        viewModel.togglePlayPause()
+        advanceUntilIdle()
+        assertEquals(listOf<AudioCommand>(AudioCommand.MushafResume), bridge.commands.toList())
+    }
+
+    @Test
     fun aSpeedChangedOutsideTheReaderIsTheNextStarts() = withPlayback("one_speed") { session, viewModel, bridge ->
         viewModel.setPlaybackRate(1.5f)
         advanceUntilIdle()

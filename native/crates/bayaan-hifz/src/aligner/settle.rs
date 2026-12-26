@@ -88,6 +88,21 @@ impl Aligner {
             .retain(|m| !(m.index == index && (m.kind == MistakeKind::Added) == added));
     }
 
+    /// The judge found a held word recited right. As with any other right reading, that corrects a mistake
+    /// marked on the word before.
+    pub fn cancel_suspect(&mut self, index: u32, out: &mut Vec<AlignEvent>) {
+        let Some(pos) = self
+            .held
+            .iter()
+            .position(|&(i, k)| i == index && k != MistakeKind::Added)
+        else {
+            return;
+        };
+        self.held.remove(pos);
+        self.soft_held.retain(|&i| i != index);
+        self.settle_word(index as usize, None, out);
+    }
+
     /// Words currently held for the judge.
     #[must_use]
     pub fn held(&self) -> &[(u32, MistakeKind)] {
