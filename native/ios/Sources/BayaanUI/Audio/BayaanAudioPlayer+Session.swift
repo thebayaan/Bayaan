@@ -629,7 +629,7 @@ extension BayaanAudioPlayer {
 
     /// The queue is saved on every change, whichever audio is playing (`playerStore.ts` `partialize`).
     /// While Main does not play, only its queue can have changed: the saved place stays.
-    func persistMainQueue() {
+    func persistMainQueue(cuedAtMs: UInt64 = 0) {
         guard playbackState.activeSource != .main else {
             persistMainSessionSnapshot()
             return
@@ -648,7 +648,7 @@ extension BayaanAudioPlayer {
         savePersistedSession(PersistedMainPlayerSession(
             tracks: queue.tracks,
             currentIndex: queue.currentIndex,
-            positionMs: place?.positionMs ?? 0,
+            positionMs: place?.positionMs ?? cuedAtMs,
             durationMs: place?.durationMs ?? current.durationMs ?? 0,
             playbackRate: saved?.playbackRate ?? persistedPlaybackRate,
             repeatModeRaw: saved?.repeatModeRaw ?? persistedRepeatMode.rawValue,

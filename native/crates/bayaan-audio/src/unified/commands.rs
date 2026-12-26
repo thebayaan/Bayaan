@@ -113,35 +113,32 @@ impl UnifiedAudioState {
         } else {
             None
         };
+        let studio_in_front = self.repeats_the_source_in_front();
         let repeat_studio_cmd_action = match &command {
             PlayerCommand::LoadQueue { source, .. }
                 if self.repeat_studio.is_active() && *source == self.repeat_studio.source() =>
             {
                 Some(0u8) // stop
             }
-            PlayerCommand::Stop => Some(0),
+            PlayerCommand::Stop if studio_in_front => Some(0),
             PlayerCommand::ReleaseSource { source }
                 if self.repeat_studio.is_active() && *source == self.repeat_studio.source() =>
             {
                 Some(0)
             }
             PlayerCommand::SetRepeatMode { mode }
-                if self.repeat_studio.is_active() && *mode != RepeatMode::AyahRange =>
+                if studio_in_front && *mode != RepeatMode::AyahRange =>
             {
                 Some(0)
             }
-            PlayerCommand::SeekTo { position_ms } if self.repeat_studio.is_active() => {
+            PlayerCommand::SeekTo { position_ms } if studio_in_front => {
                 self.repeat_studio.on_manual_seek(*position_ms);
                 None
             }
-            PlayerCommand::SkipNext | PlayerCommand::SkipPrevious
-                if self.repeat_studio.is_active() =>
-            {
+            PlayerCommand::SkipNext | PlayerCommand::SkipPrevious if studio_in_front => {
                 Some(1) // stop if track changed, else on_manual_seek(0)
             }
-            PlayerCommand::Play | PlayerCommand::TogglePlayPause
-                if self.repeat_studio.is_active() =>
-            {
+            PlayerCommand::Play | PlayerCommand::TogglePlayPause if studio_in_front => {
                 Some(2) // stop if track changed (Play on a finished track moves the queue)
             }
             _ => None,

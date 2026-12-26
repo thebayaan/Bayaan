@@ -477,6 +477,25 @@ class SurahsScreenBehaviorTest {
     }
 
     @Test
+    fun aRecitationIsStillOfferedAfterManyUploadsWerePlayed() = withShell { shell ->
+        val (reciter, stream) = shell.heardRecitation()
+        shell.engine.recordListeningHistory(entry(reciter.id, stream.id), true)
+        repeat(9) { number ->
+            shell.engine.recordListeningHistory(
+                entry("upload", null, surah = 1 + number).copy(
+                    id = "own-$number",
+                    isUserUpload = true,
+                    userRecitationId = "own-$number",
+                    updatedAtMs = 3_000L + number,
+                ),
+                true,
+            )
+        }
+        val offered = runBlocking { loadLatestListening(shell.engine, isRtl = false) }
+        assertEquals("hist-18", offered?.entry?.id)
+    }
+
+    @Test
     fun aResumedQueueWrapsRoundFromItsSurah() {
         assertEquals(listOf(18, 19, 1, 2), resumeSurahOrder(listOf(19, 1, 18, 2), 18))
         assertEquals(listOf(18), resumeSurahOrder(listOf(1, 2), 18))

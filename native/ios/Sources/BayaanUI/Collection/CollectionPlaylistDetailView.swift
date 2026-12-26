@@ -355,9 +355,16 @@ public struct CollectionPlaylistDetailView: View {
                 let displayReciter = isUpload
                     ? item.reciterName
                     : reciterMeta.map { M5Formatting.reciterDisplayName($0, language: language) } ?? ""
-                let rowTitle = item.surahId == 0
-                    ? displaySurah
-                    : CollectionTrackRow.titleText(surahId: item.surahId, surahName: displaySurah, language: language)
+                let shownSurahId = collectionStore.shownIds(
+                    surahId: item.surahId,
+                    reciterId: item.reciterId,
+                    uploadId: item.userRecitationId
+                ).surahId
+                let rowTitle = CollectionTrackRow.titleText(
+                    surahId: shownSurahId,
+                    surahName: displaySurah,
+                    language: language
+                )
                 HStack(spacing: BayaanScale.ms(12)) {
                     Text(verbatim: rowTitle)
                         .font(BayaanFont.ui(size: BayaanScale.ms(14), weight: .semibold, language: language))
@@ -397,12 +404,17 @@ public struct CollectionPlaylistDetailView: View {
         activeTasks: [DownloadStatusModel],
         in playlist: UserPlaylist
     ) -> some View {
-        let reciter = try? engine.reciter(id: item.reciterId)
+        let shown = collectionStore.shownIds(
+            surahId: item.surahId,
+            reciterId: item.reciterId,
+            uploadId: item.userRecitationId
+        )
+        let reciter = try? engine.reciter(id: shown.reciterId)
         let isUpload = item.userRecitationId != nil
         let uploadTitle = item.userRecitationId.flatMap {
             collectionStore.displayTitle(forUploadId: $0, language: language)
         }
-        let surahMeta = try? engine.surah(number: item.surahId)
+        let surahMeta = try? engine.surah(number: shown.surahId)
         let stream = isUpload ? nil : reciter.flatMap {
             UserCollectionStore.playableStream(in: $0, rewayatId: item.rewayahId, surah: item.surahId)
         }
@@ -587,9 +599,9 @@ public struct CollectionPlaylistDetailView: View {
         ).buildMenuModel()
 
         return CollectionTrackRow(
-            surahId: item.surahId,
+            surahId: shown.surahId,
             surahName: displaySurahName,
-            reciterId: item.reciterId,
+            reciterId: shown.reciterId,
             reciterSlug: reciter?.slug,
             reciterName: displayReciterName,
             reciterImageUrl: reciter?.imageUrl,

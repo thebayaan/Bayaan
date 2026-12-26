@@ -785,6 +785,79 @@ def playing_widgets():
         place = playback()[1]
 
 
+def clear_last_row():
+    """Takes the launcher's own icons off the home screen, which stand where a high widget needs the room."""
+    for icon in [e for e in elements() if e.text in ("Gmail", "Photos", "YouTube") and e.center[1] < 1800]:
+        x, y = icon.center
+        shell(f"input motionevent DOWN {x} {y}; sleep 1.2; input motionevent MOVE {x} {y - 80}; sleep 0.3; input motionevent MOVE 540 900")
+        bin_ = next((e for e in elements() if e.says("Remove")), None)
+        end = bin_.center if bin_ else (540, 900)
+        shell(f"input motionevent MOVE {end[0]} {end[1] + 60}; sleep 0.3; input motionevent MOVE {end[0]} {end[1]}; sleep 0.8; input motionevent UP {end[0]} {end[1]}")
+        time.sleep(2)
+        print(f"        {icon.text}: {'removed' if bin_ else 'the launcher offers no place to remove it'}", flush=True)
+
+
+def widget_box():
+    found = [e.box for e in elements() if e.kind.endswith("AppWidgetHostView") and e.box[1] > 520]
+    expect(found, "there is no widget on the home screen")
+    return found[0]
+
+
+def pull(edge, target):
+    """Pulls the right (2) or the lower (3) edge of the only widget as far as the launcher lets it."""
+    before = widget_box()
+    for _ in range(3):
+        left, top, right, bottom = widget_box()
+        x, y = (right + 4, (top + bottom) // 2) if edge == 2 else ((left + right) // 2, bottom + 4)
+        shell(f"input swipe {x} {y} {target if edge == 2 else x} {y if edge == 2 else target} 2000")
+        time.sleep(2)
+        if widget_box()[edge] > before[edge] + 100:
+            return
+        # The handles show again after a long press.
+        hold((left + right) // 2, (top + bottom) // 2)
+    raise Failed(f"the widget cannot be made larger than {before}")
+
+
+def large_widget():
+    """The largest Continue Listening shows as many rows of the queue as it has room for, and plays the last of them."""
+    play("Al-Mulk")
+    listening.open_queue()
+    queue = [title.split(". ", 1)[1] for title in listening.upcoming_further()]
+    expect(len(queue) >= 2, f"the queue shows {queue}")
+    go_home()
+    clear_last_row()
+    save("large-widget-room")
+    place_widget("Continue Listening", "ContinueListening")
+    pull(2, 1050)
+    pull(3, 1900)
+    go_home()
+    time.sleep(5)
+    save("large-widget")
+    box = widget_box()
+    density = int(re.findall(r"\d+", shell("wm density"))[-1]) / 160
+    width, height = (box[2] - box[0]) / density, (box[3] - box[1]) / density
+    texts_inside = sorted((e for e in elements() if e.text and box[0] <= e.center[0] <= box[2] and box[1] <= e.center[1] <= box[3]), key=lambda e: e.box[1])
+    heading = next((i for i, e in enumerate(texts_inside) if e.says("UP NEXT")), None)
+    expect(heading is not None, f"{width:.0f} x {height:.0f} dp, but no rows: {[e.text for e in texts_inside]}")
+    below = texts_inside[heading + 1:]
+    rows, reciters = below[::2], below[1::2]
+    names = [e.text for e in rows]
+    print(f"        {width:.0f} x {height:.0f} dp: {names}, the queue {queue}", flush=True)
+    # One row from 250 dp on, and another one for each 50 dp more.
+    room = min(4, int((height - 250) // 50) + 1)
+    expect(len(rows) == len(reciters) == room, f"{len(rows)} rows with {len(reciters)} reciters at {height:.0f} dp, not {room}")
+    expect(all(shown == queued for shown, queued in zip(names, queue)), f"the rows are {names}, the queue is {queue}")
+    heights = [e.box[3] - e.box[1] for e in reciters]
+    expect(min(heights) == max(heights) and reciters[-1].box[3] <= box[3], f"the last row is cut: {heights}")
+    expect("Al-Mulk" in playback()[3], f"before the tap it plays '{playback()[3]}'")
+    tap_at(rows[-1])
+    listening.wait_for_title(names[-1], 60)
+    print(f"        row {len(rows)} plays '{playback()[3]}'", flush=True)
+    go_home()
+    time.sleep(3)
+    save("large-widget-last-row")
+
+
 def other_widgets():
     """Each other widget shows something of its own and plays what it shows with the app closed."""
     wrong = []
@@ -849,7 +922,7 @@ def remove_widgets():
 FLOWS = [counter, saved, links_and_hub, jump_to_playing, sizes, copies, shares, session, reader_text, every_list]
 
 # walk-android-widgets.py runs these.
-WIDGET_FLOWS = [tasbeeh_widget, text_size_widgets, adhkar_widget, ayah_widget, playing_widgets, other_widgets]
+WIDGET_FLOWS = [tasbeeh_widget, text_size_widgets, adhkar_widget, ayah_widget, playing_widgets, large_widget, other_widgets]
 
 
 def restore():

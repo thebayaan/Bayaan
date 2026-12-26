@@ -337,6 +337,31 @@ final class ListeningAudioTimingTests: XCTestCase {
     }
 
     @MainActor
+    func testADhikrInBetweenLeavesTheRepeatedRangeAlone() throws {
+        let engine = try makeEngine()
+        try cache(engine, rewayatId: "rw-hafs-t", surah: 112, json: timingsJson(surah: 112, ayahs: 4))
+        let (player, _) = try makePlayer(engine: engine)
+        try play(player, engine: engine, surah: 112)
+        player.startVerseRepeatStudio(VerseRepeatStudioConfig(surahNumber: 112, fromAyah: 2, toAyah: 3, rangeRepeatCount: 0))
+        player.audioBackendDidBecomeReady(durationMs: 60_000)
+        XCTAssertTrue(player.repeatStudio.isActive)
+
+        let dhikr = BayaanCoreModels.AudioTrack(
+            id: "adhkar:1", source: .adhkar, title: "Dhikr", subtitle: "Morning", artist: "Hisnul Muslim",
+            url: "https://example.com/adhkar_1.mp3", durationMs: 10_000
+        )
+        _ = try player.startAdhkarSession(
+            categoryId: "morning-adhkar", categoryTitle: "Morning Adhkar",
+            items: [AdhkarItemSpecModel(track: dhikr, repeatCount: 1)]
+        )
+        player.audioBackendDidBecomeReady(durationMs: 10_000)
+        for ms in stride(from: UInt64(0), through: 9_000, by: 500) { tick(player, ms) }
+        XCTAssertEqual(player.playbackState.activeSource, .adhkar)
+        XCTAssertEqual(player.playbackState.positionMs, 9_000, "The range does not move the dhikr")
+        XCTAssertTrue(player.repeatStudio.isActive)
+    }
+
+    @MainActor
     func testARepeatedRangeThatIsThroughEndsTheListeningTime() throws {
         let engine = try makeEngine()
         try cache(engine, rewayatId: "rw-hafs-t", surah: 112, json: timingsJson(surah: 112, ayahs: 4))

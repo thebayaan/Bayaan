@@ -24,6 +24,9 @@ import kotlinx.coroutines.withTimeoutOrNull
 /** How long to wait for the main channel to report itself active again. */
 private const val MAIN_CHANNEL_WAIT_MS = 2_000L
 
+/** How far back a recitation is looked for behind newer uploads, each of which has a row of its own. */
+private const val RESUMABLE_LOOKBACK = 200u
+
 /** What the Continue Listening card shows. */
 internal data class LatestListening(
     val entry: FfiListeningHistoryEntry,
@@ -35,7 +38,7 @@ internal data class LatestListening(
 /** The newest recitation the card can resume (`findResumableIndex`): uploads resume from Home. */
 internal suspend fun loadLatestListening(engine: BayaanEngine, isRtl: Boolean): LatestListening? =
     withContext(Dispatchers.IO) {
-        val entry = runCatching { engine.listListeningHistory(5u) }.getOrNull()
+        val entry = runCatching { engine.listListeningHistory(RESUMABLE_LOOKBACK) }.getOrNull()
             ?.firstOrNull { !it.isUserUpload && it.surahNumber != null }
             ?: return@withContext null
         val reciter = runCatching { engine.getReciter(entry.reciterId) }.getOrNull()
@@ -112,7 +115,7 @@ internal suspend fun resumeListeningEntry(
 ) {
     // The card does not follow position writes, so read the row again.
     val saved = withContext(Dispatchers.IO) {
-        runCatching { engine.listListeningHistory(5u) }.getOrNull()?.firstOrNull { it.id == entry.id }
+        runCatching { engine.listListeningHistory(RESUMABLE_LOOKBACK) }.getOrNull()?.firstOrNull { it.id == entry.id }
     } ?: entry
     val seekMs = resumeSeekPositionMs(saved.positionMs.toLong(), saved.durationMs.toLong())
 

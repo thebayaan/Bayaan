@@ -13,6 +13,11 @@ struct SavedReadingAppearance: Equatable {
     private let readingAids: ReadingAidsSettingsModel
     private let allahHighlight: AllahHighlightStyle
     private let readingMode: MushafReadingMode
+    private let scrollDirection: String
+    private let translationSize: Int
+    private let transliterationSize: Int
+    private let checksRecitation: Bool
+    private let vibratesOnMistakes: Bool
 
     @MainActor
     init(_ settings: AppSettingsStore) {
@@ -26,6 +31,11 @@ struct SavedReadingAppearance: Equatable {
         readingAids = settings.readingAids
         allahHighlight = settings.allahHighlight
         readingMode = settings.readingMode
+        scrollDirection = settings.scrollDirection
+        translationSize = settings.translationFontSizeLevel
+        transliterationSize = settings.transliterationFontSizeLevel
+        checksRecitation = settings.recitationCheckMistakes
+        vibratesOnMistakes = settings.recitationMistakeHaptics
     }
 
     @MainActor
@@ -46,6 +56,11 @@ struct SavedReadingAppearance: Equatable {
             put(readingAids.wbwShowTranslation, \.wbwShowTranslation)
             put(readingAids.wbwShowTransliteration, \.wbwShowTransliteration)
             put(allahHighlight != .none, \.allahNameHighlightEnabled)
+            put(scrollDirection, \.scrollDirection)
+            put(translationSize, \.translationFontSizeLevel)
+            put(transliterationSize, \.transliterationFontSizeLevel)
+            put(checksRecitation, \.recitationCheckMistakes)
+            put(vibratesOnMistakes, \.recitationMistakeHaptics)
             // Without a highlight the setting holds no colour, and the store keeps the one it has.
             if let palette = AllahNameHighlightPalette(rawValue: allahHighlight.rawValue) {
                 put(palette, \.allahNamePalette)

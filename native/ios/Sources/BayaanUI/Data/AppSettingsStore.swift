@@ -246,6 +246,10 @@ public final class AppSettingsStore {
         }
     }
 
+    /// Steps 1 to 10 of the two text sizes. The reader's store saves them.
+    var translationFontSizeLevel = 3
+    var transliterationFontSizeLevel = 3
+
     public var arabicTextWeight: MushafTextWeight {
         didSet {
             guard !isHydrating else { return }
@@ -535,6 +539,12 @@ public final class AppSettingsStore {
         )
         self.arabicFontScale = snapshot.arabicFontScale
         self.translationFontScale = snapshot.translationFontScale
+        self.translationFontSizeLevel = MushafReaderStore.savedTranslationLevel(
+            engine: engine, scale: snapshot.translationFontScale
+        ) ?? 3
+        self.transliterationFontSizeLevel = MushafReaderStore.savedLevel(
+            engine: engine, key: MushafReaderStore.transliterationFontSizePrefKey
+        ) ?? 3
         self.arabicTextWeight = Self.parseTextWeight(snapshot.arabicTextWeight)
         self.showThemes = snapshot.showThemes
         self.lastScreenWasMushaf = snapshot.lastScreenWasMushaf

@@ -177,6 +177,8 @@ public struct FullPlayerView: View {
     @State var catalogueFollowAlong = false
 
     @State var activeSheet: ActivePlayerSheet?
+    /// What the options sheet was opened for (`SheetManager.show` keeps its payload). The queue may go on.
+    @State var optionsSubject: (track: AudioTrack, surah: SurahMeta?)?
     /// The verses the repeat options open on; nil starts at the verse being recited.
     @State var repeatStudioVerses: (start: VerseKey, end: VerseKey)?
     @State var selectedVerseStudyPayload: VerseSelectionPayload?
