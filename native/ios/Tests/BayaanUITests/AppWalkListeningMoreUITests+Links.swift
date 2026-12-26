@@ -45,6 +45,48 @@ extension AppWalkListeningMoreUITests {
         report()
     }
 
+    // MARK: - Short swipes on the mini player
+
+    /// iOS also calls a quick swipe of a few points a tap. It must not press what lies under it.
+    func testX_ShortSwipesAreNoTaps() {
+        flow = "mx"
+        openMishary()
+        play(surah: 2)
+        waitForStillScreen()
+        func flick(_ element: XCUIElement, by height: CGFloat) {
+            let start = element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            start.press(
+                forDuration: 0.02,
+                thenDragTo: start.withOffset(CGVector(dx: 0, dy: height)),
+                withVelocity: .fast,
+                thenHoldForDuration: 0
+            )
+        }
+        for round in 1...3 {
+            flick(smallPlayerButton, by: -30)
+            // It may open the player, as a swipe up does.
+            waitUntil(3) { playPause.exists }
+            let isOpen = playPause.exists
+            let label = isOpen ? playPause.label : smallPlayerButton.label
+            note(label == "Pause", "flick \(round) up from Pause stopped the recitation; the button says \(label)")
+            if isOpen {
+                closeFullPlayer()
+            }
+            if smallPlayerButton.label == "Play" {
+                smallPlayerButton.tap()
+                waitUntil(10) { smallPlayerButton.label == "Pause" }
+            }
+
+            flick(smallPlayer, by: 30)
+            let opened = waitUntil(3) { playPause.exists }
+            note(!opened, "pull \(round) down on the title opened the player")
+            if opened { closeFullPlayer() }
+            note(smallPlayerButton.label == "Pause", "pull \(round) down on the title stopped the recitation")
+        }
+        shot("after-the-swipes")
+        report()
+    }
+
     // MARK: - bayaan://player
 
     func testW_LinkToThePlayer() {
