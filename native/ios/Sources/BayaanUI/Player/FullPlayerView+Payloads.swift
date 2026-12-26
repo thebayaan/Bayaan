@@ -3,10 +3,14 @@ import SwiftUI
 
 extension FullPlayerView {
     var playerOptionsPayload: PlayerOptionsPayload {
-        let track = currentTrack
-        let surah = currentSurahMeta
+        playerOptionsPayload(for: currentTrack, surah: currentSurahMeta)
+    }
+
+    /// The options of `track`, whatever plays by the time one is chosen.
+    func playerOptionsPayload(for track: AudioTrack?, surah: SurahMeta?) -> PlayerOptionsPayload {
+        let hasSurahControls = Self.supportsSurahControls(track)
         let isUpload = (track?.localPath != nil && track?.id.hasPrefix("upload-") == true && track?.source != .adhkar)
-        let isLoved = track.map { player.isTrackLoved($0.id) } ?? false
+        let isLoved = track.map { player.isTrackLoved($0) } ?? false
         let isDownloaded: Bool = {
             guard let track, !isUpload, track.source != .adhkar else { return false }
             // The queue keeps the path after the download is removed.
@@ -63,7 +67,7 @@ extension FullPlayerView {
             nil
         }
 
-        let goToReciterHandler: (() -> Void)? = if openableReciterId != nil {
+        let goToReciterHandler: (() -> Void)? = if openableReciterId(of: track) != nil {
             {
                 if let rid = track?.reciterId, let onGoToReciter {
                     closePlayer()
@@ -147,8 +151,8 @@ extension FullPlayerView {
         return PlayerOptionsPayload(
             surah: surah,
             track: track,
-            reciterId: supportsSurahControls ? track?.reciterId : nil,
-            rewayatId: supportsSurahControls ? track?.rewayahId : nil,
+            reciterId: hasSurahControls ? track?.reciterId : nil,
+            rewayatId: hasSurahControls ? track?.rewayahId : nil,
             isUserUpload: isUpload,
             isLoved: isLoved,
             isDownloaded: isDownloaded,
@@ -159,9 +163,9 @@ extension FullPlayerView {
             onDownload: downloadHandler,
             onAddToCollection: addToCollectionHandler,
             onToggleLove: {
-                player.toggleLoveCurrentTrack()
+                if let track { player.toggleLove(track) }
             },
-            onShare: canShareCurrentTrack ? { presentShareForCurrentTrack() } : nil,
+            onShare: canShare(track) ? { presentShare(of: track) } : nil,
             onGoToReciter: goToReciterHandler,
             onLearnAboutSurah: learnAboutSurahHandler,
             onOpenRepeatStudio: nil,

@@ -48,6 +48,9 @@ extension FullPlayerView {
             return
         }
         repeatStudioVerses = repeatVerses
+        if sheet == .options || sheet == .surahInfo {
+            optionsSubject = currentTrack.map { ($0, currentSurahMeta) }
+        }
         if !isPhoneIdiom, let sheetCoordinator {
             let request: BayaanRegisteredSheetRequest?
             switch sheet {
@@ -74,7 +77,7 @@ extension FullPlayerView {
                     surah: currentSurahMeta,
                     payload: playerOptionsPayload,
                     initialShowInfo: false,
-                    onShare: shareAction(closingSheet: { sheetCoordinator.dismissActive() }),
+                    onShare: shareAction(of: currentTrack, closingSheet: { sheetCoordinator.dismissActive() }),
                     onSwitchReciter: {
                         presentPlayerSheet(.reciterSwitcher, replaceActive: true)
                     },
@@ -89,7 +92,7 @@ extension FullPlayerView {
                     surah: currentSurahMeta,
                     payload: playerOptionsPayload,
                     initialShowInfo: true,
-                    onShare: shareAction(closingSheet: { sheetCoordinator.dismissActive() }),
+                    onShare: shareAction(of: currentTrack, closingSheet: { sheetCoordinator.dismissActive() }),
                     onSwitchReciter: {
                         presentPlayerSheet(.reciterSwitcher, replaceActive: true)
                     },
@@ -180,10 +183,10 @@ extension FullPlayerView {
         case .options:
             PlayerOptionsSheet(
                 player: player,
-                surah: currentSurahMeta,
-                payload: playerOptionsPayload,
+                surah: optionsSubject?.surah,
+                payload: playerOptionsPayload(for: optionsSubject?.track, surah: optionsSubject?.surah),
                 initialShowInfo: false,
-                onShare: shareAction(closingSheet: { dismissActiveSheet() }),
+                onShare: shareAction(of: optionsSubject?.track, closingSheet: { dismissActiveSheet() }),
                 onSwitchReciter: {
                     transitionSheet(to: .reciterSwitcher)
                 },
@@ -196,10 +199,10 @@ extension FullPlayerView {
         case .surahInfo:
             PlayerOptionsSheet(
                 player: player,
-                surah: currentSurahMeta,
-                payload: playerOptionsPayload,
+                surah: optionsSubject?.surah,
+                payload: playerOptionsPayload(for: optionsSubject?.track, surah: optionsSubject?.surah),
                 initialShowInfo: true,
-                onShare: shareAction(closingSheet: { dismissActiveSheet() }),
+                onShare: shareAction(of: optionsSubject?.track, closingSheet: { dismissActiveSheet() }),
                 onSwitchReciter: {
                     transitionSheet(to: .reciterSwitcher)
                 },

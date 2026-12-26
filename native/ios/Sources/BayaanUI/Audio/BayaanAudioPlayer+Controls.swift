@@ -16,6 +16,9 @@ extension BayaanAudioPlayer {
         }
     }
 
+    /// The reader's verses have a range of their own; Repeat does nothing for them.
+    var offersQueueRepeat: Bool { !readerOwnsPlayback }
+
     public func cycleRepeatMode() {
         if playbackState.activeSource == nil {
             let next: RepeatMode = switch persistedRepeatMode {
@@ -193,7 +196,7 @@ extension BayaanAudioPlayer {
     }
 
     /// A love that cannot be saved must not show (`CarPlaybackBridge.ts` `lovedArgs`).
-    private func toggleLove(_ track: AudioTrack) {
+    func toggleLove(_ track: AudioTrack) {
         guard let surahNum = lovedSurahNumber(for: track),
               let isNowLoved = try? engine.toggleLovedRecitation(
                   surahNumber: surahNum,

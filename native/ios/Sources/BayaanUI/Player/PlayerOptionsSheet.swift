@@ -57,8 +57,8 @@ public struct PlayerOptionsSheet: View {
     public var body: some View {
         let showSurahInfo = shownInfo != nil
         let surah = shownInfo ?? surah
-        let track = player.playbackState.currentTrack
-        let isLoved = track.map { player.isTrackLoved($0.id) } ?? false
+        let track = payload?.track ?? player.playbackState.currentTrack
+        let isLoved = track.map { player.isTrackLoved($0) } ?? false
         let isUpload = payload?.isUserUpload ?? false
         let isAdhkar = track?.source == .adhkar
         let isDownloaded = payload?.isDownloaded ?? false
@@ -221,7 +221,7 @@ public struct PlayerOptionsSheet: View {
                                     filled: isLoved
                                 )
                             } action: {
-                                player.toggleLoveCurrentTrack()
+                                if let track { player.toggleLove(track) }
                             }
                         }
 

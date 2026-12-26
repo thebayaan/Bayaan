@@ -66,6 +66,7 @@ extension BayaanAudioPlayer {
             let transition = engine.audioDispatch(command: command)
             apply(transition)
         }
+        takeWaitingCue()
         // When idle (`activeSource == nil`), Rust ignores `.setRate` / `.setRepeatMode`; re-project
         // so UI & observers immediately see the newly persisted preference even before a queue loads.
         if playbackState.activeSource == nil {
@@ -132,6 +133,7 @@ extension BayaanAudioPlayer {
     ) {
         let previousActiveSource = playbackState.activeSource
         if source == .main {
+            waitingCue = nil
             // Save the outgoing track's progress before replacing the main queue.
             if recordListeningPlay {
                 persistCurrentTrackProgress(force: true)
@@ -145,36 +147,14 @@ extension BayaanAudioPlayer {
             ? tracks[Int(startIndex)]
             : nil
         var resolvedStartPositionMs = startPositionMs
-        if source == .main,
-           resolvedStartPositionMs == 0,
-           allowAutoResume,
-           let targetTrack
-        {
-            // A finished surah is saved as 0.
-            let saved = savedPositionMs(for: targetTrack)
-            if saved >= 2_000 {
-                resolvedStartPositionMs = saved
+        if source == .main, let track = targetTrack {
+            let start = mainStart(of: track, requestedMs: startPositionMs, allowAutoResume: allowAutoResume)
+            resolvedStartPositionMs = start.positionMs
+            if start.track != track {
+                targetTrack = start.track
+                tracks[Int(startIndex)] = start.track
+                queueTracks = tracks
             }
-        }
-
-        // A card of a finished recitation gives its full length as the place to go on from.
-        if source == .main, let targetTrack, isSavedEnd(resolvedStartPositionMs, of: targetTrack) {
-            resolvedStartPositionMs = 0
-        }
-
-        // A catalogue duration is a guess (verses x 8 s). A start beyond it proves it too short, and it
-        // would clamp the position and save the surah as finished.
-        if source == .main,
-           let track = targetTrack,
-           !track.id.hasPrefix("upload-"),
-           let estimate = track.durationMs,
-           resolvedStartPositionMs > 0,
-           resolvedStartPositionMs + 3_000 >= estimate
-        {
-            let unknownLength = Self.track(track, durationMs: nil)
-            targetTrack = unknownLength
-            tracks[Int(startIndex)] = unknownLength
-            queueTracks = tracks
         }
 
         if source != .ambient {
@@ -221,6 +201,32 @@ extension BayaanAudioPlayer {
         } else if source == .mushaf && playbackState.activeSource == .mushaf {
             refreshQueueSnapshot(source: .mushaf)
         }
+    }
+
+    /// Where a track of Main starts, and the track to load there.
+    func mainStart(
+        of track: AudioTrack,
+        requestedMs: UInt64,
+        allowAutoResume: Bool
+    ) -> (track: AudioTrack, positionMs: UInt64) {
+        var positionMs = requestedMs
+        if positionMs == 0, allowAutoResume {
+            // A finished surah is saved as 0.
+            let saved = savedPositionMs(for: track)
+            if saved >= 2_000 { positionMs = saved }
+        }
+        // A card of a finished recitation gives its full length as the place to go on from.
+        if isSavedEnd(positionMs, of: track) { positionMs = 0 }
+        // A catalogue duration is a guess (verses x 8 s). A start beyond it proves it too short, and it
+        // would clamp the position and save the surah as finished.
+        if !track.id.hasPrefix("upload-"),
+           let estimate = track.durationMs,
+           positionMs > 0,
+           positionMs + 3_000 >= estimate
+        {
+            return (Self.track(track, durationMs: nil), positionMs)
+        }
+        return (track, positionMs)
     }
 
     static func track(_ track: AudioTrack, durationMs: UInt64?) -> AudioTrack {

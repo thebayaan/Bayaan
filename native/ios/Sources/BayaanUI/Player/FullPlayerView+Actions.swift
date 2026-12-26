@@ -210,26 +210,27 @@ extension FullPlayerView {
         return { sheetCoordinator.present(.mushafLayout(store: nil)) }
     }
 
-    var canShareCurrentTrack: Bool {
-        guard let track = currentTrack else { return false }
+    func canShare(_ track: AudioTrack?) -> Bool {
+        guard let track else { return false }
         return Self.recitationShareURL(for: track, positionMs: 0, engine: engine) != nil
     }
 
-    func shareAction(closingSheet: @escaping () -> Void) -> (() -> Void)? {
-        guard canShareCurrentTrack else { return nil }
+    func shareAction(of track: AudioTrack?, closingSheet: @escaping () -> Void) -> (() -> Void)? {
+        guard canShare(track) else { return nil }
         return {
             closingSheet()
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-                presentShareForCurrentTrack()
+                presentShare(of: track)
             }
         }
     }
 
-    func presentShareForCurrentTrack() {
-        guard let track = currentTrack,
+    func presentShare(of track: AudioTrack?) {
+        guard let track,
               let url = Self.recitationShareURL(
                   for: track,
-                  positionMs: player.playbackState.positionMs,
+                  // The place belongs to what plays now.
+                  positionMs: currentTrack?.id == track.id ? player.playbackState.positionMs : 0,
                   engine: engine
               )
         else { return }
