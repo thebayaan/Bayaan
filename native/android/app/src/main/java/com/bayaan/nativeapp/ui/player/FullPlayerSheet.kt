@@ -115,7 +115,7 @@ fun FullPlayerSheet(
     val track = shownTrack(queued, details)
     // After a recording got other tags, the verse times are still those of the surah it was loaded with.
     val hasVerseTimes = track.surah == queued.surah &&
-        (track.rewayahId == queued.rewayahId || (track.rewayahId == null && !state.isFollowAlongAvailable))
+        (track.rewayahId == queued.rewayahId || (details?.recording == null && !state.isFollowAlongAvailable))
     val colors = Bayaan.colors
     val strings = LocalBayaanStrings.current
     val repository = LocalBayaanRepository.current

@@ -269,8 +269,8 @@ fun PlayerTrackInfo(
     val colors = Bayaan.colors
     val type = Bayaan.type
     val strings = LocalBayaanStrings.current
-    val track = state.currentTrack
-    val details = rememberTrackDetails(track)
+    val details = rememberTrackDetails(state.currentTrack)
+    val track = state.currentTrack?.let { shownTrack(it, details) }
     val text = track?.let { rememberPlayerTrackText(it, details, strings) }
     val title = text?.title.orEmpty()
     val artist = text?.artist.orEmpty()

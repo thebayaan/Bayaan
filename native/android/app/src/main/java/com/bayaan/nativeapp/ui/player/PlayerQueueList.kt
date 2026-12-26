@@ -502,8 +502,10 @@ private fun QueueListRow(
     val colors = Bayaan.colors
     val type = Bayaan.type
     val strings = LocalBayaanStrings.current
-    val track = state.queue.getOrNull(index) ?: return
-    val text = rememberPlayerTrackText(track, rememberTrackDetails(track), strings)
+    val queued = state.queue.getOrNull(index) ?: return
+    val details = rememberTrackDetails(queued)
+    val track = shownTrack(queued, details)
+    val text = rememberPlayerTrackText(track, details, strings)
     val shape = RoundedCornerShape(14.dp)
     val isCurrent = section == QueueSection.NOW_PLAYING
     val isDragging = drag.index == index

@@ -8,6 +8,7 @@ import androidx.compose.runtime.remember
 import com.bayaan.core.ffi.BayaanEngine
 import com.bayaan.core.ffi.FfiCatalogReciter
 import com.bayaan.core.ffi.FfiCatalogRewayahStream
+import com.bayaan.core.ffi.FfiCustomReciter
 import com.bayaan.core.ffi.FfiTimingNumberingMode
 import com.bayaan.core.ffi.FfiUserDataDomain
 import com.bayaan.nativeapp.core.BayaanRepository
@@ -44,7 +45,9 @@ internal data class PlayerTrackDetails(
     val recording: FfiCatalogRewayahStream? = null,
     val upload: UserUpload? = null,
     /** The user's own reciter that [upload] is tagged with. */
-    val customReciterName: String? = null,
+    val customReciter: FfiCustomReciter? = null,
+    /** What [upload] is queued with: the id of its [recording], or the name of its rewayah when there is none. */
+    val uploadRewayahId: String? = null,
 )
 
 internal fun loadTrackDetails(engine: BayaanEngine, track: AudioTrack): PlayerTrackDetails {
@@ -58,9 +61,10 @@ internal fun loadTrackDetails(engine: BayaanEngine, track: AudioTrack): PlayerTr
         reciter = reciter,
         recording = rewayat.firstOrNull { it.id == rewayahId },
         upload = upload?.let(UserUpload::fromFfi),
-        customReciterName = upload?.customReciterId?.let { id ->
-            runCatching { engine.listCustomReciters() }.getOrDefault(emptyList()).firstOrNull { it.id == id }?.name
+        customReciter = upload?.customReciterId?.let { id ->
+            runCatching { engine.listCustomReciters() }.getOrDefault(emptyList()).firstOrNull { it.id == id }
         },
+        uploadRewayahId = rewayahId.takeIf { upload != null },
     )
 }
 
@@ -84,11 +88,16 @@ internal fun rememberTrackDetails(track: AudioTrack?): PlayerTrackDetails? {
 /** [track] as the player shows it: an own recording with its tags as they are now, not as it was queued with. */
 internal fun shownTrack(track: AudioTrack, details: PlayerTrackDetails?): AudioTrack {
     val upload = details?.upload ?: return track
-    return track.copy(
+    val tagged = track.copy(
         title = upload.displayTitle(upload.surahNumber?.let { RustQuranMetadata.surahById(it)?.name }),
         surah = upload.surahNumber,
+        rewayahId = details.uploadRewayahId,
+    )
+    if (upload.effectiveReciterKey == track.reciterId) return tagged
+    return tagged.copy(
         reciterId = upload.effectiveReciterKey,
-        rewayahId = details.recording?.id,
+        artist = details.reciter?.name ?: details.customReciter?.name.orEmpty(),
+        artworkUrl = details.reciter?.imageUrl ?: details.customReciter?.imageUri,
     )
 }
 
@@ -123,7 +132,7 @@ internal fun playerTrackText(
         title = title,
         numberedTitle = if (surah != null) "${strings.formatNumber(surah.id)}. $title" else title,
         artist = details?.reciter?.let { reciterLocalizedName(it, strings.isRtl) }
-            ?: details?.customReciterName
+            ?: details?.customReciter?.name
             ?: if (upload != null) strings.get("home:home.myRecitations", fallback = "My Recitations") else track.artist,
         tags = tags.filter { it.isNotBlank() },
     )
