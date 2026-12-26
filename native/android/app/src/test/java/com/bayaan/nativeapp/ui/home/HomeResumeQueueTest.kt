@@ -2,7 +2,9 @@
 package com.bayaan.nativeapp.ui.home
 
 import android.app.Application
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.performClick
 import com.bayaan.nativeapp.core.AudioCommand
 import com.bayaan.nativeapp.core.BayaanRepository
@@ -136,5 +138,27 @@ class HomeResumeQueueTest : HomeScreenTestBase() {
         assertEquals("/downloads/18.mp3", tracks.first().localPath)
         assertEquals("/downloads/18.mp3", tracks.first().url)
         assertTrue(tracks.drop(1).all { it.localPath == null && it.url.startsWith("http") })
+    }
+
+    @Test
+    fun aQueuedCardCarriesThePlaceItWasLeftAt() = withSession { session, engine ->
+        val (reciter) = twoReciters(session, engine)
+        engine.recordListeningHistory(
+            historyRow(
+                "row", reciter.id, reciter.rewayat.first().id, 18, 60_000L, 600_000L,
+                updatedAtMs = System.currentTimeMillis(),
+            ),
+            incrementPlays = true,
+        )
+        val bridge = RecordingPlayerBridge()
+        showHome(session, engine, bridge)
+        composeRule.onNodeWithTag("home_recent_card_row").performTouchInput { longClick() }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("home_card_action_queue").performClick()
+        composeRule.waitForIdle()
+
+        val command = bridge.commands.single() as AudioCommand.AddToQueue
+        assertEquals(18, command.tracks.single().surah)
+        assertEquals(60_000L, command.resumeAtMs)
     }
 }

@@ -169,6 +169,7 @@ internal suspend fun BayaanPlaybackController.applyUnifiedTransition(
                             loadedCoordinatorTrack = appTrack
                             loadedPrimaryTrackId = appTrack.id
                             loadedPrimarySource = effectSource
+                            if (effectSource == AudioSourceKind.MAIN) unheardTrackId = null
                             if (effectiveAutoPlay) {
                                 loadedOrResumedPrimaryInBatch = true
                             } else {
@@ -200,6 +201,9 @@ internal suspend fun BayaanPlaybackController.applyUnifiedTransition(
 
                     is FfiAudioEffect.LoadPaused -> {
                         val effectSource = ce.source.toAppModel()
+                        if (effectSource == AudioSourceKind.MAIN && !isRestoringSession) {
+                            unheardTrackId = ce.track.id.takeIf { ce.startPositionMs == 0uL }
+                        }
                         // Single shared ExoPlayer channel ownership guard (R1-BLOCKER-3):
                         // never overwrite/stop an actively playing foreground channel when a
                         // paused background cue arrives for a different channel.
@@ -229,11 +233,13 @@ internal suspend fun BayaanPlaybackController.applyUnifiedTransition(
                                 autoPlay = false,
                                 playbackRate = ce.playbackRate,
                             )
-                            recordListeningHistoryForTrack(
-                                track = appTrack,
-                                startPositionMs = ce.startPositionMs.toLong(),
-                                incrementPlays = false,
-                            )
+                            if (unheardTrackId != appTrack.id) {
+                                recordListeningHistoryForTrack(
+                                    track = appTrack,
+                                    startPositionMs = ce.startPositionMs.toLong(),
+                                    incrementPlays = false,
+                                )
+                            }
                             loadTimestampsForTrack(appTrack)
                         }
                     }
@@ -265,6 +271,11 @@ internal suspend fun BayaanPlaybackController.applyUnifiedTransition(
                                 deferredFocusPauseChannel = transition.activeChannel
                             }
                             val targetTrack = playback.currentTrack
+                            if (effectiveAutoPlay && targetTrack != null && targetTrack.id == unheardTrackId) {
+                                // Heard for the first time now, so the listen begins here.
+                                unheardTrackId = null
+                                recordListeningHistoryForTrack(targetTrack, playback.positionMs, incrementPlays = true)
+                            }
                             if (targetTrack != null &&
                                 (loadedPrimaryTrackId != targetTrack.id ||
                                     loadedPrimarySource != effectSource ||
@@ -506,6 +517,9 @@ internal suspend fun BayaanPlaybackController.applyUnifiedTransition(
                                 playbackRate = transition.mushafState.rate,
                             )
                             primaryEngine.setVolume(if (isTransientlyDucked) DUCKED_PRIMARY_VOLUME else 1.0f)
+                        } else if (effectiveAutoPlay && primaryEngine.hasEnded && transition.mushafState.goesOnAfterSurah()) {
+                            // The "End of surah" timer paused at the end: what follows plays now.
+                            goesOnAfterSurahEnd = true
                         } else if (effectiveAutoPlay) {
                             primaryEngine.setVolume(if (isTransientlyDucked) DUCKED_PRIMARY_VOLUME else 1.0f)
                             primaryEngine.resume()
@@ -517,9 +531,6 @@ internal suspend fun BayaanPlaybackController.applyUnifiedTransition(
                             transition.activeChannel == FfiAudioChannel.IDLE ||
                             (previous.activeChannel == FfiAudioChannel.MUSHAF && !loadedOrResumedPrimaryInBatch)
                         if (ownsSharedPlayer) {
-                        } else if (effectiveAutoPlay && primaryEngine.hasEnded && transition.mushafState.goesOnAfterSurah()) {
-                            // The "End of surah" timer paused at the end: what follows plays now.
-                            goesOnAfterSurahEnd = true
                             if (pendingPreBindPrimaryState?.source == AudioSourceKind.MUSHAF) {
                                 pendingPreBindPrimaryState = null
                             }
@@ -929,17 +940,6 @@ internal suspend fun BayaanPlaybackController.applyUnifiedTransition(
             )
         }
     }
-}
-
-/**
- * Another channel stopped the shared player and left it empty, while [playback] is a track that was
- * paused before. The media session shows only what the player holds, so without the track the
- * notification and the lock screen could not resume it.
- */
-private suspend fun BayaanPlaybackController.reloadPausedTrack(
-    playback: PlaybackState,
-    channel: FfiAudioChannel,
-) {
 
     if (goesOnAfterSurahEnd) goOnAfterSurahEnd(transition.sleepTimer?.mode)
 }
@@ -960,6 +960,17 @@ private suspend fun BayaanPlaybackController.goOnAfterSurahEnd(timer: FfiSleepTi
     if (isTimedAgain) {
         applyUnifiedTransition(transition = repository.audioSetSleepTimer(FfiSleepTimerMode.EndOfSurah), owned = true)
     }
+}
+
+/**
+ * Another channel stopped the shared player and left it empty, while [playback] is a track that was
+ * paused before. The media session shows only what the player holds, so without the track the
+ * notification and the lock screen could not resume it.
+ */
+private suspend fun BayaanPlaybackController.reloadPausedTrack(
+    playback: PlaybackState,
+    channel: FfiAudioChannel,
+) {
     if (channel != FfiAudioChannel.MAIN && channel != FfiAudioChannel.ADHKAR) return
     if (playback.status != PlaybackStatus.PAUSED || isRestoringSession) return
     if (primaryEngine === NoOpPrimaryPlaybackEngine) return

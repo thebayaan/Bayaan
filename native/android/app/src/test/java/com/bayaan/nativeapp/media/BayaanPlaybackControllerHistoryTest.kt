@@ -351,4 +351,68 @@ class BayaanPlaybackControllerHistoryTest : BayaanPlaybackControllerTestBase() {
 
     private fun TestBayaanRepository.history(): List<FfiListeningHistoryEntry> =
         nativeEngine.engine.listListeningHistory(10u)
+
+    @Test
+    fun aTrackThatOnlyWaitsKeepsThePlaceItWasLeftAt() = runTest {
+        TestBayaanRepository().use { repo ->
+            val harness = createControllerHarness(repo = repo)
+            val track = sampleSurahTrack(surah = 2, source = AudioSourceKind.MAIN, durationMs = 7_200_000L)
+            val entry = { repo.history().single { it.surahNumber?.toInt() == 2 } }
+            suspend fun send(command: AudioCommand) {
+                harness.controller.dispatchSuspending(command)
+                runCurrent()
+            }
+            send(AudioCommand.LoadQueue(AudioSourceKind.MAIN, listOf(track)))
+            harness.engine.simulatedPositionMs = 600_000L
+            send(AudioCommand.Pause)
+            send(AudioCommand.Stop)
+            assertEquals(600_000uL, entry().positionMs)
+
+            // From a list of surahs it waits at its start, as a tap there would play it.
+            send(AudioCommand.ClearQueue(AudioSourceKind.MAIN))
+            send(AudioCommand.AddToQueue(tracks = listOf(track)))
+            assertEquals(PlaybackStatus.PAUSED, harness.controller.uiState.value.status)
+            assertEquals(0L, harness.controller.uiState.value.positionMs)
+            assertEquals(600_000uL, entry().positionMs)
+            send(AudioCommand.Stop)
+            assertEquals(600_000uL, entry().positionMs)
+
+            // From Continue Listening it waits where it was left.
+            send(AudioCommand.ClearQueue(AudioSourceKind.MAIN))
+            send(AudioCommand.AddToQueue(tracks = listOf(track), resumeAtMs = 600_000L))
+            assertEquals(PlaybackStatus.PAUSED, harness.controller.uiState.value.status)
+            assertEquals(600_000L, harness.controller.uiState.value.positionMs)
+            assertEquals(600_000L, harness.engine.simulatedPositionMs)
+            assertEquals(1u, entry().playCount)
+            send(AudioCommand.Play)
+            assertEquals(600_000uL, entry().positionMs)
+            assertEquals(2u, entry().playCount)
+
+            // Behind another track its place does not matter.
+            val next = sampleSurahTrack(surah = 3, source = AudioSourceKind.MAIN)
+            send(AudioCommand.AddToQueue(tracks = listOf(next), resumeAtMs = 5_000L))
+            assertEquals(600_000L, harness.controller.uiState.value.positionMs)
+        }
+    }
+
+    @Test
+    fun theFirstTrackOfAnEmptyQueueBehindAdhkarWaitsWhereItWasLeft() = runTest {
+        TestBayaanRepository().use { repo ->
+            val harness = createControllerHarness(repo = repo)
+            val track = sampleSurahTrack(surah = 2, source = AudioSourceKind.MAIN, durationMs = 7_200_000L)
+            harness.controller.dispatchSuspending(
+                AudioCommand.LoadQueue(AudioSourceKind.ADHKAR, listOf(sampleAdhkarTrack("dhikr-1", "Ayat al-Kursi"))),
+            )
+            harness.controller.dispatchSuspending(AudioCommand.AddToQueue(tracks = listOf(track), resumeAtMs = 600_000L))
+            assertEquals(AudioSourceKind.ADHKAR, harness.controller.uiState.value.activeSource)
+            assertTrue(harness.engine.isPlaying)
+
+            harness.controller.dispatchSuspending(AudioCommand.ActivateSource(AudioSourceKind.MAIN))
+            harness.controller.dispatchSuspending(AudioCommand.Play)
+            runCurrent()
+            assertEquals(track.id, harness.engine.loadedTrackIds.last())
+            assertEquals(600_000L, harness.engine.loadedStartPositions.last())
+            assertEquals(1u, repo.history().single().playCount)
+        }
+    }
 }

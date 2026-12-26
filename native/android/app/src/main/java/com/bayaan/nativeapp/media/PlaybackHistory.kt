@@ -75,6 +75,7 @@ internal fun BayaanPlaybackController.persistListeningPositionIfEligible(
     val durMs = overrideDurationMs?.takeIf { it > 0L }
         ?: primaryEngine.durationMs.takeIf { it > 0L && playerHoldsCurrentTrack(current) }
         ?: current.durationMs
+    if (track.id == unheardTrackId && posMs == 0L) return
     // A finished queue leaves its last track rewound; that is not "nothing heard".
     if (current.status == PlaybackStatus.ENDED && posMs < durMs) return
 

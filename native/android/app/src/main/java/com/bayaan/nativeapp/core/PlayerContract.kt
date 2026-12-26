@@ -496,10 +496,12 @@ sealed interface AudioCommand {
      */
     @Immutable data class RemoveUploadsFromQueue(val uploadIds: Set<String>) : AudioCommand
     @Immutable data class MoveQueueItem(val fromIndex: Int, val toIndex: Int) : AudioCommand
+    /** An empty queue gets its first track ready, paused at [resumeAtMs]; behind other tracks that has no meaning. */
     @Immutable
     data class AddToQueue(
         val source: AudioSourceKind = AudioSourceKind.MAIN,
         val tracks: List<AudioTrack>,
+        val resumeAtMs: Long = 0L,
     ) : AudioCommand
 
     @Immutable
