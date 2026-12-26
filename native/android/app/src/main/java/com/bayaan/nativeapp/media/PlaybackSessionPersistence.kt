@@ -180,7 +180,12 @@ internal suspend fun BayaanPlaybackController.saveQueueSetAside(command: AudioCo
         return
     }
     val place = savedPlace?.takeIf { it.trackId == track.id }?.copy(index = index)
-        ?: PlaybackPlace(trackId = track.id, index = index, positionMs = 0L, durationMs = track.durationMs ?: 0L)
+        ?: PlaybackPlace(
+            trackId = track.id,
+            index = index,
+            positionMs = (command as? AudioCommand.AddToQueue)?.takeIf { queue.size == it.tracks.size }?.resumeAtMs ?: 0L,
+            durationMs = track.durationMs ?: 0L,
+        )
     savedQueue = queue
     savedPlace = place
     saveSession {

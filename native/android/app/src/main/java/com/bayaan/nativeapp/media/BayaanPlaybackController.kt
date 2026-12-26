@@ -274,6 +274,12 @@ class BayaanPlaybackController(
 
     internal var currentSurahMapping: FfiSurahTimingMapping? = null
 
+    /** The first track of a queue that was empty, and where to put it once the main player is in front. */
+    internal var waitingPlace: Pair<String, Long>? = null
+
+    /** A main track that waits at its start and was not heard yet: that is no place to remember. */
+    internal var unheardTrackId: String? = null
+
     /** The active channel, or the one that a word clip or the microphone set aside. */
     internal var recitationChannel: FfiAudioChannel = FfiAudioChannel.IDLE
     internal var activeReciterRewayahName: String? = null
@@ -687,7 +693,9 @@ class BayaanPlaybackController(
             if (sleepTimerTickerJob?.isActive == true && !_uiState.value.isActivelyPlaying) countDownSleepTimer()
             noteCommand(command)
             val sourceBefore = _uiState.value.activeSource
+            placeWaitingTrack()
             handleCommand(command)
+            placeWaitingTrack()
             applySavedTransport()
             saveAfterCommand(command, sourceBefore)
             saveQueueSetAside(command)

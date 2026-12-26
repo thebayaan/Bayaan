@@ -466,6 +466,12 @@ fun HomeScreen(
         )
     }
 
+    /** The shelf does not follow position writes, so the row is read again before playback moves it. */
+    suspend fun asSavedNow(entry: FfiListeningHistoryEntry): FfiListeningHistoryEntry = withContext(ioDispatcher) {
+        engine?.let { e -> runCatching { e.listListeningHistory(DEFAULT_RECENT_LIMIT) }.getOrNull() }
+            ?.firstOrNull { it.id == entry.id }
+    } ?: entry
+
     /**
      * Continues the main queue that adhkar or Mushaf audio paused, when its current track is the one
      * of [entry]: loading the queue again would lose the playlist, queued items and shuffle order.
@@ -480,11 +486,7 @@ fun HomeScreen(
         val current = snapshot.tracks.getOrNull(snapshot.currentIndex.toInt())?.toAppModel() ?: return false
         if (!historyEntryMatchesTrack(entry, current)) return false
 
-        // The shelf does not follow position writes, so read the row again before playback moves it.
-        val saved = withContext(ioDispatcher) {
-            engine?.let { e -> runCatching { e.listListeningHistory(DEFAULT_RECENT_LIMIT) }.getOrNull() }
-                ?.firstOrNull { it.id == entry.id }
-        } ?: entry
+        val saved = asSavedNow(entry)
         playerBridge.dispatch(AudioCommand.ActivateSource(AudioSourceKind.MAIN))
         playerBridge.dispatch(AudioCommand.Play)
 
@@ -688,10 +690,16 @@ fun HomeScreen(
                             buildTrackForRecent(entry, request.reciter)
                         }
                         if (track != null) {
+                            val saved = asSavedNow(entry)
                             playerBridge.dispatch(
                                 AudioCommand.AddToQueue(
                                     source = AudioSourceKind.MAIN,
                                     tracks = listOf(track),
+                                    // With an empty queue it waits where a tap on the card would go on.
+                                    resumeAtMs = resumeSeekPositionMs(
+                                        saved.positionMs.toLong(),
+                                        saved.durationMs.toLong(),
+                                    ) ?: 0L,
                                 ),
                             )
                         }

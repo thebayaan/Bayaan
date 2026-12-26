@@ -402,8 +402,11 @@ internal suspend fun BayaanPlaybackController.handleCommand(command: AudioComman
         }
 
         is AudioCommand.AddToQueue -> {
+            val isFirst = command.resumeAtMs > 0L &&
+                repository.audioQueueSnapshot(command.source).tracks.isEmpty()
             val transition = repository.audioQueueAdd(command.source, command.tracks)
             applyUnifiedTransition(transition = transition, owned = true, refreshQueue = true)
+            if (isFirst) waitingPlace = command.tracks.firstOrNull()?.let { it.id to command.resumeAtMs }
         }
 
         is AudioCommand.PlayNext -> {
@@ -543,6 +546,22 @@ internal suspend fun BayaanPlaybackController.handleCommand(command: AudioComman
     ) {
         audioFocusCoordinator.abandonFocus()
     }
+}
+
+/**
+ * Puts the track that an empty queue got at the place it was left at. Behind another channel it is not
+ * loaded and has no place in Rust yet, so that waits until the main player is in front.
+ */
+internal suspend fun BayaanPlaybackController.placeWaitingTrack() {
+    val (trackId, positionMs) = waitingPlace ?: return
+    val state = _uiState.value
+    if (state.activeSource != AudioSourceKind.MAIN || state.activeChannel != FfiAudioChannel.MAIN) return
+    waitingPlace = null
+    if (state.currentTrack?.id != trackId || state.positionMs > 0L) return
+    applyUnifiedTransition(
+        transition = repository.audioUnifiedDispatch(AudioCommand.SeekTo(positionMs)),
+        owned = true,
+    )
 }
 
 /** Where the current track stands. The shared player may still hold what another channel played. */
