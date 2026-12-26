@@ -8,7 +8,7 @@ name: Native checks on request
 
 on:
   push:
-    branches: [main, claude/happy-mccarthy-7gh034]
+    branches: [main, happy-mccarthy-7gh034]
     paths:
       - 'native/**'
       - '.github/workflows/native-on-request.yml'
