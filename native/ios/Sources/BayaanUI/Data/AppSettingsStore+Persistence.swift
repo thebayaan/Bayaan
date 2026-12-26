@@ -131,6 +131,14 @@ extension AppSettingsStore {
         if scrollDirection != nextScrollDir { scrollDirection = nextScrollDir }
         if arabicFontScale != snapshot.arabicFontScale { arabicFontScale = snapshot.arabicFontScale }
         if translationFontScale != snapshot.translationFontScale { translationFontScale = snapshot.translationFontScale }
+        let nextTranslationLevel = MushafReaderStore.savedTranslationLevel(
+            engine: engine, scale: snapshot.translationFontScale
+        ) ?? 3
+        if translationFontSizeLevel != nextTranslationLevel { translationFontSizeLevel = nextTranslationLevel }
+        let nextTransliterationLevel = MushafReaderStore.savedLevel(
+            engine: engine, key: MushafReaderStore.transliterationFontSizePrefKey
+        ) ?? 3
+        if transliterationFontSizeLevel != nextTransliterationLevel { transliterationFontSizeLevel = nextTransliterationLevel }
         let nextWeight = Self.parseTextWeight(snapshot.arabicTextWeight)
         if arabicTextWeight != nextWeight { arabicTextWeight = nextWeight }
         if showThemes != snapshot.showThemes { showThemes = snapshot.showThemes }

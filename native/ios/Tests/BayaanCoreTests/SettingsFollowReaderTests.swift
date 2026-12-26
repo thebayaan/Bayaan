@@ -26,6 +26,39 @@ final class SettingsFollowReaderTests: XCTestCase {
         XCTAssertEqual(page.arabicTextWeight, .bold)
     }
 
+    /// The full player's Display sheet has a store of its own and can lie over the open settings page.
+    @MainActor
+    func testTheMushafSettingsTakeUpWhatTheDisplaySheetChanged() {
+        let engine = PreviewBayaanEngine()
+        let settings = AppSettingsStore(engine: engine, languageDefaults: nil)
+        let player = BayaanAudioPlayer(engine: engine, isReadOnlyPreview: true)
+        let page = MushafReaderStore(engine: engine, player: player, deferInitialLoad: true)
+        let sheet = MushafReaderStore(engine: engine, player: player, deferInitialLoad: true)
+        SavedReadingAppearance(settings).apply(to: page)
+        let before = SavedReadingAppearance(settings)
+
+        sheet.setTransliterationFontSizeLevel(6)
+        settings.refreshFromEngine()
+        XCTAssertNotEqual(before, SavedReadingAppearance(settings), "the size alone is a change")
+        sheet.setTranslationFontSizeLevel(5)
+        sheet.setScrollDirection("vertical")
+        sheet.recitationCheckMistakes.toggle()
+        sheet.recitationMistakeHaptics.toggle()
+        settings.refreshFromEngine()
+        SavedReadingAppearance(settings).apply(to: page)
+
+        XCTAssertEqual(page.transliterationFontSizeLevel, 6)
+        XCTAssertEqual(page.translationFontSizeLevel, 5)
+        XCTAssertEqual(page.scrollDirection, "vertical")
+        XCTAssertEqual(page.recitationCheckMistakes, sheet.recitationCheckMistakes)
+        XCTAssertEqual(page.recitationMistakeHaptics, sheet.recitationMistakeHaptics)
+
+        // "+" on the page goes on from the new size.
+        page.setTransliterationFontSizeLevel(page.transliterationFontSizeLevel + 1)
+        settings.refreshFromEngine()
+        XCTAssertEqual(settings.transliterationFontSizeLevel, 7)
+    }
+
     @MainActor
     func testALinkPlaysOnlyOnce() {
         let links = BayaanRootView.PlayedLinks()
