@@ -25,6 +25,9 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -79,6 +82,9 @@ internal fun ReadingListTranslationBlock(
                 onTextLayout = { textLayout = it },
                 modifier = Modifier
                     .fillMaxWidth()
+                    .footnoteActions(annotatedBody) { key ->
+                        activeFootnoteKey = if (activeFootnoteKey == key) null else key
+                    }
                     .pointerInput(annotatedBody) {
                         detectTapGestures(
                             onLongPress = {
@@ -153,6 +159,12 @@ private fun FootnoteCard(body: String, themeSpec: ReadingThemeSpec, onClose: () 
                 )
             }
         }
-        Text(text = body, fontSize = 14.sp, lineHeight = 20.sp, color = themeSpec.text)
+        Text(
+            text = body,
+            fontSize = 14.sp,
+            lineHeight = 20.sp,
+            color = themeSpec.text,
+            modifier = Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+        )
     }
 }

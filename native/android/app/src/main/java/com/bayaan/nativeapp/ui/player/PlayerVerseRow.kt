@@ -35,7 +35,9 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextLayoutResult
@@ -55,6 +57,7 @@ import com.bayaan.nativeapp.ui.components.icons.BayaanIcon
 import com.bayaan.nativeapp.ui.components.icons.BayaanIconImage
 import com.bayaan.nativeapp.ui.mushaf.MushafTextWeight
 import com.bayaan.nativeapp.ui.mushaf.MushafVerseText
+import com.bayaan.nativeapp.ui.mushaf.footnoteActions
 import com.bayaan.nativeapp.ui.mushaf.footnoteKeyAt
 import com.bayaan.nativeapp.ui.mushaf.translationWithFootnotes
 import com.bayaan.nativeapp.ui.mushaf.transliterationText
@@ -255,6 +258,16 @@ internal fun PlayerVerseRow(
                     mutableStateOf<TextLayoutResult?>(null)
                 }
 
+                fun toggleFootnote(key: String) {
+                    val body = translation.footnotes[key]?.takeIf { it.isNotBlank() }
+                        ?: strings.get(
+                            "player:verse.footnoteContentUnavailable",
+                            fallback = "Footnote content not available",
+                        )
+                    val pressed = key to body
+                    activeFootnote = pressed.takeIf { it != activeFootnote }
+                }
+
                 CompositionLocalProvider(
                     LocalLayoutDirection provides if (translation.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
                 ) {
@@ -273,22 +286,13 @@ internal fun PlayerVerseRow(
                             onTextLayout = { transLayout = it },
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .footnoteActions(annotated, onOpen = ::toggleFootnote)
                                 .pointerInput(annotated) {
                                     detectTapGestures(
                                         onTap = { tapOffset ->
                                             val layout = transLayout
                                             val fnKey = layout?.let { footnoteKeyAt(it, annotated, tapOffset) }
-                                            if (fnKey == null) {
-                                                latestOnTap()
-                                                return@detectTapGestures
-                                            }
-                                            val body = translation.footnotes[fnKey]?.takeIf { it.isNotBlank() }
-                                                ?: strings.get(
-                                                    "player:verse.footnoteContentUnavailable",
-                                                    fallback = "Footnote content not available",
-                                                )
-                                            val pressed = fnKey to body
-                                            activeFootnote = pressed.takeIf { it != activeFootnote }
+                                            if (fnKey == null) latestOnTap() else toggleFootnote(fnKey)
                                         },
                                         onLongPress = {
                                             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -362,6 +366,7 @@ internal fun PlayerVerseRow(
                         style = type.style(13.5f, FontWeight.Normal, lineHeight = 20f)
                             .copy(fontStyle = FontStyle.Normal),
                         color = colors.text,
+                        modifier = Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
                     )
                 }
             }
