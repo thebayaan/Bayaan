@@ -521,7 +521,11 @@
     "possibleAyahs": "آيات محتملة",
     "otherAyahs": "قد تكون أيضًا",
     "bestMatch": "الأقرب",
-    "ayahRef": "{{surah}} {{ref}}"
+    "ayahRef": "{{surah}} {{ref}}",
+    "quick": {
+      "opening": "جارٍ فتحها في المصحف…",
+      "twins": "الكلمات نفسها في {{n}} مواضع أخرى أيضًا."
+    }
   },
   "recitationIntro": {
     "title": "تابع تلاوتي",

@@ -461,7 +461,11 @@
     "possibleAyahs": "Possible ayahs",
     "otherAyahs": "Could also be",
     "bestMatch": "Best match",
-    "ayahRef": "{{surah}} {{ref}}"
+    "ayahRef": "{{surah}} {{ref}}",
+    "quick": {
+      "opening": "Opening it in the Mushaf…",
+      "twins": "The same words are also at {{n}} other places."
+    }
   },
   "recitationIntro": {
     "title": "Follow my recitation",

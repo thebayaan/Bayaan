@@ -1,6 +1,7 @@
 import * as Haptics from 'expo-haptics';
 import {qfAction} from '@/services/analytics/qf/qfAction'; // @ai
 import type {CorrectionIssue, ExpectedPassage, SearchHint} from '@tilawa/core';
+import {ensureRecitationActivitySync} from '@/services/widgets/live-activity/syncRecitationActivity'; // @ai
 import {
   isTakeActive,
   RECITATION_TRACKING_IDLE,
@@ -1171,12 +1172,15 @@ export async function startRecitationTracking(
   if (status !== 'off' && status !== 'error') return;
   takeHint = hint;
   takePage = new Set(pageVerseKeys);
+  ensureRecitationActivitySync(); // @ai The lock screen shows the take.
   setState({...RECITATION_TRACKING_IDLE, status: 'loading'});
   await startSession(
     {
       purpose: 'follow',
       hint,
       engine: useMushafSettingsStore.getState().recitationEngine ?? 'v1',
+      // Locking the phone mid-take keeps following (iOS).
+      background: true,
     },
     handlers,
   );
