@@ -188,6 +188,7 @@ import ReciterProfile from '../ReciterProfile';
 import {TabletReciterHero} from '../components/TabletReciterHero';
 import {SurahListTableHeader} from '../components/SurahList';
 import {RewayatTabBar} from '../components/RewayatTabBar';
+import {analyticsService} from '@/services/analytics/AnalyticsService'; // @ai
 
 let mounted: TestRenderer.ReactTestRenderer | null = null;
 afterEach(() => {
@@ -325,3 +326,15 @@ describe('ReciterProfile on a 1376pt iPad window', () => {
     }
   });
 });
+
+// @ai-start
+describe('ReciterProfile analytics', () => {
+  it('opening a reciter page sends no reciter_selected: nothing was chosen', () => {
+    const trackReciterSelected =
+      analyticsService.trackReciterSelected as jest.Mock;
+    trackReciterSelected.mockClear();
+    render();
+    expect(trackReciterSelected).not.toHaveBeenCalled();
+  });
+});
+// @ai-end

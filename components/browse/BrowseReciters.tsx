@@ -48,6 +48,7 @@ import {USE_GLASS} from '@/hooks/useGlassProps';
 import {useBottomInset} from '@/hooks/useBottomInset';
 import {useReciterProfilePathname} from '@/hooks/useTabReciterPath'; // @ai
 import {useResponsive} from '@/hooks/useResponsive'; // @ai
+import {analyticsService} from '@/services/analytics/AnalyticsService'; // @ai
 // @ai-start
 import {useTranslation} from 'react-i18next';
 // @ai-end
@@ -499,6 +500,11 @@ export default function BrowseReciters({
             pickingRef.current = false;
             return;
           }
+          // The person chose this reciter for the surah. @ai
+          analyticsService.trackReciterSelected({
+            reciter_id: reciter.id,
+            reciter_name: reciter.name,
+          }); // @ai
 
           const tracks = await createTracksForReciter(
             reciter,

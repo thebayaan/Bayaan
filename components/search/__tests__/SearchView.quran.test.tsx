@@ -8,7 +8,7 @@
  * both searches empty.
  */
 import React from 'react';
-import {FlatList, Text} from 'react-native';
+import {AppState, FlatList, Text, type AppStateStatus} from 'react-native';
 import TestRenderer, {act} from 'react-test-renderer';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type {QuranSearchState} from '@/hooks/useQuranSearch';
@@ -458,7 +458,8 @@ describe('SearchView: Quran results', () => {
     mockQuranStates.set('ل ك ن', textDone([hit('3:198', 1)]));
     await retype('ل ك ن');
     expect(mockCatalogQueries.filter(q => q === 'ل ك ن')).toHaveLength(1);
-    expect(trackSearchPerformed).toHaveBeenCalledTimes(1);
+    // Sent once the search is finished, not when its results come in. @ai
+    expect(trackSearchPerformed).not.toHaveBeenCalled();
     expect(rows()).toEqual([
       'catalog-row|Al-Baqarah',
       'quran-row|quran-header:none',
@@ -479,7 +480,7 @@ describe('SearchView: Quran results', () => {
       'catalog-row|Al-Baqarah',
       'quran-row|quran-loading',
     ]);
-    expect(trackSearchPerformed).toHaveBeenCalledTimes(1);
+    expect(trackSearchPerformed).not.toHaveBeenCalled(); // @ai
 
     mockCatalog.set('ا ل م', [
       {type: 'surah', item: {id: 2, name: 'Al-Baqarah'}},
@@ -755,3 +756,103 @@ describe('SearchView: Quran results', () => {
     );
   });
 });
+
+// @ai-start
+describe('SearchView: search_performed', () => {
+  function leave(visible: boolean) {
+    act(() => {
+      renderer?.update(
+        <SearchView
+          visible={visible}
+          onClose={jest.fn()}
+          query=""
+          isSearchActive={visible}
+          onQueryChange={onQueryChange}
+        />,
+      );
+    });
+  }
+
+  it('sends one event for a search typed with pauses, when it is cleared', async () => {
+    mockCatalog.set('husary', [
+      {type: 'reciter', item: {id: 'h', name: 'Mahmoud Khalil Al-Husary'}},
+    ]);
+    // Each pause runs the debounced search: none of them is sent.
+    await open('hu');
+    await retype('husa');
+    await retype('husary');
+    expect(mockCatalogQueries).toEqual(
+      expect.arrayContaining(['hu', 'husa', 'husary']),
+    );
+    expect(trackSearchPerformed).not.toHaveBeenCalled();
+
+    leave(true);
+    expect(trackSearchPerformed).toHaveBeenCalledTimes(1);
+    expect(trackSearchPerformed).toHaveBeenCalledWith({
+      query: 'husary',
+      results_count: 1,
+    });
+  });
+
+  it('sends the search when the search is closed', async () => {
+    mockCatalog.set('husary', [
+      {type: 'reciter', item: {id: 'h', name: 'Mahmoud Khalil Al-Husary'}},
+    ]);
+    await open('husary');
+    leave(false);
+    expect(trackSearchPerformed).toHaveBeenCalledTimes(1);
+    expect(trackSearchPerformed).toHaveBeenCalledWith({
+      query: 'husary',
+      results_count: 1,
+    });
+  });
+
+  it('sends the search once when results are opened, not again for the next one', async () => {
+    mockCatalog.set('الله', [
+      {type: 'surah', item: {id: 112, name: 'Al-Ikhlas'}},
+    ]);
+    mockQuranStates.set('الله', textDone([hit('2:255', 1), hit('112:1', 3)]));
+    await open('الله');
+    press('quran-row', 'quran-verse-2:255');
+    press('quran-row', 'quran-verse-112:1');
+    leave(true);
+    expect(trackSearchPerformed).toHaveBeenCalledTimes(1);
+    expect(trackSearchPerformed).toHaveBeenCalledWith({
+      query: 'الله',
+      results_count: 1,
+    });
+  });
+
+  it('sends the search on screen when the app goes to the background, once', async () => {
+    // AppState is a mock under jest: the listeners are its calls.
+    const addListener = jest.mocked(AppState.addEventListener);
+    addListener.mockClear();
+    mockCatalog.set('husary', [
+      {type: 'reciter', item: {id: 'h', name: 'Mahmoud Khalil Al-Husary'}},
+    ]);
+    // The person leaves for another tab, the text stays, the app goes to
+    // the background.
+    await open('husary');
+    const listeners = addListener.mock.calls
+      .filter(([type]) => type === 'change')
+      .map(([, listener]) => listener as (state: AppStateStatus) => void);
+    expect(listeners.length).toBeGreaterThan(0);
+    act(() => listeners.forEach(listener => listener('background')));
+    expect(trackSearchPerformed).toHaveBeenCalledTimes(1);
+    expect(trackSearchPerformed).toHaveBeenCalledWith({
+      query: 'husary',
+      results_count: 1,
+    });
+    // Back, and the search is cleared: it was sent already.
+    leave(true);
+    expect(trackSearchPerformed).toHaveBeenCalledTimes(1);
+  });
+
+  it('sends nothing for a root search, which the catalogue does not answer', async () => {
+    mockQuranStates.set('ر ح م', rootDone([hit('1:1', 3)]));
+    await open('ر ح م');
+    leave(true);
+    expect(trackSearchPerformed).not.toHaveBeenCalled();
+  });
+});
+// @ai-end

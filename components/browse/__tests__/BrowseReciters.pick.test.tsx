@@ -35,6 +35,15 @@ jest.mock('@/hooks/useSettings', () => {
   useSettings.getState = () => state;
   return {useSettings};
 });
+// @ai-start
+const mockTrackReciterSelected = jest.fn();
+jest.mock('@/services/analytics/AnalyticsService', () => ({
+  analyticsService: {
+    trackReciterSelected: (...args: unknown[]) =>
+      mockTrackReciterSelected(...args),
+  },
+}));
+// @ai-end
 jest.mock('@/services/dataService', () => ({
   getSurahById: (id: number) => ({id, name: `Surah ${id}`}),
 }));
@@ -102,7 +111,7 @@ const reciter = (id: string) =>
     id,
     name: `Reciter ${id}`,
     rewayat: [{id: `${id}-hafs`, name: '', style: 'murattal'}],
-  } as unknown as Reciter);
+  }) as unknown as Reciter;
 
 function renderForSurah() {
   act(() => {
@@ -161,3 +170,26 @@ it('leaves starting playback to updateQueue', async () => {
 
   expect(mockPlay).not.toHaveBeenCalled();
 });
+
+// @ai-start
+it('sends reciter_selected for the reciter picked, once', async () => {
+  renderForSurah();
+  await pick(reciter('a'), reciter('b'));
+
+  expect(mockTrackReciterSelected).toHaveBeenCalledTimes(1);
+  expect(mockTrackReciterSelected).toHaveBeenCalledWith({
+    reciter_id: 'a',
+    reciter_name: 'Reciter a',
+  });
+});
+
+it('browsing reciters without a surah opens a profile and sends none', async () => {
+  act(() => {
+    TestRenderer.create(<BrowseReciters theme={theme} onBack={jest.fn()} />);
+  });
+  await pick(reciter('a'));
+
+  expect(mockPush).toHaveBeenCalled();
+  expect(mockTrackReciterSelected).not.toHaveBeenCalled();
+});
+// @ai-end

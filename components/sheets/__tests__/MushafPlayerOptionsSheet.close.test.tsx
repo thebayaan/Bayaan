@@ -32,12 +32,22 @@ jest.mock('@/components/sheets/AdaptiveActionSheet', () => {
   };
 });
 const mockHideSheet = jest.fn();
+const mockShowSheet = jest.fn(); // @ai
 jest.mock('react-native-actions-sheet', () => ({
   SheetManager: {
-    show: jest.fn(),
+    show: (...args: unknown[]) => mockShowSheet(...args), // @ai
     hide: (...args: unknown[]) => mockHideSheet(...args),
   },
 }));
+// @ai-start
+const mockTrackReciterSelected = jest.fn();
+jest.mock('@/services/analytics/AnalyticsService', () => ({
+  analyticsService: {
+    trackReciterSelected: (...args: unknown[]) =>
+      mockTrackReciterSelected(...args),
+  },
+}));
+// @ai-end
 jest.mock('@/components/sheets/SheetGestures', () => {
   const {ScrollView: MockScrollView, View: MockView} =
     jest.requireActual('react-native');
@@ -151,6 +161,8 @@ async function pressPlay() {
 
 beforeEach(() => {
   mockHideSheet.mockClear();
+  mockShowSheet.mockReset(); // @ai
+  mockTrackReciterSelected.mockClear(); // @ai
   useMushafPlayerStore.setState(initial, true);
   jest.spyOn(console, 'warn').mockImplementation(() => undefined);
   jest.spyOn(console, 'log').mockImplementation(() => undefined);
@@ -228,3 +240,83 @@ it('keeps the sheet drag off Play', async () => {
   }
   expect(footer).toBeTruthy();
 });
+
+// @ai-start
+describe('reciter_selected', () => {
+  const RECITER_A = {
+    rewayatId: 'hafs-a',
+    reciterId: 'reciter-a',
+    reciterName: 'Reciter A',
+    imageUrl: null,
+    rewayahName: 'Hafs',
+    style: 'murattal',
+  };
+  const RECITER_B = {
+    ...RECITER_A,
+    rewayatId: 'hafs-b',
+    reciterId: 'reciter-b',
+    reciterName: 'Reciter B',
+  };
+  const RECITER_A_WARSH = {
+    ...RECITER_A,
+    rewayatId: 'warsh-a',
+    rewayahName: 'Warsh',
+  };
+
+  beforeEach(() => {
+    useMushafPlayerStore.setState({
+      availableReciters: [RECITER_A, RECITER_A_WARSH, RECITER_B],
+      rewayatId: 'hafs-a',
+      reciterName: 'Reciter A',
+    });
+  });
+
+  /** Opens the reciter picker, where the person taps `reciter`. */
+  async function pickReciter(reciter: typeof RECITER_A) {
+    mockShowSheet.mockResolvedValueOnce(reciter);
+    const row = renderer?.root
+      .findAll(
+        n =>
+          typeof n.props.onPress === 'function' &&
+          n.findAll(c => c.props.children === 'Reciter A').length > 0,
+      )
+      .pop();
+    if (!row) throw new Error('no reciter row');
+    await act(async () => {
+      row.props.onPress();
+      for (let i = 0; i < 5; i++) await Promise.resolve();
+    });
+  }
+
+  it('opening the sheet and playing the same reciter sends none', async () => {
+    await open();
+    await pressPlay();
+    expect(mockTrackReciterSelected).not.toHaveBeenCalled();
+  });
+
+  it('picking a reciter and closing without Play sends none', async () => {
+    await open();
+    await pickReciter(RECITER_B);
+    close();
+    expect(mockTrackReciterSelected).not.toHaveBeenCalled();
+  });
+
+  it('Play with another rewayah of the same reciter sends none', async () => {
+    await open();
+    await pickReciter(RECITER_A_WARSH);
+    await pressPlay();
+    expect(mockTrackReciterSelected).not.toHaveBeenCalled();
+  });
+
+  it('Play with another reciter sends it once', async () => {
+    await open();
+    await pickReciter(RECITER_B);
+    await pressPlay();
+    expect(mockTrackReciterSelected).toHaveBeenCalledTimes(1);
+    expect(mockTrackReciterSelected).toHaveBeenCalledWith({
+      reciter_id: 'reciter-b',
+      reciter_name: 'Reciter B',
+    });
+  });
+});
+// @ai-end
