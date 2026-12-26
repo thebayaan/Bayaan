@@ -56,6 +56,21 @@ final class MiniPlayerPlaceView: UIView {
         MiniPlayerTapWatcher.of(window).places.add(self)
     }
 
+    /// For the log: where this player is, and what hides it.
+    func describe(in window: UIView) -> String {
+        guard self.window != nil else { return "gone" }
+        guard self.window === window else { return "in another window" }
+        let frame = NSCoder.string(for: convert(bounds, to: window))
+        var view: UIView? = self
+        while let current = view {
+            if current.isHidden || current.alpha < 0.01 {
+                return "\(frame) hidden by \(type(of: current)), alpha \(current.alpha)"
+            }
+            view = current.superview
+        }
+        return frame
+    }
+
     /// False for a player that the system keeps, hidden, for the bar's other form: a tab may lie there now.
     func isOnShow(in window: UIView?) -> Bool {
         guard let window, self.window === window else { return false }
@@ -120,9 +135,19 @@ private final class MiniPlayerTapWatcher: UITapGestureRecognizer, UIGestureRecog
 
     func gestureRecognizer(_: UIGestureRecognizer, shouldReceive received: UITouch) -> Bool {
         seen = nil
-        let touchedPlace = places.allObjects.first {
+        var touchedPlace = places.allObjects.first {
             $0.isOnShow(in: view) && $0.bounds.contains(received.location(in: $0))
         }
+        #if DEBUG
+        // Under test: whether a player that iOS marks as hidden, while no other is on show, is the one on screen.
+        if touchedPlace == nil, ProcessInfo.processInfo.arguments.contains("-BayaanMiniPlayerCountsHidden"),
+           !places.allObjects.contains(where: { $0.isOnShow(in: view) }) {
+            touchedPlace = places.allObjects.first {
+                $0.window != nil && $0.window === view && $0.bounds.contains(received.location(in: $0))
+            }
+            if touchedPlace != nil { noteTouchWithoutPlayer(received) }
+        }
+        #endif
         guard let place = touchedPlace, let act = place.onMissedTap else {
             noteTouchWithoutPlayer(received)
             return false
@@ -158,11 +183,15 @@ private final class MiniPlayerTapWatcher: UITapGestureRecognizer, UIGestureRecog
         guard let window = view, isInTabs(received.view) else { return }
         let point = received.location(in: window)
         guard point.y > window.bounds.maxY - 160 else { return }
-        let frames = places.allObjects.map { place in
-            place.isOnShow(in: window) ? NSCoder.string(for: place.convert(place.bounds, to: window)) : "not on show"
+        let players = places.allObjects.map { $0.describe(in: window) }
+        var touched: [String] = []
+        var responder: UIResponder? = received.view
+        while let current = responder, touched.count < 5 {
+            touched.append(String(describing: type(of: current)))
+            responder = current.next
         }
         MiniPlayerTapRescue.logger.notice(
-            "No mini player at \(NSCoder.string(for: point), privacy: .public): \(frames, privacy: .public)"
+            "No mini player at \(NSCoder.string(for: point), privacy: .public): \(players, privacy: .public), touched \(touched, privacy: .public)"
         )
     }
 

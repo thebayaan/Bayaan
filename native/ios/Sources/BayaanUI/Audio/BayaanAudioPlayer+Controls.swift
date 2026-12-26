@@ -32,7 +32,6 @@ extension BayaanAudioPlayer {
         }
         if let transition = try? engine.audioCycleRepeatMode() {
             applyOwnedUnifiedTransition(transition)
-            refreshQueueSnapshot(source: playbackState.activeSource ?? .main)
             let updatedMode = playbackState.repeatMode
             if updatedMode != .ayahRange, isMainPlayerActive {
                 persistedRepeatMode = updatedMode
