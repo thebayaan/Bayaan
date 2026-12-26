@@ -4,8 +4,10 @@ import Constants from 'expo-constants';
 import * as Device from 'expo-device';
 
 /**
- * Registers the device for push notifications and returns the token
- * @returns Promise with the Expo push token
+ * Returns this device's Expo push token, if notifications are already
+ * allowed. It never asks for permission: Bayaan asks only when someone turns
+ * a reminder on (services/notifications/notificationPermission.ts).
+ * Nothing calls this yet; Bayaan sends no remote notifications.
  */
 export async function registerForPushNotificationsAsync(): Promise<
   string | undefined
@@ -14,21 +16,8 @@ export async function registerForPushNotificationsAsync(): Promise<
 
   // Check if the app is running on a physical device (not simulator/emulator)
   if (Device.isDevice) {
-    // Check current permission status
-    const {status: existingStatus} = await Notifications.getPermissionsAsync();
-    let finalStatus = existingStatus;
-
-    // If permissions haven't been determined yet, request them
-    if (existingStatus !== 'granted') {
-      const {status} = await Notifications.requestPermissionsAsync();
-      finalStatus = status;
-    }
-
-    // If permission is not granted, return undefined
-    if (finalStatus !== 'granted') {
-      console.log('Failed to get push token for push notification!');
-      return undefined;
-    }
+    const {status} = await Notifications.getPermissionsAsync();
+    if (status !== 'granted') return undefined;
 
     // Get the token
     token = (
@@ -51,20 +40,4 @@ export async function registerForPushNotificationsAsync(): Promise<
   }
 
   return token;
-}
-
-/**
- * Configure notification handling behavior
- */
-export function configurePushNotifications(): void {
-  // Set how notifications are handled when the app is in the foreground
-  Notifications.setNotificationHandler({
-    handleNotification: async () => ({
-      shouldShowAlert: true,
-      shouldPlaySound: true,
-      shouldSetBadge: true,
-      shouldShowBanner: true,
-      shouldShowList: true,
-    }),
-  });
 }

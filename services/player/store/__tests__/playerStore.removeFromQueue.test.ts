@@ -44,9 +44,11 @@ jest.mock('@/services/analytics/AnalyticsService', () => ({
     listenSession: {end: jest.fn()}, // @ai
     trackPlaybackSeeked: jest.fn(),
     trackRateChanged: jest.fn(),
+    trackQueueModified: jest.fn(), // @ai
   },
 }));
 
+import {analyticsService} from '@/services/analytics/AnalyticsService'; // @ai
 import {usePlayerStore} from '../playerStore';
 import {expoAudioService} from '@/services/audio/ExpoAudioService';
 import type {Track} from '@/types/audio';
@@ -94,6 +96,45 @@ async function startQueue(
   usePlayerStore.getState().updatePlaybackState({state: playbackState});
   jest.clearAllMocks();
 }
+
+// @ai-start
+describe('queue edit analytics', () => {
+  beforeEach(async () => {
+    usePlayerStore.getState().reset();
+    mockedAudio.loadTrack.mockResolvedValue(undefined);
+    await startQueue(0, 'paused');
+  });
+
+  it('reports the affected surah and final length once per edit', async () => {
+    const store = usePlayerStore.getState();
+    await store.addToQueue([
+      {...makeTrack('d'), surahId: '36'},
+      {...makeTrack('e'), surahId: '55'},
+    ]);
+    await store.moveInQueue(4, 1);
+    await store.removeFromQueue([99, 1, 1, 4]);
+    expect(jest.mocked(analyticsService.trackQueueModified).mock.calls).toEqual(
+      [
+        [{action: 'add', surah_id: 36, queue_length: 5}],
+        [{action: 'reorder', surah_id: 55, queue_length: 5}],
+        [{action: 'remove', surah_id: 55, queue_length: 3}],
+      ],
+    );
+  });
+
+  it('ignores empty edits and uploads without a surah', async () => {
+    const store = usePlayerStore.getState();
+    await store.addToQueue([]);
+    await store.moveInQueue(1, 1);
+    await store.removeFromQueue([-1, 99]);
+    await store.addToQueue([
+      {...makeTrack('private'), isUserUpload: true, surahId: undefined},
+    ]);
+    await store.removeFromQueue([3]);
+    expect(analyticsService.trackQueueModified).not.toHaveBeenCalled();
+  });
+});
+// @ai-end
 
 describe('removeFromQueue() clears the loading state', () => {
   beforeEach(() => {
@@ -184,6 +225,7 @@ describe('removeFromQueue() clears the loading state', () => {
 
       const state = usePlayerStore.getState();
       expect(state.error.queue).toBe(loadError);
+      expect(analyticsService.trackQueueModified).not.toHaveBeenCalled(); // @ai
       expect(state.loading.trackLoading).toBe(false);
       expect(state.loading.queueLoading).toBe(false);
       expect(mockedAudio.play).not.toHaveBeenCalled();
@@ -260,6 +302,7 @@ describe('removeFromQueue() clears the loading state', () => {
     await remove;
     await flush();
 
+    expect(analyticsService.trackQueueModified).not.toHaveBeenCalled();
     // Only the newer load played; the stale reload of c did not.
     expect(mockedAudio.play).toHaveBeenCalledTimes(1);
     const state = usePlayerStore.getState();
@@ -267,6 +310,41 @@ describe('removeFromQueue() clears the loading state', () => {
     expect(state.queue.currentIndex).toBe(0);
     expect(state.loading.trackLoading).toBe(false);
   });
+
+  // @ai-start
+  // The player plays the next track before its load returns. The store has
+  // to say so by then: its listening session and its position belonged to
+  // the removed track, which the store still showed as playing.
+  it('remove the playing track: its listening ends and the store shows loading before the reload', async () => {
+    await startQueue(1, 'playing');
+    const removeLoad = deferred();
+    let atLoad: {ended: number; state: string; trackLoading: boolean} | null =
+      null;
+    mockedAudio.loadTrack.mockImplementationOnce(() => {
+      const {playback, loading} = usePlayerStore.getState();
+      atLoad = {
+        ended: jest.mocked(analyticsService.listenSession.end).mock.calls
+          .length,
+        state: playback.state,
+        trackLoading: loading.trackLoading,
+      };
+      return removeLoad.promise;
+    });
+
+    const remove = usePlayerStore.getState().removeFromQueue([1]);
+    await flush();
+    expect(analyticsService.listenSession.end).toHaveBeenCalledWith('replaced');
+    expect(atLoad).toEqual({ended: 1, state: 'loading', trackLoading: true});
+
+    removeLoad.resolve();
+    await remove;
+    await flush();
+    const state = usePlayerStore.getState();
+    expect(state.queue.tracks.map(t => t.id)).toEqual(['a', 'c']);
+    expect(state.playback.state).toBe('playing');
+    expect(state.loading.trackLoading).toBe(false);
+  });
+  // @ai-end
 
   // @ai The trailing write re-reads the queue after the reload. Before, it
   // wrote the tracks that it read before the await, so a track queued

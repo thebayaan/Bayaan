@@ -1,4 +1,4 @@
-import React, {useCallback, useState, useMemo} from 'react';
+import React, {useCallback, useState} from 'react';
 import {View, Text, Pressable, StyleSheet, Dimensions} from 'react-native';
 import {confirmDestructive} from '@/utils/confirmDestructive'; // @ai
 import {ScaledSheet, moderateScale} from '@/utils/scale';
@@ -6,45 +6,18 @@ import {useTheme} from '@/hooks/useTheme';
 import {Theme} from '@/utils/themeUtils';
 import {QueueIcon, HeartIcon, PlayIcon} from '@/components/Icons';
 import {SheetProps, SheetManager} from 'react-native-actions-sheet';
-import ActionSheet, {
-  useSheetWidth,
-} from '@/components/sheets/AdaptiveActionSheet';
+import ActionSheet from '@/components/sheets/AdaptiveActionSheet';
 import {SheetScrollView} from './SheetGestures';
+import {SurahInfoBody} from './SurahInfoBody';
 import {Feather} from '@expo/vector-icons';
 import {useLoved} from '@/hooks/useLoved';
 import Color from 'color';
-import RenderHtml, {
-  MixedStyleDeclaration,
-  RenderHTMLProps,
-  defaultSystemFonts,
-} from 'react-native-render-html';
 // @ai-start
 import {useTranslation} from 'react-i18next';
 import {getSurahDisplayName, getSurahMeaning} from '@/i18n/format';
 // @ai-end
 
-const surahInfo = require('@/data/surahInfo.json');
-
 const SCREEN_HEIGHT = Dimensions.get('window').height;
-
-const renderHtmlDefaultProps: Partial<RenderHTMLProps> = {
-  enableExperimentalMarginCollapsing: true,
-  enableExperimentalGhostLinesPrevention: true,
-  enableExperimentalBRCollapsing: true,
-  allowedStyles: [],
-  enableCSSInlineProcessing: true,
-  systemFonts: [
-    ...defaultSystemFonts,
-    'Manrope-Regular',
-    'Manrope-Medium',
-    'Manrope-Bold',
-  ],
-  baseStyle: {
-    color: 'inherit',
-    fontSize: 'inherit',
-    fontFamily: 'Manrope-Regular',
-  },
-};
 
 // @ai-start
 export const DownloadOptionsSheet = (props: SheetProps<'download-options'>) => {
@@ -52,7 +25,6 @@ export const DownloadOptionsSheet = (props: SheetProps<'download-options'>) => {
   const styles = createStyles(theme);
   const {t} = useTranslation(['sheets', 'common']);
   // Size HTML from the sheet, which stops at 560pt on iPad. @ai
-  const width = useSheetWidth(); // @ai
   const payload = props.payload;
   // A native menu's "Learn about this surah" opens the sheet on the info. @ai
   const [showSurahInfo, setShowSurahInfo] = useState(!!payload?.showInfo);
@@ -66,7 +38,6 @@ export const DownloadOptionsSheet = (props: SheetProps<'download-options'>) => {
   const onRemoveDownload = payload?.onRemoveDownload;
 
   const surahId = surah?.id?.toString() ?? '';
-  const currentSurahInfo = surah ? surahInfo[surah.id] : null;
 
   const {isLovedWithRewayat, toggleLoved} = useLoved();
 
@@ -74,36 +45,6 @@ export const DownloadOptionsSheet = (props: SheetProps<'download-options'>) => {
     reciterId && rewayatId
       ? isLovedWithRewayat(reciterId, surahId, rewayatId)
       : false;
-
-  const tagsStyles = useMemo(
-    () => ({
-      div: {
-        color: theme.colors.text,
-        fontSize: moderateScale(16),
-        fontFamily: 'Manrope-Regular',
-        lineHeight: moderateScale(24),
-      } as MixedStyleDeclaration,
-      p: {
-        marginBottom: moderateScale(16),
-      } as MixedStyleDeclaration,
-      a: {
-        color: theme.colors.primary,
-        textDecorationLine: 'underline',
-      } as MixedStyleDeclaration,
-      li: {
-        marginBottom: moderateScale(8),
-      } as MixedStyleDeclaration,
-      ul: {
-        marginBottom: moderateScale(16),
-        paddingLeft: moderateScale(16),
-      } as MixedStyleDeclaration,
-      ol: {
-        marginBottom: moderateScale(16),
-        paddingLeft: moderateScale(16),
-      } as MixedStyleDeclaration,
-    }),
-    [theme.colors.text, theme.colors.primary],
-  );
 
   const handleClose = useCallback(() => {
     SheetManager.hide('download-options');
@@ -196,14 +137,7 @@ export const DownloadOptionsSheet = (props: SheetProps<'download-options'>) => {
                   </Text>
                 ) : null}
               </View>
-              {currentSurahInfo && (
-                <RenderHtml
-                  {...renderHtmlDefaultProps}
-                  contentWidth={width - moderateScale(72)}
-                  source={{html: `<div>${currentSurahInfo.text}</div>`}}
-                  tagsStyles={tagsStyles}
-                />
-              )}
+              <SurahInfoBody surahId={surah.id} />
             </View>
           </SheetScrollView>
         </>

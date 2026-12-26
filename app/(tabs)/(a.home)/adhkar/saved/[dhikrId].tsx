@@ -27,6 +27,7 @@ import {useAdhkar} from '@/hooks/useAdhkar';
 import {useTheme} from '@/hooks/useTheme';
 import {Theme} from '@/utils/themeUtils';
 import {DhikrReader} from '@/components/adhkar/DhikrReader';
+import {useAdhkarReadingTime} from '@/components/adhkar/useAdhkarReadingTime'; // @ai
 import {resolveViewableChange} from '@/components/adhkar/playAllScrollGuard';
 import {useSwipeSettle} from '@/components/adhkar/swipeSettle'; // @ai
 import {usePagerWidthAnchor} from '@/components/adhkar/pagerWidthAnchor'; // @ai
@@ -121,6 +122,8 @@ const SavedDhikrReaderScreen: React.FC = () => {
     const found = adhkarList.findIndex(d => d.id === sessionDhikrId);
     return found < 0 ? null : found;
   }, [sessionDhikrId, adhkarList]);
+  // @ai: reading time on the dhikr on screen
+  useAdhkarReadingTime(adhkarList[currentIndex] ?? null, 'saved');
 
   // Load saved adhkar
   useEffect(() => {
@@ -303,7 +306,7 @@ const SavedDhikrReaderScreen: React.FC = () => {
 
   const handleSaveToggle = useCallback(
     (dhikr: Dhikr) => {
-      toggleSaved(dhikr.id);
+      toggleSaved(dhikr.id, 'saved'); // @ai: the list, for analytics
     },
     [toggleSaved],
   );

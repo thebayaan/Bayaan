@@ -3,6 +3,7 @@ import {Linking} from 'react-native';
 import type {Href} from 'expo-router';
 import type {TFunction} from 'i18next';
 import branding from '@/config/branding';
+import {isFeatureEnabled} from '@/config/featureFlags';
 import {
   canOpenAppStoreForReview,
   openAppStoreForReview,
@@ -58,6 +59,17 @@ export const getSettingsSections = (t: TFunction<['settings', 'common']>) => {
           icon: 'dualPages',
           iconType: 'custom',
         },
+        ...(isFeatureEnabled('readingReminders')
+          ? [
+              {
+                title: t('settings:index.items.reminders.title'),
+                type: 'reminders',
+                description: t('settings:index.items.reminders.description'),
+                icon: 'bell',
+                iconType: 'feather',
+              },
+            ]
+          : []),
       ],
     },
     {
@@ -211,6 +223,7 @@ export const customIconMap: Record<
 export const SETTINGS_ROUTE_NAMES: Record<string, string> = {
   mushafSettings: 'mushaf-settings',
   translations: 'translations',
+  reminders: 'reminders',
   defaultReciter: 'default-reciter',
   reciterChoice: 'reciter-choice',
   language: 'language',

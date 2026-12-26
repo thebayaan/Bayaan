@@ -1,4 +1,10 @@
 import React, {useState, useMemo, useCallback} from 'react';
+// @ai-start
+import {
+  trackShareOutcome,
+  trackVerseShareClicked,
+} from '@/services/analytics/qf/qfShare';
+// @ai-end
 import {
   View,
   Text,
@@ -45,6 +51,7 @@ import {
 import {
   joinTranslationParts,
   resolveSelectionTexts,
+  selectionPlaybackKeys, // @ai
   selectionTranslationParts,
   type ReadyVerseSelection,
   type VerseSelectionRequest,
@@ -204,6 +211,7 @@ export const ShareContent: React.FC<ShareContentProps> = ({
 
     try {
       const uri = await captureShareCard(captureCanvasRef);
+      trackVerseShareClicked(verseKey, 'image'); // @ai: no outcome reported
       await Sharing.shareAsync(uri, {
         mimeType: 'image/png',
         UTI: 'public.png',
@@ -213,7 +221,7 @@ export const ShareContent: React.FC<ShareContentProps> = ({
     } finally {
       setIsCapturing(false);
     }
-  }, [isCapturing, captureCanvasRef, cardTexts]); // @ai
+  }, [isCapturing, captureCanvasRef, cardTexts, verseKey]); // @ai
 
   // @ai-start
   const handleShareAsText = useCallback(async () => {
@@ -257,7 +265,13 @@ export const ShareContent: React.FC<ShareContentProps> = ({
         translation,
         `-- ${formatQuranCitation(verseRefText, result.rewayah)}`,
       ].join('\n\n');
-      await Share.share({message});
+      // @ai-start
+      const qfShare = trackVerseShareClicked(
+        selectionPlaybackKeys(ready).firstHafsKey,
+        'text',
+      );
+      trackShareOutcome(qfShare, await Share.share({message}));
+      // @ai-end
       SheetManager.hideAll();
     } finally {
       setIsPreparingText(false);

@@ -168,12 +168,14 @@ jest.mock('expo-router', () => {
   };
 });
 jest.mock('@/utils/translationLookup', () => ({
+  getTranslationPlainText: (verseKey: string) => `T(${verseKey})`,
+  // Copy and share read the raw text (services/translation/plainTranslations).
   getTranslationTextRaw: (verseKey: string) => `T(${verseKey})`,
 }));
 jest.mock('@/utils/timestampUtils', () => ({getPlayFromHereTarget: jest.fn()}));
 // The real annotations store over a mocked database service.
-jest.mock('@/services/verse-annotations/VerseAnnotationService', () => ({
-  verseAnnotationService: {
+jest.mock('@/services/verse-annotations/VerseAnnotationService', () => {
+  const service: Record<string, unknown> = {
     addBookmark: jest.fn(async () => undefined),
     removeBookmark: jest.fn(async () => undefined),
     upsertHighlight: jest.fn(async () => undefined),
@@ -185,8 +187,14 @@ jest.mock('@/services/verse-annotations/VerseAnnotationService', () => ({
       notes: [],
       highlights: [],
     })),
-  },
-}));
+  };
+  // The Hafs path writes a whole selection in one account scope.
+  service.runInScope = jest.fn(
+    async (task: (operation: Record<string, unknown>) => unknown) =>
+      task({...service, isCurrent: () => true}),
+  );
+  return {verseAnnotationService: service};
+});
 const mockPlayer = {
   rewayatId: 'r1' as string | null,
   currentPage: 1,
@@ -506,6 +514,20 @@ describe('Hafs (unchanged)', () => {
     await press('Copy');
     expect(Clipboard.setStringAsync).toHaveBeenCalledWith(
       'HAFS-2:286 ۝ HAFS-3:1 ۝\n\nT(2:286)\nT(3:1)\n\nQuran 2:286 - 3:1',
+    );
+  });
+
+  // The player passes the translation it shows: QF markup, footnote markers
+  // included. The copied text is plain.
+  it('copies the caller translation as plain text', async () => {
+    await openSheet({
+      ...payload,
+      translation:
+        'Allah<sup foot_note=254011>1</sup>, the <i class="s">Ever-Living</i> &amp; Sustainer',
+    });
+    await press('Copy');
+    expect(Clipboard.setStringAsync).toHaveBeenCalledWith(
+      'HAFS-2:255 ۝\n\nAllah, the Ever-Living & Sustainer\n\nQuran 2:255',
     );
   });
 

@@ -9,6 +9,19 @@
  *
  * See docs/rfcs/007-app-layer-multi-tenancy.md for the design rationale.
  */
+// @ai-start
+/** Replaces a lazy getter on `target` with its resolved, plain value. */
+function resolveOnce(target, name, value) {
+  Object.defineProperty(target, name, {
+    value,
+    enumerable: true,
+    configurable: true,
+    writable: false,
+  });
+  return value;
+}
+// @ai-end
+
 module.exports = {
   appName: 'Bayaan',
   appSlug: 'Bayaan',
@@ -50,10 +63,39 @@ module.exports = {
     {id: 'rewayat', enabled: true},
     {id: 'collection', enabled: true},
   ],
-  // RFC-018 — community-reflections seam. Bayaan ships no community-content
-  // backend, so both `communityReflectionsProvider` and
-  // `ayahCommunityReflectionsComponent` are left undefined: the whole
-  // surface (Mushaf-settings toggle, inline render, action-sheet row) stays
-  // off. A fork sets both to its own provider + render component (see
+  // RFC-018 — community reflections. Bayaan reads reviewed QuranReflect
+  // reflections through its backend (`GET /v1/qf/reflections`), so the
+  // Mushaf-settings toggle (off by default), the inline card under an ayah
+  // and the action-sheet row are on. A fork replaces both with its own
+  // provider and component, or deletes both to turn the surface off (see
   // docs/rfcs/018-community-reflections-provider.md).
+  //
+  // Getters, so the modules load on first use and not while this file is
+  // being evaluated: they import modules that import this file. The first
+  // read replaces each getter with its plain value, so every verse row that
+  // reads them later pays no require() or URL check.
+  // @ai-start
+  // Off (no toggle, card or action-sheet row) when no backend is configured.
+  get communityReflectionsProvider() {
+    const provider = require('../services/reflections/quranReflectProvider');
+    return resolveOnce(
+      this,
+      'communityReflectionsProvider',
+      provider.isQuranReflectConfigured()
+        ? provider.quranReflectProvider
+        : undefined,
+    );
+  },
+  get ayahCommunityReflectionsComponent() {
+    const provider = require('../services/reflections/quranReflectProvider');
+    return resolveOnce(
+      this,
+      'ayahCommunityReflectionsComponent',
+      provider.isQuranReflectConfigured()
+        ? require('../components/mushaf/QuranReflectAyahReflection')
+            .QuranReflectAyahReflection
+        : undefined,
+    );
+  },
+  // @ai-end
 };

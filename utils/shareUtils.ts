@@ -1,5 +1,8 @@
 import {Share, Platform} from 'react-native';
 import {analyticsService} from '@/services/analytics/AnalyticsService';
+import {qfAnalytics} from '@/services/analytics/qf';
+import {shareItemId} from '@/services/analytics/qf/shareItemId';
+import {trackShareOutcome} from '@/services/analytics/qf/qfShare'; // @ai
 import branding from '@/config/branding';
 // @ai-start
 import {parseAnchorKey} from '@/services/mushaf/RewayahVerseUnits';
@@ -126,12 +129,16 @@ export async function shareUrl(url: string, message: string): Promise<void> {
       content_type: contentType,
       ...(surahId !== undefined ? {surah_id: surahId} : {}),
     });
+    // @ai-start
+    const qfShare = {content_type: contentType, item_id: shareItemId(url)};
+    qfAnalytics.track('share_clicked', qfShare);
+    // @ai-end
 
-    if (Platform.OS === 'ios') {
-      await Share.share({url});
-    } else {
-      await Share.share({message: `${message}\n${url}`});
-    }
+    const result =
+      Platform.OS === 'ios'
+        ? await Share.share({url})
+        : await Share.share({message: `${message}\n${url}`});
+    trackShareOutcome(qfShare, result); // @ai
   } catch {
     // User dismissed or share failed
   }

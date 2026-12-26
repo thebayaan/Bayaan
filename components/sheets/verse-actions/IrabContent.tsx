@@ -12,7 +12,7 @@
  * «word» only when the caller's canOpen allows it. The I'rab screen they
  * were drawn for became Word Study. @ai
  */
-import React, {useState} from 'react';
+import React, {useEffect, useState} from 'react'; // @ai: useEffect
 import {Pressable, StyleSheet, Text, View} from 'react-native';
 import {moderateScale, verticalScale} from '@/utils/scale';
 import {useTranslation} from 'react-i18next';
@@ -221,9 +221,17 @@ export const IrabBooksTab: React.FC<{
   }[];
   styles: IrabStyles;
   t: IrabT;
-}> = ({parts, styles, t}) => {
+  /** Whether any passage is open in full (Read more), when it changes. */
+  onReadMoreChange?: (open: boolean) => void;
+}> = ({parts, styles, t, onReadMoreChange}) => {
   // @ai-end
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  // @ai-start
+  const anyOpen = expanded.size > 0;
+  useEffect(() => {
+    onReadMoreChange?.(anyOpen);
+  }, [anyOpen, onReadMoreChange]);
+  // @ai-end
   const anyBooks = parts.some(p => p.books.length > 0);
   return (
     <View>

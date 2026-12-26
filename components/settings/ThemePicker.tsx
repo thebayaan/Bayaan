@@ -1,4 +1,5 @@
 import React, {useMemo, useCallback} from 'react';
+import {qfAction} from '@/services/analytics/qf/qfAction'; // @ai
 import {View, Text, Pressable} from 'react-native'; // @ai
 import {ScaledSheet, moderateScale} from '@/utils/scale';
 import {useTheme} from '@/hooks/useTheme';
@@ -40,6 +41,7 @@ export const ThemePicker: React.FC = () => {
       // The store also tells the native side (see themeStore). Doing it here
       // as well pinned Light whenever System was picked.
       setThemeMode(mode);
+      qfAction('theme_changed', {kind: 'app', theme: mode}); // @ai
     },
     [themeMode, setThemeMode],
   );

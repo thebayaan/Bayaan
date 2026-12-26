@@ -72,7 +72,23 @@ export interface EngineDeps {
     activate(player: EnginePlayer, session: AdhkarSession): void;
     clear(player: EnginePlayer): void;
   };
+  // @ai-start
+  /** Quran Foundation listening time (adhkar_listening_time). */
+  listening?: {
+    start(props: () => AdhkarListeningProps, key: string): void;
+    stop(): void;
+    progress(): void;
+  };
+  // @ai-end
 }
+
+// @ai-start
+interface AdhkarListeningProps {
+  dhikr_id: string;
+  category: string;
+  playback_speed: string;
+}
+// @ai-end
 
 function defaultDeps(): EngineDeps {
   // Lazy requires, resolved at call time: the coordinator and lock screen
@@ -106,8 +122,28 @@ function defaultDeps(): EngineDeps {
         if (realPlayer) lockScreen().clearAdhkar(realPlayer);
       },
     },
+    // @ai-start
+    listening: {
+      start: (props, key) => qf()?.adhkarListening.start(props, key),
+      stop: () => qf()?.adhkarListening.stop(),
+      progress: () => qf()?.adhkarListening.progress(),
+    },
+    // @ai-end
   };
 }
+
+// @ai-start
+// The analytics facade, loaded on first use like the coordinator.
+function qf() {
+  try {
+    return (
+      require('@/services/analytics/qf') as typeof import('@/services/analytics/qf')
+    ).qfAnalytics;
+  } catch {
+    return undefined;
+  }
+}
+// @ai-end
 
 // One player per JS runtime, created lazily and never released: a car-root
 // provider handover restarts the engine mid-playback, and the clip that is
@@ -335,7 +371,41 @@ export function startAdhkarPlaybackEngine(
     return active === 'main' || active === 'mushaf';
   }
 
+  // @ai-start
+  // Listening time runs while the session's own clip plays: not a stale
+  // clip the engine is about to stop, not while the session is paused.
+  function noteListening(status: PlayerStatus): void {
+    const s = store.getState().session;
+    const item = s ? currentItem(s) : undefined;
+    try {
+      if (
+        s &&
+        item &&
+        s.status !== 'paused' &&
+        loadedToken === s.trackToken &&
+        status.isLoaded &&
+        status.playing
+      ) {
+        deps.listening?.start(
+          () => ({
+            dhikr_id: item.dhikrId,
+            category: s.listId,
+            playback_speed: '1x',
+          }),
+          `${s.listId}:${s.trackToken}`,
+        );
+        deps.listening?.progress();
+      } else {
+        deps.listening?.stop();
+      }
+    } catch (error) {
+      if (__DEV__) console.warn('[AdhkarEngine] listening time failed', error);
+    }
+  }
+  // @ai-end
+
   function onStatus(status: PlayerStatus): void {
+    noteListening(status); // @ai
     const s = store.getState().session;
     if (!s) return;
     // @ai-start
@@ -388,6 +458,7 @@ export function startAdhkarPlaybackEngine(
     if (!session) {
       clearConfirm();
       clearStartingCheck(); // @ai
+      deps.listening?.stop(); // @ai
       if (prev && activePlayer) {
         activePlayer.pause();
         deps.lockScreen.clear(activePlayer);

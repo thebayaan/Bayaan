@@ -1,4 +1,6 @@
 import React, {useState, useMemo, useCallback, useRef} from 'react'; // @ai
+import {qfAction} from '@/services/analytics/qf/qfAction'; // @ai
+import {selectionPlaybackKeys} from '@/components/share/rewayahVerseSelection'; // @ai
 import {View, TextInput, Pressable, Text} from 'react-native';
 import {SheetFooter, SheetScrollView} from './sheetGestures';
 import {ScaledSheet, moderateScale, verticalScale} from '@/utils/scale';
@@ -28,12 +30,14 @@ interface NoteContentProps {
   selection: ReadyVerseSelection;
   // @ai-end
   onDone: () => void;
+  isScopeCurrent: () => boolean;
 }
 
 // @ai-start
 export const NoteContent: React.FC<NoteContentProps> = ({
   selection, // @ai
   onDone,
+  isScopeCurrent,
 }) => {
   const {theme} = useTheme();
   const styles = useMemo(() => createStyles(theme), [theme]);
@@ -51,7 +55,7 @@ export const NoteContent: React.FC<NoteContentProps> = ({
   // @ai-end
 
   const handleSave = useCallback(async () => {
-    if (!noteText.trim()) return;
+    if (!isScopeCurrent() || !noteText.trim()) return;
 
     // @ai-start
     if (selection.anchors.length === 0) return;
@@ -60,6 +64,11 @@ export const NoteContent: React.FC<NoteContentProps> = ({
     setSaving(true);
     try {
       await addSelectionNote(selection, noteText.trim());
+      // @ai-start
+      qfAction('note_saved', {
+        ayah_key: selectionPlaybackKeys(selection).firstHafsKey,
+      });
+      // @ai-end
     } catch (error) {
       // Nothing was saved: let the reader try again.
       savingRef.current = false;
@@ -68,7 +77,7 @@ export const NoteContent: React.FC<NoteContentProps> = ({
     }
     // @ai-end
     onDone();
-  }, [selection, noteText, onDone]); // @ai
+  }, [selection, noteText, onDone, isScopeCurrent]); // @ai
 
   const canSave = noteText.trim().length > 0 && !saving; // @ai
 

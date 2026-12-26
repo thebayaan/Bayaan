@@ -1,21 +1,23 @@
 import React, {useState, useMemo, useCallback, useEffect} from 'react';
+import {qfTranslationAction} from '@/services/analytics/qf/qfAction'; // @ai
 import {View, Text, Pressable} from 'react-native';
 import {ScaledSheet, moderateScale, verticalScale} from '@/utils/scale';
 import {useTheme} from '@/hooks/useTheme';
 import {Theme} from '@/utils/themeUtils';
 import Color from 'color';
 import {Feather} from '@expo/vector-icons';
-import type {QuranData} from '@/types/quran';
+import {quranData} from '@/services/quran/quranText'; // @ai
 import {useMushafSettingsStore} from '@/store/mushafSettingsStore';
 import {useTranslationStore} from '@/store/translationStore';
 import SkiaVersePreview from '@/components/share/SkiaVersePreview';
 import {
-  getTranslationText,
+  getEffectiveTranslationId,
+  getTranslationPlainText,
   getTranslationDisplayName,
   isBundledTranslation,
 } from '@/utils/translationLookup';
-import {stripTranslationMarkup} from '@/utils/translationMarkup'; // @ai
 import {translationDbService} from '@/services/translation/TranslationDbService';
+import {translationPlainText} from '@/utils/translationText';
 import {
   BUNDLED_TRANSLATIONS,
   type BundledTranslationId,
@@ -35,9 +37,13 @@ import {
 } from './verseUnitScreens';
 // @ai-end
 import {SheetFooter, SheetScrollView} from './sheetGestures';
-
-// ─── Data loading (module scope, runs once) ───────────────────────────────
-const quranData = require('@/data/quran.json') as QuranData;
+// @ai-start
+import {useQfContentTime, useSheetFront} from '@/hooks/useQfContentTime';
+import {
+  crosswalkTranslationId,
+  isQfTranslationId,
+} from '@/services/translation/translationRemap';
+// @ai-end
 
 // ─── Build global verse array sorted by id (1–6236) ──────────────────────
 interface GlobalVerse {
@@ -48,7 +54,7 @@ interface GlobalVerse {
   arabicText: string;
 }
 
-const allVerses: GlobalVerse[] = Object.values(quranData)
+const allVerses: GlobalVerse[] = Object.values(quranData())
   .map(v => ({
     id: v.id,
     surahNumber: v.surah_number,
@@ -180,46 +186,79 @@ export const TranslationContent: React.FC<TranslationContentProps> = ({
   }, [page.key, downloadedIdentifiers]);
 
   // @ai-start
-  const bundledText = useCallback(
+  // The shown edition's text (getEffectiveTranslationId): a bundled edition,
+  // or the loaded download.
+  const shownText = useCallback(
     (id: string) =>
       joinPartTexts(
-        page.hafsKeys.map(hafsKey =>
-          stripTranslationMarkup(getTranslationText(hafsKey, id)),
-        ),
+        page.hafsKeys.map(hafsKey => getTranslationPlainText(hafsKey, id)),
       ),
     [page],
   );
   // @ai-end
 
-  const activeTranslationName = getTranslationDisplayName(
-    selectedTranslationId,
-  );
-  const activeTranslationText = isBundledTranslation(selectedTranslationId)
-    ? bundledText(selectedTranslationId) // @ai
-    : stripTranslationMarkup(downloadedTexts[selectedTranslationId] ?? ''); // @ai
+  // The edition on screen: the selection once its text is loaded, the
+  // bundled fallback until then.
+  const activeTranslationId = getEffectiveTranslationId(selectedTranslationId);
+  const activeTranslationName = getTranslationDisplayName(activeTranslationId);
+  const activeTranslationText = shownText(activeTranslationId);
 
   // Track translation viewed when the selected translation changes
   useEffect(() => {
+    // QF ids carry no language ("20"): read it from the download.
     const language = isBundledTranslation(selectedTranslationId)
       ? BUNDLED_TRANSLATIONS[selectedTranslationId].language
-      : selectedTranslationId.split('.')[0] || 'unknown';
+      : (downloadedMeta.find(m => m.identifier === selectedTranslationId)
+          ?.language ?? 'unknown');
     analyticsService.trackTranslationViewed({
       translation_id: selectedTranslationId,
       language,
     });
+    // Tracked once per selection, not again when the downloads reload.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedTranslationId]);
 
-  // All other translation IDs (bundled + downloaded, excluding active)
+  // All other translation IDs (bundled + downloaded), excluding the selection
+  // and the edition shown for it
   const otherTranslationIds = useMemo(() => {
     const ids: string[] = [];
-    for (const id of bundledIds) {
-      if (id !== selectedTranslationId) ids.push(id);
-    }
-    for (const id of downloadedIdentifiers) {
-      if (id !== selectedTranslationId) ids.push(id);
+    for (const id of [...bundledIds, ...downloadedIdentifiers]) {
+      if (id !== selectedTranslationId && id !== activeTranslationId)
+        ids.push(id);
     }
     return ids;
-  }, [selectedTranslationId, downloadedIdentifiers]);
+  }, [selectedTranslationId, activeTranslationId, downloadedIdentifiers]);
+
+  // @ai-start
+  // Reading time while the selected translation's text is on screen; every
+  // translation with text on the page is named.
+  const shownIds = activeTranslationText
+    ? [activeTranslationId, ...otherTranslationIds].filter(id =>
+        isBundledTranslation(id) ? !!shownText(id) : !!downloadedTexts[id],
+      )
+    : [];
+  const qfIds = [
+    ...new Set(
+      shownIds
+        .map(id => (isQfTranslationId(id) ? id : crosswalkTranslationId(id)))
+        .filter((id): id is string => id !== null)
+        .map(Number),
+    ),
+  ];
+  useQfContentTime(
+    shownIds.length > 0
+      ? {
+          name: 'translation_reading_time',
+          props: {
+            ayah_key: page.hafsKeys[0],
+            ...(qfIds.length > 0 ? {translations: qfIds} : {}),
+            bayaan_translation_ids: shownIds,
+          },
+        }
+      : null,
+    useSheetFront(),
+  );
+  // @ai-end
 
   const isFirst = currentIndex === 0;
   const isLast = currentIndex === total - 1; // @ai
@@ -235,6 +274,7 @@ export const TranslationContent: React.FC<TranslationContentProps> = ({
   const handleSelectTranslation = useCallback(
     (id: string) => {
       setSelectedTranslationId(id);
+      qfTranslationAction('translation_selected', id); // @ai
     },
     [setSelectedTranslationId],
   );
@@ -288,8 +328,8 @@ export const TranslationContent: React.FC<TranslationContentProps> = ({
         {otherTranslationIds.map(id => {
           const name = getTranslationDisplayName(id);
           const text = isBundledTranslation(id)
-            ? bundledText(id) // @ai
-            : stripTranslationMarkup(downloadedTexts[id] ?? ''); // @ai
+            ? shownText(id) // @ai
+            : translationPlainText(downloadedTexts[id] ?? '');
           return (
             <React.Fragment key={id}>
               <View style={styles.divider} />

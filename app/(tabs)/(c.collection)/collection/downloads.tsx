@@ -7,6 +7,7 @@ import {
   ListRenderItem,
   Animated as RNAnimated,
 } from 'react-native';
+import {qfPlayAll} from '@/services/analytics/qf/qfAction'; // @ai
 import {useTheme} from '@/hooks/useTheme';
 import {USE_GLASS} from '@/hooks/useGlassProps';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
@@ -501,6 +502,7 @@ export default function DownloadsScreen() {
       if (validTracks.length === 0) return;
 
       await updateQueue(validTracks, 0);
+      qfPlayAll('downloads', validTracks.length, false); // @ai
       await play();
     } catch (error) {
       console.error('Error playing all downloads:', error);
@@ -527,6 +529,7 @@ export default function DownloadsScreen() {
       );
 
       await updateQueue(tracks, 0);
+      qfPlayAll('downloads', tracks.length, true); // @ai
       await play();
     } catch (error) {
       console.error('Error shuffling downloads:', error);

@@ -23,18 +23,16 @@ beforeEach(() => {
 });
 
 describe('loadPlainTranslations', () => {
-  it('gives a bundled translation without its footnote markers, never asking the database', async () => {
+  it('gives the bundled translation without its footnote markers, never asking the database', async () => {
     const translationOf = await loadPlainTranslations(
-      ['1:1', '2:255'],
-      'saheeh',
+      ['1:1', '2:1'],
+      'clear-quran',
     );
     expect(translationOf('1:1')).toBe(
-      'In the name of Allāh, the Entirely Merciful, the Especially Merciful.',
+      'In the Name of Allah—the Most Compassionate, Most Merciful.',
     );
-    expect(translationOf('2:255')).toContain(
-      'the Ever-Living, the Self-Sustaining. Neither',
-    );
-    expect(translationOf('2:255')).not.toMatch(/[<>]/);
+    // Clear Quran marks 2:1 with a footnote: its number goes too.
+    expect(translationOf('2:1')).toBe('Alif-Lãm-Mĩm.');
     expect(mockGetTranslation).not.toHaveBeenCalled();
   });
 

@@ -1,4 +1,5 @@
 import {create} from 'zustand';
+import {qfAction} from '@/services/analytics/qf/qfAction'; // @ai
 import {persist} from 'zustand/middleware';
 import {Reciter} from '@/data/reciterData';
 import {persistStorage} from '@/utils/storage'; // @ai
@@ -28,6 +29,9 @@ export const useFavoriteRecitersStore = create<FavoriteRecitersState>()(
       favoriteReciters: {},
 
       addFavoriteReciter: (reciter: Reciter) => {
+        // @ai: sync writes with setState, so only a person's tap sends
+        if (!get().favoriteReciterIds.includes(reciter.id))
+          qfAction('reciter_favorited', {recitation_id: reciter.id});
         set(state => {
           if (state.favoriteReciterIds.includes(reciter.id)) {
             return state;
@@ -49,6 +53,9 @@ export const useFavoriteRecitersStore = create<FavoriteRecitersState>()(
       },
 
       removeFavoriteReciter: (reciterId: string) => {
+        // @ai
+        if (get().favoriteReciterIds.includes(reciterId))
+          qfAction('reciter_unfavorited', {recitation_id: reciterId});
         set(state => ({
           favoriteReciterIds: state.favoriteReciterIds.filter(
             id => id !== reciterId,

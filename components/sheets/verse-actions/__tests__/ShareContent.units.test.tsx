@@ -74,6 +74,8 @@ jest.mock('@/utils/shareUtils', () => ({
   shareUrl: jest.fn(async () => undefined),
 }));
 jest.mock('@/utils/translationLookup', () => ({
+  getTranslationPlainText: (verseKey: string) => `T(${verseKey})`,
+  // Copy and share read the raw text (services/translation/plainTranslations).
   getTranslationTextRaw: (verseKey: string) => `T(${verseKey})`,
 }));
 jest.mock('@/services/mushaf/DigitalKhattDataService', () => ({

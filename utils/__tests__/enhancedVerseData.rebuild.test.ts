@@ -78,17 +78,21 @@ describe('rebuildEnhancedVerses', () => {
   it('counts a rebuild, and nothing when the translation is already applied', async () => {
     const m = loadIsolated();
     const before = m.getEnhancedVersesVersion();
-    expect(await m.rebuildEnhancedVerses('saheeh')).toBe(false);
-    expect(m.getEnhancedVersesVersion()).toBe(before);
-
-    expect(await m.rebuildEnhancedVerses('clear-quran')).toBe(true);
-    expect(m.getEnhancedVersesVersion()).toBe(before + 1);
+    // Clear Quran, the one bundled translation, is applied at load.
     expect(firstVerse(m)).toBe(
       'In the Name of Allah—the Most Compassionate, Most Merciful.',
     );
-
     expect(await m.rebuildEnhancedVerses('clear-quran')).toBe(false);
+    expect(m.getEnhancedVersesVersion()).toBe(before);
+
+    mockGetAllVerses.mockResolvedValue({'1:1': 'urdu 1:1'});
+    expect(await m.rebuildEnhancedVerses('ur.jalandhry')).toBe(true);
     expect(m.getEnhancedVersesVersion()).toBe(before + 1);
+
+    expect(await m.rebuildEnhancedVerses('clear-quran')).toBe(true);
+    expect(m.getEnhancedVersesVersion()).toBe(before + 2);
+    expect(await m.rebuildEnhancedVerses('clear-quran')).toBe(false);
+    expect(m.getEnhancedVersesVersion()).toBe(before + 2);
   });
 
   it('counts a downloaded translation once it has been read', async () => {
@@ -108,32 +112,32 @@ describe('rebuildEnhancedVerses', () => {
   it('a slow read that finishes late does not put an older choice back', async () => {
     const m = loadIsolated();
     const read = deferredRead();
-    mockGetAllVerses.mockReturnValue(read.promise);
-    // The reader picks a downloaded translation, then Clear Quran before
-    // the first one has been read.
+    mockGetAllVerses
+      .mockReturnValueOnce(read.promise)
+      .mockResolvedValueOnce({'1:1': 'french 1:1'});
+    // The reader picks a downloaded translation, then another before the
+    // first one has been read.
     const slow = m.rebuildEnhancedVerses('ur.jalandhry');
-    expect(await m.rebuildEnhancedVerses('clear-quran')).toBe(true);
+    expect(await m.rebuildEnhancedVerses('fr.hamidullah')).toBe(true);
     const version = m.getEnhancedVersesVersion();
 
     read.resolve({'1:1': 'urdu 1:1'});
     expect(await slow).toBe(false);
-    expect(firstVerse(m)).toBe(
-      'In the Name of Allah—the Most Compassionate, Most Merciful.',
-    );
+    expect(firstVerse(m)).toBe('french 1:1');
     expect(m.getEnhancedVersesVersion()).toBe(version);
     expect(m.getTranslationTextRaw('1:1', 'ur.jalandhry')).toBe('');
   });
 
   it('going back to the applied translation cancels a read in progress', async () => {
     const m = loadIsolated();
-    const saheeh = firstVerse(m);
+    const applied = firstVerse(m);
     const read = deferredRead();
     mockGetAllVerses.mockReturnValue(read.promise);
     const slow = m.rebuildEnhancedVerses('ur.jalandhry');
-    expect(await m.rebuildEnhancedVerses('saheeh')).toBe(false);
+    expect(await m.rebuildEnhancedVerses('clear-quran')).toBe(false);
     read.resolve({'1:1': 'urdu 1:1'});
     expect(await slow).toBe(false);
-    expect(firstVerse(m)).toBe(saheeh);
+    expect(firstVerse(m)).toBe(applied);
   });
 
   it('two requests for the translation being read share one read', async () => {
@@ -178,15 +182,15 @@ describe('getReadingPageItems', () => {
         .map(item => (item.type === 'verse' ? item.verse.translation : null))
         .filter((text): text is string => text !== null);
 
-    const saheeh = translationOf();
-    expect(saheeh[0]).toContain('In the name of Allāh,');
-    // Unchanged data: the same cached items.
-    expect(m.getReadingPageItems(1)).toBe(m.getReadingPageItems(1));
-
-    await m.rebuildEnhancedVerses('clear-quran');
     expect(translationOf()).toEqual([
       'In the Name of Allah—the Most Compassionate, Most Merciful.',
       'All praise is for Allah—Lord of all worlds,',
     ]);
+    // Unchanged data: the same cached items.
+    expect(m.getReadingPageItems(1)).toBe(m.getReadingPageItems(1));
+
+    mockGetAllVerses.mockResolvedValue({'1:1': 'urdu 1:1', '1:2': 'urdu 1:2'});
+    await m.rebuildEnhancedVerses('ur.jalandhry');
+    expect(translationOf()).toEqual(['urdu 1:1', 'urdu 1:2']);
   });
 });

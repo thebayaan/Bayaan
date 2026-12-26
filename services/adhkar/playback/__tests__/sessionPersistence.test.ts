@@ -89,6 +89,18 @@ it('round-trips through AsyncStorage and clears on null', async () => {
   expect(await loadSavedSession()).toBeNull();
 });
 
+// @ai-start
+it('restores Play All completion progress without restarting the clock', async () => {
+  jest.spyOn(Date, 'now').mockReturnValue(at(11));
+  const playAllProgress = {startedAt: at(9), finishedIds: ['a']};
+  await saveSession({...live, playAllProgress});
+  await restoreSavedSession(async () => ({items, title: 'Morning Adhkar'}));
+  expect(useAdhkarSessionStore.getState().session?.playAllProgress).toEqual(
+    playAllProgress,
+  );
+});
+// @ai-end
+
 it('restores as paused at the saved dhikr', async () => {
   jest.spyOn(Date, 'now').mockReturnValue(at(11));
   await saveSession(live);

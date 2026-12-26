@@ -143,7 +143,11 @@ export default function BrowseReciters({
   const router = useRouter();
   const profilePathname = useReciterProfilePathname(); // @ai
   const {t} = useTranslation('home');
-  const {updateQueue} = usePlayerActions();
+  // @ai-start
+  const {updateQueue} = usePlayerActions(
+    profilePathname === '/(tabs)/(b.search)/reciter/[id]' ? 'search' : 'home',
+  );
+  // @ai-end
   const startNewChain = useRecentlyPlayedStore(s => s.startNewChain);
   const pickingRef = useRef(false);
   const {setReciterPreference} = useSettings();

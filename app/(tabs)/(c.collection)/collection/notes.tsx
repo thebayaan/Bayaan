@@ -1,4 +1,5 @@
 import React, {useState, useCallback, useRef} from 'react';
+import {qfAction, qfAyahKey} from '@/services/analytics/qf/qfAction'; // @ai
 import {
   View,
   Text,
@@ -24,6 +25,7 @@ import {SheetManager} from 'react-native-actions-sheet';
 import Color from 'color';
 import {useCollectionNativeHeader} from '@/hooks/useCollectionNativeHeader';
 import type {VerseNote} from '@/types/verse-annotations';
+import {useQfSyncStore} from '@/store/qfSyncStore';
 // @ai-start
 import {useTranslation} from 'react-i18next';
 import i18n from '@/i18n';
@@ -62,6 +64,11 @@ const NotesScreen = () => {
   const [notes, setNotes] = useState<NoteData[]>([]);
   const [loading, setLoading] = useState(true);
   const scrollY = useRef(new RNAnimated.Value(0)).current;
+  const loadRequestRef = useRef(0);
+  const activeScopeKey = useQfSyncStore(
+    state => state.activeAccountId ?? 'guest',
+  );
+  const dataRevision = useQfSyncStore(state => state.dataRevision);
   const openingRef = useRef(false); // @ai
 
   useCollectionNativeHeader({
@@ -71,6 +78,8 @@ const NotesScreen = () => {
   });
 
   const loadNotes = useCallback(async () => {
+    const requestId = ++loadRequestRef.current;
+    const requestDataRevision = dataRevision;
     try {
       // @ai `loading` starts true and is not raised again: a refresh (coming
       // back to the screen, closing the note sheet) keeps the list and its
@@ -85,35 +94,57 @@ const NotesScreen = () => {
             : i18n.t('common:labels.surahNumber', {number: note.surahNumber}),
         };
       });
-      setNotes(enriched);
+      if (
+        requestId === loadRequestRef.current &&
+        useQfSyncStore.getState().dataRevision === requestDataRevision &&
+        (useQfSyncStore.getState().activeAccountId ?? 'guest') ===
+          activeScopeKey
+      ) {
+        setNotes(enriched);
+      }
     } catch (error) {
       console.error('Failed to load notes:', error);
     } finally {
-      setLoading(false);
+      if (requestId === loadRequestRef.current) setLoading(false);
     }
-  }, []);
+  }, [activeScopeKey, dataRevision]);
 
   useFocusEffect(
     useCallback(() => {
       openingRef.current = false; // @ai: ignores taps after one opened the reader
       loadNotes();
+      return () => {
+        loadRequestRef.current += 1;
+      };
     }, [loadNotes]),
   );
 
-  const handleDeleteNote = useCallback(async (note: VerseNote) => {
-    await verseAnnotationService.deleteNoteById(note.id);
-    const remaining = await verseAnnotationService.getNotesCountForVerse(
-      note.verseKey,
-    );
-    if (remaining === 0) {
-      useVerseAnnotationsStore.getState().removeNote(note.verseKey);
-    }
-    setNotes(prev => prev.filter(n => n.note.id !== note.id));
-  }, []);
+  const handleDeleteNote = useCallback(
+    async (note: VerseNote) => {
+      if (
+        (useQfSyncStore.getState().activeAccountId ?? 'guest') !==
+        activeScopeKey
+      ) {
+        return;
+      }
+      await verseAnnotationService.runInScope(async operation => {
+        await operation.deleteNoteById(note.id);
+        qfAction('note_deleted', {ayah_key: qfAyahKey(note.verseKey)}); // @ai
+        const remaining = await operation.getNotesCountForVerse(note.verseKey);
+        if (!operation.isCurrent()) return;
+        if (remaining === 0) {
+          useVerseAnnotationsStore.getState().removeNote(note.verseKey);
+        }
+        setNotes(prev => prev.filter(n => n.note.id !== note.id));
+      });
+    },
+    [activeScopeKey],
+  );
 
   // @ai-start
   const handleNotePress = useCallback(
     async (item: NoteData) => {
+      qfAction('note_opened', {ayah_key: qfAyahKey(item.note.verseKey)});
       // show() resolves when the sheet has closed. The sheet saves or deletes
       // straight in the database and a sheet does not change screen focus, so
       // without this reload the row kept its old text, and a deleted note
@@ -143,6 +174,7 @@ const NotesScreen = () => {
     (note: VerseNote) => {
       if (openingRef.current) return;
       openingRef.current = true;
+      qfAction('note_opened', {ayah_key: qfAyahKey(note.verseKey)});
       router.push({
         pathname: '/mushaf',
         params: savedVerseRouteParams(note),

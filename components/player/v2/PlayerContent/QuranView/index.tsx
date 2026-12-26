@@ -21,6 +21,13 @@ import BasmalaHeader from './BasmalaHeader';
 import SurahDivider, {computeDividerTotalHeight} from './SurahDivider';
 import {FlashList, type FlashListRef} from '@shopify/flash-list';
 // @ai-start
+import {
+  RowVisibilityContext,
+  useListRowVisibility,
+} from '@/components/mushaf/reflectionsVisibility';
+import {VERTICAL_READER_VIEWABILITY} from '@/components/mushaf/constants';
+// @ai-end
+// @ai-start
 import {usePlayerScrollable} from '@/hooks/usePlayerScrollable';
 // @ai-end
 import {useVerseAnnotationsStore} from '@/store/verseAnnotationsStore';
@@ -33,6 +40,7 @@ import type {
   RewayahId,
 } from '@/store/mushafSettingsStore';
 import {useTajweedStore} from '@/store/tajweedStore';
+import {useTranslationStore} from '@/store/translationStore';
 import {mushafPreloadService} from '@/services/mushaf/MushafPreloadService';
 import {useMushafFontMgr} from '@/hooks/useMushafFontMgr';
 import {digitalKhattDataService} from '@/services/mushaf/DigitalKhattDataService';
@@ -53,8 +61,9 @@ import {
   rebuildEnhancedVerses,
   type EnhancedVerse,
 } from '@/utils/enhancedVerseData';
+import {getRenderedTranslationName} from '@/utils/translationLookup';
 import {useEnhancedVersesVersion} from '@/utils/enhancedVersesVersion'; // @ai
-import {getTranslationName} from '@/utils/translationLookup';
+import {usePlayerReadingTime} from './usePlayerReadingTime'; // @ai
 import {useCurrentTrackRewayah} from '@/hooks/useCurrentTrackRewayah';
 import {usePlayerStore} from '@/services/player/store/playerStore';
 import branding from '@/config/branding';
@@ -357,12 +366,19 @@ export const QuranView: React.FC<QuranViewProps> = ({
   const selectedTranslationId = useMushafSettingsStore(
     s => s.selectedTranslationId,
   );
+  // When content sync installs or replaces the selected edition, its
+  // download time changes and the verses are read again.
+  const selectedTranslationRevision = useTranslationStore(
+    s =>
+      s.downloadedMeta.find(meta => meta.identifier === selectedTranslationId)
+        ?.downloadedAt,
+  );
   const showWBW = useMushafSettingsStore(s => s.showWBW);
   const wbwShowTranslation = useMushafSettingsStore(s => s.wbwShowTranslation);
   const wbwShowTransliteration = useMushafSettingsStore(
     s => s.wbwShowTransliteration,
   );
-  const translationName = getTranslationName(selectedTranslationId);
+  const translationName = getRenderedTranslationName(selectedTranslationId);
   const allahNameHighlightColor = useMemo(
     () =>
       getAllahNameHighlightColorHex(
@@ -436,10 +452,13 @@ export const QuranView: React.FC<QuranViewProps> = ({
 
   // Rebuild enhanced verse data when translation changes
   useEffect(() => {
-    rebuildEnhancedVerses(selectedTranslationId).then(rebuilt => {
+    rebuildEnhancedVerses(
+      selectedTranslationId,
+      selectedTranslationRevision,
+    ).then(rebuilt => {
       if (rebuilt) setRebuildCounter(c => c + 1);
     });
-  }, [selectedTranslationId]);
+  }, [selectedTranslationId, selectedTranslationRevision]);
 
   // Direct lookup from module-scope pre-built arrays — zero computation per surah change.
   // useMemo gives a stable reference so dep arrays of hooks reading `verses` don't
@@ -640,6 +659,24 @@ export const QuranView: React.FC<QuranViewProps> = ({
   // Key extractor for items
   const keyExtractor = useCallback((item: EnhancedVerse) => item.verse_key, []);
 
+  // @ai-start
+  // RFC-018: the rows actually on screen, for the reflections slot. The
+  // list draws far ahead (drawDistance), and a drawn row is not a seen one.
+  // The list stays mounted while the player is minimised or hidden, and
+  // still reports rows as viewable then, so none counts until it is open.
+  const playerOpen = usePlayerStore(s => s.sheetMode === 'full');
+  const rowVisibility = useListRowVisibility(playerOpen);
+  // Reading time on the verses on screen.
+  usePlayerReadingTime({
+    rows: rowVisibility.rows,
+    listData,
+    unitRows: unitRows !== null,
+    rewayah: trackRewayah,
+    showTranslation,
+    showTransliteration,
+  });
+  // @ai-end
+
   const effectivePaddingTop = Math.max(
     0,
     (contentPaddingTop || 0) - computeDividerTotalHeight(contentWidth),
@@ -669,64 +706,69 @@ export const QuranView: React.FC<QuranViewProps> = ({
 
   return (
     <View style={styles.container}>
-      <FlashList
-        ref={listRef}
-        style={{width: contentWidth, height: '100%'}}
-        data={listData} // @ai
-        renderItem={renderItem}
-        extraData={`${showWBW}-${wbwShowTranslation}-${wbwShowTransliteration}-${showTajweed}-${arabicFontSize}-${arabicTextWeight}-${showTranslation}-${showTransliteration}-${showAllahNameHighlight}-${allahNameHighlightColor}`}
-        keyExtractor={keyExtractor}
-        initialScrollIndex={initialScrollIndex}
-        ListHeaderComponent={
-          <View onLayout={handleHeaderLayout}>
-            <QuranListHeader
-              surahNumber={currentSurah}
-              showBismillah={!!surah?.bismillah_pre}
-              width={contentWidth}
-              textColor={readingColors.textSecondary}
-              nameColor={readingColors.text}
-              showTajweed={showTajweed}
-              fontMgr={fontMgr}
-              dkFontFamily={dkFontFamily}
-              indexedTajweedData={indexedTajweedData}
-              arabicTextWeight={arabicTextWeight}
-              showAllahNameHighlight={showAllahNameHighlight}
-              allahNameHighlightColor={allahNameHighlightColor}
-              rewayah={trackRewayah}
-              basmalaActive={basmalaActive} // @ai
-            />
-            {/* @ai-start */}
-            {verseTrackingUnavailable && (
-              <Text
-                style={[
-                  styles.trackingUnavailable,
-                  {color: readingColors.textSecondary},
-                ]}
-                numberOfLines={1}>
-                {VERSE_TRACKING_UNAVAILABLE_LABEL}
-              </Text>
-            )}
-            {/* @ai-end */}
-          </View>
-        }
-        contentContainerStyle={{
-          paddingTop: effectivePaddingTop,
-          paddingBottom: effectivePaddingBottom,
-        }}
-        // RFC-014: conditional spread keeps prop-shape parity with
-        // upstream's no-fork path when scrollBehavior === 'native'.
-        {...(renderScrollComponent ? {renderScrollComponent} : {})}
-        showsVerticalScrollIndicator={false}
-        bounces={true}
-        overScrollMode="never"
-        drawDistance={1500}
-        onScrollBeginDrag={() => {
-          // @ai — the active row (a non-Hafs track: the band's first verse)
-          if (activeRowKey) {
-            setIsLocked(false);
+      {/* @ai */}
+      <RowVisibilityContext.Provider value={rowVisibility.visibility}>
+        <FlashList
+          ref={listRef}
+          style={{width: contentWidth, height: '100%'}}
+          data={listData} // @ai
+          renderItem={renderItem}
+          extraData={`${showWBW}-${wbwShowTranslation}-${wbwShowTransliteration}-${showTajweed}-${arabicFontSize}-${arabicTextWeight}-${showTranslation}-${showTransliteration}-${showAllahNameHighlight}-${allahNameHighlightColor}`}
+          keyExtractor={keyExtractor}
+          initialScrollIndex={initialScrollIndex}
+          ListHeaderComponent={
+            <View onLayout={handleHeaderLayout}>
+              <QuranListHeader
+                surahNumber={currentSurah}
+                showBismillah={!!surah?.bismillah_pre}
+                width={contentWidth}
+                textColor={readingColors.textSecondary}
+                nameColor={readingColors.text}
+                showTajweed={showTajweed}
+                fontMgr={fontMgr}
+                dkFontFamily={dkFontFamily}
+                indexedTajweedData={indexedTajweedData}
+                arabicTextWeight={arabicTextWeight}
+                showAllahNameHighlight={showAllahNameHighlight}
+                allahNameHighlightColor={allahNameHighlightColor}
+                rewayah={trackRewayah}
+                basmalaActive={basmalaActive} // @ai
+              />
+              {/* @ai-start */}
+              {verseTrackingUnavailable && (
+                <Text
+                  style={[
+                    styles.trackingUnavailable,
+                    {color: readingColors.textSecondary},
+                  ]}
+                  numberOfLines={1}>
+                  {VERSE_TRACKING_UNAVAILABLE_LABEL}
+                </Text>
+              )}
+              {/* @ai-end */}
+            </View>
           }
-        }}
-      />
+          contentContainerStyle={{
+            paddingTop: effectivePaddingTop,
+            paddingBottom: effectivePaddingBottom,
+          }}
+          // RFC-014: conditional spread keeps prop-shape parity with
+          // upstream's no-fork path when scrollBehavior === 'native'.
+          {...(renderScrollComponent ? {renderScrollComponent} : {})}
+          showsVerticalScrollIndicator={false}
+          bounces={true}
+          overScrollMode="never"
+          drawDistance={1500}
+          onViewableItemsChanged={rowVisibility.onViewableItemsChanged} // @ai
+          viewabilityConfig={VERTICAL_READER_VIEWABILITY} // @ai
+          onScrollBeginDrag={() => {
+            // @ai — the active row (a non-Hafs track: the band's first verse)
+            if (activeRowKey) {
+              setIsLocked(false);
+            }
+          }}
+        />
+      </RowVisibilityContext.Provider>
       {!isLocked && activeRowKey /* @ai */ && (
         <Pressable
           style={[styles.recenterButton, {backgroundColor: theme.colors.card}]}

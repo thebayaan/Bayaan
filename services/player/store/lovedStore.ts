@@ -3,6 +3,7 @@ import {create} from 'zustand';
 import {persist} from 'zustand/middleware';
 import {persistStorage} from '@/utils/storage'; // @ai
 import {analyticsService} from '@/services/analytics/AnalyticsService';
+import {qfAction, qfSurahNumber} from '@/services/analytics/qf/qfAction'; // @ai
 
 const STORAGE_KEY = 'loved-tracks-store';
 
@@ -111,6 +112,20 @@ export const useLovedStore = create<LovedTracksState>()(
           reciter_id: reciterId,
           action: isCurrentlyLoved ? 'remove' : 'add',
         });
+        // @ai-start
+        // Own uploads are left out: no reciter of Bayaan's. Without a
+        // surah number 1-114 the relay refuses the event: none is sent.
+        const qfSurah = qfSurahNumber(surahId);
+        if (!userRecitationId && qfSurah !== undefined)
+          qfAction(
+            isCurrentlyLoved ? 'recitation_unloved' : 'recitation_loved',
+            {
+              surah_number: qfSurah,
+              recitation_id: reciterId,
+              ...(rewayatId ? {rewayah_id: rewayatId} : {}),
+            },
+          );
+        // @ai-end
 
         set(state => {
           // Check if a track exists with either the new format (with rewayatId)

@@ -3,7 +3,7 @@
  * Translation text for copying and sharing verses.
  *
  * Plain: without the footnote markers the stored text carries
- * (utils/translationMarkup).
+ * (utils/translationText).
  *
  * And complete for a downloaded translation: the quick lookup
  * (getTranslationTextRaw) reads a copy held in memory, which exists only
@@ -15,7 +15,7 @@
 import {BUNDLED_TRANSLATIONS} from '@/types/translation';
 import {translationDbService} from '@/services/translation/TranslationDbService';
 import {getTranslationTextRaw} from '@/utils/translationLookup';
-import {stripTranslationMarkup} from '@/utils/translationMarkup';
+import {translationPlainText} from '@/utils/translationText';
 
 /**
  * Loads the plain translation of each Hafs verse in `translationId` and
@@ -42,7 +42,7 @@ export async function loadPlainTranslations(
           text = '';
         }
       }
-      texts.set(hafsKey, stripTranslationMarkup(text));
+      texts.set(hafsKey, translationPlainText(text));
     }),
   );
   return hafsKey => texts.get(hafsKey) ?? '';

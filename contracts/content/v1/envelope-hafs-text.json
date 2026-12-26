@@ -1,0 +1,24 @@
+{
+  "envelope": 1,
+  "key": "qf:quran_core:1",
+  "version": 1,
+  "source": "qf",
+  "fetched_at": "2026-01-01T00:00:00.000Z",
+  "snapshot": {
+    "resource_group": "quran_core",
+    "resource_id": 1,
+    "resource_content_id": null,
+    "schema_version": 1,
+    "sync_sequence": 1,
+    "records": [
+      {
+        "verse_key": "1:1",
+        "text_qpc_hafs": "بِسۡمِ ٱللَّهِ ٱلرَّحۡمَٰنِ ٱلرَّحِيمِ ١"
+      },
+      {
+        "verse_key": "2:72",
+        "text_qpc_hafs": "وَإِذۡ قَتَلۡتُمۡ نَفۡسٗا فَٱدَّٰرَٰءۡتُمۡ فِيهَاۖ وَٱللَّهُ مُخۡرِجٞ مَّا كُنتُمۡ تَكۡتُمُونَ ٧٢"
+      }
+    ]
+  }
+}
