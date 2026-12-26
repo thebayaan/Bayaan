@@ -251,8 +251,11 @@ public struct MiniPlayerView: View {
         onExpandDragEnded?(0, 0)
     }
 
+    /// From here on a finger on the mini player swipes and no longer taps.
+    static let swipeDistance: CGFloat = 16
+
     private var swipeGesture: some Gesture {
-        DragGesture(minimumDistance: 16)
+        DragGesture(minimumDistance: Self.swipeDistance)
             .updating($isDragging) { _, state, _ in
                 state = true
             }
