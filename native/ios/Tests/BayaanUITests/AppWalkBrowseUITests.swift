@@ -342,9 +342,8 @@ final class AppWalkBrowseUITests: AppWalkCase {
         openSettingsTab()
         let consent = element("settings_analytics_toggle")
         scrollTo(consent, "the switch for usage data")
-        let before = consent.value as? String ?? ""
-        flip(consent)
-        require(waitUntil(10) { (consent.value as? String ?? "") != before }, "the switch for usage data to turn")
+        // The label of the row belongs to the switch, so the tap goes near its right end.
+        turnSwitch(consent, at: 0.85, "the switch for usage data to turn")
         let after = consent.value as? String ?? ""
 
         // Everything again after a restart.
@@ -353,7 +352,7 @@ final class AppWalkBrowseUITests: AppWalkCase {
         scrollTo(consent, "the switch for usage data")
         require(consent.value as? String == after, "the switch for usage data to stay at \(after)")
         shot("after-restart")
-        flip(consent)
+        turnSwitch(consent, at: 0.85, "the switch for usage data to turn back")
 
         openSettingsTab()
         openSettingsPage("reciterChoice")
@@ -367,11 +366,6 @@ final class AppWalkBrowseUITests: AppWalkCase {
 
         openSettingsTab()
         tap(element("settings_theme_picker_system"), "Auto in Settings")
-    }
-
-    /// The label of the row belongs to the switch, whose middle is therefore not on the knob.
-    private func flip(_ toggle: XCUIElement) {
-        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5)).tap()
     }
 
     // MARK: - Links

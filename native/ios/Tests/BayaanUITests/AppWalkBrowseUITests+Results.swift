@@ -202,10 +202,11 @@ extension AppWalkBrowseUITests {
         let toggle = element("reciter_choice_ask_every_time_toggle")
         see(toggle, "Ask Every Time")
         func isOn() -> Bool { ["1", "ON"].contains(toggle.value as? String ?? "") }
+        let expected = "Ask Every Time to be \(asksEveryTime ? "on" : "off")"
         if isOn() != asksEveryTime {
-            toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+            turnSwitch(toggle, at: 0.9, expected)
         }
-        require(waitUntil(10) { isOn() == asksEveryTime }, "Ask Every Time to be \(asksEveryTime ? "on" : "off")")
+        require(waitUntil(10) { isOn() == asksEveryTime }, expected)
         guard let method else { return }
         let option = button(containing: method)
         scrollTo(option, method)

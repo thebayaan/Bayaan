@@ -159,6 +159,18 @@ final class AppWalkListeningMoreUITests: AppWalkCase {
         return Int(value[range].dropFirst(2))
     }
 
+    /// Waits until a verse is recited and returns it as the look that saw it found it: a second look can come
+    /// back empty while the button redraws.
+    private func seeRecited(_ what: String, file: StaticString = #filePath, line: UInt = #line) -> Int {
+        var verse = 0
+        require(waitUntil(60) {
+            guard let now = recited(), recitedButton.label == "Pause" else { return false }
+            verse = now
+            return true
+        }, what, file: file, line: line)
+        return verse
+    }
+
     private func openPlaybackSettings() {
         openReader(page: 3)
         if !readerTitle.label.hasSuffix("Hafs") { chooseRewayah("hafs") }
@@ -208,8 +220,7 @@ final class AppWalkListeningMoreUITests: AppWalkCase {
         flow = "me"
         openPlaybackSettings()
         tap(element("mushaf_audio_options_play_page"), "Play of the Playback Settings")
-        require(waitUntil(60) { recited() != nil && recitedButton.label == "Pause" }, "the first verse to be recited")
-        let first = recited() ?? 0
+        let first = seeRecited("the first verse to be recited")
         tap(element("mushaf_toolbar_next"), "Next ayah")
         require(waitUntil(15) { recited() == first + 1 }, "2:\(first + 1) after Next ayah, not 2:\(recited() ?? 0)")
         tap(element("mushaf_toolbar_next"), "Next ayah")
@@ -238,8 +249,7 @@ final class AppWalkListeningMoreUITests: AppWalkCase {
         require(waitUntil(20) { reciter.exists && reciter.label.contains("Hussary") }, "Al-Hussary as the reciter")
         shot("settings")
         tap(element("mushaf_audio_options_play_page"), "Play of the Playback Settings")
-        require(waitUntil(60) { recited() != nil && recitedButton.label == "Pause" }, "a verse in Warsh to be recited")
-        let first = recited() ?? 0
+        let first = seeRecited("a verse in Warsh to be recited")
         require(waitUntil(90) { recited() == first + 1 }, "2:\(first + 1) after 2:\(first), not 2:\(recited() ?? 0)")
         require(readerTitleText.hasSuffix("Warsh"), "the page to stay in Warsh, not '\(readerTitleText)'")
         shot("recited")
@@ -251,8 +261,8 @@ final class AppWalkListeningMoreUITests: AppWalkCase {
         if element("mushaf_audio_options_play_page").waitForExistence(timeout: 5) {
             tap(element("mushaf_audio_options_play_page"), "Play of the Playback Settings")
         }
-        require(waitUntil(60) { recited() != nil && recitedButton.label == "Pause" }, "the verse to be recited")
-        require("2:\(recited() ?? 0)" == verse, "\(verse) to be recited, not 2:\(recited() ?? 0)")
+        let fromVerse = seeRecited("the verse to be recited")
+        require("2:\(fromVerse)" == verse, "\(verse) to be recited, not 2:\(fromVerse)")
         shot("from-the-verse")
         tap(element("mushaf_toolbar_stop"), "Stop in the reader's toolbar")
         // As the other flows expect it.
@@ -785,12 +795,25 @@ final class AppWalkListeningMoreUITests: AppWalkCase {
         shot("picker-\(name)")
         tap(file, "\(name) in Files")
         let open = app.buttons["Open"].firstMatch
-        guard open.waitForExistence(timeout: 5) else { return true }
+        // Whether the picker is done shows in the app's question and in the picker's cell of the file, not in Open:
+        // a spinner takes its place while the picker works, and it can come back just before the picker leaves.
+        // A cell, because the app lists an imported recording under the same name, in a button.
+        let imported = app.alerts["File Imported"]
+        let cell = app.cells.matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@", name, "\(name),")).firstMatch
+        func isDone() -> Bool { imported.exists || !cell.exists }
+        guard open.waitForExistence(timeout: 5) else { return isDone() }
         // It slides in, and a tap before it stands still is lost.
-        for _ in 0..<4 where open.exists {
-            if waitUntil(3, { open.isEnabled && open.isHittable }) { open.tap() }
-            waitUntil(4) { !open.exists }
+        waitForStillScreen()
+        // Tapped by its place, noted while nothing can take it away yet: asking a button that has left in the
+        // meantime for more than whether it exists, or tapping it, is a failure.
+        let place = open.frame
+        for _ in 0..<4 {
+            if open.exists {
+                app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: place.midX, dy: place.midY)).tap()
+            }
+            _ = imported.waitForExistence(timeout: 8)
+            if isDone() { break }
         }
-        return !open.exists
+        return isDone()
     }
 }

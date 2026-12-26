@@ -6,12 +6,7 @@ import XCTest
 extension AppWalkListeningMoreUITests {
     private func closeFullPlayer() {
         tap(element("player_close_button"), "the button that closes the player")
-        // Not `isHittable`, which fails the test when the button is on its way out.
-        let window = app.windows.firstMatch.frame
-        require(waitUntil(15) {
-            guard playPause.exists, let button = try? playPause.snapshot() else { return true }
-            return button.frame.isEmpty || !window.intersects(button.frame)
-        }, "the full player to close")
+        require(waitUntil(15) { !isFullPlayerOnShow }, "the full player to close")
         waitForStillScreen()
     }
 
@@ -65,8 +60,7 @@ extension AppWalkListeningMoreUITests {
         for round in 1...3 {
             flick(smallPlayerButton, by: -30)
             // It may open the player, as a swipe up does.
-            waitUntil(3) { playPause.exists }
-            let isOpen = playPause.exists
+            let isOpen = waitUntil(3) { isFullPlayerOnShow }
             let label = isOpen ? playPause.label : smallPlayerButton.label
             note(label == "Pause", "flick \(round) up from Pause stopped the recitation; the button says \(label)")
             if isOpen {
@@ -78,7 +72,7 @@ extension AppWalkListeningMoreUITests {
             }
 
             flick(smallPlayer, by: 30)
-            let opened = waitUntil(3) { playPause.exists }
+            let opened = waitUntil(3) { isFullPlayerOnShow }
             note(!opened, "pull \(round) down on the title opened the player")
             if opened { closeFullPlayer() }
             note(smallPlayerButton.label == "Pause", "pull \(round) down on the title stopped the recitation")
