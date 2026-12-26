@@ -1039,7 +1039,8 @@ class MushafViewModelTest {
         )
 
         bridge.commands.clear()
-        bridge.playMushaf(VerseKey(2, 5), status = PlaybackStatus.PAUSED)
+        val chosen = requireNotNull(viewModel.uiState.value.mushafRewayatId)
+        bridge.playMushaf(VerseKey(2, 5), status = PlaybackStatus.PAUSED, rewayatId = chosen)
         advanceUntilIdle()
         assertFalse(viewModel.uiState.value.isAudioPlaying)
         viewModel.togglePlayPause()
@@ -1338,6 +1339,37 @@ class MushafViewModelTest {
     }
 
     @Test
+    fun aRecordingChosenWhilePausedStartsAlsoAfterTheReaderWasReopened() = withPlayback("paused_reopened") { session, viewModel, bridge ->
+        val before = requireNotNull(viewModel.uiState.value.mushafRewayatId)
+        val choice = session.repository.getReciters().flatMap { it.rewayat }.first {
+            it.id != before && it.serverUrl.isNotBlank() && 2 in it.surahList
+        }
+        bridge.playMushaf(VerseKey(2, 5), status = PlaybackStatus.PAUSED, rewayatId = before)
+        advanceUntilIdle()
+        viewModel.selectReciter(choice.id)
+        advanceUntilIdle()
+
+        val (otherStore, reopened) = createManagedViewModel(1, null, session, bridge)
+        try {
+            advanceUntilIdle()
+            assertEquals(choice.id, reopened.uiState.value.mushafRewayatId)
+            reopened.togglePlayPause()
+            advanceUntilIdle()
+            assertEquals(choice.id, bridge.singleStart().rewayatId)
+            assertEquals(VerseKey(2, 5), bridge.singleStart().start)
+
+            // Back to the recording the player holds: nothing to start again.
+            bridge.commands.clear()
+            reopened.selectReciter(before)
+            advanceUntilIdle()
+            reopened.togglePlayPause()
+            assertEquals(listOf<AudioCommand>(AudioCommand.MushafResume), bridge.commands.toList())
+        } finally {
+            otherStore.clear()
+        }
+    }
+
+    @Test
     fun aSpeedChangedOutsideTheReaderIsTheNextStarts() = withPlayback("one_speed") { session, viewModel, bridge ->
         viewModel.setPlaybackRate(1.5f)
         advanceUntilIdle()
@@ -1454,6 +1486,7 @@ class MushafViewModelTest {
             hasTimings: Boolean = status != PlaybackStatus.LOADING,
             paused: Boolean = status == PlaybackStatus.PAUSED,
             ignoredStart: String? = null,
+            rewayatId: String = "playing",
         ) {
             uiState.value = PlayerUiState(
                 activeSource = AudioSourceKind.MUSHAF.takeIf { channel == FfiAudioChannel.MUSHAF },
@@ -1462,7 +1495,7 @@ class MushafViewModelTest {
                 mushafState = FfiMushafPlaybackSnapshot(
                     active = true,
                     paused = paused,
-                    rewayatId = "playing",
+                    rewayatId = rewayatId,
                     reciterId = null,
                     reciterName = "",
                     currentSurah = entry.surah.toUShort(),
