@@ -3,7 +3,18 @@ appId: com.bayaan.app
 ---
 - runFlow: ../common/launch.yaml
 # Phone search resolves page, juz and verse references.
-- tapOn: 'Search'
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - tapOn: 'Search'
+# iOS 26 draws Search as an unlabelled round button beside the tab bar.
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn:
+          point: '87%,93%'
 - waitForAnimationToEnd:
     timeout: 8000
 - tapOn:

@@ -1572,6 +1572,10 @@ export default function MushafViewer({
                   fontFamily: 'Manrope-Regular',
                   color: theme.colors.textSecondary,
                 }}
+                // Shrinks before it cuts: the box is narrow on a phone, and a
+                // three-digit page pushed the rewayah off the end.
+                adjustsFontSizeToFit
+                minimumFontScale={0.75}
                 numberOfLines={1}>
                 {t('mushaf.headerMeta', {
                   page: currentPage,
