@@ -41,6 +41,7 @@ extension View {
 }
 
 struct BayaanPlayerMorphOverlayHost<Content: View>: View {
+    @Environment(\.scenePhase) private var scenePhase
     let morphState: BayaanRootView.PlayerMorphState
     let isInteractiveOpen: Bool
     let originRectProvider: () -> CGRect?
@@ -77,6 +78,7 @@ struct BayaanPlayerMorphOverlayHost<Content: View>: View {
                     content(fullSize, morphState.openOnQueue)
                         .id(morphState.generation)
                         .environment(\.bayaanPlayerIsParked, morphState.isParked)
+                        .environment(\.bayaanPageIsUnseen, morphState.isParked || scenePhase == .background)
                         // From the start of the closing on. The UI tests still list the controls of a parked
                         // player; whether VoiceOver reaches them has to be tried on a phone.
                         .accessibilityHidden(!isInteractiveOpen)

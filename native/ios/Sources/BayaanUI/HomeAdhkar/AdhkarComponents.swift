@@ -132,6 +132,7 @@ public struct AdhkarBentoCardView: View {
 /// 3-bar audio activity indicator (`delays [0, 180, 360]ms`, `stillScales [0.5, 0.9, 0.65]`, `420ms` cycle).
 public struct AdhkarPlayingBarsView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.bayaanPageIsUnseen) private var isUnseen
 
     public let size: CGFloat
     public let color: Color
@@ -147,28 +148,25 @@ public struct AdhkarPlayingBarsView: View {
     private static let delayFractions: [Double] = [0.0, 180.0 / 420.0, 360.0 / 420.0]
 
     public var body: some View {
-        let shouldAnimate = active && !reduceMotion
+        let isMoving = active && !reduceMotion
         let barWidth = max(2.0, size * 0.21)
         let gap = max(1.5, size * 0.14)
 
-        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !shouldAnimate)) { timeline in
-            let t = timeline.date.timeIntervalSinceReferenceDate
-            HStack(alignment: .bottom, spacing: gap) {
-                ForEach(0..<3, id: \.self) { idx in
-                    let scale: CGFloat = {
-                        if !shouldAnimate {
-                            return Self.stillScales[idx]
-                        }
-                        let phase = (t / 0.42 + Self.delayFractions[idx]).truncatingRemainder(dividingBy: 1.0)
-                        let tri = phase < 0.5 ? (phase * 2.0) : ((1.0 - phase) * 2.0)
-                        return 0.25 + CGFloat(tri) * 0.75
-                    }()
-                    RoundedRectangle(cornerRadius: barWidth * 0.5, style: .continuous)
-                        .fill(color)
-                        .frame(width: barWidth, height: max(2.5, size * scale))
+        PlayingBarsCanvas(isMoving: isMoving && !isUnseen, size: CGSize(width: size, height: size)) { context, area, t in
+            let start = (area.width - 3 * barWidth - 2 * gap) / 2
+            for index in 0..<3 {
+                var scale = Self.stillScales[index]
+                if isMoving {
+                    let phase = (t / 0.42 + Self.delayFractions[index]).truncatingRemainder(dividingBy: 1.0)
+                    let tri = phase < 0.5 ? (phase * 2.0) : ((1.0 - phase) * 2.0)
+                    scale = 0.25 + CGFloat(tri) * 0.75
                 }
+                let height = max(2.5, size * scale)
+                let bar = CGRect(
+                    x: start + CGFloat(index) * (barWidth + gap), y: area.height - height, width: barWidth, height: height
+                )
+                context.fill(Path(roundedRect: bar, cornerRadius: barWidth * 0.5, style: .continuous), with: .color(color))
             }
-            .frame(width: size, height: size, alignment: .bottom)
         }
         .accessibilityHidden(true)
     }

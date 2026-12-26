@@ -371,6 +371,7 @@ public struct PlayerSurahNameQCFView: View {
 /// `VISUAL_SPEC_M2_M3_M4.json:1463-1479` (`barWidth: 3, gap: 2, minH: 3, maxH: 16, r: 2, 1200ms`).
 public struct PlayerNowPlayingIndicator: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.bayaanPageIsUnseen) private var isUnseen
 
     public let isPlaying: Bool
     public let surahId: Int?
@@ -394,25 +395,22 @@ public struct PlayerNowPlayingIndicator: View {
 
     public var body: some View {
         let colors = gradientColors
-        TimelineView(.animation(paused: !isPlaying || reduceMotion)) { timeline in
-            let t = timeline.date.timeIntervalSinceReferenceDate
-            HStack(alignment: .center, spacing: 2) {
-                ForEach(0..<3, id: \.self) { index in
-                    let h = barHeight(for: index, time: t)
-                    let op = barOpacity(for: index, time: t)
-                    RoundedRectangle(cornerRadius: 2, style: .continuous)
-                        .fill(
-                            LinearGradient(
-                                colors: colors,
-                                startPoint: .top,
-                                endPoint: .bottom
-                            )
-                        )
-                        .frame(width: 3, height: h)
-                        .opacity(op)
-                }
+        PlayingBarsCanvas(
+            isMoving: isPlaying && !reduceMotion && !isUnseen, size: CGSize(width: 13, height: 16)
+        ) { context, area, t in
+            for index in 0..<3 {
+                let height = barHeight(for: index, time: t)
+                let bar = CGRect(x: CGFloat(index) * 5, y: (area.height - height) / 2, width: 3, height: height)
+                context.opacity = barOpacity(for: index)
+                context.fill(
+                    Path(roundedRect: bar, cornerRadius: min(2, height / 2), style: .continuous),
+                    with: .linearGradient(
+                        Gradient(colors: colors),
+                        startPoint: CGPoint(x: bar.midX, y: bar.minY),
+                        endPoint: CGPoint(x: bar.midX, y: bar.maxY)
+                    )
+                )
             }
-            .frame(height: 16)
         }
         .accessibilityHidden(true)
     }
@@ -444,7 +442,7 @@ public struct PlayerNowPlayingIndicator: View {
         return minH + (maxH - minH) * CGFloat(clamped)
     }
 
-    private func barOpacity(for index: Int, time: TimeInterval) -> Double {
+    private func barOpacity(for index: Int) -> Double {
         guard isPlaying else { return 0.7 }
         return index == 1 ? 0.95 : 0.85
     }

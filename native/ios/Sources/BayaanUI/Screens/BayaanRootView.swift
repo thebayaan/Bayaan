@@ -414,6 +414,7 @@ public struct BayaanRootView: View {
                 #if os(iOS)
                 .background(SheetScrollTouchGuard().accessibilityHidden(true))
                 #endif
+                .environment(\.bayaanPageIsUnseen, showFullPlayer || scenePhase == .background)
                 .id(errorBoundaryRetryToken)
                 .allowsHitTesting(!showFullPlayer && !whatsNewController.isPresented && errorBoundary.activeErrorMessage == nil)
                 .accessibilityHidden(showFullPlayer || whatsNewController.isPresented || errorBoundary.activeErrorMessage != nil)
