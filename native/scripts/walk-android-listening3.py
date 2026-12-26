@@ -149,18 +149,29 @@ def transport():
 
 def one_at_a_time():
     """A surah, the reader and the adhkar take over from each other: only one is heard."""
+
+    def only_one(who):
+        """One player sounds and stays the only one. The title is there a moment before the sound."""
+        wait_for_media(PLAYING)
+        counts = []
+        end = time.monotonic() + 15
+        while counts[-3:] != [1, 1, 1]:
+            counts.append(players())
+            expect(counts[-1] < 2 and time.monotonic() < end, f"players with {who}, one count after the other: {counts}")
+            time.sleep(0.5)
+
     play_surah("Al-Mulk")
-    alone = players()
+    only_one("a surah")
     second.reader_settings(1)
     tap(re.compile("^Play$"))
     wait_for(lambda: "Al-Fatihah" in playback()[3], 30, f"the reader plays '{playback()[3]}'")
-    expect(players() == alone, f"{players()} players with the reader")
+    only_one("the reader")
     open_link("bayaan://adhkar/morning-adhkar")
     tap(re.compile("(?i)^(play|resume) all$"))
     wait_for(lambda: " of " in playback()[3], 30, f"the adhkar play '{playback()[3]}'")
-    expect(players() == alone, f"{players()} players with the adhkar")
+    only_one("the adhkar")
     play_surah("An-Naba")
-    expect(players() == alone, f"{players()} players with a surah again")
+    only_one("a surah again")
     save("one-at-a-time")
 
 
