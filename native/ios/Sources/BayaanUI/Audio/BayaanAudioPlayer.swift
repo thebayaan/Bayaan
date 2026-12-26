@@ -456,6 +456,8 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
     /// (guarantees `?t=<seconds>` deep-link & restored Adhkar positions seek reliably on `.readyToPlay`).
     @ObservationIgnored
     var pendingInitialStartPositionMs: UInt64 = 0
+    /// Where Main's first track waits while something else plays: Rust keeps no place for a source that does not.
+    var waitingCue: (trackId: String, positionMs: UInt64)?
 
     /// Exact `origin/develop` sleep timer presets sourced from Rust.
     public var sleepTimerPresets: SleepTimerPresetsModel {

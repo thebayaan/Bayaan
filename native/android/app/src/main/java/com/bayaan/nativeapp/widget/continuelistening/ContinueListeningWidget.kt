@@ -158,6 +158,10 @@ class ContinueListeningWidget : GlanceAppWidget() {
         val SMALL = DpSize(110.dp, 110.dp)
         val MEDIUM = DpSize(250.dp, 110.dp)
         val LARGE = DpSize(250.dp, 250.dp)
+
+        /** Higher cells have room for more of the rows; the widget can be made 400 dp high. */
+        private val LARGE_AND_HIGHER = listOf(300.dp, 350.dp, 400.dp).map { DpSize(LARGE.width, it) }
+        private const val MOST_ROWS = 4
         const val TALL_DP = 150
         const val CARD_ART_FRACTION = 0.56f
         const val SMALL_CHROME_DP = 70
@@ -208,7 +212,7 @@ class ContinueListeningWidget : GlanceAppWidget() {
         }
     }
 
-    override val sizeMode = SizeMode.Responsive(setOf(SMALL, MEDIUM, LARGE))
+    override val sizeMode = SizeMode.Responsive(setOf(SMALL, MEDIUM, LARGE) + LARGE_AND_HIGHER)
     override val stateDefinition: GlanceStateDefinition<*> = PreferencesGlanceStateDefinition
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
@@ -277,7 +281,13 @@ class ContinueListeningWidget : GlanceAppWidget() {
         val sideTitle = if (s.upNext.isEmpty()) "Recent" else "Up next"
         when {
             size.width >= MEDIUM.width && size.height >= LARGE.height ->
-                Large(context, hero, sideSource.take(4), sideTitle, root.padding(16.dp))
+                Large(
+                    context = context,
+                    hero = hero,
+                    rows = sideSource.take(rowsThatFit(size.height.value, fontScaleOf(context), hero.hasNowPlaying)),
+                    rowsTitle = sideTitle,
+                    root = root.padding(16.dp),
+                )
             size.width >= MEDIUM.width ->
                 Medium(
                     context = context,
@@ -289,6 +299,16 @@ class ContinueListeningWidget : GlanceAppWidget() {
             else ->
                 Small(context, hero, root, size.width.value.toInt(), size.height.value.toInt())
         }
+    }
+
+    /** How many rows [Large] can show whole in a cell [heightDp] high. The numbers are those of its parts. */
+    private fun rowsThatFit(heightDp: Float, fontScale: Float, hasNowPlaying: Boolean): Int {
+        fun lines(vararg sp: Int) = sp.sum() * 1.4f * fontScale
+        val hero = maxOf(88f, lines(10, 20, 12) + 6f + 40f)
+        val progress = if (hasNowPlaying) 12f + 4f + 3f + lines(11) else 0f
+        val heading = 10f + 1f + 10f + lines(10)
+        val row = 6f + maxOf(36f, lines(13, 11))
+        return ((heightDp - 32f - hero - progress - heading) / row).toInt().coerceIn(0, MOST_ROWS)
     }
 
     private class Hero(
@@ -517,17 +537,23 @@ class ContinueListeningWidget : GlanceAppWidget() {
             Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Art(context, hero.track, 88)
                 Spacer(GlanceModifier.width(14.dp))
+                val textWidth = LocalSize.current.width.value - 32f - 88f - 14f
                 Column(GlanceModifier.defaultWeight()) {
                     Eyebrow(eyebrow(hero))
-                    Text(
-                        text = hero.track.surahName,
-                        maxLines = 1,
-                        style = TextStyle(color = WidgetColors.WHITE, fontSize = 20.widgetSp, fontWeight = FontWeight.Bold),
+                    WholeText(
+                        context = context,
+                        names = surahNames(hero.track.surahName),
+                        widthDp = textWidth,
+                        maxSp = 20,
+                        color = WidgetColors.WHITE,
                     )
-                    Text(
-                        text = hero.track.reciterName,
-                        maxLines = 1,
-                        style = TextStyle(color = WidgetColors.SECONDARY, fontSize = 12.widgetSp, fontWeight = FontWeight.Medium),
+                    WholeText(
+                        context = context,
+                        names = reciterNames(hero.track.reciterName),
+                        widthDp = textWidth,
+                        maxSp = 12,
+                        color = WidgetColors.SECONDARY,
+                        fontWeight = FontWeight.Medium,
                     )
                     Spacer(GlanceModifier.height(6.dp))
                     PlayButton(context, hero, 40)
@@ -544,7 +570,10 @@ class ContinueListeningWidget : GlanceAppWidget() {
                 Spacer(GlanceModifier.fillMaxWidth().height(1.dp).background(ColorProvider(Color(0x24FFFFFF))))
                 Spacer(GlanceModifier.height(10.dp))
                 Eyebrow(rowsTitle)
-                rows.forEach { t -> TrackRow(context, t, 36) }
+                // In a column of their own: Glance drops what comes after the tenth element of one.
+                Column(GlanceModifier.fillMaxWidth()) {
+                    rows.forEach { t -> TrackRow(context, t, 36) }
+                }
             }
         }
     }
@@ -566,7 +595,8 @@ class ContinueListeningWidget : GlanceAppWidget() {
             GlanceModifier.clickable(
                 actionStartActivity(
                     WidgetCommandActivity.intent(context, cmd)
-                        .setData(Uri.parse("bayaan-widget://row/${t.surahId}/${t.reciterId}")),
+                        // Rows with the same data share one intent, and then the last row's command.
+                        .setData(Uri.parse("bayaan-widget://row/${t.surahId}/${t.reciterId}/${t.rewayatId.orEmpty()}")),
                 ),
             )
         }

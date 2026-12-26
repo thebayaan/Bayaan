@@ -228,12 +228,17 @@ public struct CollectionLovedView: View {
         listedTracks: [LovedTrack],
         activeTasks: [DownloadStatusModel]
     ) -> some View {
-        let reciter = try? engine.reciter(id: track.reciterId)
+        let shown = collectionStore.shownIds(
+            surahId: track.surahId,
+            reciterId: track.reciterId,
+            uploadId: track.userRecitationId
+        )
+        let reciter = try? engine.reciter(id: shown.reciterId)
         let isUpload = track.userRecitationId != nil
         let uploadTitle = track.userRecitationId.flatMap {
             collectionStore.displayTitle(forUploadId: $0, language: language)
         }
-        let surahMeta = try? engine.surah(number: track.surahId)
+        let surahMeta = try? engine.surah(number: shown.surahId)
         let stream = isUpload ? nil : reciter.flatMap {
             UserCollectionStore.playableStream(in: $0, rewayatId: track.rewayahId, surah: track.surahId)
         }
@@ -405,9 +410,9 @@ public struct CollectionLovedView: View {
         ).buildMenuModel()
 
         return CollectionTrackRow(
-            surahId: track.surahId,
+            surahId: shown.surahId,
             surahName: displaySurahName,
-            reciterId: track.reciterId,
+            reciterId: shown.reciterId,
             reciterSlug: reciter?.slug,
             reciterName: displayReciterName,
             reciterImageUrl: reciter?.imageUrl,

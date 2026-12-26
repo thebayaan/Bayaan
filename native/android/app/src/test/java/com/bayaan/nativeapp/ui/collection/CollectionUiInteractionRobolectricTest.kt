@@ -751,6 +751,32 @@ class CollectionUiInteractionRobolectricTest : CollectionRobolectricTestBase() {
     }
 
     @Test
+    fun removingTheLastFavouriteClosesTheSearch() {
+        withHarness("ui_fav_search_last") { session, controller, i18n, fontProvider ->
+            val reciter = controller.uiState.value.catalogReciters.first()
+            runBlocking { controller.toggleFavoriteReciter(reciter.id) }
+            composeRule.setContent {
+                TestShell(session, i18n, fontProvider) {
+                    Screen(session, controller, CollectionDestination.FavoriteReciters)
+                }
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithContentDescription("Search").performClick()
+            composeRule.waitForIdle()
+            assertEquals(1, composeRule.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().size)
+
+            composeRule.onNodeWithText(reciter.name).performTouchInput { longClick() }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithText("Remove from Favorites").performClick()
+            composeRule.waitUntil(10_000L) { countOf("No favorite reciters yet") == 1 }
+
+            // The button that closes it is gone with the last reciter.
+            composeRule.onNodeWithContentDescription("Search").assertDoesNotExist()
+            assertEquals(0, composeRule.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().size)
+        }
+    }
+
+    @Test
     fun thePinnedTitleFadesByDpNotByPixels() {
         // Density 3: 80 dp is 240 px and 120 dp is 360 px.
         assertEquals(0f, collectionTitleAlpha(0, 120, 3f), 0f)

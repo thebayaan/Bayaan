@@ -49,15 +49,11 @@ extension MushafReaderStore {
             self.showThemes = savedSettings.showThemes
             self.wbwInlineEnabled = savedSettings.showWbw
             self.fontScale = min(max(0.75, savedSettings.arabicFontScale), 1.8)
-            if let savedTransPref = (try? engine.getPreference(key: Self.translationFontSizePrefKey))
-                .flatMap(Int.init) {
-                self.translationFontSizeLevel = max(1, min(10, savedTransPref))
-            } else if savedSettings.translationFontScale > 0 {
-                self.translationFontSizeLevel = Self.displayLevel(forTranslationFontScale: savedSettings.translationFontScale)
+            if let level = Self.savedTranslationLevel(engine: engine, scale: savedSettings.translationFontScale) {
+                self.translationFontSizeLevel = level
             }
-            if let savedTranslitPref = (try? engine.getPreference(key: Self.transliterationFontSizePrefKey))
-                .flatMap(Int.init) {
-                self.transliterationFontSizeLevel = max(1, min(10, savedTranslitPref))
+            if let level = Self.savedLevel(engine: engine, key: Self.transliterationFontSizePrefKey) {
+                self.transliterationFontSizeLevel = level
             }
             self.tajweedEnabled = savedSettings.tajweedEnabled
             self.showRewayahDiffs = savedSettings.rewayahHighlightsEnabled
@@ -81,13 +77,11 @@ extension MushafReaderStore {
                 .flatMap(BayaanAppearanceSegment.init(rawValue:)) {
                 self.appearanceMode = prefAppearance
             }
-            if let savedTransPref = (try? engine.getPreference(key: Self.translationFontSizePrefKey))
-                .flatMap(Int.init) {
-                self.translationFontSizeLevel = max(1, min(10, savedTransPref))
+            if let level = Self.savedTranslationLevel(engine: engine, scale: 0) {
+                self.translationFontSizeLevel = level
             }
-            if let savedTranslitPref = (try? engine.getPreference(key: Self.transliterationFontSizePrefKey))
-                .flatMap(Int.init) {
-                self.transliterationFontSizeLevel = max(1, min(10, savedTranslitPref))
+            if let level = Self.savedLevel(engine: engine, key: Self.transliterationFontSizePrefKey) {
+                self.transliterationFontSizeLevel = level
             }
         }
         self.savedPlaybackRate = MushafReaderPlaybackRules.savedRate(
@@ -107,6 +101,17 @@ extension MushafReaderStore {
         self.showTransliterationInVerseMode = savedAids.showTransliteration
         self.wbwShowTranslation = savedAids.wbwShowTranslation
         self.wbwShowTransliteration = savedAids.wbwShowTransliteration
+    }
+
+    /// The saved step of a text size, 1 to 10.
+    static func savedLevel(engine: any BayaanEngineProtocol, key: String) -> Int? {
+        (try? engine.getPreference(key: key)).flatMap { Int($0) }.map { max(1, min(10, $0)) }
+    }
+
+    /// Imported settings can hold the size of the translation as a scale only.
+    static func savedTranslationLevel(engine: any BayaanEngineProtocol, scale: Float) -> Int? {
+        savedLevel(engine: engine, key: translationFontSizePrefKey)
+            ?? (scale > 0 ? displayLevel(forTranslationFontScale: scale) : nil)
     }
 
     /// Applies an initial settings snapshot without firing SQLite persistence side effects (`[R3-B1]`).
@@ -327,6 +332,9 @@ extension MushafReaderStore {
             value: String(clamped),
             updatedAtMs: nowMs
         )
+        // Rust announces a change of the settings, but not of a preference like this one. Saving the settings as
+        // they are lets an open settings page read it.
+        _ = try? engine.updateAppSettings(AppSettingsPatchModel())
     }
 
     /// Queries Rust for Hafs Tajweed spans for a preview string (zero Swift rule parsing).

@@ -127,7 +127,8 @@ fun FavoriteRecitersScreen(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(bottom = bottomChrome + 32.dp),
             ) {
-                if (showSearch) {
+                // The button that closes the search is only there while something can be searched.
+                if (showSearch && state.favoriteReciters.isNotEmpty()) {
                     item(key = "fav_reciters_search") {
                         val focusRequester = remember { FocusRequester() }
                         LaunchedEffect(focusSearch) {

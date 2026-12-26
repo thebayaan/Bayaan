@@ -163,6 +163,86 @@ final class ListeningAudioHandoverTests: XCTestCase {
         XCTAssertEqual(try savedQueue(defaults).count, 3)
     }
 
+    @MainActor
+    func testTheFirstSurahOfAnEmptyQueueWaitsWhereItWasLeft() throws {
+        for isNext in [false, true] {
+            for duringADhikr in [false, true] {
+                let engine = try UniFfiBayaanEngine.inMemory()
+                _ = try engine.loadRecitersJson(Self.recitersJson)
+                let surah = track("rec-rw-hafs-2")
+                let (earlier, _, _) = try makePlayer(engine: engine)
+                earlier.loadQueue(source: .main, tracks: [surah])
+                earlier.audioBackendDidBecomeReady(durationMs: 600_000)
+                earlier.dispatch(.seekTo(positionMs: 250_000))
+                earlier.flushListeningProgress(synchronous: true)
+                earlier.stopMainPlayer()
+
+                let defaults = try makeDefaults()
+                let (player, backend, _) = try makePlayer(engine: engine, defaults: defaults)
+                XCTAssertEqual(player.savedPositionMs(for: surah), 250_000)
+                if duringADhikr {
+                    let dhikr = BayaanCoreModels.AudioTrack(
+                        id: "adhkar:1", source: .adhkar, title: "Dhikr", subtitle: "Morning", artist: "Hisnul Muslim",
+                        url: "https://example.com/adhkar_1.mp3", durationMs: 10_000
+                    )
+                    _ = try player.startAdhkarSession(
+                        categoryId: "morning-adhkar", categoryTitle: "Morning Adhkar",
+                        items: [AdhkarItemSpecModel(track: dhikr, repeatCount: 1)]
+                    )
+                }
+                backend.recordedEffects.removeAll()
+
+                if isNext { player.playNext(surah) } else { player.addToQueue([surah, track("t2", surah: 18)]) }
+                let name = "next: \(isNext), dhikr: \(duringADhikr)"
+                XCTAssertEqual(player.playbackState.activeSource, duringADhikr ? .adhkar : .main, name)
+                player.flushListeningProgress(synchronous: true)
+                XCTAssertEqual(player.savedPositionMs(for: surah), 250_000, name)
+                XCTAssertEqual(try savedQueue(defaults).first, surah.id, name)
+
+                player.playMainPlayer()
+                XCTAssertEqual(player.playbackState.positionMs, 250_000, name)
+                let starts = backend.recordedEffects.compactMap { effect -> UInt64? in
+                    switch effect {
+                    case let .loadPaused(.main, _, position, _), let .loadAndPlay(.main, _, position, _): position
+                    default: nil
+                    }
+                }
+                XCTAssertEqual(Set(starts), [250_000], name)
+
+                // Only the first one: the queue then goes on from the start of each.
+                backend.recordedEffects.removeAll()
+                player.addToQueue([track("t9", surah: 36)])
+                XCTAssertTrue(backend.recordedEffects.allSatisfy { if case .loadPaused = $0 { false } else { true } }, name)
+            }
+        }
+    }
+
+    @MainActor
+    func testRepeatIsNotOfferedForVerses() throws {
+        let (player, _, _) = try playVerseOverAQueue()
+        XCTAssertFalse(player.offersQueueRepeat)
+        player.playMainPlayer()
+        XCTAssertTrue(player.offersQueueRepeat)
+    }
+
+    /// The options sheet stays with the surah it was opened for, which may have left the player since.
+    @MainActor
+    func testLovingASurahThatNoLongerPlays() throws {
+        let engine = try UniFfiBayaanEngine.inMemory()
+        _ = try engine.loadRecitersJson(Self.recitersJson)
+        let (player, _, _) = try makePlayer(engine: engine)
+        let first = track("t1"), second = track("t2", surah: 18)
+        player.loadQueue(source: .main, tracks: [first, second])
+        player.dispatch(.skipNext)
+        player.removeQueueTrack(at: 0)
+        XCTAssertEqual(player.playbackState.currentTrack?.id, "t2")
+
+        player.toggleLove(first)
+        XCTAssertTrue(player.isTrackLoved(first))
+        XCTAssertFalse(player.isTrackLoved(second))
+        XCTAssertEqual(try engine.listFavoriteSurahs().map(\.surahNumber), [2])
+    }
+
     /// The app sleeps during a call, so the timer is only counted when the call is over.
     @MainActor
     func testATimerThatEndsDuringACallLeavesNothingToResume() throws {

@@ -124,6 +124,16 @@ impl UnifiedAudioState {
         self.build_transition(effects)
     }
 
+    /// Whether the Repeat Studio is on and repeats what is in front. Stop, the repeat mode, seeks
+    /// and skips go to the source in front: behind adhkar the verse range of the Quran player stays.
+    pub(super) fn repeats_the_source_in_front(&self) -> bool {
+        self.repeat_studio.is_active()
+            && self
+                .coordinator
+                .active_source()
+                .is_none_or(|source| source == self.repeat_studio.source())
+    }
+
     /// Stops the Repeat Studio and takes its verse range off the queue it repeated, on behalf of
     /// a command that ends it and publishes its own state.
     pub(super) fn end_repeat_studio(&mut self) {

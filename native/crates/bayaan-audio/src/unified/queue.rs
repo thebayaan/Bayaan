@@ -189,7 +189,7 @@ impl UnifiedAudioState {
 
     /// Cycles repeat mode (`Off -> All -> One -> Off`).
     pub fn cycle_repeat_mode(&mut self) -> UnifiedAudioTransition {
-        if self.repeat_studio.is_active() {
+        if self.repeats_the_source_in_front() {
             self.repeat_studio.stop();
         }
         let effects: Vec<UnifiedAudioEffect> = self
