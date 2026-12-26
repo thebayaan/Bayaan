@@ -43,7 +43,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onPlaced
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
@@ -59,11 +58,11 @@ import com.bayaan.nativeapp.core.model.SurahMeta
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.ui.collection.CollectionReciterImage
 import com.bayaan.nativeapp.ui.collection.collectionSurahGlyph
-import com.bayaan.nativeapp.ui.components.AdaptiveSheetMetrics
 import com.bayaan.nativeapp.ui.components.BayaanModalSheet
 import com.bayaan.nativeapp.ui.components.BayaanMushafIcons
 import com.bayaan.nativeapp.ui.components.icons.BayaanIcon
 import com.bayaan.nativeapp.ui.components.icons.BayaanIconImage
+import com.bayaan.nativeapp.ui.components.rememberIsTabletSheet
 import com.bayaan.nativeapp.ui.components.skipLayoutWithoutRoom
 import com.bayaan.nativeapp.ui.mushaf.rememberSurahNamesGlyphFontFamily
 import com.bayaan.nativeapp.ui.theme.Bayaan
@@ -89,11 +88,7 @@ fun OrganizeRecitationSheet(
     ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     errorMessage: String? = null,
 ) {
-    val configuration = LocalConfiguration.current
-    val isTablet = AdaptiveSheetMetrics.isTabletWindow(
-        widthDp = configuration.screenWidthDp,
-        heightDp = configuration.screenHeightDp,
-    )
+    val isTablet = rememberIsTabletSheet()
     val colors = Bayaan.colors
 
     if (isTablet) {

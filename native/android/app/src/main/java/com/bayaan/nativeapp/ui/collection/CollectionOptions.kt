@@ -55,6 +55,7 @@ import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.ui.components.BayaanModalSheet
 import com.bayaan.nativeapp.ui.components.icons.BayaanIcon
 import com.bayaan.nativeapp.ui.components.icons.BayaanIconImage
+import com.bayaan.nativeapp.ui.components.rememberIsTabletSheet
 import com.bayaan.nativeapp.ui.components.skipLayoutWithoutRoom
 import com.bayaan.nativeapp.ui.theme.Bayaan
 import com.bayaan.nativeapp.ui.theme.DialogSystemBarsAsBelow
@@ -84,7 +85,7 @@ fun CollectionAdaptiveSheet(
     subtitle: String? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val isTablet = isCollectionTablet()
+    val isTablet = rememberIsTabletSheet()
     val colors = Bayaan.colors
     if (isTablet) {
         Dialog(

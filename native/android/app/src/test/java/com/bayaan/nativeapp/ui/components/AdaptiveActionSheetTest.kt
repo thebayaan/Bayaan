@@ -2,21 +2,32 @@
 package com.bayaan.nativeapp.ui.components
 
 import android.app.Application
+import android.content.res.Configuration
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertHeightIsEqualTo
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -104,6 +115,35 @@ class AdaptiveActionSheetTest {
         composeRule.onNodeWithTag("adaptive_sheet_tablet_scrim").performTouchInput { click(Offset(10f, 10f)) }
         composeRule.waitForIdle()
         assertEquals(1, dismissed)
+    }
+
+    /** Unfolding a foldable or resizing the window crossed the width at which the sheet had another form. */
+    @Test
+    fun whatIsTypedIntoASheetStaysWhenTheWindowBecomesATablet() {
+        fun window(width: Int, height: Int) = Configuration().apply {
+            screenWidthDp = width
+            screenHeightDp = height
+        }
+        for ((opened, resized) in listOf(window(380, 800) to window(720, 800), window(720, 800) to window(380, 800))) {
+            var configuration by mutableStateOf(opened)
+            composeRule.activity.runOnUiThread {
+                composeRule.activity.setContent {
+                    key(opened) {
+                        CompositionLocalProvider(LocalConfiguration provides configuration) {
+                            AdaptiveActionSheet(onDismiss = {}) {
+                                var text by remember { mutableStateOf("") }
+                                BasicTextField(text, { text = it }, Modifier.testTag("field"))
+                            }
+                        }
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("field").performTextInput("Al-Mulk, slowly")
+            configuration = resized
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("field").assertTextEquals("Al-Mulk, slowly")
+        }
     }
 
     private fun assertMenuOpensAtTheFinger(direction: LayoutDirection) {

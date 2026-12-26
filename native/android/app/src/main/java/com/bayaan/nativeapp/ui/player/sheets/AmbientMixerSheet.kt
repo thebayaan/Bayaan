@@ -45,7 +45,7 @@ import com.bayaan.nativeapp.core.PlayerActions
 import com.bayaan.nativeapp.core.model.LanguageCode
 import com.bayaan.nativeapp.i18n.BayaanStrings
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
-import com.bayaan.nativeapp.ui.components.AdaptiveSheetMetrics
+import com.bayaan.nativeapp.ui.components.TabletLayout
 import com.bayaan.nativeapp.ui.player.PlayerFormat
 import com.bayaan.nativeapp.ui.theme.Bayaan
 import java.util.concurrent.atomic.AtomicBoolean
@@ -81,10 +81,7 @@ fun AmbientMixerSheet(
     val colors = Bayaan.colors
     val type = Bayaan.type
     val configuration = LocalConfiguration.current
-    val isTablet = AdaptiveSheetMetrics.isTabletWindow(
-        widthDp = configuration.screenWidthDp,
-        heightDp = configuration.screenHeightDp,
-    )
+    val isTablet = TabletLayout.isTablet(configuration)
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     var selectedSound by remember {

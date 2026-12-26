@@ -153,6 +153,21 @@ class UiScaleTest {
         assertEquals(1f + (360f / 350f - 1f) / 2f, UiScale.factorFor(window(360, 780, 480)), 0.0001f)
     }
 
+    /** Before Android 15 the height of the window leaves out the system bars. */
+    @Test
+    fun aSmallTabletStartedSidewaysHasTheSizesOfOneStartedUpright() {
+        fun window(width: Int, height: Int, density: Int) = Configuration().apply {
+            screenWidthDp = width
+            screenHeightDp = height
+            smallestScreenWidthDp = 600
+            densityDpi = density
+        }
+        val upright = UiScale.factorFor(window(600, 888, 213))
+        UiScale.forgetStart()
+        assertEquals(upright, UiScale.factorFor(window(960, 528, 213)), 0f)
+        assertEquals(UiScale.factorFor(600f), upright, 0f)
+    }
+
     @Test
     @Config(fontScale = 2f)
     fun theSystemsFontSizeWorksOnTop() {

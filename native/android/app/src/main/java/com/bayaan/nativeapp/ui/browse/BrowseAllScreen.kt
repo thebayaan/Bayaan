@@ -370,7 +370,7 @@ fun ExploreBentoGrid(
 
     // The window, not the pane: a tablet pane beside the sidebar can be under 600dp wide.
     val configuration = LocalConfiguration.current
-    val isTablet = TabletLayout.usesSidebar(configuration.screenWidthDp, configuration.screenHeightDp)
+    val isTablet = TabletLayout.isTablet(configuration)
 
     val browseAllLabel = strings.get("home:browse.browseAll", fallback = "Browse All")
     val recitersLabel = strings.get("common:terms.reciters", fallback = "Reciters")

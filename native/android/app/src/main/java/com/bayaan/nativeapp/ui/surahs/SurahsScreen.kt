@@ -308,7 +308,7 @@ fun SurahsScreen(
         val paneWidth = maxWidth
         val paneWidthDp = paneWidth.inWindowDp.value
         val configuration = LocalConfiguration.current
-        val isTablet = TabletLayout.usesSidebar(configuration.screenWidthDp, configuration.screenHeightDp)
+        val isTablet = TabletLayout.isTablet(configuration)
         val numColumns = surahGridColumns(isTablet, isListView, paneWidthDp, currentUiScale)
 
         // Build flat list rows & sticky Juz header indices strictly in Rust

@@ -273,10 +273,7 @@ fun BayaanAdaptiveOptionsHost(
     anchorContent: @Composable () -> Unit = {},
 ) {
     val configuration = LocalConfiguration.current
-    val isTablet = isTabletOverride ?: AdaptiveSheetMetrics.isTabletWindow(
-        widthDp = configuration.screenWidthDp,
-        heightDp = configuration.screenHeightDp,
-    )
+    val isTablet = isTabletOverride ?: TabletLayout.isTablet(configuration)
     val surface = AndroidOptionsSurfacePolicy.resolveOptionsSurface(
         isTablet = isTablet,
         trigger = trigger,

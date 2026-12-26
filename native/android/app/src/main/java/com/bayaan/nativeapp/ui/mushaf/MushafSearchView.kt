@@ -177,7 +177,9 @@ fun MushafSearchView(
             )
         }
     }
-    if (isTablet) {
+    // The form it was opened with, so that the search stays when a foldable is unfolded.
+    val isCard = remember { isTablet }
+    if (isCard) {
         Dialog(
             onDismissRequest = onDismiss,
             properties = DialogProperties(

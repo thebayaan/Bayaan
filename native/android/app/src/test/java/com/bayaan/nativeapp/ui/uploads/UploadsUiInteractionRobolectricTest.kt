@@ -2,6 +2,7 @@ package com.bayaan.nativeapp.ui.uploads
 
 import android.app.Application
 import android.content.Context
+import android.content.res.Configuration
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
@@ -12,6 +13,7 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -1142,6 +1144,30 @@ class UploadsUiInteractionRobolectricTest {
             composeRule.waitForIdle()
             assertEquals(1, saves)
             assertAbsent("Edit Details")
+        }
+    }
+
+    @Test
+    fun detailsBeingEditedStayWhenAFoldableIsUnfolded() {
+        withHarness("ui_edit_unfold") { session, repo, i18n, fontProvider ->
+            val upload = seedUpload(repo)
+            val folded = Configuration().apply { screenWidthDp = 380; screenHeightDp = 800 }
+            val unfolded = Configuration().apply { screenWidthDp = 720; screenHeightDp = 800 }
+            var configuration by mutableStateOf(folded)
+            var saved: UploadOrganizeDraft? = null
+            composeRule.setContent {
+                TestShell(session, i18n, fontProvider) {
+                    CompositionLocalProvider(LocalConfiguration provides configuration) {
+                        OrganizeRecitationSheet(upload, repo, onDismiss = {}, onSave = { saved = it })
+                    }
+                }
+            }
+            composeRule.onNodeWithText("Studio").performScrollTo().performClick()
+            composeRule.waitForIdle()
+            configuration = unfolded
+            composeRule.waitForIdle()
+            clickText("Save")
+            assertEquals(UploadRecordingType.STUDIO, saved?.recordingType)
         }
     }
 

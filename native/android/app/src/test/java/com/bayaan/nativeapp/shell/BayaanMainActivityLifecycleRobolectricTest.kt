@@ -132,6 +132,28 @@ class BayaanMainActivityLifecycleRobolectricTest {
         controller.pause().stop().destroy()
     }
 
+    /**
+     * Before Android 15 the height leaves out the system bars. As a phone the tablet was turned upright again,
+     * where it was a tablet and free to turn, and so on.
+     */
+    @Test
+    fun aSmallTabletHeldSidewaysIsNotTurnedBack() {
+        attachSafeTestPlayer()
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity = controller.get()
+        for ((width, height) in listOf(600 to 888, 960 to 528, 600 to 888)) {
+            activity.onConfigurationChanged(
+                Configuration(activity.resources.configuration).apply {
+                    screenWidthDp = width
+                    screenHeightDp = height
+                    smallestScreenWidthDp = 600
+                },
+            )
+            assertEquals("$width x $height", ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED, activity.requestedOrientation)
+        }
+        controller.pause().stop().destroy()
+    }
+
     @Test
     @Config(sdk = [34], application = BayaanApplication::class, qualifiers = "w1280dp-h800dp-xhdpi")
     fun tabletUnlocksOrientationOnColdLaunch() {

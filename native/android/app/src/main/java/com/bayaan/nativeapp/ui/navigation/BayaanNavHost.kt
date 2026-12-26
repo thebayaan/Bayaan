@@ -632,8 +632,7 @@ fun BayaanNavHost(
 
     val configuration = LocalConfiguration.current
     val widthDp = configuration.screenWidthDp
-    val heightDp = configuration.screenHeightDp
-    val isTablet = TabletLayout.usesSidebar(widthDp, heightDp)
+    val isTablet = TabletLayout.isTablet(configuration)
     val canExpandRail = TabletLayout.usesLabelledRail(widthDp, collapsed = false)
     val labelledRail = TabletLayout.usesLabelledRail(widthDp, collapsed = sidebarCollapsed)
     val chrome = BayaanRoutes.chromeFor(currentRoute, isTablet)

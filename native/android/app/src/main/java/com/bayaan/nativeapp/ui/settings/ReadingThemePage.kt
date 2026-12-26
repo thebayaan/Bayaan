@@ -146,7 +146,7 @@ fun ReadingThemePage(
     }
 
     val configuration = LocalConfiguration.current
-    val isTablet = TabletLayout.usesSidebar(configuration.screenWidthDp, configuration.screenHeightDp)
+    val isTablet = TabletLayout.isTablet(configuration)
     val chipWidth = 60.dp
     val chipHeight = 72.dp
 

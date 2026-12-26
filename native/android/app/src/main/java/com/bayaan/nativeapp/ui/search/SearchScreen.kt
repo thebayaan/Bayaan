@@ -441,7 +441,7 @@ fun SearchScreen(
 
     // The size class is the window's (`useResponsive.ts:37-46`), not the pane's beside the sidebar.
     val configuration = LocalConfiguration.current
-    val isTablet = TabletLayout.usesSidebar(configuration.screenWidthDp, configuration.screenHeightDp)
+    val isTablet = TabletLayout.isTablet(configuration)
 
     Column(
         modifier = modifier
