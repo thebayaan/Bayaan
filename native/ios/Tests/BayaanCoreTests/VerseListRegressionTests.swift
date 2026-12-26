@@ -815,6 +815,20 @@ final class VerseListRegressionTests: XCTestCase {
         XCTAssertFalse(pin.isActive(at: start))
     }
 
+    /// Pages above can push the row off the screen, and go on arriving for longer than one pin lasts.
+    func testAPinnedRowThatIsNotDrawnIsHeldAgainWhenRowsJoin() {
+        let start = Date(timeIntervalSince1970: 1_000)
+        var pin = ReadingListPin(rowID: "3:1", until: start.addingTimeInterval(5))
+        XCTAssertTrue(pin.shouldCorrect(offset: nil, at: start))
+        while pin.shouldCorrect(offset: nil, at: start) {}
+
+        pin.rowsChanged(at: start.addingTimeInterval(4), holdingUntil: start.addingTimeInterval(9))
+        XCTAssertTrue(pin.shouldCorrect(offset: nil, at: start.addingTimeInterval(6)))
+        // A change of the rows after the time has run out does not take the list back.
+        pin.rowsChanged(at: start.addingTimeInterval(9), holdingUntil: start.addingTimeInterval(14))
+        XCTAssertFalse(pin.shouldCorrect(offset: nil, at: start.addingTimeInterval(10)))
+    }
+
     /// The rows take the footnotes from the loader, so a list that opens with the app gets them too.
     @MainActor
     func testFootnotesLoadWithTheRows() async {
