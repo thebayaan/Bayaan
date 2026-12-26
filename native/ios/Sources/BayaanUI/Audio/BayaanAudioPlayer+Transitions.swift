@@ -199,7 +199,9 @@ extension BayaanAudioPlayer {
             self.isInBasmalaIntro = transition.mushafState.inBasmalaIntro
         }
 
+        // A dhikr has its own mode, and the range goes on after it.
         if self.repeatStudio.isActive,
+           transition.playbackState.activeSource != .adhkar,
            !mushafOwnsPlayback(transition.activeChannel, transition.mushafState),
            transition.playbackState.repeatMode != .ayahRange {
             self.repeatStudio.isActive = false
