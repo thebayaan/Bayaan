@@ -471,14 +471,19 @@ fun ReciterDetailScreen(
         else -> null
     }
 
-    fun surahDownloadProgress(surahId: Int, rewayatId: String): Float? {
+    fun surahDownloadTask(surahId: Int, rewayatId: String): DownloadTaskProjection? {
         val recId = currentReciter?.id ?: return null
-        return activeDownloadTasks.values
-            .firstOrNull { task ->
-                task.isActive && matchesSurahDownloadTask(task, recId, rewayatId, surahId)
-            }
-            ?.progress
+        return activeDownloadTasks.values.firstOrNull { task ->
+            task.isActive && matchesSurahDownloadTask(task, recId, rewayatId, surahId)
+        }
     }
+
+    fun surahDownloadProgress(surahId: Int, rewayatId: String): Float? =
+        surahDownloadTask(surahId, rewayatId)?.progress
+
+    /** As the options show it: a surah that waits with its batch can still be chosen by itself. */
+    fun surahOptionProgress(surahId: Int, rewayatId: String): Float? =
+        surahDownloadTask(surahId, rewayatId)?.takeUnless { it.waitsInBatch }?.progress
 
     fun toggleFavorite() {
         val eng = resolvedEngine ?: return
@@ -659,6 +664,7 @@ fun ReciterDetailScreen(
                             surah = sid,
                             title = title,
                             subtitle = artist,
+                            isBatch = labelled.size > 1,
                         ).map { it.taskId }
                     }.getOrElse {
                         unqueued += 1
@@ -1242,6 +1248,7 @@ fun ReciterDetailScreen(
                                                 isSurahDownloaded = ::isSurahDownloaded,
                                                 downloadForPlayback = ::downloadForPlayback,
                                                 surahDownloadProgress = ::surahDownloadProgress,
+                                                surahOptionProgress = ::surahOptionProgress,
                                                 toggleLoveSurah = ::toggleLoveSurah,
                                                 downloadOrRemove = ::downloadOrRemove,
                                             )
@@ -1458,7 +1465,7 @@ fun ReciterDetailScreen(
         buildTracksForRewayah = ::buildTracksForRewayah,
         isSurahLoved = ::isSurahLoved,
         downloadForPlayback = ::downloadForPlayback,
-        surahDownloadProgress = ::surahDownloadProgress,
+        surahOptionProgress = ::surahOptionProgress,
         toggleLoveSurah = ::toggleLoveSurah,
         downloadOrRemove = ::downloadOrRemove,
         removeDownload = ::removeDownload,

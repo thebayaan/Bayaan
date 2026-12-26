@@ -78,7 +78,7 @@ internal fun ReciterDetailSheets(
     buildTracksForRewayah: suspend (FfiCatalogReciter, FfiCatalogRewayahStream, List<Int>) -> List<AudioTrack>,
     isSurahLoved: (Int, String?) -> Boolean,
     downloadForPlayback: (Int, String) -> String?,
-    surahDownloadProgress: (Int, String) -> Float?,
+    surahOptionProgress: (Int, String) -> Float?,
     toggleLoveSurah: (Int, FfiCatalogRewayahStream) -> Unit,
     downloadOrRemove: (SurahMeta, FfiCatalogRewayahStream) -> Unit,
     removeDownload: (SurahMeta, FfiCatalogRewayahStream) -> Unit,
@@ -105,7 +105,7 @@ internal fun ReciterDetailSheets(
     if (optSurah != null && optStream != null) {
         val loved = isSurahLoved(optSurah.id, optStream.id)
         val downloaded = downloadForPlayback(optSurah.id, optStream.id) != null
-        val downloading = surahDownloadProgress(optSurah.id, optStream.id) != null
+        val downloading = surahOptionProgress(optSurah.id, optStream.id) != null
         val shareText = bayaanString(
             "sheets:homeCardOptions.shareRecitation",
             mapOf(
@@ -154,7 +154,7 @@ internal fun ReciterDetailSheets(
             onAddToPlaylist = { playlistPickerTarget = optSurah },
             isDownloaded = downloaded,
             isDownloading = downloading,
-            downloadProgress = surahDownloadProgress(optSurah.id, optStream.id),
+            downloadProgress = surahOptionProgress(optSurah.id, optStream.id),
             onDownloadOrRemove = { downloadOrRemove(optSurah, optStream) },
             onShare = {
                 val payload = if (!shareUrl.isNullOrBlank()) "$shareText\n$shareUrl" else shareText

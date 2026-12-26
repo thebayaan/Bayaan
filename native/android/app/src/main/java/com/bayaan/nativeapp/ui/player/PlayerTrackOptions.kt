@@ -149,7 +149,7 @@ internal fun rememberTrackDownload(repository: BayaanRepository?, track: AudioTr
     }
     return TrackDownload(
         isDownloaded = isDownloaded,
-        progress = task?.takeIf { it.isActive }?.progress,
+        progress = task?.takeIf { it.isActive && !it.waitsInBatch }?.progress,
         hasFailed = task?.state == DownloadState.FAILED,
     )
 }

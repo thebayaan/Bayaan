@@ -23,6 +23,7 @@ import com.google.common.util.concurrent.ListenableFuture
 import java.io.File
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
@@ -33,8 +34,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import okhttp3.OkHttpClient
+import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.RecordedRequest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -166,6 +169,62 @@ class DownloadWorkerQueueTest {
         assertTrue(second.await() is ListenableWorker.Result.Success)
         assertEquals(2, server.requestCount)
         assertEquals(DownloadState.COMPLETED, executor.tasks.value[surahSpec(2).taskId]?.state)
+    }
+
+    private fun enqueue(vararg surahs: Int, isBatch: Boolean) {
+        val plan = engine.engine.downloadPlanTranslation("en.sahih", docsDir.absolutePath)
+        executor.enqueuePlan(plan.copy(specs = surahs.map(::surahSpec)), isBatch = isBatch)
+    }
+
+    @Test
+    fun aSurahChosenByItselfDoesNotWaitForTheBatch() = runBlocking {
+        val requested = CopyOnWriteArrayList<String>()
+        val gate = CountDownLatch(1)
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                requested += request.path.orEmpty()
+                if (request.path == "/1.mp3") gate.await(20, TimeUnit.SECONDS)
+                return MockResponse().setBody("audio")
+            }
+        }
+        enqueue(1, 2, 3, isBatch = true)
+        val batch = listOf(1, 2, 3).map { surah ->
+            async(Dispatchers.Default) { worker(surahSpec(surah)).doWork() }.also {
+                waitUntil { if (surah == 1) requested.size == 1 else shown.size == surah }
+            }
+        }
+        assertTrue(executor.tasks.value.getValue(surahSpec(3).taskId).waitsInBatch)
+
+        // A new one, and one that already waits with the batch.
+        enqueue(18, isBatch = false)
+        assertTrue(worker(surahSpec(18)).doWork() is ListenableWorker.Result.Success)
+        enqueue(3, isBatch = false)
+        assertFalse(executor.tasks.value.getValue(surahSpec(3).taskId).waitsInBatch)
+        assertTrue(batch[2].await() is ListenableWorker.Result.Success)
+        assertEquals(listOf("/1.mp3", "/18.mp3", "/3.mp3"), requested.toList())
+
+        // The batch itself still goes one by one, and frees its place for the next.
+        gate.countDown()
+        assertTrue(batch.all { it.await() is ListenableWorker.Result.Success })
+        assertEquals("/2.mp3", requested.last())
+    }
+
+    @Test
+    fun aDownloadCancelledWhileItWaitsLeavesTheQueueUsable() = runBlocking {
+        server.enqueue(slowBody())
+        server.enqueue(MockResponse().setBody("third"))
+        enqueue(1, 2, 3, isBatch = true)
+        val first = async(Dispatchers.Default) { worker(surahSpec(1)).doWork() }
+        waitUntil { server.requestCount == 1 }
+        val second = async(Dispatchers.Default) { worker(surahSpec(2)).doWork() }
+        waitUntil { shown.size >= 2 }
+        delay(100L)
+        second.cancelAndJoin()
+        val third = async(Dispatchers.Default) { worker(surahSpec(3)).doWork() }
+
+        assertTrue(first.await() is ListenableWorker.Result.Success)
+        assertTrue(withTimeout(10_000L) { third.await() } is ListenableWorker.Result.Success)
+        assertEquals(2, server.requestCount)
     }
 
     @Test

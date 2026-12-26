@@ -30,6 +30,7 @@ internal data class PendingDownload(
     val requireUnmetered: Boolean = false,
     val state: PendingDownloadState = PendingDownloadState.LIVE,
     val bytesTotal: Long? = null,
+    val isInBatch: Boolean = false,
 ) {
     fun toSpec(): DownloadSpec? {
         val specKind = DownloadKind.entries.firstOrNull { it.name == kind } ?: return null
@@ -55,6 +56,7 @@ internal data class PendingDownload(
             requireUnmetered: Boolean,
             state: PendingDownloadState,
             bytesTotal: Long?,
+            isInBatch: Boolean = false,
         ): PendingDownload = PendingDownload(
             taskId = spec.taskId,
             kind = spec.kind.name,
@@ -71,6 +73,7 @@ internal data class PendingDownload(
             requireUnmetered = requireUnmetered,
             state = state,
             bytesTotal = bytesTotal,
+            isInBatch = isInBatch,
         )
     }
 }

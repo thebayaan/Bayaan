@@ -69,6 +69,7 @@ internal fun ReciterSurahTableRow(
     isSurahDownloaded: (Int, String) -> Boolean,
     downloadForPlayback: (Int, String) -> String?,
     surahDownloadProgress: (Int, String) -> Float?,
+    surahOptionProgress: (Int, String) -> Float?,
     toggleLoveSurah: (Int, FfiCatalogRewayahStream) -> Unit,
     downloadOrRemove: (SurahMeta, FfiCatalogRewayahStream) -> Unit,
 ) {
@@ -129,8 +130,8 @@ internal fun ReciterSurahTableRow(
                         onAddToPlaylist = { playlistPickerTarget = surah },
                         // As [downloadOrRemove] decides, which is not always what the row's badge says.
                         isDownloaded = downloadForPlayback(surah.id, stream.id) != null,
-                        isDownloading = surahDownloadProgress(surah.id, stream.id) != null,
-                        downloadProgress = surahDownloadProgress(surah.id, stream.id),
+                        isDownloading = surahOptionProgress(surah.id, stream.id) != null,
+                        downloadProgress = surahOptionProgress(surah.id, stream.id),
                         onDownloadOrRemove = { downloadOrRemove(surah, stream) },
                         onLearnAboutSurah = { surahInfoId = surah.id },
                         onShare = {

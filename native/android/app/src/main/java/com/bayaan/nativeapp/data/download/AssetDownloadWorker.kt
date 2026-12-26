@@ -57,6 +57,9 @@ interface DownloadCoordinatorBridge {
     fun isRetryScheduled(taskId: String): Boolean = false
     fun isCancelled(taskId: String): Boolean = false
 
+    /** Whether [taskId] was queued with many others, which a surah chosen by itself does not wait for. */
+    fun isInBatch(taskId: String): Boolean = false
+
     /**
      * Changes each time the task is started again (resumed, or downloaded again after it ended).
      * A worker that sees another value than at its start was replaced and must leave the task and
@@ -114,9 +117,8 @@ object DownloadWorkerBridge {
             configuredClient = it
         }
 
-    // One recitation at a time, so the first surahs are playable offline early and streaming
-    // keeps its bandwidth. Fonts and text must not wait behind them.
-    private val audioSlots = Semaphore(1)
+    // Fonts and text must not wait behind the recitations.
+    private val audioQueue = AudioTransferQueue()
     private val otherSlots = Semaphore(4)
     private val taskLocks = ConcurrentHashMap<String, Mutex>()
     private val lastNotificationUpdateMs = AtomicLong(0L)
@@ -126,13 +128,18 @@ object DownloadWorkerBridge {
      * one can still be winding down when its successor starts, and both write the same file.
      */
     internal suspend fun <T> withTransferSlot(spec: DownloadSpec, transfer: suspend () -> T): T {
-        val slots = when (spec.kind) {
-            DownloadKind.SURAH_AUDIO, DownloadKind.ADHKAR_AUDIO -> audioSlots
-            else -> otherSlots
-        }
         val taskLock = taskLocks.getOrPut(spec.taskId) { Mutex() }
-        return taskLock.withLock { slots.withPermit { transfer() } }
+        return taskLock.withLock {
+            when (spec.kind) {
+                DownloadKind.SURAH_AUDIO, DownloadKind.ADHKAR_AUDIO ->
+                    audioQueue.run(spec.taskId, { bridge?.isInBatch(spec.taskId) == true }, transfer)
+                else -> otherSlots.withPermit { transfer() }
+            }
+        }
     }
+
+    /** A recitation that waits with its batch was chosen by itself. */
+    internal fun moveAhead(taskId: String) = audioQueue.moveAhead(taskId)
 
     /** At most one progress update a second for the notification all workers share. */
     internal fun tryClaimNotificationUpdate(nowMs: Long = System.currentTimeMillis()): Boolean {
