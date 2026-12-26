@@ -367,7 +367,6 @@ jobs:
       # Calls, an alarm, headphones, media keys, a lost network. Restarts adb as root, so it comes last.
       - name: Interrupt the app
         if: always() && steps.smoke.outcome != 'skipped'
-        continue-on-error: true
         timeout-minutes: 25
         run: ./scripts/interrupt-android.py "$RUNNER_TEMP/screens"
 
