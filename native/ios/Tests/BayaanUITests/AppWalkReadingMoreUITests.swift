@@ -59,9 +59,14 @@ final class AppWalkReadingMoreUITests: AppWalkReadingCase {
         followLink(to: 255, over: element("verse_action_bookmark"), "the verse sheet")
         tap(element("mushaf_toolbar_search"), "Search in the reader")
         see(element("quick_jump_tab_surah"), "Quick Jump")
-        // The heading of the juz stays above the rows that pass under it.
-        // The list opens at the surah on show, the 14th.
-        scrollTo(element("quick_jump_surah_20"), "surah 20 in the list", bottomMargin: 30, from: 0.6, to: 0.5, swipes: 20)
+        // The heading of the juz stays above the rows that pass under it. With the keyboard up only two rows
+        // show, so no certain surah can be asked for.
+        let window = app.windows.firstMatch
+        for _ in 0..<2 {
+            window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.58))
+                .press(forDuration: 0.05, thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)))
+        }
+        waitForStillScreen()
         shot("pinned-heading")
         followLink(to: 604, over: element("quick_jump_tab_surah"), "Quick Jump")
         report()
@@ -86,9 +91,14 @@ final class AppWalkReadingMoreUITests: AppWalkReadingCase {
                 start(page: page)
                 if page == 1 { choosing("settings_scroll_\(direction)") }
                 turn(.landscapeLeft)
+                // The page is empty while its lines are shaped for the new width, as in RN.
+                let turnedAt = Date()
+                let hasText = waitUntil(20) { pageInk().share > 0.01 }
+                let seconds = Date().timeIntervalSince(turnedAt)
                 waitForStillScreen()
                 shot("\(direction)-page-\(page)")
-                note(pageInk().share > 0.01, "page \(page) starts below the screen, \(direction)")
+                note(hasText, "page \(page) is empty or starts below the screen, \(direction)")
+                note(seconds < 10, "page \(page) stayed empty for \(Int(seconds)) s after the turn, \(direction)")
                 turn(.portrait)
             }
         }
@@ -369,6 +379,8 @@ final class AppWalkReadingMoreUITests: AppWalkReadingCase {
         note(start("Edit (2)").waitForExistence(timeout: 5), "a tap beside the words of The Clear Quran does not choose it")
         if start("Edit (2)").exists {
             tap(start("Edit (2)"), "Edit again")
+            // The second active edition pushed the row down.
+            scrollTo(row, "The Clear Quran again", bottomMargin: 180, from: 0.75, to: 0.6)
             gap.tap()
             tap(start("Done"), "Done again")
         }
