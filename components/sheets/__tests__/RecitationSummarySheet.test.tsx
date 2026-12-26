@@ -29,7 +29,13 @@ jest.mock('@/services/recitation/RecitationLogDatabase', () => ({
   recitationLogDatabase: {dismiss: (flag: unknown) => mockLog.dismiss(flag)},
 }));
 const mockNavigate = jest.fn();
+const mockReader = {open: true};
+const mockPush = jest.fn();
+jest.mock('expo-router', () => ({
+  router: {push: (to: unknown) => mockPush(to)},
+}));
 jest.mock('@/store/mushafNavigationStore', () => ({
+  isReaderOpen: () => mockReader.open,
   useMushafNavigationStore: {
     getState: () => ({navigateTo: mockNavigate}),
   },
@@ -128,7 +134,10 @@ function inSheetFooter(node: TestRenderer.ReactTestInstance): boolean {
   return false;
 }
 
-beforeEach(() => jest.clearAllMocks());
+beforeEach(() => {
+  jest.clearAllMocks();
+  mockReader.open = true;
+});
 
 describe('RecitationSummarySheet', () => {
   it('shows the ayat recited and each possible slip in its own words', async () => {
@@ -163,6 +172,33 @@ describe('RecitationSummarySheet', () => {
       await buttons(r, 'Show')[1].props.onPress();
     });
     expect(mockNavigate).toHaveBeenCalledWith({page: 293, verseKey: '18:6'});
+  });
+
+  it('Show opens the mushaf when no reader is open', async () => {
+    mockReader.open = false;
+    const r = await render(SUMMARY);
+    await act(async () => {
+      await buttons(r, 'Show')[1].props.onPress();
+    });
+    expect(mockPush).toHaveBeenCalledWith({
+      pathname: '/mushaf',
+      params: {surah: '18', ayah: '6'},
+    });
+    expect(mockNavigate).not.toHaveBeenCalled();
+  });
+
+  it('offers no Retry for marks a practice take cannot check', async () => {
+    const r = await render({
+      ...SUMMARY,
+      flags: [],
+      marks: [
+        {surah: 18, ayah: 3, word: 2, kind: 'added', status: 'mistake'},
+        {surah: 18, ayah: 3, word: 3, kind: 'tashkeel', status: 'mistake'},
+        {surah: 18, ayah: 3, word: 4, kind: 'tajweed', status: 'mistake'},
+      ],
+    });
+    expect(buttons(r, 'Show')).toHaveLength(3);
+    expect(buttons(r, 'Retry')).toHaveLength(0);
   });
 
   it('Retry opens a practice take on that ayah', async () => {
@@ -271,7 +307,9 @@ describe('RecitationSummarySheet', () => {
     });
     const shown = texts(r);
     expect(shown).toContain('Shadda · Beta');
-    expect(shown).toContain('A doubled letter (shadda) sounded shortened here.');
+    expect(shown).toContain(
+      'A doubled letter (shadda) sounded shortened here.',
+    );
     expect(shown).toContain('Ghunna · Alpha');
     expect(shown).toContain(
       'Hold the nasal sound (ghunna) a little longer here.',

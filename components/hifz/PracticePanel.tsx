@@ -6,6 +6,7 @@ import {HifzButton, hifzStyles} from '@/components/hifz/HifzUi';
 import {useTheme} from '@/hooks/useTheme';
 import {localizeDigits} from '@/i18n/format';
 import {
+  finishPractice,
   startPractice,
   stopPractice,
 } from '@/services/recitation/practice/PracticeService';
@@ -121,7 +122,7 @@ export function PracticePanel({
         <HifzButton
           kind="secondary"
           label={t('home:hifz.stopListening')}
-          onPress={() => void stopPractice()}
+          onPress={() => void finishPractice()}
         />
       </View>
     );

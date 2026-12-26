@@ -1,4 +1,5 @@
 import type {ExpectedPassage} from '@tilawa/core';
+import type {RecitationStopReason} from '@/services/analytics/events';
 import type {ShownFlag} from '../flags';
 import type {TakeAyah} from '../take';
 
@@ -25,4 +26,6 @@ export interface PracticeVerdict {
   outcome: PracticeOutcome;
   flags: ShownFlag[];
   recited: TakeAyah[];
+  /** Why the take ended. */
+  stopReason?: RecitationStopReason;
 }

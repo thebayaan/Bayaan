@@ -1,3 +1,8 @@
+import {Alert} from 'react-native';
+import {RECITATION_DOWNLOAD_MB} from '@/constants/recitation';
+import i18n from '@/i18n';
+import {formatNumber} from '@/i18n/format';
+import {recitationModelNeedsDownload} from '../engineHost';
 import type {EngineMessage} from '../recitationEngine';
 import {
   PRACTICE_IDLE,
@@ -28,8 +33,10 @@ import type {PracticeTarget} from './types';
 export const PRACTICE_TIMEOUT_MS = 25_000;
 /** No practice take runs longer than this. */
 export const PRACTICE_MAX_MS = 3 * 60 * 1000;
-/** After the last expected ayah, let the engine settle before stopping. */
-export const COMPLETE_GRACE_MS = 1_200;
+/** After the last expected word is reached, let it be said out. */
+export const COMPLETE_GRACE_MS = 3_000;
+/** Once placed, this long with no newly followed word ends the take. */
+export const SILENCE_MS = 10_000;
 
 const START_ERRORS: Record<SessionErrorStage, PracticeErrorCode> = {
   permission: 'permission',
@@ -44,6 +51,10 @@ interface PracticeRun {
   builder: TakeBuilder | null;
   dismissed: ReadonlySet<string>;
   placed: boolean;
+  /** The last word followed, and whether an interruption holds the take. */
+  word: string | null;
+  paused: boolean;
+  /** Waits for something to be placed, then for the next word. */
   timeout: ReturnType<typeof setTimeout> | null;
   cap: ReturnType<typeof setTimeout> | null;
   grace: ReturnType<typeof setTimeout> | null;
@@ -77,6 +88,13 @@ function armTimeout(run: PracticeRun): void {
     () => stopIfOurs(run, 'not_found'),
     run.target.timeoutMs ?? PRACTICE_TIMEOUT_MS,
   );
+}
+
+function armSilence(run: PracticeRun): void {
+  if (run.timeout) clearTimeout(run.timeout);
+  run.timeout = null;
+  if (run.paused) return;
+  run.timeout = setTimeout(() => stopIfOurs(run, 'completed'), SILENCE_MS);
 }
 
 /** The ayah that ends the target: the passage's last, or any accepted one. */
@@ -114,11 +132,14 @@ function handlersFor(run: PracticeRun): SessionHandlers {
         );
         break;
       case 'paused':
+        run.paused = true;
         if (run.timeout) clearTimeout(run.timeout);
         run.timeout = null;
         break;
       case 'resumed':
-        if (!run.placed) armTimeout(run);
+        run.paused = false;
+        if (run.placed) armSilence(run);
+        else armTimeout(run);
         break;
       case 'off':
         clearTimers(run);
@@ -156,27 +177,34 @@ function handlersFor(run: PracticeRun): SessionHandlers {
 
   function onEvent(msg: EngineMessage): void {
     if (run.builder) run.builder = takeEvent(run.builder, msg, Date.now());
-    const placed =
-      msg.type === 'word_progress' || msg.type === 'verse_match'
-        ? {surah: msg.surah, ayah: msg.ayah}
-        : null;
-    if (!placed) return;
-    if (!run.placed) {
-      run.placed = true;
-      if (run.timeout) clearTimeout(run.timeout);
-      run.timeout = null;
+    if (msg.type !== 'word_progress' && msg.type !== 'verse_match') return;
+    const first = !run.placed;
+    run.placed = true;
+    // A verse_match comes with half its words still to be said, so the take
+    // ends on the last word itself, or once no new word is followed.
+    if (msg.type === 'word_progress') {
+      const word = `${msg.surah}:${msg.ayah}:${msg.word_index}`;
+      if (word !== run.word) {
+        run.word = word;
+        armSilence(run);
+      }
+      // A one-word ayah is at its last word from its first sound, which may
+      // be a long one, so only the silence ends it.
+      if (
+        !run.grace &&
+        msg.total_words > 1 &&
+        msg.word_index >= msg.total_words - 1 &&
+        endsTarget(run.target, msg)
+      ) {
+        run.grace = setTimeout(
+          () => stopIfOurs(run, 'completed'),
+          COMPLETE_GRACE_MS,
+        );
+      }
+    } else if (first) {
+      armSilence(run);
     }
-    if (owns()) setState({current: placed});
-    if (
-      msg.type === 'verse_match' &&
-      endsTarget(run.target, msg) &&
-      !run.grace
-    ) {
-      run.grace = setTimeout(
-        () => stopIfOurs(run, 'completed'),
-        COMPLETE_GRACE_MS,
-      );
-    }
+    if (owns()) setState({current: {surah: msg.surah, ayah: msg.ayah}});
   }
 
   function onFinish({messages, reason, listened}: SessionFinish): void {
@@ -194,20 +222,55 @@ function handlersFor(run: PracticeRun): SessionHandlers {
     if (!owns()) return;
     setState({
       status: 'done',
-      verdict: judgePractice(run.target, record, run.dismissed),
+      verdict: {
+        ...judgePractice(run.target, record, run.dismissed),
+        stopReason: reason,
+      },
     });
   }
 
   return {onUpdate, onEvent, onFinish};
 }
 
-/** Listens for `target`, downloading and loading the model first if needed. */
-export async function startPractice(target: PracticeTarget): Promise<void> {
+/**
+ * Practice checks a passage, which only the v0 follower can (Tilawa v5 has no
+ * correction mode), so a reader without that model is asked before it downloads.
+ */
+function confirmDownload(): Promise<boolean> {
+  return new Promise(resolve => {
+    Alert.alert(
+      i18n.t('sheets:practice.download.title'),
+      i18n.t('sheets:practice.download.body', {
+        size: formatNumber(RECITATION_DOWNLOAD_MB),
+      }),
+      [
+        {
+          text: i18n.t('common:actions.cancel'),
+          style: 'cancel',
+          onPress: () => resolve(false),
+        },
+        {
+          text: i18n.t('common:actions.download'),
+          onPress: () => resolve(true),
+        },
+      ],
+      {cancelable: true, onDismiss: () => resolve(false)},
+    );
+  });
+}
+
+/**
+ * Listens for `target`, downloading and loading the model first if needed.
+ * Resolves false when the reader turned the download down.
+ */
+export async function startPractice(target: PracticeTarget): Promise<boolean> {
   const run: PracticeRun = {
     target,
     builder: null,
     dismissed: new Set(),
     placed: false,
+    word: null,
+    paused: false,
     timeout: null,
     cap: null,
     grace: null,
@@ -222,6 +285,20 @@ export async function startPractice(target: PracticeTarget): Promise<void> {
     .catch(error => {
       console.warn('[recitation] could not read dismissed flags', error);
     });
+  // A check that fails goes on: starting the session reports what is wrong.
+  const needsDownload = await recitationModelNeedsDownload('v0').catch(
+    () => false,
+  );
+  if (current !== run) return true;
+  if (needsDownload) {
+    const agreed = await confirmDownload();
+    if (current !== run) return true;
+    if (!agreed) {
+      current = null;
+      setState({...PRACTICE_IDLE, target});
+      return false;
+    }
+  }
   const correction = target.mode === 'correction';
   await startSession(
     {
@@ -235,6 +312,13 @@ export async function startPractice(target: PracticeTarget): Promise<void> {
     },
     handlersFor(run),
   );
+  return true;
+}
+
+/** "Stop listening": ends the take now and judges what was heard. */
+export async function finishPractice(): Promise<void> {
+  if (activeSessionPurpose() !== 'practice') return stopPractice();
+  await stopSession('user');
 }
 
 /** Stops listening and clears the result. Safe to call when idle. */
