@@ -378,6 +378,7 @@ export default function UploadsScreen() {
               r.surahNumber ? getSurahById(r.surahNumber) : undefined,
             getReciter: r =>
               r.reciterId ? getReciterByIdSync(r.reciterId) : undefined,
+            // @ai-start
             getExtraText: r => [
               uploadTitle(r),
               r.originalFilename,
@@ -387,6 +388,7 @@ export default function UploadsScreen() {
                 ? getCustomReciterName(r.customReciterId)
                 : null,
             ],
+            // @ai-end
           })
         : recitations,
     [recitations, searching, query, uploadTitle],

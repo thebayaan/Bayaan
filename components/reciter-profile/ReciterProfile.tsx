@@ -1600,7 +1600,7 @@ const ReciterProfileContent: React.FC<ReciterProfileProps> = ({
                 onLayout={handlePagerLayout} // @ai
                 onContentSizeChange={handlePagerContentSizeChange}
                 // A tap on a search result must not only close the keyboard.
-                keyboardShouldPersistTaps="handled"
+                keyboardShouldPersistTaps="handled" // @ai
                 onScrollBeginDrag={() => {
                   scrollTargetRef.current = null;
                 }}
@@ -1668,7 +1668,7 @@ const ReciterProfileContent: React.FC<ReciterProfileProps> = ({
                               }
                               viewMode={viewMode}
                               sortOption={sortOption}
-                              ranked={!!searchQuery.trim()}
+                              ranked={!!searchQuery.trim()} // @ai
                               getColorForSurah={getColorForSurah}
                               rewayatId={tab.id}
                               tabletMargin={isTablet ? pageMargin : undefined}

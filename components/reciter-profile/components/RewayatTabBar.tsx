@@ -154,7 +154,7 @@ export const RewayatTabBar: React.FC<RewayatTabBarProps> = ({
         horizontal
         showsHorizontalScrollIndicator={false}
         // While searching, a tab takes the first tap, not the keyboard.
-        keyboardShouldPersistTaps="handled"
+        keyboardShouldPersistTaps="handled" // @ai
         contentContainerStyle={styles.tabsRow}>
         {tabs.map((tab, tabIndex) => {
           const {active: activeOpacity, inactive: inactiveOpacity} =
