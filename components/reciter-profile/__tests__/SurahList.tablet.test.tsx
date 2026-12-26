@@ -79,6 +79,7 @@ function render(props: {
   tabletMargin?: number;
   hideTableHeader?: boolean;
   surahs?: typeof SURAHS;
+  ranked?: boolean;
 }) {
   const {surahs: listSurahs = surahs, ...rest} = props;
   let renderer!: TestRenderer.ReactTestRenderer;
@@ -213,5 +214,37 @@ describe('SurahList on iPad', () => {
     expect(allRows[11]).toBe('12:table');
     expect(allRows[113]).toBe('114:table');
     expect(allRows.every(r => r.endsWith(':table'))).toBe(true);
+  });
+});
+
+describe('SurahList under a search', () => {
+  // The test juzData: surahs 1 and 2 are in Juz 1, the rest in Juz 2.
+  const ranked = [SURAHS[0], SURAHS[4], SURAHS[1]];
+  const juzHeaders = (renderer: TestRenderer.ReactTestRenderer) =>
+    renderer.root.findAll(
+      n =>
+        typeof n.type === 'string' &&
+        n.props.children === 'common:labels.juzNumber',
+    );
+
+  it.each([undefined, 24])(
+    'has no Juz headers over ranked results (margin %s)',
+    tabletMargin => {
+      const renderer = render({
+        viewMode: 'list',
+        surahs: ranked,
+        tabletMargin,
+        ranked: true,
+      });
+
+      expect(juzHeaders(renderer)).toHaveLength(0);
+      expect(rows(renderer).map(r => r.split(':')[0])).toEqual(['1', '5', '2']);
+    },
+  );
+
+  it('keeps them for the list in mushaf order', () => {
+    const renderer = render({viewMode: 'list'});
+
+    expect(juzHeaders(renderer)).toHaveLength(2);
   });
 });

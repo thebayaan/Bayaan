@@ -1666,6 +1666,7 @@ const ReciterProfileContent: React.FC<ReciterProfileProps> = ({
                               }
                               viewMode={viewMode}
                               sortOption={sortOption}
+                              ranked={!!searchQuery.trim()}
                               getColorForSurah={getColorForSurah}
                               rewayatId={tab.id}
                               tabletMargin={isTablet ? pageMargin : undefined}
