@@ -792,6 +792,8 @@ impl BayaanEngine {
             return Ok(false);
         }
         self.user_db
+            .settle_listening_history_from_the_future(current_unix_ms())?;
+        self.user_db
             .record_listening_history(entry, increment_plays)?;
         if !is_dismissed && !dismissed.is_empty() {
             self.user_db.delete_preference(DISMISSED_TRACKS_PREF_KEY)?;
