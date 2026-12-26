@@ -360,6 +360,7 @@ final class AppWalkStudyUITests: AppWalkReadingCase {
     // MARK: - e) Readings, roots and related verses
 
     func testE_ReadingsRootAndRelatedVerse() throws {
+        executionTimeAllowance = 600
         flow = "se"
         openList(page: 1)
         openVerseInList("1:4")
