@@ -75,6 +75,7 @@ final class AppWalkListeningUITests: AppWalkCase {
 
     func testC_Queue() {
         flow = "lc"
+        executionTimeAllowance = 600
         openMishary()
         showShortSurahs()
         play(surah: 114)
@@ -86,6 +87,8 @@ final class AppWalkListeningUITests: AppWalkCase {
         // Once the list drew the system's white or black behind the head of the queue.
         for appearance in [XCUIDevice.Appearance.light, .dark] {
             XCUIDevice.shared.appearance = appearance
+            // A busy Mac takes its time.
+            waitUntil(15) { (color(x: 0.01, y: 0.4).reduce(0, +) < 300) == (appearance == .dark) }
             waitForStillScreen()
             shot(appearance == .dark ? "head-dark" : "head-light")
             let paper = color(x: 0.01, y: 0.4).reduce(0, +)
@@ -138,6 +141,7 @@ final class AppWalkListeningUITests: AppWalkCase {
 
     func testD_RepeatAndShuffle() {
         flow = "ld"
+        executionTimeAllowance = 900
         openMishary()
         showShortSurahs()
         play(surah: 112)
@@ -163,7 +167,9 @@ final class AppWalkListeningUITests: AppWalkCase {
         // The short surah of the start may have ended by now.
         let name = element("player_surah_name").label
         scrub(to: 0.9)
-        require(jumpsBack(within: 60), "\(name) to start again with Repeat One")
+        // Shuffle may have brought a long surah.
+        let rest = TimeInterval((lengthSeconds() ?? 0) - (elapsedSeconds() ?? 0)) + 30
+        require(jumpsBack(within: min(max(rest, 60), 600)), "\(name) to start again with Repeat One")
         note(element("player_surah_name").label == name, "Repeat One went on to \(element("player_surah_name").label)")
         shot("repeat-one")
 
@@ -172,7 +178,7 @@ final class AppWalkListeningUITests: AppWalkCase {
         shot("repeat-all")
         scrub(to: 0.9)
         require(
-            waitUntil(60) { element("player_surah_name").label != name },
+            waitUntil(min(max(rest, 60), 600)) { element("player_surah_name").label != name },
             "Repeat All to go on to the next surah"
         )
         requirePlaying("after the change of surah")
