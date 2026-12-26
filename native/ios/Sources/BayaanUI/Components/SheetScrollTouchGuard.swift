@@ -2,9 +2,10 @@ import SwiftUI
 #if os(iOS)
 import UIKit
 
-/// Below iOS 26 a scroll in a system sheet that starts on a button also presses the button. This cancels the
-/// press as soon as something scrolls under the finger or the sheet itself moves. A cover of the whole screen
-/// does not have the fault and is left alone, as are controls and recognizers of UIKit.
+/// A scroll in a system sheet that starts on a button can also press the button: every time below iOS 26, and on
+/// iOS 26 now and then where a list is at its end. This cancels the press as soon as something scrolls under the
+/// finger or the sheet itself moves. A cover of the whole screen does not have the fault and is left alone, as are
+/// controls and recognizers of UIKit.
 struct SheetScrollTouchGuard: UIViewRepresentable {
     func makeUIView(context _: Context) -> SheetScrollTouchGuardView { SheetScrollTouchGuardView() }
     func updateUIView(_: SheetScrollTouchGuardView, context _: Context) {}
@@ -22,7 +23,6 @@ final class SheetScrollTouchGuardView: UIView {
 
     override func didMoveToWindow() {
         super.didMoveToWindow()
-        if #available(iOS 26.0, *) { return }
         guard let window else { return }
         SheetScrollTouchCanceller.install(on: window)
     }

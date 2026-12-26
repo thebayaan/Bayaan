@@ -389,7 +389,7 @@ extension AppWalkBrowseUITests {
         require(searchField.value as? String == "Ab", "the words kept, not '\(searchField.value ?? "")'")
     }
 
-    // MARK: - Swipes in sheets below iOS 26
+    // MARK: - Swipes in sheets
 
     /// A swipe through the Mushaf settings that starts on a font must not choose that font.
     func testS_SwipesInASheetChooseNothing() {
