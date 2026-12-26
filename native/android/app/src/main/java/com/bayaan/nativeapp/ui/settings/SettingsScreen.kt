@@ -664,8 +664,8 @@ internal fun SettingsHubPhoneContent(
         // Privacy (Analytics Opt-Out)
         PhoneHubSection(title = strings.get("settings:index.analytics.section")) {
             SettingsToggleRow(
-                title = strings.get("settings:index.analytics.title"),
-                subtitle = strings.format("settings:index.analytics.description", appNameParams),
+                title = strings.get("native:analytics.title"),
+                subtitle = strings.format("native:analytics.description", appNameParams),
                 icon = SettingsVectors.BarChart2,
                 iconSize = 20.dp,
                 switchScale = 0.8f,
