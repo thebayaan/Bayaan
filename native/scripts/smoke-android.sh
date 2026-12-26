@@ -132,10 +132,23 @@ tap_text() {
 
 # switch_tajweed: turns the tajweed colours on or off in the reader's settings, which it closes again.
 switch_tajweed() {
+  local step found=''
   tap_text 'Mushaf settings'
-  adb shell input swipe 540 1900 540 700 400
-  adb shell input swipe 540 1900 540 700 400
-  sleep 1
+  # In small steps: how far the switch is down depends on the sizes of the system.
+  for step in {1..10}; do
+    if adb shell uiautomator dump /data/local/tmp/ui.xml >/dev/null 2>&1 &&
+      adb shell cat /data/local/tmp/ui.xml | grep -qF 'text="Tajweed Coloring"'; then
+      found="$step"
+      break
+    fi
+    adb shell input swipe 540 1700 540 1200 700
+    sleep 1
+  done
+  if [[ -z "$found" ]]; then
+    echo "::error::The reader's settings have no 'Tajweed Coloring'"
+    take_picture 14-no-tajweed-switch
+    failed=1
+  fi
   tap_text 'Tajweed Coloring'
   adb shell input keyevent KEYCODE_BACK
   sleep 1

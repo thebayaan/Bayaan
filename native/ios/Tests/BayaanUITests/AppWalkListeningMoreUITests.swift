@@ -80,6 +80,7 @@ final class AppWalkListeningMoreUITests: AppWalkCase {
         var lengths: [Int] = []
         for tab in [Self.kisai, "Hafs"] {
             openMishary(rewayah: tab)
+            showShortSurahs()
             play(surah: 97)
             openPlayer()
             require(surahOnShow == name, "\(name) offline, not \(surahOnShow)")
@@ -151,7 +152,8 @@ final class AppWalkListeningMoreUITests: AppWalkCase {
     private var recitedButton: XCUIElement { element("mushaf_toolbar_play_pause") }
 
     private func recited() -> Int? {
-        guard recitedButton.exists, let value = recitedButton.value as? String,
+        // One look: the button can go away between two questions.
+        guard recitedButton.exists, let value = (try? recitedButton.snapshot())?.value as? String,
               let range = value.range(of: "2:[0-9]+", options: .regularExpression)
         else { return nil }
         return Int(value[range].dropFirst(2))

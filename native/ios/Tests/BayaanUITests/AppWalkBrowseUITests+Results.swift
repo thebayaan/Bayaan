@@ -372,6 +372,39 @@ extension AppWalkBrowseUITests {
         require(searchField.value as? String == "Ab", "the words kept, not '\(searchField.value ?? "")'")
     }
 
+    // MARK: - Swipes in sheets below iOS 26
+
+    /// A swipe through the Mushaf settings that starts on a font must not choose that font.
+    func testS_SwipesInASheetChooseNothing() {
+        flow = "sheet-swipe"
+        launch(["-BayaanOpenURL", "bayaan://quran/2/10", "-BayaanLanguage", "en"])
+        see(readerTitle, "the Mushaf", timeout: 45)
+        tap(button("Mushaf settings"), "the Mushaf settings button")
+        let fonts = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'settings_format_'"))
+        scrollTo(fonts.element(boundBy: 1), "the list of fonts", swipes: 25)
+        let chosen = { fonts.allElementsBoundByIndex.first(where: \.isSelected)?.identifier ?? "none" }
+        let before = chosen()
+        require(before != "none", "a chosen font")
+        for index in 0..<fonts.count {
+            let row = fonts.element(boundBy: index)
+            guard row.exists, row.isHittable, !row.isSelected else { continue }
+            let start = row.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            // Up and back, so that the rows stay on the screen.
+            start.press(forDuration: 0.1, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -110)))
+            waitForStillScreen()
+            require(chosen() == before, "\(before) to stay chosen after a swipe over row \(index), not \(chosen())")
+            let back = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            back.press(forDuration: 0.1, thenDragTo: back.withOffset(CGVector(dx: 0, dy: 110)))
+            waitForStillScreen()
+            require(chosen() == before, "\(before) to stay chosen after the swipe back, not \(chosen())")
+        }
+        // A tap still chooses.
+        let other = fonts.element(boundBy: fonts.element(boundBy: 0).identifier == before ? 1 : 0)
+        tap(other, "another font")
+        require(waitUntil(10) { chosen() != before }, "the tapped font to be chosen")
+        shot("tapped")
+    }
+
     // MARK: - Bars below iOS 26
 
     /// A touch beside the buttons of the floating bars must not reach the list behind them. iOS gives such a

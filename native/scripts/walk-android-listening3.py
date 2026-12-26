@@ -289,38 +289,66 @@ def cache_and_downloads():
 
 def download_all():
     """All surahs of a rewayah: stopped, taken up again, killed in the middle, and complete in the end."""
+    percent = re.compile(r"^\d+%$")
 
-    def rewayah_page():
+    def rewayah_page(name):
         reciter_page()
-        tap(re.compile("^Al-Duri"))
+        listening.tap_rewayah(name)
         time.sleep(2)
         for _ in range(2):
             shell("input swipe 540 900 540 1900 200")
         time.sleep(1)
 
-    network_speed("hsdpa")
-    rewayah_page()
-    tap("Download")
-    find(re.compile(r"^\d+%$"), seconds=30)
+    def start():
+        tap("Download")
+        find(percent, seconds=30)
+
+    def stop():
+        tap(percent)
+        find("Download Stopped", seconds=20)
+        tap("OK")
+
+    def arrived():
+        """How many surahs the list of downloads holds."""
+        counts = [re.match(r"^(\d+) surahs? downloaded$", e.text) for e in elements()]
+        return max((int(count.group(1)) for count in counts if count), default=0)
+
+    # 114 surahs: far too many to arrive while the walk stops and kills.
+    rewayah_page("Hafs")
+    start()
     save("download-all")
-    tap(re.compile(r"^\d+%$"))
-    find("Download Stopped", seconds=20)
-    tap("OK")
-    tap("Download")
-    find(re.compile(r"^\d+%$"), seconds=30)
+    stop()
+    start()
     time.sleep(8)
     shell(f"kill -9 $(pidof {PACKAGE})")
     time.sleep(3)
-    network_speed("full")
     restart()
-    rewayah_page()
-    if shows("Download"):
-        tap("Download")
+    open_tab("Collection")
+    tap_at(scroll_to("Downloads"))
+    wait_for(arrived, 60, "the list of downloads is empty after the restart")
+    before = arrived()
+    wait_for(lambda: arrived() > before, 120, f"the download does not go on after the restart: {before} surahs")
+    print(f"        {before} surahs after the restart, then {arrived()}", flush=True)
+    save("download-all-goes-on")
+    rewayah_page("Hafs")
+    start()
+    stop()
+    open_tab("Settings")
+    tap_at(scroll_to(re.compile("^Storage")))
+    find("Remove all downloads")
+    tap("Remove")
+    find(re.compile("^Are you sure"))
+    tap("Remove")
+    find("All downloads have been removed.")
+
+    # Six surahs, which all arrive.
+    rewayah_page("Al-Duri")
+    tap("Download")
     wait_for(lambda: shows(re.compile("^(Downloaded|Download Complete)$")), 300, "the surahs did not all arrive")
     save("download-all-complete")
     network(False)
     restart()
-    rewayah_page()
+    rewayah_page("Al-Duri")
     x, y = surah_row("Al-Qadr").center
     shell(f"input tap {x} {y}")
     wait_for_title("Al-Qadr")
