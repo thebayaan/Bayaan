@@ -249,6 +249,63 @@ fn ending_the_studio_with_another_command_takes_its_range_off_the_queue() {
 }
 
 #[test]
+fn a_dhikr_leaves_the_verse_range_of_the_quran_player() {
+    type Aimed = fn(&mut UnifiedAudioState) -> UnifiedAudioTransition;
+    // The apps set the repeat mode of every dhikr they start.
+    let at_the_dhikr: [(&str, Aimed); 5] = [
+        ("repeat off", |s| {
+            s.dispatch_command(PlayerCommand::SetRepeatMode {
+                mode: RepeatMode::Off,
+            })
+        }),
+        ("repeat button", UnifiedAudioState::cycle_repeat_mode),
+        ("seek", |s| {
+            s.dispatch_command(PlayerCommand::SeekTo { position_ms: 500 })
+        }),
+        ("next", |s| s.dispatch_command(PlayerCommand::SkipNext)),
+        ("stop", |s| s.dispatch_command(PlayerCommand::Stop)),
+    ];
+    let dhikr = |id: &str| AdhkarItemSpec::new(track(id, AudioSourceKind::Adhkar, 1), 1);
+    for (name, aimed) in at_the_dhikr {
+        let mut state = playing_main(&["a", "b"]);
+        let _ = start_studio(
+            &mut state,
+            AudioSourceKind::Main,
+            (112, 2, 3),
+            Some(ikhlas_numbering()),
+        );
+        let _ = state.sync_position_ms_at(AudioSourceKind::Main, 4_000, Some(10_000), false);
+        let set = state.repeat_studio_snapshot();
+        let _ = state
+            .start_adhkar_session(
+                "morning",
+                "Morning",
+                vec![dhikr("d1"), dhikr("d2")],
+                0,
+                true,
+            )
+            .expect("session");
+        let _ = aimed(&mut state);
+        let _ = state.sync_position_ms_at(AudioSourceKind::Adhkar, 9_500, Some(20_000), false);
+        assert_eq!(state.repeat_studio_snapshot(), set, "{name}");
+
+        // Back in front, the end of verse 3 leads to the start of verse 2 again.
+        let _ = state.dispatch_command(PlayerCommand::ActivateSource {
+            source: AudioSourceKind::Main,
+        });
+        let played = state.dispatch_command(PlayerCommand::Play);
+        assert_eq!(
+            played.playback_state.repeat_mode,
+            RepeatMode::AyahRange,
+            "{name}"
+        );
+        let _ = state.on_track_ready(AudioSourceKind::Main, DURATION_MS);
+        let t = state.sync_position_ms_at(AudioSourceKind::Main, 9_000, Some(30_000), false);
+        assert_eq!(seeks_to(&t), Some(3_000), "{name}");
+    }
+}
+
+#[test]
 fn verse_playback_goes_on_to_the_next_surah_after_the_studio_is_replaced() {
     let mut state = UnifiedAudioState::new();
     let _ = state.load_queue(AudioSourceKind::Mushaf, vec![verse_track(2, 5)], 0, true);
