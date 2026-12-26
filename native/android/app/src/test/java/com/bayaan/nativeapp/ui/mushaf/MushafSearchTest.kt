@@ -109,7 +109,7 @@ class MushafSearchTest {
             surahs = surahs,
             juzStartPages = (1..30).associateWith { repository.getPageForJuz(it, MushafScript.MADANI_1421) },
             rankSurahs = { source.rankSurahs(it, surahs) },
-            parseJump = { repository.parseSearchJump(it, MushafScript.MADANI_1421) },
+            parseJump = { repository.parseSearchJump(it, MushafScript.MADANI_1421, rewayah) },
             typedVerse = { surah, ayah -> typedVerseTarget(surah, ayah, rewayah, units(surah)) },
             hafsVerse = { surah, ayah -> storedVerseTarget(HafsAnchor(surah.id, ayah), rewayah, units(surah)) },
         )
@@ -236,6 +236,21 @@ class MushafSearchTest {
         }
         // Verses Hafs has no number for.
         assertNotNull(verseOf(commands(session, "5:122", RewayahId.WARSH)))
+    }
+
+    /** Al-Fajr has 30 verses in Hafs and 32 in Warsh. */
+    @Test
+    fun aVerseTypedWithTheNameOfItsSurahIsReadInTheRewayahOnScreen() = withSession("named_verse") { session ->
+        fun opened(query: String, rewayah: RewayahId) =
+            commands(session, query, rewayah).filterIsInstance<MushafSearchCommand.OpenVerse>().singleOrNull()?.target
+        assertEquals(VerseKey(89, 30), opened("al fajr 30", RewayahId.HAFS)?.verseKey)
+        assertNull(opened("al fajr 31", RewayahId.HAFS))
+        for (ayah in listOf(1, 30, 31, 32)) {
+            val byName = opened("al fajr $ayah", RewayahId.WARSH)
+            assertNotNull("$ayah", byName)
+            assertEquals(opened("89:$ayah", RewayahId.WARSH), byName)
+        }
+        assertNull(opened("al fajr 33", RewayahId.WARSH))
     }
 
     // ── Verses of another rewayah ────────────────────────────────────────────
@@ -452,6 +467,15 @@ class MushafSearchTest {
 
     private fun resultsScroll(): Float = composeRule.onNodeWithTag("mushaf_search_results")
         .fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].value()
+
+    @Test
+    fun aVerseBeyondTheHafsCountIsOpenedByTheNameOfItsSurah() = withSession("named_verse_row") { session ->
+        showSearch(session, rewayah = RewayahId.WARSH)
+        type("al fajr 32")
+        composeRule.waitUntil(timeoutMillis = 10_000L) {
+            composeRule.onAllNodesWithText("89:32", substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
 
     @Test
     fun anotherRewayahSaysTheSearchIsInHafs() = withSession("hafs_note") { session ->

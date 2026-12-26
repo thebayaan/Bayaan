@@ -321,7 +321,12 @@ sealed interface SearchJumpTarget {
     data class Page(val pageNumber: Int) : SearchJumpTarget
 
     @Immutable
-    data class Verse(val verseKey: VerseKey, val pageNumber: Int) : SearchJumpTarget
+    data class Verse(
+        val verseKey: VerseKey,
+        val pageNumber: Int,
+        /** The verse by its number in the rewayah that was searched; [verseKey] is its Hafs number. */
+        val rewayahVerse: VerseKey = verseKey,
+    ) : SearchJumpTarget
 
     @Immutable
     data class Surah(val surah: SurahMeta) : SearchJumpTarget
