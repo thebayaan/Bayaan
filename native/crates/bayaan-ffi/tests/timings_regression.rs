@@ -919,6 +919,39 @@ fn a_vote_settled_from_stored_samples_is_not_reported_as_outstanding() {
     assert!(!mapping.needs_set_class);
 }
 
+/// Stored samples settle the vote in the step that ends a surah. The pause that would hold the finished surah for
+/// the download must go then: beside the load the apps take it for "load paused", and the next surah stays silent.
+#[test]
+fn a_surah_whose_vote_is_settled_on_the_device_goes_on_playing() {
+    let dir = TempDir::new("vote_at_surah_end");
+    let engine = open_engine(&dir);
+    load_catalogue(&engine, &[("warsh-set", "Warsh A'n Nafi'")]);
+    // Al-Baqarah has a count of its own in Warsh; Ali 'Imran has 200 verses in both and needs the vote.
+    store_download(&engine, "warsh-set", 2, 285);
+    store_download(&engine, "warsh-set", 3, 200);
+    for (surah, ayahs) in WARSH_SAMPLES {
+        store_download(&engine, "warsh-set", surah, ayahs);
+    }
+    let start = engine
+        .mushaf_player_start(mushaf_request("warsh-set", 2, 280))
+        .expect("start");
+    assert!(audio_starts_at(&start).is_some());
+
+    let ended = engine.mushaf_player_on_surah_ended().expect("surah ended");
+    assert_eq!(ended.mushaf_state.current_surah, 3);
+    assert!(audio_starts_at(&ended).is_some(), "{:?}", ended.effects);
+    assert!(
+        !ended.effects.iter().any(|e| matches!(
+            e,
+            FfiUnifiedAudioEffect::MushafPlayer {
+                effect: FfiMushafPlayerEffect::PausePlayer
+            }
+        )),
+        "{:?}",
+        ended.effects
+    );
+}
+
 /// Quraysh with 3 entries fits neither count, whatever the rest of the set does.
 #[test]
 fn a_surah_the_vote_cannot_help_never_asks_for_one() {

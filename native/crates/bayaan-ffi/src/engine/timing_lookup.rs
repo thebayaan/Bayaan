@@ -57,6 +57,35 @@ pub(super) fn to_mushaf_timings(rows: Vec<RawAyahTimestamp>) -> Vec<MushafAyahTi
 }
 // @ai-end
 
+/// `completed` settled at once the vote that `waiting` asks samples for, so its effects take the place of
+/// `FetchTimingVoteSamples`. The hand-over effects of `waiting` stay, but not the pause that held the finished
+/// surah for the wait: beside a `LoadSurahAudio` the apps read it as "load paused".
+fn settled_without_waiting(
+    waiting: UnifiedAudioTransition,
+    mut completed: UnifiedAudioTransition,
+) -> UnifiedAudioTransition {
+    let loads_audio = completed.effects.iter().any(|e| {
+        matches!(
+            e,
+            UnifiedAudioEffect::MushafPlayer(MushafPlayerEffect::LoadSurahAudio { .. })
+        )
+    });
+    let mut effects = waiting.effects;
+    effects.retain(|e| match e {
+        UnifiedAudioEffect::MushafPlayer(MushafPlayerEffect::FetchTimingVoteSamples { .. }) => {
+            false
+        }
+        UnifiedAudioEffect::MushafPlayer(MushafPlayerEffect::PausePlayer) => !loads_audio,
+        _ => true,
+    });
+    effects.append(&mut completed.effects);
+    completed.effects = effects;
+    let mut notices = waiting.notices;
+    notices.append(&mut completed.notices);
+    completed.notices = notices;
+    completed
+}
+
 impl BayaanEngine {
     pub(super) fn get_or_build_rewayah_units(
         &self,
@@ -534,30 +563,11 @@ impl BayaanEngine {
         };
 
         if let Some(verdict) = local_verdict {
-            let mut completed = {
+            let completed = {
                 let mut audio = lock_state(&self.audio, "audio")?;
                 audio.mushaf_complete_timing_vote(&rewayat_id, verdict)
             };
-            // Preserve any handover/pause/session effects from the triggering transition while
-            // replacing `FetchTimingVoteSamples` with the activated surah's effects.
-            let mut merged_effects: Vec<UnifiedAudioEffect> = transition
-                .effects
-                .into_iter()
-                .filter(|e| {
-                    !matches!(
-                        e,
-                        UnifiedAudioEffect::MushafPlayer(
-                            MushafPlayerEffect::FetchTimingVoteSamples { .. }
-                        )
-                    )
-                })
-                .collect();
-            merged_effects.extend(completed.effects);
-            completed.effects = merged_effects;
-            let mut merged_notices = transition.notices;
-            merged_notices.extend(completed.notices);
-            completed.notices = merged_notices;
-            return Ok(completed);
+            return Ok(settled_without_waiting(transition, completed));
         }
 
         // Cold cache (< 3 local discriminating surahs): strip already-cached sample surahs
@@ -604,28 +614,11 @@ impl BayaanEngine {
                     now_ms,
                 );
             }
-            let mut completed = {
+            let completed = {
                 let mut audio = lock_state(&self.audio, "audio")?;
                 audio.mushaf_complete_timing_vote(&rewayat_id, TimingSetClass::Unknown)
             };
-            let mut merged_effects: Vec<UnifiedAudioEffect> = transition
-                .effects
-                .into_iter()
-                .filter(|e| {
-                    !matches!(
-                        e,
-                        UnifiedAudioEffect::MushafPlayer(
-                            MushafPlayerEffect::FetchTimingVoteSamples { .. }
-                        )
-                    )
-                })
-                .collect();
-            merged_effects.extend(completed.effects);
-            completed.effects = merged_effects;
-            let mut merged_notices = transition.notices;
-            merged_notices.extend(completed.notices);
-            completed.notices = merged_notices;
-            return Ok(completed);
+            return Ok(settled_without_waiting(transition, completed));
         }
         Ok(transition)
     }
