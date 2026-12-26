@@ -11,6 +11,7 @@
  */
 
 import {SURAHS} from '@/data/surahData';
+import {PAGE_COUNT} from '@/services/mushaf/mushafLineLayout';
 import {rankSurahs} from '@/utils/search/catalog';
 import {normalizeSearchText} from '@/utils/search/normalize';
 import type {RangePickerNumbering} from '@/utils/playbackRangePicker';
@@ -22,7 +23,7 @@ function pickerVerseCount(n: RangePickerNumbering, surah: number): number {
   return SURAHS[surah - 1]?.verses_count ?? 1;
 }
 
-export const MUSHAF_PAGE_COUNT = 604;
+export const MUSHAF_PAGE_COUNT = PAGE_COUNT.madani;
 
 // First page of each juz in the 604-page Madani layout.
 export const JUZ_START_PAGES: readonly number[] = [

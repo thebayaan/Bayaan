@@ -159,14 +159,15 @@ let mockReflections = false;
 jest.mock('@/config/branding', () => {
   const actual = jest.requireActual('@/config/branding');
   const base = actual.default ?? actual;
-  // Live getters (a spread would copy them once), so a test can turn the
-  // reflections slot on.
-  const mocked = Object.assign({}, base);
-  Object.defineProperties(mocked, {
+  // Live getters (Object.assign would invoke them eagerly during module init),
+  // so a test can turn the reflections slot on.
+  const mocked = Object.create(base, {
     communityReflectionsProvider: {
+      enumerable: true,
       get: () => (mockReflections ? {} : base.communityReflectionsProvider),
     },
     ayahCommunityReflectionsComponent: {
+      enumerable: true,
       get: () =>
         mockReflections ? () => null : base.ayahCommunityReflectionsComponent,
     },

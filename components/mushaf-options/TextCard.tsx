@@ -26,6 +26,7 @@ import {Collapsible} from './motion';
 import {FoldHeader} from './OptionRows';
 import {PictureTile} from './PictureTile';
 import {QuranText} from './QuranText';
+import {getBundledTranslation} from '@/utils/translationLookup';
 import {ROW_INSET, textAlpha, useOptionStyles} from './optionStyles';
 
 const WEIGHTS: readonly MushafArabicTextWeight[] = ['normal', 'medium', 'bold'];
@@ -271,10 +272,9 @@ function isVerseTextData(value: unknown): value is VerseTextData {
   return typeof value === 'object' && value !== null;
 }
 
-/** Saheeh International for the sample verse (bundled with the app). */
+/** Bundled translation for the sample verse. */
 function sampleTranslation(): string | null {
-  const data: unknown = require('@/data/SaheehInternational.translation-with-footnote-tags.json');
-  return isVerseTextData(data) ? (data[SAMPLE_VERSE]?.t ?? null) : null;
+  return getBundledTranslation(SAMPLE_VERSE, 'clear-quran') || null;
 }
 
 function sampleTransliteration(): string | null {

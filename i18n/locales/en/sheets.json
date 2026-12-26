@@ -728,6 +728,7 @@
       "scripts": {
         "dkV1": "Classic King Fahd Complex print",
         "dkV2": "Modern King Fahd Complex print",
+        "dk1441": "Modern typeface on the 1441H print's lines",
         "indopak": "Subcontinent style",
         "qcfV2": "Modern Madinah print · beta"
       },

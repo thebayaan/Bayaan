@@ -1,7 +1,7 @@
 // @ai-generated
 import {useEffect, useRef} from 'react';
 import {useRoute} from 'expo-router';
-import {SheetManager} from 'react-native-actions-sheet';
+import {showSheet} from '@/components/sheets/sheetControl';
 import {useMushafNavigationStore} from '@/store/mushafNavigationStore';
 import {useMushafPlayerStore} from '@/store/mushafPlayerStore';
 import {
@@ -91,7 +91,7 @@ export function useReaderLinkPage(
     // (VerseActionsSheet): show the options on the target verse's page.
     if (playerOptions) {
       useMushafPlayerStore.setState({currentPage: page});
-      SheetManager.show('mushaf-player-options', {
+      showSheet('mushaf-player-options', {
         payload: {currentPage: page},
       });
     }

@@ -407,8 +407,8 @@ export const MushafPlayerOptionsSheet = (
     if (verseRepeat !== 1 || rangeRepeat !== 1)
       qfMushaf.mushafRepeatSet(
         selectedRewayatId,
-        startVerseKey,
-        endVerseKey,
+        range.start,
+        range.end,
         verseRepeat,
         rangeRepeat,
       );

@@ -51,16 +51,18 @@ import {
   useOptionStyles,
 } from './optionStyles';
 
-type ScriptKey = 'dkV1' | 'dkV2' | 'indopak' | 'qcfV2';
+type ScriptKey = 'dkV1' | 'dkV2' | 'dk1441' | 'indopak' | 'qcfV2';
 const SCRIPTS: readonly {value: MushafRenderer; key: ScriptKey}[] = [
   {value: 'dk_v1', key: 'dkV1'},
   {value: 'dk_v2', key: 'dkV2'},
+  {value: 'dk_1441', key: 'dk1441'},
   {value: 'dk_indopak', key: 'indopak'},
   {value: 'qcf_v2', key: 'qcfV2'},
 ];
 const SCRIPT_KEY: Record<MushafRenderer, ScriptKey> = {
   dk_v1: 'dkV1',
   dk_v2: 'dkV2',
+  dk_1441: 'dk1441',
   dk_indopak: 'indopak',
   qcf_v2: 'qcfV2',
 };

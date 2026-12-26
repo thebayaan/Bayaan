@@ -30,7 +30,7 @@ const mockServing = {
   initialized: true,
 };
 const mockLayout = {facingPages: false};
-const mockGlass = {on: false};
+var mockGlass = {on: false};
 const mockSession = {
   page: null as number | null,
   surahId: null as number | null,
@@ -53,7 +53,10 @@ const mockVertical = {
 };
 /** Every list key the viewer made, in order. */
 const mockKeys: string[] = [];
-const mockNavigation = {setOptions: jest.fn(), addListener: jest.fn()};
+const mockNavigation = {
+  setOptions: jest.fn(),
+  addListener: jest.fn(() => () => {}),
+};
 /** The page turn the viewer hands the playback follow, and the Recent reads
  *  resume and the page jump it hands the search view (shown in search mode). */
 const mockTurns = {
@@ -141,11 +144,17 @@ jest.mock('../constants', () => {
 });
 
 jest.mock('expo-keep-awake', () => ({useKeepAwake: () => undefined}));
+jest.mock('react-native-worklets', () => ({
+  runOnJS: (fn: unknown) => fn,
+}));
 jest.mock('react-native-reanimated', () => {
   const {View: AnimatedView} = jest.requireActual('react-native');
   return {
     __esModule: true,
     default: {View: AnimatedView},
+    Easing: {bezier: () => (v: number) => v, out: (fn: unknown) => fn},
+    cancelAnimation: () => undefined,
+    useReducedMotion: () => false,
     useSharedValue: (value: unknown) => ({value}),
     useAnimatedStyle: () => ({}),
     withTiming: (value: unknown) => value,
@@ -183,9 +192,10 @@ jest.mock('@/hooks/useResponsive', () => ({
 }));
 jest.mock('@/hooks/useGlassProps', () => ({
   get USE_GLASS() {
-    return mockGlass.on;
+    return mockGlass?.on ?? false;
   },
   useGlassColorScheme: () => 'light',
+  useGlassTint: () => undefined,
 }));
 jest.mock('@/hooks/useMushafAutoPageTurn', () => ({
   useMushafAutoPageTurn: (_page: number, turnTo: (page: number) => void) => {
@@ -208,7 +218,9 @@ jest.mock('@/config/branding', () => ({
 jest.mock('react-native-actions-sheet', () => ({
   SheetManager: {show: jest.fn()},
 }));
-jest.mock('expo-glass-effect', () => ({GlassView: () => null}));
+jest.mock('expo-glass-effect', () => ({
+  GlassView: ({children}: {children?: unknown}) => children ?? null,
+}));
 jest.mock('@/components/FrostedView', () => ({FrostedView: () => null}));
 jest.mock('@/components/BackButton', () => ({BackButton: () => null}));
 jest.mock('../MushafSearchView', () => ({
@@ -480,7 +492,7 @@ function glassHeader(): {surah: unknown; meta: string} {
     .at(-1);
   let title!: TestRenderer.ReactTestRenderer;
   act(() => {
-    title = TestRenderer.create(options.headerTitle().props.children);
+    title = TestRenderer.create(options.headerTitle());
   });
   const texts = titleTexts(title.root);
   act(() => title.unmount());
@@ -958,11 +970,19 @@ describe('the header and the share', () => {
   function share(): void {
     const options = mockNavigation.setOptions.mock.calls
       .map(([value]) => value)
-      .filter(value => typeof value.headerRight === 'function')
+      .filter(
+        value =>
+          typeof value.headerRight === 'function' ||
+          typeof value.unstable_headerRightItems === 'function',
+      )
       .at(-1);
+    const element =
+      typeof options.headerRight === 'function'
+        ? options.headerRight()
+        : options.unstable_headerRightItems()[0].element;
     let right!: TestRenderer.ReactTestRenderer;
     act(() => {
-      right = TestRenderer.create(options.headerRight());
+      right = TestRenderer.create(element);
     });
     const [button] = right.root.findAll(
       node =>

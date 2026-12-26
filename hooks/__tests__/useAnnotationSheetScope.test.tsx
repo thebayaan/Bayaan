@@ -1,9 +1,9 @@
-jest.mock('react-native-actions-sheet', () => ({
-  SheetManager: {hide: jest.fn(async () => undefined)},
+jest.mock('@/components/sheets/sheetControl', () => ({
+  hideSheet: jest.fn(async () => undefined),
 }));
 import React from 'react';
 import renderer, {act} from 'react-test-renderer';
-import {SheetManager} from 'react-native-actions-sheet';
+import {hideSheet} from '@/components/sheets/sheetControl';
 import {useAnnotationSheetScope} from '../useAnnotationSheetScope';
 import {useQfSyncStore} from '@/store/qfSyncStore';
 
@@ -18,7 +18,7 @@ test.each(['account-b', null])(
   async accountId => {
     useQfSyncStore.getState().resetForTesting();
     useQfSyncStore.setState({activeAccountId: 'account-a'});
-    jest.mocked(SheetManager.hide).mockClear();
+    jest.mocked(hideSheet).mockClear();
     let screen!: renderer.ReactTestRenderer;
     await act(async () => {
       screen = renderer.create(<Harness />);
@@ -30,7 +30,7 @@ test.each(['account-b', null])(
     );
     expect(retainedGuard()).toBe(false);
     expect(scope.scopeIsCurrent).toBe(false);
-    expect(SheetManager.hide).toHaveBeenCalledWith('verse-actions');
+    expect(hideSheet).toHaveBeenCalledWith('verse-actions');
     await act(async () => screen.unmount());
   },
 );
