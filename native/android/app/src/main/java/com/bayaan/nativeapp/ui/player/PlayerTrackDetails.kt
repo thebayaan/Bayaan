@@ -9,15 +9,18 @@ import com.bayaan.core.ffi.BayaanEngine
 import com.bayaan.core.ffi.FfiCatalogReciter
 import com.bayaan.core.ffi.FfiCatalogRewayahStream
 import com.bayaan.core.ffi.FfiTimingNumberingMode
+import com.bayaan.core.ffi.FfiUserDataDomain
 import com.bayaan.nativeapp.core.BayaanRepository
 import com.bayaan.nativeapp.core.RustQuranMetadata
 import com.bayaan.nativeapp.core.model.AudioSourceKind
 import com.bayaan.nativeapp.core.model.AudioTrack
 import com.bayaan.nativeapp.core.model.RewayahId
 import com.bayaan.nativeapp.i18n.BayaanStrings
+import com.bayaan.nativeapp.ui.components.LocalBayaanRepository
 import com.bayaan.nativeapp.ui.reciters.localizedRecitationStyle
 import com.bayaan.nativeapp.ui.reciters.localizedRewayahShortName
 import com.bayaan.nativeapp.ui.reciters.reciterLocalizedName
+import com.bayaan.nativeapp.ui.reciters.resolveUploadRewayahId
 import com.bayaan.nativeapp.ui.surahs.surahDisplayName
 import com.bayaan.nativeapp.ui.uploads.UploadRecordingType
 import com.bayaan.nativeapp.ui.uploads.UploadType
@@ -40,25 +43,32 @@ internal data class PlayerTrackDetails(
     val reciter: FfiCatalogReciter? = null,
     val recording: FfiCatalogRewayahStream? = null,
     val upload: UserUpload? = null,
+    /** The user's own reciter that [upload] is tagged with. */
+    val customReciterName: String? = null,
 )
 
 internal fun loadTrackDetails(engine: BayaanEngine, track: AudioTrack): PlayerTrackDetails {
-    val reciter = track.reciterId?.takeIf { it.isNotBlank() }
-        ?.let { runCatching { engine.getReciter(it) }.getOrNull() }
+    val upload = uploadIdOf(track.id)?.let { runCatching { engine.getUserUpload(it) }.getOrNull() }
+    val reciterId = if (upload != null) upload.reciterId else track.reciterId
+    val reciter = reciterId?.takeIf { it.isNotBlank() }?.let { runCatching { engine.getReciter(it) }.getOrNull() }
+    val rewayat = reciter?.rewayat.orEmpty()
+    val rewayahId = if (upload != null) resolveUploadRewayahId(upload, rewayat) else track.rewayahId
     return PlayerTrackDetails(
         trackId = track.id,
         reciter = reciter,
-        recording = reciter?.rewayat?.firstOrNull { it.id == track.rewayahId },
-        upload = uploadIdOf(track.id)
-            ?.let { runCatching { engine.getUserUpload(it) }.getOrNull() }
-            ?.let(UserUpload::fromFfi),
+        recording = rewayat.firstOrNull { it.id == rewayahId },
+        upload = upload?.let(UserUpload::fromFfi),
+        customReciterName = upload?.customReciterId?.let { id ->
+            runCatching { engine.listCustomReciters() }.getOrDefault(emptyList()).firstOrNull { it.id == id }?.name
+        },
     )
 }
 
-/** Details of [track], or null until they are read. [revision] reads them again after an edit. */
+/** Details of [track], or null until they are read; those of an own recording follow its tags. */
 @Composable
-internal fun rememberTrackDetails(track: AudioTrack?, revision: Int = 0): PlayerTrackDetails? {
+internal fun rememberTrackDetails(track: AudioTrack?): PlayerTrackDetails? {
     val engine = currentPlayerEngine()
+    val revision = rememberUserDataRevision(LocalBayaanRepository.current, FfiUserDataDomain.UPLOADS)
     val loaded: State<PlayerTrackDetails?> = produceState<PlayerTrackDetails?>(
         null, engine, track?.id, track?.reciterId, track?.rewayahId, revision,
     ) {
@@ -71,10 +81,15 @@ internal fun rememberTrackDetails(track: AudioTrack?, revision: Int = 0): Player
     return loaded.value?.takeIf { it.trackId == track?.id }
 }
 
-/** The surah of [track]. An own recording has the one of its tags as they are now, not as it was queued with. */
-internal fun shownSurah(track: AudioTrack, details: PlayerTrackDetails?): Int? {
-    val upload = details?.upload ?: return track.surah
-    return upload.surahNumber
+/** [track] as the player shows it: an own recording with its tags as they are now, not as it was queued with. */
+internal fun shownTrack(track: AudioTrack, details: PlayerTrackDetails?): AudioTrack {
+    val upload = details?.upload ?: return track
+    return track.copy(
+        title = upload.displayTitle(upload.surahNumber?.let { RustQuranMetadata.surahById(it)?.name }),
+        surah = upload.surahNumber,
+        reciterId = upload.effectiveReciterKey,
+        rewayahId = details.recording?.id,
+    )
 }
 
 /** Title, reciter and tags of a track in the app language, whatever language it was queued in. */
@@ -93,7 +108,7 @@ internal fun playerTrackText(
     engine: BayaanEngine?,
 ): PlayerTrackText {
     val isUpload = uploadIdOf(track.id) != null
-    val surah = shownSurah(track, details)
+    val surah = shownTrack(track, details).surah
         ?.takeIf { track.source != AudioSourceKind.ADHKAR }
         ?.let(RustQuranMetadata::surahById)
     val upload = details?.upload
@@ -107,7 +122,9 @@ internal fun playerTrackText(
     return PlayerTrackText(
         title = title,
         numberedTitle = if (surah != null) "${strings.formatNumber(surah.id)}. $title" else title,
-        artist = details?.reciter?.let { reciterLocalizedName(it, strings.isRtl) } ?: track.artist,
+        artist = details?.reciter?.let { reciterLocalizedName(it, strings.isRtl) }
+            ?: details?.customReciterName
+            ?: if (upload != null) strings.get("home:home.myRecitations", fallback = "My Recitations") else track.artist,
         tags = tags.filter { it.isNotBlank() },
     )
 }

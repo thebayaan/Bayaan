@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import com.bayaan.core.ffi.BayaanEngine
 import com.bayaan.core.ffi.FfiAudioNoticeKind
 import com.bayaan.core.ffi.FfiAudioNoticePreset
+import com.bayaan.core.ffi.FfiCustomReciter
 import com.bayaan.core.ffi.FfiMemoryTier
 import com.bayaan.core.models.LanguageCode as FfiLanguageCode
 import com.bayaan.nativeapp.core.AmbientSound
@@ -87,6 +88,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -690,9 +692,10 @@ class FullPlayerParityTest {
 
     /** The track is a snapshot from when it was queued; it stays in the saved queue over a restart too. */
     @Test
-    fun anUploadIsShownWithTheSurahOfItsTagsAsTheyAreNow() = withEngine { engine, i18n ->
-        val queued = track(2, id = "upload-u1", reciterId = null).copy(title = "Al-Baqarah")
-        fun shown(surah: Int?): Pair<Int?, String> {
+    fun anUploadIsShownWithItsTagsAsTheyAreNow() = withEngine { engine, i18n ->
+        engine.engine.upsertCustomReciter(FfiCustomReciter("own", "Uncle Yusuf", null, 1L))
+        val queued = track(2, id = "upload-u1", reciterId = null).copy(title = "Al-Baqarah", rewayahId = null)
+        fun shown(surah: Int?, reciterId: String?): Pair<AudioTrack, PlayerTrackText> {
             engine.engine.upsertUserUpload(
                 UserUpload(
                     id = "u1",
@@ -700,17 +703,61 @@ class FullPlayerParityTest {
                     originalFilename = "u1.mp3",
                     uploadType = if (surah != null) UploadType.SURAH else null,
                     surahNumber = surah,
+                    customReciterId = reciterId,
                     createdAtMs = 1L,
                     updatedAtMs = 1L,
                 ).toFfi(),
             )
             val details = loadTrackDetails(engine.engine, queued)
-            return shownSurah(queued, details) to
-                playerTrackText(queued, details, i18n.strings.value, engine.engine).numberedTitle
+            return shownTrack(queued, details) to
+                playerTrackText(queued, details, i18n.strings.value, engine.engine)
         }
-        assertEquals(18 to "18. Al-Kahf", shown(18))
-        assertEquals("the surah was taken off", null to "u1", shown(null))
-        assertEquals("not read yet", 2, shownSurah(queued, details = null))
+        val (tagged, text) = shown(18, "own")
+        assertEquals(18, tagged.surah)
+        assertEquals("own", tagged.reciterId)
+        assertEquals("18. Al-Kahf", text.numberedTitle)
+        assertEquals("Uncle Yusuf", text.artist)
+
+        val (untagged, plainText) = shown(null, null)
+        assertNull("the surah was taken off", untagged.surah)
+        assertEquals("u1", plainText.numberedTitle)
+        assertEquals("My Recitations", plainText.artist)
+        assertEquals("not read yet", queued, shownTrack(queued, details = null))
+    }
+
+    /** Header, text, menu and repeat all follow the new tag; the verse times are those of the old surah. */
+    @Test
+    fun anUploadTaggedWhileItPlaysChangesInTheWholePlayer() = withEngine { engine, i18n ->
+        fun save(surah: Int?) = engine.engine.upsertUserUpload(
+            UserUpload(
+                id = "u1",
+                localPath = "u1.mp3",
+                originalFilename = "lesson.mp3",
+                uploadType = if (surah != null) UploadType.SURAH else null,
+                surahNumber = surah,
+                createdAtMs = 1L,
+                updatedAtMs = 1L,
+            ).toFfi(),
+        )
+        save(null)
+        val opened = mutableListOf<Int>()
+        RustBayaanRepository(nativeEngine = engine, ioDispatcher = Dispatchers.Unconfined).use { repository ->
+            composeRule.setContent {
+                Shell(engine, i18n, shell = PlayerShell(openSurahInMushaf = { opened += it })) {
+                    CompositionLocalProvider(LocalBayaanRepository provides repository) {
+                        FullPlayerSheet(playing(track(null, id = "upload-u1", reciterId = null)), PlayerActions(), onDismiss = {})
+                    }
+                }
+            }
+            composeRule.onNodeWithText("Tag this recitation to see surah text and details").assertIsDisplayed()
+            save(112)
+            composeRule.waitUntil(5_000L) {
+                composeRule.onAllNodesWithText("Al-Ikhlas").fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithText("Tag this recitation to see surah text and details").assertDoesNotExist()
+            chooseOption("Open in mushaf")
+            assertEquals(listOf(112), opened)
+        }
     }
 
     @Test
@@ -746,6 +793,9 @@ class FullPlayerParityTest {
                 id = "u1",
                 localPath = "u1.mp3",
                 originalFilename = "lesson.mp3",
+                uploadType = UploadType.SURAH,
+                surahNumber = 36,
+                reciterId = "r",
                 createdAtMs = 1L,
                 updatedAtMs = 1L,
             ).toFfi(),

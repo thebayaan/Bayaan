@@ -4,9 +4,9 @@ import android.content.Context
 import androidx.compose.ui.graphics.Color
 import com.bayaan.core.ffi.BayaanEngine
 import com.bayaan.nativeapp.core.BayaanApplication
-import com.bayaan.nativeapp.core.PlayerUiState
 import com.bayaan.nativeapp.core.RustQuranMetadata
 import com.bayaan.nativeapp.core.model.AudioSourceKind
+import com.bayaan.nativeapp.core.model.AudioTrack
 import com.bayaan.nativeapp.core.model.LanguageCode
 import com.bayaan.nativeapp.core.model.NumberingSystem
 import com.bayaan.nativeapp.core.model.PlaybackStatus
@@ -110,11 +110,9 @@ object PlayerFormat {
         else -> favRewayatId.isNullOrEmpty() || favRewayatId == rewayatId
     }
 
-    /** Whether the player shows the verses of the track in [state]; they may still have no timings. */
-    fun canFollowAlong(state: PlayerUiState): Boolean {
-        val track = state.currentTrack ?: return false
-        return track.surah != null && state.activeSource != AudioSourceKind.ADHKAR
-    }
+    /** Whether the player shows the verses of [track]; they may still have no timings. */
+    fun showsVerses(track: AudioTrack?, source: AudioSourceKind?): Boolean =
+        track?.surah != null && source != AudioSourceKind.ADHKAR
 }
 
 /** Accent of the player's active controls. */

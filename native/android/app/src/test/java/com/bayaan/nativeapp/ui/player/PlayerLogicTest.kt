@@ -209,13 +209,11 @@ class PlayerLogicTest {
     }
 
     @Test
-    fun followAlongAvailabilityRequiresSurahTrack() {
-        val idle = PlayerUiState()
-        assertFalse(PlayerFormat.canFollowAlong(idle))
-        val withTrack = PlayerUiState(currentTrack = track(18), activeSource = AudioSourceKind.MAIN)
-        assertTrue(PlayerFormat.canFollowAlong(withTrack))
-        val adhkar = withTrack.copy(activeSource = AudioSourceKind.ADHKAR)
-        assertFalse(PlayerFormat.canFollowAlong(adhkar))
+    fun versesAreShownForATrackWithASurah() {
+        assertFalse(PlayerFormat.showsVerses(null, null))
+        assertTrue(PlayerFormat.showsVerses(track(18), AudioSourceKind.MAIN))
+        assertFalse(PlayerFormat.showsVerses(track(18).copy(surah = null), AudioSourceKind.MAIN))
+        assertFalse(PlayerFormat.showsVerses(track(18), AudioSourceKind.ADHKAR))
     }
 
     @Test

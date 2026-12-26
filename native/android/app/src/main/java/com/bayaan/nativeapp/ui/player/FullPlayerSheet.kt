@@ -18,7 +18,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.movableContentOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -106,12 +105,17 @@ fun FullPlayerSheet(
     /** The position, for a [state] that comes without it: only the scrubber follows it. */
     positionMs: () -> Long = { state.positionMs },
 ) {
-    val track = state.currentTrack
-    if (track == null) {
+    val queued = state.currentTrack
+    if (queued == null) {
         // Playback was stopped, or the app was restored without its queue: there is nothing to show.
         LaunchedEffect(Unit) { onDismiss() }
         return
     }
+    val details = rememberTrackDetails(queued)
+    val track = shownTrack(queued, details)
+    // After a recording got other tags, the verse times are still those of the surah it was loaded with.
+    val hasVerseTimes = track.surah == queued.surah &&
+        (track.rewayahId == queued.rewayahId || (track.rewayahId == null && !state.isFollowAlongAvailable))
     val colors = Bayaan.colors
     val strings = LocalBayaanStrings.current
     val repository = LocalBayaanRepository.current
@@ -167,14 +171,12 @@ fun FullPlayerSheet(
     var repeatSeed by remember { mutableStateOf<RepeatSeed?>(null) }
     var playlistPick by remember { mutableStateOf<PlaylistPick?>(null) }
     var editedUpload by remember { mutableStateOf<UserUpload?>(null) }
-    var detailsRevision by remember { mutableIntStateOf(0) }
 
     val uploadId = uploadIdOf(track.id)
-    val details = rememberTrackDetails(track, detailsRevision)
-    val surahId = shownSurah(track, details)
+    val surahId = track.surah
     val surahMeta = remember(surahId) { surahId?.let { id -> RustQuranMetadata.surahById(id) } }
     val trackText = rememberPlayerTrackText(track, details, strings)
-    val showsVerses = PlayerFormat.canFollowAlong(state) && repository != null
+    val showsVerses = PlayerFormat.showsVerses(track, state.activeSource) && repository != null
     val followAlongSupported = details?.recording?.hasTimestamps == true || state.isFollowAlongAvailable
     // Without timings the state keeps the verse the track started at, which is not one being recited.
     val recited = remember(
@@ -184,8 +186,9 @@ fun FullPlayerSheet(
         state.timingNumberingMode,
         state.mushafState,
         state.activeChannel,
+        hasVerseTimes,
     ) {
-        if (state.isFollowAlongAvailable) state.recitedVerse() else null
+        if (state.isFollowAlongAvailable && hasVerseTimes) state.recitedVerse() else null
     }
     val reciterId = track.reciterId?.takeIf { it.isNotBlank() }
     // An upload can name a reciter of the user's own, who has no profile.
@@ -208,13 +211,20 @@ fun FullPlayerSheet(
             (state.mushafState.verseRepeatCount.toInt() != 1 ||
                 state.mushafState.rangeRepeatCount.toInt() != 1 ||
                 state.mushafState.rangeStartAyah != null))
+    val tellOtherSurah: () -> Unit = {
+        Toast.makeText(context, strings.get("native:playFromHere.otherSurah"), Toast.LENGTH_SHORT).show()
+    }
     val openRepeatStudio: (RepeatSeed?) -> Unit = { seed ->
-        // Without verse timings a repeat would start and repeat nothing.
-        val canRepeat = followAlongSupported || state.activeChannel == FfiAudioChannel.MUSHAF || repeatStudioActive
-        repeatSeed = seed
-        overlay = overlay.reduce(
-            PlayerOverlayEvent.OpenSheet(if (canRepeat) PlayerSheet.REPEAT_STUDIO else PlayerSheet.FOLLOW_ALONG_INFO),
-        )
+        if (hasVerseTimes) {
+            // Without verse timings a repeat would start and repeat nothing.
+            val canRepeat = followAlongSupported || state.activeChannel == FfiAudioChannel.MUSHAF || repeatStudioActive
+            repeatSeed = seed
+            overlay = overlay.reduce(
+                PlayerOverlayEvent.OpenSheet(if (canRepeat) PlayerSheet.REPEAT_STUDIO else PlayerSheet.FOLLOW_ALONG_INFO),
+            )
+        } else {
+            tellOtherSurah()
+        }
     }
     val configuration = LocalConfiguration.current
     val isTablet = TabletLayout.isTablet(configuration)
@@ -259,13 +269,9 @@ fun FullPlayerSheet(
     }
 
     val latestState by rememberUpdatedState(state)
-    val tellOtherSurah: () -> Unit = {
-        Toast.makeText(context, strings.get("native:playFromHere.otherSurah"), Toast.LENGTH_SHORT).show()
-    }
-    // A verse of the surah before must not be played or repeated in the next one. After a recording got another
-    // surah, the verse times are still those of the surah it was loaded with.
+    // A verse of the surah before must not be played or repeated in the next one.
     val isOfPlayingSurah: (PlayerVerseSelection) -> Boolean = { selection ->
-        (selection.verseKey.surah == surahId && surahId == track.surah)
+        (selection.verseKey.surah == surahId && hasVerseTimes)
             .also { isPlaying -> if (!isPlaying) tellOtherSurah() }
     }
     val playFromVerse: (PlayerVerseSelection) -> Unit = { selection ->
@@ -328,7 +334,7 @@ fun FullPlayerSheet(
             }
             PlayerOption.OPEN_MUSHAF ->
                 if (chosenSurah != null) {
-                    val ayah = state.activeVerseKey?.ayah?.takeIf { isPlaying }
+                    val ayah = state.activeVerseKey?.ayah?.takeIf { isPlaying && hasVerseTimes }
                     val openSurah = shell.openSurahInMushaf
                     if (ayah == null && openSurah != null) {
                         openSurah(chosenSurah)
@@ -352,12 +358,13 @@ fun FullPlayerSheet(
         if (opened.id == track.id) {
             trackOptions
         } else {
-            val openedDetails = rememberTrackDetails(opened, detailsRevision)
+            val openedDetails = rememberTrackDetails(opened)
+            val shown = shownTrack(opened, openedDetails)
             rememberPlayerTrackOptions(
-                track = opened,
-                text = rememberPlayerTrackText(opened, openedDetails, strings),
-                canOpenReciter = reciterOpener(opened, openedDetails) != null,
-                onSelect = { option -> selectOption(option, opened, openedDetails) },
+                track = shown,
+                text = rememberPlayerTrackText(shown, openedDetails, strings),
+                canOpenReciter = reciterOpener(shown, openedDetails) != null,
+                onSelect = { option -> selectOption(option, shown, openedDetails) },
             )
         }
     }
@@ -478,7 +485,7 @@ fun FullPlayerSheet(
             showsVerses && surahId != null && repository != null -> {
                 PlayerQuranView(
                     surahId = surahId,
-                    activeVerse = state.activeVerseKey.takeIf { state.isFollowAlongAvailable },
+                    activeVerse = state.activeVerseKey.takeIf { state.isFollowAlongAvailable && hasVerseTimes },
                     recited = recited,
                     repository = repository,
                     rewayah = trackRewayah,
@@ -715,10 +722,7 @@ fun FullPlayerSheet(
         EditUploadDetails(
             upload = upload,
             repository = rememberUploadsRepository(engine ?: return@let),
-            onSaved = {
-                editedUpload = null
-                detailsRevision += 1
-            },
+            onSaved = { editedUpload = null },
             onDismiss = { editedUpload = null },
         )
     }
