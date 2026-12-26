@@ -217,7 +217,7 @@ PY
 # How much of one processor core the app uses while nobody asks it anything, for AppWalkProcessorUITests.
 # "15-home" is 15 seconds of the screen "home". Prints "percent <n>", or nothing when the app ended meanwhile,
 # and "links <n>", the display links that wait for a glass surface to come into view.
-# Where the app is busy, its threads are recorded, a few times at most: naming the functions takes long.
+# Where the app is far too busy, its threads are recorded once: naming the functions took seven minutes.
 processor() {
   local seconds="${1%%-*}" name="${1#*-}" pid answer
   pid="$(app_pid)"
@@ -245,8 +245,8 @@ PY
   )" || true
   echo "$answer"
   echo "links $(sed -nE 's/.*Bayaan\['"$pid"'[]:].*Display links running: ([0-9]+).*/\1/p' "$OUT/mini-player.log" 2>/dev/null | tail -1 | grep . || echo 0)"
-  if [[ "$answer" =~ ^percent\ ([0-9]+) && "${BASH_REMATCH[1]}" -ge 15 ]] &&
-    [[ "$(find "$OUT" -name 'processor-*.txt' | wc -l)" -lt 4 ]]; then
+  if [[ "$answer" =~ ^percent\ ([0-9]+) && "${BASH_REMATCH[1]}" -ge 40 ]] &&
+    [[ "$(find "$OUT" -name 'processor-*.txt' | wc -l)" -lt 1 ]]; then
     sudo -n spindump "$pid" 3 10 -file "$work/processor.txt" >/dev/null 2>&1 || true
     sudo -n cat "$work/processor.txt" 2>/dev/null |
       awk '/^Process: /{keep = /^Process: +Bayaan /} NR < 40 || keep' >"$OUT/processor-$name.txt" || true
@@ -340,42 +340,10 @@ if [[ "$CLASS" == *Keys* ]]; then
   export TEST_RUNNER_BAYAAN_WALK_SERVER=http://localhost:8099
 fi
 
-# For the round that looks for a pause: after 10 s without a line in the log it writes who uses the Mac and
-# where every thread of the app is, with names. The debugger holds the app for that long.
-record_pauses() {
-  local taken=0 pid quiet file
-  while sleep 2; do
-    [[ "$taken" -lt 12 && -f "$OUT/xcodebuild.log" ]] || continue
-    quiet=$(($(date +%s) - $(stat -f %m "$OUT/xcodebuild.log")))
-    [[ "$quiet" -ge 10 ]] || continue
-    pid="$(ps -Ao pid=,comm= | awk '/\/Bayaan.app\/Bayaan$/ {print $1; exit}')"
-    [[ -n "$pid" ]] || continue
-    # A start is slow as well, and a debugger would disturb it.
-    [[ "$(ps -o etime= -p "$pid" | tr -d ' ')" != 00:[0-3]* ]] || continue
-    taken=$((taken + 1))
-    file="$OUT/pause-$taken.txt"
-    {
-      date +%H:%M:%S
-      uptime
-      ps -Aro pcpu=,pid=,time=,comm= | head -15
-      vm_stat | head -8
-    } >"$file" 2>&1 || true
-    # perl: macOS has no `timeout`.
-    perl -e 'alarm 120; exec @ARGV' xcrun lldb --batch -p "$pid" \
-      -o "thread backtrace all" -o detach >>"$file" 2>&1 </dev/null || true
-    echo "recorded a pause: ${quiet} s without a line in the log, done at $(date +%H:%M:%S) (pause-$taken.txt)"
-    sleep 5
-  done
-}
-
 # A walk only sees that the app does not answer. This keeps what it was doing then: when the app is busy
 # for half a minute, or nothing has been logged for a while, a few seconds of its threads are recorded.
 watch_for_hangs() {
-  if [[ "$CLASS" == *Pause* ]]; then
-    record_pauses
-    return 0
-  fi
-  local busy=0 taken=0 line pid cpu quiet
+  local busy=0 taken=0 line pid cpu quiet load
   while sleep 10; do
     [[ "$taken" -lt 10 ]] || return 0
     line="$(ps -Ao pid=,pcpu=,comm= | grep '/Bayaan.app/Bayaan$' | head -1 || true)"
@@ -388,6 +356,7 @@ watch_for_hangs() {
     [[ ! -e "$work/measuring" ]] || continue
     if [[ "$busy" -ge 3 || "$quiet" -ge 15 ]]; then
       taken=$((taken + 1))
+      load="$(sysctl -n vm.loadavg | awk '{print $2}')"
       # `sample` writes a call graph without a single call here, also as root. XCTest takes spindump too.
       # In the background: naming the functions took minutes and slowed the walk itself down.
       sudo -n taskpolicy -b spindump "$pid" 3 10 -file "$work/busy.txt" >/dev/null 2>&1 || true
@@ -395,7 +364,8 @@ watch_for_hangs() {
       sudo -n cat "$work/busy.txt" 2>/dev/null |
         awk '/^Process: /{keep = /^Process: +(Bayaan|SpringBoard|backboardd) /} NR < 40 || keep' >"$OUT/busy-$taken.txt" || true
       sudo -n rm -f "$work/busy.txt"
-      echo "sampled the app: ${cpu}% busy, ${quiet} s without a line in the log ($(date +%H:%M:%S), busy-$taken.txt)"
+      # A load far above the number of processors means a starved Mac, not a slow app.
+      echo "sampled the app: ${cpu}% busy, ${quiet} s without a line in the log ($(date +%H:%M:%S), busy-$taken.txt, load $load)"
       busy=0
       sleep 20
     fi

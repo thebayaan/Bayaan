@@ -66,6 +66,20 @@ public struct MiniPlayerView: View {
     }
 
     public var body: some View {
+        #if DEBUG
+        // Under test: whether iOS keeps the views in the window when the bar is never handed an empty content.
+        if hostedInBottomAccessory, ProcessInfo.processInfo.arguments.contains("-BayaanMiniPlayerKeepsContent") {
+            ZStack { playerOfTrack }.frame(maxWidth: .infinity, minHeight: 48, maxHeight: 48)
+        } else {
+            playerOfTrack
+        }
+        #else
+        playerOfTrack
+        #endif
+    }
+
+    @ViewBuilder
+    private var playerOfTrack: some View {
         // Adhkar and Mushaf audio only pause the Quran player, which stays here to be resumed.
         if let track = player.mainPlayerTrack {
             let isMainActive = player.isMainPlayerActive
@@ -205,15 +219,14 @@ public struct MiniPlayerView: View {
         #endif
     }
 
-    private func togglePlayback() {
+    private func togglePlayback() { playbackToggle()() }
+
+    /// Pause or Play, as the button shows it now.
+    private func playbackToggle() -> () -> Void {
         let isMainActive = player.isMainPlayerActive
-        let isLoading = isMainActive && player.currentPlaybackStatus == .loading
-        guard !isLoading else { return }
-        if isMainActive, player.isActivelyPlaying {
-            player.dispatch(.pause)
-        } else {
-            player.playMainPlayer()
-        }
+        if isMainActive, player.currentPlaybackStatus == .loading { return {} }
+        if isMainActive, player.isActivelyPlaying { return { player.dispatch(.pause) } }
+        return { player.playMainPlayer() }
     }
 
     @ViewBuilder
@@ -221,11 +234,7 @@ public struct MiniPlayerView: View {
         #if os(iOS)
         if hostedInBottomAccessory, Self.rescuesTaps {
             MiniPlayerTapRescue { fromLeading, width in
-                if Self.isOnPlayButton(fromLeading: fromLeading, width: width) {
-                    togglePlayback()
-                } else {
-                    onTapExpand()
-                }
+                Self.isOnPlayButton(fromLeading: fromLeading, width: width) ? playbackToggle() : onTapExpand
             }
             .allowsHitTesting(false)
             .accessibilityHidden(true)

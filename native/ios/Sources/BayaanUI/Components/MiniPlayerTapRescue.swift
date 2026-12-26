@@ -11,8 +11,9 @@ import UIKit.UIGestureRecognizerSubclass
 /// This view only marks the player's place. The recognizer stays on the window, because the system may build
 /// the accessory anew while the finger is down.
 struct MiniPlayerTapRescue: UIViewRepresentable {
-    /// The tap's place, from 0 at the leading edge to the width of the player.
-    let onMissedTap: (_ fromLeading: CGFloat, _ width: CGFloat) -> Void
+    /// What a tap at this place does now, from 0 at the leading edge to the width of the player. Asked when the
+    /// finger goes down, as the button on show promises it.
+    let actionOfTap: (_ fromLeading: CGFloat, _ width: CGFloat) -> () -> Void
 
     fileprivate static let logger = Logger(subsystem: "com.bayaan.app", category: "MiniPlayer")
     fileprivate static var lastButtonAction = Date.distantPast
@@ -33,13 +34,13 @@ struct MiniPlayerTapRescue: UIViewRepresentable {
 
     func updateUIView(_ view: MiniPlayerPlaceView, context: Context) {
         view.isRightToLeft = context.environment.layoutDirection == .rightToLeft
-        view.onMissedTap = onMissedTap
+        view.actionOfTap = actionOfTap
     }
 }
 
 final class MiniPlayerPlaceView: UIView {
     var isRightToLeft = false
-    var onMissedTap: ((CGFloat, CGFloat) -> Void)?
+    var actionOfTap: ((CGFloat, CGFloat) -> () -> Void)?
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -91,9 +92,7 @@ private final class MiniPlayerTapWatcher: UITapGestureRecognizer, UIGestureRecog
     private struct SeenTouch {
         let begin: Date
         let start: CGPoint
-        let fromLeading: CGFloat
-        let width: CGFloat
-        let act: (CGFloat, CGFloat) -> Void
+        let act: () -> Void
     }
 
     /// Longer than a button takes to act after the finger has left.
@@ -124,10 +123,10 @@ private final class MiniPlayerTapWatcher: UITapGestureRecognizer, UIGestureRecog
         seen = nil
         Task { @MainActor in
             try? await Task.sleep(for: Self.patience)
-            guard MiniPlayerTapRescue.lastButtonAction < touch.begin else { return }
+            guard MiniPlayerTapRescue.lastButtonAction < touch.begin, !isCovered else { return }
             MiniPlayerTapRescue.logger.notice("The mini player missed a tap")
             MiniPlayerTapRescue.lastRescue = Date()
-            touch.act(touch.fromLeading, touch.width)
+            touch.act()
         }
     }
 
@@ -135,22 +134,14 @@ private final class MiniPlayerTapWatcher: UITapGestureRecognizer, UIGestureRecog
 
     func gestureRecognizer(_: UIGestureRecognizer, shouldReceive received: UITouch) -> Bool {
         seen = nil
-        var touchedPlace = places.allObjects.first {
+        // VoiceOver presses the buttons themselves, wherever their views are.
+        guard !UIAccessibility.isVoiceOverRunning, !isCovered else { return false }
+        let touchedPlace = places.allObjects.first {
             $0.isOnShow(in: view) && $0.bounds.contains(received.location(in: $0))
         }
-        #if DEBUG
-        // Under test: whether a player that iOS marks as hidden, while no other is on show, is the one on screen.
-        if touchedPlace == nil, ProcessInfo.processInfo.arguments.contains("-BayaanMiniPlayerCountsHidden"),
-           !places.allObjects.contains(where: { $0.isOnShow(in: view) }) {
-            touchedPlace = places.allObjects.first {
-                $0.window != nil && $0.window === view && $0.bounds.contains(received.location(in: $0))
-            }
-            if touchedPlace != nil { noteTouchWithoutPlayer(received) }
-        }
-        #endif
-        guard let place = touchedPlace, let act = place.onMissedTap else {
+        guard let place = touchedPlace, let action = place.actionOfTap else {
             noteTouchWithoutPlayer(received)
-            return false
+            return seeTouchOnEmptyBar(received)
         }
         let point = received.location(in: place)
         // A tab's button answers for itself.
@@ -163,9 +154,7 @@ private final class MiniPlayerTapWatcher: UITapGestureRecognizer, UIGestureRecog
         seen = SeenTouch(
             begin: Date(),
             start: received.location(in: view),
-            fromLeading: place.isRightToLeft ? width - point.x : point.x,
-            width: width,
-            act: act
+            act: action(place.isRightToLeft ? width - point.x : point.x, width)
         )
         return true
     }
@@ -177,6 +166,40 @@ private final class MiniPlayerTapWatcher: UITapGestureRecognizer, UIGestureRecog
         true
     }
 
+    /// After a start iOS 26 often shows the mini player without having its views in the window: the finger then
+    /// lands on the bar's own empty container, and no button can answer. The container has the player's place.
+    private func seeTouchOnEmptyBar(_ received: UITouch) -> Bool {
+        guard let window = view,
+              !places.allObjects.contains(where: { $0.window != nil }),
+              let player = places.allObjects.first(where: { $0.actionOfTap != nil }),
+              let action = player.actionOfTap,
+              let bar = received.view, !(bar is UIControl), isInTabs(bar),
+              Self.isMiniPlayerBar(bar.convert(bar.bounds, to: window), in: window.bounds)
+        else { return false }
+        var parent = bar.superview
+        while let current = parent {
+            // The tab bar's own views, and whatever a page shows.
+            if current is UITabBar || current is UIScrollView { return false }
+            parent = current.superview
+        }
+        let width = bar.bounds.width
+        let x = received.location(in: bar).x
+        seen = SeenTouch(
+            begin: Date(),
+            start: received.location(in: window),
+            act: action(player.isRightToLeft ? width - x : x, width)
+        )
+        return true
+    }
+
+    /// The bar is a row at the bottom, as high as the player and nearly as wide as the window, or shorter
+    /// between the shrunken tab and Search.
+    static func isMiniPlayerBar(_ frame: CGRect, in window: CGRect) -> Bool {
+        (40...64).contains(frame.height)
+            && frame.width > 150 && frame.width < window.width
+            && frame.minY > window.maxY - 160 && frame.maxY <= window.maxY
+    }
+
     /// Says where the players are when a touch low in the tabs is on none of them, so that a lost tap explains
     /// itself. The tab bar's own taps are among these.
     private func noteTouchWithoutPlayer(_ received: UITouch) {
@@ -184,15 +207,21 @@ private final class MiniPlayerTapWatcher: UITapGestureRecognizer, UIGestureRecog
         let point = received.location(in: window)
         guard point.y > window.bounds.maxY - 160 else { return }
         let players = places.allObjects.map { $0.describe(in: window) }
-        var touched: [String] = []
+        var touched = [received.view.map { NSCoder.string(for: $0.convert($0.bounds, to: window)) } ?? "nothing"]
         var responder: UIResponder? = received.view
-        while let current = responder, touched.count < 5 {
+        while let current = responder, touched.count < 6 {
             touched.append(String(describing: type(of: current)))
             responder = current.next
         }
         MiniPlayerTapRescue.logger.notice(
             "No mini player at \(NSCoder.string(for: point), privacy: .public): \(players, privacy: .public), touched \(touched, privacy: .public)"
         )
+    }
+
+    /// A sheet, an alert or the reader is up, and not on its way out.
+    private var isCovered: Bool {
+        guard let presented = (view as? UIWindow)?.rootViewController?.presentedViewController else { return false }
+        return !presented.isBeingDismissed
     }
 
     /// A sheet, a menu or the full player over the tabs takes its own taps.

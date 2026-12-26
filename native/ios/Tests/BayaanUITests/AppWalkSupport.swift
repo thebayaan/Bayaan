@@ -16,7 +16,10 @@ class AppWalkCase: XCTestCase {
     var findings: [String] = []
     var app: XCUIApplication!
     /// What the app finds in its environment, such as keys.
-    var environment: [String: String] = [:]
+    ///
+    /// `OS_ACTIVITY_DT_MODE`: by itself XCTest has the app copy its log to a terminal that xcodebuild reads, and the app
+    /// stands still while a busy Mac has no time for that. `log stream` gets the log either way.
+    var environment: [String: String] = ["OS_ACTIVITY_DT_MODE": "NO"]
 
     override func setUpWithError() throws {
         continueAfterFailure = false
