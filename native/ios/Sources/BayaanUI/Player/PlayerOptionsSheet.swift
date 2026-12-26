@@ -16,7 +16,8 @@ public struct PlayerOptionsSheet: View {
     public let onSwitchReciter: (() -> Void)?
     public let onJumpToVerse: (VerseKey) -> Void
 
-    @State private var showSurahInfo: Bool
+    /// The surah that "About this surah" was opened for. The queue may go on while it is read.
+    @State private var shownInfo: SurahMeta?
 
     private var localizationEngine: (any BayaanEngineProtocol)? {
         payload?.engine ?? player.ambientMixer.localizationEngine
@@ -47,13 +48,15 @@ public struct PlayerOptionsSheet: View {
         self.player = player
         self.surah = surah
         self.payload = payload
-        self._showSurahInfo = State(initialValue: initialShowInfo)
+        self._shownInfo = State(initialValue: initialShowInfo ? surah : nil)
         self.onShare = onShare
         self.onSwitchReciter = onSwitchReciter
         self.onJumpToVerse = onJumpToVerse
     }
 
     public var body: some View {
+        let showSurahInfo = shownInfo != nil
+        let surah = shownInfo ?? surah
         let track = player.playbackState.currentTrack
         let isLoved = track.map { player.isTrackLoved($0.id) } ?? false
         let isUpload = payload?.isUserUpload ?? false
@@ -258,7 +261,7 @@ public struct PlayerOptionsSheet: View {
                                 FeatherInfoIcon(size: BayaanScale.ms(18), color: theme.text)
                             } action: {
                                 withAnimation(.easeInOut(duration: 0.2)) {
-                                    showSurahInfo = true
+                                    shownInfo = surah
                                 }
                             }
                         }

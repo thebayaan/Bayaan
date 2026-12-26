@@ -15,12 +15,17 @@ final class AppWalkProcessorUITests: AppWalkReadingCase {
         waitUntil(5) { false }
         let slug = name.lowercased().replacingOccurrences(of: "[^a-z]+", with: "-", options: .regularExpression)
         let answer = scriptAnswer("processor-\(seconds)-\(flow)-\(slug)", timeout: 240) ?? ""
-        guard answer.hasPrefix("percent "),
-              let percent = Double(answer.dropFirst(8).trimmingCharacters(in: .whitespacesAndNewlines))
-        else { return note(false, "\(name): not measured, '\(answer.prefix(120))'") }
-        print("memory: processor: \(flow), \(name): \(percent) % of a core")
+        var numbers: [String: Double] = [:]
+        for line in answer.split(separator: "\n") {
+            let parts = line.split(separator: " ").map(String.init)
+            if parts.count == 2 { numbers[parts[0]] = Double(parts[1]) }
+        }
+        guard let percent = numbers["percent"] else { return note(false, "\(name): not measured, '\(answer.prefix(120))'") }
+        let links = Int(numbers["links"] ?? 0)
+        print("memory: processor: \(flow), \(name): \(percent) % of a core, \(links) display links")
         if isInFront { shot(slug) }
         note(percent <= limit, "\(name): \(percent) % of a core, more than \(limit)")
+        note(links == 0, "\(name): \(links) display links wait for a glass surface that does not come into view")
     }
 
     /// Opens each page of the app by its link and measures it.

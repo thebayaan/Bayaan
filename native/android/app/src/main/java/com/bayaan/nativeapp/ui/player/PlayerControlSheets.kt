@@ -25,7 +25,7 @@ import com.bayaan.nativeapp.ui.player.sheets.SleepTimerSheet
 import com.bayaan.nativeapp.ui.player.sheets.SpeedPickerSheet
 import com.bayaan.nativeapp.ui.surahs.surahMeaningOrNull
 
-private class OpenedRepeat(val track: AudioTrack, val surahId: Int, val ayah: Int)
+private class OpenedRepeat(val track: AudioTrack, val surahId: Int, val ayah: Int, val seed: RepeatSeed?)
 
 /** The control sheet that is open over the player, if any. */
 @Composable
@@ -35,7 +35,7 @@ internal fun PlayerControlSheets(
     actions: PlayerActions,
     language: LanguageCode,
     surahId: Int?,
-    repeatSeedState: MutableState<RepeatSeed?>,
+    repeatSeed: RepeatSeed?,
     track: AudioTrack,
     prefs: UserPreferences,
     useTabletOptionsDropdown: Boolean,
@@ -53,7 +53,6 @@ internal fun PlayerControlSheets(
     onDismiss: () -> Unit,
 ) {
     var overlay by overlayState
-    var repeatSeed by repeatSeedState
     when (overlay.sheet) {
         PlayerSheet.SPEED -> {
             SpeedPickerSheet(
@@ -88,11 +87,11 @@ internal fun PlayerControlSheets(
                 state.repeatStudio
             }
             // The verses belong to the surah the sheet was opened for, also when the next one begins meanwhile.
-            val opened = remember { OpenedRepeat(track, surahId ?: 1, currentAyah) }
+            val opened = remember { OpenedRepeat(track, surahId ?: 1, currentAyah, repeatSeed) }
             RepeatStudioSheet(
                 surahId = opened.surahId,
                 currentAyah = opened.ayah,
-                seed = repeatSeed,
+                seed = opened.seed,
                 currentRate = state.playbackRate,
                 repeatStudio = effectiveRepeatState,
                 activeSource = state.activeSource,
@@ -105,10 +104,7 @@ internal fun PlayerControlSheets(
                     actions.onStartRepeatStudio(request, rate)
                 },
                 onStop = actions.onStopRepeatStudio,
-                onDismiss = {
-                    repeatSeed = null
-                    overlay = overlay.reduce(PlayerOverlayEvent.CloseSheet)
-                },
+                onDismiss = { overlay = overlay.reduce(PlayerOverlayEvent.CloseSheet) },
                 language = language,
             )
         }
@@ -159,9 +155,11 @@ internal fun PlayerControlSheets(
             )
         }
         PlayerSheet.ABOUT_SURAH -> {
-            if (surahMeta != null) {
+            // Someone reads it: it stays with its surah when the next one begins.
+            val about = remember { surahMeta }
+            if (about != null) {
                 AboutSurahSheet(
-                    surah = surahMeta,
+                    surah = about,
                     onDismiss = { overlay = overlay.reduce(PlayerOverlayEvent.CloseSheet) },
                 )
             }

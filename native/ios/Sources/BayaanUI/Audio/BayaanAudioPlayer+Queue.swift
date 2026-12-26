@@ -5,9 +5,16 @@ import SwiftUI
 extension BayaanAudioPlayer {
     // MARK: - Rust-Owned Queue Management (Play Next, Add, Reorder, Remove, Jump, Shuffle, Clear)
 
+    /// Whose queue `queueTracks` holds. A verse session of the reader has none, so Main's stays on show.
+    var shownQueueSource: AudioSourceKind {
+        playbackState.activeSource == .mushaf && !mushafState.active ? .mushaf : .main
+    }
+
     public func refreshQueueSnapshot(source: AudioSourceKind? = nil) {
         let target = source ?? playbackState.activeSource ?? .main
         guard target == .main || target == .mushaf else { return }
+        // Its empty queue would hide Main's, which would then be saved without its tracks.
+        guard target == .main || !mushafState.active else { return }
         if let snap = try? engine.audioQueueSnapshot(source: target) {
             queueTracks = snap.tracks
             isShuffled = snap.shuffled
@@ -17,7 +24,7 @@ extension BayaanAudioPlayer {
     func refreshQueueSnapshotIfNeeded(for channel: AudioChannelKind) {
         switch channel {
         case .main: refreshQueueSnapshot(source: .main)
-        case .mushaf where !mushafState.active: refreshQueueSnapshot(source: .mushaf)
+        case .mushaf: refreshQueueSnapshot(source: .mushaf)
         default: break
         }
     }
@@ -49,7 +56,7 @@ extension BayaanAudioPlayer {
 
     public func moveQueueTracks(fromOffsets source: IndexSet, toOffset destination: Int) {
         guard !queueTracks.isEmpty else { return }
-        let targetSource = (playbackState.activeSource == .mushaf) ? AudioSourceKind.mushaf : AudioSourceKind.main
+        let targetSource = shownQueueSource
         if source.count == 1, let from = source.first {
             let destIndex = destination > from ? (destination - 1) : destination
             let clampedDest = min(max(0, destIndex), queueTracks.count - 1)
@@ -61,7 +68,7 @@ extension BayaanAudioPlayer {
                 applyOwnedUnifiedTransition(transition)
                 refreshQueueSnapshot(source: targetSource)
                 if targetSource == .main {
-                    persistMainSessionSnapshot()
+                    persistMainQueue()
                 }
                 return
             }
@@ -81,22 +88,23 @@ extension BayaanAudioPlayer {
         )
         refreshQueueSnapshot(source: targetSource)
         if targetSource == .main {
-            persistMainSessionSnapshot()
+            persistMainQueue()
         }
     }
 
     public func removeQueueTrack(at index: Int) {
         guard queueTracks.indices.contains(index) else { return }
-        let targetSource = (playbackState.activeSource == .mushaf) ? AudioSourceKind.mushaf : AudioSourceKind.main
+        let targetSource = shownQueueSource
         if let transition = try? engine.audioQueueRemove(source: targetSource, index: UInt32(index)) {
             applyOwnedUnifiedTransition(transition)
             refreshQueueSnapshot(source: targetSource)
             if targetSource == .main {
                 syncCuedMainTrack()
-                if queueTracks.isEmpty || playbackState.currentTrack == nil {
+                // A verse session has no current track, and says nothing about Main's queue.
+                if queueTracks.isEmpty || (playbackState.currentTrack == nil && !readerOwnsPlayback) {
                     clearPersistedMainSession()
                 } else {
-                    persistMainSessionSnapshot()
+                    persistMainQueue()
                 }
             }
             return
@@ -106,7 +114,7 @@ extension BayaanAudioPlayer {
 
     public func jumpToQueueIndex(_ index: Int, autoPlay: Bool = true) {
         guard queueTracks.indices.contains(index) else { return }
-        let targetSource = (playbackState.activeSource == .mushaf) ? AudioSourceKind.mushaf : AudioSourceKind.main
+        let targetSource = shownQueueSource
         if let transition = try? engine.audioQueueJumpTo(
             source: targetSource,
             index: UInt32(index),
@@ -145,12 +153,12 @@ extension BayaanAudioPlayer {
     }
 
     public func clearUpNext() {
-        let targetSource = (playbackState.activeSource == .mushaf) ? AudioSourceKind.mushaf : AudioSourceKind.main
+        let targetSource = shownQueueSource
         if let transition = try? engine.audioQueueClearUpNext(source: targetSource) {
             applyOwnedUnifiedTransition(transition)
             refreshQueueSnapshot(source: targetSource)
             if targetSource == .main {
-                persistMainSessionSnapshot()
+                persistMainQueue()
             }
         }
     }
@@ -161,7 +169,7 @@ extension BayaanAudioPlayer {
             applyOwnedUnifiedTransition(transition)
             refreshQueueSnapshot(source: source)
             if source == .main {
-                persistMainSessionSnapshot()
+                persistMainQueue()
             }
         }
     }
@@ -171,7 +179,7 @@ extension BayaanAudioPlayer {
             applyOwnedUnifiedTransition(transition)
             refreshQueueSnapshot(source: source)
             if source == .main {
-                persistMainSessionSnapshot()
+                persistMainQueue()
             }
         }
     }
@@ -182,7 +190,7 @@ extension BayaanAudioPlayer {
             applyOwnedUnifiedTransition(transition)
             refreshQueueSnapshot(source: source)
             if source == .main {
-                persistMainSessionSnapshot()
+                persistMainQueue()
             }
         }
     }

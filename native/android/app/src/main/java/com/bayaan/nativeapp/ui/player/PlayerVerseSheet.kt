@@ -24,8 +24,6 @@ import com.bayaan.nativeapp.ui.verse.VerseActionsSheet
 @Composable
 internal fun PlayerVerseSheet(
     verseSelectionState: MutableState<PlayerVerseSelection?>,
-    overlayState: MutableState<PlayerOverlayState>,
-    repeatSeedState: MutableState<RepeatSeed?>,
     repository: BayaanRepository?,
     trackRewayah: RewayahId?,
     surahMeta: SurahMeta?,
@@ -36,13 +34,12 @@ internal fun PlayerVerseSheet(
     /** False, and said to the user, when the player has gone on to another surah. */
     isOfPlayingSurah: (PlayerVerseSelection) -> Boolean,
     actions: PlayerActions,
-    followAlongSupported: Boolean,
+    /** Opens the repeat settings, or tells why this recording cannot repeat verses. */
+    onRepeat: (RepeatSeed) -> Unit,
     shell: PlayerShell,
     onDismiss: () -> Unit,
 ) {
     var verseSelection by verseSelectionState
-    var overlay by overlayState
-    var repeatSeed by repeatSeedState
     val selected = verseSelection
     if (selected != null && repository != null) {
         val sheetVerse = selected.wordVerseKey ?: selected.verseKey
@@ -91,14 +88,9 @@ internal fun PlayerVerseSheet(
             tajweedEnabled = prefs.tajweedEnabled && sheetRewayah == RewayahId.HAFS,
             onRepeatVerse = { repeatKey ->
                 verseSelection = null
-                if (!isOfPlayingSurah(selected)) {
-                    // Said already.
-                } else if (followAlongSupported) {
+                if (isOfPlayingSurah(selected)) {
                     val verses = selected.hafsKeys.takeIf { repeatKey in it } ?: listOf(repeatKey)
-                    repeatSeed = RepeatSeed(verses.first().ayah, verses.last().ayah, selectedUnit)
-                    overlay = overlay.reduce(PlayerOverlayEvent.OpenSheet(PlayerSheet.REPEAT_STUDIO))
-                } else {
-                    overlay = overlay.reduce(PlayerOverlayEvent.OpenSheet(PlayerSheet.FOLLOW_ALONG_INFO))
+                    onRepeat(RepeatSeed(verses.first().ayah, verses.last().ayah, selectedUnit))
                 }
             },
             onOpenContentSettings = shell.openContentSettings?.let { open ->

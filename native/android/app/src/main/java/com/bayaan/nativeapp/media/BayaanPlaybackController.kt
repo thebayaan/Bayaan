@@ -273,6 +273,9 @@ class BayaanPlaybackController(
     internal var lastMushafRequest: FfiMushafPlaybackRequest? = null
 
     internal var currentSurahMapping: FfiSurahTimingMapping? = null
+
+    /** The active channel, or the one that a word clip or the microphone set aside. */
+    internal var recitationChannel: FfiAudioChannel = FfiAudioChannel.IDLE
     internal var activeReciterRewayahName: String? = null
     internal var wordTimingsByVerseKey: Map<String, List<FfiWordTimingSegment>> = emptyMap()
     internal val inFlightTimingVotes: MutableSet<String> = mutableSetOf()
@@ -687,6 +690,7 @@ class BayaanPlaybackController(
             handleCommand(command)
             applySavedTransport()
             saveAfterCommand(command, sourceBefore)
+            saveQueueSetAside(command)
         }
     }
 

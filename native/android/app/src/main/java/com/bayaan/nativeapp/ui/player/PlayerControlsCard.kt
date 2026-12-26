@@ -22,7 +22,6 @@ import com.bayaan.nativeapp.core.PlayerUiState
 import com.bayaan.nativeapp.core.model.LanguageCode
 import com.bayaan.nativeapp.core.model.NumberingSystem
 import com.bayaan.nativeapp.core.model.UserPreferences
-import com.bayaan.nativeapp.ui.player.sheets.RepeatSeed
 import com.bayaan.nativeapp.ui.player.sheets.SleepTimerOptions
 import com.bayaan.nativeapp.ui.theme.Bayaan
 import com.bayaan.nativeapp.ui.theme.BayaanDimens
@@ -46,12 +45,11 @@ internal fun PlayerControlsCard(
     language: LanguageCode,
     repeatStudioActive: Boolean,
     repository: BayaanRepository?,
-    repeatSeedState: MutableState<RepeatSeed?>,
+    onRepeatStudioPress: () -> Unit,
     handleFollowAlongPress: () -> Unit,
 ) {
     val colors = Bayaan.colors
     var overlay by overlayState
-    var repeatSeed by repeatSeedState
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(BayaanDimens.PlayerOverlayRadius),
@@ -114,10 +112,7 @@ internal fun PlayerControlsCard(
                 onSpeedPress = { overlay = overlay.reduce(PlayerOverlayEvent.OpenSheet(PlayerSheet.SPEED)) },
                 onSelectPlaybackRate = actions.onSetPlaybackRate,
                 onRepeatTap = actions.onCycleRepeatMode,
-                onRepeatStudioPress = {
-                    repeatSeed = null
-                    overlay = overlay.reduce(PlayerOverlayEvent.OpenSheet(PlayerSheet.REPEAT_STUDIO))
-                },
+                onRepeatStudioPress = onRepeatStudioPress,
                 onSleepTimerPress = {
                     overlay = overlay.reduce(PlayerOverlayEvent.OpenSheet(PlayerSheet.SLEEP_TIMER))
                 },
