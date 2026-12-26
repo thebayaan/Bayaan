@@ -15,6 +15,7 @@ extension BayaanAudioPlayer {
         executeUnifiedPlayerEffects(transition, resetLastEffectsWhenEmpty: false)
         reloadTimestampsIfTrackChanged(for: transition)
         syncCarAyahLabel()
+        takeWaitingCue()
     }
 
     /// Synchronously applies a player-originated [`UnifiedAudioTransition`] with strict M3 ordering:
@@ -34,6 +35,8 @@ extension BayaanAudioPlayer {
         executeUnifiedPlayerEffects(transition, resetLastEffectsWhenEmpty: true)
         reloadTimestampsIfTrackChanged(for: transition)
         syncCarAyahLabel()
+        // Main can come back without a command, such as when a verse range ends by itself.
+        takeWaitingCue()
     }
 
     /// Reloads Follow-Along timestamps whenever a `.main` transition advances or skips to a new

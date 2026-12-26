@@ -217,6 +217,92 @@ final class ListeningAudioHandoverTests: XCTestCase {
         }
     }
 
+    private enum InFront: CaseIterable { case dhikrThatEnds, dhikrStopped, versesStopped, versesThatEnd, microphone }
+
+    /// Something else is in front, and a surah heard up to 250 s has become the first of an empty queue.
+    @MainActor
+    private func queueSurahLeftAt250s(
+        behind front: InFront,
+        defaults: UserDefaults
+    ) throws -> (player: BayaanAudioPlayer, backend: HandoverBackend, comeBack: () throws -> Void) {
+        let engine = try UniFfiBayaanEngine.inMemory()
+        _ = try engine.loadRecitersJson(Self.recitersJson)
+        let surah = track("rec-rw-hafs-2")
+        let (earlier, _, _) = try makePlayer(engine: engine)
+        earlier.loadQueue(source: .main, tracks: [surah])
+        earlier.audioBackendDidBecomeReady(durationMs: 600_000)
+        earlier.dispatch(.seekTo(positionMs: 250_000))
+        earlier.flushListeningProgress(synchronous: true)
+        earlier.stopMainPlayer()
+
+        let (player, backend, coordinator) = try makePlayer(engine: engine, defaults: defaults)
+        let comeBack: () throws -> Void
+        switch front {
+        case .dhikrThatEnds, .dhikrStopped:
+            let dhikr = BayaanCoreModels.AudioTrack(
+                id: "adhkar:1", source: .adhkar, title: "Dhikr", subtitle: "Morning", artist: "Hisnul Muslim",
+                url: "https://example.com/adhkar_1.mp3", durationMs: 10_000
+            )
+            _ = try player.startAdhkarSession(
+                categoryId: "morning-adhkar", categoryTitle: "Morning Adhkar",
+                items: [AdhkarItemSpecModel(track: dhikr, repeatCount: 1)]
+            )
+            comeBack = front == .dhikrStopped
+                ? { player.dispatch(.stop) }
+                : { player.audioBackendDidFinishCurrentItem() }
+        case .versesStopped, .versesThatEnd:
+            player.playVerse(BayaanCoreModels.VerseKey(surah: 36, ayah: 1), surahName: "Ya-Sin", reciterId: "rec")
+            XCTAssertTrue(player.mushafState.active)
+            comeBack = front == .versesStopped
+                ? { _ = try player.mushafStop() }
+                : { for _ in 0..<3 where player.mushafState.active { player.audioBackendDidFinishCurrentItem() } }
+        case .microphone:
+            _ = try coordinator.setMicActive(true, engine: engine)
+            comeBack = { _ = try coordinator.setMicActive(false, engine: engine) }
+        }
+        player.addToQueue([surah, track("t2", surah: 18)])
+        return (player, backend, comeBack)
+    }
+
+    /// Whatever ends, and however: the player comes back with no command of its own.
+    @MainActor
+    func testPlayGoesOnWhereTheSurahWasLeftHoweverTheOtherAudioEnds() throws {
+        for front in InFront.allCases {
+            let defaults = try makeDefaults()
+            let (player, backend, comeBack) = try queueSurahLeftAt250s(behind: front, defaults: defaults)
+            try comeBack()
+            backend.recordedEffects.removeAll()
+            if player.isMainPlayerActive { player.dispatch(.play) } else { player.playMainPlayer() }
+
+            XCTAssertEqual(player.playbackState.currentTrack?.id, "rec-rw-hafs-2", "\(front)")
+            XCTAssertEqual(player.playbackState.positionMs, 250_000, "\(front)")
+            // Loaded there, or loaded there before and only resumed now.
+            for effect in backend.recordedEffects {
+                if case let .loadAndPlay(.main, _, position, _) = effect { XCTAssertEqual(position, 250_000, "\(front)") }
+            }
+            player.audioBackendDidBecomeReady(durationMs: 600_000)
+            player.audioBackendDidUpdatePosition(ms: 251_000, durationMs: 600_000)
+            player.flushListeningProgress(synchronous: true)
+            XCTAssertEqual(player.savedPositionMs(for: track("rec-rw-hafs-2")), 251_000, "\(front)")
+        }
+    }
+
+    /// Picked in the list it starts from its beginning, and the place it waited at is over.
+    @MainActor
+    func testAPickInUpNextEndsTheWaitingPlace() throws {
+        for front in [InFront.dhikrThatEnds, .versesStopped] {
+            let (player, _, _) = try queueSurahLeftAt250s(behind: front, defaults: try makeDefaults())
+            player.jumpToQueueIndex(0)
+            player.audioBackendDidBecomeReady(durationMs: 600_000)
+            XCTAssertEqual(player.playbackState.positionMs, 0, "\(front)")
+            player.audioBackendDidUpdatePosition(ms: 5_000, durationMs: 600_000)
+            player.dispatch(.pause)
+            XCTAssertEqual(player.playbackState.positionMs, 5_000, "\(front)")
+            player.flushListeningProgress(synchronous: true)
+            XCTAssertEqual(player.savedPositionMs(for: track("rec-rw-hafs-2")), 5_000, "\(front)")
+        }
+    }
+
     @MainActor
     func testRepeatIsNotOfferedForVerses() throws {
         let (player, _, _) = try playVerseOverAQueue()
