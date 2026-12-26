@@ -280,6 +280,7 @@ export function MushafOptionsContent({
                 <HighlightsCard
                   open={openCard === 'highlights'}
                   onToggle={toggle('highlights')}
+                  listLike={listLike}
                 />
                 <WordDetailsCard
                   open={openCard === 'words'}
