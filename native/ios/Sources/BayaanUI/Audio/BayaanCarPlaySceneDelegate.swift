@@ -49,6 +49,7 @@ public final class BayaanCarPlaySceneDelegate: UIResponder, CPTemplateApplicatio
     private var upNextTemplate: CPListTemplate?
     private var upNextKey: String?
     private var lovedShown: Bool?
+    private var repeatShown: Bool?
     private var rateShown: Double?
     private var observers: [NSObjectProtocol] = []
     private let remoteCleanup = CarPlayRemoteCleanupBox()
@@ -123,6 +124,7 @@ public final class BayaanCarPlaySceneDelegate: UIResponder, CPTemplateApplicatio
         self.upNextTemplate = nil
         self.upNextKey = nil
         self.lovedShown = nil
+        self.repeatShown = nil
         self.rateShown = nil
         Self.isConnectedToCarPlay = false
 
@@ -751,7 +753,8 @@ public final class BayaanCarPlaySceneDelegate: UIResponder, CPTemplateApplicatio
         case .off, .ayahRange: .off
         }
         center.changeRepeatModeCommand.currentRepeatType = mpRepeat
-        center.changeRepeatModeCommand.isEnabled = true
+        let offersRepeat = player?.offersQueueRepeat ?? true
+        center.changeRepeatModeCommand.isEnabled = offersRepeat
 
         if let playbackRate = player.map({ Double($0.playbackState.playbackRate) }),
            playbackRate > 0,
@@ -770,8 +773,9 @@ public final class BayaanCarPlaySceneDelegate: UIResponder, CPTemplateApplicatio
         nowPlaying.upNextTitle = t("player:queue.upNext", en: "Up Next", ar: "التالي")
         nowPlaying.isAlbumArtistButtonEnabled = !(currentTrack?.reciterId ?? "").isEmpty
 
-        guard lovedShown != isLoved else { return }
+        guard lovedShown != isLoved || repeatShown != offersRepeat else { return }
         lovedShown = isLoved
+        repeatShown = offersRepeat
 
         let rateButton = CPNowPlayingPlaybackRateButton { [weak self] _ in
             guard let self, let player = Self.activePlayer else { return }
@@ -795,7 +799,9 @@ public final class BayaanCarPlaySceneDelegate: UIResponder, CPTemplateApplicatio
             self?.configureNowPlayingTemplate()
         }
 
-        nowPlaying.updateNowPlayingButtons([rateButton, repeatButton, loveButton])
+        nowPlaying.updateNowPlayingButtons(
+            offersRepeat ? [rateButton, repeatButton, loveButton] : [rateButton, loveButton]
+        )
     }
 
     public nonisolated func nowPlayingTemplateUpNextButtonTapped(_ nowPlayingTemplate: CPNowPlayingTemplate) {

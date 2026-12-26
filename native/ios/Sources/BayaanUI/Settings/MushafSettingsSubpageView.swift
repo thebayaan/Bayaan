@@ -97,7 +97,7 @@ public struct MushafSettingsSubpageView: View {
     }
 
     public var body: some View {
-        syncReadingAids(syncPageStyle(syncMushafText(syncReadingTheme(page))))
+        syncSizesAndRecitation(syncReadingAids(syncPageStyle(syncMushafText(syncReadingTheme(page)))))
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("settings_subpage_mushaf_settings")
             .onAppear {
@@ -246,6 +246,36 @@ public struct MushafSettingsSubpageView: View {
             .onChange(of: store.showThemes) { _, next in
                 if settingsStore.showThemes != next {
                     settingsStore.showThemes = next
+                }
+            }
+    }
+
+    /// Sync of the scroll direction, the sizes of the texts under a verse, and the recitation switches.
+    private func syncSizesAndRecitation<Content: View>(_ content: Content) -> some View {
+        content
+            .onChange(of: store.scrollDirection) { _, next in
+                if settingsStore.scrollDirection != next {
+                    settingsStore.scrollDirection = next
+                }
+            }
+            .onChange(of: store.translationFontSizeLevel) { _, next in
+                if settingsStore.translationFontSizeLevel != next {
+                    settingsStore.translationFontSizeLevel = next
+                }
+            }
+            .onChange(of: store.transliterationFontSizeLevel) { _, next in
+                if settingsStore.transliterationFontSizeLevel != next {
+                    settingsStore.transliterationFontSizeLevel = next
+                }
+            }
+            .onChange(of: store.recitationCheckMistakes) { _, next in
+                if settingsStore.recitationCheckMistakes != next {
+                    settingsStore.recitationCheckMistakes = next
+                }
+            }
+            .onChange(of: store.recitationMistakeHaptics) { _, next in
+                if settingsStore.recitationMistakeHaptics != next {
+                    settingsStore.recitationMistakeHaptics = next
                 }
             }
     }

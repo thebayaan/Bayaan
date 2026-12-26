@@ -163,15 +163,19 @@ extension FullPlayerView {
         return track.source == .adhkar || (track.surah == nil && !isUntaggedUpload)
     }
 
-    var supportsSurahControls: Bool {
-        guard let track = currentTrack else { return false }
+    var supportsSurahControls: Bool { Self.supportsSurahControls(currentTrack) }
+
+    static func supportsSurahControls(_ track: AudioTrack?) -> Bool {
+        guard let track else { return false }
         return track.source != .adhkar && track.surah != nil
     }
 
     /// `nil` when there is no page to open: an upload can carry a custom reciter's id.
-    var openableReciterId: String? {
-        guard supportsSurahControls,
-              let reciterId = currentTrack?.reciterId,
+    var openableReciterId: String? { openableReciterId(of: currentTrack) }
+
+    func openableReciterId(of track: AudioTrack?) -> String? {
+        guard Self.supportsSurahControls(track),
+              let reciterId = track?.reciterId,
               (try? engine.reciter(id: reciterId)) != nil
         else { return nil }
         return reciterId

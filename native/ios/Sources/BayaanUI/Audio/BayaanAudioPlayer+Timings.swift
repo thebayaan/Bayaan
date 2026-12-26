@@ -774,7 +774,9 @@ extension BayaanAudioPlayer {
         guard let source = playbackState.activeSource else { return }
         var effectiveDisplayMs = ms
         let unifiedTransition: UnifiedAudioTransition?
-        if repeatStudio.isActive {
+        // The range belongs to the Quran player: a dhikr's position is not one of its places.
+        let followsRepeatStudio = repeatStudio.isActive && source != .adhkar
+        if followsRepeatStudio {
             let nowMs = UInt64(max(0, clockMsProvider()))
             unifiedTransition = try? engine.audioRepeatStudioTick(
                 source: source,
@@ -821,7 +823,7 @@ extension BayaanAudioPlayer {
             if self.lastEffects != executed {
                 self.lastEffects = executed
             }
-            if repeatStudio.isActive {
+            if followsRepeatStudio, repeatStudio.isActive {
                 if unified.playbackState.repeatMode != .ayahRange {
                     repeatStudio.isActive = false
                     pendingRepeatStudioInitialSeekSurah = nil
