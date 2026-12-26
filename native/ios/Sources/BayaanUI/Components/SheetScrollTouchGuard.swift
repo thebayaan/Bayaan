@@ -30,6 +30,9 @@ final class SheetScrollTouchGuardView: UIView {
 
 private final class SheetScrollTouchCanceller: UIPanGestureRecognizer, UIGestureRecognizerDelegate {
     private weak var touched: UIView?
+    /// All that the touched sheet shows. The sheet's own recognizers lie above it.
+    private weak var content: UIView?
+    private var start = CGPoint.zero
 
     static func install(on window: UIWindow) {
         guard !(window.gestureRecognizers ?? []).contains(where: { $0 is SheetScrollTouchCanceller }) else { return }
@@ -46,8 +49,11 @@ private final class SheetScrollTouchCanceller: UIPanGestureRecognizer, UIGesture
         let recognizers = Array(sequence(first: touched, next: \.superview))
             .filter { !($0 is UIWindow) }
             .flatMap { $0.gestureRecognizers ?? [] }
+        let point = location(in: view)
+        let isSideways = ReciterTabs.isSideways(CGSize(width: point.x - start.x, height: point.y - start.y))
         let isScrolling = recognizers.contains {
             $0 is UIPanGestureRecognizer && !Self.isSwiftUI($0) && ($0.state == .began || $0.state == .changed)
+                && !(isSideways && movesOnlyUpAndDown($0))
         }
         guard isScrolling else { return }
         self.touched = nil
@@ -56,6 +62,15 @@ private final class SheetScrollTouchCanceller: UIPanGestureRecognizer, UIGesture
             recognizer.isEnabled = false
             recognizer.isEnabled = true
         }
+    }
+
+    /// The page's scrolling and the pull on the sheet. A sideways finger moves these a little as well, and still
+    /// belongs to a sideways swipe of SwiftUI's, such as the one between a reciter's rewayat.
+    private func movesOnlyUpAndDown(_ recognizer: UIGestureRecognizer) -> Bool {
+        guard let moving = recognizer.view else { return false }
+        if let content, !moving.isDescendant(of: content) { return true }
+        guard let scrollView = moving as? UIScrollView, scrollView.panGestureRecognizer === recognizer else { return false }
+        return scrollView.contentSize.width <= scrollView.bounds.width
     }
 
     /// Buttons and SwiftUI's own gestures, not the scroll views it makes.
@@ -67,8 +82,10 @@ private final class SheetScrollTouchCanceller: UIPanGestureRecognizer, UIGesture
 
     func gestureRecognizer(_: UIGestureRecognizer, shouldReceive received: UITouch) -> Bool {
         touched = nil
-        guard let view = received.view, isInSheet(view) else { return false }
+        guard let view = received.view, let controller = sheet(around: view) else { return false }
         touched = view
+        content = controller.view
+        start = received.location(in: self.view)
         return true
     }
 
@@ -79,13 +96,15 @@ private final class SheetScrollTouchCanceller: UIPanGestureRecognizer, UIGesture
         true
     }
 
-    private func isInSheet(_ view: UIView) -> Bool {
+    private func sheet(around view: UIView) -> UIViewController? {
         var responder: UIResponder? = view
         while let current = responder, !(current is UIViewController) { responder = current.next }
         var controller = responder as? UIViewController
         while let parent = controller?.parent { controller = parent }
-        guard let controller, controller.presentingViewController != nil else { return false }
-        return controller.presentationController is UISheetPresentationController
+        guard let controller, controller.presentingViewController != nil,
+              controller.presentationController is UISheetPresentationController
+        else { return nil }
+        return controller
     }
 }
 #endif
