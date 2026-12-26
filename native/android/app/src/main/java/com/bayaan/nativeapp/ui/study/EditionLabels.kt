@@ -1,5 +1,7 @@
 package com.bayaan.nativeapp.ui.study
 
+import com.bayaan.core.ffi.BayaanEngine
+import com.bayaan.core.ffi.FfiEditionInstallState
 import com.bayaan.nativeapp.core.model.LanguageCode
 import com.bayaan.nativeapp.core.model.TafseerEdition
 import com.bayaan.nativeapp.core.model.TranslationEdition
@@ -13,6 +15,20 @@ internal fun translationDisplayName(strings: BayaanStrings, id: String, catalogN
     "clear-quran" -> strings.get("sheets:translationContent.names.clearQuran", catalogName)
     else -> catalogName
 }
+
+/** The editions whose text is on the phone, by the catalogue; empty when it cannot be read. */
+internal fun BayaanEngine?.installedTranslationIds(): Set<String> = runCatching {
+    this?.listTranslationCatalog(null).orEmpty()
+        .filter { it.installState != FfiEditionInstallState.AVAILABLE }
+        .mapTo(mutableSetOf()) { it.identifier }
+}.getOrDefault(emptySet<String>())
+
+/**
+ * The edition whose text the verses show: the first chosen one that is on the phone, else Saheeh International, as
+ * the verse views fall back. [onDevice] is empty until it is known, and the choice then stands.
+ */
+internal fun shownTranslationId(chosen: List<String>, onDevice: Set<String>): String =
+    chosen.firstOrNull { onDevice.isEmpty() || it in onDevice } ?: "saheeh"
 
 /**
  * The line under the translation switch: whose text the verses show (`mushafSettings.translationSource` with the

@@ -77,6 +77,44 @@ fn rows_the_import_did_not_bring_over_still_fail_verification() {
     assert_eq!(category(&report, "bookmarks"), (3, 2, false));
 }
 
+#[test]
+fn a_category_added_after_the_import_is_not_expected_of_it() {
+    let sb = Sandbox::new();
+    let b = RnV2MigrationBundle {
+        translations_db: Some(sb.db(
+            "translations.db",
+            "CREATE TABLE translation_metadata (identifier TEXT PRIMARY KEY, name TEXT, \
+                english_name TEXT, language TEXT, direction TEXT, downloaded_at INTEGER, \
+                verse_count INTEGER);
+             CREATE TABLE translations (identifier TEXT, verse_key TEXT, surah_number INTEGER, \
+                ayah_number INTEGER, text TEXT);
+             INSERT INTO translation_metadata VALUES ('19', 'P', 'P', 'en', 'ltr', 1, 1);
+             INSERT INTO translations VALUES ('19', '1:1', 1, 1, 'In the name');",
+        )),
+        ..bundle()
+    };
+    let db = migrated(&b);
+    Connection::open(sb.path("translations.db"))
+        .expect("reopen")
+        .execute_batch(
+            "CREATE TABLE translation_footnotes (identifier TEXT, footnote_id TEXT, text TEXT);
+             INSERT INTO translation_footnotes VALUES ('19', '1', 'A note');",
+        )
+        .expect("footnotes");
+    let report = db.verify_rn_v2_migration(&b).expect("verify");
+    assert_eq!(category(&report, "translation_footnotes"), (1, 0, false));
+
+    // What a build from before footnotes recorded.
+    db.set_migration_meta(
+        "migration_v2_imported_counts:offline_editions",
+        r#"{"translation_editions":1,"translation_verses":1}"#,
+    )
+    .expect("old counts");
+    let report = db.verify_rn_v2_migration(&b).expect("verify old");
+    assert!(report.passed, "{:?}", report.mismatches);
+    assert_eq!(category(&report, "translation_footnotes"), (0, 0, true));
+}
+
 /// `TZ` belongs to the whole process, so each zone runs in a child of its own.
 #[test]
 fn dhikr_counts_are_filed_under_the_device_local_day() {

@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 
+use bayaan_content::native_translation_id;
 use bayaan_db::UserDb;
 use bayaan_i18n::{LanguagePreference, resolve_language_preference, supported_languages};
 use bayaan_models::{
@@ -452,7 +453,12 @@ pub(crate) fn hydrate_canonical_settings_from_migrated_prefs(
             any_migrated = true;
         }
         if let Some(tr_id) = parse_pref_str(user_db, "mushaf.selectedTranslationId")? {
-            settings.active_translation_ids = vec![tr_id];
+            let imported: Vec<String> = user_db
+                .list_migrated_translation_editions()?
+                .into_iter()
+                .map(|edition| edition.identifier)
+                .collect();
+            settings.active_translation_ids = vec![native_translation_id(&tr_id, &imported)];
             any_migrated = true;
         }
         if let Some(raw_taf) = user_db.get_preference("tafseer.selectedTafseerId")? {

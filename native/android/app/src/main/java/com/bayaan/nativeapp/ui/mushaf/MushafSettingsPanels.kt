@@ -53,7 +53,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.bayaan.core.ffi.BayaanEngine
-import com.bayaan.core.ffi.FfiEditionInstallState
 import com.bayaan.core.ffi.FfiReadingThemePreviewContent
 import com.bayaan.core.ffi.FfiRewayahTaxonomyEntry
 import com.bayaan.nativeapp.core.BayaanRepository
@@ -66,6 +65,7 @@ import com.bayaan.nativeapp.ui.components.BayaanMushafIcons
 import com.bayaan.nativeapp.ui.settings.SettingsConfirmDialog
 import com.bayaan.nativeapp.ui.settings.SettingsVectors
 import com.bayaan.nativeapp.ui.settings.mushafActualFontSizeSp
+import com.bayaan.nativeapp.ui.study.installedTranslationIds
 import com.bayaan.nativeapp.ui.theme.LocalBayaanColors
 import com.bayaan.nativeapp.ui.theme.ReadingThemeSpec
 import kotlin.math.roundToInt
@@ -104,11 +104,7 @@ internal fun rememberMushafSettingsData(
     val data by produceState(MushafSettingsData(), engine, repository, rewayah, translationId) {
         val fromEngine = withContext(Dispatchers.IO) {
             MushafSettingsData(
-                installedTranslationIds = runCatching {
-                    engine?.listTranslationCatalog(null).orEmpty()
-                        .filter { it.installState != FfiEditionInstallState.AVAILABLE }
-                        .mapTo(mutableSetOf()) { it.identifier }
-                }.getOrDefault(emptySet()),
+                installedTranslationIds = engine.installedTranslationIds(),
                 unavailableRewayat = runCatching {
                     engine?.rewayahTaxonomy().orEmpty().filter { !it.hasTextData }
                 }.getOrDefault(emptyList()),

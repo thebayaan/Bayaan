@@ -57,7 +57,7 @@ jobs:
           # No list, or a very long one (the API stops at 300 files), runs everything.
           count=$(printf '%s\n' "$files" | grep -c . || true)
           has() { [ "$count" -eq 0 ] || [ "$count" -ge 300 ] || printf '%s\n' "$files" | grep -qE "$1"; }
-          shared='^native/(crates|scripts|Cargo)|^\.github/workflows/native\.yml$'
+          shared='^native/(crates|scripts|vendor-data|Cargo)|^\.github/workflows/native\.yml$'
           echo "rust=$(has "$shared" && echo true || echo false)" >> "$GITHUB_OUTPUT"
           echo "android=$(has "$shared|^native/android/" && echo true || echo false)" >> "$GITHUB_OUTPUT"
           echo "ios=$(has "$shared|^native/ios/" && echo true || echo false)" >> "$GITHUB_OUTPUT"
