@@ -17,11 +17,10 @@ fn find_bayaan_data(rel_bayaan: &str) -> Option<PathBuf> {
     let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let wt_root = manifest.parent()?.parent()?;
     let candidate = wt_root.parent()?.parent()?.join("Bayaan").join(rel_bayaan);
-    if candidate.exists() {
-        Some(candidate)
-    } else {
-        None
-    }
+    // Files the React Native app no longer carries are kept in vendor-data/.
+    [candidate, wt_root.join("vendor-data").join(rel_bayaan)]
+        .into_iter()
+        .find(|path| path.exists())
 }
 
 #[test]

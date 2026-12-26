@@ -27,7 +27,7 @@ Thank you for contributing to Bayaan. This guide covers everything you need to g
   - iOS: macOS with Xcode 16+
   - Android: Android Studio with an emulator and JDK 17
 - **Native Rust + Swift / Kotlin app (`native/`):**
-  - Rust 1.89+ (`rustup` with targets `aarch64-apple-ios`, `aarch64-apple-ios-sim` for iOS and `armv7-linux-androideabi`, `aarch64-linux-android`, `i686-linux-android`, `x86_64-linux-android` for Android)
+  - Rust 1.89+ (`rustup` with targets `aarch64-apple-ios`, `aarch64-apple-ios-sim` for iOS and `aarch64-linux-android`, `x86_64-linux-android` for Android)
   - iOS: macOS with Xcode 16+ and `xcodegen` (`brew install xcodegen`)
   - Android: JDK 17, Android SDK 36, NDK r27 (`27.2.12479018`), and `cargo-ndk`
 
@@ -63,6 +63,7 @@ cp .env.example .env
 | `EXPO_PUBLIC_POSTHOG_API_KEY`     | No       | PostHog analytics. Blank = analytics disabled.                                     |
 | `EXPO_PUBLIC_SENTRY_DSN`          | No       | Sentry crash reporting. Blank = Sentry skipped entirely, including build plugin.   |
 | `EXPO_PUBLIC_ANALYTICS_ENABLED`   | No       | `false` to disable all analytics/crash reporting. Defaults to enabled.             |
+| `EXPO_PUBLIC_BAYAAN_QF_ANALYTICS_ENABLED` | No | Set to `false` to disable Quran Foundation analytics. On by default with a Bayaan API URL and key, subject to the user's privacy setting. |
 | `SUPABASE_URL`                    | No       | Legacy — only needed if working on Supabase-dependent features.                    |
 | `SUPABASE_ANON_KEY`               | No       | Legacy — same as above.                                                            |
 
@@ -235,6 +236,7 @@ export const MyComponent: React.FC<MyComponentProps> = ({ title, onPress }) => {
 - Name variables/functions camelCase, components PascalCase, directories lowercase-with-hyphens
 - Import size helpers from `@/utils/scale`, not `react-native-size-matters` (which inflates the UI about 2× on iPad), and choose layouts from the window width class. See [docs/design/ipad-standards.md](docs/design/ipad-standards.md)
 - Put all UI text through `t()` and add it to every shipped language; never branch on a language code. See [docs/i18n/README.md](docs/i18n/README.md)
+- Adding or changing a setting, a user list or other data the user keeps always needs a cross-device sync or migration update in the same PR. Classify every new persisted store or SQLite table as synced or device-only in [docs/architecture/sync-registry.md](docs/architecture/sync-registry.md); a test fails until you do
 
 ### Scripts: common pitfalls
 
@@ -335,6 +337,7 @@ Keep machine-local Claude state ignored: `.claude/settings.local.json`, `schedul
 | RN audio playback engine | `services/audio/ExpoAudioService.ts` |
 | RN audio React bridge | `services/audio/ExpoAudioProvider.tsx` |
 | RN player & download state | `services/player/store/playerStore.ts`, `downloadStore.ts` |
+| What syncs across devices | `docs/architecture/sync-registry.md` |
 | RN Mushaf rendering | `services/mushaf/` + `components/mushaf/` |
 | RN tab & settings screens | `app/(tabs)/`, `app/(tabs)/(d.settings)/` |
 | RN Zustand stores | `store/` (31 modules) |
