@@ -14,6 +14,7 @@ struct MiniPlayerTapRescue: UIViewRepresentable {
     /// What a tap at this place does now, from 0 at the leading edge to the width of the player. Asked when the
     /// finger goes down, as the button on show promises it.
     let actionOfTap: (_ fromLeading: CGFloat, _ width: CGFloat) -> () -> Void
+    let onSwipeUp: () -> Void
 
     fileprivate static let logger = Logger(subsystem: "com.bayaan.app", category: "MiniPlayer")
     fileprivate static var lastButtonAction = Date.distantPast
@@ -35,12 +36,14 @@ struct MiniPlayerTapRescue: UIViewRepresentable {
     func updateUIView(_ view: MiniPlayerPlaceView, context: Context) {
         view.isRightToLeft = context.environment.layoutDirection == .rightToLeft
         view.actionOfTap = actionOfTap
+        view.onSwipeUp = onSwipeUp
     }
 }
 
 final class MiniPlayerPlaceView: UIView {
     var isRightToLeft = false
     var actionOfTap: ((CGFloat, CGFloat) -> () -> Void)?
+    var onSwipeUp: (() -> Void)?
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -108,6 +111,7 @@ private final class MiniPlayerTapWatcher: UITapGestureRecognizer, UIGestureRecog
         watcher.delaysTouchesEnded = false
         watcher.delegate = watcher
         window.addGestureRecognizer(watcher)
+        MiniPlayerSwipeWatcher.add(to: window, besides: watcher)
         return watcher
     }
 
@@ -166,27 +170,32 @@ private final class MiniPlayerTapWatcher: UITapGestureRecognizer, UIGestureRecog
         true
     }
 
-    /// After a start iOS 26 often shows the mini player without having its views in the window: the finger then
-    /// lands on the bar's own empty container, and no button can answer. The container has the player's place.
-    private func seeTouchOnEmptyBar(_ received: UITouch) -> Bool {
-        guard let window = view,
+    /// After a start iOS 26 shows the mini player without having its views in the window: the finger then lands
+    /// on the bar's own empty container, and nothing of the player can answer. The container has its place.
+    func emptyBar(under received: UITouch) -> (bar: UIView, player: MiniPlayerPlaceView)? {
+        guard !UIAccessibility.isVoiceOverRunning, !isCovered,
+              let window = view,
               !places.allObjects.contains(where: { $0.window != nil }),
               let player = places.allObjects.first(where: { $0.actionOfTap != nil }),
-              let action = player.actionOfTap,
               let bar = received.view, !(bar is UIControl), isInTabs(bar),
               Self.isMiniPlayerBar(bar.convert(bar.bounds, to: window), in: window.bounds)
-        else { return false }
+        else { return nil }
         var parent = bar.superview
         while let current = parent {
             // The tab bar's own views, and whatever a page shows.
-            if current is UITabBar || current is UIScrollView { return false }
+            if current is UITabBar || current is UIScrollView { return nil }
             parent = current.superview
         }
+        return (bar, player)
+    }
+
+    private func seeTouchOnEmptyBar(_ received: UITouch) -> Bool {
+        guard let (bar, player) = emptyBar(under: received), let action = player.actionOfTap else { return false }
         let width = bar.bounds.width
         let x = received.location(in: bar).x
         seen = SeenTouch(
             begin: Date(),
-            start: received.location(in: window),
+            start: received.location(in: view),
             act: action(player.isRightToLeft ? width - x : x, width)
         )
         return true
@@ -219,7 +228,7 @@ private final class MiniPlayerTapWatcher: UITapGestureRecognizer, UIGestureRecog
     }
 
     /// A sheet, an alert or the reader is up, and not on its way out.
-    private var isCovered: Bool {
+    var isCovered: Bool {
         guard let presented = (view as? UIWindow)?.rootViewController?.presentedViewController else { return false }
         return !presented.isBeingDismissed
     }
@@ -234,6 +243,45 @@ private final class MiniPlayerTapWatcher: UITapGestureRecognizer, UIGestureRecog
             responder = current.next
         }
         return false
+    }
+}
+
+/// Opens the player for a swipe up on the bar while its views are gone, as the mini player's own swipe does. It
+/// does not follow the finger.
+private final class MiniPlayerSwipeWatcher: UIPanGestureRecognizer, UIGestureRecognizerDelegate {
+    private weak var taps: MiniPlayerTapWatcher?
+    private weak var player: MiniPlayerPlaceView?
+
+    static func add(to window: UIWindow, besides taps: MiniPlayerTapWatcher) {
+        let watcher = MiniPlayerSwipeWatcher(target: nil, action: nil)
+        watcher.taps = taps
+        watcher.addTarget(watcher, action: #selector(swiped))
+        watcher.cancelsTouchesInView = false
+        watcher.delaysTouchesEnded = false
+        watcher.maximumNumberOfTouches = 1
+        watcher.delegate = watcher
+        window.addGestureRecognizer(watcher)
+    }
+
+    @objc private func swiped() {
+        guard state == .ended, let player, taps?.isCovered == false else { return }
+        self.player = nil
+        let way = translation(in: view)
+        guard way.y < -20, abs(way.y) > abs(way.x) else { return }
+        MiniPlayerTapRescue.logger.notice("The mini player missed a swipe")
+        player.onSwipeUp?()
+    }
+
+    func gestureRecognizer(_: UIGestureRecognizer, shouldReceive received: UITouch) -> Bool {
+        player = taps?.emptyBar(under: received)?.player
+        return player != nil
+    }
+
+    func gestureRecognizer(
+        _: UIGestureRecognizer,
+        shouldRecognizeSimultaneouslyWith _: UIGestureRecognizer
+    ) -> Bool {
+        true
     }
 }
 #endif
