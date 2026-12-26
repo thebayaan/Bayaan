@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<data-extraction-rules>
+    <!-- Google allows 25 MB per app and stores nothing at all above that, so only the user's own data is listed.
+         The unpacked bundled assets, audio, fonts and downloaded texts can all be fetched or created again. -->
+    <cloud-backup>
+        <include domain="file" path="bayaan_user.db" />
+        <include domain="file" path="bayaan_user.db-wal" />
+        <include domain="file" path="androidx.appcompat.app.AppCompatDelegate.application_locales_record_file" />
+        <include domain="sharedpref" path="." />
+
+        <!-- Data of the earlier releases. These rules also filter what is restored from a backup they made,
+             and the upgrade import reads it. SQLite/ holds large bundled databases too, so name the files. -->
+        <include domain="database" path="RKStorage" />
+        <include domain="file" path="SQLite/verse-annotations.db" />
+        <include domain="file" path="SQLite/verse-annotations.db-wal" />
+        <include domain="file" path="SQLite/playlists.db" />
+        <include domain="file" path="SQLite/playlists.db-wal" />
+        <include domain="file" path="SQLite/adhkar.db" />
+        <include domain="file" path="SQLite/adhkar.db-wal" />
+        <include domain="file" path="SQLite/uploads.db" />
+        <include domain="file" path="SQLite/uploads.db-wal" />
+        <include domain="file" path="SQLite/recitation-log.db" />
+        <include domain="file" path="SQLite/recitation-log.db-wal" />
+        <include domain="file" path="mmkv/" />
+        <exclude domain="file" path="mmkv/mushaf-layouts" />
+        <exclude domain="file" path="mmkv/mushaf-layouts.crc" />
+        <exclude domain="file" path="mmkv/mushaf-line-fits" />
+        <exclude domain="file" path="mmkv/mushaf-line-fits.crc" />
+    </cloud-backup>
+
+    <!-- A direct transfer to a new device has no such limit: leave out only what is unpacked from the APK. -->
+    <device-transfer>
+        <exclude domain="file" path="bayaan_data/" />
+    </device-transfer>
+</data-extraction-rules>

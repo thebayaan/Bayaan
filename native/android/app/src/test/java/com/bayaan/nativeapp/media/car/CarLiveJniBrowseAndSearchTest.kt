@@ -1,51 +1,43 @@
 package com.bayaan.nativeapp.media.car
 
 import android.app.Application
-import android.content.Context
-import android.net.Uri
 import android.os.Bundle
 import android.provider.MediaStore
 import androidx.media3.common.MediaItem
-import androidx.media3.common.MediaMetadata
-import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaConstants
-import androidx.media3.session.SessionError
-import androidx.media3.session.SessionResult
-import androidx.test.core.app.ApplicationProvider
 import com.bayaan.core.ffi.FfiCarArtwork
 import com.bayaan.core.ffi.FfiCarPlayRequest
 import com.bayaan.core.ffi.FfiCarReciter
 import com.bayaan.core.ffi.FfiCarRewayah
+import com.bayaan.core.ffi.FfiCarSnapshot
 import com.bayaan.core.ffi.FfiDownloadedSurah
+import com.bayaan.core.ffi.FfiEngineEvent
 import com.bayaan.core.ffi.FfiListeningHistoryEntry
 import com.bayaan.core.ffi.FfiLocalTimeContext
 import com.bayaan.core.ffi.FfiPlaylistTrack
-import com.bayaan.core.ffi.FfiUnifiedAudioTransition
+import com.bayaan.core.ffi.FfiUserDataDomain
 import com.bayaan.core.ffi.FfiUserPlaylist
-import com.bayaan.core.ffi.FfiUserUpload
-import com.bayaan.core.models.LanguageCode as FfiLanguageCode
+import com.bayaan.nativeapp.core.AudioCommand
 import com.bayaan.nativeapp.core.InMemoryPlayerBridge
 import com.bayaan.nativeapp.core.PlayerUiState
 import com.bayaan.nativeapp.core.StagedRustTestHarness
-import com.bayaan.nativeapp.core.model.RepeatMode
-import com.bayaan.nativeapp.ui.uploads.UserUpload
+import com.bayaan.nativeapp.core.model.RewayahId
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
-import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Before
-import org.junit.Rule
 import org.junit.Test
-import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -60,46 +52,12 @@ import org.robolectric.annotation.Config
  *   extras, `MAX_CHILDREN = 500` slicing, `onGetItem`, and `play:` ID round-trip codec.
  * - [CarSearch] live Rust `carVoiceSearch` (surah+reciter, phonetic folding, Levenshtein fuzz,
  *   Arabic & surah numbers, list aliases `loved`/`downloads`, blank-query resume, max 10 cap).
- * - [CarPlaybackExecutor] & [CarMediaLibraryCallback] executing custom commands (`bayaan.cycleRate`,
- *   `bayaan.toggleLove`, `bayaan.cycleRepeat`) and play requests directly against Rust + [PlayerBridge].
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @androidx.annotation.OptIn(UnstableApi::class)
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
-class CarLiveJniBrowseAndSearchTest {
-
-    @Rule
-    @JvmField
-    val tempFolder: TemporaryFolder = TemporaryFolder()
-
-    private lateinit var context: Context
-
-    // Friday 2026-12-11 14:00 UTC -> weekday = 6 (Friday) triggers Friday Al-Kahf situational card!
-    private val fridayAfternoon = FfiLocalTimeContext(
-        nowUnixMs = 1_796_997_600_000L,
-        localYmd = "2026-12-11",
-        localHour = 14u,
-        localWeekday = 6u,
-        tzOffsetMinutes = 0,
-    )
-
-    @Before
-    fun setUp() {
-        context = ApplicationProvider.getApplicationContext()
-        CarBrand.init(context)
-        CarArtworkProvider.resetForTest()
-        CarArtworkProvider.configureAuthority(context.packageName)
-        CarSnapshotStore.clearDiskCacheForTest()
-        CarSnapshotStore.active = null
-    }
-
-    @After
-    fun tearDown() {
-        CarArtworkProvider.resetForTest()
-        CarSnapshotStore.clearDiskCacheForTest()
-        CarSnapshotStore.active = null
-    }
+class CarLiveJniBrowseAndSearchTest : CarLiveJniTestBase() {
 
     @Test
     fun liveRustSnapshotBuildsAll4TabsJuzGroupingCoverageAndAtomicDiskCache() {
@@ -136,12 +94,14 @@ class CarLiveJniBrowseAndSearchTest {
                 ),
             )
             // Seed 8 listening history items to verify Rust caps searchRecents strictly at 6!
-            for (idx in 1..8) {
+            // The car shows one card per reciter, so each entry needs its own.
+            firstSnapshot.reciters.take(8).forEachIndexed { i, reciter ->
+                val idx = i + 1
                 rawEngine.recordListeningHistory(
                     entry = FfiListeningHistoryEntry(
                         id = "hist-$idx",
-                        reciterId = sampleReciter.id,
-                        rewayatId = sampleRewayah.id,
+                        reciterId = reciter.id,
+                        rewayatId = reciter.rewayat.first().id,
                         surahNumber = idx.toUShort(),
                         positionMs = 45_000uL,
                         durationMs = 180_000uL,
@@ -372,6 +332,21 @@ class CarLiveJniBrowseAndSearchTest {
         assertNull(CarBrowseTree.playRequestFromPlayId("tab:home"))
     }
 
+    /** The "Y" of "Ayah X of Y". */
+    @Test
+    fun aSurahHasTheVersesOfItsRewayah() {
+        StagedRustTestHarness.openHydratedSession(
+            tempRoot = tempFolder.newFolder("car_verse_count"),
+            ioDispatcher = Dispatchers.Unconfined,
+            seedSampleTranslationsAndTafseer = false,
+        ).use { session ->
+            val port = UniFfiCarEnginePort(session.nativeEngine.engine)
+            assertEquals(286, port.verseCount(2u, RewayahId.HAFS))
+            assertEquals(285, port.verseCount(2u, RewayahId.WARSH))
+            assertEquals(7, port.verseCount(1u, RewayahId.WARSH))
+        }
+    }
+
     @Test
     fun liveRustVoiceSearchHandlesSurahsRecitersPhoneticsAliasesResumeAndMax10() {
         StagedRustTestHarness.openHydratedSession(
@@ -468,249 +443,143 @@ class CarLiveJniBrowseAndSearchTest {
         }
     }
 
+    // @ai-start
     @Test
-    fun carModeAyahLabelCustomCommandsAndPlayExecutionIntegrateWithRust() = runTest {
+    fun voiceRequestsThatNameTheReciterResolveWhenAssistantAlsoSendsTheArtist() {
         StagedRustTestHarness.openHydratedSession(
-            tempRoot = tempFolder.newFolder("car_commands"),
+            tempRoot = tempFolder.newFolder("car_voice_artist"),
+            ioDispatcher = Dispatchers.Unconfined,
+            seedSampleTranslationsAndTafseer = false,
+        ).use { session ->
+            val port = UniFfiCarEnginePort(session.nativeEngine.engine)
+            val search = CarSearch(engine = port, timeProvider = { fridayAfternoon })
+            val mishary = port.carBuildSnapshot(fridayAfternoon).reciters
+                .first { it.name.contains("Mishary", ignoreCase = true) }
+            val artist = Bundle().apply { putString(MediaStore.EXTRA_MEDIA_ARTIST, mishary.name) }
+            fun spoken(query: String) = MediaItem.Builder()
+                .setRequestMetadata(
+                    MediaItem.RequestMetadata.Builder().setSearchQuery(query).setExtras(artist).build(),
+                )
+                .build()
+
+            val byName = search.resolvePlayRequest(spoken(mishary.name)) as FfiCarPlayRequest.Surah
+            assertEquals(mishary.id, byName.reciterId)
+
+            // The surah alone still honours the artist extra.
+            for (query in listOf("Al-Kahf by ${mishary.name}", "Al-Kahf")) {
+                val kahf = search.resolvePlayRequest(spoken(query)) as FfiCarPlayRequest.Surah
+                assertEquals(query, 18.toUShort(), kahf.surahId)
+                assertEquals(query, mishary.id, kahf.reciterId)
+            }
+            assertTrue(search.searchMediaItems("Al-Kahf by ${mishary.name}", extras = artist).isNotEmpty())
+        }
+    }
+
+    @Test
+    fun scheduledRefreshCannotBeHeldBackAndOnlyReportsRealChanges() = runTest {
+        StagedRustTestHarness.openHydratedSession(
+            tempRoot = tempFolder.newFolder("car_debounce"),
             ioDispatcher = Dispatchers.Unconfined,
             seedSampleTranslationsAndTafseer = false,
         ).use { session ->
             val rawEngine = session.nativeEngine.engine
-            val port = UniFfiCarEnginePort(rawEngine)
-            val transitions = mutableListOf<FfiUnifiedAudioTransition>()
+            var builds = 0
+            val live = UniFfiCarEnginePort(rawEngine)
+            val port = object : CarEnginePort by live {
+                override fun carBuildSnapshot(time: FfiLocalTimeContext): FfiCarSnapshot {
+                    builds++
+                    return live.carBuildSnapshot(time)
+                }
+            }
             val store = CarSnapshotStore(
                 engine = port,
-                snapshotDir = tempFolder.newFolder("bayaan_car_cmd"),
-                timeProvider = { fridayAfternoon },
-                onAudioTransition = { transitions += it },
+                snapshotDir = tempFolder.newFolder("car_debounce_disk"),
+                scope = backgroundScope,
+                ioDispatcher = StandardTestDispatcher(testScheduler),
+                timeProvider = { fridayAfternoon.copy(nowUnixMs = fridayAfternoon.nowUnixMs + builds) },
+                elapsedMs = { testScheduler.currentTime },
             )
-            val bridge = InMemoryPlayerBridge(PlayerUiState(playbackRate = 1.0f, repeatMode = RepeatMode.OFF))
-            val executor = CarPlaybackExecutor(
+            store.refresh()
+            var reports = 0
+            store.addSnapshotListener { reports++ }
+
+            repeat(7) {
+                store.scheduleRefresh()
+                advanceTimeBy(1_500L)
+            }
+            runCurrent()
+            assertEquals("10.5 s of steady updates must rebuild once", 2, builds)
+            assertEquals("A rebuild that changes only its own time is not a change", 0, reports)
+
+            val reciter = store.latestSnapshot!!.reciters.first()
+            rawEngine.toggleFavoriteSurah(18u, reciter.id, reciter.rewayat.first().id, null, 1_000L)
+            store.scheduleRefresh()
+            advanceTimeBy(10_001L)
+            assertEquals(1, reports)
+            store.close()
+        }
+    }
+
+    @Test
+    fun libraryChangesAndPlaybackProgressRefreshTheCarOnlyWhileConnected() = runTest {
+        StagedRustTestHarness.openHydratedSession(
+            tempRoot = tempFolder.newFolder("car_live_updates"),
+            ioDispatcher = Dispatchers.Unconfined,
+            seedSampleTranslationsAndTafseer = false,
+        ).use { session ->
+            var builds = 0
+            val live = UniFfiCarEnginePort(session.nativeEngine.engine)
+            val port = object : CarEnginePort by live {
+                override fun carBuildSnapshot(time: FfiLocalTimeContext): FfiCarSnapshot {
+                    builds++
+                    return live.carBuildSnapshot(time)
+                }
+            }
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val store = CarSnapshotStore(
                 engine = port,
-                snapshotStore = store,
-                playerBridgeProvider = { bridge },
+                scope = backgroundScope,
+                ioDispatcher = dispatcher,
+                timeProvider = { fridayAfternoon },
+                elapsedMs = { testScheduler.currentTime },
             )
-            val search = CarSearch(engine = port, timeProvider = { fridayAfternoon })
+            val events = MutableSharedFlow<FfiEngineEvent>()
+            val bridge = InMemoryPlayerBridge(PlayerUiState(durationMs = 100_000L))
             val callback = CarMediaLibraryCallback(
                 ownPackage = context.packageName,
                 snapshotStore = store,
-                carSearch = search,
-                playbackExecutor = executor,
+                carSearch = CarSearch(engine = port, timeProvider = { fridayAfternoon }),
+                playbackExecutor = CarPlaybackExecutor(port, store, playerBridgeProvider = { bridge }),
                 playerBridgeProvider = { bridge },
                 scope = backgroundScope,
-                ioDispatcher = Dispatchers.Unconfined,
+                ioDispatcher = dispatcher,
+                engineEventsProvider = { events },
             )
+            backgroundScope.launch { callback.refreshOnChangesWhileConnected() }
+            runCurrent()
 
-            // 1. Connecting car enables Rust audioSetCarMode(true)
-            store.setCarConnected(true)
-            assertTrue(store.isCarConnected.value)
-            assertTrue("Expected Rust audioSetCarMode(true) transition", transitions.any { it.carMode })
+            suspend fun buildsAfter(change: suspend () -> Unit): Int {
+                val before = builds
+                change()
+                advanceTimeBy(2_500L)
+                return builds - before
+            }
+            val loved = FfiEngineEvent.UserDataChanged(listOf(FfiUserDataDomain.LOVED_TRACKS))
 
-            // 2. Localized Car Ayah Label via Rust i18n key `player:car.ayahOf` (EN & AR)
-            rawEngine.setLanguage(FfiLanguageCode.EN)
-            val enLabel = store.updateCarAyahLabel(12, 110)
-            assertEquals("Ayah 12 of 110", enLabel)
-
-            rawEngine.setLanguage(FfiLanguageCode.AR)
-            val arLabel = store.updateCarAyahLabel(12, 110)
-            assertEquals("الآية ١٢ من ١١٠", arLabel)
-            rawEngine.setLanguage(FfiLanguageCode.EN)
-
-            // 3. Execute a Surah play request -> loads queue into PlayerBridge
-            val snapshot = store.ensureLoaded()!!
-            val reciter = snapshot.reciters.first()
-            val rw = reciter.rewayat.first()
-            assertTrue(executor.execute(FfiCarPlayRequest.Surah(reciter.id, rw.id, 18u, 30.0)))
-            assertEquals(18, bridge.uiState.value.currentTrack?.surah)
-            assertEquals(30_000L, bridge.uiState.value.positionMs)
-
-            // 4. Custom command: bayaan.cycleRate cycles via Rust carNextPlaybackRate (1.0 -> 1.25 -> 1.5 -> 0.75 -> 1.0)
-            assertEquals(SessionResult.RESULT_SUCCESS, callback.executeCustomAction(CarSessionCommands.ACTION_CYCLE_RATE).resultCode)
-            assertEquals(1.25f, bridge.uiState.value.playbackRate, 0.001f)
-            assertEquals(SessionResult.RESULT_SUCCESS, callback.executeCustomAction(CarSessionCommands.ACTION_CYCLE_RATE).resultCode)
-            assertEquals(1.5f, bridge.uiState.value.playbackRate, 0.001f)
-            assertEquals(SessionResult.RESULT_SUCCESS, callback.executeCustomAction(CarSessionCommands.ACTION_CYCLE_RATE).resultCode)
-            assertEquals(0.75f, bridge.uiState.value.playbackRate, 0.001f)
-            assertEquals(SessionResult.RESULT_SUCCESS, callback.executeCustomAction(CarSessionCommands.ACTION_CYCLE_RATE).resultCode)
-            assertEquals(1.0f, bridge.uiState.value.playbackRate, 0.001f)
-
-            // 5. Custom command: bayaan.toggleLove persists in real Rust UserDb
-            assertFalse(executor.isCurrentTrackLoved())
-            assertEquals(SessionResult.RESULT_SUCCESS, callback.executeCustomAction(CarSessionCommands.ACTION_TOGGLE_LOVE).resultCode)
-            assertTrue(executor.isCurrentTrackLoved())
-
-            // 6. Custom command: bayaan.cycleRepeat & unsupported command rejection
-            assertEquals(SessionResult.RESULT_SUCCESS, callback.executeCustomAction(CarSessionCommands.ACTION_CYCLE_REPEAT).resultCode)
-            assertEquals(RepeatMode.ALL, bridge.uiState.value.repeatMode)
-            assertEquals(SessionError.ERROR_NOT_SUPPORTED, callback.executeCustomAction("bayaan.unknown").resultCode)
-
-            // 7. Disconnecting car disables Rust audioSetCarMode(false)
+            assertEquals(0, buildsAfter { events.emit(loved) })
+            assertEquals("Connecting refreshes once", 1, buildsAfter { store.setCarConnected(true) })
+            assertEquals(1, buildsAfter { events.emit(loved) })
+            assertEquals(
+                0,
+                buildsAfter { events.emit(FfiEngineEvent.UserDataChanged(listOf(FfiUserDataDomain.NOTES))) },
+            )
+            assertEquals(0, buildsAfter { bridge.dispatch(AudioCommand.SeekTo(9_000L)) })
+            assertEquals(1, buildsAfter { bridge.dispatch(AudioCommand.SeekTo(11_000L)) })
             store.setCarConnected(false)
-            assertFalse(store.isCarConnected.value)
-            assertFalse("Expected final Rust carMode == false", transitions.last().carMode)
-
+            runCurrent()
+            assertEquals(0, buildsAfter { events.emit(loved) })
             store.close()
         }
     }
-
-    @Test
-    fun carArtworkForwardingPlayerRewritesRemoteArtworkToContentUriOnlyInCarMode() {
-        val realExo = ExoPlayer.Builder(context).build()
-        var carMode = false
-        val remoteUrl = "https://cdn.thebayaan.com/reciters/alafasy.png"
-        val currentArtwork = FfiCarArtwork.Url(remoteUrl)
-        val observedMetadata = mutableListOf<MediaMetadata>()
-
-        val decorator = CarArtworkForwardingPlayer(
-            player = realExo,
-            isCarModeActive = { carMode },
-            nowPlayingArtworkProvider = { currentArtwork },
-            isLightArtworkProvider = { false },
-        )
-        val listener = object : Player.Listener {
-            override fun onMediaMetadataChanged(mediaMetadata: MediaMetadata) {
-                observedMetadata += mediaMetadata
-            }
-        }
-        decorator.addListener(listener)
-
-        try {
-            realExo.setMediaItem(
-                MediaItem.Builder()
-                    .setMediaId("surah:alafasy:hafs:18")
-                    .setUri("https://cdn.thebayaan.com/audio/018.mp3")
-                    .setMediaMetadata(
-                        MediaMetadata.Builder()
-                            .setTitle("Al-Kahf")
-                            .setArtworkUri(Uri.parse(remoteUrl))
-                            .build(),
-                    )
-                    .build(),
-            )
-
-            // Disconnected from Android Auto: remote HTTPS URI passes through untouched.
-            assertEquals(remoteUrl, decorator.mediaMetadata.artworkUri?.toString())
-
-            // Connected to Android Auto: remote HTTPS URI is rewritten to content://<pkg>.bayaancar.artwork/...
-            carMode = true
-            val rewrittenUri = decorator.mediaMetadata.artworkUri
-            assertNotNull("Expected content:// artwork URI in car mode", rewrittenUri)
-            assertEquals("content", rewrittenUri!!.scheme)
-            assertTrue(rewrittenUri.authority!!.endsWith(CarArtworkProvider.AUTHORITY_SUFFIX))
-
-            // Emitting notifyCarMetadataChanged pushes rewritten content:// metadata to Media3 listeners.
-            observedMetadata.clear()
-            decorator.notifyCarMetadataChanged()
-            assertEquals(1, observedMetadata.size)
-            assertEquals("content", observedMetadata.single().artworkUri?.scheme)
-
-            // Disconnecting restores original metadata cleanly.
-            carMode = false
-            assertEquals(remoteUrl, decorator.mediaMetadata.artworkUri?.toString())
-        } finally {
-            decorator.removeListener(listener)
-            realExo.release()
-        }
-    }
-
-    @Test
-    fun carPlaybackExecutorUsesCanonicalUploadIdAndResolvesUploadsInLovedAndPlaylists() {
-        StagedRustTestHarness.openHydratedSession(
-            tempRoot = tempFolder.newFolder("car_uploads_parity"),
-            ioDispatcher = Dispatchers.Unconfined,
-            seedSampleTranslationsAndTafseer = false,
-        ).use { session ->
-            val rawEngine = session.nativeEngine.engine
-            val port = UniFfiCarEnginePort(rawEngine)
-            val store = CarSnapshotStore(engine = port, timeProvider = { fridayAfternoon })
-            val bridge = InMemoryPlayerBridge()
-            val executor = CarPlaybackExecutor(
-                engine = port,
-                snapshotStore = store,
-                playerBridgeProvider = { bridge },
-            )
-            val uploadFile = File(tempFolder.newFolder("car_up_files"), "my_yasin.mp3").apply {
-                writeBytes(ByteArray(512) { 0x66 })
-            }
-            val uploadId = "upload-car-36"
-            rawEngine.upsertUserUpload(
-                FfiUserUpload(
-                    id = uploadId,
-                    localPath = uploadFile.absolutePath,
-                    originalFilename = "my_yasin.mp3",
-                    title = "My Ya-Sin Recording",
-                    reciterId = null,
-                    customReciterId = null,
-                    surahNumber = 36u,
-                    startVerse = null,
-                    endVerse = null,
-                    durationMs = 95_000uL,
-                    uploadType = null,
-                    category = null,
-                    rewayah = "Hafs",
-                    style = null,
-                    recordingType = null,
-                    isPersonal = true,
-                    createdAtMs = 1_700_000_001L,
-                    updatedAtMs = 1_700_000_001L,
-                ),
-            )
-
-            // 1. playUploads loads canonical UserUpload.trackIdFor(id) ("upload-<id>")
-            assertTrue(executor.execute(FfiCarPlayRequest.Uploads(startIndex = 0u)))
-            assertEquals(UserUpload.trackIdFor(uploadId), bridge.uiState.value.currentTrack?.id)
-            assertEquals(uploadFile.absolutePath, bridge.uiState.value.currentTrack?.localPath)
-
-            // 2. toggleCurrentTrackLove & isCurrentTrackLoved support user uploads via userRecitationId
-            assertFalse(executor.isCurrentTrackLoved())
-            assertEquals(true, executor.toggleCurrentTrackLove())
-            assertTrue(executor.isCurrentTrackLoved())
-            assertTrue(rawEngine.listFavoriteSurahs().any { it.userRecitationId == uploadId })
-
-            // 3. playLoved resolves loved user upload tracks cleanly
-            assertTrue(executor.execute(FfiCarPlayRequest.Loved(shuffle = false, startIndex = 0u)))
-            assertEquals(UserUpload.trackIdFor(uploadId), bridge.uiState.value.currentTrack?.id)
-
-            // 4. playPlaylist resolves user upload tracks inside custom playlists cleanly
-            rawEngine.createPlaylist(
-                FfiUserPlaylist(
-                    id = "pl-car-uploads",
-                    name = "Car Uploads",
-                    description = null,
-                    color = "#22C55E",
-                    createdAtMs = 1_700_000_010L,
-                    updatedAtMs = 1_700_000_010L,
-                    itemCount = 1u,
-                ),
-            )
-            rawEngine.addPlaylistTrack(
-                FfiPlaylistTrack(
-                    id = "pt-car-up-1",
-                    playlistId = "pl-car-uploads",
-                    surahNumber = 36u,
-                    reciterId = "upload",
-                    rewayatId = null,
-                    userRecitationId = uploadId,
-                    orderIndex = 0u,
-                    addedAtMs = 1_700_000_011L,
-                ),
-            )
-            assertTrue(executor.execute(FfiCarPlayRequest.Playlist("pl-car-uploads", system = false, startIndex = 0u)))
-            assertEquals(UserUpload.trackIdFor(uploadId), bridge.uiState.value.currentTrack?.id)
-
-            // 5. Arabic localization of Android Auto 4 root tabs via CarBrowseTree.localizedTabTitle
-            rawEngine.setLanguage(FfiLanguageCode.AR)
-            val snap = store.refresh(fridayAfternoon)!!
-            val arTabs = CarBrowseTree.children(
-                parentId = CarBrowseTree.ROOT_ID,
-                snapshot = snap,
-                tabTitleResolver = { tab ->
-                    CarBrowseTree.localizedTabTitle(tab, rawEngine::translate)
-                },
-            )
-            assertEquals(listOf("الرئيسية", "مكتبتي", "القرّاء", "السور"), arTabs.map { it.mediaMetadata.title.toString() })
-            rawEngine.setLanguage(FfiLanguageCode.EN)
-            store.close()
-        }
-    }
+    // @ai-end
 }

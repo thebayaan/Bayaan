@@ -4,10 +4,10 @@ import android.app.Application
 import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onRoot
 import androidx.test.core.app.ApplicationProvider
+import com.bayaan.nativeapp.core.createMainThreadComposeRule
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -28,6 +28,9 @@ import com.bayaan.nativeapp.i18n.LocaleFontProvider
 import com.bayaan.nativeapp.i18n.UniFfiRustI18nBridge
 import com.bayaan.nativeapp.ui.components.LocalBayaanRepository
 import com.bayaan.nativeapp.ui.mushaf.MushafFontLoader
+// @ai-start
+import com.bayaan.nativeapp.ui.reciters.LocalReciterSyncImageLoad
+// @ai-end
 import com.bayaan.nativeapp.ui.reciters.ReciterPortraitAssets
 import com.bayaan.nativeapp.ui.theme.BayaanTheme
 import com.bayaan.nativeapp.ui.theme.ReadingThemeSpec
@@ -73,7 +76,7 @@ class CollectionVisualSnapshotTest {
 
     @Rule
     @JvmField
-    val composeRule = createComposeRule()
+    val composeRule = createMainThreadComposeRule()
 
     private fun snapshotFilePath(name: String): String =
         "build/outputs/roborazzi/$name"
@@ -284,7 +287,12 @@ class CollectionVisualSnapshotTest {
         content: @Composable () -> Unit,
     ) {
         val catalog = session.repository.getReadingThemeCatalog()
-        CompositionLocalProvider(LocalBayaanRepository provides session.repository) {
+        // @ai-start
+        CompositionLocalProvider(
+            LocalBayaanRepository provides session.repository,
+            LocalReciterSyncImageLoad provides true,
+        ) {
+            // @ai-end
             BayaanLocalizationProvider(controller = i18n, fontProvider = fontProvider) {
                 BayaanTheme(
                     readingTheme = themeSpec,
@@ -585,8 +593,8 @@ class CollectionVisualSnapshotTest {
         withSeededCollectionHarness("snap_bookmarks_light", LanguageCode.EN) { session, controller, i18n, fontProvider ->
             val warshBm = controller.uiState.value.bookmarks.firstOrNull { it.rewayahId == FfiRewayahId.WARSH }
             assertTrue(
-                "Warsh bookmark preview must not contain stray inline U+06DD rosette",
-                warshBm != null && !warshBm.arabicPreview.contains('\u06DD'),
+                "Warsh bookmark preview must end with its verse's number",
+                warshBm != null && Regex(".*\u06DD[\u0660-\u0669]+").matches(warshBm.arabicPreview),
             )
             val theme = session.repository.getReadingThemeCatalog().defaultLight
             composeRule.setContent {

@@ -73,6 +73,8 @@ private final class HydrationLifecycleBox: @unchecked Sendable {
 @MainActor
 @Observable
 final class BayaanAppCoordinator {
+    static let shared = BayaanAppCoordinator()
+
     struct LiveRuntime {
         let rustEngine: UniFfiBayaanEngine
         var engine: any BayaanCoreModels.BayaanEngineProtocol { rustEngine }
@@ -140,6 +142,11 @@ final class BayaanAppCoordinator {
         }, key: "common:app.initError", fallback: fallback)
     }
 
+    /// The widgets that show a play or pause button.
+    private static let playbackWidgetKinds = WidgetKindModel.allCases.filter {
+        $0 == .adhkar || PlaybackCommand.playButtonKinds.contains($0.wireKind)
+    }
+
     @ObservationIgnored private let hydrationLifecycle = HydrationLifecycleBox()
     @ObservationIgnored private var engineObserver: CoordinatorEngineObserver?
     private var pendingMigrationEngine: UniFfiBayaanEngine?
@@ -167,6 +174,33 @@ final class BayaanAppCoordinator {
         }
     }
 
+    /// Offered only when the import failed, never when the engine or its database did not open.
+    var canContinueWithoutImport: Bool {
+        guard pendingMigrationEngine != nil, case .failed = upgradeCoordinator.state else { return false }
+        return true
+    }
+
+    var leavesImportForLater: Bool {
+        pendingMigrationEngine.map { RnUpgradeCoordinator.leavesImportForLater(engine: $0) } ?? true
+    }
+
+    func continueWithoutImport() {
+        guard canContinueWithoutImport,
+              let engine = pendingMigrationEngine,
+              upgradeCoordinator.continueWithoutImport(engine: engine)
+        else { return }
+        activeMigrationTask = nil
+        pendingMigrationEngine = nil
+        startupErrorBoundary.clearFailure()
+        bootstrapGeneration &+= 1
+        completeRuntimeSetup(
+            resolvedRustEngine: engine,
+            bootstrap: AssetBootstrapManager(),
+            bundledRoot: Bundle.main.resourceURL?.appendingPathComponent("bayaan_data", isDirectory: true),
+            processDebugLaunchArgs: false
+        )
+    }
+
     private func startRuntime(processDebugLaunchArgs: Bool) {
         activeMigrationTask?.cancel()
         activeMigrationTask = nil
@@ -174,6 +208,8 @@ final class BayaanAppCoordinator {
         deferredPostLaunchTask = nil
         hasScheduledInitialActiveSync = false
         upgradeCoordinator.cancel()
+        runtime?.widgetSyncBridge.stopObserving()
+        runtime?.networkMonitor.stop()
 
         let bootstrap = AssetBootstrapManager()
 
@@ -196,6 +232,7 @@ final class BayaanAppCoordinator {
             self.startupErrorBoundary.captureBootstrapFailure(
                 message: error.localizedDescription,
                 engine: nil,
+                // The user's consent has not been read yet, so nothing may be sent.
                 telemetry: nil
             )
             return
@@ -223,6 +260,7 @@ final class BayaanAppCoordinator {
             self.startupErrorBoundary.captureBootstrapFailure(
                 message: error.localizedDescription,
                 engine: resolvedRustEngine,
+                // The user's consent has not been read yet, so nothing may be sent.
                 telemetry: nil
             )
             return
@@ -263,10 +301,8 @@ final class BayaanAppCoordinator {
                     )
                 case let .failure(error):
                     self.runtime = nil
-                    self.startupErrorBoundary.captureBootstrapFailure(
-                        message: error.localizedDescription,
-                        engine: resolvedRustEngine,
-                        telemetry: nil
+                    self.startupErrorBoundary.captureUpgradeFailure(
+                        message: error.userMessage(engine: resolvedRustEngine)
                     )
                 }
             }
@@ -304,15 +340,19 @@ final class BayaanAppCoordinator {
         )
         let hifzBackend = LiveRustHifzEngineBackend()
         let recitationLogBackend = LiveRustRecitationLogBackend(rustEngine: resolvedRustEngine)
+        let inferenceBackend = OnnxIosInferenceBackend()
         let hifzController = IosRecitationController(
             modelManager: modelManager,
             audioCapture: HifzAudioCapture(),
             engine: hifzBackend,
-            inference: OnnxIosInferenceBackend(),
+            inference: inferenceBackend,
             appEngine: resolvedRustEngine,
             audioSessionCoordinator: audioSessionCoordinator,
             recitationLog: recitationLogBackend
         )
+        inferenceBackend.setInUseCheck { [weak hifzController] in
+            hifzController.map { Self.isTakeUsingModel($0) } ?? false
+        }
         let shareRenderer = ShareCardRenderer(planner: LiveRustShareCardPlanner())
         let sharePresenter: any ShareCardPresenter = SystemTextShareCardPresenter()
         let bundledAssetsDirPath = bundledRoot?.path
@@ -330,20 +370,37 @@ final class BayaanAppCoordinator {
         )
         let carController = BayaanCarSnapshotController(engine: resolvedRustEngine, player: player)
         BayaanCarSnapshotController.shared = carController
+        let catalogSyncService = CatalogSyncService(engine: resolvedRustEngine)
         let networkMonitor = NetworkStatusMonitor(
             engine: resolvedRustEngine,
             autoStart: false,
-            onReconnectRetry: { [weak widgetSyncBridge, weak carController] in
+            onReconnectRetry: { [weak widgetSyncBridge, weak carController, weak catalogSyncService, weak player] in
+                player?.retryFailedTimestampsIfNeeded()
                 widgetSyncBridge?.scheduleSync(delayMilliseconds: 300)
                 carController?.scheduleRefresh(delayMilliseconds: 600)
+                catalogSyncService?.scheduleReconnectSync()
             }
         )
+        downloadExecutor.isConnected = { [weak networkMonitor] in networkMonitor?.isConnected ?? true }
+        catalogSyncService.onApiHealthChange = { [weak networkMonitor] isDisrupted, usingCache in
+            guard let networkMonitor else { return }
+            if !isDisrupted {
+                networkMonitor.markApiHealthy()
+            } else if networkMonitor.isOnline {
+                // Offline has its own message, which the backend one must not replace.
+                networkMonitor.markApiDisrupted(usingStaleCache: usingCache)
+            }
+        }
 
-        // Process-level Rust-governed PostHog + Sentry coordinator (`M8-B2`):
-        // Inspects `UIApplication.shared.applicationState` on mount so headless CarPlay
-        // background launches suppress initial `app_opened` until first foreground `.active`.
-        let analyticsCoordinator = BayaanAnalyticsPolicyCoordinator(settingsStore: store)
-        let catalogSyncService = CatalogSyncService(engine: resolvedRustEngine)
+        // Process-level Rust-governed PostHog + Sentry coordinator (`M8-B2`). It sends `app_opened`
+        // at the first `handleLifecycleState(.active)`, so a CarPlay launch does not count.
+        let analyticsCoordinator = BayaanAnalyticsPolicyCoordinator(
+            settingsStore: store,
+            queueDirectory: BayaanAnalyticsPolicyCoordinator.defaultQueueDirectory
+        )
+        analyticsCoordinator.startCrashReports()
+        BayaanAnalytics.coordinator = analyticsCoordinator
+        analyticsCoordinator.listenedMsSinceLaunch = { [weak player] in player?.listenedMsSinceLaunch ?? 0 }
         self.startupErrorBoundary = AppErrorBoundaryState(engine: resolvedRustEngine)
 
         let liveRuntime = LiveRuntime(
@@ -368,7 +425,20 @@ final class BayaanAppCoordinator {
         )
         self.runtime = liveRuntime
 
+        // A widget, Siri or Control Center intent can launch the app in the background with no scene,
+        // where `BayaanRootView.onAppear` never runs. The session comes first: a Play command needs a
+        // queue, and a snapshot written without it would lose the paused track. `startObserving` also
+        // drains commands queued before now, such as during the legacy RN migration.
+        AdhkarPlaybackCoordinator.shared.bindGlobalPlayer(player, engine: resolvedRustEngine)
+        player.restorePersistedSessionIfNeeded()
+        widgetSyncBridge.startObserving()
+
         #if os(iOS)
+        // The car can connect before this, during the legacy RN migration.
+        if BayaanCarPlaySceneDelegate.isConnectedToCarPlay {
+            carController.setCarConnected(true)
+        }
+
         BayaanAppDelegate.onWidgetBackgroundRefresh = { [weak self] in
             guard let activeRuntime = self?.runtime else { return }
             activeRuntime.widgetSyncBridge.drainPendingTasbeeh()
@@ -387,17 +457,14 @@ final class BayaanAppCoordinator {
         startBackgroundHydration(for: resolvedRustEngine)
 
         // 7. Schedule 7-day upload orphan sweep & Rust IR-AND-002 download orphan sweep 3000ms post-boot off MainActor.
-        Task.detached(priority: .utility) { [weak collectionStore] in
+        Task.detached(priority: .utility) { [weak collectionStore, weak downloadExecutor] in
             try? await Task.sleep(for: .seconds(3))
             if let collectionStore {
                 await MainActor.run {
                     collectionStore.runUploadOrphanCheckIfDue()
                 }
             }
-            Self.runDownloadOrphanSweep(
-                engine: resolvedRustEngine,
-                bundledAssetsDir: bundledAssetsDirPath
-            )
+            _ = try? await downloadExecutor?.runOrphanSweepAsync(bundledAssetsDir: bundledAssetsDirPath)
         }
 
         // 8. Pick up any pending iOS ShareExtension handoffs staged while app was closed (M7 B4).
@@ -505,11 +572,19 @@ final class BayaanAppCoordinator {
             isHydrated = true
             _ = try? rustEngine.applyReciterMerges()
             runtime?.catalogSyncService.scheduleLaunchSync()
+            runtime?.carController.scheduleVocabularyDonation()
             return
         }
         let token = UniFfiBayaanEngine.makeCancellationToken()
+        let analytics = runtime?.analyticsCoordinator
         let task = Task.detached(priority: .userInitiated) {
-            _ = try? rustEngine.hydrateBackground(cancel: token)
+            do {
+                _ = try rustEngine.hydrateBackground(cancel: token)
+            } catch {
+                guard !token.isCancelled() else { return }
+                let description = error.localizedDescription
+                _ = await analytics?.captureErrorBoundaryFailure(description, context: ["source": "hydration"])
+            }
         }
         hydrationLifecycle.start(token: token, task: task)
     }
@@ -535,6 +610,7 @@ final class BayaanAppCoordinator {
             runtime.analyticsCoordinator.syncConsentToSDK()
             runtime.widgetSyncBridge.scheduleSync(delayMilliseconds: 450)
             runtime.carController.scheduleRefresh(delayMilliseconds: 600)
+            runtime.carController.scheduleVocabularyDonation()
             runtime.catalogSyncService.scheduleLaunchSync()
 
         case let .audioTransition(transition):
@@ -546,16 +622,14 @@ final class BayaanAppCoordinator {
                current.sessionMode == transition.sessionMode {
                 runtime.audioSessionCoordinator.applyEffects(from: transition)
             }
-            runtime.widgetSyncBridge.scheduleSync(changedKinds: [.continueListening, .listeningAccessory, .bayaanNow])
+            runtime.widgetSyncBridge.scheduleSync(changedKinds: Self.playbackWidgetKinds)
             runtime.carController.notifyPlaybackChanged()
-
-        case .downloadProgress:
-            runtime.downloadExecutor.refreshTasksFromEngine()
 
         case let .userDataChanged(domains):
             let domainSet = Set(domains)
             if domainSet.contains(.settings) || domainSet.contains(.analytics) {
                 runtime.settingsStore.refreshIfNeeded(domains: domainSet)
+                AdhkarLayoutSettingsStore.shared.refreshQuranStyle(engine: runtime.rustEngine)
                 runtime.analyticsCoordinator.syncConsentToSDK()
             }
             let collectionDomains: Set<UserDataDomain> = [
@@ -568,19 +642,31 @@ final class BayaanAppCoordinator {
             }
             if domainSet.contains(.lovedTracks) {
                 runtime.player.refreshLovedTracksFromEngine()
+                // Redraws the heart on the CarPlay Now Playing screen.
+                runtime.carController.notifyPlaybackChanged()
             }
             if domainSet.contains(.recitationLog) {
                 runtime.hifzController.refreshRecitationHistory()
             }
+            if domainSet.contains(.favoriteReciters) || domainSet.contains(.playlists) {
+                runtime.carController.scheduleVocabularyDonation()
+            }
             runtime.widgetSyncBridge.scheduleSync(delayMilliseconds: 300)
-            runtime.carController.scheduleRefresh(delayMilliseconds: 2_000)
+            // Playback saves its position every few seconds.
+            if domainSet == [.recentlyPlayed] {
+                runtime.carController.recentlyPlayedDidChange()
+            } else {
+                runtime.carController.scheduleRefresh(delayMilliseconds: 2_000)
+            }
 
         case .catalogUpdated:
             hydrationRevision &+= 1
             runtime.widgetSyncBridge.scheduleSync(delayMilliseconds: 500)
             runtime.carController.scheduleRefresh(delayMilliseconds: 2_000)
+            runtime.carController.scheduleVocabularyDonation()
 
-        case .migrationProgress, .memoryPressureHandled:
+        // The download executor stores the status that each of its progress calls returns.
+        case .downloadProgress, .migrationProgress, .memoryPressureHandled:
             break
         }
     }
@@ -677,7 +763,6 @@ final class BayaanAppCoordinator {
     func handleDidBecomeActive() {
         guard let runtime else { return }
         runtime.analyticsCoordinator.handleLifecycleState(.active)
-        checkPendingShareExtensionHandoffs()
 
         // On cold launch, coalesce duplicate `.task` + `.onChange(of: scenePhase)` active hooks
         // and defer non-Frame-1 XPC/HAL work (CoreAudio HAL prewarm, WidgetKit timeline reloads,
@@ -728,25 +813,13 @@ final class BayaanAppCoordinator {
         handleMemoryPressure()
     }
 
-    nonisolated private static func runDownloadOrphanSweep(
-        engine: UniFfiBayaanEngine,
-        bundledAssetsDir: String?
-    ) {
-        let fm = FileManager.default
-        guard let docsDir = fm.urls(for: .documentDirectory, in: .userDomainMask).first?.path else {
-            return
-        }
-        let cachesDir = fm.urls(for: .cachesDirectory, in: .userDomainMask).first?.path
-        guard let plan = try? engine.downloadPlanOrphanSweepWithBundledAssets(
-            docsDir: docsDir,
-            cachesDir: cachesDir,
-            bundledAssetsDir: bundledAssetsDir
-        ) else {
-            return
-        }
-        for path in plan.pathsToDelete {
-            try? fm.removeItem(atPath: path)
-        }
+    /// From the loading of the model until a stopped take has decoded its last audio.
+    private static func isTakeUsingModel(_ controller: IosRecitationController) -> Bool {
+        if controller.activeMode != .none || controller.uiState.phase.isTakeActive { return true }
+        let identify = controller.identifyState.status
+        let practice = controller.practiceState.status
+        return identify == .loading || identify == .listening || identify == .paused
+            || practice == .loading || practice == .listening || practice == .paused
     }
 
     func configureAudioSession() {
@@ -756,84 +829,9 @@ final class BayaanAppCoordinator {
     func makeScreenSlots(for runtime: LiveRuntime) -> BayaanScreenSlots {
         let controller = runtime.hifzController
         let currentEngine = runtime.rustEngine
-        let store = runtime.settingsStore
         return BayaanScreenSlots(
             hifzView: {
                 AnyView(HifzRecitationView(controller: controller, engine: currentEngine))
-            },
-            shareCardView: { verseKey in
-                let isArabic = store.language == .ar
-                let surahMeta = try? currentEngine.surah(number: verseKey.surah)
-                let surahNumLabel = isArabic
-                    ? currentEngine.formatNumber(Int64(verseKey.surah))
-                    : "\(verseKey.surah)"
-                let ayahNumLabel = isArabic
-                    ? currentEngine.formatNumber(Int64(verseKey.ayah))
-                    : "\(verseKey.ayah)"
-                let surahName: String = {
-                    if let meta = surahMeta {
-                        let preferred = isArabic ? meta.nameArabic : meta.name
-                        if !preferred.isEmpty { return preferred }
-                        if !meta.name.isEmpty { return meta.name }
-                    }
-                    return isArabic ? "سورة \(surahNumLabel)" : "Surah \(verseKey.surah)"
-                }()
-                let arabicFromRust = (try? currentEngine.verseShareText(
-                    rewayah: store.rewayah,
-                    verseKey: verseKey
-                )) ?? (try? currentEngine.verseArabicText(
-                    rewayah: store.rewayah,
-                    verseKey: verseKey
-                )) ?? ""
-                let arabicText: String
-                if !arabicFromRust.isEmpty {
-                    arabicText = arabicFromRust
-                } else {
-                    let words = currentEngine.wbwForVerse(verseKey: verseKey, language: store.language)
-                    arabicText = words.map(\.textUthmani).joined(separator: " ")
-                }
-                let entry = StudioVerseEntryModel(
-                    surahNumber: verseKey.surah,
-                    verseKey: verseKey.keyString,
-                    text: arabicText.isEmpty ? "\(surahName) (\(verseKey.keyString))" : arabicText,
-                    basmallahText: nil
-                )
-                let selectedTranslation: String? = {
-                    let activeIds = store.activeTranslationIds.filter { !$0.isEmpty }
-                    if !activeIds.isEmpty,
-                       let fetched = try? currentEngine.fetchVerseTranslations(
-                           surah: verseKey.surah,
-                           ayah: verseKey.ayah,
-                           editionIds: [activeIds[0]]
-                       ),
-                       let firstText = fetched.first?.text.trimmingCharacters(in: .whitespacesAndNewlines),
-                       !firstText.isEmpty
-                    {
-                        return firstText
-                    }
-                    return nil
-                }()
-                let singleRef = "\(surahName) \(surahNumLabel):\(ayahNumLabel)"
-                let fontFilename = currentEngine.studioFontFilenameForRewayah(
-                    rewayah: store.rewayah,
-                    script: store.mushafScript
-                )
-                return AnyView(
-                    ShareCardSheetView(
-                        engine: currentEngine,
-                        input: StudioShareCardInput(
-                            verses: [entry],
-                            rewayah: store.rewayah,
-                            translation: selectedTranslation,
-                            verseRefText: singleRef,
-                            linkRefText: singleRef,
-                            anchorKey: verseKey.keyString,
-                            linkSurah: verseKey.surah,
-                            linkAyah: verseKey.ayah,
-                            digitalKhattFontFilename: fontFilename
-                        )
-                    )
-                )
             }
         )
     }
@@ -868,37 +866,25 @@ final class BayaanAppCoordinator {
         let preferredLang = resolveColdLaunchPreferredLanguage()
 
         // Phase 1 Non-Blocking Cold Launch: openFast opens ONLY UserDb + embedded en/ar locales.
-        if let bundledAssets = bundledAssetsURL?.path,
-           fm.fileExists(atPath: bundledAssets),
-           let engine = try? UniFfiBayaanEngine.openFast(
-            bundledAssets,
+        // It fails only when user.db cannot be opened. That error must reach the caller: an in-memory
+        // engine would show an empty library, lose what the user adds, and make every uploaded
+        // recitation look like an orphan to the launch sweep.
+        let assetsPath = [bundledAssetsURL?.path, extractedAssetsURL.path]
+            .compactMap { $0 }
+            .first { fm.fileExists(atPath: $0) }
+        if let assetsPath {
+            return try UniFfiBayaanEngine.openFast(
+                assetsPath,
+                userDbPath: userDbPath,
+                initialLanguage: preferredLang,
+                memoryTier: memoryTier
+            )
+        }
+        return try UniFfiBayaanEngine(
             userDbPath: userDbPath,
             initialLanguage: preferredLang,
             memoryTier: memoryTier
-           ) {
-            return engine
-        }
-
-        let extractedAssets = extractedAssetsURL.path
-        if fm.fileExists(atPath: extractedAssets),
-           let engine = try? UniFfiBayaanEngine.openFast(
-            extractedAssets,
-            userDbPath: userDbPath,
-            initialLanguage: preferredLang,
-            memoryTier: memoryTier
-           ) {
-            return engine
-        }
-
-        if let engine = try? UniFfiBayaanEngine(
-            userDbPath: userDbPath,
-            initialLanguage: preferredLang,
-            memoryTier: memoryTier
-        ) {
-            return engine
-        }
-
-        return try UniFfiBayaanEngine.inMemory()
+        )
     }
 }
 
@@ -920,99 +906,141 @@ struct BayaanApp: App {
     @UIApplicationDelegateAdaptor(BayaanAppDelegate.self) private var appDelegate
     #endif
     @Environment(\.scenePhase) private var scenePhase
-    @State private var coordinator = BayaanAppCoordinator()
+    @State private var coordinator = BayaanAppCoordinator.shared
 
     var body: some Scene {
         WindowGroup {
-            Group {
-                if let errorMessage = coordinator.startupErrorBoundary.activeErrorMessage {
-                    AppErrorScreen(
-                        message: errorMessage,
-                        engine: coordinator.errorDisplayEngine,
-                        onRetry: coordinator.startupErrorBoundary.canRetry ? {
-                            coordinator.retryBootstrap()
-                        } : nil
-                    )
-                    .environment(\.layoutDirection, coordinator.isErrorScreenArabic ? .rightToLeft : .leftToRight)
-                } else if let runtime = coordinator.runtime {
-                    BayaanRootView(
-                        engine: runtime.engine,
-                        audioBackend: runtime.audioBackend,
-                        player: runtime.player,
-                        networkMonitor: runtime.networkMonitor,
-                        slots: coordinator.makeScreenSlots(for: runtime),
-                        settingsStore: runtime.settingsStore,
-                        collectionStore: runtime.collectionStore,
-                        downloadExecutor: runtime.downloadExecutor,
-                        studyService: runtime.mushafStudyDataSource,
-                        hifzController: runtime.hifzController,
-                        widgetSyncBridge: runtime.widgetSyncBridge,
-                        carController: runtime.carController,
-                        analyticsCoordinator: runtime.analyticsCoordinator,
-                        hifzTabEnabled: runtime.engine.shellHifzTabEnabled(),
-                        showOnboarding: coordinator.showOnboardingOnLaunch,
-                        forceShowWhatsNew: coordinator.forceShowWhatsNew,
-                        hydrationRevision: coordinator.hydrationRevision,
-                        pendingResolvedDeepLink: $coordinator.pendingResolvedDeepLink,
-                        onRetryFatalError: {
-                            coordinator.retryBootstrap()
-                        }
-                    )
-                    .id(coordinator.bootstrapGeneration)
-                    .task(id: coordinator.bootstrapGeneration) {
-                        if scenePhase == .active {
-                            coordinator.handleDidBecomeActive()
-                        }
-                        await coordinator.runStartupBootstrap()
-                    }
-                    #if os(iOS)
-                    .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in
-                        coordinator.handleMemoryPressure()
-                    }
-                    #endif
-                } else if case let .migrating(_, completedStages, totalStages) = coordinator.upgradeCoordinator.state {
-                    RnUpgradeProgressView(
-                        progressFraction: coordinator.upgradeCoordinator.state.progressFraction,
-                        completedStages: completedStages,
-                        totalStages: totalStages
-                    )
-                } else if coordinator.isMigratingLegacyData {
-                    RnUpgradeProgressView(
-                        progressFraction: coordinator.upgradeCoordinator.state.progressFraction,
-                        completedStages: 0,
-                        totalStages: 10
-                    )
-                } else {
-                    AppErrorScreen(
-                        message: coordinator.startupFallbackErrorMessage,
-                        engine: coordinator.errorDisplayEngine,
-                        onRetry: coordinator.startupErrorBoundary.canRetry ? {
-                            coordinator.retryBootstrap()
-                        } : nil
-                    )
-                    .environment(\.layoutDirection, coordinator.isErrorScreenArabic ? .rightToLeft : .leftToRight)
-                }
-            }
-            .onOpenURL { url in
-                let isInitial = BayaanLaunchLinkTracker.consumeColdLaunchLink()
-                coordinator.handleIncomingURL(url, isInitial: isInitial)
-            }
-            .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
-                let isInitial = BayaanLaunchLinkTracker.consumeColdLaunchLink()
-                coordinator.handleUserActivity(activity, isInitial: isInitial)
-            }
-            #if os(iOS)
-            .onContinueUserActivity(CSSearchableItemActionType) { activity in
-                let isInitial = BayaanLaunchLinkTracker.consumeColdLaunchLink()
-                coordinator.handleUserActivity(activity, isInitial: isInitial)
-            }
-            #endif
+            BayaanWindowView(coordinator: coordinator)
         }
         .onChange(of: scenePhase) { _, newPhase in
             if newPhase == .background {
                 coordinator.handleDidEnterBackground()
             } else if newPhase == .active {
                 coordinator.handleDidBecomeActive()
+            }
+        }
+    }
+}
+
+/// The app has one window, as in React Native.
+private struct BayaanWindowView: View {
+    @Bindable var coordinator: BayaanAppCoordinator
+    @Environment(\.scenePhase) private var scenePhase
+    #if os(iOS)
+    /// Set only in a second window, which `ExtraWindowSceneDelegate` is closing.
+    @Environment(ExtraWindowSceneDelegate.self) private var extraWindow: ExtraWindowSceneDelegate?
+    #endif
+
+    var body: some View {
+        #if os(iOS)
+        // A root view there could take a link from the window that stays.
+        if extraWindow != nil {
+            Color.clear
+        } else {
+            content
+        }
+        #else
+        content
+        #endif
+    }
+
+    private var content: some View {
+        Group {
+            if let errorMessage = coordinator.startupErrorBoundary.activeErrorMessage {
+                AppErrorScreen(
+                    message: errorMessage,
+                    engine: coordinator.errorDisplayEngine,
+                    onRetry: coordinator.startupErrorBoundary.canRetry ? {
+                        coordinator.retryBootstrap()
+                    } : nil,
+                    onContinue: coordinator.canContinueWithoutImport ? {
+                        coordinator.continueWithoutImport()
+                    } : nil,
+                    canImportLater: coordinator.leavesImportForLater
+                )
+                .environment(\.layoutDirection, coordinator.isErrorScreenArabic ? .rightToLeft : .leftToRight)
+            } else if let runtime = coordinator.runtime {
+                BayaanRootView(
+                    engine: runtime.engine,
+                    audioBackend: runtime.audioBackend,
+                    player: runtime.player,
+                    networkMonitor: runtime.networkMonitor,
+                    slots: coordinator.makeScreenSlots(for: runtime),
+                    settingsStore: runtime.settingsStore,
+                    collectionStore: runtime.collectionStore,
+                    downloadExecutor: runtime.downloadExecutor,
+                    studyService: runtime.mushafStudyDataSource,
+                    hifzController: runtime.hifzController,
+                    widgetSyncBridge: runtime.widgetSyncBridge,
+                    carController: runtime.carController,
+                    analyticsCoordinator: runtime.analyticsCoordinator,
+                    hifzTabEnabled: runtime.engine.shellHifzTabEnabled(),
+                    showOnboarding: coordinator.showOnboardingOnLaunch,
+                    forceShowWhatsNew: coordinator.forceShowWhatsNew,
+                    hydrationRevision: coordinator.hydrationRevision,
+                    pendingResolvedDeepLink: $coordinator.pendingResolvedDeepLink,
+                    onRetryFatalError: {
+                        coordinator.retryBootstrap()
+                    }
+                )
+                .environment(coordinator.upgradeCoordinator)
+                .id(coordinator.bootstrapGeneration)
+                .task(id: coordinator.bootstrapGeneration) {
+                    if scenePhase == .active {
+                        coordinator.handleDidBecomeActive()
+                        coordinator.checkPendingShareExtensionHandoffs()
+                    }
+                    await coordinator.runStartupBootstrap()
+                }
+                #if os(iOS)
+                .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in
+                    coordinator.handleMemoryPressure()
+                }
+                #endif
+            } else if case let .migrating(_, completedStages, totalStages) = coordinator.upgradeCoordinator.state {
+                RnUpgradeProgressView(
+                    progressFraction: coordinator.upgradeCoordinator.state.progressFraction,
+                    completedStages: completedStages,
+                    totalStages: totalStages
+                )
+            } else if coordinator.isMigratingLegacyData {
+                RnUpgradeProgressView(
+                    progressFraction: coordinator.upgradeCoordinator.state.progressFraction,
+                    completedStages: 0,
+                    totalStages: 10
+                )
+            } else {
+                AppErrorScreen(
+                    message: coordinator.startupFallbackErrorMessage,
+                    engine: coordinator.errorDisplayEngine,
+                    onRetry: coordinator.startupErrorBoundary.canRetry ? {
+                        coordinator.retryBootstrap()
+                    } : nil,
+                    onContinue: coordinator.canContinueWithoutImport ? {
+                        coordinator.continueWithoutImport()
+                    } : nil,
+                    canImportLater: coordinator.leavesImportForLater
+                )
+                .environment(\.layoutDirection, coordinator.isErrorScreenArabic ? .rightToLeft : .leftToRight)
+            }
+        }
+        .onOpenURL { url in
+            let isInitial = BayaanLaunchLinkTracker.consumeColdLaunchLink()
+            coordinator.handleIncomingURL(url, isInitial: isInitial)
+        }
+        .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
+            let isInitial = BayaanLaunchLinkTracker.consumeColdLaunchLink()
+            coordinator.handleUserActivity(activity, isInitial: isInitial)
+        }
+        #if os(iOS)
+        .onContinueUserActivity(CSSearchableItemActionType) { activity in
+            let isInitial = BayaanLaunchLinkTracker.consumeColdLaunchLink()
+            coordinator.handleUserActivity(activity, isInitial: isInitial)
+        }
+        #endif
+        .onChange(of: scenePhase) { _, newPhase in
+            if newPhase == .active {
+                coordinator.checkPendingShareExtensionHandoffs()
             }
         }
     }

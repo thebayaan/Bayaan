@@ -191,9 +191,9 @@ object A5FeatherIcons {
     /** Feather `more-horizontal` (three subtle dots). */
     val MoreHorizontal: ImageVector by lazy {
         buildFeather("MoreHorizontal") {
-            fillPath("M13.5 12 A1.5 1.5 0 1 1 10.5 12 A1.5 1.5 0 1 1 13.5 12 Z")
-            fillPath("M20.5 12 A1.5 1.5 0 1 1 17.5 12 A1.5 1.5 0 1 1 20.5 12 Z")
-            fillPath("M6.5 12 A1.5 1.5 0 1 1 3.5 12 A1.5 1.5 0 1 1 6.5 12 Z")
+            fillPath("M14 12 A2 2 0 1 1 10 12 A2 2 0 1 1 14 12 Z")
+            fillPath("M21 12 A2 2 0 1 1 17 12 A2 2 0 1 1 21 12 Z")
+            fillPath("M7 12 A2 2 0 1 1 3 12 A2 2 0 1 1 7 12 Z")
         }
     }
 
@@ -219,6 +219,19 @@ object A5FeatherIcons {
                     "M12 16.5 L7.8 12.3 L9.2 10.9 L11 12.7 V7.5 H13 V12.7 L14.8 10.9 L16.2 12.3 Z",
                 evenOdd = true,
             )
+        }
+    }
+
+    /** `components/Icons.tsx` `LearnAboutIcon` (light bulb) for the "Learn About Surah" option. */
+    val LearnAbout: ImageVector by lazy {
+        buildFeather("LearnAbout") {
+            strokePath(
+                d = "M12 2 C8 2 5 5 5 9 C5 12 7 14 8 15.5 V18 C8 18.55 8.45 19 9 19 H15 C15.55 19 16 18.55 16 18 V15.5 C17 14 19 12 19 9 C19 5 16 2 12 2 Z",
+                strokeWidth = 1.3f,
+            )
+            strokePath("M9 21 L15 21", strokeWidth = 1.2f)
+            strokePath("M10 23 L14 23", strokeWidth = 1.2f)
+            strokePath("M10 12 C10 12 11 10 12 10 C13 10 14 12 14 12", strokeWidth = 1f)
         }
     }
 

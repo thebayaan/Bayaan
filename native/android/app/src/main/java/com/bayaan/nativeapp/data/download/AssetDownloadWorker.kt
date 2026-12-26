@@ -2,8 +2,10 @@ package com.bayaan.nativeapp.data.download
 
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
 import android.content.pm.ServiceInfo
+import android.content.res.Configuration
 import android.os.Build
 import androidx.annotation.RequiresApi
 import androidx.annotation.VisibleForTesting
@@ -19,9 +21,32 @@ import com.bayaan.core.models.DownloadCommitAction
 import com.bayaan.core.models.DownloadKind
 import com.bayaan.core.models.DownloadRetryDecision
 import com.bayaan.core.models.DownloadSpec
+import com.bayaan.nativeapp.R
+import com.bayaan.nativeapp.core.BayaanApplication
 import java.io.File
+import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 import okhttp3.OkHttpClient
+
+/**
+ * Content of the one notification all downloads share.
+ *
+ * @property percent progress of an item made of several downloads, or `null` when the worker's
+ * own byte progress is the item's progress.
+ */
+data class DownloadNotificationSummary(
+    val title: String,
+    val hasOtherDownloads: Boolean,
+    val percent: Int? = null,
+)
 
 /**
  * Callback bridge connecting WorkManager's reflection-instantiated [AssetDownloadWorker]
@@ -31,12 +56,31 @@ interface DownloadCoordinatorBridge {
     fun isPaused(taskId: String): Boolean
     fun isRetryScheduled(taskId: String): Boolean = false
     fun isCancelled(taskId: String): Boolean = false
+
+    /** Whether [taskId] was queued with many others, which a surah chosen by itself does not wait for. */
+    fun isInBatch(taskId: String): Boolean = false
+
+    /**
+     * Changes each time the task is started again (resumed, or downloaded again after it ended).
+     * A worker that sees another value than at its start was replaced and must leave the task and
+     * its `.part` file alone.
+     */
+    fun runToken(taskId: String): Long = 0L
+
+    /** Number of the page after [pageJson] of a tafseer chapter, `null` after the last one. */
+    fun nextTafseerPage(pageJson: String): Int? = null
+
+    /** App language for notification texts; the application context may follow the system's. */
+    fun languageTag(): String? = null
+    fun notificationSummary(taskId: String): DownloadNotificationSummary? = null
     fun ensureTaskRegistered(
         spec: DownloadSpec,
         title: String = spec.taskId,
         subtitle: String = "",
         requireUnmetered: Boolean = !spec.allowCellular,
     )
+    /** The worker found no network it may use and ends; [taskId] starts once there is one. */
+    fun onWaitingForNetwork(taskId: String) = Unit
     fun onWorkerStarted(taskId: String)
     fun onWorkerProgress(taskId: String, bytesDone: Long, bytesTotal: Long?)
     fun onWorkerStaged(taskId: String, headerExpectedBytes: Long?): DownloadCommitAction
@@ -72,6 +116,39 @@ object DownloadWorkerBridge {
         configuredClient ?: BayaanOkHttpFactory.createClient(cacheDir = context.cacheDir).also {
             configuredClient = it
         }
+
+    // Fonts and text must not wait behind the recitations.
+    private val audioQueue = AudioTransferQueue()
+    private val otherSlots = Semaphore(4)
+    private val taskLocks = ConcurrentHashMap<String, Mutex>()
+    private val lastNotificationUpdateMs = AtomicLong(0L)
+
+    /**
+     * Runs [transfer] when its turn comes. Two workers of the same task never overlap: a replaced
+     * one can still be winding down when its successor starts, and both write the same file.
+     */
+    internal suspend fun <T> withTransferSlot(spec: DownloadSpec, transfer: suspend () -> T): T {
+        val taskLock = taskLocks.getOrPut(spec.taskId) { Mutex() }
+        return taskLock.withLock {
+            when (spec.kind) {
+                DownloadKind.SURAH_AUDIO, DownloadKind.ADHKAR_AUDIO ->
+                    audioQueue.run(spec.taskId, { bridge?.isInBatch(spec.taskId) == true }, transfer)
+                else -> otherSlots.withPermit { transfer() }
+            }
+        }
+    }
+
+    /** A recitation that waits with its batch was chosen by itself. */
+    internal fun moveAhead(taskId: String) = audioQueue.moveAhead(taskId)
+
+    /** At most one progress update a second for the notification all workers share. */
+    internal fun tryClaimNotificationUpdate(nowMs: Long = System.currentTimeMillis()): Boolean {
+        val last = lastNotificationUpdateMs.get()
+        val isDue = nowMs < last || nowMs - last >= NOTIFICATION_UPDATE_INTERVAL_MS
+        return isDue && lastNotificationUpdateMs.compareAndSet(last, nowMs)
+    }
+
+    private const val NOTIFICATION_UPDATE_INTERVAL_MS = 1_000L
 }
 
 /**
@@ -95,24 +172,22 @@ class AssetDownloadWorker(
         val spec = readDownloadSpec(inputData)
             ?: return Result.failure(workDataOf(KEY_ERROR to "Missing or invalid Rust DownloadSpec inputs"))
         val taskId = spec.taskId
-        val url = spec.url
-        val partPath = spec.partPath
-        val title = inputData.getString(KEY_TITLE) ?: "Downloading"
+        val title = inputData.getString(KEY_TITLE) ?: taskId
         val subtitle = inputData.getString(KEY_SUBTITLE).orEmpty()
         val requireUnmetered = inputData.getBoolean(KEY_REQUIRE_UNMETERED, !spec.allowCellular)
 
         val coordinator = DownloadWorkerBridge.bridge
-            ?: return Result.failure(
+            ?: return if ((applicationContext as? BayaanApplication)?.startupError != null) {
+                Result.retry()
+            } else Result.failure(
                 workDataOf(
                     KEY_TASK_ID to taskId,
                     KEY_ERROR to "DownloadCoordinator bridge unavailable",
                 ),
             )
-        val partFile = File(partPath)
-
-        ensureNotificationChannel(applicationContext)
-        val notificationId = notificationIdFor(taskId)
-        tryPromoteForeground(notificationId, title, progressPercent = -1)
+        val partFile = File(spec.partPath)
+        val runToken = coordinator.runToken(taskId)
+        fun isReplaced(): Boolean = coordinator.runToken(taskId) != runToken
 
         // Re-register full DownloadSpec across process death (Rust DownloadCoordinator is in-memory).
         coordinator.ensureTaskRegistered(
@@ -121,7 +196,14 @@ class AssetDownloadWorker(
             subtitle = subtitle,
             requireUnmetered = requireUnmetered,
         )
-        coordinator.onWorkerStarted(taskId)
+
+        if (!DownloadNetwork.mayStart(applicationContext, requireUnmetered)) {
+            coordinator.onWaitingForNetwork(taskId)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) return Result.retry()
+            // Queued anew it gets the network type that Android waits for.
+            if (!coordinator.isPaused(taskId)) coordinator.scheduleRetry(taskId, 0L)
+            return Result.success(workDataOf(KEY_TASK_ID to taskId, KEY_RETRY_SCHEDULED to true))
+        }
 
         val downloader = ResumableFileDownloader(
             okHttpClient = DownloadWorkerBridge.okHttpClient(applicationContext),
@@ -129,101 +211,124 @@ class AssetDownloadWorker(
 
         var retryScheduled = false
         return try {
-            val transfer = downloader.downloadToPart(
-                url = url,
-                partFile = partFile,
-                isPaused = { coordinator.isPaused(taskId) },
-                onProgress = { downloaded, total ->
-                    val percent = if (total != null && total > 0L) {
-                        ((downloaded * 100L) / total).toInt().coerceIn(0, 100)
-                    } else {
-                        -1
-                    }
-                    coordinator.onWorkerProgress(taskId, downloaded, total)
-                    setProgress(
-                        workDataOf(
-                            KEY_TASK_ID to taskId,
-                            KEY_BYTES_DOWNLOADED to downloaded,
-                            KEY_TOTAL_BYTES to (total ?: -1L),
-                            KEY_PROGRESS_PERCENT to percent,
-                        ),
-                    )
-                    tryPromoteForeground(notificationId, title, percent)
-                },
-            )
+            val texts = localizedContext(applicationContext, coordinator.languageTag())
+            ensureNotificationChannel(texts)
+            // Also while waiting for a slot: the app may be in the background when its turn comes,
+            // and a foreground service cannot be started from there.
+            tryPromoteForeground(texts, coordinator.notificationSummary(taskId), title, -1)
 
-            when (transfer) {
-                is TransferResult.Staged -> {
-                    when (val commitAction = coordinator.onWorkerStaged(taskId, transfer.headerExpectedBytes)) {
-                        is DownloadCommitAction.CommitAtomicRename -> Result.success(
-                            workDataOf(
-                                KEY_TASK_ID to taskId,
-                                KEY_BYTES_DOWNLOADED to commitAction.verifiedBytes.toLong(),
-                                KEY_TOTAL_BYTES to commitAction.verifiedBytes.toLong(),
-                                KEY_PROGRESS_PERCENT to 100,
-                            ),
-                        )
-
-                        is DownloadCommitAction.AlreadyComplete -> Result.success(
-                            workDataOf(
-                                KEY_TASK_ID to taskId,
-                                KEY_BYTES_DOWNLOADED to commitAction.verifiedBytes.toLong(),
-                                KEY_TOTAL_BYTES to commitAction.verifiedBytes.toLong(),
-                                KEY_PROGRESS_PERCENT to 100,
-                            ),
-                        )
-
-                        is DownloadCommitAction.DeleteCorruptAndFail -> Result.failure(
-                            workDataOf(
-                                KEY_TASK_ID to taskId,
-                                KEY_ERROR to commitAction.reason,
-                            ),
-                        )
-                    }
-                }
-
-                is TransferResult.Paused -> {
-                    coordinator.onWorkerPaused(taskId)
-                    // Return success so WorkManager does not auto-retry a user-paused item.
-                    Result.success(
-                        workDataOf(
-                            KEY_TASK_ID to taskId,
-                            KEY_PAUSED to true,
-                            KEY_BYTES_DOWNLOADED to transfer.bytesDownloaded,
-                            KEY_TOTAL_BYTES to (transfer.totalBytes ?: -1L),
-                        ),
+            DownloadWorkerBridge.withTransferSlot(spec) {
+                currentCoroutineContext().ensureActive()
+                if (coordinator.isCancelled(taskId)) {
+                    coordinator.onWorkerCancelled(taskId)
+                    partFile.delete()
+                    return@withTransferSlot Result.failure(
+                        workDataOf(KEY_TASK_ID to taskId, KEY_ERROR to "cancelled"),
                     )
                 }
+                coordinator.onWorkerStarted(taskId)
 
-                is TransferResult.Failed -> {
-                    val decision = coordinator.onWorkerFailed(
-                        taskId = taskId,
-                        errorCode = transfer.errorCode,
-                        errorMessage = transfer.message,
-                        httpStatusCode = transfer.httpStatusCode,
-                    )
-                    when (decision) {
-                        is DownloadRetryDecision.Retry -> {
-                            retryScheduled = true
-                            coordinator.scheduleRetry(taskId, decision.delayMs.toLong())
-                            Result.success(
+                val transfer = downloader.downloadSpecToPart(
+                    spec = spec,
+                    isPaused = { coordinator.isPaused(taskId) },
+                    nextTafseerPage = coordinator::nextTafseerPage,
+                    onProgress = { downloaded, total ->
+                        val percent = if (total != null && total > 0L) {
+                            ((downloaded * 100L) / total).toInt().coerceIn(0, 100)
+                        } else {
+                            -1
+                        }
+                        coordinator.onWorkerProgress(taskId, downloaded, total)
+                        setProgress(
+                            workDataOf(
+                                KEY_TASK_ID to taskId,
+                                KEY_BYTES_DOWNLOADED to downloaded,
+                                KEY_TOTAL_BYTES to (total ?: -1L),
+                                KEY_PROGRESS_PERCENT to percent,
+                            ),
+                        )
+                        if (DownloadWorkerBridge.tryClaimNotificationUpdate()) {
+                            tryPromoteForeground(texts, coordinator.notificationSummary(taskId), title, percent)
+                        }
+                    },
+                )
+
+                when (transfer) {
+                    is TransferResult.Staged -> {
+                        when (val commitAction = coordinator.onWorkerStaged(taskId, transfer.headerExpectedBytes)) {
+                            is DownloadCommitAction.CommitAtomicRename -> Result.success(
                                 workDataOf(
                                     KEY_TASK_ID to taskId,
-                                    KEY_RETRY_SCHEDULED to true,
+                                    KEY_BYTES_DOWNLOADED to commitAction.verifiedBytes.toLong(),
+                                    KEY_TOTAL_BYTES to commitAction.verifiedBytes.toLong(),
+                                    KEY_PROGRESS_PERCENT to 100,
+                                ),
+                            )
+
+                            is DownloadCommitAction.AlreadyComplete -> Result.success(
+                                workDataOf(
+                                    KEY_TASK_ID to taskId,
+                                    KEY_BYTES_DOWNLOADED to commitAction.verifiedBytes.toLong(),
+                                    KEY_TOTAL_BYTES to commitAction.verifiedBytes.toLong(),
+                                    KEY_PROGRESS_PERCENT to 100,
+                                ),
+                            )
+
+                            is DownloadCommitAction.DeleteCorruptAndFail -> Result.failure(
+                                workDataOf(
+                                    KEY_TASK_ID to taskId,
+                                    KEY_ERROR to commitAction.reason,
                                 ),
                             )
                         }
+                    }
 
-                        is DownloadRetryDecision.GiveUp -> {
-                            if (partFile.exists()) {
-                                partFile.delete()
+                    is TransferResult.Paused -> {
+                        if (!isReplaced()) coordinator.onWorkerPaused(taskId)
+                        // Return success so WorkManager does not auto-retry a user-paused item.
+                        Result.success(
+                            workDataOf(
+                                KEY_TASK_ID to taskId,
+                                KEY_PAUSED to true,
+                                KEY_BYTES_DOWNLOADED to transfer.bytesDownloaded,
+                                KEY_TOTAL_BYTES to (transfer.totalBytes ?: -1L),
+                            ),
+                        )
+                    }
+
+                    is TransferResult.Failed -> {
+                        if (isReplaced()) {
+                            return@withTransferSlot Result.success(workDataOf(KEY_TASK_ID to taskId))
+                        }
+                        val decision = coordinator.onWorkerFailed(
+                            taskId = taskId,
+                            errorCode = transfer.errorCode,
+                            errorMessage = transfer.message,
+                            httpStatusCode = transfer.httpStatusCode,
+                        )
+                        when (decision) {
+                            is DownloadRetryDecision.Retry -> {
+                                retryScheduled = true
+                                coordinator.scheduleRetry(taskId, decision.delayMs.toLong())
+                                Result.success(
+                                    workDataOf(
+                                        KEY_TASK_ID to taskId,
+                                        KEY_RETRY_SCHEDULED to true,
+                                    ),
+                                )
                             }
-                            Result.failure(
-                                workDataOf(
-                                    KEY_TASK_ID to taskId,
-                                    KEY_ERROR to decision.reason,
-                                ),
-                            )
+
+                            is DownloadRetryDecision.GiveUp -> {
+                                if (partFile.exists()) {
+                                    partFile.delete()
+                                }
+                                Result.failure(
+                                    workDataOf(
+                                        KEY_TASK_ID to taskId,
+                                        KEY_ERROR to decision.reason,
+                                    ),
+                                )
+                            }
                         }
                     }
                 }
@@ -231,6 +336,7 @@ class AssetDownloadWorker(
         } catch (cancelled: CancellationException) {
             val resolvedStopReason = resolveStopReason()
             when {
+                isReplaced() -> Unit
                 coordinator.isPaused(taskId) -> {
                     coordinator.onWorkerPaused(taskId)
                 }
@@ -263,11 +369,12 @@ class AssetDownloadWorker(
         }
 
     private suspend fun tryPromoteForeground(
-        notificationId: Int,
-        title: String,
+        texts: Context,
+        summary: DownloadNotificationSummary?,
+        fallbackTitle: String,
         progressPercent: Int,
     ) {
-        val info = createForegroundInfo(notificationId, title, progressPercent)
+        val info = createForegroundInfo(texts, summary, fallbackTitle, progressPercent)
         try {
             setForeground(info)
         } catch (_: IllegalStateException) {
@@ -276,38 +383,62 @@ class AssetDownloadWorker(
     }
 
     private fun createForegroundInfo(
-        notificationId: Int,
-        title: String,
+        texts: Context,
+        summary: DownloadNotificationSummary?,
+        fallbackTitle: String,
         progressPercent: Int,
     ): ForegroundInfo {
-        val indeterminate = progressPercent < 0
+        // A download that was given no title carries its task id in place of one.
+        val taskId = inputData.getString(KEY_TASK_ID)
+        val itemTitle = (summary?.title ?: fallbackTitle).takeIf { it.isNotBlank() && it != taskId }
+        val percent = summary?.percent ?: progressPercent
+        val indeterminate = percent < 0
+        val inProgress = texts.getString(R.string.download_in_progress)
+        val hasOtherDownloads = summary?.hasOtherDownloads == true
+        val contentText = when {
+            hasOtherDownloads -> itemTitle
+            indeterminate -> inProgress.takeIf { itemTitle != null }
+            else -> texts.getString(R.string.download_percent, percent)
+        }
         val builder = NotificationCompat.Builder(applicationContext, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_sys_download)
-            .setContentTitle(title)
-            .setContentText(
-                if (indeterminate) "Downloading…" else "$progressPercent%",
-            )
+            .setContentTitle(if (hasOtherDownloads || itemTitle == null) inProgress else itemTitle)
+            .setContentText(contentText)
+            .setContentIntent(openAppIntent())
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setSilent(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)
-            .setProgress(100, progressPercent.coerceIn(0, 100), indeterminate)
+            .setProgress(100, percent.coerceIn(0, 100), indeterminate)
 
         val notification = builder.build()
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             ForegroundInfo(
-                notificationId,
+                NOTIFICATION_ID,
                 notification,
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC,
             )
         } else {
-            ForegroundInfo(notificationId, notification)
+            ForegroundInfo(NOTIFICATION_ID, notification)
         }
+    }
+
+    private fun openAppIntent(): PendingIntent? {
+        val launch = applicationContext.packageManager
+            .getLaunchIntentForPackage(applicationContext.packageName) ?: return null
+        return PendingIntent.getActivity(
+            applicationContext,
+            NOTIFICATION_ID,
+            launch,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
     }
 
     companion object {
         const val CHANNEL_ID: String = "bayaan_offline_downloads"
-        const val CHANNEL_NAME: String = "Offline Downloads"
+
+        /** One id for every worker, so a batch shows one notification instead of one per file. */
+        internal const val NOTIFICATION_ID: Int = 42_000
         const val WORK_TAG_ALL: String = "bayaan_download_all"
 
         const val KEY_TASK_ID: String = "task_id"
@@ -389,10 +520,17 @@ class AssetDownloadWorker(
             )
         }
 
-        private fun notificationIdFor(taskId: String): Int =
-            42_000 + (taskId.hashCode() and 0x0FFF)
+        private fun localizedContext(context: Context, languageTag: String?): Context {
+            if (languageTag.isNullOrBlank()) return context
+            val config = Configuration(context.resources.configuration)
+            config.setLocale(Locale.forLanguageTag(languageTag))
+            return context.createConfigurationContext(config)
+        }
 
-        /** API 24-safe notification channel setup (`minSdk = 24`). */
+        /**
+         * API 24-safe notification channel setup (`minSdk = 24`). Creating a channel that exists
+         * updates its name, so it follows the language of [context].
+         */
         fun ensureNotificationChannel(context: Context) {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
             Api26NotificationHelper.ensureChannel(context)
@@ -408,13 +546,12 @@ class AssetDownloadWorker(
             fun ensureChannel(context: Context) {
                 val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
                     ?: return
-                if (manager.getNotificationChannel(CHANNEL_ID) != null) return
                 val channel = NotificationChannel(
                     CHANNEL_ID,
-                    CHANNEL_NAME,
+                    context.getString(R.string.downloads_channel_name),
                     NotificationManager.IMPORTANCE_LOW,
                 ).apply {
-                    description = "Background downloads for Quran recitations, QCF fonts, translations, and tafaseer"
+                    description = context.getString(R.string.downloads_channel_description)
                     setShowBadge(false)
                 }
                 manager.createNotificationChannel(channel)

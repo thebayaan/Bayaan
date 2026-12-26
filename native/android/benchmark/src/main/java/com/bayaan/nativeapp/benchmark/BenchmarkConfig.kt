@@ -2,6 +2,10 @@ package com.bayaan.nativeapp.benchmark
 
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
+import androidx.benchmark.macro.BaselineProfileMode
+import androidx.benchmark.macro.CompilationMode
+import androidx.benchmark.macro.ExperimentalMacrobenchmarkApi
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
@@ -16,7 +20,7 @@ import org.junit.Assert.assertTrue
  * Targets the authoritative Play Store package identity (`com.bayaan.app`, `ANDROID_SPEC.md §2.1`)
  * and aligns selectors directly with production Compose semantics in:
  * - `HomeScreen.kt`: `testTag("home_screen_root")`, `testTag("home_shelf_list")`
- * - `MushafCanvas.kt` & `QcfPageCanvas.kt`: `semantics { contentDescription = "Mushaf page $page..." }`
+ * - `MushafCanvas.kt` & `QcfPageCanvas.kt`: `semantics { contentDescription = "Mushaf, Page $page..." }`
  * - `MushafScreen.kt`: physical-RTL `HorizontalPager(reverseLayout = true)`
  */
 internal object BenchmarkConfig {
@@ -40,6 +44,29 @@ internal object BenchmarkConfig {
             ?.trim()
             ?.toIntOrNull()
         return raw?.coerceIn(1, 50) ?: defaultCount
+    }
+
+    /**
+     * Compilation mode of the Mushaf suites: the state of an app installed from Google Play.
+     *
+     * Below API 34, and without root, Macrobenchmark can only reach that state by uninstalling the app, which
+     * deletes the renderer choice and the cached QCF fonts. Runs that depend on such prepared state pass the
+     * `bayaan.benchmark.keepAppData=true` argument, and there the compilation state is left as it is.
+     */
+    @OptIn(ExperimentalMacrobenchmarkApi::class)
+    fun mushafCompilationMode(): CompilationMode {
+        val keepAppData = InstrumentationRegistry.getArguments()
+            .getString("bayaan.benchmark.keepAppData")
+            ?.trim()
+            .equals("true", ignoreCase = true)
+        return if (keepAppData && Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            CompilationMode.Ignore()
+        } else {
+            CompilationMode.Partial(
+                baselineProfileMode = BaselineProfileMode.UseIfAvailable,
+                warmupIterations = 3,
+            )
+        }
     }
 
     fun mushafDeepLinkIntent(pageNumber: Int, warmSingleTop: Boolean = false): Intent {
@@ -75,7 +102,7 @@ internal object BenchmarkConfig {
     /**
      * Waits until the main Bayaan process window is foregrounded and either the hydrated
      * Home shelf list (`home_shelf_list` / scrollable root) or a restored Mushaf page canvas
-     * (`Mushaf page ...`) has rendered its first interactive content frame.
+     * (`Mushaf, Page ...`) has rendered its first interactive content frame.
      */
     fun waitForInitialContentReady(
         device: UiDevice,
@@ -95,7 +122,7 @@ internal object BenchmarkConfig {
                 device.hasObject(By.res("home_shelf_list")) ||
                 device.hasObject(By.res(pkg, "home_screen_root")) ||
                 device.hasObject(By.res("home_screen_root")) ||
-                device.hasObject(By.descContains("Mushaf page")) ||
+                device.hasObject(By.descContains("Mushaf, Page")) ||
                 device.hasObject(By.pkg(pkg).scrollable(true))
             ) {
                 device.waitForIdle(PAGE_SETTLE_IDLE_MS)
@@ -108,9 +135,10 @@ internal object BenchmarkConfig {
     }
 
     /**
-     * Waits until a rendered Mushaf page (`MushafCanvas` or `QcfPageCanvas`) exposes its
-     * accessibility node (`"Mushaf page <N>"` or `"Mushaf page <N>, <Surah>"`), using exact
-     * regex matching so page `1` never falsely matches `10..199` and `50` never matches `500..509`.
+     * Waits until a Mushaf page (`MushafCanvas` or `QcfPageCanvas`) exposes the accessibility node
+     * `"Mushaf, Page <N>, <Surah>"`. The surah is only named once the page data is loaded; before that the
+     * node of the still empty page reads `"Mushaf, Page <N>"`. UiAutomator matches the whole description,
+     * so the pattern has to cover the surah too.
      */
     fun waitForMushafPageRendered(
         device: UiDevice,
@@ -118,9 +146,9 @@ internal object BenchmarkConfig {
         timeoutMs: Long = CONTENT_READY_TIMEOUT_MS,
     ) {
         val selector = if (expectedPage != null) {
-            By.desc(Pattern.compile("^Mushaf page $expectedPage(,|$)"))
+            By.desc(Pattern.compile("Mushaf, Page $expectedPage, .+"))
         } else {
-            By.descContains("Mushaf page")
+            By.desc(Pattern.compile("Mushaf, Page \\d+, .+"))
         }
         val found = device.wait(Until.hasObject(selector), timeoutMs)
         assertTrue(

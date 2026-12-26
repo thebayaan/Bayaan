@@ -5,7 +5,7 @@ import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import com.bayaan.nativeapp.widget.WidgetStorage
 
-class LibraryShelfReceiver : GlanceAppWidgetReceiver() {
+open class LibraryShelfReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = LibraryShelfWidget()
 
     override fun onDeleted(context: Context, appWidgetIds: IntArray) {

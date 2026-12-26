@@ -16,12 +16,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -62,8 +61,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -74,16 +75,21 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.bayaan.core.ffi.FfiDhikrEntry
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.i18n.bayaanNumber
 import com.bayaan.nativeapp.i18n.bayaanString
+import com.bayaan.nativeapp.ui.components.AdaptiveActionSheet
+import com.bayaan.nativeapp.ui.components.AdaptiveSheetMetrics
+import com.bayaan.nativeapp.ui.components.MenuAnchorPoint
 import com.bayaan.nativeapp.ui.components.SheetDragHandle
-import com.bayaan.nativeapp.ui.components.TabletLayout
+import com.bayaan.nativeapp.ui.components.TabletSheetPresentation
+import com.bayaan.nativeapp.ui.components.rememberIsTabletSheet
+import com.bayaan.nativeapp.ui.components.skipLayoutWithoutRoom
 import com.bayaan.nativeapp.ui.theme.Bayaan
+import com.bayaan.nativeapp.ui.theme.DialogSystemBars
 import com.bayaan.nativeapp.ui.theme.BayaanDimens
+import com.bayaan.nativeapp.ui.theme.windowDp
 import java.io.File
 
 private const val SAMPLE_ARABIC = "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ"
@@ -185,7 +191,7 @@ internal fun Modifier.adhkarTopAndSidesSheetBorder(
 /** Exact `AdhkarLayoutSheet.tsx:252` phone detent fraction (`SCREEN_HEIGHT * 0.6`). */
 internal const val ADHKAR_LAYOUT_SHEET_HEIGHT_FRACTION = 0.60f
 
-// ── Adaptive Sheet Container (Phone ModalBottomSheet / Tablet Centered Dialog) ─
+// ── Adaptive Sheet Container (Phone ModalBottomSheet / Tablet card or menu) ───
 
 @Composable
 private fun AdaptiveAdhkarSheet(
@@ -194,56 +200,46 @@ private fun AdaptiveAdhkarSheet(
     phoneHeightFraction: Float? = null,
     phoneHorizontalPadding: Dp = 16.dp,
     phoneBottomPadding: Dp = 40.dp,
+    paneLabel: String? = null,
+    menuAnchor: MenuAnchorPoint? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val config = LocalConfiguration.current
-    val isTablet = TabletLayout.usesSidebar(config.screenWidthDp, config.screenHeightDp)
+    val isTablet = rememberIsTabletSheet()
     val colors = Bayaan.colors
 
     if (isTablet) {
-        Dialog(
-            onDismissRequest = onDismiss,
-            properties = DialogProperties(usePlatformDefaultWidth = false),
-        ) {
-            Surface(
-                modifier = Modifier
-                    .padding(24.dp)
-                    .widthIn(max = if (isMenuWidth) 420.dp else 560.dp)
-                    .heightIn(max = 760.dp),
-                shape = RoundedCornerShape(20.dp),
-                color = colors.background,
-                border = BorderStroke(1.dp, colors.hairline),
-                tonalElevation = 0.dp,
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(20.dp),
-                    content = content,
-                )
-            }
-        }
+        AdaptiveActionSheet(
+            onDismiss = onDismiss,
+            tabletPresentation = if (isMenuWidth) TabletSheetPresentation.MENU else TabletSheetPresentation.CARD,
+            paneLabel = paneLabel,
+            isTabletOverride = true,
+            menuAnchor = menuAnchor,
+            content = content,
+        )
     } else {
         val sheetShape = RoundedCornerShape(
             topStart = BayaanDimens.SheetCornerRadius,
             topEnd = BayaanDimens.SheetCornerRadius,
         )
         val phoneHeightModifier = if (phoneHeightFraction != null) {
-            Modifier.height((config.screenHeightDp * phoneHeightFraction).dp)
+            Modifier.height(windowDp(config.screenHeightDp * phoneHeightFraction))
         } else {
             Modifier
         }
         ModalBottomSheet(
             onDismissRequest = onDismiss,
+            modifier = Modifier.skipLayoutWithoutRoom(),
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = colors.background,
             contentColor = colors.text,
             shape = sheetShape,
-            scrimColor = Color.Black.copy(alpha = 0.45f),
+            scrimColor = Color.Black.copy(alpha = AdaptiveSheetMetrics.CardScrimAlpha),
             tonalElevation = 0.dp,
             dragHandle = null,
             contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
         ) {
+            DialogSystemBars(isDark = colors.isDark)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -273,13 +269,13 @@ fun AdhkarLayoutSheet(
     onSettingsChange: ((AdhkarLayoutSettings) -> AdhkarLayoutSettings) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val config = LocalConfiguration.current
-    val isTablet = TabletLayout.usesSidebar(config.screenWidthDp, config.screenHeightDp)
+    val isTablet = rememberIsTabletSheet()
     AdaptiveAdhkarSheet(
         onDismiss = onDismiss,
         phoneHeightFraction = ADHKAR_LAYOUT_SHEET_HEIGHT_FRACTION,
         phoneHorizontalPadding = 16.dp,
         phoneBottomPadding = 0.dp,
+        paneLabel = bayaanString("sheets:adhkarLayout.title"),
     ) {
         AdhkarLayoutSheetContent(
             settings = settings,
@@ -332,6 +328,7 @@ fun AdhkarLayoutSheetContent(
         SheetSectionLabel(arabicHeader)
         SheetCard {
             FontSizeStepperControl(
+                sectionLabel = arabicHeader,
                 label = fontSizeLabel,
                 step = settings.arabicFontStep,
                 onStepChange = { next ->
@@ -365,6 +362,7 @@ fun AdhkarLayoutSheetContent(
                     modifier = Modifier.padding(vertical = 8.dp),
                 )
                 FontSizeStepperControl(
+                    sectionLabel = translationHeader,
                     label = fontSizeLabel,
                     step = settings.translationFontStep,
                     onStepChange = { next ->
@@ -399,6 +397,7 @@ fun AdhkarLayoutSheetContent(
                     modifier = Modifier.padding(vertical = 8.dp),
                 )
                 FontSizeStepperControl(
+                    sectionLabel = transliterationHeader,
                     label = fontSizeLabel,
                     step = settings.transliterationFontStep,
                     onStepChange = { next ->
@@ -459,10 +458,14 @@ private fun SheetToggleRow(
     testTag: String,
 ) {
     val colors = Bayaan.colors
+    // One control for TalkBack: the row carries the name and the state.
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 4.dp),
+            .testTag(testTag)
+            .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange)
+            // The switch measures 32dp without its own click, so this keeps the row 56dp high.
+            .padding(vertical = 12.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -477,10 +480,8 @@ private fun SheetToggleRow(
         // NativeSwitch.android.tsx monochrome track/thumb palette at 0.8x scale
         Switch(
             checked = checked,
-            onCheckedChange = onCheckedChange,
-            modifier = Modifier
-                .scale(0.8f)
-                .testTag(testTag),
+            onCheckedChange = null,
+            modifier = Modifier.scale(0.8f),
             colors = SwitchDefaults.colors(
                 checkedThumbColor = Color.White,
                 checkedTrackColor = colors.text(0.65f),
@@ -495,6 +496,7 @@ private fun SheetToggleRow(
 
 @Composable
 private fun FontSizeStepperControl(
+    sectionLabel: String,
     label: String,
     step: Int,
     onStepChange: (Int) -> Unit,
@@ -507,6 +509,11 @@ private fun FontSizeStepperControl(
     val colors = Bayaan.colors
     val canDecrease = step > AdhkarLayoutSettings.MIN_STEP
     val canIncrease = step < AdhkarLayoutSettings.MAX_STEP
+    // Each button is named by its section and the size it sets.
+    val minusName = "$sectionLabel, $label, " +
+        bayaanNumber((step - 1).coerceAtLeast(AdhkarLayoutSettings.MIN_STEP))
+    val plusName = "$sectionLabel, $label, " +
+        bayaanNumber((step + 1).coerceAtMost(AdhkarLayoutSettings.MAX_STEP))
 
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
@@ -528,9 +535,10 @@ private fun FontSizeStepperControl(
                     modifier = Modifier
                         .clip(RoundedCornerShape(6.dp))
                         .testTag("${testTagPrefix}_minus")
-                        .clickable(enabled = canDecrease) {
+                        .clickable(enabled = canDecrease, role = Role.Button) {
                             onStepChange((step - 1).coerceAtLeast(AdhkarLayoutSettings.MIN_STEP))
                         }
+                        .semantics { contentDescription = minusName }
                         .padding(6.dp),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -548,16 +556,18 @@ private fun FontSizeStepperControl(
                     color = colors.text,
                     modifier = Modifier
                         .padding(horizontal = 10.dp)
-                        .testTag("${testTagPrefix}_value"),
+                        .testTag("${testTagPrefix}_value")
+                        .semantics { liveRegion = LiveRegionMode.Polite },
                 )
 
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(6.dp))
                         .testTag("${testTagPrefix}_plus")
-                        .clickable(enabled = canIncrease) {
+                        .clickable(enabled = canIncrease, role = Role.Button) {
                             onStepChange((step + 1).coerceAtMost(AdhkarLayoutSettings.MAX_STEP))
                         }
+                        .semantics { contentDescription = plusName }
                         .padding(6.dp),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -617,6 +627,7 @@ fun AdhkarCopyOptionsSheet(
     dhikr: FfiDhikrEntry,
     backend: AdhkarBackend,
     onDismiss: () -> Unit,
+    menuAnchor: MenuAnchorPoint? = null,
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
@@ -626,6 +637,8 @@ fun AdhkarCopyOptionsSheet(
         isMenuWidth = true,
         phoneHorizontalPadding = 16.dp,
         phoneBottomPadding = 40.dp,
+        paneLabel = bayaanString("sheets:copy.optionsTitle"),
+        menuAnchor = menuAnchor,
     ) {
         AdhkarCopyOptionsSheetContent(
             dhikr = dhikr,
@@ -796,8 +809,12 @@ private fun CopyCheckboxRow(
             .fillMaxWidth()
             .alpha(if (enabled) 1f else 0.40f)
             .testTag(testTag)
-            .semantics { role = Role.Checkbox }
-            .clickable(enabled = enabled, onClick = onToggle)
+            .toggleable(
+                value = checked,
+                enabled = enabled,
+                role = Role.Checkbox,
+                onValueChange = { onToggle() },
+            )
             .padding(vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),

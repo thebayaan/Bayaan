@@ -5,7 +5,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.LocalSize
@@ -42,17 +41,20 @@ import com.bayaan.nativeapp.widget.WidgetWireModels
 import com.bayaan.nativeapp.widget.ui.ArabicText
 import com.bayaan.nativeapp.widget.ui.Eyebrow
 import com.bayaan.nativeapp.widget.ui.ReadingColors
+import com.bayaan.nativeapp.widget.ui.WholeText
 import com.bayaan.nativeapp.widget.ui.WidgetSizes
 import com.bayaan.nativeapp.widget.ui.appLink
 import com.bayaan.nativeapp.widget.ui.isNightMode
 import com.bayaan.nativeapp.widget.ui.recordMissingArtwork
+import com.bayaan.nativeapp.widget.ui.surahNames
+import com.bayaan.nativeapp.widget.ui.widgetSp
 
 class ContinueReadingWidget : GlanceAppWidget() {
     override val sizeMode = SizeMode.Responsive(setOf(WidgetSizes.SMALL, WidgetSizes.MEDIUM))
     override val stateDefinition: GlanceStateDefinition<*> = PreferencesGlanceStateDefinition
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        WidgetEngineGateway.refreshSnapshotFromEngine(context)
+        WidgetEngineGateway.refreshSnapshotIfStale(context)
         val stored = GlanceState.stored(context, GlanceState.appWidgetId(context, id))
         val shown = WidgetWireModels.decodeSnapshot(stored.snapshotJson)?.lastRead?.surahId ?: 1
         recordMissingArtwork(context, listOf(shown), emptyList())
@@ -89,15 +91,17 @@ class ContinueReadingWidget : GlanceAppWidget() {
                 Spacer(GlanceModifier.width(14.dp))
                 Column(GlanceModifier.defaultWeight().fillMaxHeight()) {
                     Eyebrow(eyebrow, ReadingColors.LABEL)
-                    Text(
-                        text = surahName,
-                        maxLines = 1,
-                        style = TextStyle(color = ReadingColors.PRIMARY, fontSize = 18.sp, fontWeight = FontWeight.Bold),
+                    WholeText(
+                        context = context,
+                        names = surahNames(surahName),
+                        widthDp = size.width.value - 24f - (if (short) 80f else 92f) - 14f,
+                        maxSp = 18,
+                        color = ReadingColors.PRIMARY,
                     )
                     Text(
                         text = lastRead?.let { "Page ${it.page} · Juz ${it.juz}" } ?: "Page 1",
                         maxLines = 1,
-                        style = TextStyle(color = ReadingColors.SECONDARY, fontSize = 12.sp),
+                        style = TextStyle(color = ReadingColors.SECONDARY, fontSize = 12.widgetSp),
                     )
                     Spacer(GlanceModifier.defaultWeight())
                     PageProgress(progress)
@@ -115,7 +119,7 @@ class ContinueReadingWidget : GlanceAppWidget() {
                                 maxLines = 1,
                                 style = TextStyle(
                                     color = ReadingColors.BUTTON_GLYPH,
-                                    fontSize = 12.sp,
+                                    fontSize = 12.widgetSp,
                                     fontWeight = FontWeight.Bold,
                                 ),
                             )
@@ -130,17 +134,19 @@ class ContinueReadingWidget : GlanceAppWidget() {
                 Text(
                     text = "$page",
                     maxLines = 1,
-                    style = TextStyle(color = ReadingColors.PRIMARY, fontSize = 28.sp, fontWeight = FontWeight.Bold),
+                    style = TextStyle(color = ReadingColors.PRIMARY, fontSize = 28.widgetSp, fontWeight = FontWeight.Bold),
                 )
                 Text(
                     text = lastRead?.let { "page · Juz ${it.juz}" } ?: "page",
                     maxLines = 1,
-                    style = TextStyle(color = ReadingColors.SECONDARY, fontSize = 11.sp, fontWeight = FontWeight.Medium),
+                    style = TextStyle(color = ReadingColors.SECONDARY, fontSize = 11.widgetSp, fontWeight = FontWeight.Medium),
                 )
-                Text(
-                    text = surahName,
-                    maxLines = 1,
-                    style = TextStyle(color = ReadingColors.PRIMARY, fontSize = 12.sp, fontWeight = FontWeight.Bold),
+                WholeText(
+                    context = context,
+                    names = surahNames(surahName),
+                    widthDp = size.width.value - 24f,
+                    maxSp = 12,
+                    color = ReadingColors.PRIMARY,
                 )
                 Spacer(GlanceModifier.height(6.dp))
                 PageProgress(progress)
@@ -174,10 +180,12 @@ class ContinueReadingWidget : GlanceAppWidget() {
                     .padding(8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Text(
-                    text = surahName,
-                    maxLines = 1,
-                    style = TextStyle(color = ReadingColors.LABEL, fontSize = 9.sp, fontWeight = FontWeight.Bold),
+                WholeText(
+                    context = context,
+                    names = surahNames(surahName),
+                    widthDp = GLIMPSE_TEXT_DP,
+                    maxSp = 9,
+                    color = ReadingColors.LABEL,
                 )
                 Spacer(GlanceModifier.height(4.dp))
                 val opening = lastRead?.openingText.orEmpty()
@@ -189,7 +197,7 @@ class ContinueReadingWidget : GlanceAppWidget() {
                         widthDp = 74f,
                         maxHeightDp = 64f,
                         maxSp = 14f,
-                        minSp = 9f,
+                        minDp = 9f,
                         maxLines = 4,
                         center = true,
                         color = ink,
@@ -197,5 +205,10 @@ class ContinueReadingWidget : GlanceAppWidget() {
                 }
             }
         }
+    }
+
+    private companion object {
+        /** The narrower picture of a page, less its line and margins. */
+        const val GLIMPSE_TEXT_DP = 62f
     }
 }

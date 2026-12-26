@@ -7,6 +7,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
+import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
 import com.bayaan.core.ffi.FfiAudioChannel
 import com.bayaan.nativeapp.core.AdhkarTrackControls
@@ -14,6 +15,9 @@ import com.bayaan.nativeapp.core.AudioCommand
 import com.bayaan.nativeapp.core.RemoteCapabilities
 import com.bayaan.nativeapp.core.model.AudioSourceKind
 import com.bayaan.nativeapp.core.model.LockScreenMetadata
+import com.bayaan.nativeapp.core.model.RepeatMode
+import com.bayaan.nativeapp.media.car.CarArtworkProvider
+import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -55,28 +59,45 @@ object RemoteCapabilitiesMapper {
         return trimmed.takeIf { LOADABLE_ARTWORK_URI_REGEX.matches(it) }
     }
 
-    /** Parses a validated artwork [Uri], returning `null` for non-loadable strings. */
-    fun sanitizeArtworkUri(raw: String?): Uri? =
-        sanitizeArtworkUriString(raw)?.let { runCatching { Uri.parse(it) }.getOrNull() }
+    /**
+     * Parses a validated artwork [Uri], returning `null` for non-loadable strings. The session is read by
+     * other processes (system UI, watches, Bluetooth), which cannot open the app's own files, so a
+     * picture shipped with the app gets the address [CarArtworkProvider] serves it under.
+     */
+    fun sanitizeArtworkUri(raw: String?): Uri? {
+        val uri = sanitizeArtworkUriString(raw)?.let { runCatching { Uri.parse(it) }.getOrNull() } ?: return null
+        val file = uri.path?.takeIf { uri.scheme.equals("file", ignoreCase = true) }?.let(::File) ?: return uri
+        return CarArtworkProvider.sharedUriFor(file) ?: uri
+    }
 
-    /** Resolves whether Next transport is enabled for the active channel & Adhkar mode. */
+    /**
+     * Resolves whether Next transport is enabled for the active channel & Adhkar mode.
+     *
+     * In [carMode] Rust withholds [adhkarTrackControls] because CarPlay registers its own Next and
+     * Previous. Android has no such second registration, so the session keeps them, bounded by
+     * [capabilities] (which are off for a single dhikr and at the ends of the list).
+     */
     fun canSkipNext(
         capabilities: RemoteCapabilities,
         activeChannel: FfiAudioChannel = FfiAudioChannel.MAIN,
         adhkarTrackControls: AdhkarTrackControls? = null,
+        carMode: Boolean = false,
     ): Boolean = when (activeChannel) {
-        FfiAudioChannel.ADHKAR -> adhkarTrackControls?.next == true
+        FfiAudioChannel.ADHKAR ->
+            adhkarTrackControls?.next ?: (carMode && capabilities.canSkipNext)
         FfiAudioChannel.IDLE, FfiAudioChannel.WORD, FfiAudioChannel.MIC_ACTIVE -> false
         FfiAudioChannel.MAIN, FfiAudioChannel.MUSHAF -> capabilities.canSkipNext
     }
 
-    /** Resolves whether Previous transport is enabled for the active channel & Adhkar mode. */
+    /** Resolves whether Previous transport is enabled, by the same rules as [canSkipNext]. */
     fun canSkipPrevious(
         capabilities: RemoteCapabilities,
         activeChannel: FfiAudioChannel = FfiAudioChannel.MAIN,
         adhkarTrackControls: AdhkarTrackControls? = null,
+        carMode: Boolean = false,
     ): Boolean = when (activeChannel) {
-        FfiAudioChannel.ADHKAR -> adhkarTrackControls?.previous == true
+        FfiAudioChannel.ADHKAR ->
+            adhkarTrackControls?.previous ?: (carMode && capabilities.canSkipPrevious)
         FfiAudioChannel.IDLE, FfiAudioChannel.WORD, FfiAudioChannel.MIC_ACTIVE -> false
         FfiAudioChannel.MAIN, FfiAudioChannel.MUSHAF -> capabilities.canSkipPrevious
     }
@@ -91,6 +112,8 @@ object RemoteCapabilitiesMapper {
      *   `adhkarTrackControls`, NO ±10s seek.
      * - **Adhkar Single-Dhikr (`adhkarTrackControls == null`):** Play/Pause/Stop ONLY —
      *   NO Next/Prev and NO ±10s seek!
+     * - **Idle:** Play ONLY. Media3 drops a Play press whose command is not advertised, and with
+     *   nothing loaded that press is what starts playback resumption (car, headset).
      */
     fun resolveTransportCommandIds(
         capabilities: RemoteCapabilities,
@@ -98,8 +121,8 @@ object RemoteCapabilitiesMapper {
         adhkarTrackControls: AdhkarTrackControls? = null,
         carMode: Boolean = false,
     ): Set<Int> {
-        if (activeChannel == FfiAudioChannel.IDLE ||
-            activeChannel == FfiAudioChannel.WORD ||
+        if (activeChannel == FfiAudioChannel.IDLE) return setOf(Player.COMMAND_PLAY_PAUSE)
+        if (activeChannel == FfiAudioChannel.WORD ||
             activeChannel == FfiAudioChannel.MIC_ACTIVE
         ) {
             return emptySet()
@@ -111,11 +134,11 @@ object RemoteCapabilitiesMapper {
             } else if (capabilities.canStop) {
                 add(Player.COMMAND_STOP)
             }
-            if (canSkipNext(capabilities, activeChannel, adhkarTrackControls)) {
+            if (canSkipNext(capabilities, activeChannel, adhkarTrackControls, carMode)) {
                 add(Player.COMMAND_SEEK_TO_NEXT)
                 add(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
             }
-            if (canSkipPrevious(capabilities, activeChannel, adhkarTrackControls)) {
+            if (canSkipPrevious(capabilities, activeChannel, adhkarTrackControls, carMode)) {
                 add(Player.COMMAND_SEEK_TO_PREVIOUS)
                 add(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
             }
@@ -179,18 +202,31 @@ object RemoteCapabilitiesMapper {
         carMode = carMode,
     )
 
-    /** Converts Rust's single authoritative [LockScreenMetadata] to Media3 [MediaMetadata]. */
-    fun toMediaMetadata(metadata: LockScreenMetadata): MediaMetadata = MediaMetadata.Builder()
-        .setTitle(metadata.title)
-        .setDisplayTitle(metadata.title)
-        .setArtist(metadata.artist)
-        .setAlbumTitle(metadata.album)
-        .setSubtitle(metadata.album)
-        .setArtworkUri(sanitizeArtworkUri(metadata.artworkUrl))
-        .setMediaType(MediaMetadata.MEDIA_TYPE_MUSIC)
-        .setIsPlayable(true)
-        .setIsBrowsable(false)
-        .build()
+    /**
+     * Converts Rust's single authoritative [LockScreenMetadata] to Media3 [MediaMetadata]. Verse
+     * audio has no album: the value Rust carries there is an internal recitation id.
+     */
+    fun toMediaMetadata(metadata: LockScreenMetadata): MediaMetadata {
+        val album = metadata.album.takeIf { it.isNotBlank() && metadata.source != AudioSourceKind.MUSHAF }
+        return MediaMetadata.Builder()
+            .setTitle(metadata.title)
+            .setDisplayTitle(metadata.title)
+            .setArtist(metadata.artist)
+            .setAlbumTitle(album)
+            .setSubtitle(album)
+            .setArtworkUri(sanitizeArtworkUri(metadata.artworkUrl))
+            .setMediaType(MediaMetadata.MEDIA_TYPE_MUSIC)
+            .setIsPlayable(true)
+            .setIsBrowsable(false)
+            .build()
+    }
+
+    /** Maps the app's repeat mode to Media3's; a repeated verse range has no Media3 counterpart. */
+    internal fun toPlayerRepeatMode(mode: RepeatMode): Int = when (mode) {
+        RepeatMode.ONE -> Player.REPEAT_MODE_ONE
+        RepeatMode.ALL -> Player.REPEAT_MODE_ALL
+        RepeatMode.OFF, RepeatMode.AYAH_RANGE -> Player.REPEAT_MODE_OFF
+    }
 
     internal fun sourceToChannel(source: AudioSourceKind): FfiAudioChannel = when (source) {
         AudioSourceKind.MAIN -> FfiAudioChannel.MAIN
@@ -213,6 +249,8 @@ object RemoteCapabilitiesMapper {
  *   internal single-item timeline.
  * - Routes every remote transport action (SystemUI, lock screen, Bluetooth, Wear OS,
  *   Android Auto) directly into Rust's `UnifiedAudioState` via [onRemoteCommand].
+ * - Presents the recitation queue from [updateQueue] as the session's timeline, so Android Auto can
+ *   list it and jump in it, although the wrapped player holds one item at a time.
  * - Validates lock-screen artwork URIs (`^(https?|file|content)://`) with graceful null fallback.
  */
 @androidx.annotation.OptIn(UnstableApi::class)
@@ -236,6 +274,17 @@ class BayaanForwardingPlayer(
     @Volatile
     private var authoritativeMetadata: MediaMetadata? = null
 
+    private var queueItems: List<MediaItem> = emptyList()
+    private var queueIndex: Int = 0
+    private var cachedQueue: SessionQueueTimeline? = null
+    private var cachedQueueSource: Timeline? = null
+
+    /** The queue that listeners were last told about; `null` while the wrapped timeline shows. */
+    private var announcedQueue: SessionQueueTimeline? = null
+
+    @Volatile
+    private var sessionRepeatMode: Int = Player.REPEAT_MODE_OFF
+
     private val listenerWrappers = ConcurrentHashMap<Player.Listener, CapabilityAwareListener>()
 
     /**
@@ -255,6 +304,7 @@ class BayaanForwardingPlayer(
         carMode = newCarMode
         authoritativeMetadata = RemoteCapabilitiesMapper.toMediaMetadata(metadata)
         notifyListeners(metadataChanged = true)
+        notifyQueueIfChanged()
     }
 
     /**
@@ -275,16 +325,42 @@ class BayaanForwardingPlayer(
         carMode = newCarMode
         if (changed) {
             notifyListeners(metadataChanged = false)
+            notifyQueueIfChanged()
         }
     }
 
-    /** Clears authoritative lock-screen metadata and disables transport commands cleanly. */
+    /**
+     * Sets the recitation queue shown to media controllers. The items' media ids are the track ids.
+     * It is presented only while the Main channel plays one of its items.
+     */
+    fun updateQueue(items: List<MediaItem>, index: Int) {
+        queueItems = items
+        queueIndex = index
+        notifyQueueIfChanged()
+    }
+
+    /** Reports the app's repeat mode to media controllers. */
+    fun updateRepeatMode(mode: RepeatMode) {
+        val next = RemoteCapabilitiesMapper.toPlayerRepeatMode(mode)
+        if (next == sessionRepeatMode) return
+        sessionRepeatMode = next
+        val events = Player.Events(FlagSet.Builder().add(Player.EVENT_REPEAT_MODE_CHANGED).build())
+        listenerWrappers.keys.forEach { listener ->
+            listener.onRepeatModeChanged(next)
+            listener.onEvents(this, events)
+        }
+    }
+
+    /** Clears authoritative lock-screen metadata and every transport command except Play. */
     fun clearLockScreen() {
         capabilities = RemoteCapabilities()
         activeChannel = FfiAudioChannel.IDLE
         adhkarTrackControls = null
         authoritativeMetadata = MediaMetadata.EMPTY
+        // A track that failed is still in the player for the lock screen; without it nothing is left to show.
+        if (playbackState == Player.STATE_IDLE) super.clearMediaItems()
         notifyListeners(metadataChanged = true)
+        notifyQueueIfChanged()
     }
 
     override fun getAvailableCommands(): Player.Commands =
@@ -300,10 +376,10 @@ class BayaanForwardingPlayer(
         availableCommands.contains(command)
 
     override fun hasNextMediaItem(): Boolean =
-        RemoteCapabilitiesMapper.canSkipNext(capabilities, activeChannel, adhkarTrackControls)
+        RemoteCapabilitiesMapper.canSkipNext(capabilities, activeChannel, adhkarTrackControls, carMode)
 
     override fun hasPreviousMediaItem(): Boolean =
-        RemoteCapabilitiesMapper.canSkipPrevious(capabilities, activeChannel, adhkarTrackControls)
+        RemoteCapabilitiesMapper.canSkipPrevious(capabilities, activeChannel, adhkarTrackControls, carMode)
 
     override fun isCurrentMediaItemSeekable(): Boolean =
         capabilities.canSeek && super.isCurrentMediaItemSeekable()
@@ -314,6 +390,34 @@ class BayaanForwardingPlayer(
 
     override fun getMediaMetadata(): MediaMetadata =
         authoritativeMetadata ?: super.getMediaMetadata()
+
+    // ── Recitation queue presented as the session timeline ───────────────────
+
+    override fun getCurrentTimeline(): Timeline = presentedQueue() ?: super.getCurrentTimeline()
+
+    override fun getMediaItemCount(): Int = presentedQueue()?.items?.size ?: super.getMediaItemCount()
+
+    override fun getMediaItemAt(index: Int): MediaItem =
+        presentedQueue()?.items?.get(index) ?: super.getMediaItemAt(index)
+
+    override fun getCurrentMediaItem(): MediaItem? =
+        presentedQueue()?.let { it.items[it.currentIndex] } ?: super.getCurrentMediaItem()
+
+    override fun getCurrentMediaItemIndex(): Int =
+        presentedQueue()?.currentIndex ?: super.getCurrentMediaItemIndex()
+
+    override fun getCurrentPeriodIndex(): Int =
+        presentedQueue()?.currentIndex ?: super.getCurrentPeriodIndex()
+
+    override fun getNextMediaItemIndex(): Int =
+        presentedQueue()?.let { it.getNextWindowIndex(it.currentIndex, Player.REPEAT_MODE_OFF, false) }
+            ?: super.getNextMediaItemIndex()
+
+    override fun getPreviousMediaItemIndex(): Int =
+        presentedQueue()?.let { it.getPreviousWindowIndex(it.currentIndex, Player.REPEAT_MODE_OFF, false) }
+            ?: super.getPreviousMediaItemIndex()
+
+    override fun getRepeatMode(): Int = sessionRepeatMode
 
     override fun addListener(listener: Player.Listener) {
         val wrapper = CapabilityAwareListener(listener)
@@ -377,9 +481,24 @@ class BayaanForwardingPlayer(
     }
 
     override fun seekTo(mediaItemIndex: Int, positionMs: Long) {
-        if (!capabilities.canSeek) return
-        onRemoteCommand(AudioCommand.SeekTo(positionMs.coerceAtLeast(0L)))
+        val queue = presentedQueue()
+        if (queue != null && mediaItemIndex != queue.currentIndex) {
+            if (mediaItemIndex in queue.items.indices) {
+                onRemoteCommand(AudioCommand.SelectQueueIndex(mediaItemIndex))
+            }
+            return
+        }
+        seekTo(positionMs)
     }
+
+    override fun seekToDefaultPosition() {
+        // Media3 rewinds an ended track before every Play from outside the app. After the "End of surah"
+        // timer verse audio goes on with what follows instead.
+        if (activeChannel == FfiAudioChannel.MUSHAF && playbackState == Player.STATE_ENDED) return
+        seekTo(0L)
+    }
+
+    override fun seekToDefaultPosition(mediaItemIndex: Int) = seekTo(mediaItemIndex, 0L)
 
     override fun seekBack() {
         if (!capabilities.canSeek || activeChannel != FfiAudioChannel.MAIN || carMode) return
@@ -401,6 +520,17 @@ class BayaanForwardingPlayer(
     override fun setPlaybackParameters(playbackParameters: PlaybackParameters) {
         onRemoteCommand(AudioCommand.SetRate(playbackParameters.speed.coerceIn(0.5f, 2.0f)))
     }
+
+    override fun setRepeatMode(repeatMode: Int) {
+        val mode = when (repeatMode) {
+            Player.REPEAT_MODE_ONE -> RepeatMode.ONE
+            Player.REPEAT_MODE_ALL -> RepeatMode.ALL
+            else -> RepeatMode.OFF
+        }
+        onRemoteCommand(AudioCommand.SetRepeatMode(mode))
+    }
+
+    override fun setShuffleModeEnabled(shuffleModeEnabled: Boolean) = Unit
 
     // ── Prevent MediaSessionImpl from bypassing Rust UnifiedAudioState ───────
 
@@ -428,7 +558,85 @@ class BayaanForwardingPlayer(
 
     override fun addMediaItems(index: Int, mediaItems: List<MediaItem>) = Unit
 
+    override fun removeMediaItem(index: Int) = Unit
+
+    override fun removeMediaItems(fromIndex: Int, toIndex: Int) = Unit
+
+    override fun moveMediaItem(currentIndex: Int, newIndex: Int) = Unit
+
+    override fun moveMediaItems(fromIndex: Int, toIndex: Int, newIndex: Int) = Unit
+
+    override fun replaceMediaItem(index: Int, mediaItem: MediaItem) = Unit
+
+    override fun replaceMediaItems(fromIndex: Int, toIndex: Int, mediaItems: List<MediaItem>) = Unit
+
+    override fun clearMediaItems() = Unit
+
     override fun prepare() = Unit
+
+    /**
+     * The queue to show for the item in the wrapped player, or `null` to show the wrapped timeline.
+     * The index follows the loaded item, so it is right as soon as the next surah loads, before
+     * [updateQueue] confirms it.
+     */
+    private fun presentedQueue(): SessionQueueTimeline? {
+        val items = queueItems
+        if (activeChannel != FfiAudioChannel.MAIN || items.size <= 1) return null
+        val playingId = super.getCurrentMediaItem()?.mediaId ?: return null
+        val index = indexInQueue(items, playingId, queueIndex) ?: return null
+        val source = super.getCurrentTimeline()
+        cachedQueue
+            ?.takeIf { it.items === items && it.currentIndex == index && cachedQueueSource === source }
+            ?.let { return it }
+        return SessionQueueTimeline(items, index, source).also {
+            cachedQueue = it
+            cachedQueueSource = source
+        }
+    }
+
+    /** Finds [mediaId] at [hint], then right after it, then anywhere: a surah can be queued twice. */
+    private fun indexInQueue(items: List<MediaItem>, mediaId: String?, hint: Int): Int? =
+        sequenceOf(hint, hint + 1).firstOrNull { items.getOrNull(it)?.mediaId == mediaId }
+            ?: items.indexOfFirst { it.mediaId == mediaId }.takeIf { it >= 0 }
+
+    private fun notifyQueueIfChanged() {
+        val queue = presentedQueue()
+        val announced = announcedQueue
+        if (queue?.items === announced?.items && queue?.currentIndex == announced?.currentIndex) return
+        announcedQueue = queue
+        val timeline = currentTimeline
+        val item = currentMediaItem
+        val events = Player.Events(
+            FlagSet.Builder()
+                .add(Player.EVENT_TIMELINE_CHANGED)
+                .add(Player.EVENT_MEDIA_ITEM_TRANSITION)
+                .build(),
+        )
+        listenerWrappers.keys.forEach { listener ->
+            listener.onTimelineChanged(timeline, Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED)
+            listener.onMediaItemTransition(item, Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED)
+            listener.onEvents(this, events)
+        }
+    }
+
+    /** Moves a position in the wrapped player's single window to its place in the queue. */
+    private fun placeInQueue(position: Player.PositionInfo): Player.PositionInfo {
+        val queue = presentedQueue() ?: return position
+        val index = indexInQueue(queue.items, position.mediaItem?.mediaId, queue.currentIndex)
+            ?: queue.currentIndex
+        val uid = queue.getUidOfPeriod(index)
+        return Player.PositionInfo(
+            uid,
+            index,
+            queue.items[index],
+            uid,
+            index,
+            position.positionMs,
+            position.contentPositionMs,
+            position.adGroupIndex,
+            position.adIndexInAdGroup,
+        )
+    }
 
     private fun notifyListeners(metadataChanged: Boolean) {
         val mergedCommands = availableCommands
@@ -449,12 +657,12 @@ class BayaanForwardingPlayer(
     }
 
     /**
-     * Ensures raw ExoPlayer command and metadata events never overwrite Rust's
-     * authoritative [RemoteCapabilities], channel rules, or [LockScreenMetadata].
+     * Ensures raw ExoPlayer command, metadata, timeline and repeat events never overwrite Rust's
+     * authoritative [RemoteCapabilities], channel rules, [LockScreenMetadata], queue or repeat mode.
      */
     private inner class CapabilityAwareListener(
-        private val delegate: Player.Listener,
-    ) : Player.Listener by delegate {
+        delegate: Player.Listener,
+    ) : DelegatingPlayerListener(delegate) {
 
         override fun onAvailableCommandsChanged(availableCommands: Player.Commands) {
             delegate.onAvailableCommandsChanged(this@BayaanForwardingPlayer.availableCommands)
@@ -462,6 +670,31 @@ class BayaanForwardingPlayer(
 
         override fun onMediaMetadataChanged(mediaMetadata: MediaMetadata) {
             delegate.onMediaMetadataChanged(this@BayaanForwardingPlayer.mediaMetadata)
+        }
+
+        override fun onTimelineChanged(timeline: Timeline, reason: Int) {
+            announcedQueue = presentedQueue()
+            delegate.onTimelineChanged(announcedQueue ?: timeline, reason)
+        }
+
+        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            delegate.onMediaItemTransition(this@BayaanForwardingPlayer.currentMediaItem, reason)
+        }
+
+        override fun onPositionDiscontinuity(
+            oldPosition: Player.PositionInfo,
+            newPosition: Player.PositionInfo,
+            reason: Int,
+        ) {
+            delegate.onPositionDiscontinuity(
+                placeInQueue(oldPosition),
+                placeInQueue(newPosition),
+                reason,
+            )
+        }
+
+        override fun onRepeatModeChanged(repeatMode: Int) {
+            delegate.onRepeatModeChanged(sessionRepeatMode)
         }
 
         override fun onEvents(player: Player, events: Player.Events) {

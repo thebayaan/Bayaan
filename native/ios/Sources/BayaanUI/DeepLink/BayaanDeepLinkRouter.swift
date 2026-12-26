@@ -23,7 +23,8 @@ public enum BayaanDeepLinkDestination: Hashable, Sendable {
     case quran(surah: Int, ayah: Int? = nil)
     /// `mushaf/{page}` or `mushaf?page=N`. `nil` page resumes where the reader left off.
     case mushaf(page: Int? = nil, edition: String? = nil)
-    /// `adhkar`, `adhkar/{superId}`, `adhkar/{superId}/{dhikrId}`, or `adhkar/{superId}?dhikr={dhikrId}`.
+    /// `adhkar`, `adhkar/{superId}`, `adhkar/{superId}/{dhikrId}`, or `adhkar/{superId}?dhikr={dhikrId}`
+    /// (`BayaanResolvedDeepLink.focusesDhikrInList` tells the last two apart).
     case adhkar(category: String? = nil, dhikrId: String? = nil)
     /// `bayaan://adhkar-playing` (Lock Screen / Live Activity tap opening the active Adhkar reader).
     case adhkarPlaying
@@ -93,6 +94,13 @@ public struct BayaanResolvedDeepLink: Hashable, Sendable {
     public let reusesSingleMushafInstance: Bool
     public let cancelsColdMushafRestore: Bool
     public let isDevOnly: Bool
+
+    /// `adhkar/{superId}?dhikr={dhikrId}` (the Adhkar widget) opens the list at that dhikr;
+    /// `adhkar/{superId}/{dhikrId}` opens the dhikr itself.
+    public var focusesDhikrInList: Bool {
+        guard case let .adhkarCategory(_, focusDhikrId) = rustParsed?.route else { return false }
+        return focusDhikrId != nil
+    }
 
     public init(
         destination: BayaanDeepLinkDestination,
@@ -239,8 +247,8 @@ public enum BayaanDeepLinkRouter {
         engine.buildUniversalLinkUrl(route).flatMap(URL.init(string:))
     }
 
-    /// Maps a Rust `ParsedDeepLinkModel` to `BayaanResolvedDeepLink`, preserving every metadata
-    /// field (`themeHint`, `rewayahHint`, `focusWord`, `anchor`, single-Mushaf reuse, cold-restore cancel).
+    /// Maps a Rust `ParsedDeepLinkModel` to `BayaanResolvedDeepLink` with its metadata
+    /// (`themeHint`, `rewayahHint`, `focusWord`, `anchor`, single-Mushaf reuse, cold-restore cancel).
     public static func mapRustParsed(
         _ parsed: ParsedDeepLinkModel,
         rawUrl: String
@@ -321,24 +329,24 @@ public enum BayaanDeepLinkRouter {
                 isDevOnly: parsed.isDevOnly
             )
 
-        case let .quranSurah(surah, ayah, rewayah, theme):
+        // A shared Quran link opens in the reader's own rewayah and names no word, as
+        // `app/quran/[surah].tsx` passes only the surah and the ayah. The reader saves the rewayah it is
+        // given, so somebody else's link would change it for good.
+        case let .quranSurah(surah, ayah, _, theme):
             return BayaanResolvedDeepLink(
                 destination: .quran(surah: Int(surah), ayah: ayah.map(Int.init)),
                 rustParsed: parsed,
-                rewayahHint: rewayah,
                 themeHint: theme,
                 reusesSingleMushafInstance: parsed.reusesSingleMushafInstance,
                 cancelsColdMushafRestore: parsed.cancelsColdMushafRestore,
                 isDevOnly: parsed.isDevOnly
             )
 
-        case let .quranVerse(surah, ayah, rewayah, word, theme):
+        case let .quranVerse(surah, ayah, _, _, theme):
             return BayaanResolvedDeepLink(
                 destination: .quran(surah: Int(surah), ayah: Int(ayah)),
                 rustParsed: parsed,
-                rewayahHint: rewayah,
                 themeHint: theme,
-                focusWord: word,
                 reusesSingleMushafInstance: parsed.reusesSingleMushafInstance,
                 cancelsColdMushafRestore: parsed.cancelsColdMushafRestore,
                 isDevOnly: parsed.isDevOnly

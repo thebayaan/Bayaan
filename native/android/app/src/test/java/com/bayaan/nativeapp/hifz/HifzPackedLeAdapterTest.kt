@@ -2,9 +2,23 @@ package com.bayaan.nativeapp.hifz
 
 import com.bayaan.core.ffi.BayaanEngine
 import com.bayaan.core.ffi.FfiMemoryTier
+import com.bayaan.core.models.DownloadKind
+import com.bayaan.core.models.DownloadState
 import com.bayaan.core.models.LanguageCode as FfiLanguageCode
+import com.bayaan.core.models.RecitationMistakeKind
+import com.bayaan.core.models.RecitationPurpose
+import com.bayaan.core.models.RecitationShownFlag
+import com.bayaan.core.models.RecitationTakeAyah
+import com.bayaan.core.models.RecitationTakeRecord
+import com.bayaan.core.models.RecitationWordResult
+import com.bayaan.core.models.RecitationWordResultKind
 import com.bayaan.nativeapp.BuildConfig
 import com.bayaan.nativeapp.core.model.MushafScript
+import com.bayaan.nativeapp.data.download.DownloadTaskProjection
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -30,6 +44,7 @@ import kotlin.math.sin
  * zero-boxing packed Little-Endian `ByteArray` round-trips, full 2-pass `secondLook` verification,
  * Whole-Quran Identify, Targeted Practice, and dual-lock / zero-reflection ORT idle-unload logic.
  */
+@OptIn(ExperimentalCoroutinesApi::class)
 class HifzPackedLeAdapterTest {
 
     @get:Rule
@@ -203,17 +218,17 @@ class HifzPackedLeAdapterTest {
             val visibleAgain = adapter.setHideText(false)
             assertTrue(visibleAgain.all { it.visibility == HifzWordVisibility.VISIBLE })
 
-            // 2. Push packed-LE PCM silence + 1.5s voiced speech -> verify exact packed-LE fbank dimensions.
+            // 2. Push packed-LE PCM silence + 3s voiced speech, enough for word 2 and the hold after it, -> verify exact packed-LE fbank dimensions.
             adapter.feedPcmChunkLeAt(silencePcmLe(400), nowMs = 400L)
-            val pcmStep = adapter.feedPcmChunkLeAt(speechPcmLe(1_500), nowMs = 1_900L)
-            assertTrue("Expected >= 2 Tilawa windows from 1.5s PCM", pcmStep.windowCount >= 2)
+            val pcmStep = adapter.feedPcmChunkLeAt(speechPcmLe(3_000), nowMs = 3_400L)
+            assertTrue("Expected >= 2 Tilawa windows from 3s PCM", pcmStep.windowCount >= 2)
             assertEquals(
                 pcmStep.windowCount * TilawaTensorSpec.TILAWA_WINDOW_BYTES,
                 pcmStep.fbankWindowsF32Le.size,
             )
 
             // 3. Drain trailing padded tail windows & verify idempotency.
-            adapter.feedPcmChunkLeAt(speechPcmLe(360), nowMs = 2_260L)
+            adapter.feedPcmChunkLeAt(speechPcmLe(360), nowMs = 3_760L)
             val tail = adapter.drainTailWindows()
             assertTrue("Expected >= 1 tail window", tail.windowCount >= 1)
             assertEquals(
@@ -234,7 +249,7 @@ class HifzPackedLeAdapterTest {
             val chunkBytes = TilawaTensorSpec.TILAWA_VOCAB_SIZE * 8 * TilawaTensorSpec.FLOAT_BYTES
             var pass1Req: HifzJudgeRequestLe? = null
             var offset = 0
-            var clock = 2_400L
+            var clock = 3_900L
             while (offset < logitsLe.size) {
                 val end = minOf(offset + chunkBytes, logitsLe.size)
                 val slice = logitsLe.copyOfRange(offset, end)
@@ -324,6 +339,138 @@ class HifzPackedLeAdapterTest {
         }
     }
 
+    // @ai-start
+    @Test
+    fun aTakeOnTheRealEngineFindsAReaderWhoIsNotOnTheOpenPage() = runTest {
+        val dir = tempFolder.newFolder("free_follow")
+        File(dir, "ref-v3.json").writeText(refMiniJson, Charsets.UTF_8)
+        val model = File(dir, "tilawa.onnx").apply { writeBytes(byteArrayOf(1)) }
+        val judge = File(dir, "judge.onnx").apply { writeBytes(byteArrayOf(1)) }
+        val baqarah2 = listOf("ذAلiكa", "لكiتAبu", "لA", "رaيبa", "فIهi", "هuدa", "لiلمuتaقIن")
+        val (logits, frames) = tilawaLogitsLeFor(baqarah2.flatMap { compactTokenIds(it).toList() })
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val log = HifzRecitationControllerTestBase.FakeRecitationLogSink()
+        val controller = HifzRecitationController(
+            audioCapture = HifzRecitationControllerTestBase.FakeCapture(),
+            engine = UniFfiHifzEngineAdapter(),
+            inference = HifzRecitationControllerTestBase.FakeInference(TilawaLogitsLe(logits, frames)),
+            assetPathsProvider = {
+                TilawaAssetPaths(File(dir, "ref-v3.json").path, model.path, judge.path)
+            },
+            recitationLog = log,
+            isRecitationAvailable = { true },
+            computeDispatcher = dispatcher,
+            judgeDispatcher = dispatcher,
+            monotonicNowMs = { 1L + testScheduler.currentTime },
+        )
+        try {
+            controller.setOpenPage(1, fatiha1And2Words, MushafScript.MADANI_1421)
+            controller.setHideText(true)
+            assertTrue(controller.startRecitation())
+            runCurrent()
+            assertEquals(HifzRecitationPhase.LISTENING, controller.uiState.value.phase)
+            assertFalse(controller.uiState.value.isLocked)
+
+            // A peek while searching shows the page's first word and does not decide the reader's place.
+            controller.peekNextWord()
+            assertEquals(HifzRevealedThrough(1, 1, 1), controller.uiState.value.revealedThrough)
+            assertFalse(controller.uiState.value.isLocked)
+
+            controller.processPcmFrameLeForTest(silencePcmLe(400))
+            controller.processPcmFrameLeForTest(speechPcmLe(1_500))
+            controller.stopRecitationAndAwait()
+            val state = controller.uiState.value
+            assertEquals(2 to 2, state.words.first().surah to state.words.first().ayah)
+            assertEquals(listOf(HifzVerseRef(2, 2)), state.recitedAyat)
+            assertTrue("nothing was left out: ${state.activeMarks}", state.activeMarks.isEmpty())
+            assertEquals(List(7) { 2 }, log.loggedTakes.single().words.map { it.surah.toInt() })
+
+            // Another kind of session replaces the take in the engine; its marks can still be answered.
+            controller.startWhichAyah()
+            runCurrent()
+            controller.stopWhichAyahAndAwait()
+            controller.dismissMistake(-1, 2, 2, 3, HifzWordMarkKind.WRONG)
+        } finally {
+            controller.close()
+        }
+    }
+
+    @Test
+    fun takesAndDismissalsReachTheLogOnThePhone() {
+        val root = tempFolder.newFolder("log")
+        BayaanEngine.openFast(
+            assetsDir = root.absolutePath,
+            userDbPath = File(root, "bayaan_user.db").absolutePath,
+            initialLanguage = FfiLanguageCode.EN,
+            memoryTier = FfiMemoryTier.STANDARD4_GB,
+        ).use { rust ->
+            val sink = RecitationLogEngineSink { rust }
+            val word = RecitationWordResult(
+                takeId = "follow-1",
+                surah = 2u,
+                ayah = 5u,
+                word = 3u,
+                result = RecitationWordResultKind.MISTAKE,
+                kind = RecitationMistakeKind.WRONG,
+                hidden = true,
+                atMs = 1_000L,
+                added = false,
+            )
+            assertTrue(
+                sink.logRecitationTakeV4(
+                    RecitationTakeRecord(
+                        id = "follow-1",
+                        purpose = RecitationPurpose.FOLLOW,
+                        startedAtMs = 0L,
+                        endedAtMs = 2_000L,
+                        hidden = true,
+                        stopReason = "user",
+                        expectedJson = null,
+                        ayat = listOf(RecitationTakeAyah(2u, 5u, null)),
+                        flags = emptyList(),
+                        peeks = emptyList(),
+                        stalls = emptyList(),
+                        words = listOf(word),
+                    ),
+                ),
+            )
+            assertEquals("follow-1", rust.listRecitationTakes(10u, 0u).single().id)
+            assertTrue(sink.dismissRecitationWord("follow-1", 2, 5, 3, added = false))
+            assertEquals(RecitationWordResultKind.DISMISSED, rust.getWordResults(2u, 5u).single().result)
+
+            sink.dismissRecitationFlag(RecitationShownFlag("skippedAyah:2:6:0", "skippedAyah", 2u, 6u, 0u, null))
+            assertEquals(listOf("skippedAyah:2:6:0"), sink.listDismissedRecitationFlags())
+        }
+    }
+
+    @Test
+    fun theDownloadCountsAllFilesAndEndsWithTheLastOrTheFirstFailure() {
+        fun task(state: DownloadState, done: Long, total: Long?) = DownloadTaskProjection(
+            taskId = "t",
+            kind = DownloadKind.TILAWA_MODEL,
+            state = state,
+            bytesDone = done,
+            bytesTotal = total,
+            attempt = 0,
+            retryAfterMs = null,
+            errorCode = null,
+            errorMessage = null,
+            finalPath = "",
+            updatedAtMs = 0L,
+        )
+        val complete = task(DownloadState.COMPLETED, 30L, 30L)
+        assertEquals(
+            RecitationDownloadState.Downloading(0.5f),
+            downloadStateOf(listOf(complete, task(DownloadState.DOWNLOADING, 20L, 70L))),
+        )
+        assertEquals(RecitationDownloadState.Ready, downloadStateOf(listOf(complete, complete)))
+        assertEquals(
+            RecitationDownloadState.Failed,
+            downloadStateOf(listOf(complete, task(DownloadState.FAILED, 20L, 70L))),
+        )
+    }
+    // @ai-end
+
     @Test
     fun liveHostJniIdentifyAndPracticePackedLeRoundTrip() {
         UniFfiHifzEngineAdapter().use { adapter ->
@@ -389,6 +536,23 @@ class HifzPackedLeAdapterTest {
             assertEquals(TilawaEngineVersion.V1, pSummary.engineVersion)
         }
     }
+
+    // @ai-start
+    @Test
+    fun aSilentPracticeTakeIsToldToStopWithTheAudio() {
+        UniFfiHifzEngineAdapter().use { adapter ->
+            assertTrue(adapter.loadReferenceBytes(refMiniJson.toByteArray(Charsets.UTF_8)))
+            adapter.startPracticeSession(
+                target = PracticeTarget(fromSurah = 1, fromAyah = 1, toSurah = 1, toAyah = 1, timeoutMs = 2_000L),
+                passageWords = fatiha1And2Words.take(4),
+            )
+            assertNull(adapter.practiceFeedPcmChunkLe(silencePcmLe(1_000)).shouldStopReason)
+            adapter.practiceFeedPcmChunkLe(silencePcmLe(1_000))
+            val late = adapter.practiceFeedPcmChunkLe(silencePcmLe(1_000))
+            assertEquals(PracticeStopReason.NOT_FOUND, late.shouldStopReason)
+        }
+    }
+    // @ai-end
 
     @Test
     fun rustTilawaAssetManifestProjectsCleanlyIntoTilawaAssetPathsWithoutHardcodedUrls() {

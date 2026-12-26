@@ -193,6 +193,8 @@ data class WidgetAdhkarPeriodView(
     val title: String,
     val arabicTitle: String,
     val items: List<WidgetSessionDhikrItem>,
+    /** Short adhkar the 2x2 widget rotates through, one a day. */
+    val featuredIds: List<String> = emptyList(),
 ) {
     val periodWire: String
         get() = if (period == FfiWidgetAdhkarPeriodKind.MORNING) "morning" else "evening"
@@ -723,6 +725,7 @@ object WidgetWireModels {
             .put("title", view.title)
             .put("arabicTitle", view.arabicTitle)
             .put("items", itemsArr)
+            .put("featuredIds", JSONArray(view.featuredIds))
             .toString()
     }
 
@@ -753,6 +756,9 @@ object WidgetWireModels {
                 title = o.getString("title"),
                 arabicTitle = o.optString("arabicTitle", ""),
                 items = items,
+                featuredIds = o.optJSONArray("featuredIds")
+                    ?.let { ids -> (0 until ids.length()).map { ids.getString(it) } }
+                    .orEmpty(),
             )
         }
     } catch (_: Exception) {

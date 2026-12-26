@@ -9,8 +9,8 @@ use bayaan_audio::{
 };
 use bayaan_content::{QcfCacheStats, QcfLegacyCleanupPlan, QcfLegacyCleanupReport};
 use bayaan_db::{
-    IrabBook, IrabBookPassages, QuranLemma, QuranRoot, RnBookmarkRecord, RnDownloadedEditionMeta,
-    RnDownloadedTafseerText, RnNoteRecord, RootSearchHits, SharedPhraseGroup,
+    IrabBook, IrabBookPassages, QuranLemma, QuranRoot, RnDownloadedEditionMeta,
+    RnDownloadedTafseerText, RootSearchHits, SharedPhraseGroup,
 };
 use bayaan_models::{
     BayaanError, GharibEntry, IrabPassage, IrabWord, RasmNote, RewayahId, SearchHit,
@@ -23,8 +23,8 @@ use bayaan_mushaf::{
     patch_qcf_font_bytes, word_contains_allah_name,
 };
 
-use crate::audio_types::FfiTimingNumberingMode;
-use crate::mushaf_types::{FfiAllahNameSpan, FfiTajweedSpan, convert_tajweed_spans};
+use crate::audio_types::{FfiAudioUnitTarget, FfiTimingNumberingMode, audio_unit_range};
+use crate::types::{FfiAllahNameSpan, FfiTajweedSpan, convert_tajweed_spans};
 
 // ============================================================================
 // 1. QCF 1440 FFI Types & Stateless Functions
@@ -424,10 +424,24 @@ pub struct FfiMushafPlaybackRequest {
     pub mushaf_rewayah: Option<RewayahId>,
     #[uniffi(default = None)]
     pub reciter_id: Option<String>,
+    /// The verse unit to start at. It only applies when `surah` and `start_ayah` equal the
+    /// unit's `surah` and `hafs_first_ayah`.
+    #[uniffi(default = None)]
+    pub start_unit: Option<FfiAudioUnitTarget>,
+    /// First verse of a range given as verse units. With `range_end_unit`, the units replace
+    /// `range_start_*` / `range_end_*` with their Hafs verses; one unit alone is ignored. The
+    /// same unit at both ends repeats that verse alone.
+    #[uniffi(default = None)]
+    pub range_start_unit: Option<FfiAudioUnitTarget>,
+    /// Last verse of the unit range.
+    #[uniffi(default = None)]
+    pub range_end_unit: Option<FfiAudioUnitTarget>,
 }
 
-impl From<FfiMushafPlaybackRequest> for MushafPlaybackConfig {
-    fn from(r: FfiMushafPlaybackRequest) -> Self {
+impl TryFrom<FfiMushafPlaybackRequest> for MushafPlaybackConfig {
+    type Error = BayaanError;
+
+    fn try_from(r: FfiMushafPlaybackRequest) -> Result<Self, BayaanError> {
         let range_start = match (r.range_start_surah, r.range_start_ayah) {
             (Some(s), Some(a)) => Some(MushafVerseEndpoint { surah: s, ayah: a }),
             _ => None,
@@ -436,7 +450,7 @@ impl From<FfiMushafPlaybackRequest> for MushafPlaybackConfig {
             (Some(s), Some(a)) => Some(MushafVerseEndpoint { surah: s, ayah: a }),
             _ => None,
         };
-        Self {
+        Ok(Self {
             rewayat_id: r.rewayat_id,
             reciter_id: r.reciter_id,
             reciter_name: r.reciter_name,
@@ -450,7 +464,9 @@ impl From<FfiMushafPlaybackRequest> for MushafPlaybackConfig {
             rate: r.rate,
             reciter_rewayah_name: r.reciter_rewayah_name,
             mushaf_rewayah: r.mushaf_rewayah.unwrap_or(RewayahId::Hafs),
-        }
+            start_unit: r.start_unit.map(TryInto::try_into).transpose()?,
+            range_units: audio_unit_range(r.range_start_unit, r.range_end_unit)?,
+        })
     }
 }
 
@@ -585,64 +601,6 @@ impl From<MushafPlayerEffect> for FfiMushafPlayerEffect {
 // ============================================================================
 // 3. RN-Compatible Annotations, Dynamic Editions, Readings & Roots FFI Types
 // ============================================================================
-
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct FfiRnBookmark {
-    pub id: String,
-    pub verse_key: String,
-    pub surah_number: u16,
-    pub ayah_number: u16,
-    pub created_at: i64,
-    pub rewayah_id: String,
-}
-
-impl From<RnBookmarkRecord> for FfiRnBookmark {
-    fn from(r: RnBookmarkRecord) -> Self {
-        Self {
-            id: r.id,
-            verse_key: r.verse_key,
-            surah_number: r.surah_number,
-            ayah_number: r.ayah_number,
-            created_at: r.created_at,
-            rewayah_id: r.rewayah_id,
-        }
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct FfiRnHighlightEntry {
-    pub verse_key: String,
-    pub color: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct FfiRnNote {
-    pub id: String,
-    pub verse_key: String,
-    pub surah_number: u16,
-    pub ayah_number: u16,
-    pub content: String,
-    pub verse_keys: Vec<String>,
-    pub created_at: i64,
-    pub updated_at: i64,
-    pub rewayah_id: String,
-}
-
-impl From<RnNoteRecord> for FfiRnNote {
-    fn from(r: RnNoteRecord) -> Self {
-        Self {
-            id: r.id,
-            verse_key: r.verse_key,
-            surah_number: r.surah_number,
-            ayah_number: r.ayah_number,
-            content: r.content,
-            verse_keys: r.verse_keys,
-            created_at: r.created_at,
-            updated_at: r.updated_at,
-            rewayah_id: r.rewayah_id,
-        }
-    }
-}
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct FfiRnEditionMeta {
@@ -872,6 +830,13 @@ impl From<MemberReadingOverride> for FfiMemberReadingOverride {
     }
 }
 
+/// The two Hafs word slots of a reading that covers both.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
+pub struct FfiWordIdSpan {
+    pub first_word_id: u32,
+    pub last_word_id: u32,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct FfiWordReadingSlot {
     pub verse_key: VerseKey,
@@ -881,6 +846,10 @@ pub struct FfiWordReadingSlot {
     pub groups: Vec<FfiReadingGroup>,
     pub member_overrides: Vec<FfiMemberReadingOverride>,
     pub unnumbered_basmala_members: Vec<RewayahId>,
+    /// Set when the readings cover the next word too (`word_id` is its first slot) or the
+    /// previous one (`word_id` is its last).
+    #[uniffi(default = None)]
+    pub merged_span: Option<FfiWordIdSpan>,
 }
 
 impl From<WordReadingSlot> for FfiWordReadingSlot {
@@ -893,6 +862,12 @@ impl From<WordReadingSlot> for FfiWordReadingSlot {
             groups: s.groups.into_iter().map(Into::into).collect(),
             member_overrides: s.member_overrides.into_iter().map(Into::into).collect(),
             unnumbered_basmala_members: s.unnumbered_basmala_members,
+            merged_span: s
+                .merged_span
+                .map(|(first_word_id, last_word_id)| FfiWordIdSpan {
+                    first_word_id,
+                    last_word_id,
+                }),
         }
     }
 }

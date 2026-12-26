@@ -4,59 +4,65 @@ import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
 import android.util.Log
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import com.bayaan.core.ffi.BayaanEngine
+import com.bayaan.core.ffi.FfiCatalogReciter
 import com.bayaan.core.ffi.FfiEngineEvent
 import com.bayaan.core.ffi.FfiTasbeehReconciliationReport
+import com.bayaan.core.ffi.FfiUnifiedAudioTransition
 import com.bayaan.core.ffi.FfiUserDataDomain
 import com.bayaan.core.ffi.FfiWidgetCommandDrainPlan
 import com.bayaan.core.ffi.FfiWidgetKind
 import com.bayaan.core.ffi.FfiWidgetPendingEvent
 import com.bayaan.core.ffi.FfiWidgetSnapshot
+import com.bayaan.core.models.AudioSourceKind
 import com.bayaan.core.models.PlaybackStatus
+import com.bayaan.nativeapp.analytics.BayaanAnalyticsCoordinator
 import com.bayaan.nativeapp.core.BayaanApplication
 import com.bayaan.nativeapp.media.BayaanAudioRuntime
-import com.bayaan.nativeapp.widget.adhkar.AdhkarReceiver
+import com.bayaan.nativeapp.ui.reciters.ReciterPortraitAssets
 import com.bayaan.nativeapp.widget.adhkar.AdhkarWidget
-import com.bayaan.nativeapp.widget.ayahoftheday.AyahOfTheDayReceiver
 import com.bayaan.nativeapp.widget.ayahoftheday.AyahOfTheDayWidget
-import com.bayaan.nativeapp.widget.bayaannow.BayaanNowReceiver
 import com.bayaan.nativeapp.widget.bayaannow.BayaanNowWidget
 import com.bayaan.nativeapp.widget.bedtime.BedtimeConfigActivity
-import com.bayaan.nativeapp.widget.bedtime.BedtimeReceiver
 import com.bayaan.nativeapp.widget.bedtime.BedtimeWidget
-import com.bayaan.nativeapp.widget.continuelistening.ContinueListeningReceiver
 import com.bayaan.nativeapp.widget.continuelistening.ContinueListeningWidget
-import com.bayaan.nativeapp.widget.continuereading.ContinueReadingReceiver
 import com.bayaan.nativeapp.widget.continuereading.ContinueReadingWidget
 import com.bayaan.nativeapp.widget.libraryshelf.LibraryShelfConfigActivity
-import com.bayaan.nativeapp.widget.libraryshelf.LibraryShelfReceiver
 import com.bayaan.nativeapp.widget.libraryshelf.LibraryShelfWidget
 import com.bayaan.nativeapp.widget.pinnedreciter.PinnedReciterConfigActivity
-import com.bayaan.nativeapp.widget.pinnedreciter.PinnedReciterReceiver
 import com.bayaan.nativeapp.widget.pinnedreciter.PinnedReciterWidget
 import com.bayaan.nativeapp.widget.quicksurah.QuickSurahConfigActivity
-import com.bayaan.nativeapp.widget.quicksurah.QuickSurahReceiver
 import com.bayaan.nativeapp.widget.quicksurah.QuickSurahWidget
-import com.bayaan.nativeapp.widget.recentlyplayed.RecentlyPlayedReceiver
 import com.bayaan.nativeapp.widget.recentlyplayed.RecentlyPlayedWidget
-import com.bayaan.nativeapp.widget.spotlight.ReciterSpotlightReceiver
 import com.bayaan.nativeapp.widget.spotlight.ReciterSpotlightWidget
 import com.bayaan.nativeapp.widget.tasbeeh.TasbeehConfigActivity
-import com.bayaan.nativeapp.widget.tasbeeh.TasbeehReceiver
 import com.bayaan.nativeapp.widget.tasbeeh.TasbeehWidget
+import expo.modules.bayaanwidgets.adhkar.AdhkarReceiver
+import expo.modules.bayaanwidgets.ayahoftheday.AyahOfTheDayReceiver
+import expo.modules.bayaanwidgets.bayaannow.BayaanNowReceiver
+import expo.modules.bayaanwidgets.bedtime.BedtimeReceiver
+import expo.modules.bayaanwidgets.continuelistening.ContinueListeningReceiver
+import expo.modules.bayaanwidgets.continuereading.ContinueReadingReceiver
+import expo.modules.bayaanwidgets.libraryshelf.LibraryShelfReceiver
+import expo.modules.bayaanwidgets.pinnedreciter.PinnedReciterReceiver
+import expo.modules.bayaanwidgets.quicksurah.QuickSurahReceiver
+import expo.modules.bayaanwidgets.recentlyplayed.RecentlyPlayedReceiver
+import expo.modules.bayaanwidgets.spotlight.ReciterSpotlightReceiver
+import expo.modules.bayaanwidgets.tasbeeh.TasbeehReceiver
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.TimeZone
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.math.abs
 
 /**
  * Process-wide synchronization facade bridging Rust [BayaanEngine] with all 12 Android
@@ -64,7 +70,15 @@ import java.util.concurrent.atomic.AtomicBoolean
  * drains, and local wall-clock refresh alarms.
  */
 object BayaanWidgetSyncManager {
-    private const val OBSERVER_DEBOUNCE_MS = 1_500L
+    private const val OBSERVER_DELAY_MS = 1_500L
+    private const val UP_NEXT_ROWS = 3
+
+    /** Same as SEEK_TOLERANCE_SEC in modules/bayaan-widgets/src/widgetKinds.ts. */
+    private const val SEEK_TOLERANCE_MS = 2_000L
+
+    /** The timer counts down in steps of a second, so its end time moves a little. */
+    private const val SLEEP_END_TOLERANCE_MS = 5_000L
+    private const val MIGRATED_EVENTS_PREFERENCE = "widgets.drained_pending_events"
     private const val ARTWORK_RETRY_BACKOFF_MS = 10L * 60L * 1_000L
 
     private val backgroundScope = CoroutineScope(
@@ -73,21 +87,46 @@ object BayaanWidgetSyncManager {
         },
     )
     private val runtimeObserverRegistered = AtomicBoolean(false)
-    private val pendingObserverKindsLock = Any()
-    private val pendingObserverKinds = LinkedHashSet<FfiWidgetKind>()
-    private var observerFlushJob: Job? = null
+
+    /** What the widgets were last redrawn for, so that small drift adds up instead of being forgotten. */
     private var lastAudioFingerprint: WidgetAudioFingerprint? = null
 
     private val artworkFailuresMs = ConcurrentHashMap<String, Long>()
     private val artworkInFlight = ConcurrentHashMap.newKeySet<String>()
 
-    private data class WidgetAudioFingerprint(
+    internal data class WidgetAudioFingerprint(
+        val activeSource: AudioSourceKind?,
         val trackId: String?,
         val status: PlaybackStatus,
         val rate: Float,
         val adhkarCategoryId: String?,
         val adhkarIndex: UInt?,
         val sleepActive: Boolean,
+        /** Wall-clock end of a timer in minutes. */
+        val sleepEndsAtMs: Long? = null,
+        /** Wall-clock time at which the playing surah would have been at 0; it only moves on a seek. */
+        val anchorMs: Long? = null,
+        val pausedAtSec: Long? = null,
+        val durationSec: Long = 0L,
+        val queueIndex: Int = 0,
+        val queueLen: Int = 0,
+        val upNext: List<String> = emptyList(),
+    ) {
+        val isPlaying: Boolean get() = status == PlaybackStatus.PLAYING
+        val isAdhkarPlaying: Boolean get() = isPlaying && activeSource == AudioSourceKind.ADHKAR
+    }
+
+    /** Widgets whose play buttons turn into pause while their surah or reciter plays. */
+    val PLAYBACK_WIDGET_KINDS: List<FfiWidgetKind> = listOf(
+        FfiWidgetKind.CONTINUE_LISTENING,
+        FfiWidgetKind.QUICK_SURAH,
+        FfiWidgetKind.PINNED_RECITER,
+        FfiWidgetKind.AYAH_OF_THE_DAY,
+        FfiWidgetKind.RECENTLY_PLAYED,
+        FfiWidgetKind.LIBRARY_SHELF,
+        FfiWidgetKind.BEDTIME,
+        FfiWidgetKind.RECITER_SPOTLIGHT,
+        FfiWidgetKind.BAYAAN_NOW,
     )
 
     private val ARTWORK_WIDGET_KINDS: List<FfiWidgetKind> = listOf(
@@ -96,6 +135,7 @@ object BayaanWidgetSyncManager {
         FfiWidgetKind.QUICK_SURAH,
         FfiWidgetKind.PINNED_RECITER,
         FfiWidgetKind.RECENTLY_PLAYED,
+        FfiWidgetKind.LIBRARY_SHELF,
         FfiWidgetKind.BEDTIME,
         FfiWidgetKind.RECITER_SPOTLIGHT,
         FfiWidgetKind.BAYAAN_NOW,
@@ -189,12 +229,14 @@ object BayaanWidgetSyncManager {
     ): FfiWidgetSnapshot? {
         val app = context.applicationContext
         if (isBlockingUpgradeStartup(app)) return null
-        val snapshot = WidgetEngineGateway.refreshSnapshotFromEngine(
-            context = app,
-            engine = engine,
-            nowMs = nowMs,
-            tz = tz,
-        )
+        val snapshot = withContext(Dispatchers.IO) {
+            WidgetEngineGateway.refreshSnapshotFromEngine(
+                context = app,
+                engine = engine,
+                nowMs = nowMs,
+                tz = tz,
+            )
+        }
 
         val targetKinds: List<FfiWidgetKind> = if (reloadAll || changedKinds.isEmpty()) {
             ALL_ANDROID_WIDGET_KINDS
@@ -269,6 +311,8 @@ object BayaanWidgetSyncManager {
         val app = context.applicationContext
         if (isBlockingUpgradeStartup(app)) return null
         val eng = engine ?: return null
+        // Without the catalogue nothing can be played yet: the sync that follows hydration drains the queue.
+        if (BayaanAudioRuntime.repository?.isHydrated?.value == false) return null
         val rawQueue = WidgetStorage.takeQueue(app)
         if (rawQueue.isBlank() || rawQueue.trim() == "[]") return null
 
@@ -315,6 +359,32 @@ object BayaanWidgetSyncManager {
         return WidgetEngineGateway.parsePendingEvents(app, raw, engine)
     }
 
+    /**
+     * Hands the adhkar sessions finished on a widget to analytics, those of the React Native app
+     * included. They stay queued until analytics knows the user's choice.
+     */
+    internal fun reportPendingEvents(
+        context: Context,
+        analytics: BayaanAnalyticsCoordinator,
+        engine: BayaanEngine,
+    ) {
+        if (!analytics.isReadyToDrain()) return
+        analytics.trackWidgetEvents(drainPendingEvents(context, engine) + takeMigratedEvents(context, engine))
+    }
+
+    /** Synchronized: the syncs of a cold start overlap, and each event is reported once. */
+    @Synchronized
+    internal fun takeMigratedEvents(context: Context, engine: BayaanEngine): List<FfiWidgetPendingEvent> {
+        val raw = runCatching { engine.getPreference(MIGRATED_EVENTS_PREFERENCE) }.getOrNull()
+        if (raw.isNullOrBlank() || raw.trim() == "[]") return emptyList()
+        val events = WidgetEngineGateway.parsePendingEvents(context, raw, engine)
+        // Emptied, not deleted: to the migrator a value means that the queue was taken over.
+        val emptied = runCatching {
+            engine.setPreference(MIGRATED_EVENTS_PREFERENCE, "[]", System.currentTimeMillis())
+        }.isSuccess
+        return if (emptied) events else emptyList()
+    }
+
     /** Re-arms midnight & context boundary alarms whenever corresponding widgets are placed (zero SQLite/JNI). */
     fun scheduleClocksIfNeeded(
         context: Context,
@@ -352,12 +422,13 @@ object BayaanWidgetSyncManager {
      * Subscribes once per process to Rust [FfiEngineEvent] push notifications (`AudioTransition`
      * and `UserDataChanged`) so playback transitions, sleep timer changes, favorites/playlists/
      * downloads/uploads, Tasbeeh counts, and reading progress refresh affected Glance widgets
-     * automatically with a 1.5s debounce.
+     * automatically, at most once every 1.5s.
      */
     fun ensureRuntimeObserverRegistered(context: Context) {
         val app = context.applicationContext as? BayaanApplication ?: return
         if (app.isBlockingUpgradeStartup()) return
         if (!runtimeObserverRegistered.compareAndSet(false, true)) return
+        val throttle = WidgetSyncThrottle(backgroundScope, OBSERVER_DELAY_MS) { flushObserverKinds(app, it) }
         backgroundScope.launch {
             runCatching {
                 app.nativeEngine.engineEvents.collect { event ->
@@ -365,34 +436,27 @@ object BayaanWidgetSyncManager {
                     when (event) {
                         is FfiEngineEvent.AudioTransition -> {
                             val t = event.transition
-                            val fp = WidgetAudioFingerprint(
-                                trackId = t.playbackState.currentTrack?.id,
-                                status = t.playbackState.status,
-                                rate = t.playbackState.playbackRate,
-                                adhkarCategoryId = t.adhkarSession?.categoryId,
-                                adhkarIndex = t.adhkarSession?.currentIndex,
-                                sleepActive = t.sleepTimer != null,
-                            )
-                            val prev = lastAudioFingerprint
-                            if (fp != prev) {
-                                lastAudioFingerprint = fp
-                                val kinds = buildList {
-                                    add(FfiWidgetKind.CONTINUE_LISTENING)
-                                    if (prev == null || fp.sleepActive != prev.sleepActive) {
-                                        add(FfiWidgetKind.BEDTIME)
-                                    }
-                                    if (fp.adhkarCategoryId != prev?.adhkarCategoryId || fp.adhkarIndex != prev?.adhkarIndex) {
-                                        add(FfiWidgetKind.ADHKAR)
-                                    }
+                            val fp = audioFingerprint(t, System.currentTimeMillis()) {
+                                app.nativeEngine.engine.audioQueueSnapshot(AudioSourceKind.MAIN).let { queue ->
+                                    queue.tracks.drop(queue.currentIndex.toInt() + 1).take(UP_NEXT_ROWS).map { it.id }
                                 }
-                                scheduleDebouncedObserverSync(app, kinds)
+                            }
+                            val prev = lastAudioFingerprint
+                            val kinds = widgetKindsForAudioChange(prev, fp)
+                            if (kinds.isNotEmpty()) {
+                                lastAudioFingerprint = if (FfiWidgetKind.BEDTIME in kinds) {
+                                    fp
+                                } else {
+                                    fp.copy(sleepEndsAtMs = prev?.sleepEndsAtMs)
+                                }
+                                throttle.request(kinds)
                             }
                         }
 
                         is FfiEngineEvent.UserDataChanged -> {
                             val kinds = mapDomainsToWidgetKinds(event.domains)
                             if (kinds.isNotEmpty()) {
-                                scheduleDebouncedObserverSync(app, kinds)
+                                throttle.request(kinds)
                             }
                         }
 
@@ -403,6 +467,68 @@ object BayaanWidgetSyncManager {
                 runtimeObserverRegistered.set(false)
             }
         }
+    }
+
+    /** [upNextIds] is only asked for the main player: the widgets show its place and its queue. */
+    internal fun audioFingerprint(
+        transition: FfiUnifiedAudioTransition,
+        nowMs: Long,
+        upNextIds: () -> List<String>,
+    ): WidgetAudioFingerprint {
+        val playback = transition.playbackState
+        val base = WidgetAudioFingerprint(
+            activeSource = playback.activeSource,
+            trackId = playback.currentTrack?.id,
+            status = playback.status,
+            rate = playback.playbackRate,
+            adhkarCategoryId = transition.adhkarSession?.categoryId,
+            adhkarIndex = transition.adhkarSession?.currentIndex,
+            sleepActive = transition.sleepTimer != null,
+            sleepEndsAtMs = transition.sleepTimer?.remainingMs?.let { nowMs + it.toLong() },
+        )
+        if (playback.activeSource != AudioSourceKind.MAIN) return base
+        val positionMs = playback.positionMs.toLong()
+        val rate = playback.playbackRate.takeIf { it > 0f && it.isFinite() } ?: 1f
+        return base.copy(
+            anchorMs = if (base.isPlaying) nowMs - (positionMs / rate).toLong() else null,
+            pausedAtSec = if (playback.status == PlaybackStatus.PAUSED) positionMs / 1_000L else null,
+            durationSec = playback.durationMs.toLong() / 1_000L,
+            queueIndex = playback.queueIndex.toInt(),
+            queueLen = playback.queueLen.toInt(),
+            upNext = runCatching(upNextIds).getOrDefault(emptyList()),
+        )
+    }
+
+    private fun hasMoved(before: Long?, after: Long?, toleranceMs: Long): Boolean =
+        if (before == null || after == null) before != after else abs(after - before) > toleranceMs
+
+    /** Widgets to redraw when the audio state goes from [prev] (null: first event in this process) to [next]. */
+    internal fun widgetKindsForAudioChange(
+        prev: WidgetAudioFingerprint?,
+        next: WidgetAudioFingerprint,
+    ): List<FfiWidgetKind> {
+        if (prev == null) return PLAYBACK_WIDGET_KINDS + FfiWidgetKind.ADHKAR
+        val sleepChanged = next.sleepActive != prev.sleepActive ||
+            hasMoved(prev.sleepEndsAtMs, next.sleepEndsAtMs, SLEEP_END_TOLERANCE_MS)
+        val sameButForDrift = next.copy(sleepEndsAtMs = prev.sleepEndsAtMs, anchorMs = prev.anchorMs) == prev
+        if (sameButForDrift && !sleepChanged && !hasMoved(prev.anchorMs, next.anchorMs, SEEK_TOLERANCE_MS)) {
+            return emptyList()
+        }
+        val kinds = linkedSetOf(FfiWidgetKind.CONTINUE_LISTENING, FfiWidgetKind.BAYAAN_NOW)
+        if (next.activeSource != prev.activeSource ||
+            next.trackId != prev.trackId ||
+            next.isPlaying != prev.isPlaying
+        ) {
+            kinds.addAll(PLAYBACK_WIDGET_KINDS)
+        }
+        if (sleepChanged) kinds.add(FfiWidgetKind.BEDTIME)
+        if (next.adhkarCategoryId != prev.adhkarCategoryId ||
+            next.adhkarIndex != prev.adhkarIndex ||
+            next.isAdhkarPlaying != prev.isAdhkarPlaying
+        ) {
+            kinds.add(FfiWidgetKind.ADHKAR)
+        }
+        return kinds.toList()
     }
 
     internal fun mapDomainsToWidgetKinds(domains: List<FfiUserDataDomain>): List<FfiWidgetKind> {
@@ -449,33 +575,59 @@ object BayaanWidgetSyncManager {
         return kinds.toList()
     }
 
-    private fun scheduleDebouncedObserverSync(app: Context, kinds: List<FfiWidgetKind>) {
-        if (isBlockingUpgradeStartup(app)) return
-        synchronized(pendingObserverKindsLock) {
-            pendingObserverKinds.addAll(kinds)
-            observerFlushJob?.cancel()
-            observerFlushJob = backgroundScope.launch {
-                delay(OBSERVER_DEBOUNCE_MS)
-                if (isBlockingUpgradeStartup(app)) {
-                    synchronized(pendingObserverKindsLock) { pendingObserverKinds.clear() }
-                    return@launch
-                }
-                val snapshotKinds = synchronized(pendingObserverKindsLock) {
-                    pendingObserverKinds.toList().also { pendingObserverKinds.clear() }
-                }
-                if (snapshotKinds.isEmpty()) return@launch
-                val engine = WidgetEngineLocator.engineOrNull(app)
-                val reloadAll = snapshotKinds.size >= ALL_ANDROID_WIDGET_KINDS.size
-                runCatching {
-                    syncFromEngine(
-                        context = app,
-                        engine = engine,
-                        changedKinds = if (reloadAll) emptyList() else snapshotKinds,
-                        reloadAll = reloadAll,
-                    )
-                }
-            }
+    private suspend fun flushObserverKinds(app: Context, kinds: List<FfiWidgetKind>) {
+        if (kinds.isEmpty() || isBlockingUpgradeStartup(app)) return
+        val engine = WidgetEngineLocator.engineOrNull(app)
+        val reloadAll = kinds.size >= ALL_ANDROID_WIDGET_KINDS.size
+        runCatching {
+            syncFromEngine(
+                context = app,
+                engine = engine,
+                changedKinds = if (reloadAll) emptyList() else kinds,
+                reloadAll = reloadAll,
+            )
         }
+        // Outside this flush, so that a slow download does not hold back the next one.
+        if (engine != null) backgroundScope.launch { ensureArtwork(app, engine) }
+    }
+
+    /** Downloads the missing artwork, then redraws the widgets that show it. */
+    private suspend fun ensureArtwork(app: Context, engine: BayaanEngine) {
+        if (isBlockingUpgradeStartup(app)) return
+        val cachedCount = runCatching {
+            if (hasAnyWidgets(app)) requestSnapshotArtwork(app, engine)
+            drainArtworkRequests(app, engine)
+        }.getOrDefault(0)
+        if (cachedCount == 0) return
+        runCatching {
+            syncFromEngine(
+                context = app,
+                engine = engine,
+                changedKinds = ARTWORK_WIDGET_KINDS,
+                reloadAll = false,
+            )
+        }
+    }
+
+    /**
+     * Requests the missing artwork of every track in the stored snapshot, and of the surahs whose
+     * cards are always kept. Reciter portraits stand in for a surah card that is not there yet.
+     */
+    internal fun requestSnapshotArtwork(context: Context, engine: BayaanEngine) {
+        val snapshot = WidgetStorage.readSnapshot(context)
+        val tracks = snapshot
+            ?.let { listOfNotNull(it.nowPlaying?.track) + it.upNext + it.recent }
+            .orEmpty()
+            .filterNot { it.isUserUpload }
+        val (cachedSurahs, cachedReciters) = WidgetStorage.scanCachedArtwork(context)
+        val cachedSurahIds = cachedSurahs.map { it.toInt() }.toSet()
+        val surahIds = WidgetEngineGateway.defaultArtworkSurahIds(context, engine) + tracks.map { it.surahId }
+        val reciterIds = tracks.map { it.reciterId } + listOfNotNull(snapshot?.defaultReciter?.id)
+        WidgetStorage.recordArtworkRequests(
+            context = context,
+            surahIds = surahIds.filterNot { it in cachedSurahIds },
+            reciterIds = reciterIds.distinct().filterNot { it in cachedReciters },
+        )
     }
 
     /**
@@ -517,12 +669,17 @@ object BayaanWidgetSyncManager {
 
         for (reciterId in requests.reciterIds) {
             if (reciterId in cachedReciterSet) continue
-            val url = reciterUrlProvider?.invoke(reciterId)
-                ?: runCatching { eng.getReciter(reciterId)?.imageUrl }.getOrNull()
-                ?: continue
+            val reciter = runCatching { eng.getReciter(reciterId) }.getOrNull()
+            val url = reciterUrlProvider?.invoke(reciterId) ?: reciter?.imageUrl?.takeIf { it.isNotBlank() }
             val fileName = runCatching { eng.widgetReciterArtworkFilename(reciterId) }
                 .getOrDefault("reciter-$reciterId.jpg")
-            if (cacheSingleArtwork(app, url, fileName, nowMs)) {
+            // The catalogue may name no image: the portrait bundled with the app stands in.
+            val cached = when {
+                url != null -> cacheSingleArtwork(app, url, fileName, nowMs)
+                reciter != null -> cacheBundledPortrait(app, reciter, fileName)
+                else -> false
+            }
+            if (cached) {
                 cachedReciterSet.add(reciterId)
                 newlyCached++
             }
@@ -534,6 +691,21 @@ object BayaanWidgetSyncManager {
             cachedReciters = cachedReciterSet,
         )
         return newlyCached
+    }
+
+    private fun cacheBundledPortrait(
+        context: Context,
+        reciter: FfiCatalogReciter,
+        fileName: String,
+    ): Boolean {
+        if (!artworkInFlight.add(fileName)) return false
+        return try {
+            ReciterPortraitAssets.loadLocalBitmap(context, reciter.name, reciter.slug)
+                ?.let { ArtworkStore.cacheBitmap(context, it.asAndroidBitmap(), fileName) }
+                ?: false
+        } finally {
+            artworkInFlight.remove(fileName)
+        }
     }
 
     private fun cacheSingleArtwork(
@@ -585,6 +757,9 @@ object BayaanWidgetSyncManager {
             if (drainPending && engine != null) {
                 runCatching { drainPendingTasbeehIntoEngine(app, engine) }
                 runCatching { drainPendingCommands(app, engine) }
+                (app as? BayaanApplication)?.let {
+                    runCatching { reportPendingEvents(app, it.analyticsCoordinator, engine) }
+                }
             }
             runCatching {
                 syncFromEngine(
@@ -594,19 +769,7 @@ object BayaanWidgetSyncManager {
                     reloadAll = changedKinds.isEmpty(),
                 )
             }
-            if (engine != null) {
-                val cachedCount = runCatching { drainArtworkRequests(app, engine) }.getOrDefault(0)
-                if (cachedCount > 0) {
-                    runCatching {
-                        syncFromEngine(
-                            context = app,
-                            engine = engine,
-                            changedKinds = ARTWORK_WIDGET_KINDS,
-                            reloadAll = false,
-                        )
-                    }
-                }
-            }
+            if (engine != null) ensureArtwork(app, engine)
         }
     }
 

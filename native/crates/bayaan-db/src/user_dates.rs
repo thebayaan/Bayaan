@@ -7,6 +7,9 @@
 use std::collections::BTreeSet;
 
 use bayaan_models::{BayaanError, BayaanResult};
+use rusqlite::Connection;
+
+use crate::sqlite::map_sqlite_err;
 
 /// Parses a strict `YYYY-MM-DD` date string into `(year, month, day)`.
 pub fn parse_ymd(date_ymd: &str) -> BayaanResult<(i32, u8, u8)> {
@@ -51,6 +54,21 @@ pub fn epoch_ms_to_ymd(timestamp_ms: i64) -> String {
     let days = timestamp_ms.div_euclid(86_400_000);
     let (y, m, d) = civil_from_days(days);
     format!("{y:04}-{m:02}-{d:02}")
+}
+
+/// Converts a millisecond UTC timestamp to the `YYYY-MM-DD` it was on the device's own clock.
+///
+/// SQLite does the conversion: it follows the device time zone, including the daylight-saving
+/// offset in force at the timestamp. Falls back to the UTC day for a time it cannot represent.
+pub(crate) fn epoch_ms_to_local_ymd(conn: &Connection, timestamp_ms: i64) -> BayaanResult<String> {
+    let local: Option<String> = conn
+        .query_row(
+            "SELECT strftime('%Y-%m-%d', ?1, 'unixepoch', 'localtime')",
+            [timestamp_ms.div_euclid(1000)],
+            |row| row.get(0),
+        )
+        .map_err(map_sqlite_err)?;
+    Ok(local.unwrap_or_else(|| epoch_ms_to_ymd(timestamp_ms)))
 }
 
 /// Computes `(current_streak_days, longest_streak_days)` for a set of active

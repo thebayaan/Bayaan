@@ -1,16 +1,15 @@
 import AVFoundation
 import Foundation
-import ImageIO
 import UIKit
 import UniformTypeIdentifiers
 
-/// Native iOS Share Extension enabling audio, media, file, URL, and text sharing
+/// Native iOS Share Extension enabling audio file, URL, and text sharing
 /// into Bayaan via the App Group container (`group.com.bayaan.app` / `bayaanShareKey`)
-/// and host-app handoff (`bayaan://dataUrl=bayaanShareKey?nonce=<UUID>#<media|text|weburl|file>`).
+/// and host-app handoff (`bayaan://dataUrl=bayaanShareKey?nonce=<UUID>#<text|weburl|file>`).
 ///
 /// Matches the M7 `UploadsView` / `UserCollectionStore` pickup contract and Rust
 /// `parse_share_extension_handoff` + `parse_share_handoff_deep_link` invariants.
-/// Pure Swift / UIKit / UniformTypeIdentifiers / ImageIO / AVFoundation implementation
+/// Pure Swift / UIKit / UniformTypeIdentifiers / AVFoundation implementation
 /// using strictly the shared App Group defaults suite.
 @objc(ShareViewController)
 final class ShareViewController: UIViewController {
@@ -18,6 +17,10 @@ final class ShareViewController: UIViewController {
     private static let fallbackURLScheme = "bayaan"
     private static let sharedDefaultsKey = "bayaanShareKey"
     private static let maxSharedFiles = 10
+    /// The app reads the same names (`SharedFilesNote`).
+    private static let inboxDirectoryName = "ShareInbox"
+    private static let noteFileName = "pending-share.json"
+    private nonisolated static let staleInboxFileAge: TimeInterval = 24 * 60 * 60
 
     private static let audioContentType = UTType.audio.identifier
     private static let imageContentType = UTType.image.identifier
@@ -26,12 +29,15 @@ final class ShareViewController: UIViewController {
     private static let fileURLType = UTType.fileURL.identifier
     private static let pkpassContentType = "com.apple.pkpass"
     private static let pdfContentType = UTType.pdf.identifier
+    /// The host imports audio only, so these are never copied into the App Group container.
+    private static let unsupportedContentTypes = [
+        imageContentType, videoContentType, vcardContentType, pkpassContentType, pdfContentType,
+    ]
     private static let propertyListType = UTType.propertyList.identifier
     private static let urlContentType = UTType.url.identifier
     private static let textContentType = UTType.text.identifier
 
     private enum RedirectType: String, Sendable {
-        case media
         case text
         case weburl
         case file
@@ -59,6 +65,12 @@ final class ShareViewController: UIViewController {
         let durationMs: UInt64?
         let mimeType: String
         let type: SharedMediaType
+    }
+
+    private enum FileOutcome: Sendable {
+        case staged(SharedMediaFile)
+        case unsupported
+        case failed
     }
 
     private struct StagedFileResult: Sendable {
@@ -108,7 +120,7 @@ final class ShareViewController: UIViewController {
 
     private func processIncomingAttachments() async {
         guard let extensionItems = extensionContext?.inputItems as? [NSExtensionItem] else {
-            dismissWithError(message: "No shared content found.")
+            dismissWithError(message: String(localized: "No shared content found."))
             return
         }
 
@@ -117,78 +129,53 @@ final class ShareViewController: UIViewController {
             .flatMap { $0 }
 
         guard !attachments.isEmpty else {
-            dismissWithError(message: "No shared content found.")
+            dismissWithError(message: String(localized: "No shared content found."))
             return
         }
 
         guard let containerURL = FileManager.default.containerURL(
             forSecurityApplicationGroupIdentifier: appGroupIdentifier
         ) else {
-            dismissWithError(message: "Shared storage container is unavailable.")
+            dismissWithError(message: String(localized: "Shared storage container is unavailable."))
+            return
+        }
+
+        let inboxURL = containerURL.appendingPathComponent(Self.inboxDirectoryName, isDirectory: true)
+        do {
+            try FileManager.default.createDirectory(at: inboxURL, withIntermediateDirectories: true)
+        } catch {
+            NSLog("[BayaanShareExtension] Cannot create share inbox: %@", error.localizedDescription)
+            dismissWithError(message: String(localized: "Shared storage container is unavailable."))
             return
         }
 
         var sharedMedia: [SharedMediaFile] = []
         var sharedWebUrls: [WebUrl] = []
         var sharedText: [String] = []
-        var hasFileItems = false
+        var hasUnsupportedFiles = false
+        var hasFailedFiles = false
+
+        func record(_ outcome: FileOutcome) {
+            switch outcome {
+            case let .staged(item): sharedMedia.append(item)
+            case .unsupported: hasUnsupportedFiles = true
+            case .failed: hasFailedFiles = true
+            }
+        }
 
         for attachment in attachments {
             if attachment.hasItemConformingToTypeIdentifier(Self.audioContentType) {
                 guard sharedMedia.count < Self.maxSharedFiles else { continue }
-                if let item = await handleAudio(attachment: attachment, containerURL: containerURL) {
-                    sharedMedia.append(item)
-                    hasFileItems = true
+                if let item = await handleAudio(attachment: attachment, containerURL: inboxURL) {
+                    record(.staged(item))
+                } else {
+                    record(.failed)
                 }
-            } else if attachment.hasItemConformingToTypeIdentifier(Self.imageContentType) {
-                guard sharedMedia.count < Self.maxSharedFiles else { continue }
-                if let item = await handleImage(attachment: attachment, containerURL: containerURL) {
-                    sharedMedia.append(item)
-                }
-            } else if attachment.hasItemConformingToTypeIdentifier(Self.videoContentType) {
-                guard sharedMedia.count < Self.maxSharedFiles else { continue }
-                if let item = await handleVideo(attachment: attachment, containerURL: containerURL) {
-                    sharedMedia.append(item)
-                }
-            } else if attachment.hasItemConformingToTypeIdentifier(Self.vcardContentType) {
-                guard sharedMedia.count < Self.maxSharedFiles else { continue }
-                if let item = await handleTypedDataFile(
-                    attachment: attachment,
-                    typeIdentifier: Self.vcardContentType,
-                    forcedExtension: "vcf",
-                    containerURL: containerURL
-                ) {
-                    sharedMedia.append(item)
-                    hasFileItems = true
-                }
+            } else if Self.unsupportedContentTypes.contains(where: { attachment.hasItemConformingToTypeIdentifier($0) }) {
+                record(.unsupported)
             } else if attachment.hasItemConformingToTypeIdentifier(Self.fileURLType) {
                 guard sharedMedia.count < Self.maxSharedFiles else { continue }
-                if let item = await handleFile(attachment: attachment, containerURL: containerURL) {
-                    sharedMedia.append(item)
-                    hasFileItems = true
-                }
-            } else if attachment.hasItemConformingToTypeIdentifier(Self.pkpassContentType) {
-                guard sharedMedia.count < Self.maxSharedFiles else { continue }
-                if let item = await handleTypedDataFile(
-                    attachment: attachment,
-                    typeIdentifier: Self.pkpassContentType,
-                    forcedExtension: "pkpass",
-                    containerURL: containerURL
-                ) {
-                    sharedMedia.append(item)
-                    hasFileItems = true
-                }
-            } else if attachment.hasItemConformingToTypeIdentifier(Self.pdfContentType) {
-                guard sharedMedia.count < Self.maxSharedFiles else { continue }
-                if let item = await handleTypedDataFile(
-                    attachment: attachment,
-                    typeIdentifier: Self.pdfContentType,
-                    forcedExtension: "pdf",
-                    containerURL: containerURL
-                ) {
-                    sharedMedia.append(item)
-                    hasFileItems = true
-                }
+                record(await handleFile(attachment: attachment, containerURL: inboxURL))
             } else if attachment.hasItemConformingToTypeIdentifier(Self.propertyListType) {
                 if let webUrl = await handlePreprocessing(attachment: attachment) {
                     sharedWebUrls.append(webUrl)
@@ -197,16 +184,13 @@ final class ShareViewController: UIViewController {
                 if let loadedURL = await loadURLObject(from: attachment) {
                     if loadedURL.isFileURL {
                         guard sharedMedia.count < Self.maxSharedFiles else { continue }
-                        if let staged = Self.stageExistingFileURL(
-                            loadedURL,
+                        record(await stageSharedFile(
+                            at: loadedURL,
                             preferredFileName: loadedURL.lastPathComponent,
                             fallbackExtension: "dat",
-                            containerURL: containerURL
-                        ) {
-                            let item = await buildFileMediaItem(from: staged, forceAudioMime: false, preferredType: nil)
-                            sharedMedia.append(item)
-                            hasFileItems = true
-                        }
+                            preferredType: nil,
+                            containerURL: inboxURL
+                        ))
                     } else {
                         sharedWebUrls.append(WebUrl(url: loadedURL.absoluteString, meta: ""))
                     }
@@ -219,14 +203,20 @@ final class ShareViewController: UIViewController {
         }
 
         if !sharedMedia.isEmpty {
-            let redirectType: RedirectType = hasFileItems ? .file : .media
-            await persistAndRedirect(payload: sharedMedia, type: redirectType)
+            // Only here: until the new payload replaces it, an older one can still name its files.
+            Self.removeStaleInboxFiles(
+                in: inboxURL,
+                keeping: Set(sharedMedia.compactMap { URL(string: $0.path)?.lastPathComponent })
+            )
+            await persistAndRedirect(payload: sharedMedia, type: .file)
         } else if !sharedWebUrls.isEmpty {
             await persistAndRedirect(payload: sharedWebUrls, type: .weburl)
         } else if !sharedText.isEmpty {
             await persistAndRedirect(payload: sharedText, type: .text)
+        } else if hasUnsupportedFiles, !hasFailedFiles {
+            dismissWithError(message: String(localized: "Bayaan can only import audio files."))
         } else {
-            dismissWithError(message: "Unable to process the shared content.")
+            dismissWithError(message: String(localized: "Unable to process the shared content."))
         }
     }
 
@@ -250,7 +240,7 @@ final class ShareViewController: UIViewController {
             if !directURL.lastPathComponent.isEmpty {
                 preferredFileName = directURL.lastPathComponent
             }
-            if let staged = Self.stageExistingFileURL(
+            if let staged = await Self.stageExistingFileURLOffMain(
                 directURL,
                 preferredFileName: preferredFileName,
                 fallbackExtension: fallbackExt,
@@ -282,7 +272,7 @@ final class ShareViewController: UIViewController {
             from: attachment,
             typeIdentifier: preferredAudioType.identifier
         ),
-            let staged = Self.stageRawData(
+            let staged = await Self.stageRawDataOffMain(
                 data,
                 preferredFileName: preferredFileName,
                 fallbackExtension: fallbackExt,
@@ -299,177 +289,7 @@ final class ShareViewController: UIViewController {
         return nil
     }
 
-    private func handleImage(attachment: NSItemProvider, containerURL: URL) async -> SharedMediaFile? {
-        let preferredImageType = attachment.registeredTypeIdentifiers
-            .compactMap(UTType.init)
-            .first { $0.conforms(to: .image) } ?? .image
-        let fallbackExt = preferredImageType.preferredFilenameExtension ?? "png"
-
-        var preferredFileName = Self.normalizedSuggestedName(
-            attachment.suggestedName,
-            fallbackExtension: fallbackExt
-        )
-
-        var stagedResult: StagedFileResult?
-
-        if attachment.canLoadObject(ofClass: NSURL.self),
-           let directURL = await loadURLObject(from: attachment),
-           directURL.isFileURL
-        {
-            if !directURL.lastPathComponent.isEmpty {
-                preferredFileName = directURL.lastPathComponent
-            }
-            stagedResult = Self.stageExistingFileURL(
-                directURL,
-                preferredFileName: preferredFileName,
-                fallbackExtension: fallbackExt,
-                containerURL: containerURL
-            )
-        }
-
-        if stagedResult == nil {
-            stagedResult = await loadAndStageFileRepresentation(
-                from: attachment,
-                typeIdentifier: preferredImageType.identifier,
-                preferredFileName: preferredFileName,
-                fallbackExtension: fallbackExt,
-                containerURL: containerURL
-            )
-        }
-
-        if stagedResult == nil,
-           let pngData = await loadImagePNGData(from: attachment, typeIdentifier: preferredImageType.identifier)
-        {
-            let screenshotName = preferredFileName ?? "screenshot_\(UUID().uuidString).png"
-            stagedResult = Self.stageRawData(
-                pngData,
-                preferredFileName: screenshotName,
-                fallbackExtension: "png",
-                containerURL: containerURL
-            )
-        }
-
-        guard let staged = stagedResult else { return nil }
-
-        let (pixelWidth, pixelHeight) = Self.imageDimensions(at: staged.stagedURL)
-        let fileSize = Self.fileSize(at: staged.stagedURL)
-        let mimeType = Self.mimeType(
-            forExtension: staged.fileExtension,
-            preferredType: preferredImageType,
-            forceAudio: false
-        )
-
-        return SharedMediaFile(
-            path: staged.stagedURL.absoluteString,
-            thumbnail: nil,
-            fileName: staged.fileName,
-            fileSize: fileSize,
-            width: pixelWidth,
-            height: pixelHeight,
-            duration: nil,
-            durationMs: nil,
-            mimeType: mimeType,
-            type: .image
-        )
-    }
-
-    private func handleVideo(attachment: NSItemProvider, containerURL: URL) async -> SharedMediaFile? {
-        let preferredVideoType = attachment.registeredTypeIdentifiers
-            .compactMap(UTType.init)
-            .first { $0.conforms(to: .movie) } ?? .movie
-        let fallbackExt = preferredVideoType.preferredFilenameExtension ?? "mp4"
-
-        var preferredFileName = Self.normalizedSuggestedName(
-            attachment.suggestedName,
-            fallbackExtension: fallbackExt
-        )
-
-        var stagedResult: StagedFileResult?
-
-        if attachment.canLoadObject(ofClass: NSURL.self),
-           let directURL = await loadURLObject(from: attachment),
-           directURL.isFileURL
-        {
-            if !directURL.lastPathComponent.isEmpty {
-                preferredFileName = directURL.lastPathComponent
-            }
-            stagedResult = Self.stageExistingFileURL(
-                directURL,
-                preferredFileName: preferredFileName,
-                fallbackExtension: fallbackExt,
-                containerURL: containerURL
-            )
-        }
-
-        if stagedResult == nil {
-            stagedResult = await loadAndStageFileRepresentation(
-                from: attachment,
-                typeIdentifier: preferredVideoType.identifier,
-                preferredFileName: preferredFileName,
-                fallbackExtension: fallbackExt,
-                containerURL: containerURL
-            )
-        }
-
-        guard let staged = stagedResult else { return nil }
-
-        let fileSize = Self.fileSize(at: staged.stagedURL)
-        let mimeType = Self.mimeType(
-            forExtension: staged.fileExtension,
-            preferredType: preferredVideoType,
-            forceAudio: false
-        )
-
-        let asset = AVURLAsset(url: staged.stagedURL)
-        var durationDouble: Double?
-        var durationMs: UInt64?
-        var durationSeconds: Double = 0
-        if let cmDuration = try? await asset.load(.duration) {
-            let secs = CMTimeGetSeconds(cmDuration)
-            if secs.isFinite, secs > 0 {
-                durationSeconds = secs
-                let ms = (secs * 1000.0).rounded()
-                durationDouble = ms
-                durationMs = UInt64(ms)
-            }
-        }
-
-        var trackWidth: Int?
-        var trackHeight: Int?
-        if let track = (try? await asset.loadTracks(withMediaType: .video))?.first,
-           let (naturalSize, preferredTransform) = try? await track.load(.naturalSize, .preferredTransform)
-        {
-            let transformed = naturalSize.applying(preferredTransform)
-            let w = abs(Int(transformed.width.rounded()))
-            let h = abs(Int(transformed.height.rounded()))
-            if w > 0, h > 0 {
-                trackWidth = w
-                trackHeight = h
-            }
-        }
-
-        let thumbnailURL = await generateVideoThumbnail(
-            for: asset,
-            stagedURL: staged.stagedURL,
-            durationSeconds: durationSeconds,
-            containerURL: containerURL
-        )
-
-        return SharedMediaFile(
-            path: staged.stagedURL.absoluteString,
-            thumbnail: thumbnailURL?.absoluteString,
-            fileName: staged.fileName,
-            fileSize: fileSize,
-            width: trackWidth,
-            height: trackHeight,
-            duration: durationDouble,
-            durationMs: durationMs,
-            mimeType: mimeType,
-            type: .video
-        )
-    }
-
-    private func handleFile(attachment: NSItemProvider, containerURL: URL) async -> SharedMediaFile? {
+    private func handleFile(attachment: NSItemProvider, containerURL: URL) async -> FileOutcome {
         let concreteType = attachment.registeredTypeIdentifiers
             .compactMap(UTType.init)
             .first { !$0.conforms(to: .url) }
@@ -487,18 +307,26 @@ final class ShareViewController: UIViewController {
             if !directURL.lastPathComponent.isEmpty {
                 preferredFileName = directURL.lastPathComponent
             }
-            if let staged = Self.stageExistingFileURL(
-                directURL,
+            let outcome = await stageSharedFile(
+                at: directURL,
                 preferredFileName: preferredFileName,
                 fallbackExtension: fallbackExt,
+                preferredType: concreteType,
                 containerURL: containerURL
-            ) {
-                return await buildFileMediaItem(
-                    from: staged,
-                    forceAudioMime: false,
-                    preferredType: concreteType
-                )
+            )
+            switch outcome {
+            case .staged, .unsupported: return outcome
+            case .failed: break
             }
+        }
+
+        guard Self.isAudioFile(
+            named: preferredFileName,
+            sourceURL: nil,
+            fallbackExtension: fallbackExt,
+            preferredType: concreteType
+        ) else {
+            return .unsupported
         }
 
         if let concreteType,
@@ -510,80 +338,44 @@ final class ShareViewController: UIViewController {
                containerURL: containerURL
            )
         {
-            return await buildFileMediaItem(
+            return .staged(await buildFileMediaItem(
                 from: staged,
-                forceAudioMime: concreteType.conforms(to: .audio),
+                forceAudioMime: false,
                 preferredType: concreteType
-            )
+            ))
         }
 
-        return nil
+        return .failed
     }
 
-    private func handleTypedDataFile(
-        attachment: NSItemProvider,
-        typeIdentifier: String,
-        forcedExtension: String,
+    private func stageSharedFile(
+        at fileURL: URL,
+        preferredFileName: String?,
+        fallbackExtension: String,
+        preferredType: UTType?,
         containerURL: URL
-    ) async -> SharedMediaFile? {
-        var preferredFileName = Self.normalizedSuggestedName(
-            attachment.suggestedName,
-            fallbackExtension: forcedExtension
-        )
-
-        if attachment.canLoadObject(ofClass: NSURL.self),
-           let directURL = await loadURLObject(from: attachment),
-           directURL.isFileURL
-        {
-            if !directURL.lastPathComponent.isEmpty {
-                preferredFileName = directURL.lastPathComponent
-            }
-            if let staged = Self.stageExistingFileURL(
-                directURL,
-                preferredFileName: preferredFileName,
-                fallbackExtension: forcedExtension,
-                forcedExtension: forcedExtension,
-                containerURL: containerURL
-            ) {
-                return await buildFileMediaItem(
-                    from: staged,
-                    forceAudioMime: false,
-                    preferredType: UTType(typeIdentifier)
-                )
-            }
+    ) async -> FileOutcome {
+        guard Self.isAudioFile(
+            named: preferredFileName,
+            sourceURL: fileURL,
+            fallbackExtension: fallbackExtension,
+            preferredType: preferredType
+        ) else {
+            return .unsupported
         }
-
-        if let staged = await loadAndStageFileRepresentation(
-            from: attachment,
-            typeIdentifier: typeIdentifier,
+        guard let staged = await Self.stageExistingFileURLOffMain(
+            fileURL,
             preferredFileName: preferredFileName,
-            fallbackExtension: forcedExtension,
-            forcedExtension: forcedExtension,
+            fallbackExtension: fallbackExtension,
             containerURL: containerURL
-        ) {
-            return await buildFileMediaItem(
-                from: staged,
-                forceAudioMime: false,
-                preferredType: UTType(typeIdentifier)
-            )
+        ) else {
+            return .failed
         }
-
-        if let data = await loadDataRepresentation(from: attachment, typeIdentifier: typeIdentifier),
-           let staged = Self.stageRawData(
-               data,
-               preferredFileName: preferredFileName,
-               fallbackExtension: forcedExtension,
-               containerURL: containerURL
-           )
-        {
-            return await buildFileMediaItem(
-                from: staged,
-                forceAudioMime: false,
-                preferredType: UTType(typeIdentifier)
-            )
-        }
-
-        return nil
+        return .staged(await buildFileMediaItem(
+            from: staged,
+            forceAudioMime: false,
+            preferredType: preferredType
+        ))
     }
 
     private func handlePreprocessing(attachment: NSItemProvider) async -> WebUrl? {
@@ -654,52 +446,6 @@ final class ShareViewController: UIViewController {
         )
     }
 
-    private func generateVideoThumbnail(
-        for asset: AVURLAsset,
-        stagedURL: URL,
-        durationSeconds: Double,
-        containerURL: URL
-    ) async -> URL? {
-        let baseName = Data(stagedURL.lastPathComponent.utf8)
-            .base64EncodedString()
-            .replacingOccurrences(of: "==", with: "")
-            .replacingOccurrences(of: "/", with: "_")
-        let thumbnailURL = containerURL.appendingPathComponent("\(baseName).jpg")
-
-        if FileManager.default.fileExists(atPath: thumbnailURL.path) {
-            return thumbnailURL
-        }
-
-        let generator = AVAssetImageGenerator(asset: asset)
-        generator.appliesPreferredTrackTransform = true
-        generator.maximumSize = CGSize(width: 360, height: 360)
-
-        let targetSeconds = durationSeconds > 0 ? min(durationSeconds * 0.5, 600.0) : 0.0
-        let requestTime = CMTime(seconds: targetSeconds, preferredTimescale: 600)
-
-        let cgImage: CGImage?
-        if let result = try? await generator.image(at: requestTime) {
-            cgImage = result.image
-        } else if targetSeconds > 0, let fallback = try? await generator.image(at: .zero) {
-            cgImage = fallback.image
-        } else {
-            cgImage = nil
-        }
-
-        guard let cgImage else { return nil }
-        let uiImage = UIImage(cgImage: cgImage)
-        guard let imageData = uiImage.jpegData(compressionQuality: 0.85) ?? uiImage.pngData() else {
-            return nil
-        }
-
-        do {
-            try imageData.write(to: thumbnailURL, options: .atomic)
-            return thumbnailURL
-        } catch {
-            return nil
-        }
-    }
-
     // MARK: - NSItemProvider Async Bridge (Zero Deprecated APIs)
 
     private func loadAndStageFileRepresentation(
@@ -707,7 +453,6 @@ final class ShareViewController: UIViewController {
         typeIdentifier: String,
         preferredFileName: String?,
         fallbackExtension: String,
-        forcedExtension: String? = nil,
         containerURL: URL
     ) async -> StagedFileResult? {
         await withCheckedContinuation { continuation in
@@ -720,7 +465,6 @@ final class ShareViewController: UIViewController {
                     tempURL,
                     preferredFileName: preferredFileName,
                     fallbackExtension: fallbackExtension,
-                    forcedExtension: forcedExtension,
                     containerURL: containerURL
                 )
                 continuation.resume(returning: result)
@@ -782,50 +526,34 @@ final class ShareViewController: UIViewController {
         return nil
     }
 
-    private func loadImagePNGData(
-        from provider: NSItemProvider,
-        typeIdentifier: String
-    ) async -> Data? {
-        if provider.canLoadObject(ofClass: UIImage.self) {
-            let pngData: Data? = await withCheckedContinuation { continuation in
-                _ = provider.loadObject(ofClass: UIImage.self) { object, _ in
-                    let data = (object as? UIImage)?.pngData()
-                    continuation.resume(returning: data)
-                }
-            }
-            if let pngData {
-                return pngData
-            }
-        }
-
-        if let rawData = await loadDataRepresentation(from: provider, typeIdentifier: typeIdentifier),
-           let image = UIImage(data: rawData)
-        {
-            return image.pngData()
-        }
-
-        return nil
-    }
-
     // MARK: - App Group Persistence & Host App Handoff
 
     private func persistAndRedirect<T: Encodable>(payload: T, type: RedirectType) async {
-        guard let encoded = try? JSONEncoder().encode(payload),
-              let suite = UserDefaults(suiteName: appGroupIdentifier)
-        else {
-            dismissWithError(message: "Unable to save shared content for Bayaan.")
+        guard let encoded = try? JSONEncoder().encode(payload) else {
+            dismissWithError(message: String(localized: "Unable to save shared content for Bayaan."))
             return
         }
 
-        suite.set(encoded, forKey: Self.sharedDefaultsKey)
-        suite.synchronize()
+        let suite = UserDefaults(suiteName: appGroupIdentifier)
+        suite?.set(encoded, forKey: Self.sharedDefaultsKey)
+        suite?.synchronize()
+        // Once more as a file beside the shared ones: the settings can fail to reach the app.
+        let note = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroupIdentifier)?
+            .appendingPathComponent(Self.inboxDirectoryName, isDirectory: true)
+            .appendingPathComponent(Self.noteFileName)
+        let isWritten = note.map { (try? encoded.write(to: $0, options: .atomic)) != nil } ?? false
+        guard suite != nil || isWritten else {
+            dismissWithError(message: String(localized: "Unable to save shared content for Bayaan."))
+            return
+        }
 
         let scheme = urlScheme
         let nonce = UUID().uuidString
         let handoffURLString = "\(scheme)://dataUrl=\(Self.sharedDefaultsKey)?nonce=\(nonce)#\(type.rawValue)"
 
         guard let url = URL(string: handoffURLString) else {
-            dismissWithError(message: "Invalid host app URL scheme (\(scheme)).")
+            NSLog("[BayaanShareExtension] Invalid host app URL scheme: %@", scheme)
+            dismissWithError(message: String(localized: "Unable to open Bayaan."))
             return
         }
 
@@ -833,7 +561,7 @@ final class ShareViewController: UIViewController {
         if opened {
             finishExtension()
         } else {
-            dismissWithError(message: "Unable to open Bayaan (\(scheme)://).")
+            dismissWithError(message: String(localized: "Unable to open Bayaan."))
         }
     }
 
@@ -866,11 +594,11 @@ final class ShareViewController: UIViewController {
     private func dismissWithError(message: String) {
         NSLog("[BayaanShareExtension] Error: %@", message)
         let alert = UIAlertController(
-            title: "Error",
+            title: String(localized: "Error"),
             message: message,
             preferredStyle: .alert
         )
-        let action = UIAlertAction(title: "OK", style: .cancel) { [weak self] _ in
+        let action = UIAlertAction(title: String(localized: "OK"), style: .cancel) { [weak self] _ in
             self?.dismiss(animated: true, completion: nil)
             self?.finishExtension()
         }
@@ -880,11 +608,60 @@ final class ShareViewController: UIViewController {
 
     // MARK: - File Staging & Metadata Helpers
 
+    /// Files on a USB drive or file server cannot be cloned, so copying them can take long.
+    private nonisolated static func stageExistingFileURLOffMain(
+        _ sourceURL: URL,
+        preferredFileName: String?,
+        fallbackExtension: String,
+        containerURL: URL
+    ) async -> StagedFileResult? {
+        await Task.detached(priority: .userInitiated) {
+            Self.stageExistingFileURL(
+                sourceURL,
+                preferredFileName: preferredFileName,
+                fallbackExtension: fallbackExtension,
+                containerURL: containerURL
+            )
+        }.value
+    }
+
+    private nonisolated static func stageRawDataOffMain(
+        _ data: Data,
+        preferredFileName: String?,
+        fallbackExtension: String,
+        containerURL: URL
+    ) async -> StagedFileResult? {
+        await Task.detached(priority: .userInitiated) {
+            Self.stageRawData(
+                data,
+                preferredFileName: preferredFileName,
+                fallbackExtension: fallbackExtension,
+                containerURL: containerURL
+            )
+        }.value
+    }
+
+    /// Removes copies the host app never imported. Uses the attribute change date because a copy
+    /// keeps the modification and creation dates of its source.
+    private nonisolated static func removeStaleInboxFiles(in inboxURL: URL, keeping keptNames: Set<String>) {
+        let fm = FileManager.default
+        let files = (try? fm.contentsOfDirectory(
+            at: inboxURL,
+            includingPropertiesForKeys: [.attributeModificationDateKey]
+        )) ?? []
+        let cutoff = Date().addingTimeInterval(-staleInboxFileAge)
+        for file in files where !keptNames.contains(file.lastPathComponent) {
+            let values = try? file.resourceValues(forKeys: [.attributeModificationDateKey])
+            if let stagedAt = values?.attributeModificationDate, stagedAt < cutoff {
+                try? fm.removeItem(at: file)
+            }
+        }
+    }
+
     private nonisolated static func stageExistingFileURL(
         _ sourceURL: URL,
         preferredFileName: String?,
         fallbackExtension: String,
-        forcedExtension: String? = nil,
         containerURL: URL
     ) -> StagedFileResult? {
         let accessed = sourceURL.startAccessingSecurityScopedResource()
@@ -897,9 +674,9 @@ final class ShareViewController: UIViewController {
         let resolvedName = resolveFileName(
             preferredFileName: preferredFileName,
             sourceURL: sourceURL,
-            fallbackExtension: forcedExtension ?? fallbackExtension
+            fallbackExtension: fallbackExtension
         )
-        let resolvedExt = forcedExtension ?? resolveExtension(
+        let resolvedExt = resolveExtension(
             fromFileName: resolvedName,
             sourceURL: sourceURL,
             fallbackExtension: fallbackExtension
@@ -1031,27 +808,6 @@ final class ShareViewController: UIViewController {
         return nil
     }
 
-    private nonisolated static func imageDimensions(at url: URL) -> (Int?, Int?) {
-        guard let imageSource = CGImageSourceCreateWithURL(url as CFURL, nil),
-              let properties = CGImageSourceCopyPropertiesAtIndex(imageSource, 0, nil) as? [CFString: Any]
-        else {
-            return (nil, nil)
-        }
-
-        var pixelWidth = (properties[kCGImagePropertyPixelWidth] as? NSNumber)?.intValue
-        var pixelHeight = (properties[kCGImagePropertyPixelHeight] as? NSNumber)?.intValue
-
-        if let orientation = (properties[kCGImagePropertyOrientation] as? NSNumber)?.intValue,
-           orientation > 4
-        {
-            let temp = pixelWidth
-            pixelWidth = pixelHeight
-            pixelHeight = temp
-        }
-
-        return (pixelWidth, pixelHeight)
-    }
-
     private nonisolated static func isValidURLScheme(_ value: String) -> Bool {
         guard !value.isEmpty,
               !value.hasPrefix("$("),
@@ -1063,6 +819,23 @@ final class ShareViewController: UIViewController {
         }
         let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "+-."))
         return value.unicodeScalars.allSatisfy { $0.isASCII && allowed.contains($0) }
+    }
+
+    /// Same test the host applies to the payload (`mimeType` starts with `audio/`).
+    private nonisolated static func isAudioFile(
+        named fileName: String?,
+        sourceURL: URL?,
+        fallbackExtension: String,
+        preferredType: UTType?
+    ) -> Bool {
+        let ext = resolveExtension(
+            fromFileName: fileName ?? "",
+            sourceURL: sourceURL,
+            fallbackExtension: fallbackExtension
+        )
+        return mimeType(forExtension: ext, preferredType: preferredType, forceAudio: false)
+            .lowercased()
+            .hasPrefix("audio/")
     }
 
     private nonisolated static func mimeType(

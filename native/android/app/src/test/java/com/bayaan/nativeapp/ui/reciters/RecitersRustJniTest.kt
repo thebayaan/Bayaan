@@ -1,5 +1,6 @@
 package com.bayaan.nativeapp.ui.reciters
 
+import com.bayaan.nativeapp.core.BUILT_IN_DEFAULT_RECITER_ID
 import com.bayaan.core.ffi.FfiBrowseRecitersFilter
 import com.bayaan.core.ffi.FfiPlaylistTrack
 import com.bayaan.core.ffi.FfiReciterBrowseSortMode
@@ -398,4 +399,75 @@ class RecitersRustJniTest {
             ReciterPortraitAssets.normalizeReciterImageKey("Sa'ud Al-Shuraim"),
         )
     }
+
+    // @ai-start
+    @Test
+    fun pickingAReciterForASurahUsesTheSavedRewayah() {
+        StagedRustTestHarness.openHydratedSession(
+            tempRoot = tempFolder.newFolder("reciters_pick_for_surah"),
+            ioDispatcher = Dispatchers.Unconfined,
+            seedSampleTranslationsAndTafseer = false,
+        ).use { session ->
+            val engine = session.nativeEngine.engine
+            val abdulbasit = engine.getReciter("2821b3d7-ef99-49b2-9f45-bac57f8c3235")!!
+            val hafs = abdulbasit.rewayat.first { it.rawName.contains("Hafs") && it.rawStyle == "murattal" }
+
+            assertEquals(
+                abdulbasit.rewayat.first { streamHasSurah(it, 1) }.id,
+                pickStreamForSurah(abdulbasit, null, savedRewayatIdForReciter(engine, abdulbasit.id), 1)?.id,
+            )
+            saveRewayatIdForReciter(engine, abdulbasit.id, hafs.id)
+            assertEquals(
+                hafs.id,
+                pickStreamForSurah(abdulbasit, null, savedRewayatIdForReciter(engine, abdulbasit.id), 1)?.id,
+            )
+
+            // Mishary's first stream has no Al-Baqarah, so saving it cannot make it play.
+            val mishary = engine.getReciter(BUILT_IN_DEFAULT_RECITER_ID)!!
+            val partial = mishary.rewayat.first { !streamHasSurah(it, 2) }
+            assertEquals(
+                mishary.rewayat.first { streamHasSurah(it, 2) }.id,
+                pickStreamForSurah(mishary, null, partial.id, 2)?.id,
+            )
+            assertEquals(null, pickStreamForSurah(mishary.copy(rewayat = listOf(partial)), null, partial.id, 2))
+        }
+    }
+    // @ai-end
+
+    // @ai-start
+    @Test
+    fun numberedRecitationStylesKeepTheirNumberInTheTabLabel() {
+        StagedRustTestHarness.openHydratedSession(
+            tempRoot = tempFolder.newFolder("reciters_numbered_styles"),
+            ioDispatcher = Dispatchers.Unconfined,
+            seedSampleTranslationsAndTafseer = false,
+        ).use { session ->
+            val engine = session.nativeEngine.engine
+            val ayyub = engine.listRecitersSortedByName(false).first { reciter ->
+                reciter.name.contains("Ayyub", ignoreCase = true) &&
+                    reciter.rewayat.map { it.rawStyle }.containsAll(listOf("murattal 2", "murattal 1"))
+            }
+            val second = ayyub.rewayat.first { it.rawStyle == "murattal 2" }
+            val first = ayyub.rewayat.first { it.rawStyle == "murattal 1" }
+
+            val en = BayaanLocalizationController(
+                rustBridge = UniFfiRustI18nBridge { engine },
+                initialLanguage = LanguageCode.EN,
+            ).strings.value
+            assertEquals("Hafs · Murattal 2", localizedRewayahTabLabel(second, engine, en))
+            assertEquals("Hafs · Murattal 1", localizedRewayahTabLabel(first, engine, en))
+            assertEquals("Mojawwad 2", localizedRecitationStyle(RecitationStyle.UNKNOWN, " mojawwad2 ", en))
+            assertEquals("Murattal", localizedRecitationStyle(RecitationStyle.MURATTAL, "murattal", en))
+
+            val ar = BayaanLocalizationController(
+                rustBridge = UniFfiRustI18nBridge { engine },
+                initialLanguage = LanguageCode.AR,
+            ).strings.value
+            val arSecond = localizedRewayahTabLabel(second, engine, ar)
+            val arFirst = localizedRewayahTabLabel(first, engine, ar)
+            assertTrue(arSecond, arSecond.endsWith("مرتل ٢"))
+            assertTrue(arFirst, arFirst.endsWith("مرتل ١"))
+        }
+    }
+    // @ai-end
 }

@@ -18,7 +18,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -28,9 +27,12 @@ import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
 import androidx.test.core.app.ApplicationProvider
 import com.bayaan.nativeapp.core.InMemoryPlayerBridge
 import com.bayaan.nativeapp.core.StagedRustTestHarness
+import com.bayaan.nativeapp.core.appSettingsPatch
+import com.bayaan.nativeapp.core.createMainThreadAndroidComposeRule
 import com.bayaan.nativeapp.core.model.LanguageCode
 import com.bayaan.nativeapp.core.model.MushafRenderer
 import com.bayaan.nativeapp.core.model.MushafScript
@@ -40,6 +42,7 @@ import com.bayaan.nativeapp.i18n.BayaanLocalizationController
 import com.bayaan.nativeapp.i18n.BayaanLocalizationProvider
 import com.bayaan.nativeapp.i18n.LocaleFontProvider
 import com.bayaan.nativeapp.i18n.UniFfiRustI18nBridge
+import com.bayaan.nativeapp.ui.components.assertIsNamed
 import com.bayaan.nativeapp.ui.study.VerseSheetScreen
 import com.bayaan.nativeapp.ui.theme.BayaanTheme
 import com.bayaan.nativeapp.ui.verse.VerseActionsSheet
@@ -82,7 +85,7 @@ class MushafAndroidGestureRobolectricTest {
 
     @Rule
     @JvmField
-    val composeRule = createAndroidComposeRule<ComponentActivity>()
+    val composeRule = createMainThreadAndroidComposeRule<ComponentActivity>()
 
     @Test
     fun mushafAndroidGesturesDistinguishesSingleTap400msLongPressAndDragSlop() {
@@ -305,7 +308,7 @@ class MushafAndroidGestureRobolectricTest {
             composeRule.waitUntil(timeoutMillis = 5_000L) {
                 viewModel.uiState.value.toast?.i18nKey == "settings:mushafSettings.indopakHafsOnly"
             }
-            assertEquals(MushafRenderer.DK_V2, viewModel.uiState.value.renderer)
+            assertEquals(MushafRenderer.DK_V1, viewModel.uiState.value.renderer)
             assertNotNull(viewModel.uiState.value.toast)
         }
     }
@@ -444,7 +447,7 @@ class MushafAndroidGestureRobolectricTest {
             // 2. MAJOR-7: MushafSearchView two-step Back (clears active search first, dismisses on 2nd Back)
             showSearchOverlay = true
             composeRule.waitForIdle()
-            composeRule.onNodeWithTag("mushaf_search_input").performClick()
+            composeRule.onNodeWithTag("mushaf_search_input").assertIsNamed().performClick()
             composeRule.onNodeWithTag("mushaf_search_input").performTextInput("2:255")
             composeRule.waitForIdle()
 
@@ -481,6 +484,55 @@ class MushafAndroidGestureRobolectricTest {
         }
     }
 
+    // @ai-start
+    @Test
+    fun theVerticalListGoesBackIntoTheEndOfThePageBefore() {
+        StagedRustTestHarness.openHydratedSession(
+            tempRoot = tempFolder.newFolder("list_back"),
+            ioDispatcher = Dispatchers.Unconfined,
+            seedSampleTranslationsAndTafseer = false,
+        ).use { session ->
+            runBlocking {
+                session.repository.updateAppSettings(
+                    appSettingsPatch().copy(viewMode = "list", scrollDirection = "vertical"),
+                )
+            }
+            val catalog = session.repository.getReadingThemeCatalog()
+            val i18n = BayaanLocalizationController(
+                rustBridge = UniFfiRustI18nBridge { session.nativeEngine.engine },
+                initialLanguage = LanguageCode.EN,
+            )
+            composeRule.setContent {
+                BayaanLocalizationProvider(controller = i18n) {
+                    BayaanTheme(readingTheme = catalog.defaultLight, themeCatalog = catalog) {
+                        MushafScreen(
+                            initialPage = 4,
+                            initialHighlightedVerse = null,
+                            repository = session.repository,
+                            playerBridge = InMemoryPlayerBridge(),
+                            onNavigateBack = {},
+                        )
+                    }
+                }
+            }
+            composeRule.waitUntil(timeoutMillis = 10_000L) {
+                composeRule.onAllNodesWithTag("reading_list_row_2:17").fetchSemanticsNodes().isNotEmpty()
+            }
+
+            // Slowly, so that the list does not run on when the finger leaves it.
+            composeRule.onRoot().performTouchInput {
+                swipeDown(startY = height * 0.4f, endY = height * 0.6f, durationMillis = 2_000)
+            }
+            composeRule.waitForIdle()
+
+            // Page 3 ends with 2:16, right above the first verse of page 4.
+            val last = composeRule.onNodeWithTag("reading_list_row_2:16").assertIsDisplayed().fetchSemanticsNode()
+            val first = composeRule.onNodeWithTag("reading_list_row_2:17").assertIsDisplayed().fetchSemanticsNode()
+            assertTrue(last.boundsInRoot.top < first.boundsInRoot.top)
+        }
+    }
+    // @ai-end
+
     @Test
     fun arabicRtlBookModeUsesPhysicalOuterEdgesAndSearchHistoryPersistsUnderMushafScope() {
         val context = ApplicationProvider.getApplicationContext<Context>()
@@ -515,7 +567,6 @@ class MushafAndroidGestureRobolectricTest {
             try {
                 var activeBookPage by mutableStateOf(1)
                 var showSearch by mutableStateOf(false)
-                var useViewModelHistoryCallback by mutableStateOf(false)
                 var jumpedVerse by mutableStateOf<VerseKey?>(null)
 
                 composeRule.setContent {
@@ -530,11 +581,6 @@ class MushafAndroidGestureRobolectricTest {
                                     themeSpec = theme,
                                     isTablet = false,
                                     autoFocusSearch = true,
-                                    onRecordSearchHistory = if (useViewModelHistoryCallback) {
-                                        viewModel::recordSearchHistory
-                                    } else {
-                                        null
-                                    },
                                     onJumpToPage = { showSearch = false },
                                     onJumpToSurah = { showSearch = false },
                                     onJumpToVerse = { vk ->
@@ -558,10 +604,9 @@ class MushafAndroidGestureRobolectricTest {
                                     showRewayahDiffs = false,
                                     allahNameHighlightEnabled = false,
                                     allahNameColor = null,
-                                    activePlayingVerse = null,
+                                    activePlayingVerses = emptySet(), // @ai
                                     selectedVerseKeys = emptySet(),
                                     searchHighlightedVerse = null,
-                                    searchHighlightedWordPosition = null,
                                     highlightsByVerse = emptyMap(),
                                     bookmarkedVerses = emptySet(),
                                     arabicTextWeight = MushafTextWeight.NORMAL,
@@ -578,7 +623,7 @@ class MushafAndroidGestureRobolectricTest {
                 }
 
                 // R2-MAJOR-1: Under Arabic RTL (`LayoutDirection.Rtl`), Book page geometry MUST remain
-                // strictly physical: odd Page 1 spine flush at physical left (0dp) & stepped outer edge at right (10dp).
+                // strictly physical: odd Page 1 spine flush at physical left (0dp) & stepped outer edge at right (12dp).
                 composeRule.waitForIdle()
                 val rootBounds = composeRule.onRoot().getUnclippedBoundsInRoot()
                 val oddBounds = composeRule.onNodeWithTag("mushaf_paper_sheet_1").getUnclippedBoundsInRoot()
@@ -587,17 +632,17 @@ class MushafAndroidGestureRobolectricTest {
                     oddBounds.left.value < 1.5f,
                 )
                 assertTrue(
-                    "Arabic RTL odd Page 1 must reserve ~10dp stepped edge on physical right, got gap=${rootBounds.right - oddBounds.right}",
-                    (rootBounds.right - oddBounds.right).value in 8.5f..11.5f,
+                    "Arabic RTL odd Page 1 must reserve ~12dp stepped edge on physical right, got gap=${rootBounds.right - oddBounds.right}",
+                    (rootBounds.right - oddBounds.right).value in 10.5f..13.5f,
                 )
 
-                // Even Page 2: stepped outer edge at physical left (10dp) & spine flush at physical right (0dp)
+                // Even Page 2: stepped outer edge at physical left (12dp) & spine flush at physical right (0dp)
                 activeBookPage = 2
                 composeRule.waitForIdle()
                 val evenBounds = composeRule.onNodeWithTag("mushaf_paper_sheet_2").getUnclippedBoundsInRoot()
                 assertTrue(
-                    "Arabic RTL even Page 2 must reserve ~10dp stepped edge on physical left, got left=${evenBounds.left}",
-                    evenBounds.left.value in 8.5f..11.5f,
+                    "Arabic RTL even Page 2 must reserve ~12dp stepped edge on physical left, got left=${evenBounds.left}",
+                    evenBounds.left.value in 10.5f..13.5f,
                 )
                 assertTrue(
                     "Arabic RTL even Page 2 must keep spine flush at physical right (~0dp), got gap=${rootBounds.right - evenBounds.right}",
@@ -606,7 +651,6 @@ class MushafAndroidGestureRobolectricTest {
 
                 // R3-MAJOR-1 (Path A — ViewModel-surviving scope): synchronously dismissing showSearch = false
                 // on jump under real async Dispatchers.IO MUST still persist search history under scope="mushaf".
-                useViewModelHistoryCallback = true
                 showSearch = true
                 composeRule.waitForIdle()
                 composeRule.onNodeWithTag("mushaf_search_input").performTextInput("2:255")
@@ -618,25 +662,24 @@ class MushafAndroidGestureRobolectricTest {
                 assertFalse("MushafSearchView must be dismissed synchronously on jump", showSearch)
                 assertEquals(VerseKey(2, 255), jumpedVerse)
 
-                val savedAfterVmJump = runBlocking {
+                // @ai-start
+                // The search saves the place that was opened, not the text that was typed.
+                fun openedVerses(count: Int): List<VerseKey?> = runBlocking {
                     withTimeout(3_000L) {
-                        var history = session.repository.getSearchHistory("mushaf")
-                        while (!history.contains("2:255")) {
+                        var history = decodeSearchHistory(session.repository.getPreference(MUSHAF_SEARCH_HISTORY_KEY))
+                        while (history.size < count) {
                             delay(25L)
-                            history = session.repository.getSearchHistory("mushaf")
+                            history = decodeSearchHistory(session.repository.getPreference(MUSHAF_SEARCH_HISTORY_KEY))
                         }
-                        history
+                        history.map { it.hafsAnchor?.verseKey }
                     }
                 }
-                assertTrue(
-                    "Expected getSearchHistory(\"mushaf\") to contain \"2:255\" after ViewModel jump dismissal, got $savedAfterVmJump",
-                    savedAfterVmJump.contains("2:255"),
-                )
+                assertEquals(listOf(VerseKey(2, 255)), openedVerses(1))
+                // @ai-end
 
                 // R3-MAJOR-1 (Path B — standalone MushafSearchView without ViewModel callback):
                 // NonCancellable persistence completes even when onJumpToVerse synchronously sets showSearch = false.
                 jumpedVerse = null
-                useViewModelHistoryCallback = false
                 showSearch = true
                 composeRule.waitForIdle()
                 composeRule.onNodeWithTag("mushaf_search_input").performTextInput("1:5")
@@ -651,25 +694,9 @@ class MushafAndroidGestureRobolectricTest {
                 assertFalse("Standalone MushafSearchView must be dismissed on jump", showSearch)
                 assertEquals(VerseKey(1, 5), jumpedVerse)
 
-                val savedAfterStandaloneJump = runBlocking {
-                    withTimeout(3_000L) {
-                        var history = session.repository.getSearchHistory("mushaf")
-                        while (!history.contains("1:5")) {
-                            delay(25L)
-                            history = session.repository.getSearchHistory("mushaf")
-                        }
-                        history
-                    }
-                }
-                assertTrue(
-                    "Expected getSearchHistory(\"mushaf\") to contain \"1:5\" after standalone jump dismissal, got $savedAfterStandaloneJump",
-                    savedAfterStandaloneJump.contains("1:5"),
-                )
-                val bogusScope = runBlocking { session.repository.getSearchHistory("2:255") }
-                assertTrue(
-                    "Swapped scope \"2:255\" must remain empty, got $bogusScope",
-                    bogusScope.isEmpty(),
-                )
+                // @ai-start
+                assertEquals(listOf(VerseKey(1, 5), VerseKey(2, 255)), openedVerses(2))
+                // @ai-end
             } finally {
                 vmStore.clear()
             }

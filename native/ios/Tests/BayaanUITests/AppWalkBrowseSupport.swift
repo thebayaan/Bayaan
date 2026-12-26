@@ -1,0 +1,93 @@
+// @ai-generated
+import UIKit
+import XCTest
+
+/// What the walks through search, the collection and settings share.
+extension AppWalkCase {
+    var english: [String] { ["-BayaanLanguage", "en"] }
+
+    /// Opens the Search tab with the cursor in the field.
+    func openSearch() {
+        launch(["-BayaanStartTab", "search"] + english)
+        tap(searchField, "the search field", timeout: 30)
+    }
+
+    /// Returns the surah's name.
+    func addToPlaylist(_ playlist: String, surah number: Int) -> String {
+        let row = element("reciter_surah_row_\(number)")
+        scrollTo(row, "surah \(number) of the reciter")
+        let surah = surahName(ofRow: row.label)
+        tap(element("reciter_surah_row_options_\(number)"), "the options of \(surah)")
+        tap(button(containing: "Add to Collection"), "Add to Collection in the menu")
+        let sheet = element("bayaan_sheet_select-playlist")
+        see(sheet, "the sheet of playlists")
+        let entry = sheet.buttons.matching(NSPredicate(format: "label CONTAINS %@", playlist)).firstMatch
+        scrollTo(entry, "the playlist \(playlist) in the sheet", bottomMargin: 30)
+        entry.tap()
+        gone(sheet, "the sheet of playlists to close")
+        return surah
+    }
+
+    func openPlaylist(_ name: String) {
+        openPlaylists()
+        let playlist = button(containing: name)
+        scrollTo(playlist, "the playlist \(name)")
+        playlist.tap()
+        see(element("collection_playlist_detail_screen"), "the page of \(name)")
+    }
+
+    func openSettingsTab() {
+        launch(["-BayaanStartTab", "settings"] + english)
+        see(element("settings_theme_picker_light"), "Settings", timeout: 30)
+    }
+
+    func openSettingsPage(_ id: String) {
+        let row = element("settings_row_\(id)")
+        scrollTo(row, "\(id) in Settings")
+        row.tap()
+    }
+
+    /// Starts the app by a link, also when it runs already: `XCUIApplication.open` ends it first. For a link
+    /// that reaches the running app there is `openWhileRunning`.
+    func startByLink(_ link: String) {
+        guard let url = URL(string: link) else { return require(false, "\(link) to be a link") }
+        app.open(url)
+        require(app.wait(for: .runningForeground, timeout: 60), "the app in front after \(link)")
+    }
+
+    /// The titles of Up Next, read in the full player's queue.
+    func upNextOfPlayer() -> [String] {
+        // A link's page answers before it is on the screen, and a tap then goes nowhere.
+        waitForStillScreen()
+        openPlayer()
+        tap(element("player_queue_button"), "Queue in the full player")
+        waitUntil(15) { !upNext().isEmpty }
+        shot("queue")
+        return upNext()
+    }
+
+    func anything(containing text: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
+    }
+
+    /// The button of a question asked by the system's action sheet or alert.
+    func confirmation(_ label: String) -> XCUIElement {
+        let named = NSPredicate(format: "label == %@", label)
+        let sheet = app.sheets.buttons.matching(named).firstMatch
+        if sheet.waitForExistence(timeout: 5) { return sheet }
+        let alert = app.alerts.buttons.matching(named).firstMatch
+        if alert.waitForExistence(timeout: 2) { return alert }
+        let popover = app.popovers.buttons.matching(named).firstMatch
+        return popover.exists ? popover : button(label)
+    }
+
+    /// The options button at the height of a row's text.
+    func optionsButton(beside row: XCUIElement, rows prefix: String) -> XCUIElement {
+        see(row, "the row")
+        let middle = row.frame.midY
+        let buttons = app.descendants(matching: .any).matching(
+            NSPredicate(format: "identifier BEGINSWITH %@ AND identifier ENDSWITH %@", prefix, "_options")
+        ).allElementsBoundByIndex
+        return buttons.min { abs($0.frame.midY - middle) < abs($1.frame.midY - middle) } ?? button("More options")
+    }
+}

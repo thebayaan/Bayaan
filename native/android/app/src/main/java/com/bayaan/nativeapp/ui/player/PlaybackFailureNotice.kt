@@ -39,7 +39,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -52,9 +51,14 @@ import com.bayaan.core.ffi.FfiAudioNoticeKind
 import com.bayaan.core.ffi.FfiAudioNoticePreset
 import com.bayaan.nativeapp.core.AudioNotice
 import com.bayaan.nativeapp.core.PlayerUiState
+import com.bayaan.nativeapp.core.RustQuranMetadata
+import com.bayaan.nativeapp.core.model.PlaybackStatus
+import com.bayaan.nativeapp.core.model.RewayahId
+import com.bayaan.nativeapp.i18n.BayaanStrings
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.ui.components.icons.BayaanIcon
 import com.bayaan.nativeapp.ui.components.icons.BayaanIconImage
+import com.bayaan.nativeapp.ui.surahs.surahDisplayName
 import com.bayaan.nativeapp.ui.theme.Bayaan
 import kotlinx.coroutines.delay
 
@@ -63,6 +67,9 @@ private const val NOTICE_BURST_THROTTLE_MS = 4_000L
 private const val NOTICE_AUTO_DISMISS_INFO_MS = 4_000L
 private const val NOTICE_AUTO_DISMISS_ERROR_MS = 6_000L
 
+/** A notice that nothing showed in time is about playback that is over. */
+private const val NOTICE_MAX_AGE_MS = 10_000L
+
 @Immutable
 private data class NoticePresentation(
     val id: String,
@@ -70,20 +77,22 @@ private data class NoticePresentation(
     val message: String?,
     val preset: FfiAudioNoticePreset,
     val isFailure: Boolean,
+    val emittedAtMs: Long,
 )
 
 /**
  * Android native toast + Material 3 snackbar/toast pill matching
  * `develop-ref/components/PlaybackFailureNotice.tsx`:
  *
- * - Observes Rust-emitted [PlayerUiState.playbackFailureNotice], [PlayerUiState.activeNotice],
- *   and fallback [PlayerUiState.errorMessage].
+ * - Observes Rust-emitted [PlayerUiState.playbackFailureNotice] and [PlayerUiState.activeNotice], and
+ *   words them in the app language ([playbackNoticeText]).
  * - Enforces a `4000ms` burst throttle on repeated playback failures (matching production
  *   `BURST_THROTTLE_MS`).
  * - Fires a lightweight Android system `Toast` for failure events when mounted AND renders a
  *   clean opaque Material 3 floating pill (`colors.card`, `RoundedCornerShape(24.dp)`,
  *   `6.dp` shadow elevation, `1.dp` `text @ 10%` hairline border — NO fake iOS blur!) with an
- *   optional one-tap `"Retry"` action in default Blue (`#2196F3`) and auto-dismiss.
+ *   optional one-tap `"Retry"` action in default Blue (`#2196F3`) and auto-dismiss. Retry is offered only
+ *   while the player is still in error: [onRetry] must start playback, never toggle it.
  */
 @Composable
 fun PlaybackFailureNotice(
@@ -99,45 +108,24 @@ fun PlaybackFailureNotice(
     val colors = Bayaan.colors
     val type = Bayaan.type
 
-    val fallbackErrorTitle = strings.get(
-        "player:playback.failedTitle",
-        fallback = "Audio Playback Failed",
-    )
     val retryLabel = strings.get("common:actions.retry", fallback = "Retry")
     val dismissLabel = strings.get("common:actions.close", fallback = "Close")
 
-    val incoming: NoticePresentation? = remember(
-        state.playbackFailureNotice,
-        state.playbackFailureCount,
-        state.activeNotice,
-        state.errorMessage,
-        fallbackErrorTitle,
-    ) {
-        val failure: AudioNotice? = state.playbackFailureNotice
-        val notice: AudioNotice? = state.activeNotice
-        when {
-            failure != null -> NoticePresentation(
-                id = "failure:${failure.dedupeKey}:${state.playbackFailureCount}:${failure.emittedAtMs}",
-                title = failure.title.ifBlank { fallbackErrorTitle },
-                message = failure.message?.takeIf { it.isNotBlank() },
-                preset = FfiAudioNoticePreset.ERROR,
-                isFailure = true,
+    val source: AudioNotice? = state.playbackFailureNotice ?: state.activeNotice
+    val ignoredStartVerse = state.mushafState?.ignoredStartVerseKey != null
+    val incoming: NoticePresentation? = remember(source, state.playbackFailureCount, ignoredStartVerse, strings) {
+        source?.let { notice ->
+            val isFailure = notice.kind == FfiAudioNoticeKind.PLAYBACK_FAILURE
+            val (title, message) = playbackNoticeText(notice, ignoredStartVerse, strings)
+            NoticePresentation(
+                id = "${notice.kind}:${notice.dedupeKey}:${notice.emittedAtMs}" +
+                    if (isFailure) ":${state.playbackFailureCount}" else "",
+                title = title,
+                message = message?.takeIf { it.isNotBlank() },
+                preset = if (isFailure) FfiAudioNoticePreset.ERROR else notice.preset,
+                isFailure = isFailure,
+                emittedAtMs = notice.emittedAtMs,
             )
-            !state.errorMessage.isNullOrBlank() -> NoticePresentation(
-                id = "error:${state.errorMessage}:${state.playbackFailureCount}",
-                title = fallbackErrorTitle,
-                message = state.errorMessage,
-                preset = FfiAudioNoticePreset.ERROR,
-                isFailure = true,
-            )
-            notice != null -> NoticePresentation(
-                id = "notice:${notice.dedupeKey}:${notice.emittedAtMs}",
-                title = notice.title,
-                message = notice.message?.takeIf { it.isNotBlank() },
-                preset = notice.preset,
-                isFailure = notice.kind == FfiAudioNoticeKind.PLAYBACK_FAILURE,
-            )
-            else -> null
         }
     }
 
@@ -145,12 +133,19 @@ fun PlaybackFailureNotice(
     var lastFailureAtMs by remember { mutableLongStateOf(0L) }
     var lastPresentedId by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(incoming) {
+    // By id: new wording of the notice on screen must not cancel its dismissal.
+    LaunchedEffect(incoming?.id) {
         if (incoming == null) {
             visibleNotice = null
             return@LaunchedEffect
         }
         if (incoming.id == lastPresentedId) return@LaunchedEffect
+
+        if (incoming.emittedAtMs > 0L && System.currentTimeMillis() - incoming.emittedAtMs > NOTICE_MAX_AGE_MS) {
+            lastPresentedId = incoming.id
+            if (incoming.isFailure) onDismissFailure() else onDismissNotice()
+            return@LaunchedEffect
+        }
 
         val nowMs = SystemClock.elapsedRealtime()
         if (incoming.isFailure && lastFailureAtMs > 0L && (nowMs - lastFailureAtMs) < NOTICE_BURST_THROTTLE_MS) {
@@ -187,7 +182,8 @@ fun PlaybackFailureNotice(
         exit = fadeOut() + slideOutVertically { -it / 2 },
         modifier = modifier,
     ) {
-        val current = visibleNotice ?: return@AnimatedVisibility
+        val shown = visibleNotice ?: return@AnimatedVisibility
+        val current = incoming?.takeIf { it.id == shown.id } ?: shown
         val activeAccent = colors.playerActiveAccent()
         val leadingIcon = when (current.preset) {
             FfiAudioNoticePreset.ERROR -> Icons.Rounded.ErrorOutline
@@ -247,7 +243,7 @@ fun PlaybackFailureNotice(
                     }
                 }
 
-                if (current.isFailure) {
+                if (current.isFailure && state.status == PlaybackStatus.ERROR && state.currentTrack != null) {
                     val retryRipple = remember {
                         ripple(bounded = true, color = activeAccent.copy(alpha = 0.16f))
                     }
@@ -295,6 +291,47 @@ fun PlaybackFailureNotice(
                     )
                 }
             }
+        }
+    }
+}
+
+/** Title and message of [notice] in the app language; Rust words them in English only. */
+internal fun playbackNoticeText(
+    notice: AudioNotice,
+    ignoredStartVerse: Boolean,
+    strings: BayaanStrings,
+): Pair<String, String?> {
+    val rewayah = notice.rewayah
+        ?.let { strings.get("content:rewayah.short.${it.canonicalSlug}", fallback = it.shortLabel) }
+        ?: notice.message.orEmpty()
+    return when (notice.kind) {
+        FfiAudioNoticeKind.PLAYBACK_FAILURE ->
+            strings.get("player:playback.failedTitle", fallback = notice.title) to
+                strings.get("player:playback.failedHint", fallback = notice.message)
+        FfiAudioNoticeKind.PLAYING_REWAYAH_SWITCH ->
+            strings.get("content:toasts.nowReading", fallback = notice.title) to rewayah
+        FfiAudioNoticeKind.PLAYING_REWAYAH_FALLBACK_TO_HAFS ->
+            strings.get("content:toasts.showingInHafs", fallback = notice.title) to null
+        FfiAudioNoticeKind.SAVED_REWAYAH_FALLBACK -> {
+            val hafs = strings.get("content:rewayah.short.hafs", fallback = RewayahId.HAFS.shortLabel)
+            strings.format(
+                "settings:mushafSettings.fallback.title",
+                mapOf("rewayah" to rewayah),
+                fallback = notice.title,
+            ) to strings.format(
+                "settings:mushafSettings.rewayahNotice.showingInstead",
+                mapOf("rewayah" to hafs),
+                fallback = notice.message,
+            )
+        }
+        FfiAudioNoticeKind.MUSHAF_UNTRACKED_SURAH -> {
+            val surah = notice.surah?.let(RustQuranMetadata::surahById)?.let { surahDisplayName(it, strings.isRtl) }
+                ?: strings.get("reader:playback.surah", fallback = "This surah")
+            strings.get("reader:playback.trackingUnavailable", fallback = notice.title) to strings.format(
+                if (ignoredStartVerse) "reader:playback.fromBeginning" else "reader:playback.untracked",
+                mapOf("surah" to surah),
+                fallback = notice.message,
+            )
         }
     }
 }

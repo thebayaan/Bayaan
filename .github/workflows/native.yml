@@ -1,0 +1,628 @@
+# @ai-generated
+name: Native (Rust, Android, iOS)
+
+# Compiles and tests everything under native/. The React Native workflows skip
+# native/**, so without this file nothing checked the Rust core, the Kotlin app
+# or the Swift app before merge. Longer checks are in native-on-request.yml.
+
+on:
+  push:
+    branches: [main, native-parity-fixes]
+    paths:
+      - 'native/**'
+      - '.github/workflows/native.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'native/**'
+      - '.github/workflows/native.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: never
+  CARGO_INCREMENTAL: '0'
+
+jobs:
+  # In a pull request the Rust core is shared, so a change there runs every job, and a
+  # change to one app runs only that app's jobs. A push runs them all: a waiting job
+  # may have been dropped for a newer push, so nothing earlier counts as tested.
+  #
+  # Each of the long jobs has its own queue, so the Mac does not hold up the others: a
+  # push waits for that job of an earlier push, and only the newest waiting one is kept.
+  changes:
+    name: Changed parts
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      rust: ${{ steps.scope.outputs.rust }}
+      android: ${{ steps.scope.outputs.android }}
+      ios: ${{ steps.scope.outputs.ios }}
+    steps:
+      - id: scope
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          files=
+          if [ "$EVENT" = pull_request ]; then
+            files=$(gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[].filename') || files=
+          fi
+          # No list, or a very long one (the API stops at 300 files), runs everything.
+          count=$(printf '%s\n' "$files" | grep -c . || true)
+          has() { [ "$count" -eq 0 ] || [ "$count" -ge 300 ] || printf '%s\n' "$files" | grep -qE "$1"; }
+          shared='^native/(crates|scripts|Cargo)|^\.github/workflows/native\.yml$'
+          echo "rust=$(has "$shared" && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          echo "android=$(has "$shared|^native/android/" && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          echo "ios=$(has "$shared|^native/ios/" && echo true || echo false)" >> "$GITHUB_OUTPUT"
+
+  # Reads the sources of all three layers in seconds, so it runs on every change.
+  audit:
+    name: Zero-RN source audits
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: native
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: iOS
+        run: ./scripts/audit-zero-rn.sh
+
+      - name: Android
+        if: success() || failure()
+        run: ./scripts/audit-android-zero-rn.sh --source-only
+
+  rust:
+    name: Rust core (fmt, clippy, test, bindings)
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
+    concurrency:
+      group: native-rust-${{ github.ref }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: native
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Cache cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            native/target
+          key: native-rust-${{ runner.os }}-${{ hashFiles('native/Cargo.lock') }}-${{ hashFiles('native/crates/**') }}
+          restore-keys: native-rust-${{ runner.os }}-${{ hashFiles('native/Cargo.lock') }}-
+
+      - name: Toolchain
+        run: |
+          rustup toolchain install stable --profile minimal --component rustfmt,clippy
+          rustup default stable
+          cargo --version
+
+      - name: Link bundled assets
+        run: ./scripts/sync-assets.sh
+
+      - name: Format
+        run: cargo fmt --all -- --check
+
+      - name: Clippy
+        if: success() || failure()
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Test
+        if: success() || failure()
+        run: cargo test --workspace --no-fail-fast
+
+      - name: UniFFI bindings are in sync
+        if: success() || failure()
+        run: CARGO_BUILD_JOBS=4 ./scripts/build-uniffi.sh --check
+
+      - name: Lean mobile build
+        if: success() || failure()
+        run: cargo check -p bayaan-ffi --no-default-features --lib
+
+  android:
+    name: Android (unit tests, lint)
+    needs: changes
+    if: needs.changes.outputs.android == 'true'
+    concurrency:
+      group: native-android-${{ github.ref }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        working-directory: native
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # Robolectric's SDK 36 runtime needs Java 21.
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      # Without this only the default branch saves what it downloaded.
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: ${{ github.event_name == 'pull_request' }}
+
+      - name: Cache cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            native/target
+          key: native-android-rust-${{ runner.os }}-${{ hashFiles('native/Cargo.lock') }}-${{ hashFiles('native/crates/**') }}
+          restore-keys: native-android-rust-${{ runner.os }}-${{ hashFiles('native/Cargo.lock') }}-
+
+      # Optimised, because the tests spend most of their time opening databases
+      # in Rust. Debug assertions and overflow checks stay on.
+      - name: Host Rust library for live JNI tests
+        env:
+          CARGO_PROFILE_DEV_OPT_LEVEL: '2'
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          ./scripts/sync-assets.sh
+          cargo build -p bayaan-ffi
+
+      # The JNI and snapshot tests read the real databases, fonts and locales.
+      - name: Bundled assets
+        run: ./scripts/stage-android-assets.sh --profile phone
+
+      - name: Unit tests
+        id: tests
+        working-directory: native/android
+        run: |
+          ./gradlew testDebugUnitTest --no-daemon --continue \
+            -I gradle/ci.init.gradle.kts \
+            -Pkotlin.daemon.jvmargs=-Xmx4g \
+            -Djna.library.path="$GITHUB_WORKSPACE/native/target/debug"
+
+      - name: Failed unit tests
+        if: failure() && steps.tests.outcome == 'failure'
+        working-directory: native/android/app/build
+        run: |
+          python3 - <<'EOF'
+          import glob
+          import xml.etree.ElementTree as ElementTree
+
+          for path in sorted(glob.glob("test-results/testDebugUnitTest/*.xml")):
+              for case in ElementTree.parse(path).iter("testcase"):
+                  failure = case.find("failure")
+                  if failure is not None:
+                      name = case.get("classname").rsplit(".", 1)[-1]
+                      reason = (failure.get("message") or "").split("\n")[0][:300]
+                      print(f"::error::{name} > {case.get('name')}: {reason}")
+          EOF
+
+      # Can be read while the job goes on; its log and its annotations cannot.
+      - name: Upload failed unit tests
+        if: failure() && steps.tests.outcome == 'failure'
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-android-failed-tests
+          path: native/android/app/build/test-results/testDebugUnitTest/*.xml
+          retention-days: 7
+
+      - name: Compile with recitation enabled
+        if: success() || failure()
+        working-directory: native/android
+        run: ./gradlew compileDebugKotlin --no-daemon -I gradle/ci.init.gradle.kts -PbayaanEnableAndroidRecitation=true
+
+      - name: Lint
+        if: success() || failure()
+        working-directory: native/android
+        run: ./gradlew lintDebug --no-daemon -I gradle/ci.init.gradle.kts
+
+      - name: Upload reports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-android-reports
+          path: native/android/app/build/reports
+          retention-days: 7
+
+  # The JVM tests load a desktop build of the Rust library. Only this job starts the
+  # app itself, as the shrunk release build, so only it notices a library that does
+  # not load or a class that the shrinker removed.
+  android-start:
+    name: Android start (emulator)
+    needs: changes
+    if: needs.changes.outputs.android == 'true'
+    concurrency:
+      group: native-android-start-${{ github.ref }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 105
+    defaults:
+      run:
+        working-directory: native
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      # Without this only the default branch saves what it downloaded.
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: ${{ github.event_name == 'pull_request' }}
+
+      - name: Cache cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/bin/cargo-ndk
+            ~/.cargo/registry
+            ~/.cargo/git
+            native/target
+          key: native-android-start-${{ runner.os }}-${{ hashFiles('native/Cargo.lock') }}-${{ hashFiles('native/crates/**') }}
+          restore-keys: native-android-start-${{ runner.os }}-${{ hashFiles('native/Cargo.lock') }}-
+
+      # Debug assertions and overflow checks stay on, unlike in a release build.
+      - name: Rust library for the emulator
+        env:
+          CARGO_PROFILE_DEV_OPT_LEVEL: '2'
+          CARGO_PROFILE_DEV_DEBUG: '0'
+          CARGO_TARGET_X86_64_LINUX_ANDROID_RUSTFLAGS: '-C link-arg=-Wl,-z,max-page-size=16384'
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustup target add x86_64-linux-android
+          command -v cargo-ndk >/dev/null || cargo install cargo-ndk --version 4.1.2 --locked
+          ./scripts/sync-assets.sh
+          ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME" cargo ndk --platform 24 -t x86_64 \
+            -o android/app/src/main/jniLibs \
+            build --manifest-path crates/bayaan-ffi/Cargo.toml --no-default-features --lib
+
+      # The live catalogue says which recitations have verse timings. This build has no
+      # key for it, so one of the bundled recitations is marked here.
+      - name: Bundled assets
+        run: |
+          python3 - <<'EOF'
+          import json
+
+          path = "../data/reciters-fallback.json"
+          with open(path, encoding="utf-8") as file:
+              reciters = json.load(file)
+          for reciter in reciters:
+              if reciter["name"] == "Mishary Alafasi":
+                  hafs = next(r for r in reciter["rewayat"] if r["name"].startswith("Hafs"))
+                  hafs["has_timestamps"] = True
+          with open(path, "w", encoding="utf-8") as file:
+              json.dump(reciters, file, ensure_ascii=False)
+          EOF
+          ./scripts/stage-android-assets.sh --profile phone
+
+      # "benchmark" is the release build with a debug signature, so it can be installed.
+      - name: Shrunk app
+        working-directory: native/android
+        run: ./gradlew assembleBenchmark --no-daemon -I gradle/ci.init.gradle.kts -Pkotlin.daemon.jvmargs=-Xmx4g
+
+      - name: Start the emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' |
+            sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          tools="$ANDROID_HOME/cmdline-tools/latest/bin"
+          image='system-images;android-35;google_apis;x86_64'
+          yes | "$tools/sdkmanager" --install emulator platform-tools "$image" >/dev/null
+          echo no | "$tools/avdmanager" create avd --name smoke --package "$image" --device pixel_7
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          nohup "$ANDROID_HOME/emulator/emulator" -avd smoke -no-window -no-audio -no-boot-anim \
+            -no-snapshot -gpu swiftshader_indirect -memory 4096 -partition-size 8192 \
+            > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          adb="$ANDROID_HOME/platform-tools/adb"
+          timeout 420 "$adb" wait-for-device shell \
+            'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done' ||
+            { tail -40 "$RUNNER_TEMP/emulator.log"; exit 1; }
+
+      - name: Open the app in the emulator
+        id: smoke
+        timeout-minutes: 25
+        run: >-
+          ./scripts/smoke-android.sh
+          android/app/build/outputs/apk/benchmark/app-benchmark.apk
+          "$RUNNER_TEMP/screens"
+
+      - name: Emulator log
+        if: failure() && steps.smoke.outcome == 'failure'
+        run: |
+          tail -60 "$RUNNER_TEMP/emulator.log"
+          timeout 20 adb devices || true
+
+      - name: Use the app
+        if: always() && steps.smoke.outcome != 'skipped'
+        timeout-minutes: 20
+        run: ./scripts/walk-android.py "$RUNNER_TEMP/screens"
+
+      # Calls, an alarm, headphones, media keys, a lost network. Restarts adb as root, so it comes last.
+      - name: Interrupt the app
+        if: always() && steps.smoke.outcome != 'skipped'
+        timeout-minutes: 25
+        run: ./scripts/interrupt-android.py "$RUNNER_TEMP/screens"
+
+      - name: Upload screenshots
+        if: always() && steps.smoke.outcome != 'skipped'
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-android-screens
+          path: ${{ runner.temp }}/screens
+          retention-days: 7
+
+  # One job for everything that needs macOS: GitHub cancels a job that finds no
+  # free Mac within 15 minutes, so two jobs often meant only one of them ran.
+  ios:
+    name: iOS (Swift tests, simulator build)
+    needs: changes
+    if: needs.changes.outputs.ios == 'true'
+    concurrency:
+      group: native-ios-${{ github.ref }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+    runs-on: macos-26
+    timeout-minutes: 180
+    defaults:
+      run:
+        working-directory: native
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Cache cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            native/target
+          key: native-ios-rust-${{ runner.os }}-${{ hashFiles('native/Cargo.lock') }}-${{ hashFiles('native/crates/**') }}
+          restore-keys: native-ios-rust-${{ runner.os }}-${{ hashFiles('native/Cargo.lock') }}-
+
+      # Optimised, because the tests spend most of their time opening databases
+      # in Rust. Debug assertions and overflow checks stay on.
+      - name: Host Rust library
+        env:
+          CARGO_PROFILE_DEV_OPT_LEVEL: '2'
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustup target add aarch64-apple-ios-sim
+          ./scripts/sync-assets.sh
+          CARGO_BUILD_JOBS=3 cargo build -p bayaan-ffi
+
+      # The live tests read the real databases, licenses and asset manifest.
+      - name: Bundled assets
+        run: ./scripts/stage-ios-assets.sh --profile phone
+
+      - name: Swift tests
+        id: tests
+        timeout-minutes: 45
+        working-directory: native/ios
+        run: |
+          set -o pipefail
+          swift --version
+          swift test \
+            -Xlinker -L../target/debug -Xlinker -lbayaan_ffi \
+            -Xlinker -rpath -Xlinker "$(cd ../target/debug && pwd)" 2>&1 | tee swift-test.log
+
+      - name: Swift test errors
+        if: failure() && steps.tests.outcome == 'failure'
+        working-directory: native/ios
+        run: |
+          grep -E "error:|failed \(|Fatal error|XCTAssert" swift-test.log | sort -u | head -400 > errors.txt || true
+          cat errors.txt
+          grep "error:" errors.txt | head -10 | sed -e "s|^$PWD/||" -e "s|^|::error::|" || true
+
+      # Can be read while the job goes on; its log and its annotations cannot.
+      - name: Upload failed Swift tests
+        if: failure() && steps.tests.outcome == 'failure'
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-ios-failed-tests
+          path: native/ios/errors.txt
+          retention-days: 7
+
+      # As in the Android start job, one bundled recitation gets verse timings, so the reader
+      # can play in the simulator. Only after the tests, which read the real file.
+      - name: Mark a recitation with verse timings
+        if: success() || steps.tests.outcome == 'failure'
+        run: |
+          python3 - <<'EOF'
+          import json
+
+          path = "ios/BayaanApp/Resources/bayaan_data/data/reciters-fallback.json"
+          with open(path, encoding="utf-8") as file:
+              reciters = json.load(file)
+          # The server has the timings of both. Al-Husary counts 285 verses in surah 2, as Warsh does.
+          for name, rewayah in (("Mishary Alafasi", "Hafs"), ("Mahmoud Khalil Al-Hussary", "Warsh")):
+              reciter = next(r for r in reciters if r["name"] == name)
+              next(r for r in reciter["rewayat"] if r["name"].startswith(rewayah))["has_timestamps"] = True
+          with open(path, "w", encoding="utf-8") as file:
+              json.dump(reciters, file, ensure_ascii=False)
+          EOF
+
+      # The app is built even when a test fails, so one run reports both.
+      - name: Rust XCFramework (simulator slice)
+        id: xcframework
+        if: success() || steps.tests.outcome == 'failure'
+        run: CARGO_BUILD_JOBS=3 ./scripts/build-xcframework.sh --simulator-only
+
+      # Release builds use the pinned pod archive. Its download host sometimes
+      # serves a certificate for another domain; this job only compiles, so it
+      # falls back to the same ONNX Runtime version from Microsoft's NuGet
+      # package, pinned by its own hash.
+      - name: ONNX Runtime
+        id: ort
+        if: always() && steps.xcframework.outcome == 'success'
+        env:
+          NUPKG_SHA256: e4ab3b236c1b803e1e7167fe9a75caa1b82a2fd4ae82abbd130937c07517bcdb
+        run: |
+          if ./scripts/stage-ios-ort.sh; then exit 0; fi
+          dir="$RUNNER_TEMP/ort" && mkdir -p "$dir" && cd "$dir"
+          curl -fsSL --retry 3 -o ort.nupkg https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime/1.24.3/microsoft.ml.onnxruntime.1.24.3.nupkg
+          echo "$NUPKG_SHA256  ort.nupkg" | shasum -a 256 -c -
+          unzip -q ort.nupkg runtimes/ios/native/onnxruntime.xcframework.zip
+          unzip -q runtimes/ios/native/onnxruntime.xcframework.zip
+          cd "$GITHUB_WORKSPACE/native"
+          BAYAAN_ORT_XCFRAMEWORK="$dir/onnxruntime.xcframework" BAYAAN_ORT_SKIP_VERIFY=1 ./scripts/stage-ios-ort.sh
+
+      - name: Generate the Xcode project
+        id: project
+        if: always() && steps.ort.outcome == 'success'
+        working-directory: native/ios
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Build
+        id: build
+        if: always() && steps.project.outcome == 'success'
+        working-directory: native/ios
+        run: |
+          set -o pipefail
+          xcodebuild -version
+          xcodebuild \
+            -project Bayaan.xcodeproj \
+            -scheme Bayaan \
+            -configuration Debug \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath DerivedData \
+            ARCHS=arm64 ONLY_ACTIVE_ARCH=YES \
+            CODE_SIGNING_ALLOWED=NO \
+            COMPILER_INDEX_STORE_ENABLE=NO \
+            build-for-testing 2>&1 | tee build.log | grep -E '(error:|BUILD (SUCCEEDED|FAILED))' || true
+          grep -qE 'TEST BUILD SUCCEEDED|BUILD SUCCEEDED' build.log
+
+      - name: Build errors
+        if: failure() && steps.build.outcome == 'failure'
+        working-directory: native/ios
+        run: grep -E "error:" build.log | sort -u | head -400 || true
+
+      # Nothing before this starts the app. A crash on one of its screens fails the
+      # job, and the screenshots show what a person would see.
+      - name: Open the app in simulators
+        id: smoke
+        if: always() && steps.build.outcome == 'success'
+        timeout-minutes: 45
+        run: |
+          app=ios/DerivedData/Build/Products/Debug-iphonesimulator/Bayaan.app
+          result=0
+          ./scripts/smoke-ios.sh "$app" "$RUNNER_TEMP/screens/iphone" iPhone || result=1
+          ./scripts/smoke-ios.sh "$app" "$RUNNER_TEMP/screens/ipad" 'iPad Pro 13,iPad' || result=1
+          exit "$result"
+
+      # Can be read while the job goes on.
+      - name: Upload the start screenshots
+        if: always() && steps.smoke.outcome != 'skipped'
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-ios-start-screens
+          path: ${{ runner.temp }}/screens
+          retention-days: 7
+
+      # Taps through the app as a person does.
+      - name: Walk through the app
+        if: always() && steps.build.outcome == 'success'
+        timeout-minutes: 35
+        run: ./scripts/walk-ios.sh ios "$RUNNER_TEMP/screens/walk" iPhone AppWalkUITests
+
+      # Here it also turns the device with the Mushaf and the player up.
+      - name: Walk through the app on an iPad
+        if: always() && steps.build.outcome == 'success'
+        timeout-minutes: 25
+        run: ./scripts/walk-ios.sh ios "$RUNNER_TEMP/screens/walk-ipad" 'iPad Pro 13,iPad' AppWalkPadUITests
+
+      # The store gets this configuration. It leaves out `#if DEBUG` code and optimises whole
+      # modules, so it can fail where the build above succeeds.
+      - name: Release build
+        id: release
+        if: always() && steps.build.outcome == 'success'
+        timeout-minutes: 30
+        working-directory: native/ios
+        run: |
+          xcodebuild \
+            -project Bayaan.xcodeproj \
+            -scheme Bayaan \
+            -configuration Release \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath DerivedData \
+            ARCHS=arm64 ONLY_ACTIVE_ARCH=YES \
+            CODE_SIGNING_ALLOWED=NO \
+            COMPILER_INDEX_STORE_ENABLE=NO \
+            build > release-build.log 2>&1 || true
+          grep -E 'error:|BUILD (SUCCEEDED|FAILED)' release-build.log | sort -u | head -100
+          grep -q 'BUILD SUCCEEDED' release-build.log
+
+      - name: Audit the store build
+        if: always() && steps.release.outcome == 'success'
+        run: ./scripts/audit-zero-rn.sh --app ios/DerivedData/Build/Products/Release-iphonesimulator/Bayaan.app
+
+      # The optimised build is the one people get, and it leaves out all test options.
+      - name: Walk through the store build
+        if: always() && steps.release.outcome == 'success'
+        timeout-minutes: 15
+        env:
+          STORE_BUILD: '1'
+        run: |
+          flows=AppWalkUITests/testA_FirstStartAndPlay,AppWalkUITests/testB_Bookmark
+          flows=$flows,AppWalkUITests/testD_Search,AppWalkUITests/testH_Persistence
+          ./scripts/walk-ios.sh ios "$RUNNER_TEMP/screens/store" iPhone "$flows"
+
+      - name: Walk through downloads, uploads, adhkar and the queue of the store build
+        if: always() && steps.release.outcome == 'success'
+        timeout-minutes: 25
+        env:
+          STORE_BUILD: '1'
+        run: |
+          flows=AppWalkListeningUITests/testA_DownloadAndPlay,AppWalkListeningUITests/testC_Queue
+          flows=$flows,AppWalkListeningUITests/testJ_Adhkar,AppWalkListeningMoreUITests/testP_Uploads
+          ./scripts/walk-ios.sh ios "$RUNNER_TEMP/screens/store-listening" iPhone "$flows"
+
+      - name: Upload screenshots
+        if: always() && steps.smoke.outcome != 'skipped'
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-ios-screens
+          path: ${{ runner.temp }}/screens
+          retention-days: 7
+
+      - name: Upload logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-ios-logs
+          path: |
+            native/ios/swift-test.log
+            native/ios/build.log
+            native/ios/release-build.log
+          retention-days: 7

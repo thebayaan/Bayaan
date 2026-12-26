@@ -1,6 +1,7 @@
 import ActivityKit
 import BayaanUI
 import Foundation
+import UIKit
 
 /// Quran Live Activity runtime mode matching `develop-ref/services/widgets/live-activity/config.ts:12-18`.
 ///
@@ -15,6 +16,13 @@ enum QuranLiveActivityMode: String, Hashable, Sendable {
 /// Strictly serialized ActivityKit executor preventing concurrent `Task.detached` races from
 /// stranding stale or duplicate Live Activities on the Lock Screen / Dynamic Island.
 private actor LiveActivityOperationQueue {
+    enum AdhkarStartOutcome {
+        case started
+        case updated
+        case disabled
+        case refused
+    }
+
     func applyNowPlaying(state: NowPlayingActivityState, staleDate: Date?) async {
         let content = ActivityContent(state: state, staleDate: staleDate)
         let activeActivities = Activity<NowPlayingAttributes>.activities.filter {
@@ -40,28 +48,43 @@ private actor LiveActivityOperationQueue {
         }
     }
 
-    func applyAdhkarSession(state: AdhkarSessionActivityState, staleDate: Date?) async {
+    func startAdhkar(state: AdhkarSessionActivityState, staleDate: Date) async -> AdhkarStartOutcome {
+        guard ActivityAuthorizationInfo().areActivitiesEnabled else { return .disabled }
+        if await updateAdhkar(state: state, staleDate: staleDate) { return .updated }
+        // One that ended with a delayed dismissal can still be on screen.
+        await endAllAdhkar()
+        do {
+            _ = try Activity<AdhkarSessionAttributes>.request(
+                attributes: AdhkarSessionAttributes(),
+                content: ActivityContent(state: state, staleDate: staleDate),
+                pushType: nil
+            )
+            return .started
+        } catch {
+            return .refused
+        }
+    }
+
+    func updateAdhkar(state: AdhkarSessionActivityState, staleDate: Date) async -> Bool {
         let content = ActivityContent(state: state, staleDate: staleDate)
         let activeActivities = Activity<AdhkarSessionAttributes>.activities.filter {
             $0.activityState == .active || $0.activityState == .stale
         }
-        if let current = activeActivities.first {
-            await current.update(content)
-            for extra in activeActivities.dropFirst() {
-                await extra.end(nil, dismissalPolicy: .immediate)
-            }
-        } else if ActivityAuthorizationInfo().areActivitiesEnabled {
-            _ = try? Activity<AdhkarSessionAttributes>.request(
-                attributes: AdhkarSessionAttributes(),
-                content: content,
-                pushType: nil
-            )
+        guard let current = activeActivities.first else { return false }
+        await current.update(content)
+        for extra in activeActivities.dropFirst() {
+            await extra.end(nil, dismissalPolicy: .immediate)
         }
+        return true
     }
 
-    func endAllAdhkar() async {
+    func endAllAdhkar(dismissAt: Date? = nil) async {
         for activity in Activity<AdhkarSessionAttributes>.activities {
-            await activity.end(nil, dismissalPolicy: .immediate)
+            if let dismissAt {
+                await activity.end(nil, dismissalPolicy: .after(dismissAt))
+            } else {
+                await activity.end(nil, dismissalPolicy: .immediate)
+            }
         }
     }
 }
@@ -87,9 +110,7 @@ final class LiveActivityManager: BayaanLiveActivityDriver {
     private var pendingOperationTail: Task<Void, Never>?
 
     private var lastNowPlaying: BayaanNowPlayingLiveActivityPayload?
-    private var lastAdhkarSession: BayaanAdhkarSessionLiveActivityPayload?
     private var hasEndedNowPlayingWhenOff: Bool = false
-    private var hasEndedAdhkarWhenDisabled: Bool = false
 
     init(
         directoryURL: URL? = BayaanWidgetSyncBridge.resolveWidgetsDirectory(),
@@ -99,6 +120,10 @@ final class LiveActivityManager: BayaanLiveActivityDriver {
         self.fallbackDriver = BayaanAppGroupLiveActivityPayloadDriver(directoryURL: directoryURL)
         self.quranLiveActivityMode = quranLiveActivityMode
         self.adhkarLiveActivityEnabled = adhkarLiveActivityEnabled
+        // An activity left by a killed process shows a session that is no longer playing.
+        enqueueOperation { queue in
+            await queue.endAllAdhkar()
+        }
     }
 
     func updateNowPlaying(_ payload: BayaanNowPlayingLiveActivityPayload?) {
@@ -164,69 +189,77 @@ final class LiveActivityManager: BayaanLiveActivityDriver {
         }
     }
 
-    func updateAdhkarSession(_ payload: BayaanAdhkarSessionLiveActivityPayload?) {
-        guard adhkarLiveActivityEnabled else {
-            if lastAdhkarSession != nil {
-                lastAdhkarSession = nil
-                fallbackDriver.updateAdhkarSession(nil)
-                hasEndedAdhkarWhenDisabled = false
-            }
-            guard !hasEndedAdhkarWhenDisabled else { return }
-            hasEndedAdhkarWhenDisabled = true
-            enqueueOperation { queue in
-                await queue.endAllAdhkar()
-            }
-            return
+    func startAdhkarSession(
+        _ payload: BayaanAdhkarSessionLiveActivityPayload,
+        staleDate: Date
+    ) async -> BayaanLiveActivityStartResult {
+        guard adhkarLiveActivityEnabled else { return .failed }
+        let state = Self.adhkarState(payload)
+        let outcome = await enqueueOperation { queue in
+            await queue.startAdhkar(state: state, staleDate: staleDate)
+        }.value
+        switch outcome {
+        case .started:
+            return await fallbackDriver.startAdhkarSession(payload, staleDate: staleDate)
+        case .updated:
+            _ = await fallbackDriver.updateAdhkarSession(payload, staleDate: staleDate)
+            return .updated
+        case .disabled:
+            return .failed
+        case .refused:
+            return UIApplication.shared.applicationState == .active ? .failed : .deferred
         }
+    }
 
-        hasEndedAdhkarWhenDisabled = false
-        guard payload != lastAdhkarSession else { return }
-        lastAdhkarSession = payload
-        fallbackDriver.updateAdhkarSession(payload)
-
-        guard let payload else {
-            enqueueOperation { queue in
-                await queue.endAllAdhkar()
-            }
-            return
+    func updateAdhkarSession(
+        _ payload: BayaanAdhkarSessionLiveActivityPayload,
+        staleDate: Date
+    ) async -> Bool {
+        let state = Self.adhkarState(payload)
+        let isOnScreen = await enqueueOperation { queue in
+            await queue.updateAdhkar(state: state, staleDate: staleDate)
+        }.value
+        guard isOnScreen else {
+            await fallbackDriver.endAdhkarSession(dismissAt: nil)
+            return false
         }
+        return await fallbackDriver.updateAdhkarSession(payload, staleDate: staleDate)
+    }
 
-        let state = AdhkarSessionActivityState(
+    func endAdhkarSession(dismissAt: Date?) async {
+        await fallbackDriver.endAdhkarSession(dismissAt: dismissAt)
+        await enqueueOperation { queue in
+            await queue.endAllAdhkar(dismissAt: dismissAt)
+        }.value
+    }
+
+    private static func adhkarState(
+        _ payload: BayaanAdhkarSessionLiveActivityPayload
+    ) -> AdhkarSessionActivityState {
+        AdhkarSessionActivityState(
             listTitle: payload.listTitle,
             preview: payload.preview,
             position: Int(payload.position),
             total: Int(payload.total),
             isPlaying: payload.isPlaying
         )
-
-        // Match `AdhkarSessionLiveActivity.swift`: if app is suspended/killed while playing,
-        // `staleDate` flips `context.isStale` so Lock Screen / Dynamic Island stop showing active bars.
-        let staleDate = Date().addingTimeInterval(payload.isPlaying ? 10 * 60 : 15 * 60)
-        enqueueOperation { queue in
-            await queue.applyAdhkarSession(state: state, staleDate: staleDate)
-        }
-    }
-
-    func endAllActivities() {
-        lastNowPlaying = nil
-        lastAdhkarSession = nil
-        hasEndedNowPlayingWhenOff = (quranLiveActivityMode == .off)
-        hasEndedAdhkarWhenDisabled = !adhkarLiveActivityEnabled
-        fallbackDriver.endAllActivities()
-        enqueueOperation { queue in
-            await queue.endAllNowPlaying()
-            await queue.endAllAdhkar()
-        }
     }
 
     // MARK: - Strict FIFO Serialization
 
-    private func enqueueOperation(_ work: @escaping @Sendable (LiveActivityOperationQueue) async -> Void) {
+    @discardableResult
+    private func enqueueOperation<T: Sendable>(
+        _ work: @escaping @Sendable (LiveActivityOperationQueue) async -> T
+    ) -> Task<T, Never> {
         let previous = pendingOperationTail
         let queue = operationQueue
-        pendingOperationTail = Task(priority: .userInitiated) {
+        let task = Task(priority: .userInitiated) {
             await previous?.value
-            await work(queue)
+            return await work(queue)
         }
+        pendingOperationTail = Task(priority: .userInitiated) {
+            _ = await task.value
+        }
+        return task
     }
 }

@@ -112,6 +112,9 @@ public struct BayaanIconLayerShape: Shape {
         self.normalizedPath = normalizedPath
     }
 
+    /// Icons draw as authored; a caller that needs the other direction flips or swaps the glyph (`utils/rtl.ts` `flipX`).
+    public var layoutDirectionBehavior: LayoutDirectionBehavior { .fixed }
+
     public func path(in rect: CGRect) -> Path {
         let sx = rect.width / 24.0
         let sy = rect.height / 24.0
@@ -185,7 +188,7 @@ public struct BayaanIconView: View {
                     let scaledDash = layer.dash.map { $0 * rawScale * scaleFactor }
                     context.stroke(
                         scaledPath,
-                        with: .color(layerColor.opacity(layer.opacity)),
+                        with: .color(color.opacity(layer.opacity)),
                         style: StrokeStyle(
                             lineWidth: max(0.35, strokeW),
                             lineCap: layer.lineCap,
@@ -272,8 +275,9 @@ private struct BayaanIconLayerView: View {
                 )
             }
             if layer.isStroked {
+                // `Icons.tsx`: a cut-out filled in the secondary colour is still outlined in the primary one.
                 shape.stroke(
-                    layerColor.opacity(layer.opacity),
+                    color.opacity(layer.opacity),
                     style: StrokeStyle(
                         lineWidth: strokeW,
                         lineCap: layer.lineCap,
@@ -336,6 +340,8 @@ public struct BayaanStarburstLogoShape: Shape {
     public static let pathData = "M1023 480.093H671.123L996.615 346.416L972.669 288.1L641.861 423.97L892.693 169.029L847.815 124.853L604.737 371.902L739.646 52.616L681.644 28.0892L543.008 356.172V0H479.992V351.951L346.343 26.3902L288.039 50.314L423.88 381.219L168.993 130.307L124.827 175.222L371.823 418.352L52.6049 283.414L28.0833 341.428L356.096 480.093H0V543.123H436.346L381.139 599.247L238.064 748.133L282.943 792.309L418.263 651.314L418.291 651.287L479.992 588.531V667.044V872H543.008V586.778L599.12 641.997L747.975 785.101L792.141 740.213L651.177 604.864L651.149 604.837L588.407 543.123H666.903H1023V480.093Z"
 
     public init() {}
+
+    public var layoutDirectionBehavior: LayoutDirectionBehavior { .fixed }
 
     public func path(in rect: CGRect) -> Path {
         let raw = SVGPathParser.parseRaw(Self.pathData)

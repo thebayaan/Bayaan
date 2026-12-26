@@ -2211,7 +2211,14 @@ public struct MushafWord: Equatable, Hashable {
      * True when this token is the verse-end marker ornament (ayah number token).
      */
     public var isAyahEnd: Bool
+    /**
+     * 0 in the words of a single verse (`mushaf_verse_words`): only a page read knows it.
+     * `page_for_verse` has the page of a verse.
+     */
     public var pageNumber: UInt16
+    /**
+     * 0 in the words of a single verse, like `page_number`.
+     */
     public var lineNumber: UInt8
 
     // Default memberwise initializers are never public by default, so we
@@ -2231,7 +2238,14 @@ public struct MushafWord: Equatable, Hashable {
          */text: String, 
         /**
          * True when this token is the verse-end marker ornament (ayah number token).
-         */isAyahEnd: Bool, pageNumber: UInt16, lineNumber: UInt8) {
+         */isAyahEnd: Bool, 
+        /**
+         * 0 in the words of a single verse (`mushaf_verse_words`): only a page read knows it.
+         * `page_for_verse` has the page of a verse.
+         */pageNumber: UInt16, 
+        /**
+         * 0 in the words of a single verse, like `page_number`.
+         */lineNumber: UInt8) {
         self.id = id
         self.location = location
         self.verseKey = verseKey

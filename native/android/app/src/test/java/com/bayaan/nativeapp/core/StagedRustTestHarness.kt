@@ -15,8 +15,9 @@ import kotlinx.coroutines.Dispatchers
 
 /**
  * Shared live host-JNI test harness mounting the real staged parity assets directory
- * (`BAYAAN_TEST_ASSETS_DIR`, `/cache/staged-assets/bayaan_data` on Modal) into a real
- * [BayaanEngine] + [RustBayaanRepository] with an isolated temporary WAL `UserDb`.
+ * (`BAYAAN_TEST_ASSETS_DIR`, `/cache/staged-assets/bayaan_data` on Modal, or the app module's own
+ * `src/main/assets` filled by `scripts/stage-android-assets.sh`) into a real [BayaanEngine] +
+ * [RustBayaanRepository] with an isolated temporary WAL `UserDb`.
  */
 class StagedRustSession(
     val assetsDir: File,
@@ -34,16 +35,17 @@ class StagedRustSession(
 
 object StagedRustTestHarness {
 
-    /** Resolves the mounted staged parity assets directory on Modal or local override. */
+    /** Resolves the staged assets: an explicit override, the Modal mount, then this checkout. */
     fun resolveStagedAssetsDir(): File {
         val candidates = listOfNotNull(
             System.getenv("BAYAAN_TEST_ASSETS_DIR")?.takeIf { it.isNotBlank() }?.let(::File),
             File("/cache/staged-assets/bayaan_data"),
+            File("src/main/assets"),
         )
         return candidates.firstOrNull { it.isDirectory && File(it, "databases").isDirectory }
             ?: error(
                 "Staged parity assets not found! Checked: ${candidates.map { it.absolutePath }}. " +
-                    "Ensure BAYAAN_TEST_ASSETS_DIR=/cache/staged-assets/bayaan_data is synced on Modal.",
+                    "Run ./scripts/stage-android-assets.sh or set BAYAAN_TEST_ASSETS_DIR to a staged copy.",
             )
     }
 

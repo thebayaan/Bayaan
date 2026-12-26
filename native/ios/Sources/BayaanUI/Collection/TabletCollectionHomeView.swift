@@ -89,7 +89,7 @@ public struct CollectionPlaylistCard: View {
 }
 
 /// Exact 1:1 iPad `TabletCollectionHome` (`components/collection/TabletCollectionHome.tsx`):
-/// - `28pt Manrope-Bold` header + `44x44` circular `+` button (`AddToCollectionSheet`)
+/// - `28pt Manrope-Bold` header + `44x44` circular `+` button, a menu on iPad (`AddToCollectionSheet`)
 /// - Responsive `margin`/`gap` (`>=1280: 40/24`, `>=900: 32/20`, `<900: 24/16`)
 /// - Tinted category tile grid (`minCardWidth: 200`, `minColumns: 2`, `minHeight: 88`, `r14`, `tint@0.12`)
 /// - Horizontal Playlists shelf (`minCardWidth: 150`, `peek: 0.3`) rendered ONLY when `!playlists.isEmpty`
@@ -103,7 +103,9 @@ public struct TabletCollectionHomeView: View {
     public let categoryCounts: [CollectionCategoryKind: Int]
     public let playlists: [UserPlaylist]
     public let windowWidth: CGFloat?
-    public let onAdd: () -> Void
+    public let onUploadRecitation: () -> Void
+    public let onCreatePlaylist: () -> Void
+    public let onAddFavoriteReciter: () -> Void
     public let onSelectCategory: (CollectionCategoryKind) -> Void
     public let onSelectPlaylist: (UserPlaylist) -> Void
     public let onSeeAllPlaylists: () -> Void
@@ -114,7 +116,9 @@ public struct TabletCollectionHomeView: View {
         categoryCounts: [CollectionCategoryKind: Int],
         playlists: [UserPlaylist],
         windowWidth: CGFloat? = nil,
-        onAdd: @escaping () -> Void,
+        onUploadRecitation: @escaping () -> Void,
+        onCreatePlaylist: @escaping () -> Void,
+        onAddFavoriteReciter: @escaping () -> Void,
         onSelectCategory: @escaping (CollectionCategoryKind) -> Void,
         onSelectPlaylist: @escaping (UserPlaylist) -> Void,
         onSeeAllPlaylists: @escaping () -> Void
@@ -124,7 +128,9 @@ public struct TabletCollectionHomeView: View {
         self.categoryCounts = categoryCounts
         self.playlists = playlists
         self.windowWidth = windowWidth
-        self.onAdd = onAdd
+        self.onUploadRecitation = onUploadRecitation
+        self.onCreatePlaylist = onCreatePlaylist
+        self.onAddFavoriteReciter = onAddFavoriteReciter
         self.onSelectCategory = onSelectCategory
         self.onSelectPlaylist = onSelectPlaylist
         self.onSeeAllPlaylists = onSeeAllPlaylists
@@ -158,6 +164,69 @@ public struct TabletCollectionHomeView: View {
         }
     }
 
+    private var addTitle: String {
+        CollectionCategoryKind.t(
+            engine,
+            "collection:collectionScreen.addToCollection",
+            fallback: "Add to Collection",
+            arFallback: "إضافة إلى مكتبتي",
+            language: language
+        )
+    }
+
+    /// The three choices of `AddToCollectionSheet.tsx`, anchored to the button on iPad.
+    private var addMenu: some View {
+        Menu {
+            Section(addTitle) {
+                addMenuItem(
+                    "sheets:addToCollection.uploadRecitation",
+                    en: "Upload Recitation",
+                    ar: "رفع تلاوة",
+                    systemImage: "mic",
+                    action: onUploadRecitation
+                )
+                addMenuItem(
+                    "sheets:addToCollection.createPlaylist",
+                    en: "Create New Playlist",
+                    ar: "إنشاء قائمة تشغيل جديدة",
+                    systemImage: "text.badge.plus",
+                    action: onCreatePlaylist
+                )
+                addMenuItem(
+                    "sheets:addToCollection.addFavoriteReciter",
+                    en: "Add Favorite Reciter",
+                    ar: "إضافة قارئ مفضّل",
+                    systemImage: "star",
+                    action: onAddFavoriteReciter
+                )
+            }
+        } label: {
+            BayaanExtendedIconView(.featherPlus, size: 22, color: theme.text)
+                .frame(width: 44, height: 44)
+                .background(theme.text.opacity(0.06), in: Circle())
+        }
+        .menuStyle(.button)
+        .menuIndicator(.hidden)
+        .buttonStyle(.plain)
+        .accessibilityLabel(addTitle)
+        .accessibilityIdentifier("collection_tablet_add_button")
+    }
+
+    private func addMenuItem(
+        _ key: String,
+        en: String,
+        ar: String,
+        systemImage: String,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Label(
+                CollectionCategoryKind.tOpt(engine, key, language: language, en: en, ar: ar),
+                systemImage: systemImage
+            )
+        }
+    }
+
     public var body: some View {
         GeometryReader { proxy in
             let paneWidth = max(320, proxy.size.width)
@@ -178,22 +247,7 @@ public struct TabletCollectionHomeView: View {
 
                         Spacer()
 
-                        Button(action: onAdd) {
-                            BayaanExtendedIconView(.featherPlus, size: 22, color: theme.text)
-                                .frame(width: 44, height: 44)
-                                .background(theme.text.opacity(0.06), in: Circle())
-                        }
-                        .buttonStyle(BayaanPressScaleStyle(scaleTo: 0.94))
-                        .accessibilityLabel(
-                            CollectionCategoryKind.t(
-                                engine,
-                                "collection:collectionScreen.addToCollection",
-                                fallback: "Add to Collection",
-                                arFallback: "إضافة إلى مكتبتي",
-                                language: language
-                            )
-                        )
-                        .accessibilityIdentifier("collection_tablet_add_button")
+                        addMenu
                     }
                     .padding(.horizontal, margin)
                     .padding(.bottom, 20)
@@ -282,7 +336,7 @@ public struct TabletCollectionHomeView: View {
                     }
                 }
                 .padding(.top, 16)
-                .padding(.bottom, 108)
+                .padding(.bottom, 32)
             }
             .background(theme.background.ignoresSafeArea())
         }
@@ -352,6 +406,8 @@ public struct TabletCollectionHomeView: View {
 /// so SwiftUI `Button`'s iOS 18/26 balanced line-breaking does not prematurely split
 /// subtitles like `"Create your first playlist"` into `"Create your\nfirst playlist"`.
 private struct TabletGreedySubtitleLabel: UIViewRepresentable {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
     let text: String
     let fontSize: CGFloat
     let language: LanguageCode
@@ -360,12 +416,16 @@ private struct TabletGreedySubtitleLabel: UIViewRepresentable {
     let isRTL: Bool
 
     private func resolvedFont() -> UIFont {
-        if let name = BayaanFont.fontName(for: language, weight: .medium),
-           let custom = UIFont(name: name, size: fontSize)
-        {
-            return custom
-        }
-        return UIFont.systemFont(ofSize: fontSize, weight: .medium)
+        let custom = BayaanFont.fontName(for: language, weight: .medium)
+            .flatMap { UIFont(name: $0, size: fontSize) }
+        let base = custom ?? UIFont.systemFont(ofSize: fontSize, weight: .medium)
+        // `.footnote` is the style `BayaanFont.ui` scales 13 pt text by.
+        return UIFontMetrics(forTextStyle: .footnote).scaledFont(
+            for: base,
+            compatibleWith: UITraitCollection(
+                preferredContentSizeCategory: UIContentSizeCategory(dynamicTypeSize)
+            )
+        )
     }
 
     private func configure(_ label: UILabel) {

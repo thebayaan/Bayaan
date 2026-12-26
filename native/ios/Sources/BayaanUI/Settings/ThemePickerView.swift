@@ -5,7 +5,7 @@ import SwiftUI
 /// 3 equal-width buttons (`Light`, `Dark`, `Auto`) with `SunIcon`, `MoonIcon`, `AutoThemeIcon`,
 /// `gap: ms(8)`, `paddingVertical: ms(12)`, `borderRadius: ms(12)`, `1pt` border (`padding(1)`
 /// RN Yoga outer expansion), active fill `text@10%` / border `text@15%`, inactive fill `text@4%` /
-/// border `text@6%`, light haptic on mode change, and Rust positional Reading Theme pairing.
+/// border `text@6%`, light haptic on mode change, and the Reading Theme saved for the new mode.
 public struct ThemePickerView: View {
     @Environment(\.bayaanTheme) private var theme
 
@@ -49,8 +49,8 @@ public struct ThemePickerView: View {
             option.i18nKey,
             fallback: settingsStore.language == .ar ? option.arFallback : option.fallback
         )
-        let iconColor = isActive ? theme.text : theme.text.opacity(0.65)
-        let labelColor = isActive ? theme.text.opacity(0.95) : theme.text.opacity(0.65)
+        let iconColor = isActive ? theme.text : theme.text.opacity(0.35)
+        let labelColor = isActive ? theme.text.opacity(0.85) : theme.text.opacity(0.35)
         let bgColor = isActive ? theme.text.opacity(0.10) : theme.text.opacity(0.04)
         let borderColor = isActive ? theme.text.opacity(0.15) : theme.text.opacity(0.06)
         let radius = BayaanScale.ms(12)
@@ -59,11 +59,11 @@ public struct ThemePickerView: View {
         return Button {
             guard option.mode != settingsStore.appearanceMode else { return }
             SettingsHaptics.light(enabled: settingsStore.hapticsEnabled)
-            let paired = settingsStore.setAppearanceMode(
+            let resolved = settingsStore.setAppearanceMode(
                 option.mode,
                 systemIsDark: BayaanAppearanceController.shared.currentSystemIsDark()
             )
-            themeMode = paired.themeMode
+            themeMode = resolved.themeMode
         } label: {
             VStack(spacing: BayaanScale.ms(6)) {
                 SettingsVectorIconView(

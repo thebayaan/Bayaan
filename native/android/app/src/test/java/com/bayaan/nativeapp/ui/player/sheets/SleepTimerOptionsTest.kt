@@ -75,24 +75,21 @@ class SleepTimerOptionsTest {
     }
 
     @Test
-    fun selectedPresetReadsAuthoritativeRustSelectionKeyOrDuration() {
+    fun selectedPresetReadsOnlyTheRustSelectionKey() {
         assertEquals(
             15,
             SleepTimerOptions.selectedPreset(
                 SleepTimerState(isActive = true, remainingMs = 14 * 60_000L, selectedOptionKey = "15"),
             ),
         )
-        assertEquals(
-            30,
-            SleepTimerOptions.selectedPreset(
-                SleepTimerState(isActive = true, remainingMs = 29 * 60_000L, durationMinutes = 30),
-            ),
-        )
+        // 60 minutes were chosen and 52 are left: no offered length is nearly left, so none is marked.
+        // @ai-start
         assertNull(
             SleepTimerOptions.selectedPreset(
-                SleepTimerState(isActive = true, remainingMs = 22 * 60_000L, durationMinutes = 22),
+                SleepTimerState(isActive = true, remainingMs = 52 * 60_000L, durationMinutes = 60),
             ),
         )
+        // @ai-end
         assertNull(SleepTimerOptions.selectedPreset(SleepTimerState(false, 0L)))
         assertNull(
             SleepTimerOptions.selectedPreset(

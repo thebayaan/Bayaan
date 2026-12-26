@@ -1,5 +1,6 @@
 package com.bayaan.nativeapp.ui.settings
 
+import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -38,6 +39,7 @@ import com.bayaan.nativeapp.analytics.BayaanAnalyticsCoordinator
 import com.bayaan.nativeapp.core.BayaanApplication
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.migration.AndroidLegacyMigrationDiscovery
+import com.bayaan.nativeapp.migration.AndroidLegacySandboxInventory
 import com.bayaan.nativeapp.migration.AndroidMigrationDiagnosticsCard
 import com.bayaan.nativeapp.migration.AndroidMigrationRequirement
 import com.bayaan.nativeapp.migration.AndroidUpgradeFailure
@@ -51,10 +53,68 @@ import com.bayaan.nativeapp.migration.localizedMigrationJournalStatus
 import com.bayaan.nativeapp.migration.localizedMigrationStageLabel
 import com.bayaan.nativeapp.migration.localizedVerificationCategoryLabel
 import com.bayaan.nativeapp.ui.theme.Bayaan
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+/**
+ * Outlives [MigrationPage]: the upgrade overlay replaces the page as soon as an import starts, and
+ * an import owned by the page would then be cancelled.
+ */
+private val manualMigrationScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+/** An import that a page started and whose result no page has shown yet, with the [owner] that runs it. */
+private class PendingManualMigration(val owner: Any?, val run: Deferred<Result<ManualMigrationOutcome>>)
+
+/** Used on the main thread only. The page can be left and opened again while its import runs. */
+private var pendingManualMigration: PendingManualMigration? = null
+
+/** Exactly one of [upgrade] (migrator) and [runnerReport] (legacy runner) is set. */
+private class ManualMigrationOutcome(
+    val inventory: AndroidLegacySandboxInventory,
+    val upgrade: AndroidUpgradeResult? = null,
+    val runnerReport: FfiRnV2FullMigrationReport? = null,
+)
+
+/**
+ * Runs discovery, the idempotent import (also for Re-run Import) and the refresh of the settings
+ * that depend on it. Cancelling the caller's `await()` does not stop the import.
+ */
+private fun startManualMigration(
+    context: Context,
+    migrator: AndroidUpgradeMigrator?,
+    runner: LegacyMigrationRunner?,
+    settingsBridge: RustSettingsBridge?,
+    analytics: BayaanAnalyticsCoordinator?,
+    ioDispatcher: CoroutineDispatcher,
+): Deferred<Result<ManualMigrationOutcome>> = manualMigrationScope.async(ioDispatcher) {
+    try {
+        val inventory = AndroidLegacyMigrationDiscovery(context).discover()
+        val outcome = if (migrator != null) {
+            ManualMigrationOutcome(inventory, upgrade = migrator.runMigration(inventory))
+        } else {
+            ManualMigrationOutcome(
+                inventory,
+                runnerReport = runner?.migrateFullAndroid(inventory.paths)?.getOrThrow(),
+            )
+        }
+        if (outcome.upgrade is AndroidUpgradeResult.Completed || outcome.runnerReport != null) {
+            runCatching { settingsBridge?.refreshFromRust() }
+            runCatching { analytics?.hydrateConsentFromRust() }
+        }
+        Result.success(outcome)
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (err: Throwable) {
+        Result.failure(err)
+    }
+}
 
 /**
  * Non-destructive RN v2 -> Rust `UserDb` migration diagnostics screen powered by
@@ -91,6 +151,7 @@ fun MigrationPage(
     var detectedStores by remember { mutableStateOf<List<LegacyStore>>(emptyList()) }
     var hasLegacyData by remember { mutableStateOf(false) }
     var isCompleted by remember { mutableStateOf(false) }
+    var isVerified by remember { mutableStateOf(false) }
     var journal by remember { mutableStateOf<List<FfiMigrationJournalEntry>>(emptyList()) }
     var upgradeOutcome by remember(resolvedMigrator) {
         mutableStateOf<AndroidUpgradeOutcome?>(resolvedMigrator?.lastOutcome)
@@ -106,6 +167,12 @@ fun MigrationPage(
 
     fun loc(en: String, ar: String): String = if (isArabic) ar else en
 
+    suspend fun readVerified(): Boolean = withContext(ioDispatcher) {
+        runCatching {
+            resolvedEngine?.getPreference(AndroidUpgradeMigrator.PREF_ANDROID_VERIFICATION_STATE)?.trim()
+        }.getOrNull() == AndroidUpgradeMigrator.VERIFICATION_STATE_VERIFIED
+    }
+
     LaunchedEffect(migratorState, strings) {
         val current = migratorState
         if (current is AndroidUpgradeState.Completed) {
@@ -114,6 +181,7 @@ fun MigrationPage(
             verification = current.outcome.verification
             journal = current.outcome.journal
             isCompleted = true
+            isVerified = true
             errorMessage = null
         } else if (current is AndroidUpgradeState.Failed) {
             errorMessage = localizedMigrationFailureMessage(current.failure, strings)
@@ -126,6 +194,7 @@ fun MigrationPage(
                 AndroidLegacyMigrationDiscovery(context).discover()
             }
             detectedStores = LegacyInventory.fromInventory(inventory)
+            isVerified = readVerified() || resolvedMigrator?.lastOutcome != null
             if (resolvedMigrator != null) {
                 val req = runCatching { resolvedMigrator.evaluateRequirement() }.getOrNull()
                 hasLegacyData = req is AndroidMigrationRequirement.Required
@@ -147,8 +216,63 @@ fun MigrationPage(
         }
     }
 
+    /** Waits for an import and shows how it ended. Leaving the page leaves the result to its next visit. */
+    suspend fun follow(pending: PendingManualMigration) {
+        busy = true
+        try {
+            pending.run.await().also { pendingManualMigration = null }.onSuccess { outcome ->
+                detectedStores = LegacyInventory.fromInventory(outcome.inventory)
+                when (val result = outcome.upgrade) {
+                    is AndroidUpgradeResult.Completed -> {
+                        upgradeOutcome = result.outcome
+                        fullReport = result.outcome.report
+                        verification = result.outcome.verification
+                        journal = result.outcome.journal
+                        isCompleted = true
+                        isVerified = true
+                        errorMessage = null
+                    }
+                    is AndroidUpgradeResult.Failed -> {
+                        errorMessage = localizedMigrationFailureMessage(result.failure, strings)
+                    }
+                    AndroidUpgradeResult.NotNeeded -> if (resolvedMigrator != null) {
+                        isVerified = readVerified()
+                        val ver = runCatching {
+                            resolvedMigrator.verifyCurrentMigration(outcome.inventory.paths)
+                        }.getOrNull()
+                        if (ver != null) verification = ver
+                        journal = runCatching {
+                            resolvedMigrator.loadJournal()
+                        }.getOrDefault(journal)
+                        isCompleted = resolvedRunner?.isCompleted() ?: isCompleted
+                    }
+                    null -> if (resolvedRunner != null && outcome.runnerReport != null) {
+                        fullReport = outcome.runnerReport
+                        isCompleted = resolvedRunner.isCompleted()
+                        journal = resolvedRunner.journal()
+                        errorMessage = null
+                    }
+                }
+            }.onFailure { err ->
+                errorMessage = localizedMigrationFailureMessage(
+                    failure = AndroidUpgradeFailure.MigrationFailed(
+                        message = err.message ?: err.javaClass.simpleName,
+                        cause = err,
+                    ),
+                    strings = strings,
+                )
+            }
+        } finally {
+            busy = false
+        }
+    }
+
     LaunchedEffect(resolvedMigrator, resolvedRunner, context) {
         refreshDiagnostics()
+    }
+
+    LaunchedEffect(resolvedMigrator, resolvedRunner) {
+        pendingManualMigration?.takeIf { it.owner === (resolvedMigrator ?: resolvedRunner) }?.let { follow(it) }
     }
 
     val isActionBusy = busy || migratorState is AndroidUpgradeState.Migrating
@@ -197,95 +321,52 @@ fun MigrationPage(
                         .padding(horizontal = 14.dp, vertical = 12.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Button(
-                        enabled = !isActionBusy,
-                        onClick = {
-                            busy = true
-                            errorMessage = null
-                            scope.launch {
-                                val inventory = withContext(ioDispatcher) {
-                                    AndroidLegacyMigrationDiscovery(context).discover()
-                                }
-                                detectedStores = LegacyInventory.fromInventory(inventory)
-                                var succeeded = false
-                                if (resolvedMigrator != null) {
-                                    // Always execute explicit idempotent runMigration (even for Re-run Import)
-                                    when (val result = resolvedMigrator.runMigration(inventory)) {
-                                        is AndroidUpgradeResult.Completed -> {
-                                            upgradeOutcome = result.outcome
-                                            fullReport = result.outcome.report
-                                            verification = result.outcome.verification
-                                            journal = result.outcome.journal
-                                            isCompleted = true
-                                            errorMessage = null
-                                            succeeded = true
-                                        }
-                                        is AndroidUpgradeResult.Failed -> {
-                                            errorMessage = localizedMigrationFailureMessage(result.failure, strings)
-                                        }
-                                        AndroidUpgradeResult.NotNeeded -> {
-                                            val ver = runCatching {
-                                                resolvedMigrator.verifyCurrentMigration(inventory.paths)
-                                            }.getOrNull()
-                                            if (ver != null) verification = ver
-                                            journal = runCatching {
-                                                resolvedMigrator.loadJournal()
-                                            }.getOrDefault(journal)
-                                            isCompleted = resolvedRunner?.isCompleted() ?: isCompleted
-                                        }
-                                    }
-                                } else if (resolvedRunner != null) {
-                                    val res = resolvedRunner.migrateFullAndroid(inventory.paths)
-                                    res.onSuccess { report ->
-                                        fullReport = report
-                                        isCompleted = resolvedRunner.isCompleted()
-                                        journal = resolvedRunner.journal()
-                                        errorMessage = null
-                                        succeeded = true
-                                    }.onFailure { err ->
-                                        errorMessage = localizedMigrationFailureMessage(
-                                            failure = AndroidUpgradeFailure.MigrationFailed(
-                                                message = err.message ?: err.javaClass.simpleName,
-                                                cause = err,
-                                            ),
-                                            strings = strings,
-                                        )
-                                    }
-                                }
-                                if (succeeded) {
-                                    runCatching { resolvedSettingsBridge?.refreshFromRust() }
-                                    withContext(ioDispatcher) {
-                                        runCatching { resolvedAnalytics?.hydrateConsentFromRust() }
-                                    }
-                                }
-                                busy = false
-                            }
-                        },
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = colors.text,
-                            contentColor = colors.background,
-                        ),
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("migration_run_button"),
-                    ) {
-                        if (isActionBusy) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(16.dp),
-                                strokeWidth = 2.dp,
-                                color = colors.background,
-                            )
-                            Spacer(Modifier.width(8.dp))
-                        }
-                        Text(
-                            text = if (isCompleted) {
-                                loc("Re-run Import", "إعادة الاستيراد")
-                            } else {
-                                loc("Run Import", "بدء الاستيراد")
+                    // A verified import is final: running it again only returns "not needed".
+                    if (!(isCompleted && isVerified)) {
+                        Button(
+                            enabled = !isActionBusy,
+                            onClick = {
+                                // At once, so that a second tap finds the button off.
+                                busy = true
+                                errorMessage = null
+                                val run = startManualMigration(
+                                    context = context.applicationContext,
+                                    migrator = resolvedMigrator,
+                                    runner = resolvedRunner,
+                                    settingsBridge = resolvedSettingsBridge,
+                                    analytics = resolvedAnalytics,
+                                    ioDispatcher = ioDispatcher,
+                                )
+                                val pending = PendingManualMigration(resolvedMigrator ?: resolvedRunner, run)
+                                pendingManualMigration = pending
+                                scope.launch { follow(pending) }
                             },
-                            style = Bayaan.type.style(13.5f, FontWeight.SemiBold),
-                        )
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = colors.text,
+                                contentColor = colors.background,
+                            ),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("migration_run_button"),
+                        ) {
+                            if (isActionBusy) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    strokeWidth = 2.dp,
+                                    color = colors.background,
+                                )
+                                Spacer(Modifier.width(8.dp))
+                            }
+                            Text(
+                                text = if (isCompleted) {
+                                    loc("Re-run Import", "إعادة الاستيراد")
+                                } else {
+                                    loc("Run Import", "بدء الاستيراد")
+                                },
+                                style = Bayaan.type.style(13.5f, FontWeight.SemiBold),
+                            )
+                        }
                     }
 
                     OutlinedButton(
@@ -436,15 +517,28 @@ fun MigrationPage(
 
         // Verification Report
         verification?.let { ver ->
+            // Verification compares the untouched old files with the live library, so deleting
+            // something after a verified import lowers a count without anything being wrong.
+            val removedSinceImport = isVerified && onlyItemsRemovedSinceImport(ver)
             SettingsSection(
-                title = if (ver.passed) {
-                    loc("Verification Passed", "نجح التحقق")
-                } else {
-                    loc("Verification Mismatches", "فروقات في التحقق")
+                title = when {
+                    ver.passed -> loc("Verification Passed", "نجح التحقق")
+                    removedSinceImport -> loc("Changed Since Import", "تغييرات بعد الاستيراد")
+                    else -> loc("Verification Mismatches", "فروقات في التحقق")
                 },
                 useTertiaryHeader = true,
                 modifier = Modifier.testTag("migration_verification_section"),
             ) {
+                if (removedSinceImport) {
+                    SettingsRow(
+                        title = loc("Items removed since the import", "أُزيلت عناصر منذ الاستيراد"),
+                        subtitle = loc(
+                            "Some counts are now lower than in your old files. Nothing went wrong.",
+                            "أصبحت بعض الأعداد أقل مما في ملفاتك السابقة، ولم يحدث أي خطأ.",
+                        ),
+                    )
+                    GroupedDivider()
+                }
                 SettingsRow(
                     title = loc("Journal stages", "مراحل السجل"),
                     value = "${strings.formatNumber(ver.journalStagesCompleted.toLong())}/${strings.formatNumber(ver.journalStagesTotal.toLong())}",
@@ -469,15 +563,20 @@ fun MigrationPage(
                 )
                 ver.categories.forEach { cat ->
                     GroupedDivider()
+                    val removed = removedSinceImport && !cat.passed
                     SettingsRow(
                         title = localizedVerificationCategoryLabel(cat.category, strings),
-                        subtitle = localizeMigrationNote(cat.note, cat.passed, isArabic),
+                        subtitle = localizeMigrationNote(
+                            if (removed) NOTE_ROWS_REMOVED else cat.note,
+                            cat.passed || removed,
+                            isArabic,
+                        ),
                         value = formatMigrationCountTransition(
                             sourceCount = cat.sourceCount.toLong(),
                             migratedCount = cat.migratedCount.toLong(),
                             strings = strings,
                         ),
-                        destructive = !cat.passed,
+                        destructive = !cat.passed && !removed,
                     )
                 }
             }
@@ -530,9 +629,25 @@ fun MigrationPage(
     }
 }
 
+/** Rust's note on a category that verified although rows are gone. */
+private const val NOTE_ROWS_REMOVED = "rows removed after the import"
+
+/** Whether every failure in [report] is a category that now holds fewer rows than the old files. */
+internal fun onlyItemsRemovedSinceImport(report: FfiMigrationVerificationReport): Boolean {
+    val failed = report.categories.filterNot { it.passed }
+    return !report.passed &&
+        failed.isNotEmpty() &&
+        failed.all { it.migratedCount < it.sourceCount } &&
+        // Anything else Rust reports (journal, unmerged reciters) stays a failure.
+        report.mismatches.size <= failed.size
+}
+
 /** Localizes technical Rust category verification notes so English diagnostics never leak in Arabic RTL. */
 internal fun localizeMigrationNote(rawNote: String?, passed: Boolean, isArabic: Boolean): String? {
     val trimmed = rawNote?.trim()?.takeIf { it.isNotBlank() } ?: return null
+    if (trimmed == NOTE_ROWS_REMOVED) {
+        return if (isArabic) "أُزيلت عناصر منذ الاستيراد" else "Items removed since the import"
+    }
     if (!isArabic) return trimmed
     return if (passed) null else "عدم تطابق في عدد السجلات"
 }

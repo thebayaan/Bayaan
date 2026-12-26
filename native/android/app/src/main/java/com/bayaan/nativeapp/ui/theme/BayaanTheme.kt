@@ -203,10 +203,12 @@ fun BayaanTheme(
 
     val colors = remember(readingTheme, accent) { BayaanColors.of(readingTheme, accent) }
     val widthDp = LocalConfiguration.current.screenWidthDp.toFloat()
-    val type = remember(language, widthDp, resolvedFontFamily, allowsLetterSpacing, fontStrategy) {
+    val uiScale = currentUiScale
+    val type = remember(language, widthDp, uiScale, resolvedFontFamily, allowsLetterSpacing, fontStrategy) {
         BayaanType(
             language = language,
-            scale = TypographyRules.scaleFactor(widthDp),
+            // `styles/theme.ts` has a rule of its own for these sizes, which replaces the general one.
+            scale = TypographyRules.scaleFactor(widthDp) / uiScale,
             fontFamily = resolvedFontFamily,
             allowsLetterSpacing = allowsLetterSpacing,
             strategy = fontStrategy,

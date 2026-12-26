@@ -5,6 +5,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.CommandButton
 import androidx.media3.session.MediaSession
 import androidx.media3.session.SessionCommand
+import com.bayaan.core.ffi.FfiAudioChannel
 import com.bayaan.nativeapp.core.model.RepeatMode
 import com.google.common.collect.ImmutableList
 
@@ -17,12 +18,16 @@ object CarSessionCommands {
     const val ACTION_CYCLE_RATE: String = "bayaan.cycleRate"
     const val ACTION_TOGGLE_LOVE: String = "bayaan.toggleLove"
     const val ACTION_CYCLE_REPEAT: String = "bayaan.cycleRepeat"
+    const val ACTION_SEEK_BACK: String = "bayaan.seekBack"
+    const val ACTION_SEEK_FORWARD: String = "bayaan.seekForward"
 
     private fun emptyExtras(): Bundle = Bundle.EMPTY ?: Bundle()
 
     val CYCLE_RATE: SessionCommand = SessionCommand(ACTION_CYCLE_RATE, emptyExtras())
     val TOGGLE_LOVE: SessionCommand = SessionCommand(ACTION_TOGGLE_LOVE, emptyExtras())
     val CYCLE_REPEAT: SessionCommand = SessionCommand(ACTION_CYCLE_REPEAT, emptyExtras())
+    val SEEK_BACK: SessionCommand = SessionCommand(ACTION_SEEK_BACK, emptyExtras())
+    val SEEK_FORWARD: SessionCommand = SessionCommand(ACTION_SEEK_FORWARD, emptyExtras())
 
     val ALL_CUSTOM_ACTIONS: Set<String> = setOf(
         ACTION_CYCLE_RATE,
@@ -33,12 +38,14 @@ object CarSessionCommands {
     fun isCarCustomAction(action: String?): Boolean = action != null && action in ALL_CUSTOM_ACTIONS
 
     /**
-     * Builds the 3 Android Auto Now Playing action buttons (Speed, Repeat, Love) using
+     * Builds the Android Auto Now Playing action buttons (Speed, Repeat, Love) using
      * Media3's semantic [CommandButton] icons so head units render native vector icons.
+     * Verse audio has no queue to repeat, so there Repeat would do nothing.
      */
     fun buildMediaButtonPreferences(
         isLoved: Boolean,
         repeatMode: RepeatMode,
+        channel: FfiAudioChannel,
         speedLabel: String = "Speed",
         repeatLabel: String = "Repeat",
         loveLabel: String = "Love",
@@ -53,18 +60,46 @@ object CarSessionCommands {
         } else {
             CommandButton.ICON_HEART_UNFILLED
         }
-        return ImmutableList.of(
+        val repeat = CommandButton.Builder(repeatIcon)
+            .setDisplayName(repeatLabel)
+            .setSessionCommand(CYCLE_REPEAT)
+            .build()
+            .takeIf { channel != FfiAudioChannel.MUSHAF }
+        return ImmutableList.copyOf(listOfNotNull(
             CommandButton.Builder(CommandButton.ICON_PLAYBACK_SPEED)
                 .setDisplayName(speedLabel)
                 .setSessionCommand(CYCLE_RATE)
                 .build(),
-            CommandButton.Builder(repeatIcon)
-                .setDisplayName(repeatLabel)
-                .setSessionCommand(CYCLE_REPEAT)
-                .build(),
+            repeat,
             CommandButton.Builder(heartIcon)
                 .setDisplayName(loveLabel)
                 .setSessionCommand(TOGGLE_LOVE)
+                .build(),
+        ))
+    }
+
+    /**
+     * The phone notification's 10-second buttons, for the main player only. They are session
+     * commands because Media3 leaves player-command buttons out of the platform session, which is
+     * what Android 13 and later draws its media controls from. The overflow slots keep Previous and
+     * Next where they are.
+     */
+    fun buildPhoneMediaButtonPreferences(
+        channel: FfiAudioChannel,
+        skipBackLabel: String,
+        skipForwardLabel: String,
+    ): ImmutableList<CommandButton> {
+        if (channel != FfiAudioChannel.MAIN) return ImmutableList.of()
+        return ImmutableList.of(
+            CommandButton.Builder(CommandButton.ICON_SKIP_BACK_10)
+                .setDisplayName(skipBackLabel)
+                .setSessionCommand(SEEK_BACK)
+                .setSlots(CommandButton.SLOT_OVERFLOW)
+                .build(),
+            CommandButton.Builder(CommandButton.ICON_SKIP_FORWARD_10)
+                .setDisplayName(skipForwardLabel)
+                .setSessionCommand(SEEK_FORWARD)
+                .setSlots(CommandButton.SLOT_OVERFLOW)
                 .build(),
         )
     }
@@ -141,6 +176,8 @@ object CarControllerPolicy {
             .add(CarSessionCommands.CYCLE_RATE)
             .add(CarSessionCommands.TOGGLE_LOVE)
             .add(CarSessionCommands.CYCLE_REPEAT)
+            .add(CarSessionCommands.SEEK_BACK)
+            .add(CarSessionCommands.SEEK_FORWARD)
             .build()
         return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
             .setAvailableSessionCommands(sessionCommands)

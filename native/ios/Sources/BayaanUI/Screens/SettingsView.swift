@@ -8,7 +8,7 @@ import UIKit
 /// Narrow iPad Standalone (`< 900pt`), and Phone Stack (`origin/develop/app/(tabs)/(d.settings)/` 1:1).
 ///
 /// Architectural invariants:
-/// - 100% backed by Rust `UserDb`, `bayaan-i18n`, and `BayaanM8M9Bridge` (zero `UserDefaults`)
+/// - 100% backed by Rust `UserDb`, `bayaan-i18n`, and `BayaanSettingsBridge` (zero `UserDefaults`)
 /// - iPad Split-View predicate (`width >= 900pt`), selected route resolution, and sibling navigation
 ///   state machine driven directly by Rust (`settingsIsSplitViewActive`, `settingsSelectedRoute`, `settingsPlanSplitNav`)
 /// - ZERO Khatmah, ZERO Reminders, ZERO DeclaredAgeRange, ZERO Release developer sections.
@@ -34,14 +34,13 @@ public struct SettingsView: View {
     /// (including narrow iPad multitasking `< 768pt` where no outer `NavigationStack` exists) always wraps
     /// itself in a `NavigationStack`, while `phoneShell` never double-nests (`M8-R2-B2`).
     public let isEmbeddedInNavigationStack: Bool?
+    /// Goes up when Settings is pressed while it is on show, which returns it to its first screen.
+    public let popToRootToken: Int
+    /// Gives the Mushaf Settings page its rewayah list, preview colours and cache figures.
+    public let studyService: (any MushafStudyDataSource)?
 
-    // Split-view navigation state (`_layout.tsx:38-55`)
-    @State private var splitRootRoute: SettingsRoute = .mushafSettings
-    @State private var splitDetailPath: [SettingsRoute] = []
-    @State private var splitStackResetID = UUID()
-
-    // Standalone phone / narrow-iPad push route state
-    @State private var pushedRoute: SettingsRoute?
+    /// The open pages, shared by the split and the stacked layouts.
+    @State private var navigation = SettingsNavigationState()
 
     // Built-in replay controller when caller doesn't inject a root-level replay handler
     @State private var localWhatsNewController: WhatsNewOnboardingController
@@ -57,7 +56,9 @@ public struct SettingsView: View {
         collectionStore: UserCollectionStore,
         player: BayaanAudioPlayer? = nil,
         onReplayWhatsNew: (() -> Void)? = nil,
-        isEmbeddedInNavigationStack: Bool? = nil
+        isEmbeddedInNavigationStack: Bool? = nil,
+        popToRootToken: Int = 0,
+        studyService: (any MushafStudyDataSource)? = nil
     ) {
         self.engine = engine
         self._themeMode = themeMode
@@ -70,6 +71,8 @@ public struct SettingsView: View {
         self.player = player
         self.onReplayWhatsNew = onReplayWhatsNew
         self.isEmbeddedInNavigationStack = isEmbeddedInNavigationStack
+        self.popToRootToken = popToRootToken
+        self.studyService = studyService
         self._localWhatsNewController = State(initialValue: WhatsNewOnboardingController(engine: engine))
     }
 
@@ -109,14 +112,14 @@ public struct SettingsView: View {
                         settingsStore: settingsStore,
                         themeMode: $themeMode,
                         onOpenRoute: { route in
-                            pushedRoute = route
+                            navigation.pushedRoute = route
                         }
                     )
                     #if os(iOS)
                     .toolbar(.hidden, for: .navigationBar)
                     #endif
-                    .navigationDestination(item: $pushedRoute) { route in
-                        subpageView(for: route, inSplit: false)
+                    .navigationDestination(item: $navigation.pushedRoute) { route in
+                        stackedTabletPage(for: route)
                     }
 
                     if alreadyHasNavStack {
@@ -131,7 +134,7 @@ public struct SettingsView: View {
                         #if os(iOS)
                         .toolbar(.hidden, for: .navigationBar)
                         #endif
-                        .navigationDestination(item: $pushedRoute) { route in
+                        .navigationDestination(item: $navigation.pushedRoute) { route in
                             subpageView(for: route, inSplit: false)
                         }
 
@@ -157,21 +160,17 @@ public struct SettingsView: View {
         .background(theme.background.ignoresSafeArea())
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("settings_root_view")
+        .onChange(of: popToRootToken) { _, _ in
+            navigation.popToRoot()
+        }
     }
 
     // MARK: - iPad 2-Column Split-View (`width >= 900pt`, `340pt` rail + `640pt` capped detail)
 
-    private var currentSplitRouteWire: String {
-        if let top = splitDetailPath.last {
-            return top.rawValue
-        }
-        return splitRootRoute == .mushafSettings ? "index" : splitRootRoute.rawValue
-    }
-
     private var iPadSplitViewLayout: some View {
         let meta = engine.settingsAboutMetadata()
         let listWidth = CGFloat(meta.listWidth > 0 ? meta.listWidth : 340)
-        let selectedRoute = engine.settingsSelectedRoute(current: currentSplitRouteWire)
+        let selectedRoute = engine.settingsSelectedRoute(current: navigation.currentRouteName)
 
         return HStack(spacing: 0) {
             TabletSettingsListPaneView(
@@ -190,14 +189,14 @@ public struct SettingsView: View {
                     .ignoresSafeArea()
             }
 
-            NavigationStack(path: $splitDetailPath) {
-                subpageView(for: splitRootRoute, inSplit: true)
-                    .id(splitRootRoute)
+            NavigationStack(path: $navigation.splitDetailPath) {
+                subpageView(for: navigation.splitRootRoute, inSplit: true)
+                    .id(navigation.splitRootRoute)
                     .navigationDestination(for: SettingsRoute.self) { nested in
                         subpageView(for: nested, inSplit: true)
                     }
             }
-            .id(splitStackResetID)
+            .id(navigation.splitStackResetID)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .background(theme.background.ignoresSafeArea())
@@ -212,27 +211,13 @@ public struct SettingsView: View {
     private func applySplitNavigation(to target: SettingsRoute) {
         let action = engine.settingsPlanSplitNav(
             target: target.rawValue,
-            current: currentSplitRouteWire
+            current: navigation.currentRouteName
         )
         var noAnim = Transaction()
         noAnim.disablesAnimations = true
 
-        switch action {
-        case .none:
-            break
-        case .home:
-            withTransaction(noAnim) {
-                splitDetailPath.removeAll()
-                splitRootRoute = .mushafSettings
-                splitStackResetID = UUID()
-            }
-        case let .push(routeName), let .replace(routeName), let .reset(routeName):
-            guard let resolved = SettingsRoute(rawValue: routeName) else { return }
-            withTransaction(noAnim) {
-                splitDetailPath.removeAll()
-                splitRootRoute = resolved
-                splitStackResetID = UUID()
-            }
+        withTransaction(noAnim) {
+            navigation.apply(action)
         }
     }
 
@@ -439,7 +424,7 @@ public struct SettingsView: View {
 
         return Button {
             if let route = item.route {
-                pushedRoute = route
+                navigation.pushedRoute = route
             } else if let extKind = item.externalKind {
                 SettingsExternalLinkOpener.open(
                     kind: extKind,
@@ -507,6 +492,33 @@ public struct SettingsView: View {
         }
     }
 
+    /// Auto shows the theme saved for the device's mode, so `ReadingThemeContentView` finds nothing
+    /// to pair; an explicit Light/Dark leaves the positional pairing to it (`ReadingThemeContent.tsx`).
+    private var readingThemeAppearanceBinding: Binding<BayaanAppearanceSegment> {
+        Binding(
+            get: { settingsStore.appearanceMode },
+            set: { next in
+                guard next == .system else {
+                    settingsStore.appearanceMode = next
+                    return
+                }
+                let resolved = settingsStore.setAppearanceMode(
+                    .system,
+                    systemIsDark: BayaanAppearanceController.shared.currentSystemIsDark()
+                )
+                themeMode = resolved.themeMode
+            }
+        )
+    }
+
+    /// Reading Theme opens over Mushaf Settings through `navigation`, so it too stays when the split appears.
+    private func stackedTabletPage(for route: SettingsRoute) -> some View {
+        subpageView(for: route, inSplit: false)
+            .navigationDestination(item: $navigation.nestedRoute) { nested in
+                subpageView(for: nested, inSplit: false)
+            }
+    }
+
     @ViewBuilder
     private func subpageView(for route: SettingsRoute, inSplit: Bool) -> some View {
         let hideBack = inSplit && !route.isNestedRoute
@@ -519,10 +531,11 @@ public struct SettingsView: View {
                 themeMode: $themeMode,
                 script: $script,
                 rewayah: $rewayah,
+                studyService: studyService,
                 hideBackButtonInSplit: hideBack,
-                onOpenReadingTheme: inSplit ? {
-                    if splitDetailPath.last != .readingTheme {
-                        splitDetailPath.append(.readingTheme)
+                onOpenReadingTheme: inSplit || BayaanScale.isTablet ? {
+                    if navigation.splitDetailPath.last != .readingTheme {
+                        navigation.splitDetailPath.append(.readingTheme)
                     }
                 } : nil,
                 onOpenRecitationModels: IosRecitationController.activeShared != nil ? {
@@ -532,7 +545,10 @@ public struct SettingsView: View {
                             controller: controller,
                             onConfirmDownloadAndStart: {
                                 controller.startModelDownload(includeJudge: true, autoStartAfter: false) {
-                                    sheetCoordinator?.dismissActive()
+                                    // Another sheet may be open by the time the download ends.
+                                    if sheetCoordinator?.activeSheetId == .recitationIntro {
+                                        sheetCoordinator?.dismissActive()
+                                    }
                                 }
                             },
                             onNotNow: {
@@ -556,7 +572,7 @@ public struct SettingsView: View {
                         }
                     }
                 ),
-                appearanceMode: $settingsStore.appearanceMode,
+                appearanceMode: readingThemeAppearanceBinding,
                 renderer: MushafRenderer.from(script: settingsStore.mushafScript),
                 rewayah: settingsStore.rewayah,
                 engine: engine,
@@ -622,6 +638,14 @@ public struct SettingsView: View {
         case .credits:
             CreditsSettingsView(
                 settingsStore: settingsStore,
+                hideBackButtonInSplit: hideBack
+            )
+
+        case .dataMigration:
+            DataMigrationSettingsView(
+                settingsStore: settingsStore,
+                collectionStore: collectionStore,
+                downloadExecutor: downloadExecutor,
                 hideBackButtonInSplit: hideBack
             )
         }

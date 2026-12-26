@@ -1,6 +1,7 @@
 package com.bayaan.nativeapp.ui.navigation
 
 import com.bayaan.core.ffi.FfiReciterCollectionKind
+import com.bayaan.nativeapp.core.model.RewayahId
 import com.bayaan.nativeapp.core.model.VerseKey
 import java.io.ByteArrayOutputStream
 
@@ -32,16 +33,24 @@ object BayaanRoutes {
     const val SYSTEM_PLAYLIST = "system-playlist"
     const val SYSTEM_PLAYLIST_PATTERN = "system-playlist/{playlistId}"
 
+    /** A user playlist pushed over the tab it was opened from, so Back returns there. */
+    const val PLAYLIST = "playlist"
+    const val PLAYLIST_PATTERN = "playlist/{playlistId}"
+
     const val UPLOADS = "uploads"
     const val UPLOADS_PATTERN = "uploads?organizeUploadId={organizeUploadId}"
 
-    /** Adhkar hub; optional `category`, `dhikrId`, and `saved` open targeted screens directly. */
+    /** Adhkar hub; optional `category`, `dhikrId`, `saved` and `focus` open targeted screens directly. */
     const val ADHKAR = "adhkar"
-    const val ADHKAR_PATTERN = "adhkar?category={category}&dhikrId={dhikrId}&saved={saved}"
+    const val ADHKAR_PATTERN = "adhkar?category={category}&dhikrId={dhikrId}&saved={saved}&focus={focus}"
 
     const val RECITER_DETAIL_PATTERN =
         "reciters/{reciterId}?rewayatId={rewayatId}&surahId={surahId}&startSeconds={startSeconds}"
-    const val MUSHAF_PATTERN = "mushaf/{page}?surah={surah}&ayah={ayah}&word={word}"
+    const val MUSHAF_PATTERN = "mushaf/{page}?surah={surah}&ayah={ayah}&word={word}&rewayah={rewayah}&opened={opened}"
+
+    /** One settings page pushed over what is open, so Back returns there (`router.push('/translations')`). */
+    const val SETTINGS_PAGE = "settings-page"
+    const val SETTINGS_PAGE_PATTERN = "settings-page/{route}"
     const val SHARE_CARD_PATTERN = "share/{surah}/{ayah}?end={end}"
 
     // ── Argument keys ───────────────────────────────────────────────────────────────────────
@@ -49,6 +58,8 @@ object BayaanRoutes {
     const val ARG_SURAH = "surah"
     const val ARG_AYAH = "ayah"
     const val ARG_WORD = "word"
+    const val ARG_REWAYAH = "rewayah"
+    const val ARG_OPENED_SURAH = "opened"
     const val ARG_END = "end"
     const val ARG_RECITER_ID = "reciterId"
     const val ARG_REWAYAT_ID = "rewayatId"
@@ -57,25 +68,35 @@ object BayaanRoutes {
     const val ARG_CATEGORY = "category"
     const val ARG_DHIKR_ID = "dhikrId"
     const val ARG_SAVED = "saved"
+    const val ARG_FOCUS = "focus"
     const val ARG_ORGANIZE_UPLOAD_ID = "organizeUploadId"
     const val ARG_PLAYLIST_ID = "playlistId"
     const val ARG_TEACHER = "teacher"
     const val ARG_STUDENT = "student"
     const val ARG_COLLECTION = "collection"
     const val ARG_TITLE = "title"
+    const val ARG_SETTINGS_ROUTE = "route"
 
     // ── Builders ────────────────────────────────────────────────────────────────────────────
     fun mushaf(
         page: Int,
         verseKey: VerseKey? = null,
         wordPosition: Int? = null,
+        /** The rewayah a link asked for: shown by that reader only, never saved. */
+        rewayah: RewayahId? = null,
+        /** The surah the reader is opened for: named as the one being read, with nothing lit. */
+        openedSurah: Int? = null,
     ): String {
         val safePage = page.coerceIn(1, MUSHAF_TOTAL_PAGES)
         val surah = verseKey?.surah ?: 0
         val ayah = verseKey?.ayah ?: 0
-        val base = "mushaf/$safePage?surah=$surah&ayah=$ayah"
         val safeWord = wordPosition?.takeIf { it > 0 }
-        return if (safeWord != null) "$base&$ARG_WORD=$safeWord" else base
+        return buildString {
+            append("mushaf/$safePage?surah=$surah&ayah=$ayah")
+            if (safeWord != null) append("&$ARG_WORD=$safeWord")
+            if (rewayah != null) append("&$ARG_REWAYAH=${rewayah.canonicalSlug}")
+            if (openedSurah != null && openedSurah in 1..114) append("&$ARG_OPENED_SURAH=$openedSurah")
+        }
     }
 
     fun reciterDetail(
@@ -97,6 +118,8 @@ object BayaanRoutes {
         categoryId: String? = null,
         dhikrId: String? = null,
         openSaved: Boolean = false,
+        /** Open the category's list at [dhikrId] instead of the reader. */
+        focusInList: Boolean = false,
     ): String {
         val cleanCategory = categoryId?.trim()?.takeIf { it.isNotEmpty() }
         val cleanDhikr = dhikrId?.trim()?.takeIf { it.isNotEmpty() }
@@ -104,6 +127,7 @@ object BayaanRoutes {
             if (cleanCategory != null) add("$ARG_CATEGORY=${encode(cleanCategory)}")
             if (cleanDhikr != null) add("$ARG_DHIKR_ID=${encode(cleanDhikr)}")
             if (openSaved) add("$ARG_SAVED=true")
+            if (focusInList && cleanDhikr != null) add("$ARG_FOCUS=true")
         }
         return if (params.isEmpty()) ADHKAR else "$ADHKAR?${params.joinToString("&")}"
     }
@@ -138,7 +162,11 @@ object BayaanRoutes {
         title = args.title,
     )
 
+    fun settingsPage(route: String): String = "$SETTINGS_PAGE/${encode(route)}"
+
     fun systemPlaylist(playlistId: String): String = "$SYSTEM_PLAYLIST/${encode(playlistId)}"
+
+    fun playlist(playlistId: String): String = "$PLAYLIST/${encode(playlistId)}"
 
     fun shareCard(verseKey: VerseKey, endAyah: Int? = null): String {
         val end = endAyah?.takeIf { it >= verseKey.ayah } ?: verseKey.ayah
@@ -146,11 +174,13 @@ object BayaanRoutes {
     }
 
     // ── Parsers ─────────────────────────────────────────────────────────────────────────────
-    /** Parsed `mushaf/{page}?surah=&ayah=&word=` arguments (page strictly coerced to `1..604`). */
+    /** Parsed `mushaf/{page}?surah=&ayah=&word=&rewayah=` arguments (page strictly coerced to `1..604`). */
     data class MushafArgs(
         val page: Int,
         val highlightedVerse: VerseKey?,
         val wordPosition: Int? = null,
+        val rewayah: RewayahId? = null,
+        val openedSurah: Int? = null,
     )
 
     fun parseMushafArgs(
@@ -159,6 +189,8 @@ object BayaanRoutes {
         ayah: Int?,
         totalPages: Int = MUSHAF_TOTAL_PAGES,
         word: Int? = null,
+        rewayah: String? = null,
+        openedSurah: Int? = null,
     ): MushafArgs {
         val maxPages = totalPages.coerceIn(1, MUSHAF_TOTAL_PAGES)
         val verse = VerseKey.ofOrNull(surah ?: 0, ayah ?: 0)
@@ -166,6 +198,8 @@ object BayaanRoutes {
             page = (page ?: 1).coerceIn(1, maxPages),
             highlightedVerse = verse,
             wordPosition = if (verse != null) word?.takeIf { it > 0 } else null,
+            rewayah = RewayahId.entries.firstOrNull { it.canonicalSlug == rewayah },
+            openedSurah = openedSurah?.takeIf { it in 1..114 },
         )
     }
 
@@ -181,6 +215,8 @@ object BayaanRoutes {
             ayah = query["ayah"]?.toIntOrNull(),
             totalPages = totalPages,
             word = query[ARG_WORD]?.toIntOrNull(),
+            rewayah = query[ARG_REWAYAH],
+            openedSurah = query[ARG_OPENED_SURAH]?.toIntOrNull(),
         )
     }
 
@@ -217,17 +253,19 @@ object BayaanRoutes {
         )
     }
 
-    /** Parsed `adhkar?category=&dhikrId=&saved=` arguments. */
+    /** Parsed `adhkar?category=&dhikrId=&saved=&focus=` arguments. */
     data class AdhkarArgs(
         val categoryId: String? = null,
         val dhikrId: String? = null,
         val openSaved: Boolean = false,
+        val focusInList: Boolean = false,
     )
 
     fun parseAdhkarArgs(
         categoryId: String? = null,
         dhikrId: String? = null,
         openSaved: Boolean = false,
+        focusInList: Boolean = false,
     ): AdhkarArgs {
         val cleanCategory = categoryId?.trim()?.takeIf { it.isNotEmpty() }
         val cleanDhikr = dhikrId?.trim()?.takeIf { it.isNotEmpty() }
@@ -236,6 +274,7 @@ object BayaanRoutes {
             categoryId = cleanCategory,
             dhikrId = cleanDhikr,
             openSaved = resolvedSaved,
+            focusInList = focusInList && cleanDhikr != null,
         )
     }
 
@@ -246,6 +285,7 @@ object BayaanRoutes {
             categoryId = query[ARG_CATEGORY]?.let(::decode),
             dhikrId = query[ARG_DHIKR_ID]?.let(::decode),
             openSaved = query[ARG_SAVED].equals("true", ignoreCase = true),
+            focusInList = query[ARG_FOCUS].equals("true", ignoreCase = true),
         )
     }
 
@@ -319,14 +359,21 @@ object BayaanRoutes {
     /** Which floating chrome a destination shows. */
     data class ChromeState(val showTabBar: Boolean, val showMiniPlayer: Boolean)
 
+    /**
+     * The phone tab bar stays over the pages pushed from a tab, as RN's tab navigator keeps it
+     * (`app/(tabs)/_layout.tsx`); only the screens above the tabs hide the floating chrome.
+     */
     fun chromeFor(route: String?, isTablet: Boolean): ChromeState {
         val base = routeBase(route)
-        val hideMini = base == "mushaf" || base == "share" || isTablet
+        val aboveTabs = base == "share" || coversShell(route)
         return ChromeState(
-            showTabBar = !isTablet && isTopLevel(route),
-            showMiniPlayer = !hideMini,
+            showTabBar = !isTablet && base != null && !aboveTabs,
+            showMiniPlayer = !isTablet && !aboveTabs,
         )
     }
+
+    /** Screens that also cover the tablet sidebar: the reader and the pages pushed over it. */
+    fun coversShell(route: String?): Boolean = routeBase(route).let { it == "mushaf" || it == SETTINGS_PAGE }
 
     private fun queryOf(route: String): Map<String, String> {
         val query = route.substringAfter('?', "")

@@ -4,6 +4,52 @@ import SwiftUI
 import UIKit
 #endif
 
+/// Text that could not be read, and the way to read it again (RN `MushafLoadFailed`, `app/mushaf.tsx`).
+public struct MushafLoadFailure {
+    public let title: String
+    public let message: String?
+    public let retryLabel: String
+    public let retry: @MainActor () -> Void
+}
+
+/// Stands where the text would, in the colours of the page.
+struct MushafLoadFailedView: View {
+    let failure: MushafLoadFailure
+    let themeSpec: MushafReadingThemeSpec
+    @Environment(\.bayaanLanguage) private var language
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Text(failure.title)
+                .font(BayaanFont.ui(size: 17, weight: .semibold, language: language))
+                .padding(.horizontal, 24)
+            if let message = failure.message {
+                Text(message)
+                    .font(BayaanFont.ui(size: 14, weight: .regular, language: language))
+                    .opacity(0.7)
+                    .padding(.top, 8)
+                    .padding(.horizontal, 32)
+            }
+            Button {
+                failure.retry()
+            } label: {
+                Text(failure.retryLabel)
+                    .font(BayaanFont.ui(size: 15, weight: .semibold, language: language))
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 10)
+                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(themeSpec.text, lineWidth: 0.5))
+                    .contentShape(RoundedRectangle(cornerRadius: 10))
+            }
+            .buttonStyle(.plain)
+            .padding(.top, 20)
+            .accessibilityIdentifier("mushaf_load_retry")
+        }
+        .multilineTextAlignment(.center)
+        .foregroundStyle(themeSpec.text)
+        .environment(\.layoutDirection, language.isRTL ? .rightToLeft : .leftToRight)
+    }
+}
+
 /// Wraps a single `MushafPageCanvasView` inside Bayaan's exact Book Page Edge Decoration
 /// (`origin/develop` `components/mushaf/PageEdgeDecoration.tsx`, `constants.ts`, `main.tsx`):
 /// - Full-bleed physical LTR book coordinate frame (isolating from RTL `TabView` paging)
@@ -12,16 +58,22 @@ import UIKit
 ///   (`darken(0.08)` & `darken(0.04)`) and 3 uniform `1pt` concentric borders spaced `4pt` apart
 /// - Absolutely positioned `Manrope-Regular 12pt` 100% `textSecondary` labels:
 ///   Surah name(s) top-left, `"Juz N"` top-right (no Hizb suffix), page number bottom-center
-/// - Exact 15-line vertical geometry (`paddingTop = compact ? 95 : 130`, `paddingBottom = compact ? 70 : 100`).
+/// - Exact 15-line vertical geometry (`MushafReaderLayout.pageGutters`).
 public struct MushafPageFrameView: View {
     /// Exact `origin/develop` (`components/mushaf/constants.ts:190`) max single-page width on iPad.
     public nonisolated static let iPadMaxPageWidthSingle: CGFloat = 720
 
     @Environment(\.bayaanLanguage) private var language
     @State private var isCanvasZoomed: Bool = false
+    /// The last complete Digital Khatt page of this cell.
+    @State private var drawnPage: MushafShownPage?
+    /// The window this cell is in, once it is in one.
+    @State private var hostWindow: MushafWindowGeometry?
 
     public let pageNumber: UInt16
     public let pageLayout: PageLayout?
+    /// Set when the page could not be read.
+    public let loadFailure: MushafLoadFailure?
     public let shapedPage: ShapedPageModel?
     public let decorations: PageDecorationsModel?
     public let rustTajweedSpans: [LineTajweedSpansModel]
@@ -42,13 +94,16 @@ public struct MushafPageFrameView: View {
     public let selectedVerseKeys: Set<VerseKey>
     public let searchHighlightedVerse: VerseKey?
     public let searchHighlightedWordPosition: UInt16?
+    public let searchHighlightedWords: Set<UInt16>
+    public let searchHighlightedWordIds: ClosedRange<UInt32>?
     public let highlightsByVerse: [VerseKey: VerseHighlight]
     public let bookmarkedVerses: Set<VerseKey>
+    public let verseBands: MushafVerseBands?
+    public let playingBasmalaSurah: UInt16?
     public let tajweedEnabled: Bool
     public let showRewayahDiffs: Bool
     public let allahNameHighlightEnabled: Bool
     public let allahNamePalette: AllahNameHighlightPalette
-    public let fontScale: Float
     public let arabicTextWeight: MushafTextWeight
     public let symmetricEdges: Bool
     public let enablePinchZoom: Bool
@@ -78,6 +133,7 @@ public struct MushafPageFrameView: View {
     public init(
         pageNumber: UInt16,
         pageLayout: PageLayout?,
+        loadFailure: MushafLoadFailure? = nil,
         shapedPage: ShapedPageModel? = nil,
         decorations: PageDecorationsModel? = nil,
         rustTajweedSpans: [LineTajweedSpansModel] = [],
@@ -98,13 +154,16 @@ public struct MushafPageFrameView: View {
         selectedVerseKeys: Set<VerseKey> = [],
         searchHighlightedVerse: VerseKey? = nil,
         searchHighlightedWordPosition: UInt16? = nil,
+        searchHighlightedWords: Set<UInt16> = [],
+        searchHighlightedWordIds: ClosedRange<UInt32>? = nil,
         highlightsByVerse: [VerseKey: VerseHighlight],
         bookmarkedVerses: Set<VerseKey>,
+        verseBands: MushafVerseBands? = nil,
+        playingBasmalaSurah: UInt16? = nil,
         tajweedEnabled: Bool,
         showRewayahDiffs: Bool = true,
         allahNameHighlightEnabled: Bool,
         allahNamePalette: AllahNameHighlightPalette = .gold,
-        fontScale: Float,
         arabicTextWeight: MushafTextWeight,
         symmetricEdges: Bool = false,
         enablePinchZoom: Bool = true,
@@ -133,6 +192,7 @@ public struct MushafPageFrameView: View {
     ) {
         self.pageNumber = pageNumber
         self.pageLayout = pageLayout
+        self.loadFailure = loadFailure
         self.shapedPage = shapedPage
         self.decorations = decorations
         self.rustTajweedSpans = rustTajweedSpans
@@ -153,13 +213,16 @@ public struct MushafPageFrameView: View {
         self.selectedVerseKeys = selectedVerseKeys
         self.searchHighlightedVerse = searchHighlightedVerse
         self.searchHighlightedWordPosition = searchHighlightedWordPosition
+        self.searchHighlightedWords = searchHighlightedWords
+        self.searchHighlightedWordIds = searchHighlightedWordIds
         self.highlightsByVerse = highlightsByVerse
         self.bookmarkedVerses = bookmarkedVerses
+        self.verseBands = verseBands
+        self.playingBasmalaSurah = playingBasmalaSurah
         self.tajweedEnabled = tajweedEnabled
         self.showRewayahDiffs = showRewayahDiffs
         self.allahNameHighlightEnabled = allahNameHighlightEnabled
         self.allahNamePalette = allahNamePalette
-        self.fontScale = fontScale
         self.arabicTextWeight = arabicTextWeight
         self.symmetricEdges = symmetricEdges
         self.enablePinchZoom = enablePinchZoom
@@ -231,9 +294,13 @@ public struct MushafPageFrameView: View {
 
     /// Exact `origin/develop` parity (`main.tsx:185-189`): strictly `"Juz N"` / `"الجزء N"` without Hizb suffix.
     private var juzLabel: String {
-        let juz = pageLayout?.juzNumber
-            ?? decorations?.juzNumber
-            ?? MushafMetadata.juzForPage(pageNumber, script: scriptOption.coreScript)
+        Self.juzLabel(page: pageNumber, script: scriptOption.coreScript, language: language)
+    }
+
+    /// By the juz start pages (`getJuzForPage`, `constants.ts`), not by the first verse of the page: a juz that
+    /// starts partway down a page is the juz of that page.
+    nonisolated static func juzLabel(page: UInt16, script: MushafScript, language: LanguageCode) -> String {
+        let juz = MushafMetadata.juzForPage(page, script: script)
         if language.isRTL {
             return "الجزء \(MushafMetadata.localizedDigits(Int(juz), language: language))"
         }
@@ -284,7 +351,8 @@ public struct MushafPageFrameView: View {
         let clampedLeft = max(0, safeLeft)
         let clampedRight = max(0, safeRight)
         let safeHorizontalWidth = max(1, viewportSize.width - clampedLeft - clampedRight)
-        let pageWidth = min(safeHorizontalWidth, Self.iPadMaxPageWidthSingle)
+        // `constants.ts`: a phone fills the width between the cutouts. The 720pt cap is for tablets.
+        let pageWidth = safeHorizontalWidth
         let paddingHorizontal: CGFloat = viewportSize.height < 700 ? 4 : 8
         let paddingTop = max(safeTop + 56, 56)
         let paddingBottom = max(safeBottom + 56, 56)
@@ -330,36 +398,42 @@ public struct MushafPageFrameView: View {
         )
     }
 
+    /// Whether the book edge goes on both sides (`symmetricEdges` in `constants.ts`): a tablet page
+    /// narrower than its item. Phone landscape keeps the one-sided edge, though cutouts inset it.
+    nonisolated static func usesSymmetricEdges(
+        isBook: Bool,
+        requested: Bool,
+        isPhoneLandscape: Bool,
+        isTablet: Bool,
+        pageWidth: CGFloat,
+        viewWidth: CGFloat
+    ) -> Bool {
+        isBook && !isPhoneLandscape && (requested || (isTablet && pageWidth < viewWidth - 0.5))
+    }
+
     private struct WindowMetrics {
-        let size: CGSize
-        let safeTop: CGFloat
-        let safeBottom: CGFloat
-        let safeLeft: CGFloat
-        let safeRight: CGFloat
+        let window: MushafWindowGeometry
         let isTablet: Bool
     }
 
     private func resolvedWindowMetrics(fallbackSize: CGSize) -> WindowMetrics {
         #if os(iOS)
-        let scene = UIApplication.shared.connectedScenes
-            .compactMap { $0 as? UIWindowScene }
-            .first(where: { $0.activationState == .foregroundActive })
-            ?? UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first
-        let window = scene?.windows.first(where: \.isKeyWindow) ?? scene?.windows.first
-        let winSize = window?.bounds.size ?? scene?.screen.bounds.size ?? fallbackSize
-        let insets = window?.safeAreaInsets ?? .zero
-        return WindowMetrics(
-            size: (winSize.width > 0 && winSize.height > 0) ? winSize : fallbackSize,
-            safeTop: insets.top,
-            safeBottom: insets.bottom,
-            safeLeft: insets.left,
-            safeRight: insets.right,
-            isTablet: UIDevice.current.userInterfaceIdiom == .pad
-        )
+        let window = hostWindow?.current ?? Self.activeWindowGeometry() ?? MushafWindowGeometry(size: fallbackSize)
+        return WindowMetrics(window: window, isTablet: UIDevice.current.userInterfaceIdiom == .pad)
         #else
-        return WindowMetrics(size: fallbackSize, safeTop: 0, safeBottom: 0, safeLeft: 0, safeRight: 0, isTablet: false)
+        return WindowMetrics(window: MushafWindowGeometry(size: fallbackSize), isTablet: false)
         #endif
     }
+
+    #if os(iOS)
+    /// A guess for the frames before the cell is in a window. It is right while there is only one.
+    private static func activeWindowGeometry() -> MushafWindowGeometry? {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        let scene = scenes.first(where: { $0.activationState == .foregroundActive }) ?? scenes.first
+        let window = scene?.windows.first(where: \.isKeyWindow) ?? scene?.windows.first
+        return window.flatMap { MushafWindowGeometry(reading: $0) }
+    }
+    #endif
 
     public var body: some View {
         let outerBg = isBook ? themeSpec.edgeBackground : themeSpec.background
@@ -369,57 +443,40 @@ public struct MushafPageFrameView: View {
             let size = proxy.size
             let win = resolvedWindowMetrics(fallbackSize: size)
             let isPhoneLandscape = !win.isTablet && (isCompactLandscape || size.width > size.height)
-            let globalFrame = proxy.frame(in: .global)
-            let globalMinY = max(0, globalFrame.minY)
-            let bottomGapToWindow = max(0, win.size.height - globalFrame.maxY)
 
             let landscapeMetrics: PhoneLandscapeLayoutMetrics? = isPhoneLandscape
                 ? Self.computePhoneLandscapeMetrics(
                     viewportSize: size,
-                    safeTop: win.safeTop,
-                    safeBottom: win.safeBottom,
-                    safeLeft: win.safeLeft,
-                    safeRight: win.safeRight,
+                    safeTop: win.window.safeTop,
+                    safeBottom: win.window.safeBottom,
+                    safeLeft: win.window.safeLeft,
+                    safeRight: win.window.safeRight,
                     pageNumber: pageNumber,
                     lineCount: pageLayout?.lines.count
                 )
                 : nil
 
-            let compact = win.size.height < 700
+            let compact = win.window.size.height < 700
             let paddingHorizontal: CGFloat = landscapeMetrics?.paddingHorizontal
                 ?? (win.isTablet ? 24 : (compact ? 4 : 8))
 
-            // Exact `origin/develop` `constants.ts:235-256` vertical gutters in window coordinates,
-            // converted into local view coordinates so layout is 0px-invariant whether the parent
-            // pager ignores safe areas or sits inside safe area insets.
-            let windowPaddingTop: CGFloat = {
-                if let lm = landscapeMetrics {
-                    return lm.paddingTop
-                }
-                if win.isTablet {
-                    // Clears floating iPad top Liquid Glass pills (`y = 24..78pt`) so top metadata
-                    // labels (`windowPaddingTop - 30 = 104pt`) never collide on either facing page.
-                    return max(win.safeTop, 8) + 110
-                }
-                return compact ? 95 : 130
-            }()
-            let windowPaddingBottom: CGFloat = {
-                if let lm = landscapeMetrics {
-                    return lm.paddingBottom
-                }
-                if win.isTablet {
-                    return max(max(win.safeBottom, 8) + 74, 43)
-                }
-                return compact ? 70 : 100
-            }()
-
-            let localPaddingTop: CGFloat = landscapeMetrics?.paddingTop ?? max(0, windowPaddingTop - globalMinY)
-            let localPaddingBottom: CGFloat = landscapeMetrics?.paddingBottom ?? max(0, windowPaddingBottom - bottomGapToWindow)
+            // Exact `origin/develop` `constants.ts:235-256` vertical gutters. Every pager is full-bleed, so
+            // they depend on the window only: following the page's position on screen would stretch the
+            // text and the card while a vertical pager scrolls.
+            let gutters = MushafReaderLayout.pageGutters(
+                isTablet: win.isTablet,
+                compact: compact,
+                safeTop: win.window.safeTop,
+                safeBottom: win.window.safeBottom,
+                liquidGlass: MushafToolbarView.hasLiquidGlass
+            )
+            let paddingTop = landscapeMetrics?.paddingTop ?? gutters.top
+            let paddingBottom = landscapeMetrics?.paddingBottom ?? gutters.bottom
 
             // Exact `PageEdgeDecoration.tsx:95-96` (`top: insets.top, bottom: insets.top`)
-            let bookEdgeVerticalAnchor = max(win.safeTop, win.isTablet ? 12 : 0)
-            let bookTopInset: CGFloat = isPhoneLandscape ? max(8, win.safeTop) : max(0, bookEdgeVerticalAnchor - globalMinY)
-            let bookBottomInset: CGFloat = isPhoneLandscape ? 8 : max(0, bookEdgeVerticalAnchor - bottomGapToWindow)
+            let bookEdgeVerticalAnchor = max(win.window.safeTop, win.isTablet ? 12 : 0)
+            let bookTopInset: CGFloat = isPhoneLandscape ? max(8, win.window.safeTop) : bookEdgeVerticalAnchor
+            let bookBottomInset: CGFloat = isPhoneLandscape ? 8 : bookEdgeVerticalAnchor
 
             // Exact `constants.ts:78-91,393-413` & `main.tsx:255-264` book-mode width cap & horizontal content shift.
             // On iPad single-page views (portrait / split-view), cap page width at `720pt` and center symmetrically
@@ -431,9 +488,14 @@ public struct MushafPageFrameView: View {
             let canvasHeight: CGFloat = landscapeMetrics?.canvasHeight ?? size.height
             let shortTopOffset: CGFloat = landscapeMetrics?.shortTopOffset ?? 0
             let contentWidth = max(1, pageWidth - paddingHorizontal * 2)
-            let isCenteredSingleTablet = win.isTablet && pageWidth < size.width - 0.5
-            let isInsetLandscapeCard = isPhoneLandscape && pageWidth < size.width - 0.5
-            let useSymmetric = isBook && (symmetricEdges || isCenteredSingleTablet || isInsetLandscapeCard)
+            let useSymmetric = Self.usesSymmetricEdges(
+                isBook: isBook,
+                requested: symmetricEdges,
+                isPhoneLandscape: isPhoneLandscape,
+                isTablet: win.isTablet,
+                pageWidth: pageWidth,
+                viewWidth: size.width
+            )
             let contentLeft: CGFloat = (isBook && !useSymmetric)
                 ? (isRightPage ? 2 : 14)
                 : paddingHorizontal
@@ -443,29 +505,33 @@ public struct MushafPageFrameView: View {
             let effectiveLabelLeft = contentLeft + 8
             let effectiveLabelRight = effectiveOuterMargin + 8
 
-            // Exact `constants.ts:64-74` absolute label coordinates, clamped strictly above the
-            // 48pt floating glass bottom toolbar (`22..70pt` on Home-Indicator phones) so the page
-            // numeral (`1`, `106`, `604`) never clips behind the center pill on 6.1" notch iPhones
-            // (`safeTop = 47pt` on iPhone 14) or 6.3" Dynamic Island phones (`safeTop = 62pt`).
-            let windowLabelTop = windowPaddingTop - 30
-            let localLabelTop: CGFloat = isPhoneLandscape
-                ? max(bookTopInset + 6, localPaddingTop - 30)
-                : max(bookTopInset + 4, windowLabelTop - globalMinY)
-            let rawWindowPageNumBottom: CGFloat = isBook
-                ? bookEdgeVerticalAnchor + (windowPaddingBottom - bookEdgeVerticalAnchor) * 0.5 - 8
-                : windowPaddingBottom - 35
-            let minToolbarClearPageNumBottom: CGFloat = (!win.isTablet && !isPhoneLandscape && !compact)
-                ? (win.safeBottom >= 20 ? 78 : 68)
-                : 0
-            let windowPageNumBottom = max(rawWindowPageNumBottom, minToolbarClearPageNumBottom)
-            let localPageNumBottom: CGFloat = isPhoneLandscape
-                ? max(bookBottomInset + 6, localPaddingBottom - 35)
-                : max(bookBottomInset + 2, windowPageNumBottom - bottomGapToWindow)
+            // `getPageLabelOffsets` (`constants.ts`). On a phone both are clamped: the page numeral stays
+            // above the 48pt floating toolbar (`28..76pt` from the bottom on Home-Indicator phones).
+            let labelTop = MushafReaderLayout.labelTop(
+                isTablet: win.isTablet,
+                isPhoneLandscape: isPhoneLandscape,
+                paddingTop: paddingTop,
+                bookTopInset: bookTopInset
+            )
+            let pageNumBottom = MushafReaderLayout.pageNumberBottom(
+                isTablet: win.isTablet,
+                isPhoneLandscape: isPhoneLandscape,
+                compact: compact,
+                isBook: isBook,
+                paddingBottom: paddingBottom,
+                bookAnchor: bookEdgeVerticalAnchor,
+                bookBottomInset: bookBottomInset,
+                safeBottom: win.window.safeBottom
+            )
 
             let cardLeftInset: CGFloat = isBook && (useSymmetric || !isRightPage) ? 4 : 0
             let cardRightInset: CGFloat = isBook && (useSymmetric || isRightPage) ? 4 : 0
             let leftCornerR: CGFloat = isBook && (useSymmetric || !isRightPage) ? 40 : 0
             let rightCornerR: CGFloat = isBook && (useSymmetric || isRightPage) ? 40 : 0
+
+            let zoomAllowed = enablePinchZoom && !isPhoneLandscape
+
+            let shown: MushafShownPage = shownPage(pageWidth: pageWidth, paddingHorizontal: paddingHorizontal)
 
             let pageCard = ZStack(alignment: .topLeading) {
                 // 2. Book page surface card (`top: insets.top, bottom: insets.top, radius: 40pt`)
@@ -493,10 +559,10 @@ public struct MushafPageFrameView: View {
 
                 // 3. Full-frame Mushaf Canvas (QCF 1440 or HarfBuzz Digital Khatt) drawn directly over page card
                 Group {
-                    if let layout = resolvedCanvasLayout {
+                    if let layout = shown.layout ?? qcfPlaceholderLayout {
                         MushafPageCanvasView(
                             pageLayout: layout,
-                            shapedPage: shapedPage,
+                            shapedPage: shown.shapedPage,
                             decorations: decorations,
                             rustTajweedSpans: rustTajweedSpans,
                             rewayahDiffs: rewayahDiffs,
@@ -505,8 +571,8 @@ public struct MushafPageFrameView: View {
                             themeZebraVerses: themeZebraVerses,
                             basmalaText: basmalaText,
                             surahs: surahs,
-                            renderer: renderer,
-                            rewayah: rewayah,
+                            renderer: shown.renderer,
+                            rewayah: shown.rewayah,
                             scriptOption: scriptOption,
                             themeSpec: themeSpec,
                             activePlayingVerse: activePlayingVerse,
@@ -515,18 +581,23 @@ public struct MushafPageFrameView: View {
                             selectedVerseKeys: selectedVerseKeys,
                             searchHighlightedVerse: searchHighlightedVerse,
                             searchHighlightedWordPosition: searchHighlightedWordPosition,
+                            searchHighlightedWords: searchHighlightedWords,
+                            // Like the bands below, word ids are those of the reader's rewayah.
+                            searchHighlightedWordIds: shown.rewayah == rewayah ? searchHighlightedWordIds : nil,
                             highlightsByVerse: highlightsByVerse,
                             bookmarkedVerses: bookmarkedVerses,
+                            // Bands name the words of their own rewayah; on the text kept from another one the verses do.
+                            verseBands: shown.rewayah == rewayah ? verseBands : nil,
+                            playingBasmalaSurah: playingBasmalaSurah,
                             tajweedEnabled: tajweedEnabled,
                             showRewayahDiffs: showRewayahDiffs,
                             allahNameHighlightEnabled: allahNameHighlightEnabled,
                             allahNamePalette: allahNamePalette,
-                            fontScale: fontScale,
                             arabicTextWeight: arabicTextWeight,
-                            enablePinchZoom: enablePinchZoom && !isPhoneLandscape,
+                            enablePinchZoom: zoomAllowed,
                             showInnerPageBorder: !isBook,
-                            pagePaddingTop: localPaddingTop,
-                            pagePaddingBottom: localPaddingBottom,
+                            pagePaddingTop: paddingTop,
+                            pagePaddingBottom: paddingBottom,
                             pagePaddingHorizontal: paddingHorizontal,
                             contentLeft: contentLeft,
                             drawsBackground: false,
@@ -551,6 +622,19 @@ public struct MushafPageFrameView: View {
                             isActivePage: isCurrentPage,
                             onZoomedChanged: handleCanvasZoomChanged
                         )
+                    } else if let loadFailure {
+                        // A phone held sideways shows only the top of the canvas.
+                        MushafLoadFailedView(failure: loadFailure, themeSpec: themeSpec)
+                            .padding(.top, landscapeMetrics == nil ? 0 : paddingTop - shortTopOffset)
+                            .frame(
+                                maxWidth: .infinity,
+                                maxHeight: .infinity,
+                                alignment: landscapeMetrics == nil ? .center : .top
+                            )
+                            .contentShape(Rectangle())
+                            .onTapGesture {
+                                onToggleChrome?()
+                            }
                     } else if isCurrentPage {
                         ProgressView()
                             .tint(themeSpec.accent)
@@ -591,7 +675,7 @@ public struct MushafPageFrameView: View {
                 // 5. Absolutely positioned page metadata labels (`main.tsx:382-422`)
                 //    Physical top-left: Surah name(s), physical top-right: "Juz N",
                 //    physical bottom-center: page numeral — 12pt @ 100% textSecondary.
-                //    Fade out top Surah/Juz labels whenever the floating top chrome overlay is shown
+                //    A phone fades the top Surah/Juz labels while the floating top chrome is shown
                 //    (since the floating center pill already displays Surah / Page · Juz · Rewayah) so
                 //    they never visually collide behind the glass pills on Dynamic Island iPhones.
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -606,9 +690,15 @@ public struct MushafPageFrameView: View {
                 .foregroundStyle(themeSpec.textSecondary)
                 .padding(.leading, effectiveLabelLeft)
                 .padding(.trailing, effectiveLabelRight)
-                .padding(.top, localLabelTop)
+                .padding(.top, labelTop)
                 .frame(width: pageWidth, alignment: .top)
-                .opacity((isCanvasZoomed || isChromeVisible) ? 0 : 1)
+                .opacity(
+                    MushafReaderLayout.hidesLabels(
+                        isTablet: win.isTablet,
+                        isZoomed: isCanvasZoomed,
+                        isChromeShown: isChromeVisible
+                    ) ? 0 : 1
+                )
                 .animation(.easeInOut(duration: 0.25), value: isChromeVisible)
                 .allowsHitTesting(false)
 
@@ -618,7 +708,7 @@ public struct MushafPageFrameView: View {
                         .font(BayaanFont.ui(size: 12, weight: .regular, language: language))
                         .foregroundStyle(themeSpec.textSecondary)
                         .frame(maxWidth: .infinity, alignment: .center)
-                        .padding(.bottom, localPageNumBottom)
+                        .padding(.bottom, pageNumBottom)
                 }
                 .frame(width: pageWidth, height: cardHeight)
                 .opacity(isCanvasZoomed ? 0 : 1)
@@ -638,15 +728,32 @@ public struct MushafPageFrameView: View {
                             .padding(.trailing, lm.safeRight)
                             .frame(width: size.width, height: lm.cardHeight, alignment: .leading)
                     }
+                    // Every page opens at its first line, also in a pager cell that showed another page.
+                    .id(pageNumber)
                     .frame(width: size.width, height: size.height)
                 } else {
                     pageCard
                 }
             }
             .frame(width: size.width, height: size.height)
+            // Rotating to landscape takes the zoom away without it reporting that it ended.
+            .onChange(of: zoomAllowed) { _, allowed in
+                if !allowed && isCanvasZoomed {
+                    handleCanvasZoomChanged(false)
+                }
+            }
+        }
+        .onHostWindowGeometry { geometry in
+            hostWindow = geometry
         }
         // Physical book coordinates are strictly LTR regardless of RTL TabView paging or app locale (`main.tsx:302`).
         .environment(\.layoutDirection, .leftToRight)
+        .onAppear {
+            keepDrawnPage(currentPage)
+        }
+        .onChange(of: currentPage) { _, page in
+            keepDrawnPage(page)
+        }
         .onChange(of: pageNumber) { _, _ in
             if isCanvasZoomed {
                 handleCanvasZoomChanged(false)
@@ -664,8 +771,26 @@ public struct MushafPageFrameView: View {
         }
     }
 
-    private var resolvedCanvasLayout: PageLayout? {
-        if let pageLayout { return pageLayout }
+    private var currentPage: MushafShownPage {
+        MushafShownPage(layout: pageLayout, shapedPage: shapedPage, renderer: renderer, rewayah: rewayah)
+    }
+
+    /// The page to draw now: while the text, font or size changes, the page drawn before stays up.
+    private func shownPage(pageWidth: CGFloat, paddingHorizontal: CGFloat) -> MushafShownPage {
+        let metrics = DigitalKhattPageMetrics(pageWidth: pageWidth, paddingHorizontal: paddingHorizontal)
+        return currentPage.filled(from: drawnPage, pageNumber: pageNumber, lineWidth: metrics.lineWidth)
+    }
+
+    private func keepDrawnPage(_ page: MushafShownPage) {
+        if page.isDrawnDigitalKhatt {
+            drawnPage = page
+        } else if drawsQcf, drawnPage != nil {
+            drawnPage = nil
+        }
+    }
+
+    /// Mushaf 1440 draws from its own page data and does not wait for the layout.
+    private var qcfPlaceholderLayout: PageLayout? {
         if drawsQcf {
             return PageLayout(
                 pageNumber: pageNumber,

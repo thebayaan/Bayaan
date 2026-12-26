@@ -1,8 +1,6 @@
 package com.bayaan.nativeapp.ui.settings
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -16,8 +14,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -35,21 +37,31 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.bayaan.core.ffi.BayaanEngine
 import com.bayaan.nativeapp.core.BayaanApplication
 import com.bayaan.nativeapp.core.BayaanRepository
+import com.bayaan.nativeapp.core.chooseDefaultReciter
 import com.bayaan.nativeapp.core.model.LanguageCode
 import com.bayaan.nativeapp.core.model.Reciter
+import com.bayaan.nativeapp.core.model.ReciterRewayah
+import com.bayaan.nativeapp.core.model.RewayahId
 import com.bayaan.nativeapp.core.model.TOTAL_SURAHS
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.ui.components.BayaanMushafIcons
 import com.bayaan.nativeapp.ui.components.LocalFloatingChromeBottomPadding
-import com.bayaan.nativeapp.ui.components.RoundedArtwork
+import com.bayaan.nativeapp.ui.components.fieldPlaceholder
+import com.bayaan.nativeapp.ui.components.textFieldLabel
+import com.bayaan.nativeapp.ui.reciters.ReciterPortrait
 import com.bayaan.nativeapp.ui.theme.Bayaan
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -61,6 +73,7 @@ import kotlinx.coroutines.withContext
  * - Filters strictly to reciters offering a complete 114-surah recitation.
  * - Uses Rust `BayaanEngine.rankReciters` for search ranking (zero duplicated Kotlin search).
  * - Persists selected reciter & rewayat ID strictly via [RustSettingsBridge.setDefaultReciter].
+ * - Until a reciter is picked, shows the one [resolveDefaultReciter] falls back to, without saving it.
  */
 @Composable
 fun DefaultReciterPage(
@@ -80,25 +93,25 @@ fun DefaultReciterPage(
     val bottomClearance = LocalFloatingChromeBottomPadding.current
     val settings by bridge.state.collectAsState()
     val prefs by repository.observePreferences().collectAsState()
+    val isHydrated by repository.isHydrated.collectAsState()
+    val focusManager = LocalFocusManager.current
     val isArabic = strings.language == LanguageCode.AR
 
+    var allReciters by remember { mutableStateOf<List<Reciter>>(emptyList()) }
     var allCompleteReciters by remember { mutableStateOf<List<Reciter>>(emptyList()) }
     var filteredReciters by remember { mutableStateOf<List<Reciter>>(emptyList()) }
     var localizedRewayahByName by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var loading by remember { mutableStateOf(true) }
     var searchQuery by remember { mutableStateOf("") }
 
-    val selectedReciterId = settings.defaultReciterId?.takeIf { it.isNotBlank() }
+    val pickedReciterId = settings.defaultReciterId?.takeIf { it.isNotBlank() }
         ?: prefs.reciterId.takeIf { it.isNotBlank() }
 
-    LaunchedEffect(repository, resolvedEngine, isArabic) {
+    LaunchedEffect(repository, resolvedEngine, isArabic, isHydrated) {
         loading = allCompleteReciters.isEmpty()
         val (reciters, rewayahLabels) = withContext(ioDispatcher) {
-            val complete = runCatching { repository.getReciters() }.getOrDefault(emptyList())
-                .filter { reciter ->
-                    reciter.rewayat.any { it.surahTotal >= TOTAL_SURAHS || it.surahList.size >= TOTAL_SURAHS }
-                }
-            val rawRewayahNames = complete.mapNotNull { it.primaryCompleteRewayah()?.name }.distinct()
+            val all = runCatching { repository.getReciters() }.getOrDefault(emptyList())
+            val rawRewayahNames = all.mapNotNull { it.defaultRewayah()?.name }.distinct()
             val resolvedMap = rawRewayahNames.associateWith { rawName ->
                 val resolved = runCatching { resolvedEngine?.resolveRewayahSlug(rawName) }.getOrNull()
                 when {
@@ -107,14 +120,17 @@ fun DefaultReciterPage(
                     else -> resolved.shortNameEn.ifBlank { resolved.longNameEn.ifBlank { rawName } }
                 }
             }
-            complete to resolvedMap
+            all to resolvedMap
         }
-        allCompleteReciters = reciters
+        val completeReciters = reciters.filter { reciter -> reciter.rewayat.any { it.isComplete() } }
+        allReciters = reciters
+        allCompleteReciters = completeReciters
         localizedRewayahByName = rewayahLabels
         if (searchQuery.isBlank()) {
-            filteredReciters = reciters
+            filteredReciters = completeReciters
         }
-        loading = false
+        // Without a catalogue there is nothing to show until the first-launch unpacking ends.
+        loading = reciters.isEmpty() && !isHydrated
     }
 
     LaunchedEffect(searchQuery, allCompleteReciters, resolvedEngine, isArabic) {
@@ -123,8 +139,9 @@ fun DefaultReciterPage(
             filteredReciters = allCompleteReciters
         } else {
             filteredReciters = withContext(ioDispatcher) {
+                // Within these only: a better match without a complete Quran would keep out the rest.
                 val rankedIds = runCatching {
-                    resolvedEngine?.rankReciters(trimmed, 500u, null)?.map { it.reciterId }
+                    resolvedEngine?.rankRecitersWithin(trimmed, allCompleteReciters.map { it.id })
                 }.getOrNull()
                 if (rankedIds != null) {
                     val byId = allCompleteReciters.associateBy { it.id }
@@ -140,8 +157,8 @@ fun DefaultReciterPage(
         }
     }
 
-    val currentReciter = remember(allCompleteReciters, selectedReciterId) {
-        allCompleteReciters.firstOrNull { it.id == selectedReciterId }
+    val currentReciter = remember(allReciters, pickedReciterId) {
+        resolveDefaultReciter(allReciters, pickedReciterId)
     }
 
     SettingsSubPage(
@@ -155,18 +172,21 @@ fun DefaultReciterPage(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = bottomClearance + 28.dp),
         ) {
-            if (currentReciter != null) {
-                item(key = "current_reciter_card") {
+            // The card and the search field share one item: a card added above the list's first
+            // item would start scrolled off screen.
+            item(key = "header") {
+                if (currentReciter != null) {
                     val displayName = currentReciter.localizedDisplayName(isArabic)
-                    val completeRewayah = currentReciter.primaryCompleteRewayah()
+                    val defaultRewayah = currentReciter.defaultRewayah()
                     Spacer(Modifier.height(14.dp))
                     Surface(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp),
+                            .padding(horizontal = 16.dp)
+                            .testTag("default_reciter_current"),
                         shape = RoundedCornerShape(SettingsTokens.CardRadiusPhone),
                         color = SettingsTokens.cardFill(),
-                        border = BorderStroke(1.25.dp, colors.text(0.22f)),
+                        border = SettingsTokens.cardBorder(),
                         tonalElevation = 0.dp,
                     ) {
                         Row(
@@ -175,25 +195,27 @@ fun DefaultReciterPage(
                                 .padding(14.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            RoundedArtwork(
-                                url = currentReciter.imageUrl,
-                                fallbackLabel = displayName,
-                                size = 72.dp,
-                                cornerRadius = 14.dp,
+                            ReciterPortrait(
+                                imageUrl = currentReciter.imageUrl,
+                                displayName = displayName,
+                                modifier = Modifier.size(72.dp).clearAndSetSemantics {},
+                                reciterName = currentReciter.name,
+                                shape = RoundedCornerShape(14.dp),
+                                iconSize = 28.dp,
                             )
                             Spacer(Modifier.width(14.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = displayName,
                                     style = Bayaan.type.style(16f, FontWeight.SemiBold),
-                                    color = colors.text,
-                                    maxLines = 1,
+                                    color = colors.text(0.85f),
+                                    maxLines = 3,
                                     overflow = TextOverflow.Ellipsis,
                                 )
-                                if (completeRewayah != null) {
+                                if (defaultRewayah != null) {
                                     Spacer(Modifier.height(3.dp))
                                     Text(
-                                        text = localizedRewayahByName[completeRewayah.name] ?: completeRewayah.name,
+                                        text = localizedRewayahByName[defaultRewayah.name] ?: defaultRewayah.name,
                                         style = Bayaan.type.style(12.5f, FontWeight.Normal),
                                         color = colors.text(0.58f),
                                         maxLines = 1,
@@ -201,18 +223,10 @@ fun DefaultReciterPage(
                                     )
                                 }
                             }
-                            Icon(
-                                imageVector = SettingsVectors.CheckCircle,
-                                contentDescription = null,
-                                tint = colors.readablePrimaryIcon,
-                                modifier = Modifier.size(22.dp),
-                            )
                         }
                     }
                 }
-            }
 
-            item(key = "search_header") {
                 SettingsSectionHeader(strings.get("settings:defaultReciter.changeHeader"))
                 Surface(
                     modifier = Modifier
@@ -242,6 +256,7 @@ fun DefaultReciterPage(
                                     text = strings.get("settings:defaultReciter.searchPlaceholder"),
                                     style = Bayaan.type.style(14.5f, FontWeight.Normal),
                                     color = colors.text(0.45f),
+                                    modifier = Modifier.fieldPlaceholder(),
                                 )
                             }
                             BasicTextField(
@@ -250,8 +265,15 @@ fun DefaultReciterPage(
                                 singleLine = true,
                                 textStyle = Bayaan.type.style(14.5f, FontWeight.Normal).copy(color = colors.text),
                                 cursorBrush = SolidColor(colors.text),
+                                keyboardOptions = KeyboardOptions(
+                                    capitalization = KeyboardCapitalization.None,
+                                    autoCorrectEnabled = false,
+                                    imeAction = ImeAction.Search,
+                                ),
+                                keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .textFieldLabel(strings.get("settings:defaultReciter.searchPlaceholder"), searchQuery)
                                     .testTag("default_reciter_search_input"),
                             )
                         }
@@ -272,9 +294,12 @@ fun DefaultReciterPage(
                 }
                 Text(
                     text = strings.get("settings:defaultReciter.completeOnly"),
-                    style = Bayaan.type.style(12f, FontWeight.Normal),
-                    color = colors.text(0.50f),
-                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp),
+                    style = Bayaan.type.style(13f, FontWeight.Normal),
+                    color = colors.textTertiary,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 18.dp, vertical = 15.dp),
                 )
             }
 
@@ -307,9 +332,14 @@ fun DefaultReciterPage(
                     items = filteredReciters,
                     key = { _, reciter -> reciter.id },
                 ) { idx, reciter ->
-                    val isSelected = reciter.id == selectedReciterId
+                    val isSelected = reciter.id == currentReciter?.id
                     val displayName = reciter.localizedDisplayName(isArabic)
-                    val completeRewayah = reciter.primaryCompleteRewayah()
+                    val defaultRewayah = reciter.defaultRewayah()
+                    val subtitle = if (reciter.rewayat.size > 1) {
+                        strings.plural("home:reciterCard.rewayatAvailable", reciter.rewayat.size.toLong())
+                    } else {
+                        defaultRewayah?.let { localizedRewayahByName[it.name] ?: it.name }
+                    }
 
                     Column(
                         modifier = Modifier
@@ -330,8 +360,8 @@ fun DefaultReciterPage(
                                 },
                             )
                             .background(if (isSelected) colors.text(0.08f) else SettingsTokens.cardFill())
-                            .clickable(role = Role.RadioButton) {
-                                bridge.setDefaultReciter(reciter.id, completeRewayah?.id)
+                            .selectable(selected = isSelected, role = Role.RadioButton) {
+                                bridge.setDefaultReciter(reciter.id, defaultRewayah?.id)
                                 if (!hideBackButton) {
                                     onBack()
                                 }
@@ -344,11 +374,13 @@ fun DefaultReciterPage(
                                 .padding(horizontal = 14.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            RoundedArtwork(
-                                url = reciter.imageUrl,
-                                fallbackLabel = displayName,
-                                size = 42.dp,
-                                cornerRadius = 8.dp,
+                            ReciterPortrait(
+                                imageUrl = reciter.imageUrl,
+                                displayName = displayName,
+                                modifier = Modifier.size(42.dp).clearAndSetSemantics {},
+                                reciterName = reciter.name,
+                                shape = CircleShape,
+                                iconSize = 20.dp,
                             )
                             Spacer(Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
@@ -359,9 +391,9 @@ fun DefaultReciterPage(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
-                                if (completeRewayah != null) {
+                                if (subtitle != null) {
                                     Text(
-                                        text = localizedRewayahByName[completeRewayah.name] ?: completeRewayah.name,
+                                        text = subtitle,
                                         style = Bayaan.type.style(12f, FontWeight.Normal),
                                         color = colors.text(0.55f),
                                         maxLines = 1,
@@ -391,6 +423,24 @@ fun DefaultReciterPage(
 private fun Reciter.localizedDisplayName(isArabic: Boolean): String =
     if (isArabic && !nameArabic.isNullOrBlank()) nameArabic else name
 
-private fun Reciter.primaryCompleteRewayah() =
-    rewayat.firstOrNull { it.surahTotal >= TOTAL_SURAHS || it.surahList.size >= TOTAL_SURAHS }
-        ?: rewayat.firstOrNull()
+private fun ReciterRewayah.isComplete(): Boolean =
+    surahTotal >= TOTAL_SURAHS || surahList.size >= TOTAL_SURAHS
+
+private fun Reciter.hafsRewayah(): ReciterRewayah? = rewayat.firstOrNull { it.rewayahId == RewayahId.HAFS }
+
+/** The rewayah a default reciter starts with: Hafs when he has it (`withHafsFirst`, `store/reciterStore.ts`). */
+internal fun Reciter.defaultRewayah(): ReciterRewayah? =
+    hafsRewayah() ?: rewayat.firstOrNull { it.isComplete() } ?: rewayat.firstOrNull()
+
+/**
+ * The default reciter for a picked id (`resolveDefaultReciter`, `store/reciterStore.ts`): the picked
+ * reciter when he is listed, otherwise the built-in default, otherwise any Hafs reciter. Null while
+ * the catalogue is empty. For display only: the fallback is never saved as a pick.
+ */
+internal fun resolveDefaultReciter(reciters: List<Reciter>, pickedId: String?): Reciter? =
+    chooseDefaultReciter(
+        pickedId = pickedId,
+        byId = { id -> reciters.firstOrNull { it.id == id } },
+        all = { reciters },
+        hasHafs = { it.hafsRewayah() != null },
+    )

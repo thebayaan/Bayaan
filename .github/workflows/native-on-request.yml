@@ -1,0 +1,993 @@
+# @ai-generated
+name: Native checks on request
+
+# The checks of native/ that take too long for every push: longer walks through the apps, older systems,
+# the bundle for Google Play, and the update from the React Native app. native/README.md lists them.
+# A push starts those its message names in brackets, such as "[ios-18]" or "[android-walks-browse]".
+# To start them by hand, write the names into the field, without brackets.
+
+on:
+  push:
+    branches: [main, native-parity-fixes]
+    paths:
+      - 'native/**'
+      - '.github/workflows/native-on-request.yml'
+  workflow_dispatch:
+    inputs:
+      checks:
+        description: 'Names from native/README.md, such as: android-walks ios-18 upgrade-lab'
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: never
+  CARGO_INCREMENTAL: '0'
+
+jobs:
+  asked:
+    name: What was asked for
+    runs-on: ubuntu-latest
+    outputs:
+      checks: ${{ steps.checks.outputs.checks }}
+      android_walks: ${{ steps.checks.outputs.android }}
+      ios_walks: ${{ steps.checks.outputs.ios }}
+    steps:
+      - id: checks
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+          MESSAGE: ${{ github.event.head_commit.message }}
+          FIELD: ${{ inputs.checks }}
+        run: |
+          checks=$(grep -oE '\[[a-z0-9-]+\]' <<<"$MESSAGE" | tr '\n' ' ' || true)
+          for name in $FIELD; do checks="$checks[$name] "; done
+
+          # "[android-walks]" is every native/scripts/walk-android-<part>.py, "[android-walks-browse]"
+          # only that one; "[ios-walks]" does the same with the UI test classes AppWalk<Part>UITests.
+          pick() {
+            while read -r part; do
+              lower=$(printf %s "$part" | tr '[:upper:]' '[:lower:]')
+              case "$checks" in
+                *"[$1]"* | *"[$1-$lower]"*) printf '%s\n' "$part" ;;
+              esac
+            done | jq -Rnc '[inputs]'
+          }
+          files() { gh api "repos/$REPO/contents/$1?ref=$SHA" --jq '.[].name'; }
+          android=[] ios=[]
+          case "$checks" in *'[android-walks'*)
+            android=$(files native/scripts | sed -nE 's/^walk-android-([a-z0-9]+)\.py$/\1/p' | pick android-walks) ;;
+          esac
+          case "$checks" in *'[ios-walks'*)
+            ios=$(files native/ios/Tests/BayaanUITests | sed -nE 's/^AppWalk([A-Za-z]+)UITests\.swift$/\1/p' |
+              sed '/Pad$/d' | pick ios-walks) ;;
+          esac
+          {
+            echo "checks=$checks"
+            echo "android=$android"
+            echo "ios=$ios"
+          } | tee -a "$GITHUB_OUTPUT"
+
+  # Opens the app on the older Android versions it promises to run on. Android 7 does not boot in
+  # GitHub's emulator.
+  android-old:
+    name: Old Android ${{ matrix.api }}
+    needs: asked
+    if: contains(needs.asked.outputs.checks, '[old-android]')
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [26, 28, 29, 30]
+    concurrency:
+      group: native-android-old-${{ matrix.api }}-${{ github.ref }}
+      cancel-in-progress: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 80
+    defaults:
+      run:
+        working-directory: native
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build the app
+        uses: ./native/ci/android-app
+
+      - name: Start the emulator
+        uses: ./native/ci/android-emulator
+        with:
+          api: ${{ matrix.api }}
+
+      - name: Open the app in the emulator
+        id: smoke
+        timeout-minutes: 25
+        run: >-
+          ./scripts/smoke-android.sh
+          android/app/build/outputs/apk/benchmark/app-benchmark.apk
+          "$RUNNER_TEMP/screens"
+
+      - name: Use the app
+        if: always() && steps.smoke.outcome != 'skipped'
+        timeout-minutes: 35
+        run: ./scripts/walk-android.py "$RUNNER_TEMP/screens"
+
+      - name: Upload screenshots
+        if: always() && steps.smoke.outcome != 'skipped'
+        uses: actions/upload-artifact@v4
+        with:
+          name: old-android-${{ matrix.api }}
+          path: ${{ runner.temp }}/screens
+          retention-days: 7
+
+  # Builds the bundle for Google Play as native/README.md says and audits it. Then the emulator runs
+  # its arm64 code, which is what phones get; every other job runs code made for the emulator.
+  #
+  android-store:
+    name: Android store bundle
+    needs: asked
+    if: contains(needs.asked.outputs.checks, '[android-store]')
+    concurrency:
+      group: native-android-store-${{ github.ref }}
+      cancel-in-progress: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    defaults:
+      run:
+        working-directory: native
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: ${{ github.event_name == 'pull_request' }}
+
+      - name: Cache cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/bin/cargo-ndk
+            ~/.cargo/registry
+            ~/.cargo/git
+          key: native-android-store-${{ runner.os }}-${{ hashFiles('native/Cargo.lock') }}
+
+      - name: Rust libraries
+        env:
+          CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS: '-C link-arg=-Wl,-z,max-page-size=16384'
+          CARGO_TARGET_X86_64_LINUX_ANDROID_RUSTFLAGS: '-C link-arg=-Wl,-z,max-page-size=16384'
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustup target add aarch64-linux-android x86_64-linux-android
+          command -v cargo-ndk >/dev/null || cargo install cargo-ndk --version 4.1.2 --locked
+          ./scripts/sync-assets.sh
+          ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME" cargo ndk --platform 24 -t arm64-v8a -t x86_64 \
+            -o android/app/src/main/jniLibs \
+            build --manifest-path crates/bayaan-ffi/Cargo.toml --release --no-default-features --lib
+          rm -rf target
+
+      # The walk needs a recitation with verse timings, which only the live catalogue marks.
+      - name: Bundled assets
+        run: |
+          python3 - <<'EOF'
+          import json
+
+          path = "../data/reciters-fallback.json"
+          with open(path, encoding="utf-8") as file:
+              reciters = json.load(file)
+          mishary = next(r for r in reciters if r["name"] == "Mishary Alafasi")
+          next(r for r in mishary["rewayat"] if r["name"].startswith("Hafs"))["has_timestamps"] = True
+          with open(path, "w", encoding="utf-8") as file:
+              json.dump(reciters, file, ensure_ascii=False)
+          EOF
+          ./scripts/stage-android-assets.sh --profile phone
+
+      - name: Bundle, and one APK made from it
+        working-directory: native/android
+        run: |
+          ./gradlew bundleRelease packageReleaseUniversalApk --no-daemon -I gradle/ci.init.gradle.kts \
+            -Pkotlin.daemon.jvmargs=-Xmx4g
+          find app/build/outputs \( -name '*.aab' -o -name '*.apk' \) -exec ls -l {} +
+
+      - name: Audit
+        id: audit
+        run: |
+          outputs=android/app/build/outputs
+          ./scripts/audit-android-zero-rn.sh --aab "$outputs/bundle/release/app-release.aab" \
+            --mapping "$outputs/mapping/release/mapping.txt" --json-out "$RUNNER_TEMP/audit.json"
+
+      # Google signs the APKs for the phones; here a key made for this run does.
+      - name: Sign the APK
+        if: always() && steps.audit.outcome != 'skipped'
+        run: |
+          apk="$(find android/app/build/outputs/apk_from_bundle -name '*.apk' | head -1)"
+          keytool -genkeypair -keystore "$RUNNER_TEMP/run.jks" -storepass android -keypass android -alias run \
+            -keyalg RSA -keysize 2048 -validity 30 -dname CN=run
+          "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" sign \
+            --ks "$RUNNER_TEMP/run.jks" --ks-pass pass:android --out "$RUNNER_TEMP/app.apk" "$apk"
+
+      - name: Start the emulator
+        if: always() && steps.audit.outcome != 'skipped'
+        uses: ./native/ci/android-emulator
+
+      - name: Open the app in the emulator
+        id: smoke
+        if: always() && steps.audit.outcome != 'skipped'
+        timeout-minutes: 30
+        env:
+          INSTALL_FLAGS: --abi arm64-v8a
+        run: |
+          adb shell getprop ro.product.cpu.abilist
+          ./scripts/smoke-android.sh "$RUNNER_TEMP/app.apk" "$RUNNER_TEMP/screens"
+
+      - name: Use the app
+        if: always() && steps.smoke.outcome != 'skipped'
+        timeout-minutes: 25
+        run: |
+          adb shell dumpsys package com.bayaan.app | grep -m1 primaryCpuAbi
+          ./scripts/walk-android.py "$RUNNER_TEMP/screens"
+
+      - name: Upload
+        if: always() && steps.audit.outcome != 'skipped'
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-store
+          path: |
+            ${{ runner.temp }}/screens
+            ${{ runner.temp }}/audit.json
+          retention-days: 7
+
+  # Longer walks through one part of the app each, only when a push asks for them (see above).
+  android-walks:
+    name: Android walks (${{ matrix.part }})
+    needs: asked
+    if: needs.asked.outputs.android_walks != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(needs.asked.outputs.android_walks) }}
+    concurrency:
+      group: native-android-walks-${{ matrix.part }}-${{ github.ref }}
+      cancel-in-progress: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    defaults:
+      run:
+        working-directory: native
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build the app
+        uses: ./native/ci/android-app
+
+      - name: Start the emulator
+        uses: ./native/ci/android-emulator
+
+      - name: Install the app
+        run: adb install -r -g android/app/build/outputs/apk/benchmark/app-benchmark.apk
+
+      - name: Walk
+        timeout-minutes: 75
+        run: |
+          "./scripts/walk-android-${{ matrix.part }}.py" "$RUNNER_TEMP/screens"
+
+      - name: Log
+        if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/screens"
+          timeout 60 adb logcat -d > "$RUNNER_TEMP/screens/logcat.txt" || true
+          # An emulator that ended by itself: its last words, and whether the machine ran out of memory.
+          cp "$RUNNER_TEMP/emulator.log" "$RUNNER_TEMP/screens/" || true
+          { free -m; sudo dmesg | grep -iE 'out of memory|killed process' | tail -5; } || true
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-walks-${{ matrix.part }}
+          path: ${{ runner.temp }}/screens
+          retention-days: 7
+
+  # Updates the React Native app, full of a user's data, to the native app on an
+  # emulator. Both builds are kept, so a change to the script alone does not repeat them.
+  upgrade-rn:
+    name: Update lab (React Native build)
+    needs: asked
+    if: contains(needs.asked.outputs.checks, '[upgrade-lab]') || contains(needs.asked.outputs.checks, '[compare-android]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      EXPO_PUBLIC_ANALYTICS_ENABLED: 'false'
+      SENTRY_DISABLE_AUTO_UPLOAD: 'true'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Version of the sources
+        id: version
+        run: |
+          echo "tree=$(git ls-tree HEAD | grep -vE '\s(native|\.github|docs|README\.md)$' | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache the app
+        id: app
+        uses: actions/cache@v4
+        with:
+          path: rn.apk
+          key: upgrade-lab-rn-${{ steps.version.outputs.tree }}
+
+      - name: Setup Node.js
+        if: steps.app.outputs.cache-hit != 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Setup Java 17
+        if: steps.app.outputs.cache-hit != 'true'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      # Signed with the debug key in android/app, as there is no release key.
+      - name: React Native app
+        if: steps.app.outputs.cache-hit != 'true'
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+          df -h / && free -h
+          npm ci --no-audit --no-fund
+          npm run sync:widget-fonts
+          cd android
+          ./gradlew :app:assembleRelease --no-daemon --max-workers=2 -PreactNativeArchitectures=x86_64
+          cp app/build/outputs/apk/release/app-release.apk ../rn.apk
+
+      - name: Upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: upgrade-lab-rn
+          path: rn.apk
+          compression-level: 0
+          retention-days: 3
+
+  upgrade-native:
+    name: Update lab (native build)
+    needs: asked
+    if: contains(needs.asked.outputs.checks, '[upgrade-lab]') || contains(needs.asked.outputs.checks, '[compare-android]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 80
+    defaults:
+      run:
+        working-directory: native
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Version of the sources
+        id: version
+        run: |
+          echo "tree=$(git rev-parse HEAD:native/crates HEAD:native/android HEAD:data HEAD:i18n HEAD:assets | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache the app
+        id: app
+        uses: actions/cache@v4
+        with:
+          path: native.apk
+          key: upgrade-lab-native-${{ steps.version.outputs.tree }}
+
+      - name: Setup Java 21
+        if: steps.app.outputs.cache-hit != 'true'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Setup Gradle
+        if: steps.app.outputs.cache-hit != 'true'
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Cache cargo
+        if: steps.app.outputs.cache-hit != 'true'
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/bin/cargo-ndk
+            ~/.cargo/registry
+            ~/.cargo/git
+            native/target
+          key: native-android-start-${{ runner.os }}-${{ hashFiles('native/Cargo.lock') }}-${{ hashFiles('native/crates/**') }}
+          restore-keys: native-android-start-${{ runner.os }}-${{ hashFiles('native/Cargo.lock') }}-
+
+      - name: Rust library for the emulator
+        if: steps.app.outputs.cache-hit != 'true'
+        env:
+          CARGO_PROFILE_DEV_OPT_LEVEL: '2'
+          CARGO_PROFILE_DEV_DEBUG: '0'
+          CARGO_TARGET_X86_64_LINUX_ANDROID_RUSTFLAGS: '-C link-arg=-Wl,-z,max-page-size=16384'
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustup target add x86_64-linux-android
+          command -v cargo-ndk >/dev/null || cargo install cargo-ndk --version 4.1.2 --locked
+          ./scripts/sync-assets.sh
+          ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME" cargo ndk --platform 24 -t x86_64 \
+            -o android/app/src/main/jniLibs \
+            build --manifest-path crates/bayaan-ffi/Cargo.toml --no-default-features --lib
+
+      # Signed with the same key as the React Native app, or Android refuses the update.
+      - name: Native app
+        if: steps.app.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/.android
+          cp ../android/app/debug.keystore ~/.android/debug.keystore
+          ./scripts/stage-android-assets.sh --profile phone
+          cd android
+          ./gradlew assembleBenchmark --no-daemon -I gradle/ci.init.gradle.kts -Pkotlin.daemon.jvmargs=-Xmx4g
+          cp app/build/outputs/apk/benchmark/app-benchmark.apk ../../native.apk
+
+      - name: Upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: upgrade-lab-native
+          path: native.apk
+          compression-level: 0
+          retention-days: 3
+
+  upgrade-lab:
+    name: Update lab (emulator)
+    needs: [asked, upgrade-rn, upgrade-native]
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      actions: read
+    defaults:
+      run:
+        working-directory: native
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Both apps
+        uses: actions/download-artifact@v4
+        with:
+          pattern: upgrade-lab-*
+          path: ${{ runner.temp }}/apps
+          merge-multiple: true
+
+      - name: Start the emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' |
+            sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          tools="$ANDROID_HOME/cmdline-tools/latest/bin"
+          image='system-images;android-35;google_apis;x86_64'
+          yes | "$tools/sdkmanager" --install emulator platform-tools "$image" >/dev/null
+          echo no | "$tools/avdmanager" create avd --name lab --package "$image" --device pixel_7
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          nohup "$ANDROID_HOME/emulator/emulator" -avd lab -no-window -no-audio -no-boot-anim \
+            -no-snapshot -gpu swiftshader_indirect -memory 4096 -partition-size 12288 \
+            > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          adb="$ANDROID_HOME/platform-tools/adb"
+          timeout 600 "$adb" wait-for-device shell \
+            'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done' ||
+            { tail -40 "$RUNNER_TEMP/emulator.log"; exit 1; }
+
+      - name: Use the old app and update it
+        id: lab
+        timeout-minutes: 70
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CHECKS: ${{ needs.asked.outputs.checks }}
+        run: |
+          tools="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
+          # Android accepts an update only with the signature of the installed app.
+          "$tools/apksigner" sign --ks ../android/app/debug.keystore --ks-pass pass:android "$RUNNER_TEMP/apps/native.apk"
+          saved=()
+          # [disk]: only the cases with a full disk, with what an earlier run did in the old app.
+          if [[ "$CHECKS" == *'[disk]'* ]]; then
+            id=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=upgrade-lab-result&per_page=1" --jq '.artifacts[0].id')
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$RUNNER_TEMP/saved.zip"
+            unzip -q "$RUNNER_TEMP/saved.zip" rn.tar -d "$RUNNER_TEMP"
+            saved=("$RUNNER_TEMP/rn.tar")
+          fi
+          python3 -u scripts/upgrade-lab.py "$RUNNER_TEMP/apps/rn.apk" "$RUNNER_TEMP/apps/native.apk" "$RUNNER_TEMP/lab" "${saved[@]}"
+
+      - name: Upload what the update left
+        if: always() && steps.lab.outcome != 'skipped'
+        uses: actions/upload-artifact@v4
+        with:
+          name: upgrade-lab-result
+          path: ${{ runner.temp }}/lab
+          retention-days: 7
+
+  # Pictures of the same screens in the React Native app and in the native app, on the same emulator with
+  # the data of the last [upgrade-lab]. Look at the pairs: no script judges them.
+  compare-android:
+    name: Both apps side by side (Android, ${{ matrix.part.name }})
+    needs: [asked, upgrade-rn, upgrade-native]
+    if: contains(needs.asked.outputs.checks, '[compare-android]')
+    concurrency:
+      group: native-compare-android-${{ matrix.part.name }}-${{ github.ref }}
+      cancel-in-progress: true
+    strategy:
+      fail-fast: false
+      matrix:
+        part:
+          - {name: browse, screens: light-home light-surahs light-reciter light-surah_menu light-browse light-search light-collection new}
+          - {name: settings, screens: light-settings light-adhkar light-player}
+          - {name: reading, screens: light-mushaf light-turned light-fonts light-verse_list light-verse}
+          - {name: dark, screens: dark}
+          - {name: arabic, screens: arabic}
+          - {name: large, screens: large}
+          - {name: narrow, screens: narrow}
+          - {name: tablet, screens: vulkan tablet}
+          - {name: portrait, screens: vulkan portrait}
+    runs-on: ubuntu-latest
+    timeout-minutes: 110
+    permissions:
+      contents: read
+      actions: read
+    defaults:
+      run:
+        working-directory: native
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Both apps
+        uses: actions/download-artifact@v4
+        with:
+          pattern: upgrade-lab-*
+          path: ${{ runner.temp }}/apps
+          merge-multiple: true
+
+      - name: Start the emulator
+        uses: ./native/ci/android-emulator
+
+      - name: Take the pictures
+        timeout-minutes: 90
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tools="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
+          "$tools/apksigner" sign --ks ../android/app/debug.keystore --ks-pass pass:android "$RUNNER_TEMP/apps/native.apk"
+          id=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=upgrade-lab-result&per_page=1" --jq '.artifacts[0].id')
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$RUNNER_TEMP/saved.zip"
+          unzip -q "$RUNNER_TEMP/saved.zip" rn.tar -d "$RUNNER_TEMP"
+          python3 -u scripts/compare-android.py "$RUNNER_TEMP/apps/rn.apk" "$RUNNER_TEMP/apps/native.apk" "$RUNNER_TEMP/compare" "$RUNNER_TEMP/rn.tar" ${{ matrix.part.screens }}
+
+      - name: Upload the pictures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: compare-android-${{ matrix.part.name }}
+          path: ${{ runner.temp }}/compare
+          retention-days: 7
+
+  # The same update on an iPhone simulator. The builds are kept, as Macs are few.
+  upgrade-ios-rn:
+    name: iOS update lab (React Native build)
+    needs: asked
+    if: >-
+      (contains(needs.asked.outputs.checks, '[upgrade-lab-ios]') ||
+      contains(needs.asked.outputs.checks, '[upgrade-lab-ios-rn]'))
+    runs-on: macos-26
+    timeout-minutes: 90
+    env:
+      EXPO_PUBLIC_ANALYTICS_ENABLED: 'false'
+      SENTRY_DISABLE_AUTO_UPLOAD: 'true'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Version of the sources
+        id: version
+        run: |
+          echo "tree=$(git ls-tree HEAD | grep -vE '\s(native|\.github|docs|README\.md)$' | shasum -a 256 | cut -c1-16)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache the app
+        id: app
+        uses: actions/cache@v4
+        with:
+          path: rn-ios.zip
+          key: upgrade-lab-ios-rn-${{ steps.version.outputs.tree }}
+
+      - name: Setup Node.js
+        if: steps.app.outputs.cache-hit != 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      # Signed ad hoc: without a signature the app has no app group, where it keeps its settings.
+      - name: React Native app
+        if: steps.app.outputs.cache-hit != 'true'
+        env:
+          NUPKG_SHA256: e4ab3b236c1b803e1e7167fe9a75caa1b82a2fd4ae82abbd130937c07517bcdb
+        run: |
+          set -o pipefail
+          npm ci --no-audit --no-fund
+
+          # The host of the ONNX Runtime pod serves a certificate for another domain. CocoaPods gets
+          # the same version from Microsoft's NuGet package, pinned by its hash, in the pod's layout.
+          ort="$RUNNER_TEMP/ort" && mkdir -p "$ort/pod/Headers" "$ort/bin"
+          curl -fsSL --retry 3 -o "$ort/ort.nupkg" https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime/1.24.3/microsoft.ml.onnxruntime.1.24.3.nupkg
+          echo "$NUPKG_SHA256  $ort/ort.nupkg" | shasum -a 256 -c -
+          (cd "$ort" && unzip -q ort.nupkg runtimes/ios/native/onnxruntime.xcframework.zip LICENSE)
+          (cd "$ort/pod" && unzip -q ../runtimes/ios/native/onnxruntime.xcframework.zip && cp ../LICENSE . &&
+            cp onnxruntime.xcframework/ios-arm64_x86_64-simulator/onnxruntime.framework/Headers/*.h Headers/ &&
+            zip -qry ../pod.zip .)
+          cat > "$ort/bin/curl" <<EOF
+          #!/bin/bash
+          if [[ "\$*" == *pod-archive-onnxruntime-c-1.24.3.zip* ]]; then
+            while [[ \$# -gt 0 ]]; do [[ "\$1" == -o ]] && exec cp "$ort/pod.zip" "\$2"; shift; done
+          fi
+          exec /usr/bin/curl "\$@"
+          EOF
+          chmod +x "$ort/bin/curl"
+          (cd ios && PATH="$ort/bin:$PATH" pod install)
+          xcodebuild \
+            -workspace ios/Bayaan.xcworkspace \
+            -scheme Bayaan \
+            -configuration Release \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build \
+            ARCHS=arm64 ONLY_ACTIVE_ARCH=YES \
+            CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= \
+            COMPILER_INDEX_STORE_ENABLE=NO \
+            build 2>&1 | tee build.log | grep -E '(error:|BUILD (SUCCEEDED|FAILED))' || true
+          ditto -c -k --keepParent build/Build/Products/Release-iphonesimulator/Bayaan.app rn-ios.zip
+
+      - name: Upload the build log
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: upgrade-lab-ios-rn-log
+          path: build.log
+          retention-days: 3
+
+      - name: Upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: upgrade-lab-ios-rn
+          path: rn-ios.zip
+          compression-level: 0
+          retention-days: 3
+
+  upgrade-ios-native:
+    name: iOS update lab (native build)
+    needs: asked
+    if: >-
+      (contains(needs.asked.outputs.checks, '[upgrade-lab-ios]') ||
+      contains(needs.asked.outputs.checks, '[compare-ios]'))
+    runs-on: macos-26
+    timeout-minutes: 90
+    defaults:
+      run:
+        working-directory: native
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Version of the sources
+        id: version
+        run: |
+          echo "tree=$(git rev-parse HEAD:native/crates HEAD:native/ios HEAD:data HEAD:i18n HEAD:assets | shasum -a 256 | cut -c1-16)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache the app
+        id: app
+        uses: actions/cache@v4
+        with:
+          path: native-ios.zip
+          key: upgrade-lab-ios-native-${{ steps.version.outputs.tree }}
+
+      - name: Cache cargo
+        if: steps.app.outputs.cache-hit != 'true'
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            native/target
+          key: native-ios-rust-${{ runner.os }}-${{ hashFiles('native/Cargo.lock') }}-${{ hashFiles('native/crates/**') }}
+          restore-keys: native-ios-rust-${{ runner.os }}-${{ hashFiles('native/Cargo.lock') }}-
+
+      - name: Assets
+        if: steps.app.outputs.cache-hit != 'true'
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustup target add aarch64-apple-ios-sim
+          ./scripts/sync-assets.sh
+          ./scripts/stage-ios-assets.sh --profile phone
+
+      - name: Rust XCFramework (simulator slice)
+        if: steps.app.outputs.cache-hit != 'true'
+        id: xcframework
+        run: CARGO_BUILD_JOBS=3 ./scripts/build-xcframework.sh --simulator-only
+
+      - name: ONNX Runtime
+        if: steps.app.outputs.cache-hit != 'true'
+        id: ort
+        env:
+          NUPKG_SHA256: e4ab3b236c1b803e1e7167fe9a75caa1b82a2fd4ae82abbd130937c07517bcdb
+        run: |
+          if ./scripts/stage-ios-ort.sh; then exit 0; fi
+          dir="$RUNNER_TEMP/ort" && mkdir -p "$dir" && cd "$dir"
+          curl -fsSL --retry 3 -o ort.nupkg https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime/1.24.3/microsoft.ml.onnxruntime.1.24.3.nupkg
+          echo "$NUPKG_SHA256  ort.nupkg" | shasum -a 256 -c -
+          unzip -q ort.nupkg runtimes/ios/native/onnxruntime.xcframework.zip
+          unzip -q runtimes/ios/native/onnxruntime.xcframework.zip
+          cd "$GITHUB_WORKSPACE/native"
+          BAYAAN_ORT_XCFRAMEWORK="$dir/onnxruntime.xcframework" BAYAAN_ORT_SKIP_VERIFY=1 ./scripts/stage-ios-ort.sh
+
+      - name: Generate the Xcode project
+        if: steps.app.outputs.cache-hit != 'true'
+        id: project
+        working-directory: native/ios
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      # Signed ad hoc, as the React Native app, so that both have the same app group.
+      - name: Native app
+        if: steps.app.outputs.cache-hit != 'true'
+        working-directory: native/ios
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project Bayaan.xcodeproj \
+            -scheme Bayaan \
+            -configuration Debug \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath DerivedData \
+            ARCHS=arm64 ONLY_ACTIVE_ARCH=YES \
+            CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO \
+            COMPILER_INDEX_STORE_ENABLE=NO \
+            build 2>&1 | tee build.log | grep -E '(error:|BUILD (SUCCEEDED|FAILED))' || true
+          ditto -c -k --keepParent DerivedData/Build/Products/Debug-iphonesimulator/Bayaan.app ../../native-ios.zip
+
+      - name: Upload the build log
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: upgrade-lab-ios-native-log
+          path: native/ios/build.log
+          retention-days: 3
+
+      - name: Upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: upgrade-lab-ios-native
+          path: native-ios.zip
+          compression-level: 0
+          retention-days: 3
+
+  # Takes the newest builds of the two jobs above, from any run, so that it needs one Mac only.
+  upgrade-ios-lab:
+    name: iOS update lab (simulator)
+    needs: [asked, upgrade-ios-native]
+    if: >-
+      !cancelled() && contains(fromJSON('["success", "skipped"]'), needs.upgrade-ios-native.result) &&
+      (contains(needs.asked.outputs.checks, '[upgrade-lab-ios-run]') ||
+      contains(needs.asked.outputs.checks, '[compare-ios]'))
+    concurrency:
+      group: native-upgrade-ios-lab-${{ github.ref }}
+      cancel-in-progress: true
+    runs-on: macos-26
+    timeout-minutes: 145
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Both apps
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/apps" && cd "$RUNNER_TEMP/apps"
+          for app in rn native; do
+            id=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=upgrade-lab-ios-$app&per_page=1" --jq '.artifacts[0].id')
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$app.zip"
+            mkdir "$app" && unzip -q "$app.zip" -d "$app"
+            ditto -x -k "$app"/*.zip "$app"
+          done
+          ls -d ./*/Bayaan.app
+          # Using the old app takes an hour, so what an earlier run has saved in it is used again.
+          id=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=upgrade-lab-ios-result&per_page=1" --jq '.artifacts[0].id // empty')
+          if [ -n "$id" ]; then
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > earlier.zip
+            mkdir earlier && unzip -q earlier.zip 'data/rn*' -d earlier
+            echo "EARLIER=$PWD/earlier" >> "$GITHUB_ENV"
+          fi
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install Maestro
+        run: |
+          curl -fsSL https://get.maestro.mobile.dev | bash
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+
+      - name: Use the old app and update it
+        id: lab
+        timeout-minutes: 120
+        env:
+          MAESTRO_DRIVER_STARTUP_TIMEOUT: '300000'
+          MAESTRO_CLI_NO_ANALYTICS: '1'
+          PICTURES: ${{ contains(needs.asked.outputs.checks, '[compare-ios]') && 'pictures' || '' }}
+        run: >-
+          python3 -u native/scripts/upgrade-lab-ios.py "$RUNNER_TEMP/apps/rn/Bayaan.app"
+          "$RUNNER_TEMP/apps/native/Bayaan.app" "$RUNNER_TEMP/lab" ${EARLIER:+"$EARLIER" $PICTURES}
+
+      - name: Upload what the update left
+        if: always() && steps.lab.outcome != 'skipped'
+        uses: actions/upload-artifact@v4
+        with:
+          name: upgrade-lab-ios-result
+          path: ${{ runner.temp }}/lab
+          retention-days: 7
+
+  # Opens the app on the older iOS versions it promises to run on; below iOS 26 it draws its tab bar
+  # itself.
+  ios-18:
+    name: iPhone and iPad on iOS 18
+    needs: asked
+    if: contains(needs.asked.outputs.checks, '[ios-18]')
+    concurrency:
+      group: native-ios-18-${{ github.ref }}
+      cancel-in-progress: true
+    runs-on: macos-15
+    timeout-minutes: 170
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+    defaults:
+      run:
+        working-directory: native
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build the app
+        id: build
+        uses: ./native/ci/ios-app
+
+      - name: Open the app on iOS 18
+        env:
+          IOS_VERSION: '18'
+        run: |
+          app=ios/DerivedData/Build/Products/Debug-iphonesimulator/Bayaan.app
+          result=0
+          ./scripts/smoke-ios.sh "$app" "$RUNNER_TEMP/screens/ipad" 'iPad Pro 13,iPad' || result=1
+          ./scripts/smoke-ios.sh "$app" "$RUNNER_TEMP/screens/iphone16" 'iPhone 16' || result=1
+          exit "$result"
+
+      - name: Upload the start screens
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-18-start
+          path: ${{ runner.temp }}/screens
+          retention-days: 3
+
+      # The oldest iOS the app promises to run on.
+      - name: Get iOS 17
+        id: ios17
+        if: always() && steps.build.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 30
+        run: |
+          df -h / | tail -1
+          xcodebuild -downloadPlatform iOS -buildVersion 17.5 | tail -3
+          python3 - <<'EOF'
+          import json, subprocess
+          simctl = lambda *a: subprocess.check_output(["xcrun", "simctl", *a], text=True)
+          types = {t["name"]: t["identifier"] for t in json.loads(simctl("list", "devicetypes", "-j"))["devicetypes"]}
+          runtime = next(r["identifier"] for r in json.loads(simctl("list", "runtimes", "-j"))["runtimes"] if r["version"].startswith("17"))
+          for name in ("iPhone 15", "iPad Air (5th generation)"):
+              print(name, runtime, simctl("create", name, types[name], runtime).strip())
+          EOF
+
+      - name: Open the app on iOS 17
+        if: always() && steps.ios17.outcome == 'success'
+        env:
+          IOS_VERSION: '17'
+        run: |
+          app=ios/DerivedData/Build/Products/Debug-iphonesimulator/Bayaan.app
+          result=0
+          ./scripts/smoke-ios.sh "$app" "$RUNNER_TEMP/screens/ios17-iphone" 'iPhone 15' || result=1
+          ./scripts/smoke-ios.sh "$app" "$RUNNER_TEMP/screens/ios17-ipad" 'iPad Air' || result=1
+          exit "$result"
+
+      - name: iOS 17 was not tried
+        if: always() && steps.ios17.outcome == 'failure'
+        run: echo "::warning::iOS 17 could not be downloaded, so the app was not opened on it."
+
+      # The second one skips itself from iOS 26 on, where the system draws the bars.
+      - name: Walk through the app on iOS 18
+        if: always() && steps.build.outcome == 'success'
+        timeout-minutes: 45
+        env:
+          IOS_VERSION: '18'
+        run: >-
+          ./scripts/walk-ios.sh ios "$RUNNER_TEMP/screens/walk18" 'iPhone 16'
+          AppWalkUITests,AppWalkBrowseUITests/testP_BarsKeepTheirTouches,AppWalkBrowseUITests/testS_SwipesInASheetChooseNothing,AppWalkBrowseUITests/testT_SwipesInTheReciterSheet
+
+      - name: Upload
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-18-screens
+          path: ${{ runner.temp }}/screens
+          retention-days: 3
+
+  # The same on the simulators, with AppWalk<Part>PadUITests on an iPad where that class exists.
+  ios-walks:
+    name: iOS walks (${{ matrix.part }})
+    needs: asked
+    if: needs.asked.outputs.ios_walks != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(needs.asked.outputs.ios_walks) }}
+    concurrency:
+      group: native-ios-walks-${{ matrix.part }}-${{ github.ref }}
+      cancel-in-progress: true
+    runs-on: macos-26
+    timeout-minutes: 120
+    defaults:
+      run:
+        working-directory: native
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build the app
+        uses: ./native/ci/ios-app
+
+      - name: Walk
+        run: |
+          result=0
+          walk() {
+            if ! grep -rqs "class $2:" ios/Tests/BayaanUITests; then echo "no $2"; return; fi
+            ./scripts/walk-ios.sh ios "$RUNNER_TEMP/screens/$3" "$1" "$2" || result=1
+          }
+          walk iPhone 'AppWalk${{ matrix.part }}UITests' iphone
+          walk 'iPad Pro 13,iPad' 'AppWalk${{ matrix.part }}PadUITests' ipad
+          exit "$result"
+
+      # A walk that is cancelled while a flow has no network leaves the Mac without one.
+      - name: Give the network back
+        if: always()
+        run: "{ sudo pfctl -q -f /etc/pf.conf; sudo pfctl -q -d; } 2>/dev/null || true"
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-walks-${{ matrix.part }}
+          path: ${{ runner.temp }}/screens
+          retention-days: 7
+          if-no-files-found: ignore

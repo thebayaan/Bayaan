@@ -10,12 +10,13 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -32,11 +33,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
@@ -51,7 +55,10 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.ui.theme.Bayaan
+import com.bayaan.nativeapp.ui.theme.DialogSystemBars
 import com.bayaan.nativeapp.ui.theme.BayaanDimens
+import com.bayaan.nativeapp.ui.theme.DialogSystemBarsAsBelow
+import com.bayaan.nativeapp.ui.theme.windowDp
 
 /**
  * Tablet sheet presentation mode matching `develop-ref/components/sheets/AdaptiveActionSheet.tsx`:
@@ -73,6 +80,22 @@ data class MenuAnchorPoint(
     val yDp: Float,
 )
 
+/** Where the window was touched last, as RN's `touch`: a menu opened by a long press belongs at the finger. */
+object LastTouch {
+    var point: MenuAnchorPoint? = null
+        internal set
+}
+
+/** Keeps [LastTouch] up to date; for the root of the window. It takes no touch away from what is under it. */
+fun Modifier.recordsLastTouch(): Modifier = pointerInput(Unit) {
+    awaitPointerEventScope {
+        while (true) {
+            val down = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.changedToDownIgnoreConsumed() }
+            if (down != null) LastTouch.point = MenuAnchorPoint(down.position.x.toDp().value, down.position.y.toDp().value)
+        }
+    }
+}
+
 /** Measured menu or container area in dp (`AdaptiveActionSheet.tsx:placeMenu`). */
 data class MenuSizeDp(
     val widthDp: Float,
@@ -81,7 +104,8 @@ data class MenuSizeDp(
 
 /**
  * Pure geometry constants and positioning helpers matching
- * `develop-ref/components/sheets/AdaptiveActionSheet.tsx` & `ANDROID_SPEC.md` §§3.1–3.2.
+ * `develop-ref/components/sheets/AdaptiveActionSheet.tsx` & `ANDROID_SPEC.md` §§3.1–3.2. The sizes are dp of the
+ * window, as RN does not scale them.
  */
 object AdaptiveSheetMetrics {
     /** Widest a centered sheet card gets on tablets & unfolded foldables (`SHEET_MAX_WIDTH`). */
@@ -103,14 +127,10 @@ object AdaptiveSheetMetrics {
     val CornerRadius: Dp = 20.dp
 
     /** Scrim alpha for centered cards and phone modal bottom sheets. */
-    const val CardScrimAlpha: Float = 0.45f
+    const val CardScrimAlpha: Float = 0.30f
 
     /** Lighter scrim alpha for tablet compact menu cards (`MENU_OVERLAY_OPACITY`). */
     const val MenuScrimAlpha: Float = 0.12f
-
-    /** Returns `true` when the active window is a tablet or unfolded foldable (`sw >= 600dp`). */
-    fun isTabletWindow(widthDp: Int, heightDp: Int): Boolean =
-        TabletLayout.usesSidebar(widthDp, heightDp)
 
     /** Effective sheet width in dp for [windowWidthDp] (`AdaptiveActionSheet.tsx:getSheetWidth`). */
     fun sheetWidthDp(windowWidthDp: Int, isTablet: Boolean): Int =
@@ -177,14 +197,13 @@ fun AdaptiveActionSheet(
     paneLabel: String? = title,
     isTabletOverride: Boolean? = null,
     menuAnchor: MenuAnchorPoint? = null,
+    /** Handles system Back instead of [onDismiss], for sheets with sub-screens. */
+    onBack: (() -> Unit)? = null,
+    contentHorizontalPadding: Dp = 20.dp,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val configuration = LocalConfiguration.current
     val strings = LocalBayaanStrings.current
-    val isTablet = isTabletOverride ?: AdaptiveSheetMetrics.isTabletWindow(
-        widthDp = configuration.screenWidthDp,
-        heightDp = configuration.screenHeightDp,
-    )
+    val isTablet = isTabletOverride ?: rememberIsTabletSheet()
     val colors = Bayaan.colors
     val effectiveScrimAlpha = scrimAlpha ?: when {
         isTablet && tabletPresentation == TabletSheetPresentation.MENU -> AdaptiveSheetMetrics.MenuScrimAlpha
@@ -200,29 +219,34 @@ fun AdaptiveActionSheet(
             properties = DialogProperties(
                 usePlatformDefaultWidth = false,
                 decorFitsSystemWindows = false,
-                dismissOnBackPress = dismissible,
+                dismissOnBackPress = dismissible && onBack == null,
                 dismissOnClickOutside = dismissible,
             ),
         ) {
+            DialogSystemBarsAsBelow()
             val dialogView = LocalView.current
             SideEffect {
                 (dialogView.parent as? DialogWindowProvider)?.window?.setDimAmount(0f)
             }
-            BackHandler(enabled = dismissible) {
-                onDismiss()
+            BackHandler(enabled = dismissible || onBack != null) {
+                (onBack ?: onDismiss)()
             }
             val cardWidthModifier = when (tabletPresentation) {
                 TabletSheetPresentation.CARD -> Modifier
-                    .widthIn(max = AdaptiveSheetMetrics.SheetMaxWidth)
-                    .fillMaxWidth(0.92f)
+                    .widthIn(max = windowDp(AdaptiveSheetMetrics.SheetMaxWidth.value))
+                    .fillMaxWidth()
                 TabletSheetPresentation.MENU -> Modifier
-                    .width(AdaptiveSheetMetrics.MenuWidth)
+                    .width(windowDp(AdaptiveSheetMetrics.MenuWidth.value))
             }
             val cardBottomPadding = when (tabletPresentation) {
                 TabletSheetPresentation.CARD -> 16.dp
                 TabletSheetPresentation.MENU -> 8.dp
             }
-            val resolvedMenuAnchor = if (tabletPresentation == TabletSheetPresentation.MENU) menuAnchor else null
+            val resolvedMenuAnchor = if (tabletPresentation == TabletSheetPresentation.MENU) {
+                remember(menuAnchor) { menuAnchor ?: LastTouch.point }
+            } else {
+                null
+            }
             val density = LocalDensity.current
             var measuredMenuPx by remember(resolvedMenuAnchor) { mutableStateOf(IntSize.Zero) }
 
@@ -231,7 +255,7 @@ fun AdaptiveActionSheet(
                     .fillMaxSize()
                     .semantics { paneTitle = resolvedPaneTitle },
             ) {
-                // Scrim layer explicitly honors `effectiveScrimAlpha` (`0.45f` CARD, `0.12f` MENU).
+                // Scrim layer explicitly honors `effectiveScrimAlpha` (`0.30f` CARD, `0.12f` MENU).
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -249,7 +273,7 @@ fun AdaptiveActionSheet(
                     val menuW = if (measuredMenuPx.width > 0) {
                         with(density) { measuredMenuPx.width.toDp().value }
                     } else {
-                        AdaptiveSheetMetrics.MenuWidth.value
+                        windowDp(AdaptiveSheetMetrics.MenuWidth.value).value
                     }
                     val menuH = if (measuredMenuPx.height > 0) {
                         with(density) { measuredMenuPx.height.toDp().value }
@@ -261,52 +285,64 @@ fun AdaptiveActionSheet(
                         menu = MenuSizeDp(widthDp = menuW, heightDp = menuH),
                         area = MenuSizeDp(widthDp = maxWidth.value, heightDp = maxHeight.value),
                     )
-                    Modifier
-                        .align(Alignment.TopStart)
-                        .offset(x = placed.xDp.dp, y = placed.yDp.dp)
+                    // The tap and the placement count from the left edge in every language.
+                    Modifier.absoluteOffset(x = placed.xDp.dp, y = placed.yDp.dp)
                 } else {
-                    Modifier
-                        .align(Alignment.Center)
-                        .padding(AdaptiveSheetMetrics.EdgeMargin)
+                    Modifier.padding(AdaptiveSheetMetrics.EdgeMargin)
                 }
 
-                Surface(
-                    modifier = placementModifier
-                        .then(modifier)
-                        .then(cardWidthModifier)
-                        .heightIn(max = AdaptiveSheetMetrics.SheetMaxHeight)
-                        .onSizeChanged { measuredMenuPx = it }
-                        .testTag(
-                            if (tabletPresentation == TabletSheetPresentation.MENU) {
-                                "adaptive_sheet_tablet_menu"
-                            } else {
-                                "adaptive_sheet_tablet_card"
-                            },
-                        ),
-                    shape = RoundedCornerShape(AdaptiveSheetMetrics.CornerRadius),
-                    color = colors.background,
-                    contentColor = colors.text,
-                    border = BorderStroke(1.dp, colors.text(0.10f)),
-                    tonalElevation = 0.dp,
-                    shadowElevation = 16.dp,
+                // A centered card keeps clear of the system bars and the keyboard. This box takes no
+                // touches, so taps beside the card still reach the scrim.
+                val insets = if (tabletPresentation == TabletSheetPresentation.CARD) {
+                    Modifier.safeDrawingPadding()
+                } else {
+                    Modifier
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .then(insets),
+                    contentAlignment = if (resolvedMenuAnchor != null) AbsoluteAlignment.TopLeft else Alignment.Center,
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 20.dp)
-                            .padding(top = 16.dp, bottom = cardBottomPadding),
-                    ) {
-                        if (!title.isNullOrBlank()) {
-                            Text(
-                                text = title,
-                                style = Bayaan.type.style(18f, FontWeight.Bold),
-                                color = colors.text,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(bottom = 12.dp),
+                    Surface(
+                        modifier = placementModifier
+                            .then(modifier)
+                            .then(cardWidthModifier)
+                            .heightIn(max = windowDp(AdaptiveSheetMetrics.SheetMaxHeight.value))
+                            .onSizeChanged { measuredMenuPx = it }
+                            .testTag(
+                                if (tabletPresentation == TabletSheetPresentation.MENU) {
+                                    "adaptive_sheet_tablet_menu"
+                                } else {
+                                    "adaptive_sheet_tablet_card"
+                                },
                             )
+                            .skipLayoutWithoutRoom(),
+                        shape = RoundedCornerShape(AdaptiveSheetMetrics.CornerRadius),
+                        color = colors.background,
+                        contentColor = colors.text,
+                        border = BorderStroke(1.dp, colors.text(0.10f)),
+                        tonalElevation = 0.dp,
+                        shadowElevation = 16.dp,
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = contentHorizontalPadding)
+                                .padding(top = 16.dp, bottom = cardBottomPadding),
+                        ) {
+                            if (!title.isNullOrBlank()) {
+                                Text(
+                                    text = title,
+                                    style = Bayaan.type.style(18f, FontWeight.Bold),
+                                    color = colors.text,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(bottom = 12.dp),
+                                )
+                            }
+                            content()
                         }
-                        content()
                     }
                 }
             }
@@ -317,7 +353,8 @@ fun AdaptiveActionSheet(
             sheetState = sheetState,
             modifier = modifier
                 .semantics { paneTitle = resolvedPaneTitle }
-                .testTag("adaptive_sheet_phone_modal"),
+                .testTag("adaptive_sheet_phone_modal")
+                .skipLayoutWithoutRoom(),
             containerColor = colors.background,
             contentColor = colors.text,
             shape = RoundedCornerShape(
@@ -328,16 +365,18 @@ fun AdaptiveActionSheet(
             tonalElevation = 0.dp,
             dragHandle = { SheetDragHandle() },
             contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
-            properties = ModalBottomSheetProperties(shouldDismissOnBackPress = dismissible),
+            properties = ModalBottomSheetProperties(shouldDismissOnBackPress = dismissible && onBack == null),
         ) {
-            BackHandler(enabled = dismissible) {
-                onDismiss()
+            DialogSystemBars(isDark = colors.isDark)
+            BackHandler(enabled = dismissible || onBack != null) {
+                (onBack ?: onDismiss)()
             }
             Column(
                 modifier = Modifier
+                    .clearOfStatusBar()
                     .fillMaxWidth()
                     .navigationBarsPadding()
-                    .padding(horizontal = 20.dp)
+                    .padding(horizontal = contentHorizontalPadding)
                     .padding(bottom = 16.dp),
             ) {
                 if (!title.isNullOrBlank()) {

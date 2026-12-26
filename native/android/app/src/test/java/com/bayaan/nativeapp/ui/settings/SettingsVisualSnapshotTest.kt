@@ -7,7 +7,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -18,6 +17,7 @@ import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import com.bayaan.nativeapp.core.StagedRustSession
 import com.bayaan.nativeapp.core.StagedRustTestHarness
+import com.bayaan.nativeapp.core.createMainThreadComposeRule
 import com.bayaan.nativeapp.core.model.LanguageCode
 import com.bayaan.nativeapp.i18n.BayaanLocalizationController
 import com.bayaan.nativeapp.i18n.BayaanLocalizationProvider
@@ -25,6 +25,7 @@ import com.bayaan.nativeapp.i18n.LocaleFontProvider
 import com.bayaan.nativeapp.i18n.UniFfiRustI18nBridge
 import com.bayaan.nativeapp.ui.components.LocalBayaanRepository
 import com.bayaan.nativeapp.ui.mushaf.MushafFontLoader
+import com.bayaan.nativeapp.ui.reciters.LocalReciterSyncImageLoad
 import com.bayaan.nativeapp.ui.theme.BayaanTheme
 import com.bayaan.nativeapp.ui.theme.ReadingThemeSpec
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -64,7 +65,7 @@ class SettingsVisualSnapshotTest {
 
     @Rule
     @JvmField
-    val composeRule = createComposeRule()
+    val composeRule = createMainThreadComposeRule()
 
     private fun snapshotFilePath(name: String): String = "build/outputs/roborazzi/$name"
 
@@ -411,4 +412,31 @@ class SettingsVisualSnapshotTest {
             composeRule.onRoot().captureRoboImage(snapshotFilePath("settings_reading_theme_dark_grid.png"))
         }
     }
+
+    // @ai-start
+    // ── 8. Default Reciter (Reciter Photos) ──────────────────────────────────
+
+    @Test
+    fun settingsDefaultReciter() {
+        withHydratedSnapshotHarness("snap_settings_default_reciter") { session, bridge, i18n, fontProvider ->
+            val theme = session.repository.getReadingThemeCatalog().defaultLight
+            composeRule.setContent {
+                SnapshotShell(session, i18n, fontProvider, theme) {
+                    CompositionLocalProvider(LocalReciterSyncImageLoad provides true) {
+                        DefaultReciterPage(
+                            repository = session.repository,
+                            bridge = bridge,
+                            onBack = {},
+                            engine = session.nativeEngine.engine,
+                            ioDispatcher = Dispatchers.Unconfined,
+                        )
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("default_reciter_current").assertIsDisplayed()
+            composeRule.onRoot().captureRoboImage(snapshotFilePath("settings_default_reciter.png"))
+        }
+    }
+    // @ai-end
 }

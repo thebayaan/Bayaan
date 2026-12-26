@@ -5,9 +5,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.SheetState
@@ -16,6 +18,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.bayaan.nativeapp.ui.theme.Bayaan
 import com.bayaan.nativeapp.ui.theme.BayaanDimens
@@ -31,6 +35,27 @@ fun SheetDragHandle(modifier: Modifier = Modifier) {
             .background(Bayaan.colors.text(0.30f)),
     )
 }
+
+/**
+ * Keeps the top of a tall sheet below the status bar, whose clock would cover the sheet's buttons and take
+ * their taps. A sheet gets that tall when the keyboard is open. For the content, not the sheet itself:
+ * Material places a sheet by the height that it may have. [dimmed] more stays free above the sheet, where a
+ * tap closes it.
+ */
+@Composable
+internal fun Modifier.clearOfStatusBar(
+    statusBar: WindowInsets = WindowInsets.statusBars,
+    dimmed: Dp = 0.dp,
+): Modifier =
+    layout { content, constraints ->
+        val limit = if (constraints.hasBoundedHeight) {
+            (constraints.maxHeight - statusBar.getTop(this) - dimmed.roundToPx()).coerceAtLeast(constraints.minHeight)
+        } else {
+            constraints.maxHeight
+        }
+        val placed = content.measure(constraints.copy(maxHeight = limit))
+        layout(placed.width, placed.height) { placed.place(0, 0) }
+    }
 
 /**
  * Production adaptive modal sheet wrapper delegating to [AdaptiveActionSheet]:

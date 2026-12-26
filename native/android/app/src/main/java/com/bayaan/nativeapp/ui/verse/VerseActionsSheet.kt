@@ -1,64 +1,46 @@
 package com.bayaan.nativeapp.ui.verse
 
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
 import androidx.activity.compose.BackHandler
+import com.bayaan.nativeapp.ui.share.InlineShareCardStudio
+import com.bayaan.nativeapp.share.toShareCardContent
+import com.bayaan.nativeapp.share.StudioShareCardPresenter
+import com.bayaan.nativeapp.share.ShareCardTheme
+import com.bayaan.nativeapp.core.ShareCardPresentationRequest
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.material3.Text
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.RemoveCircleOutline
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Translate
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ModalBottomSheetProperties
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -69,14 +51,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.bayaan.core.ffi.FfiEngineEvent
 import com.bayaan.nativeapp.core.BayaanApplication
 import com.bayaan.nativeapp.core.BayaanRepository
 import com.bayaan.nativeapp.core.LocalShareCardPresenter
@@ -88,58 +66,46 @@ import com.bayaan.nativeapp.core.model.VerseKey
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.ui.components.AdaptiveActionSheet
 import com.bayaan.nativeapp.ui.components.AdaptiveSheetMetrics
-import com.bayaan.nativeapp.ui.components.BayaanMushafIcons
 import com.bayaan.nativeapp.ui.components.TabletSheetPresentation
-import com.bayaan.nativeapp.ui.components.icons.BayaanIcon
-import com.bayaan.nativeapp.ui.components.icons.BayaanIconImage
+import com.bayaan.nativeapp.ui.components.clearOfStatusBar
+import com.bayaan.nativeapp.ui.components.rememberIsTabletSheet
+import com.bayaan.nativeapp.ui.components.skipLayoutWithoutRoom
+import com.bayaan.nativeapp.ui.mushaf.EngineUnitMarksSource
+import com.bayaan.nativeapp.ui.mushaf.MushafTextWeight
 import com.bayaan.nativeapp.ui.mushaf.mushafSheetTopBorder
-import com.bayaan.nativeapp.ui.study.AyahThemesStudyTab
-import com.bayaan.nativeapp.ui.study.CopyFormatPreset
-import com.bayaan.nativeapp.ui.study.GharibStudyTab
-import com.bayaan.nativeapp.ui.study.HighlightSwatchOption
-import com.bayaan.nativeapp.ui.study.RasmStudyTab
-import com.bayaan.nativeapp.ui.study.ReadingsStudyTab
-import com.bayaan.nativeapp.ui.study.RootExplorerStudyTab
-import com.bayaan.nativeapp.ui.study.RustTajweedFormatter
-import com.bayaan.nativeapp.ui.study.SharedPhrasesStudyTab
-import com.bayaan.nativeapp.ui.study.SimilarVersesStudyTab
-import com.bayaan.nativeapp.ui.study.StudyCard
-import com.bayaan.nativeapp.ui.study.StudyHighlightPalette
-import com.bayaan.nativeapp.ui.study.StudyPalette
-import com.bayaan.nativeapp.ui.study.TafseerStudyTab
-import com.bayaan.nativeapp.ui.study.TajweedColorSpan
-import com.bayaan.nativeapp.ui.study.TranslationStudyTab
-import com.bayaan.nativeapp.ui.study.VerseClipboardFormatter
 import com.bayaan.nativeapp.ui.study.VerseSheetScreen
 import com.bayaan.nativeapp.ui.study.VerseStudyGateway
 import com.bayaan.nativeapp.ui.study.VerseStudyStateController
-import com.bayaan.nativeapp.ui.study.VerseStudyUiState
-import com.bayaan.nativeapp.ui.study.WordByWordStudyTab
-import com.bayaan.nativeapp.ui.study.WordStudyTab
-import com.bayaan.nativeapp.ui.study.rememberStudyArabicFontFamily
+import com.bayaan.nativeapp.ui.study.WordStudyInternalTab
+import com.bayaan.nativeapp.ui.study.localizeDigits
+import com.bayaan.nativeapp.ui.study.studyArabicScript
+import com.bayaan.nativeapp.ui.study.StudyPalette
 import com.bayaan.nativeapp.ui.study.studyPaletteFor
 import com.bayaan.nativeapp.ui.theme.Bayaan
 import com.bayaan.nativeapp.ui.theme.BayaanColors
+import com.bayaan.nativeapp.ui.theme.BayaanSemantic
+import com.bayaan.nativeapp.ui.theme.DialogSystemBars
 import com.bayaan.nativeapp.ui.theme.LocalBayaanColors
 import com.bayaan.nativeapp.ui.theme.ReadingThemeSpec
+import com.bayaan.nativeapp.ui.theme.windowDp
 import kotlinx.coroutines.launch
 
 /**
  * 1:1 `origin/develop@e7495f2e` `VerseActionsSheet` (`components/sheets/VerseActionsSheet.tsx`)
  * built natively in Jetpack Compose Material 3:
  *
- * - **Material 3 bottom sheet chrome**: `20dp` top corners, `theme.background`, `0.50` scrim,
+ * - **Material 3 bottom sheet chrome**: `20dp` top corners, `theme.background`, `0.30` scrim,
  *   drag indicator (`40dp x 2.5dp`, `text @ 30%`) on the Actions Hub collapsing to `0dp` on
  *   sub-screens, and tablet clamping (`560dp` max width / `760dp` max height).
  * - **Grouped vertical cards Actions Hub** (4 cards: LISTEN, STUDY, EXPLORE, SHARE — NOT a
  *   generic button grid; ZERO Bookmark Folders; ZERO RFC-018 Community Reflections).
  * - **Exact Android Back-button stepping**:
- *   `ROOT_SEARCH -> WORD_STUDY -> (WORD_BY_WORD if opened from WBW) -> MENU (Hub) -> close`.
+ *   `ROOT_SEARCH -> WORD_STUDY (or WORD_BY_WORD, where the root was tapped) -> MENU (Hub) -> close`.
  * - **All 11 Study sub-screens** loaded lazily & cancellably (`FfiCancellationToken`) from Rust:
  *   Translations, Tafseer, Word by Word, Word Study (`'words'` & lazy `'books'` I'rab), Gharib,
  *   Rasm (UTF-16 `[markFrom, markTo)`), distinct `similar` & distinct `phrases` (Mutashabihat),
  *   Ayah Themes, Qira'at / 8 Rewayat Readings, Root Explorer (`searchRootById`), and Note /
- *   Highlight / Copy / Share (`ShareCardPresenter` seam).
+ *   Highlight / Share (`ShareCardPresenter` seam). Copy is one tap, as in RN.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -156,6 +122,12 @@ fun VerseActionsSheet(
     initialScreen: VerseSheetScreen? = null,
     wordStudyOnly: Boolean = false,
     selectionVerseKeys: List<VerseKey> = listOf(verseKey),
+    /**
+     * The selected verses in [rewayah]'s own numbering (`"2:253"`), which [selectionVerseKeys]
+     * cannot say for a verse that is part of a Hafs verse. Without them the sheet acts on every
+     * verse of the rewayah holding words of [selectionVerseKeys].
+     */
+    selectionUnitKeys: List<String> = emptyList(),
     rewayah: RewayahId? = null,
     readingTheme: ReadingThemeSpec? = null,
     selectedTranslationIds: List<String> = emptyList(),
@@ -167,16 +139,20 @@ fun VerseActionsSheet(
     onRepeatVerse: ((VerseKey) -> Unit)? = null,
     onPlayWordAudio: ((VerseKey, Int, String) -> Unit)? = null,
     onOpenContentSettings: (() -> Unit)? = null,
+    /** How thick the reader draws the mushaf's words. */
+    arabicTextWeight: MushafTextWeight = MushafTextWeight.NORMAL,
+    /** Opens a verse on some of its words, by mushaf slot of the Hafs verse (root search results). */
+    onJumpToWords: ((VerseKey, Set<Int>) -> Unit)? = null,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    val view = LocalView.current
+    var isPreparingCopy by remember { mutableStateOf(false) }
+    var shareRequest by remember(verseKey, selectionVerseKeys) { mutableStateOf<ShareCardPresentationRequest?>(null) }
     val configuration = LocalConfiguration.current
     val screenHeightDp = configuration.screenHeightDp
-    val isTablet = AdaptiveSheetMetrics.isTabletWindow(
-        widthDp = configuration.screenWidthDp,
-        heightDp = configuration.screenHeightDp,
-    )
+    val isTablet = rememberIsTabletSheet()
     val strings = LocalBayaanStrings.current
     val bayaanColors = Bayaan.colors
     val prefs by repository.observePreferences().collectAsStateWithLifecycle()
@@ -192,9 +168,17 @@ fun VerseActionsSheet(
             ?: localSharePresenter
     }
 
+    val unitMarksSource = remember(context) {
+        EngineUnitMarksSource { (context.applicationContext as? BayaanApplication)?.nativeEngine?.engine }
+    }
+    val analyticsEvents = remember(context) {
+        { (context.applicationContext as? BayaanApplication)?.analyticsCoordinator?.events }
+    }
+
     val controller = remember(
         verseKey,
         selectionVerseKeys,
+        selectionUnitKeys,
         initialWordPosition,
         initialScreen,
         resolvedRewayah,
@@ -208,11 +192,14 @@ fun VerseActionsSheet(
                 initialWordPosition = initialWordPosition,
                 initialSelectedTranslationIds = selectedTranslationIds,
                 initialSelectionVerseKeys = selectionVerseKeys,
+                initialUnitKeys = selectionUnitKeys,
                 initialRewayah = resolvedRewayah,
                 initialScreen = initialScreen,
                 wordStudyOnly = wordStudyOnly,
                 repository = repository,
                 gateway = studyGateway,
+                analytics = analyticsEvents,
+                unitMarksSource = unitMarksSource,
             )
         } else {
             VerseStudyStateController(
@@ -220,10 +207,13 @@ fun VerseActionsSheet(
                 initialWordPosition = initialWordPosition,
                 initialSelectedTranslationIds = selectedTranslationIds,
                 initialSelectionVerseKeys = selectionVerseKeys,
+                initialUnitKeys = selectionUnitKeys,
                 initialRewayah = resolvedRewayah,
                 initialScreen = initialScreen,
                 wordStudyOnly = wordStudyOnly,
                 repository = repository,
+                analytics = analyticsEvents,
+                unitMarksSource = unitMarksSource,
             )
         }
     }
@@ -233,8 +223,14 @@ fun VerseActionsSheet(
         onDispose { controller.cancelAll() }
     }
 
+    val viewedTranslation = studyState.selectedTranslationIds.firstOrNull()
+        .takeIf { studyState.activeScreen == VerseSheetScreen.TRANSLATION }
+    LaunchedEffect(controller, viewedTranslation) {
+        if (viewedTranslation != null) controller.trackTranslationViewed()
+    }
+
     // Lightweight Hub load on verse/script/rewayah/language change
-    LaunchedEffect(verseKey, prefs.mushafScript, resolvedRewayah, prefs.language) {
+    LaunchedEffect(controller, verseKey, prefs.mushafScript, resolvedRewayah, prefs.language) {
         controller.loadForVerse(
             verseKey = verseKey,
             script = prefs.mushafScript,
@@ -244,11 +240,31 @@ fun VerseActionsSheet(
     }
 
     // Lazy per-sub-screen Rust loading whenever the user opens a sub-screen or switches to I'rab books
-    LaunchedEffect(studyState.activeScreen, studyState.wordStudyTab, studyState.verseKey) {
+    LaunchedEffect(controller, studyState.activeScreen, studyState.wordStudyTab, studyState.verseKey) {
         controller.loadActiveScreenIfNeeded(studyState.activeScreen)
+    }
+    LaunchedEffect(controller, repository) {
+        repository.engineEvents.collect { if (it is FfiEngineEvent.AssetsHydrated) controller.reloadForNewFiles() }
     }
 
     val activeVerseKey = studyState.verseKey
+    val studyRewayahLabel = controller.rewayahShortLabel(studyState.rewayah, strings.isRtl)
+    val rangeLabel = strings.localizeDigits(studyState.rangeLabel)
+    val allahNameColor = prefs.allahNameHighlightColorKey?.let { key ->
+        val option = remember(repository, key) {
+            repository.getAllahNameHighlightOptions().firstOrNull { it.key.equals(key, ignoreCase = true) }
+        }
+        if (option != null) {
+            Color(if (palette.isDark) option.darkArgb.toInt() else option.lightArgb.toInt())
+        } else {
+            BayaanSemantic.AllahHighlight.fromId(key).color(palette.isDark)
+        }
+    }
+    val findAllahNames: (String) -> List<IntRange> = remember(repository) {
+        { text ->
+            repository.findTextAllahNameSpans(text).map { it.startChar.toInt() until it.endChar.toInt() }
+        }
+    }
     val effectiveIsBookmarked = if (!studyState.annotationsHydrated && activeVerseKey == verseKey) {
         isBookmarked
     } else {
@@ -269,15 +285,43 @@ fun VerseActionsSheet(
     }
 
     val maxSubScreenHeight = if (isTablet) {
-        (AdaptiveSheetMetrics.SheetMaxHeight - 40.dp).coerceAtMost((screenHeightDp * 0.85f).dp)
+        (AdaptiveSheetMetrics.SheetMaxHeight - 40.dp).coerceAtMost(windowDp(screenHeightDp * 0.85f))
     } else {
-        (screenHeightDp * 0.85f).dp.coerceAtLeast(360.dp)
+        windowDp(screenHeightDp * 0.85f).coerceAtLeast(360.dp)
     }
-    val showDragHandle = studyState.activeScreen == VerseSheetScreen.MENU && !studyState.wordStudyOnly
+    val isSubPage = shareRequest != null || studyState.activeScreen != VerseSheetScreen.MENU || studyState.wordStudyOnly
+    val showDragHandle = !isSubPage
+    val stepBack: () -> Unit = {
+        if (shareRequest != null) {
+            shareRequest = null
+        } else if (!controller.navigateBack()) {
+            onDismiss()
+        }
+    }
+    val sheetColors = remember(bayaanColors, readingTheme) {
+        if (readingTheme != null && readingTheme.id != bayaanColors.readingTheme.id) {
+            BayaanColors.of(readingTheme = readingTheme, accent = bayaanColors.accentChoice)
+        } else {
+            bayaanColors
+        }
+    }
     val sheetShape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
 
     val sheetContent: @Composable () -> Unit = {
-        AnimatedContent(
+        val shared = shareRequest
+        val studioPresenter = resolvedSharePresenter as? StudioShareCardPresenter
+        if (shared != null && studioPresenter != null) {
+            CompositionLocalProvider(LocalBayaanColors provides sheetColors) {
+                ShareSubPage(
+                    request = shared,
+                    presenter = studioPresenter,
+                    palette = palette,
+                    height = maxSubScreenHeight,
+                    onBack = stepBack,
+                    onDone = onDismiss,
+                )
+            }
+        } else AnimatedContent(
             targetState = studyState.activeScreen,
             transitionSpec = {
                 fadeIn(animationSpec = tween(250)) togetherWith
@@ -286,19 +330,23 @@ fun VerseActionsSheet(
             label = "verse_actions_drill_in",
         ) { screen ->
             if (screen == VerseSheetScreen.MENU && !studyState.wordStudyOnly) {
-                Box(modifier = Modifier.padding(bottom = if (isTablet) 8.dp else 24.dp)) {
+                Box(modifier = Modifier.padding(bottom = if (isTablet) 18.dp else 48.dp)) {
                     VerseActionsHub(
                             studyState = studyState,
+                            rangeLabel = rangeLabel,
                             surahName = surahDisplayName,
                             isBookmarked = effectiveIsBookmarked,
                             activeHighlight = effectiveHighlight,
-                            rewayahShortLabel = controller.rewayahShortLabel(studyState.rewayah, strings.isRtl),
+                            rewayahShortLabel = studyRewayahLabel,
                             palette = palette,
+                            isPreparingCopy = isPreparingCopy,
                             onPlay = {
+                                view.lightTap()
                                 onPlayVerse()
                                 onDismiss()
                             },
                             onRepeat = {
+                                view.lightTap()
                                 if (onRepeatVerse != null) {
                                     onRepeatVerse(activeVerseKey)
                                 } else {
@@ -307,13 +355,18 @@ fun VerseActionsSheet(
                                 onDismiss()
                             },
                             onToggleBookmark = {
+                                view.lightTap()
                                 scope.launch {
-                                    controller.toggleBookmark(pageNumber = pageNumber)
+                                    val wasBookmarked = controller.state.value.isBookmarked
+                                    if (controller.toggleBookmark(pageNumber = pageNumber) == wasBookmarked) {
+                                        context.showNothingSaved(strings)
+                                    }
                                     onDismiss()
                                 }
                             },
                             onHighlight = {
                                 if (effectiveHighlight != null) {
+                                    view.lightTap()
                                     scope.launch {
                                         controller.clearHighlight(effectiveHighlight.id)
                                         onDismiss()
@@ -325,16 +378,49 @@ fun VerseActionsSheet(
                             onHighlightPicker = { controller.openScreen(VerseSheetScreen.HIGHLIGHT) },
                             onNote = { controller.openScreen(VerseSheetScreen.NOTE) },
                             onOpenScreen = { target -> controller.openScreen(target) },
-                            onCopy = { controller.openScreen(VerseSheetScreen.COPY) },
+                            onCopy = {
+                                if (!isPreparingCopy) {
+                                    view.lightTap()
+                                    isPreparingCopy = true
+                                    scope.launch {
+                                        try {
+                                            controller.ensureCopyContextLoaded()
+                                            val problem = controller.state.value.selectionProblem
+                                            if (problem == null) {
+                                                copyPlainTextToClipboard(
+                                                    context,
+                                                    controller.formatForClipboard(isArabicUi = strings.isRtl),
+                                                )
+                                                onDismiss()
+                                            } else {
+                                                context.showSelectionProblem(problem, "copied", studyRewayahLabel, strings)
+                                            }
+                                        } finally {
+                                            isPreparingCopy = false
+                                        }
+                                    }
+                                }
+                            },
                             onShare = {
+                                view.lightTap()
                                 scope.launch {
-                                    controller.ensureTranslationsLoaded()
+                                    controller.ensureCopyContextLoaded()
+                                    val problem = controller.state.value.selectionProblem
+                                    if (problem != null) {
+                                        context.showSelectionProblem(problem, "shared", studyRewayahLabel, strings)
+                                        return@launch
+                                    }
                                     val request = controller.makeShareCardRequest(
                                         readingThemeId = palette.readingThemeId,
                                         isArabicUi = strings.isRtl,
                                     )
-                                    resolvedSharePresenter.presentShare(request)
-                                    onDismiss()
+                                    // The studio is a page of this sheet, as in RN; other presenters take over.
+                                    if (resolvedSharePresenter is StudioShareCardPresenter) {
+                                        shareRequest = request
+                                    } else {
+                                        resolvedSharePresenter.presentShare(request)
+                                        onDismiss()
+                                    }
                                 }
                             },
                         )
@@ -343,23 +429,15 @@ fun VerseActionsSheet(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(
-                                min = if (screen.isFullHeight) 360.dp else 240.dp,
-                                max = maxSubScreenHeight,
-                            ),
+                            .height(maxSubScreenHeight),
                     ) {
                         // Top < Back header row (exact `VerseActionsSheet.tsx` backRowContainer)
                         SubScreenBackHeader(
-                            screen = screen,
-                            verseRefLabel = studyState.rangeLabel,
+                            title = strings.get(screen.titleKey, screen.fallbackTitle),
                             palette = palette,
                             showContentSettings = onOpenContentSettings != null &&
                                 (screen == VerseSheetScreen.TRANSLATION || screen == VerseSheetScreen.TAFSEER),
-                            onBack = {
-                                if (!controller.navigateBack()) {
-                                    onDismiss()
-                                }
-                            },
+                            onBack = stepBack,
                             onOpenContentSettings = {
                                 onDismiss()
                                 onOpenContentSettings?.invoke()
@@ -376,346 +454,102 @@ fun VerseActionsSheet(
                                 CircularProgressIndicator(color = palette.accent)
                             }
                         } else {
+                            // Another page or another tafsir starts at its top.
+                            val scrollState = key(studyState.verseKey, studyState.unitKeys, studyState.selectedTafseerId) {
+                                rememberScrollState()
+                            }
                             Column(
                                 modifier = Modifier
-                                    .weight(1f, fill = false)
+                                    .weight(1f)
                                     .fillMaxWidth()
-                                    .verticalScroll(rememberScrollState())
+                                    .verticalScroll(scrollState)
                                     .padding(bottom = 24.dp),
-                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(
+                                    if (screen == VerseSheetScreen.HIGHLIGHT || screen == VerseSheetScreen.NOTE) {
+                                        14.dp
+                                    } else {
+                                        12.dp
+                                    },
+                                ),
                             ) {
-                                // Arabic verse preview colored strictly via Rust `analyzeTextTajweedSpans`
+                                // Arabic verse preview, as the reader draws the verse
                                 val showPreviewBox = studyState.arabicText.isNotBlank() &&
                                     screen != VerseSheetScreen.WORD_BY_WORD &&
                                     screen != VerseSheetScreen.WORD_STUDY &&
-                                    screen != VerseSheetScreen.ROOT_SEARCH
+                                    screen != VerseSheetScreen.ROOT_SEARCH &&
+                                    screen != VerseSheetScreen.AYAH_THEMES &&
+                                    screen != VerseSheetScreen.SIMILAR_VERSES &&
+                                    screen != VerseSheetScreen.SHARED_PHRASES
+                                // Translation and tafsir head the plain verse with its number.
+                                val isPassage = screen == VerseSheetScreen.TRANSLATION ||
+                                    screen == VerseSheetScreen.TAFSEER
+                                if (isPassage) PassageBadge(label = rangeLabel, palette = palette)
                                 if (showPreviewBox) {
-                                    val tajweedSpans = remember(
-                                        activeVerseKey,
-                                        studyState.arabicText,
-                                        tajweedEnabled,
-                                        studyState.rewayah,
-                                        palette.isDark,
-                                    ) {
-                                        if (tajweedEnabled && studyState.rewayah == RewayahId.HAFS) {
-                                            controller.verseTajweedSpans(
-                                                verseKey = activeVerseKey,
-                                                text = studyState.arabicText,
-                                                isDarkMode = palette.isDark,
-                                            )
-                                        } else {
-                                            emptyList()
-                                        }
-                                    }
                                     VerseArabicPreviewBox(
                                         arabicText = studyState.arabicText,
-                                        tajweedSpans = tajweedSpans,
+                                        tajweedSpans = studyState.arabicTajweed.forTheme(palette.isDark),
                                         tajweedEnabled = tajweedEnabled,
                                         rewayah = studyState.rewayah,
                                         palette = palette,
+                                        script = studyArabicScript(prefs.mushafScript, studyState.rewayah),
+                                        textWeight = arabicTextWeight,
+                                        allahNameColor = allahNameColor,
+                                        findAllahNames = findAllahNames,
+                                        isBoxed = !isPassage,
                                     )
                                 }
 
-                                when (screen) {
-                                    VerseSheetScreen.HIGHLIGHT -> HighlightSubScreen(
-                                        activeHighlight = effectiveHighlight,
-                                        swatches = studyState.highlightSwatches,
-                                        palette = palette,
-                                        onSelectColor = { hex ->
-                                            scope.launch {
-                                                controller.setHighlightColor(hex)
-                                                onDismiss()
-                                            }
-                                        },
-                                        onRemoveHighlight = { id ->
-                                            scope.launch {
-                                                controller.clearHighlight(id)
-                                                onDismiss()
-                                            }
-                                        },
-                                    )
-
-                                    VerseSheetScreen.NOTE -> PersonalNoteSubScreen(
-                                        noteDraft = studyState.noteDraft,
-                                        hasExisting = studyState.existingNote != null,
-                                        rangeLabel = if (studyState.isRange) studyState.rangeLabel else null,
-                                        palette = palette,
-                                        onDraftChange = controller::updateNoteDraft,
-                                        onSave = {
-                                            scope.launch {
-                                                controller.saveNote()
-                                                onDismiss()
-                                            }
-                                        },
-                                        onDelete = {
-                                            scope.launch {
-                                                controller.deleteNote()
-                                                onDismiss()
-                                            }
-                                        },
-                                    )
-
-                                    VerseSheetScreen.COPY -> CopyVerseSubScreen(
+                                if (screen == VerseSheetScreen.WORD_BY_WORD ||
+                                    screen == VerseSheetScreen.WORD_STUDY ||
+                                    screen == VerseSheetScreen.GHARIB ||
+                                    screen == VerseSheetScreen.RASM ||
+                                    screen == VerseSheetScreen.READINGS
+                                ) {
+                                    WordVersePicker(
                                         studyState = studyState,
-                                        rewayah = studyState.rewayah,
-                                        rewayahLabel = controller.rewayahShortLabel(studyState.rewayah, strings.isRtl),
                                         palette = palette,
-                                        onCopyText = { textToCopy ->
-                                            copyPlainTextToClipboard(context, textToCopy)
-                                            onDismiss()
-                                        },
+                                        onSelect = { key -> scope.launch { controller.selectWordVerse(key) } },
                                     )
-
-                                    VerseSheetScreen.TRANSLATION -> TranslationStudyTab(
-                                        translations = studyState.translations,
-                                        availableEditions = studyState.availableTranslations,
-                                        selectedEditionIds = studyState.selectedTranslationIds,
-                                        fontScale = studyState.fontScale,
-                                        palette = palette,
-                                        isLoading = studyState.isLoadingTranslations,
-                                        onFontScaleChange = controller::setFontScale,
-                                        onToggleEdition = { id ->
-                                            onToggleTranslationEdition?.invoke(id)
-                                            scope.launch { controller.toggleTranslationEdition(id) }
-                                        },
-                                        onReorderEdition = { from, to ->
-                                            onReorderTranslationEdition?.invoke(from, to)
-                                            scope.launch { controller.reorderTranslationEdition(from, to) }
-                                        },
-                                    )
-
-                                    VerseSheetScreen.TAFSEER -> TafseerStudyTab(
-                                        tafseer = studyState.tafseer,
-                                        availableTafaseer = studyState.availableTafaseer,
-                                        selectedTafseerId = studyState.selectedTafseerId,
-                                        fontScale = studyState.fontScale,
-                                        palette = palette,
-                                        isLoading = studyState.isLoadingTafseer,
-                                        onSelectTafseer = { id ->
-                                            scope.launch { controller.selectTafseerEdition(id) }
-                                        },
-                                        onFontScaleChange = controller::setFontScale,
-                                    )
-
-                                    VerseSheetScreen.WORD_BY_WORD -> WordByWordStudyTab(
-                                        verseKey = activeVerseKey,
-                                        words = studyState.wbwWords,
-                                        wordStudy = studyState.wordStudy,
-                                        rewayah = studyState.rewayah,
-                                        language = prefs.language,
-                                        tajweedEnabled = tajweedEnabled,
-                                        fontScale = studyState.fontScale,
-                                        palette = palette,
-                                        initialSelectedPosition = studyState.selectedWordPosition,
-                                        isLoading = studyState.isLoadingWbw,
-                                        rewayahShortLabel = controller.rewayahShortLabel(studyState.rewayah, strings.isRtl),
-                                        resolveWordAudioUrl = { word -> controller.resolveWordAudioUrl(word) },
-                                        tajweedSpansProvider = { word ->
-                                            controller.wordTajweedSpans(word, palette.isDark)
-                                        },
-                                        onPlayWordAudio = { word, url ->
-                                            if (onPlayWordAudio != null) {
-                                                onPlayWordAudio(word.verseKey, word.position, url)
-                                            } else {
-                                                scope.launch {
-                                                    runCatching {
-                                                        repository.audioPlayWord(
-                                                            verseKey = word.verseKey,
-                                                            wordPosition = word.position,
-                                                            urlOverride = url,
-                                                        )
-                                                    }
-                                                }
-                                            }
-                                        },
-                                        onOpenWordDetail = { pos ->
-                                            controller.openScreen(
-                                                screen = VerseSheetScreen.WORD_STUDY,
-                                                wordPosition = pos,
-                                                fromWbw = true,
-                                            )
-                                        },
-                                        onOpenRootSearch = { rootText, lemma ->
-                                            scope.launch {
-                                                controller.openRootSearch(rootText, lemma)
-                                            }
-                                        },
-                                    )
-
-                                    VerseSheetScreen.WORD_STUDY -> WordStudyTab(
-                                        verseKey = activeVerseKey,
-                                        rewayah = studyState.rewayah,
-                                        activeTab = studyState.wordStudyTab,
-                                        showAllWords = studyState.wordStudyShowAll,
-                                        words = studyState.wbwWords,
-                                        wordStudy = studyState.wordStudy,
-                                        booksTab = studyState.wordStudyBooksTab,
-                                        rewayahReadings = studyState.rewayahReadings,
-                                        gharibSources = studyState.gharibSources,
-                                        rasmSources = studyState.rasmSources,
-                                        selectedWordPosition = studyState.selectedWordPosition,
-                                        language = prefs.language,
-                                        tajweedEnabled = tajweedEnabled,
-                                        fontScale = studyState.fontScale,
-                                        palette = palette,
-                                        isLoadingWords = studyState.isLoadingWordStudyWords,
-                                        isLoadingBooks = studyState.isLoadingWordStudyBooks,
-                                        rewayahShortLabel = { rw -> controller.rewayahShortLabel(rw, strings.isRtl) },
-                                        resolveWordAudioUrl = { word -> controller.resolveWordAudioUrl(word) },
-                                        tajweedSpansProvider = { word ->
-                                            controller.wordTajweedSpans(word, palette.isDark)
-                                        },
-                                        onSelectTab = controller::selectWordStudyTab,
-                                        onToggleShowAll = controller::setWordStudyShowAll,
-                                        onSelectWord = controller::selectWord,
-                                        onPlayWordAudio = { word, url ->
-                                            if (onPlayWordAudio != null) {
-                                                onPlayWordAudio(word.verseKey, word.position, url)
-                                            } else {
-                                                scope.launch {
-                                                    runCatching {
-                                                        repository.audioPlayWord(
-                                                            verseKey = word.verseKey,
-                                                            wordPosition = word.position,
-                                                            urlOverride = url,
-                                                        )
-                                                    }
-                                                }
-                                            }
-                                        },
-                                        onOpenRootSearch = { rootText, lemma ->
-                                            scope.launch {
-                                                controller.openRootSearch(rootText, lemma)
-                                            }
-                                        },
-                                        onOpenReadingsScreen = if (!studyState.wordStudyOnly) {
-                                            {
-                                                controller.openScreen(
-                                                    screen = VerseSheetScreen.READINGS,
-                                                    returnTo = VerseSheetScreen.WORD_STUDY,
-                                                )
-                                            }
-                                        } else {
-                                            null
-                                        },
-                                        onOpenGharibScreen = if (!studyState.wordStudyOnly) {
-                                            {
-                                                controller.openScreen(
-                                                    screen = VerseSheetScreen.GHARIB,
-                                                    returnTo = VerseSheetScreen.WORD_STUDY,
-                                                )
-                                            }
-                                        } else {
-                                            null
-                                        },
-                                        onOpenRasmScreen = if (!studyState.wordStudyOnly) {
-                                            {
-                                                controller.openScreen(
-                                                    screen = VerseSheetScreen.RASM,
-                                                    returnTo = VerseSheetScreen.WORD_STUDY,
-                                                )
-                                            }
-                                        } else {
-                                            null
-                                        },
-                                    )
-
-                                    VerseSheetScreen.GHARIB -> GharibStudyTab(
-                                        bundle = studyState.wordStudy,
-                                        sources = studyState.gharibSources,
-                                        palette = palette,
-                                        fontScale = studyState.fontScale,
-                                        isLoading = studyState.isLoadingGharib,
-                                    )
-
-                                    VerseSheetScreen.RASM -> RasmStudyTab(
-                                        bundle = studyState.wordStudy,
-                                        sources = studyState.rasmSources,
-                                        palette = palette,
-                                        fontScale = studyState.fontScale,
-                                        isLoading = studyState.isLoadingRasm,
-                                    )
-
-                                    VerseSheetScreen.READINGS -> ReadingsStudyTab(
-                                        verseKey = activeVerseKey,
-                                        readings = studyState.rewayahReadings,
-                                        currentRewayah = studyState.rewayah,
-                                        palette = palette,
-                                        fontScale = studyState.fontScale,
-                                        isLoading = studyState.isLoadingReadings,
-                                        rewayahShortLabel = { rw -> controller.rewayahShortLabel(rw, strings.isRtl) },
-                                    )
-
-                                    VerseSheetScreen.SIMILAR_VERSES -> SimilarVersesStudyTab(
-                                        sourceVerseKey = activeVerseKey,
-                                        matches = studyState.similarMatches,
-                                        verseArabicPreviews = studyState.similarArabicPreviews,
-                                        rewayah = studyState.rewayah,
-                                        tajweedEnabled = tajweedEnabled,
-                                        palette = palette,
-                                        isLoading = studyState.isLoadingSimilar,
-                                        onJumpToVerse = { target ->
-                                            onDismiss()
-                                            onJumpToVerse(target)
-                                        },
-                                    )
-
-                                    VerseSheetScreen.SHARED_PHRASES -> SharedPhrasesStudyTab(
-                                        sourceVerseKey = activeVerseKey,
-                                        sourceArabicText = studyState.arabicText,
-                                        sourceWbwWords = studyState.wbwWords,
-                                        phraseGroups = studyState.sharedPhraseGroups,
-                                        verseArabicPreviews = studyState.similarArabicPreviews,
-                                        rewayah = studyState.rewayah,
-                                        tajweedEnabled = tajweedEnabled,
-                                        palette = palette,
-                                        isLoading = studyState.isLoadingSharedPhrases,
-                                        onJumpToVerse = { target ->
-                                            onDismiss()
-                                            onJumpToVerse(target)
-                                        },
-                                    )
-
-                                    VerseSheetScreen.AYAH_THEMES -> AyahThemesStudyTab(
-                                        themes = studyState.ayahThemes,
-                                        palette = palette,
-                                        isLoading = studyState.isLoadingAyahThemes,
-                                        onJumpToVerse = { target ->
-                                            onDismiss()
-                                            onJumpToVerse(target)
-                                        },
-                                    )
-
-                                    VerseSheetScreen.ROOT_SEARCH -> RootExplorerStudyTab(
-                                        target = studyState.rootTarget,
-                                        result = studyState.rootSearchResult,
-                                        selectedLemmaId = studyState.selectedRootLemmaId,
-                                        arabicPreviews = studyState.rootArabicPreviews,
-                                        rewayah = studyState.rewayah,
-                                        tajweedEnabled = tajweedEnabled,
-                                        palette = palette,
-                                        isLoading = studyState.isLoadingRootSearch,
-                                        onSelectLemma = { lemmaId ->
-                                            scope.launch { controller.filterRootByLemmaId(lemmaId) }
-                                        },
-                                        onRequestMorePreviews = { keys ->
-                                            scope.launch { controller.ensureRootPreviewsFor(keys) }
-                                        },
-                                        onJumpToVerse = { target ->
-                                            onDismiss()
-                                            onJumpToVerse(target)
-                                        },
-                                    )
-
-                                    VerseSheetScreen.MENU -> Unit
                                 }
+
+                                val ownWordRange = studyState.ownWordRange(studyState.activeWordVerse)
+                                    .takeIf { it != 1..Int.MAX_VALUE }
+
+                                VerseSubScreenContent(
+                                    screen = screen,
+                                    studyState = studyState,
+                                    controller = controller,
+                                    repository = repository,
+                                    prefs = prefs,
+                                    palette = palette,
+                                    strings = strings,
+                                    context = context,
+                                    scope = scope,
+                                    activeVerseKey = activeVerseKey,
+                                    effectiveHighlight = effectiveHighlight,
+                                    rangeLabel = rangeLabel,
+                                    studyRewayahLabel = studyRewayahLabel,
+                                    ownWordRange = ownWordRange,
+                                    allahNameColor = allahNameColor,
+                                    findAllahNames = findAllahNames,
+                                    tajweedEnabled = tajweedEnabled,
+                                    onDismiss = onDismiss,
+                                    onJumpToVerse = onJumpToVerse,
+                                    onJumpToWords = onJumpToWords,
+                                    onToggleTranslationEdition = onToggleTranslationEdition,
+                                    onReorderTranslationEdition = onReorderTranslationEdition,
+                                    onPlayWordAudio = onPlayWordAudio,
+                                    onOpenContentSettings = onOpenContentSettings,
+                                )
                             }
 
                             // Prev / Next verse stepper footer on Translation & Tafseer screens
                             if (screen == VerseSheetScreen.TRANSLATION || screen == VerseSheetScreen.TAFSEER) {
                                 Spacer(modifier = Modifier.height(10.dp))
                                 VerseStepperFooter(
-                                    currentVerseKey = activeVerseKey,
+                                    verseLabel = rangeLabel,
+                                    hasPrev = studyState.hasPreviousVerse,
+                                    hasNext = studyState.hasNextVerse,
                                     palette = palette,
                                     onPrevious = {
                                         scope.launch { controller.stepToAdjacentVerse(-1) }
@@ -728,34 +562,17 @@ fun VerseActionsSheet(
 
                             // Pinned bottom Word Stepper footer on Word Study (`WordStudyContent.tsx:612-639,932-962`)
                             if (screen == VerseSheetScreen.WORD_STUDY &&
-                                studyState.wordStudyTab == com.bayaan.nativeapp.ui.study.WordStudyInternalTab.WORDS &&
+                                studyState.wordStudyTab == WordStudyInternalTab.WORDS &&
                                 !studyState.wordStudyShowAll
                             ) {
-                                val orderedWordPositions = remember(studyState.wbwWords, studyState.wordStudy) {
-                                    val fromWbw = studyState.wbwWords.map { it.position }
-                                    if (fromWbw.isNotEmpty()) {
-                                        fromWbw
-                                    } else {
-                                        studyState.wordStudy?.irabWords?.map { it.position }?.distinct()?.sorted().orEmpty()
-                                    }
-                                }
-                                if (orderedWordPositions.size > 1) {
-                                    val focusedPos = studyState.selectedWordPosition
-                                        ?.takeIf { it in orderedWordPositions }
-                                        ?: orderedWordPositions.first()
-                                    val currentIdx = orderedWordPositions.indexOf(focusedPos).coerceAtLeast(0)
+                                val totalWords = studyState.wordSequence.size
+                                if (totalWords > 1) {
                                     WordStudyPinnedStepperFooter(
-                                        currentIndex = currentIdx,
-                                        totalWords = orderedWordPositions.size,
+                                        currentIndex = studyState.wordIndex,
+                                        totalWords = totalWords,
                                         palette = palette,
-                                        onPreviousWord = {
-                                            val prevPos = orderedWordPositions.getOrNull(currentIdx - 1)
-                                            if (prevPos != null) controller.selectWord(prevPos)
-                                        },
-                                        onNextWord = {
-                                            val nextPos = orderedWordPositions.getOrNull(currentIdx + 1)
-                                            if (nextPos != null) controller.selectWord(nextPos)
-                                        },
+                                        onPreviousWord = { scope.launch { controller.stepWord(-1) } },
+                                        onNextWord = { scope.launch { controller.stepWord(1) } },
                                     )
                                 }
                             }
@@ -766,31 +583,22 @@ fun VerseActionsSheet(
     }
 
     if (isTablet) {
-        val tabletColors = remember(bayaanColors, readingTheme) {
-            if (readingTheme != null && readingTheme.id != bayaanColors.readingTheme.id) {
-                BayaanColors.of(readingTheme = readingTheme, accent = bayaanColors.accentChoice)
-            } else {
-                bayaanColors
-            }
-        }
-        CompositionLocalProvider(LocalBayaanColors provides tabletColors) {
+        CompositionLocalProvider(LocalBayaanColors provides sheetColors) {
             AdaptiveActionSheet(
                 onDismiss = onDismiss,
                 title = null,
                 paneLabel = surahDisplayName,
                 tabletPresentation = TabletSheetPresentation.CARD,
-                scrimAlpha = 0.50f,
+                scrimAlpha = SHEET_SCRIM_ALPHA,
                 sheetState = sheetState,
                 isTabletOverride = true,
+                // The tablet card is its own window: without this the keyboard covers Save.
+                modifier = Modifier.imePadding(),
             ) {
                 // Exact Android Back-button stepping inside the tablet AdaptiveActionSheet window:
                 // Child BackHandler runs LIFO before AdaptiveActionSheet's outer BackHandler,
                 // preserving the full 6-branch VerseStudyStateController.navigateBack() ladder.
-                BackHandler(enabled = true) {
-                    if (!controller.navigateBack()) {
-                        onDismiss()
-                    }
-                }
+                BackHandler(enabled = true) { stepBack() }
                 sheetContent()
             }
         }
@@ -798,11 +606,11 @@ fun VerseActionsSheet(
         ModalBottomSheet(
             onDismissRequest = onDismiss,
             sheetState = sheetState,
-            modifier = Modifier,
+            modifier = Modifier.skipLayoutWithoutRoom(),
             shape = sheetShape,
             containerColor = palette.background,
             contentColor = palette.text,
-            scrimColor = Color.Black.copy(alpha = 0.50f),
+            scrimColor = Color.Black.copy(alpha = SHEET_SCRIM_ALPHA),
             tonalElevation = 0.dp,
             contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
             properties = ModalBottomSheetProperties(
@@ -810,30 +618,30 @@ fun VerseActionsSheet(
             ),
             dragHandle = null,
         ) {
+            DialogSystemBars(isDark = palette.isDark)
             // Exact Android Back-button stepping inside the ModalBottomSheet window:
             // Sub-screen -> (parent sub-screen / Hub); Hub (or wordStudyOnly root) -> dismisses sheet.
             // Handled unconditionally here so ModalBottomSheetProperties never has to mutate dynamically.
-            BackHandler(enabled = true) {
-                if (!controller.navigateBack()) {
-                    onDismiss()
-                }
-            }
+            BackHandler(enabled = true) { stepBack() }
 
             Column(
                 modifier = Modifier
+                    .clearOfStatusBar()
                     .fillMaxWidth()
                     .clip(sheetShape)
                     .mushafSheetTopBorder(
                         color = palette.text.copy(alpha = 0.08f),
                         cornerRadius = 20.dp,
                     )
+                    // RN's pages are a fixed share of the window, its menu as tall as its rows.
+                    .then(if (isSubPage) Modifier.height(maxSubScreenHeight) else Modifier)
                     .navigationBarsPadding(),
             ) {
                 if (showDragHandle) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(top = 10.dp, bottom = 6.dp),
+                            .padding(top = 14.dp, bottom = 5.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         Box(
@@ -860,1008 +668,64 @@ fun VerseActionsSheet(
     }
 }
 
-// ── 4 Grouped Vertical Cards Actions Hub (`origin/develop` VerseActionsSheet.tsx) ─
+/** RN's sheets dim the screen with the library's default. */
+private const val SHEET_SCRIM_ALPHA = 0.30f
 
 @Composable
-private fun VerseActionsHub(
-    studyState: VerseStudyUiState,
-    surahName: String,
-    isBookmarked: Boolean,
-    activeHighlight: VerseHighlight?,
-    rewayahShortLabel: String,
+private fun PassageBadge(label: String, palette: StudyPalette) {
+    val strings = LocalBayaanStrings.current
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 20.dp, bottom = 6.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = label,
+            fontSize = 11.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = if (strings.allowsLetterSpacing) 0.3.sp else 0.sp,
+            color = palette.textSecondary.copy(alpha = 0.7f),
+            modifier = Modifier
+                .background(palette.text.copy(alpha = 0.05f), RoundedCornerShape(8.dp))
+                .padding(horizontal = 12.dp, vertical = 4.dp),
+        )
+    }
+}
+
+@Composable
+private fun ShareSubPage(
+    request: ShareCardPresentationRequest,
+    presenter: StudioShareCardPresenter,
     palette: StudyPalette,
-    onPlay: () -> Unit,
-    onRepeat: () -> Unit,
-    onToggleBookmark: () -> Unit,
-    onHighlight: () -> Unit,
-    onHighlightPicker: () -> Unit,
-    onNote: () -> Unit,
-    onOpenScreen: (VerseSheetScreen) -> Unit,
-    onCopy: () -> Unit,
-    onShare: () -> Unit,
+    height: Dp,
+    onBack: () -> Unit,
+    onDone: () -> Unit,
 ) {
     val strings = LocalBayaanStrings.current
-    val isRange = studyState.isRange
-
+    val engine = remember(presenter) { presenter.resolveEngine() }
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+            .height(height),
     ) {
-        // Centered Header: Surah Name (18sp Bold) + Verse Ref (13sp Medium textTertiary)
-        Column(
+        SubScreenBackHeader(
+            title = strings.get("common:actions.share", "Share"),
+            palette = palette,
+            showContentSettings = false,
+            onBack = onBack,
+            onOpenContentSettings = {},
+        )
+        InlineShareCardStudio(
+            content = request.toShareCardContent(),
+            onClose = onDone,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 4.dp, bottom = 6.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            Text(
-                text = surahName,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Bold,
-                color = palette.text,
-                textAlign = TextAlign.Center,
-            )
-            val subtitle = if (studyState.rewayah == RewayahId.HAFS) {
-                studyState.rangeLabel
-            } else {
-                "${studyState.rangeLabel} · $rewayahShortLabel"
-            }
-            Text(
-                text = subtitle,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Medium,
-                color = palette.textTertiary,
-                textAlign = TextAlign.Center,
-            )
-        }
-
-        // Card 1: LISTEN
-        StudyCard(palette = palette) {
-            VerseActionRow(
-                label = if (isRange) {
-                    strings.get("sheets:verseActions.playSelection", "Play Selection")
-                } else {
-                    strings.get("sheets:verseActions.playFromHere", "Play from Here")
-                },
-                palette = palette,
-                leadingIcon = {
-                    BayaanIconImage(
-                        icon = BayaanIcon.Play,
-                        contentDescription = null,
-                        tint = palette.text,
-                        modifier = Modifier.size(18.dp),
-                    )
-                },
-                onClick = onPlay,
-            )
-            VerseCardDivider(palette)
-            VerseActionRow(
-                label = strings.get("sheets:verseActions.repeat", "Repeat"),
-                palette = palette,
-                leadingIcon = {
-                    BayaanIconImage(
-                        icon = BayaanIcon.Repeat,
-                        contentDescription = null,
-                        tint = palette.text,
-                        modifier = Modifier.size(24.dp),
-                    )
-                },
-                onClick = onRepeat,
-            )
-        }
-
-        // Card 2: STUDY (Flat 1-tap Bookmark [ZERO Folders!], 5-swatch Highlight, Personal Note)
-        StudyCard(palette = palette) {
-            VerseActionRow(
-                label = if (isBookmarked) {
-                    strings.get("sheets:verseActions.removeBookmark", "Remove Bookmark")
-                } else {
-                    strings.get("sheets:verseActions.bookmark", "Bookmark")
-                },
-                palette = palette,
-                leadingIcon = {
-                    Icon(
-                        imageVector = if (isBookmarked) {
-                            BayaanMushafIcons.BookmarkFilled
-                        } else {
-                            BayaanMushafIcons.BookmarkOutline
-                        },
-                        contentDescription = null,
-                        tint = if (isBookmarked) palette.bookmarkTint else palette.text,
-                        modifier = Modifier.size(18.dp),
-                    )
-                },
-                onClick = onToggleBookmark,
-            )
-            VerseCardDivider(palette)
-            VerseActionRow(
-                label = if (activeHighlight != null) {
-                    strings.get("sheets:highlight.remove", "Remove Highlight")
-                } else {
-                    strings.get("sheets:verseActions.highlight", "Highlight")
-                },
-                palette = palette,
-                leadingIcon = {
-                    if (activeHighlight != null) {
-                        Icon(
-                            imageVector = Icons.Filled.RemoveCircleOutline,
-                            contentDescription = null,
-                            tint = palette.text,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    } else {
-                        Icon(
-                            imageVector = BayaanMushafIcons.Highlight,
-                            contentDescription = null,
-                            tint = palette.text,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                },
-                trailing = activeHighlight?.let { hl ->
-                    val swatch = StudyHighlightPalette.resolveSwatchColor(hl.colorHex, studyState.highlightSwatches)
-                    if (swatch != null) {
-                        {
-                            Box(
-                                modifier = Modifier
-                                    .size(20.dp)
-                                    .clip(CircleShape)
-                                    .background(swatch)
-                                    .border(1.dp, palette.text.copy(alpha = 0.28f), CircleShape)
-                                    .clickable(role = Role.Button, onClick = onHighlightPicker),
-                            )
-                        }
-                    } else {
-                        null
-                    }
-                },
-                onClick = onHighlight,
-            )
-            VerseCardDivider(palette)
-            VerseActionRow(
-                label = if (studyState.existingNote != null) {
-                    strings.get("sheets:note.editTitleWithoutRef", "Edit Note")
-                } else {
-                    strings.get("sheets:verseActions.addNote", "Add Note")
-                },
-                palette = palette,
-                leadingIcon = {
-                    Icon(
-                        imageVector = BayaanMushafIcons.PageQuill,
-                        contentDescription = null,
-                        tint = palette.text,
-                        modifier = Modifier.size(18.dp),
-                    )
-                },
-                onClick = onNote,
-            )
-        }
-
-        // Card 3: EXPLORE (Exact `origin/develop` VerseActionsSheet.tsx rows & custom Bayaan vectors —
-        //                  NO top-level Readings row, NO RFC-018 Community Reflections;
-        //                  DISTINCT Similar Verses & Shared Phrases!)
-        StudyCard(palette = palette) {
-            VerseActionRow(
-                label = strings.get("sheets:verseActions.translation", "Translation"),
-                palette = palette,
-                leadingIcon = {
-                    Icon(
-                        imageVector = Icons.Filled.Translate,
-                        contentDescription = null,
-                        tint = palette.text,
-                        modifier = Modifier.size(19.dp),
-                    )
-                },
-                onClick = { onOpenScreen(VerseSheetScreen.TRANSLATION) },
-            )
-            if (!isRange) {
-                VerseCardDivider(palette)
-                VerseActionRow(
-                    label = strings.get("sheets:verseActions.tafseer", "Tafseer"),
-                    palette = palette,
-                    leadingIcon = {
-                        Icon(
-                            imageVector = BayaanMushafIcons.StackedVolumes,
-                            contentDescription = null,
-                            tint = palette.text,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    },
-                    onClick = { onOpenScreen(VerseSheetScreen.TAFSEER) },
-                )
-                VerseCardDivider(palette)
-                VerseActionRow(
-                    label = strings.get("sheets:verseActions.theme", "Theme"),
-                    palette = palette,
-                    leadingIcon = {
-                        Icon(
-                            imageVector = BayaanMushafIcons.GroupedLines,
-                            contentDescription = null,
-                            tint = palette.text,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    },
-                    onClick = { onOpenScreen(VerseSheetScreen.AYAH_THEMES) },
-                )
-                VerseCardDivider(palette)
-                VerseActionRow(
-                    label = strings.get("sheets:verseActions.wordByWord", "Word by Word"),
-                    palette = palette,
-                    leadingIcon = {
-                        Icon(
-                            imageVector = BayaanMushafIcons.Breakdown,
-                            contentDescription = null,
-                            tint = palette.text,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    },
-                    onClick = { onOpenScreen(VerseSheetScreen.WORD_BY_WORD) },
-                )
-            }
-            VerseCardDivider(palette)
-            VerseActionRow(
-                label = strings.get("sheets:verseActions.wordStudy", "Word Study"),
-                palette = palette,
-                leadingIcon = {
-                    Icon(
-                        imageVector = BayaanMushafIcons.FileTreeOutline,
-                        contentDescription = null,
-                        tint = palette.text,
-                        modifier = Modifier.size(18.dp),
-                    )
-                },
-                onClick = { onOpenScreen(VerseSheetScreen.WORD_STUDY) },
-            )
-            if (studyState.hasSimilarVerses && !isRange) {
-                VerseCardDivider(palette)
-                VerseActionRow(
-                    label = strings.get("sheets:verseActions.similarVerses", "Similar Verses"),
-                    palette = palette,
-                    leadingIcon = {
-                        Icon(
-                            imageVector = BayaanMushafIcons.MirrorWaves,
-                            contentDescription = null,
-                            tint = palette.text,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    },
-                    onClick = { onOpenScreen(VerseSheetScreen.SIMILAR_VERSES) },
-                )
-            }
-            if (studyState.hasSharedPhrases && !isRange) {
-                VerseCardDivider(palette)
-                VerseActionRow(
-                    label = strings.get("sheets:verseActions.sharedPhrases", "Shared Phrases"),
-                    palette = palette,
-                    leadingIcon = {
-                        Icon(
-                            imageVector = BayaanMushafIcons.ChainLinks,
-                            contentDescription = null,
-                            tint = palette.text,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    },
-                    onClick = { onOpenScreen(VerseSheetScreen.SHARED_PHRASES) },
-                )
-            }
-        }
-
-        // Card 4: SHARE (Copy + ShareCardPresenter seam)
-        StudyCard(palette = palette) {
-            VerseActionRow(
-                label = strings.get("common:actions.copy", "Copy"),
-                palette = palette,
-                leadingIcon = {
-                    BayaanIconImage(
-                        icon = BayaanIcon.Copy,
-                        contentDescription = null,
-                        tint = palette.text,
-                        modifier = Modifier.size(18.dp),
-                    )
-                },
-                onClick = onCopy,
-            )
-            VerseCardDivider(palette)
-            VerseActionRow(
-                label = strings.get("common:actions.share", "Share"),
-                palette = palette,
-                leadingIcon = {
-                    BayaanIconImage(
-                        icon = BayaanIcon.Share,
-                        contentDescription = null,
-                        tint = palette.text,
-                        modifier = Modifier.size(18.dp),
-                    )
-                },
-                onClick = onShare,
-            )
-        }
-    }
-}
-
-@Composable
-private fun VerseCardDivider(palette: StudyPalette) {
-    HorizontalDivider(
-        thickness = 1.dp,
-        color = palette.rowDivider,
-        modifier = Modifier.padding(horizontal = 14.dp),
-    )
-}
-
-@Composable
-private fun VerseActionRow(
-    label: String,
-    palette: StudyPalette,
-    leadingIcon: @Composable () -> Unit,
-    trailing: (@Composable () -> Unit)? = null,
-    onClick: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 11.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            modifier = Modifier.size(24.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            leadingIcon()
-        }
-        Spacer(modifier = Modifier.width(10.dp))
-        Text(
-            text = label,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = palette.text,
-            modifier = Modifier.weight(1f),
-        )
-        trailing?.invoke()
-    }
-}
-
-@Composable
-private fun SubScreenBackHeader(
-    screen: VerseSheetScreen,
-    verseRefLabel: String,
-    palette: StudyPalette,
-    showContentSettings: Boolean,
-    onBack: () -> Unit,
-    onOpenContentSettings: () -> Unit,
-) {
-    val strings = LocalBayaanStrings.current
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(bottom = 10.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Row(
-            modifier = Modifier
-                .clip(RoundedCornerShape(8.dp))
-                .clickable(role = Role.Button, onClick = onBack)
-                .padding(vertical = 4.dp, horizontal = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Icon(
-                imageVector = BayaanMushafIcons.ChevronLeft,
-                contentDescription = strings.get("common:actions.back", "Back"),
-                tint = palette.text,
-                modifier = Modifier.size(16.dp),
-            )
-            Text(
-                text = strings.get(screen.titleKey, screen.fallbackTitle),
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = palette.text,
-            )
-        }
-
-        if (showContentSettings) {
-            Icon(
-                imageVector = Icons.Filled.Settings,
-                contentDescription = strings.get("sheets:verseActions.contentSettings", "Content settings"),
-                tint = palette.text.copy(alpha = 0.55f),
-                modifier = Modifier
-                    .size(20.dp)
-                    .clickable(role = Role.Button, onClick = onOpenContentSettings),
-            )
-        }
-    }
-}
-
-/**
- * Exact `develop-ref` `WordStudyContent.tsx:612-639,932-962` pinned bottom word stepper footer:
- * hairline top border `text@8%`, physical-LEFT `‹ Next`, centered `Word N of M`, physical-RIGHT `Previous ›`.
- */
-@Composable
-private fun WordStudyPinnedStepperFooter(
-    currentIndex: Int,
-    totalWords: Int,
-    palette: StudyPalette,
-    onPreviousWord: () -> Unit,
-    onNextWord: () -> Unit,
-) {
-    val strings = LocalBayaanStrings.current
-    val canPrevious = currentIndex > 0
-    val canNext = currentIndex < totalWords - 1
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(palette.background),
-    ) {
-        HorizontalDivider(
-            thickness = 1.dp,
-            color = palette.text.copy(alpha = 0.08f),
-        )
-        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 12.dp, bottom = 14.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Row(
-                    modifier = Modifier
-                        .heightIn(min = 44.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .clickable(enabled = canNext, role = Role.Button, onClick = onNextWord)
-                        .padding(horizontal = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Icon(
-                        imageVector = BayaanMushafIcons.ChevronLeft,
-                        contentDescription = strings.get("sheets:wordView.nextWord", "Next word"),
-                        tint = if (canNext) palette.text else palette.text.copy(alpha = 0.35f),
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Text(
-                        text = strings.get("sheets:wordView.next", "Next"),
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (canNext) palette.text else palette.text.copy(alpha = 0.35f),
-                    )
-                }
-
-                Text(
-                    text = strings.format(
-                        "sheets:irab.wordOf",
-                        mapOf(
-                            "n" to strings.formatNumber(currentIndex + 1),
-                            "total" to strings.formatNumber(totalWords),
-                        ),
-                        fallback = "Word ${currentIndex + 1} of $totalWords",
-                    ),
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = palette.text.copy(alpha = 0.80f),
-                )
-
-                Row(
-                    modifier = Modifier
-                        .heightIn(min = 44.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .clickable(enabled = canPrevious, role = Role.Button, onClick = onPreviousWord)
-                        .padding(horizontal = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Text(
-                        text = strings.get("sheets:wordView.previous", "Previous"),
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (canPrevious) palette.text else palette.text.copy(alpha = 0.35f),
-                    )
-                    Icon(
-                        imageVector = BayaanMushafIcons.ChevronRight,
-                        contentDescription = strings.get("sheets:wordView.previousWord", "Previous word"),
-                        tint = if (canPrevious) palette.text else palette.text.copy(alpha = 0.35f),
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-            }
-        }
-    }
-}
-
-// ── Arabic Verse Preview (Colored Strictly via Rust `analyzeTextTajweedSpans`) ──
-
-@Composable
-private fun VerseArabicPreviewBox(
-    arabicText: String,
-    tajweedSpans: List<TajweedColorSpan>,
-    tajweedEnabled: Boolean,
-    rewayah: RewayahId,
-    palette: StudyPalette,
-) {
-    val arabicFontFamily = rememberStudyArabicFontFamily()
-    val formatted = remember(arabicText, tajweedSpans, tajweedEnabled, rewayah, palette.text) {
-        RustTajweedFormatter.applySpans(
-            text = arabicText,
-            spans = tajweedSpans,
-            defaultColor = palette.text,
-            tajweedEnabled = tajweedEnabled,
-            rewayah = rewayah,
+                .weight(1f),
+            initialTheme = ShareCardTheme.Reading(request.readingThemeId),
+            rewayah = request.rewayah,
+            engine = engine,
+            showsHeader = false,
         )
     }
-    Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = palette.previewBackground,
-        border = BorderStroke(1.dp, palette.previewBorder),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-            Text(
-                text = formatted,
-                fontFamily = arabicFontFamily,
-                fontSize = 21.sp,
-                lineHeight = 36.sp,
-                letterSpacing = 0.sp,
-                color = palette.text,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(14.dp),
-            )
-        }
-    }
-}
-
-// ── 5-Swatch Pastel Highlight Sub-Screen (`HighlightContent.tsx`) ─────────────
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun HighlightSubScreen(
-    activeHighlight: VerseHighlight?,
-    swatches: List<HighlightSwatchOption>,
-    palette: StudyPalette,
-    onSelectColor: (String) -> Unit,
-    onRemoveHighlight: (String) -> Unit,
-) {
-    val strings = LocalBayaanStrings.current
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(
-            text = strings.get("sheets:highlight.chooseColor", "CHOOSE COLOR"),
-            fontSize = 10.sp,
-            fontWeight = FontWeight.SemiBold,
-            letterSpacing = if (strings.allowsLetterSpacing) 1.2.sp else 0.sp,
-            color = palette.textTertiary,
-        )
-
-        StudyCard(palette = palette) {
-            FlowRow(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp),
-                horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                swatches.forEach { swatch ->
-                    val isSelected = activeHighlight?.colorHex.equals(swatch.hex, ignoreCase = true) ||
-                        activeHighlight?.colorHex.equals(swatch.id, ignoreCase = true)
-                    Box(
-                        modifier = Modifier
-                            .size(44.dp)
-                            .clip(CircleShape)
-                            .background(swatch.swatchColor)
-                            .border(
-                                width = if (isSelected) 2.5.dp else 1.5.dp,
-                                color = if (isSelected) {
-                                    palette.text.copy(alpha = 0.40f)
-                                } else {
-                                    palette.text.copy(alpha = 0.08f)
-                                },
-                                shape = CircleShape,
-                            )
-                            .clickable(role = Role.Button) { onSelectColor(swatch.hex) },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        if (isSelected) {
-                            Icon(
-                                imageVector = Icons.Filled.Check,
-                                contentDescription = swatch.displayName,
-                                tint = Color(0xFF333333),
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        if (activeHighlight != null) {
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = palette.destructiveBackground,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable(role = Role.Button) { onRemoveHighlight(activeHighlight.id) },
-            ) {
-                Row(
-                    modifier = Modifier.padding(vertical = 13.dp),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.RemoveCircleOutline,
-                        contentDescription = null,
-                        tint = palette.destructive,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = strings.get("sheets:highlight.remove", "Remove Highlight"),
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = palette.destructive,
-                    )
-                }
-            }
-        }
-    }
-}
-
-// ── Single & Multi-Verse Note Editor (`NoteContent.tsx`) ──────────────────────
-
-@Composable
-private fun PersonalNoteSubScreen(
-    noteDraft: String,
-    hasExisting: Boolean,
-    rangeLabel: String?,
-    palette: StudyPalette,
-    onDraftChange: (String) -> Unit,
-    onSave: () -> Unit,
-    onDelete: () -> Unit,
-) {
-    val strings = LocalBayaanStrings.current
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (!rangeLabel.isNullOrBlank()) {
-            Text(
-                text = strings.format(
-                    "sheets:note.title",
-                    mapOf("ref" to rangeLabel),
-                    fallback = "Note for $rangeLabel",
-                ),
-                fontSize = 12.5.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = palette.textTertiary,
-            )
-        }
-
-        OutlinedTextField(
-            value = noteDraft,
-            onValueChange = onDraftChange,
-            placeholder = {
-                Text(
-                    text = strings.get("sheets:note.placeholder", "Write your note here..."),
-                    color = palette.textSecondary.copy(alpha = 0.50f),
-                )
-            },
-            minLines = 5,
-            shape = RoundedCornerShape(12.dp),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedTextColor = palette.text,
-                unfocusedTextColor = palette.text,
-                focusedBorderColor = palette.accent,
-                unfocusedBorderColor = palette.cardBorder,
-                focusedContainerColor = palette.cardBackground,
-                unfocusedContainerColor = palette.cardBackground,
-            ),
-            modifier = Modifier.fillMaxWidth(),
-        )
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Button(
-                onClick = onSave,
-                enabled = noteDraft.isNotBlank(),
-                shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = palette.accent,
-                    contentColor = palette.onAccent,
-                ),
-                modifier = Modifier.weight(1f),
-            ) {
-                Text(
-                    text = if (hasExisting) {
-                        strings.get("sheets:note.update", "Update Note")
-                    } else {
-                        strings.get("sheets:note.save", "Save Note")
-                    },
-                    fontWeight = FontWeight.SemiBold,
-                )
-            }
-            if (hasExisting) {
-                OutlinedButton(
-                    onClick = onDelete,
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, palette.destructive.copy(alpha = 0.4f)),
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Delete,
-                        contentDescription = strings.get("sheets:note.delete", "Delete Note"),
-                        tint = palette.destructive,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(
-                        text = strings.get("common:actions.delete", "Delete"),
-                        color = palette.destructive,
-                    )
-                }
-            }
-        }
-    }
-}
-
-// ── Copy Verse Sub-Screen (Quick Presets + Custom Toggles) ────────────────────
-
-@Composable
-private fun CopyVerseSubScreen(
-    studyState: VerseStudyUiState,
-    rewayah: RewayahId,
-    rewayahLabel: String,
-    palette: StudyPalette,
-    onCopyText: (String) -> Unit,
-) {
-    val strings = LocalBayaanStrings.current
-    var includeArabic by remember { mutableStateOf(true) }
-    var includeTransliteration by remember { mutableStateOf(false) }
-    var includeTranslation by remember { mutableStateOf(true) }
-    var includeCitation by remember { mutableStateOf(true) }
-
-    val startKey = studyState.selectionStartVerse
-    val endAyah = studyState.effectiveSelectionKeys
-        .lastOrNull { it.surah == startKey.surah }
-        ?.ayah ?: startKey.ayah
-
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(
-            text = strings.get("sheets:copy.selectContent", "SELECT CONTENT"),
-            fontSize = 10.sp,
-            fontWeight = FontWeight.SemiBold,
-            letterSpacing = if (strings.allowsLetterSpacing) 1.2.sp else 0.sp,
-            color = palette.textTertiary,
-        )
-
-        StudyCard(palette = palette) {
-            CopyFormatPreset.entries.forEachIndexed { idx, preset ->
-                if (idx > 0) VerseCardDivider(palette)
-                VerseActionRow(
-                    label = preset.label,
-                    palette = palette,
-                    leadingIcon = {
-                        BayaanIconImage(
-                            icon = BayaanIcon.Copy,
-                            contentDescription = null,
-                            tint = palette.text,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    },
-                    onClick = {
-                        val formatted = VerseClipboardFormatter.formatPreset(
-                            preset = preset,
-                            verseKey = startKey,
-                            arabicText = studyState.arabicText,
-                            translationText = studyState.primaryTranslationText,
-                            rewayah = rewayah,
-                            ayahEnd = endAyah,
-                            rewayahLabel = rewayahLabel,
-                        )
-                        onCopyText(formatted)
-                    },
-                )
-            }
-        }
-
-        StudyCard(palette = palette) {
-            CopyCheckboxRow(
-                label = strings.get("sheets:copy.arabic", "Arabic"),
-                checked = includeArabic,
-                palette = palette,
-            ) { includeArabic = !includeArabic }
-            if (rewayah == RewayahId.HAFS && studyState.verseTransliteration.isNotBlank()) {
-                VerseCardDivider(palette)
-                CopyCheckboxRow(
-                    label = strings.get("sheets:copy.transliteration", "Transliteration"),
-                    checked = includeTransliteration,
-                    palette = palette,
-                ) { includeTransliteration = !includeTransliteration }
-            }
-            VerseCardDivider(palette)
-            CopyCheckboxRow(
-                label = strings.get("sheets:verseActions.translation", "Translation"),
-                checked = includeTranslation,
-                palette = palette,
-            ) { includeTranslation = !includeTranslation }
-            VerseCardDivider(palette)
-            CopyCheckboxRow(
-                label = strings.get("sheets:copy.verseReference", "Verse Reference"),
-                checked = includeCitation,
-                palette = palette,
-            ) { includeCitation = !includeCitation }
-        }
-
-        Button(
-            onClick = {
-                val formatted = VerseClipboardFormatter.format(
-                    verseKey = startKey,
-                    arabicText = studyState.arabicText,
-                    translationText = studyState.primaryTranslationText,
-                    transliterationText = studyState.verseTransliteration,
-                    includeArabic = includeArabic,
-                    includeTransliteration = includeTransliteration,
-                    includeTranslation = includeTranslation,
-                    includeCitation = includeCitation,
-                    rewayah = rewayah,
-                    ayahEnd = endAyah,
-                    rewayahLabel = rewayahLabel,
-                )
-                onCopyText(formatted)
-            },
-            enabled = includeArabic || includeTransliteration || includeTranslation || includeCitation,
-            shape = RoundedCornerShape(12.dp),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = palette.accent,
-                contentColor = palette.onAccent,
-            ),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            BayaanIconImage(
-                icon = BayaanIcon.Copy,
-                contentDescription = null,
-                tint = palette.onAccent,
-                modifier = Modifier.size(16.dp),
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(
-                text = strings.get("sheets:copy.copyToClipboard", "Copy to Clipboard"),
-                fontWeight = FontWeight.SemiBold,
-            )
-        }
-    }
-}
-
-@Composable
-private fun CopyCheckboxRow(
-    label: String,
-    checked: Boolean,
-    palette: StudyPalette,
-    onToggle: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(role = Role.Checkbox, onClick = onToggle)
-            .padding(horizontal = 14.dp, vertical = 11.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            modifier = Modifier
-                .size(22.dp)
-                .clip(RoundedCornerShape(6.dp))
-                .background(if (checked) palette.text else Color.Transparent)
-                .border(
-                    width = 1.5.dp,
-                    color = if (checked) palette.text else palette.text.copy(alpha = 0.25f),
-                    shape = RoundedCornerShape(6.dp),
-                ),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (checked) {
-                Icon(
-                    imageVector = Icons.Filled.Check,
-                    contentDescription = null,
-                    tint = palette.background,
-                    modifier = Modifier.size(14.dp),
-                )
-            }
-        }
-        Spacer(modifier = Modifier.width(12.dp))
-        Text(
-            text = label,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Medium,
-            color = palette.text,
-        )
-    }
-}
-
-@Composable
-private fun VerseStepperFooter(
-    currentVerseKey: VerseKey,
-    palette: StudyPalette,
-    onPrevious: () -> Unit,
-    onNext: () -> Unit,
-) {
-    val strings = LocalBayaanStrings.current
-    val hasPrev = VerseStudyStateController.adjacentVerseKey(currentVerseKey, -1) != null
-    val hasNext = VerseStudyStateController.adjacentVerseKey(currentVerseKey, 1) != null
-
-    HorizontalDivider(color = palette.rowDivider)
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 10.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Surface(
-            shape = RoundedCornerShape(10.dp),
-            color = palette.cardBackground,
-            border = BorderStroke(1.dp, palette.cardBorder),
-            modifier = Modifier
-                .heightIn(min = 44.dp)
-                .clickable(enabled = hasPrev, role = Role.Button, onClick = onPrevious),
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = strings.get("sheets:translationContent.prev", "Prev"),
-                    tint = if (hasPrev) palette.text else palette.text.copy(alpha = 0.25f),
-                    modifier = Modifier.size(15.dp),
-                )
-                Text(
-                    text = strings.get("sheets:translationContent.prev", "Prev"),
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (hasPrev) palette.text else palette.text.copy(alpha = 0.25f),
-                )
-            }
-        }
-
-        Text(
-            text = currentVerseKey.asKeyString(),
-            fontSize = 12.5.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = palette.textTertiary,
-        )
-
-        Surface(
-            shape = RoundedCornerShape(10.dp),
-            color = palette.cardBackground,
-            border = BorderStroke(1.dp, palette.cardBorder),
-            modifier = Modifier
-                .heightIn(min = 44.dp)
-                .clickable(enabled = hasNext, role = Role.Button, onClick = onNext),
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Text(
-                    text = strings.get("sheets:wordView.next", "Next"),
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (hasNext) palette.text else palette.text.copy(alpha = 0.25f),
-                )
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                    contentDescription = strings.get("sheets:wordView.next", "Next"),
-                    tint = if (hasNext) palette.text else palette.text.copy(alpha = 0.25f),
-                    modifier = Modifier.size(15.dp),
-                )
-            }
-        }
-    }
-}
-
-private fun copyPlainTextToClipboard(context: Context, text: String) {
-    val manager = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
-    manager.setPrimaryClip(ClipData.newPlainText("Bayaan Quran Verse", text))
 }

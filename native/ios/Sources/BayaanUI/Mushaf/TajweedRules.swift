@@ -109,43 +109,31 @@ public enum TajweedRule: String, CaseIterable, Sendable, Identifiable {
         }
     }
 
+    /// The colour of a marked letter. It is the same in light and dark themes, as in RN (`tajweedColors`);
+    /// only the settings switch lightens its gradient (`gradientPreviewColors`).
     public func color(isDarkMode: Bool) -> Color {
-        let r = Double((lightColorHex >> 16) & 0xFF) / 255.0
-        let g = Double((lightColorHex >> 8) & 0xFF) / 255.0
-        let b = Double(lightColorHex & 0xFF) / 255.0
-        guard isDarkMode else {
-            return Color(.sRGB, red: r, green: g, blue: b, opacity: 1.0)
-        }
-        return Self.lightenForDarkSurface(r: r, g: g, b: b)
+        Color(argb: lightColorHex)
     }
 
     /// Rainbow pill gradient preview colors matching `MushafSettingsContent.tsx`.
     public static func gradientPreviewColors(isDarkMode: Bool) -> [Color] {
-        [
-            TajweedRule.maddaNecessary.color(isDarkMode: isDarkMode),
-            TajweedRule.maddaObligatoryMottasel.color(isDarkMode: isDarkMode),
-            TajweedRule.maddaPermissible.color(isDarkMode: isDarkMode),
-            TajweedRule.maddaNormal.color(isDarkMode: isDarkMode),
-            TajweedRule.ghunnah.color(isDarkMode: isDarkMode),
-            TajweedRule.qalaqah.color(isDarkMode: isDarkMode),
-            TajweedRule.tafkhim.color(isDarkMode: isDarkMode),
+        gradientPreviewHexes(isDarkMode: isDarkMode).map { Color(argb: $0) }
+    }
+
+    static func gradientPreviewHexes(isDarkMode: Bool) -> [UInt32] {
+        // `getThemedTajweedColors`: the dark values are these rules after `lighten(0.3).saturate(0.1)`.
+        if isDarkMode {
+            return [0xFFF80100, 0xFFFF9DD6, 0xFFFF9F5A, 0xFFFFB408, 0xFF0DFB93, 0xFFBEECFF, 0xFF04AFFF]
+        }
+        let rules: [TajweedRule] = [
+            .maddaNecessary, .maddaObligatoryMottasel, .maddaPermissible, .maddaNormal,
+            .ghunnah, .qalaqah, .tafkhim,
         ]
+        return rules.map(\.lightColorHex)
     }
 
     public static func fromRuleKey(_ key: String) -> TajweedRule? {
         TajweedRule(rawValue: key)
-    }
-
-    /// Lightens each RGB/HSL component by +28..30% for crisp readability on dark Mushaf surfaces.
-    private static func lightenForDarkSurface(r: Double, g: Double, b: Double) -> Color {
-        let factor = 0.28
-        return Color(
-            .sRGB,
-            red: min(1.0, max(0.0, r + (1.0 - r) * factor)),
-            green: min(1.0, max(0.0, g + (1.0 - g) * factor)),
-            blue: min(1.0, max(0.0, b + (1.0 - b) * factor)),
-            opacity: 1.0
-        )
     }
 }
 
@@ -192,9 +180,7 @@ public enum TajweedSpanRenderer {
                 let endScalar = scalars.index(scalars.startIndex, offsetBy: e)
                 if let attrStart = AttributedString.Index(startScalar, within: attr),
                    let attrEnd = AttributedString.Index(endScalar, within: attr) {
-                    let color = TajweedRule.fromRuleKey(span.ruleKey)?.color(isDarkMode: isDarkMode)
-                        ?? Color(argb: span.colorArgb)
-                    attr[attrStart..<attrEnd].foregroundColor = color
+                    attr[attrStart..<attrEnd].foregroundColor = Color(argb: span.colorArgb)
                 }
             }
         }

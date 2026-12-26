@@ -19,7 +19,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.isDialog
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -35,6 +34,7 @@ import com.bayaan.nativeapp.core.RepeatStudioUiState
 import com.bayaan.nativeapp.core.SleepTimerState
 import com.bayaan.nativeapp.core.StagedRustSession
 import com.bayaan.nativeapp.core.StagedRustTestHarness
+import com.bayaan.nativeapp.core.createMainThreadComposeRule
 import com.bayaan.nativeapp.core.model.AudioSourceKind
 import com.bayaan.nativeapp.core.model.AudioTrack
 import com.bayaan.nativeapp.core.model.LanguageCode
@@ -97,7 +97,7 @@ class PlayerVisualSnapshotTest {
 
     @Rule
     @JvmField
-    val composeRule = createComposeRule()
+    val composeRule = createMainThreadComposeRule()
 
     private fun snapshotFilePath(name: String): String =
         "build/outputs/roborazzi/$name"
@@ -316,7 +316,6 @@ class PlayerVisualSnapshotTest {
                         annotations = PlayerVerseAnnotations(
                             bookmarkedVerseKeys = setOf(VerseKey(1, 1)),
                         ),
-                        onVerseSeek = {},
                         onWordTap = { _, _ -> },
                         onOpenVerseActions = {},
                         onRecenterFollowAlong = {},
@@ -423,6 +422,28 @@ class PlayerVisualSnapshotTest {
             composeRule.onRoot().captureRoboImage(snapshotFilePath("player_full_rtl_ar.png"))
         }
     }
+
+    // @ai-start
+    private fun captureTabletPlayer(name: String) = withHydratedSnapshotHarness("snap_$name") { session, i18n, fontProvider ->
+        composeRule.setContent {
+            SnapshotShell(session, i18n, fontProvider, session.repository.getReadingThemeCatalog().defaultLight) {
+                FullPlayerSheet(state = samplePlayerUiState(), actions = PlayerActions(), onDismiss = {})
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.mainClock.advanceTimeBy(500L)
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage(snapshotFilePath("$name.png"))
+    }
+
+    @Test
+    @Config(sdk = [34], application = Application::class, qualifiers = "w1280dp-h800dp-xhdpi")
+    fun playerTabletLandscape() = captureTabletPlayer("player_tablet_landscape")
+
+    @Test
+    @Config(sdk = [34], application = Application::class, qualifiers = "w800dp-h1280dp-xhdpi")
+    fun playerTabletPortrait() = captureTabletPlayer("player_tablet_portrait")
+    // @ai-end
 
     // ── 8. Tablet Docked Player (Expanded Sidebar, NO Progress Bar) ──────────
 

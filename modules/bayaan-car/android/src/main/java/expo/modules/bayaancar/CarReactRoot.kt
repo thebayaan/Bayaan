@@ -1,6 +1,7 @@
 package expo.modules.bayaancar
 
 import android.content.Context
+import androidx.annotation.VisibleForTesting
 import com.facebook.react.ReactApplication
 import com.facebook.react.ReactHost
 import com.facebook.react.ReactInstanceEventListener
@@ -31,7 +32,7 @@ object CarReactRoot {
   private var surface: ReactSurface? = null
   private var keepAlive: Pair<ReactContext, Int>? = null
   private var carConnected = false
-  private var pendingListener: ReactInstanceEventListener? = null
+  @VisibleForTesting internal var pendingListener: ReactInstanceEventListener? = null
 
   val isRunning: Boolean get() = surface != null
 
@@ -47,14 +48,24 @@ object CarReactRoot {
     finishKeepAlive()
   }
 
-  /** The library service is going away. */
+  /**
+   * The library service is going away. Reads [host] only when a listener waits on it: the
+   * system binds and unbinds this service with no car (for example to resume media after a
+   * reboot), and a first [host] read builds the whole React host on the main thread. Play
+   * showed that build in "Executing service" ANRs from onDestroy.
+   */
   fun stop(context: Context) {
     onCarDisconnected()
-    host(context)?.let { host -> pendingListener?.let(host::removeReactInstanceEventListener) }
-    pendingListener = null
+    dropPendingListener { listener -> host(context)?.removeReactInstanceEventListener(listener) }
     val current = surface ?: return
     surface = null
     runCatching { current.stop() }.onFailure { CarLog.d("headless car root failed to stop: $it") }
+  }
+
+  /** Removes the listener that waits for the runtime. Calls [remove] only when one waits. */
+  internal fun dropPendingListener(remove: (ReactInstanceEventListener) -> Unit) {
+    pendingListener?.let(remove)
+    pendingListener = null
   }
 
   private fun host(context: Context): ReactHost? =

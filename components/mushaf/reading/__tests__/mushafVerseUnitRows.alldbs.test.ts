@@ -76,6 +76,7 @@ import {
   pageRowKeys,
   readingPageUnitItems,
   unitRowByKey,
+  unitRowsOfSurah,
   type UnitListItem,
 } from '../mushafVerseUnitRows';
 
@@ -214,15 +215,23 @@ run(
                 .filter(l => l.line_type === 'surah_name')
                 .map(l => l.surah_number),
             );
+            // @ai a surah's first row opens it: its header comes right before
+            // it, also when the header line ends the page before (18 surahs
+            // in the 15-line layout).
+            const opensSurah = (key: string, s: number) =>
+              unitRowsOfSurah(units, s)[0]?.verse_key === key;
             const rowKeys: string[] = [];
             let surah = 0;
             items.forEach((item, i) => {
               if (item.type === 'surah_header') {
                 const next = items[i + 1];
                 if (
-                  !headers.has(item.surahNumber) ||
                   next?.type !== 'verse' ||
-                  next.surahNumber !== item.surahNumber
+                  next.surahNumber !== item.surahNumber ||
+                  !(
+                    headers.has(item.surahNumber) ||
+                    opensSurah(next.verse.verse_key, item.surahNumber)
+                  )
                 ) {
                   fail(`p${page}: misplaced header ${item.surahNumber}`);
                 }
@@ -235,7 +244,8 @@ run(
               }
               if (row.surah_number !== surah) {
                 if (
-                  headers.has(row.surah_number) &&
+                  (headers.has(row.surah_number) ||
+                    opensSurah(row.verse_key, row.surah_number)) &&
                   items[i - 1]?.type !== 'surah_header'
                 ) {
                   fail(`p${page}: no header before ${row.verse_key}`);

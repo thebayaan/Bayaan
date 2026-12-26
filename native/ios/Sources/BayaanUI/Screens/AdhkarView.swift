@@ -6,6 +6,31 @@ import SwiftUI
 import UIKit
 #endif
 
+/// A screen that the hub pushes, or that a link opens.
+enum AdhkarDestination: Hashable {
+    case category(AdhkarSuperCategoryModel, initialDhikrId: String?, openReader: Bool = true)
+    case saved(initialDhikrId: String?, openReader: Bool = true)
+    /// A link to a list that no longer exists.
+    case notFound
+
+    /// `nil` is the hub: no list was asked for, or the catalogue has not loaded and cannot say yet
+    /// whether the list exists.
+    static func entry(
+        categoryId: String?,
+        openSaved: Bool,
+        dhikrId: String?,
+        openReader: Bool,
+        categories: [AdhkarSuperCategoryModel]
+    ) -> AdhkarDestination? {
+        if openSaved || categoryId == "saved" {
+            return .saved(initialDhikrId: dhikrId, openReader: openReader)
+        }
+        guard let categoryId, !categories.isEmpty else { return nil }
+        guard let match = categories.first(where: { $0.id == categoryId }) else { return .notFound }
+        return .category(match, initialDhikrId: dhikrId, openReader: openReader)
+    }
+}
+
 // MARK: - Complete Adhkar Experience (`components/AdhkarView.tsx` 1:1)
 
 /// Production 1:1 Hisnul Muslim Adhkar Bento Hub & Navigation Container:
@@ -21,22 +46,26 @@ public struct AdhkarView: View {
     @Environment(\.bayaanTheme) private var theme
     @Environment(\.bayaanLanguage) private var language
 
-    private enum AdhkarDestination: Hashable {
-        case category(AdhkarSuperCategoryModel, initialDhikrId: String?)
-        case saved(initialDhikrId: String?)
-    }
-
     public let engine: any BayaanEngineProtocol
     public let player: BayaanAudioPlayer
     public let initialCategoryId: String?
     public let initialDhikrId: String?
     public let openSavedInitially: Bool
+    /// The app window, which is wider than this view beside the iPad sidebar. `nil` uses the pane.
+    public let windowWidth: CGFloat?
+    public let isTabletShell: Bool
+    /// `false` scrolls the list to `initialDhikrId` instead of opening the reader on it.
+    public let openReader: Bool
+    /// Pushes the requested list over the hub, so that Back shows the hub. `false` makes the list the root.
+    public let showsHubBeneath: Bool
+    /// A new value returns to the hub from the screens above it.
+    public let popToHubToken: Int
     @Bindable public var collectionStore: UserCollectionStore
 
     @State private var mainCategories: [AdhkarSuperCategoryModel] = []
     @State private var otherCategories: [AdhkarSuperCategoryModel] = []
     @State private var activeDestination: AdhkarDestination?
-    @State private var sessionSeed: Int64 = Int64(Date().timeIntervalSince1970)
+    @State private var hasPushedEntry: Bool
     @State private var coordinator = AdhkarPlaybackCoordinator.shared
     @State private var settings = AdhkarLayoutSettingsStore.shared
 
@@ -46,28 +75,54 @@ public struct AdhkarView: View {
         initialCategoryId: String? = nil,
         collectionStore: UserCollectionStore? = nil,
         initialDhikrId: String? = nil,
-        openSavedInitially: Bool = false
+        openSavedInitially: Bool = false,
+        windowWidth: CGFloat? = nil,
+        isTabletShell: Bool = false,
+        openReader: Bool = true,
+        showsHubBeneath: Bool = false,
+        popToHubToken: Int = 0
     ) {
         self.engine = engine
         self.player = player
         self.initialCategoryId = initialCategoryId
         self.initialDhikrId = initialDhikrId
         self.openSavedInitially = openSavedInitially
+        self.windowWidth = windowWidth
+        self.isTabletShell = isTabletShell
+        self.openReader = openReader
+        self.showsHubBeneath = showsHubBeneath
+        self.popToHubToken = popToHubToken
         self.collectionStore = collectionStore ?? UserCollectionStore(engine: engine)
         // Hydrate synchronously from Rust so direct-entry deep links never flash the Bento Hub!
         let main = (try? engine.adhkarBentoInterleaved(section: .main)) ?? []
         let other = (try? engine.adhkarBentoInterleaved(section: .other)) ?? []
         self._mainCategories = State(initialValue: main)
         self._otherCategories = State(initialValue: other)
+        let pushedEntry = showsHubBeneath
+            ? AdhkarDestination.entry(
+                categoryId: initialCategoryId,
+                openSaved: openSavedInitially,
+                dhikrId: initialDhikrId,
+                openReader: openReader,
+                categories: main + other
+            )
+            : nil
+        self._activeDestination = State(initialValue: pushedEntry)
+        self._hasPushedEntry = State(initialValue: pushedEntry != nil)
     }
 
     private var allCategories: [AdhkarSuperCategoryModel] {
         mainCategories + otherCategories
     }
 
-    private var directInitialSuperCategory: AdhkarSuperCategoryModel? {
-        guard let initialCategoryId, initialCategoryId != "saved" else { return nil }
-        return allCategories.first { $0.id == initialCategoryId }
+    private var entryDestination: AdhkarDestination? {
+        AdhkarDestination.entry(
+            categoryId: initialCategoryId,
+            openSaved: openSavedInitially,
+            dhikrId: initialDhikrId,
+            openReader: openReader,
+            categories: allCategories
+        )
     }
 
     private var savedCount: Int {
@@ -76,61 +131,30 @@ public struct AdhkarView: View {
 
     public var body: some View {
         Group {
-            if openSavedInitially || initialCategoryId == "saved" {
-                SavedAdhkarListView(
-                    initialDhikrId: initialDhikrId,
-                    engine: engine,
-                    player: player,
-                    collectionStore: collectionStore,
-                    coordinator: coordinator,
-                    settings: settings
-                )
-            } else if let directCategory = directInitialSuperCategory {
-                AdhkarCategoryDetailView(
-                    superCategory: directCategory,
-                    initialDhikrId: initialDhikrId,
-                    engine: engine,
-                    player: player,
-                    collectionStore: collectionStore,
-                    coordinator: coordinator,
-                    settings: settings
-                )
+            if !showsHubBeneath, let entryDestination {
+                destinationView(entryDestination)
             } else {
                 bentoHubView
             }
         }
         .background(theme.background.ignoresSafeArea())
         .navigationDestination(item: $activeDestination) { destination in
-            switch destination {
-            case let .category(superCat, dhikrId):
-                AdhkarCategoryDetailView(
-                    superCategory: superCat,
-                    initialDhikrId: dhikrId,
-                    engine: engine,
-                    player: player,
-                    collectionStore: collectionStore,
-                    coordinator: coordinator,
-                    settings: settings
-                )
-            case let .saved(dhikrId):
-                SavedAdhkarListView(
-                    initialDhikrId: dhikrId,
-                    engine: engine,
-                    player: player,
-                    collectionStore: collectionStore,
-                    coordinator: coordinator,
-                    settings: settings
-                )
-            }
+            destinationView(destination)
+                .legacyNavigationBar(back: .chevron)
         }
         .onAppear {
             loadCatalogFromRust()
+            pushEntryIfNeeded()
             settings.hydrate(engine: engine, language: language)
             coordinator.hydrateIfNeeded(engine: engine)
+            coordinator.dropStaleSession(engine: engine, player: player)
             collectionStore.loadAdhkarDailySummary(at: .now())
         }
         .onChange(of: language) { _, newLang in
             settings.applyLanguage(newLang)
+        }
+        .onChange(of: popToHubToken) { _, _ in
+            activeDestination = nil
         }
         .onChange(of: player.currentPlaybackStatus) { _, _ in
             coordinator.syncFromPlayer(player: player, engine: engine)
@@ -140,17 +164,56 @@ public struct AdhkarView: View {
         }
     }
 
+    @ViewBuilder
+    private func destinationView(_ destination: AdhkarDestination) -> some View {
+        switch destination {
+        case let .category(superCategory, dhikrId, openReader):
+            AdhkarCategoryDetailView(
+                superCategory: superCategory,
+                initialDhikrId: dhikrId,
+                engine: engine,
+                player: player,
+                collectionStore: collectionStore,
+                coordinator: coordinator,
+                settings: settings,
+                windowWidth: windowWidth,
+                isTabletShell: isTabletShell,
+                openReader: openReader
+            )
+        case let .saved(dhikrId, openReader):
+            SavedAdhkarListView(
+                initialDhikrId: dhikrId,
+                engine: engine,
+                player: player,
+                collectionStore: collectionStore,
+                coordinator: coordinator,
+                settings: settings,
+                windowWidth: windowWidth,
+                isTabletShell: isTabletShell,
+                openReader: openReader
+            )
+        case .notFound:
+            AdhkarNoneFoundView(engine: engine)
+                .background(theme.background.ignoresSafeArea())
+                .modifier(AdhkarTitleModifier(engine: engine))
+        }
+    }
+
     // MARK: - Bento Hub (`components/AdhkarView.tsx` 1:1)
 
     private var bentoHubView: some View {
         GeometryReader { proxy in
             let width = proxy.size.width
-            let isTablet = width >= 700
-            let pageSpacing = HomePageSpacing.forWindowWidth(width)
+            let layout = AdhkarPaneLayout(
+                paneWidth: width,
+                windowWidth: windowWidth,
+                isTabletShell: isTabletShell
+            )
+            let isTablet = layout.isTablet
             let horizontalPadding: CGFloat = isTablet
-                ? pageSpacing.margin
+                ? layout.margin
                 : BayaanScale.s(width < 375 ? 12 : 16)
-            let gridGap: CGFloat = isTablet ? pageSpacing.gap : BayaanScale.ms(8)
+            let gridGap: CGFloat = isTablet ? layout.gap : BayaanScale.ms(8)
 
             let gridSpec: (columns: Int, itemWidth: CGFloat) = {
                 if isTablet {
@@ -204,7 +267,7 @@ public struct AdhkarView: View {
                     // 2. Saved Adhkar Hero (hidden when savedCount == 0)
                     let count = savedCount
                     if count > 0 {
-                        let heroTheme = engine.pickHeroTheme(sessionSeed: sessionSeed)
+                        let heroTheme = engine.pickHeroTheme(sessionSeed: HomeSession.seed)
                         SavedAdhkarHeroView(
                             savedCount: count,
                             heroTheme: heroTheme,
@@ -215,7 +278,7 @@ public struct AdhkarView: View {
                             activeDestination = .saved(initialDhikrId: nil)
                         }
                         .padding(.horizontal, horizontalPadding)
-                        .padding(.bottom, isTablet ? 20 : BayaanScale.ms(14))
+                        .padding(.bottom, isTablet ? 20 : BayaanScale.ms(8))
                     }
 
                     // 3. Main 13 Super-Categories (Uniform 3:2 Grid — No Section Header)
@@ -248,6 +311,7 @@ public struct AdhkarView: View {
                             .padding(.horizontal, horizontalPadding)
                             .padding(.top, isTablet ? 32 : BayaanScale.ms(16))
                             .padding(.bottom, isTablet ? 12 : BayaanScale.ms(16))
+                            .accessibilityAddTraits(.isHeader)
                             .accessibilityIdentifier("adhkar_other_section_header")
 
                         LazyVGrid(columns: columns, alignment: .leading, spacing: gridGap) {
@@ -274,17 +338,7 @@ public struct AdhkarView: View {
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("adhkar_hub_scroll")
         }
-        .navigationTitle(AdhkarMetadataLookup.t(engine, "common:terms.adhkar", fallback: "Adhkar"))
-        #if os(iOS)
-        .navigationBarTitleDisplayMode(.inline)
-        #endif
-        .toolbar {
-            ToolbarItem(placement: .principal) {
-                Text(AdhkarMetadataLookup.t(engine, "common:terms.adhkar", fallback: "Adhkar"))
-                    .font(BayaanFont.ui(size: 17, weight: .semibold, language: language))
-                    .foregroundStyle(theme.text)
-            }
-        }
+        .modifier(AdhkarTitleModifier(engine: engine))
     }
 
     // MARK: - Rust Catalog Loading & Session Navigation
@@ -298,6 +352,13 @@ public struct AdhkarView: View {
         }
     }
 
+    /// For a catalogue that was not ready when the view was made.
+    private func pushEntryIfNeeded() {
+        guard showsHubBeneath, !hasPushedEntry, let entryDestination else { return }
+        hasPushedEntry = true
+        activeDestination = entryDestination
+    }
+
     private func openActiveSession(_ session: AdhkarPlaybackSessionModel) {
         let dhikrId = coordinator.currentItem?.dhikrId
         if session.listId == "saved" {
@@ -307,5 +368,28 @@ public struct AdhkarView: View {
         if let match = allCategories.first(where: { $0.id == session.listId }) {
             activeDestination = .category(match, initialDhikrId: dhikrId)
         }
+    }
+}
+
+private struct AdhkarTitleModifier: ViewModifier {
+    @Environment(\.bayaanTheme) private var theme
+    @Environment(\.bayaanLanguage) private var language
+
+    let engine: any BayaanEngineProtocol
+
+    func body(content: Content) -> some View {
+        let title = AdhkarMetadataLookup.t(engine, "common:terms.adhkar", fallback: "Adhkar")
+        content
+            .navigationTitle(title)
+            #if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
+            .toolbar {
+                ToolbarItem(placement: .principal) {
+                    Text(title)
+                        .font(BayaanFont.ui(size: 17, weight: .semibold, language: language))
+                        .foregroundStyle(theme.text)
+                }
+            }
     }
 }

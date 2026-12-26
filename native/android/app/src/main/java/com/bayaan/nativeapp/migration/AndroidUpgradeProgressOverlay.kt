@@ -14,13 +14,20 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -51,13 +58,18 @@ import com.bayaan.nativeapp.ui.theme.RootColors
  *   identical LTR/RTL fill symmetry via `Alignment.CenterStart`).
  * - Genuine locale-aware `Manrope` / `IBMPlexSansArabic` typography via [Bayaan.type], tabular
  *   numerals (`tnum`), and Rust `bayaan-i18n` localized strings & Arabic-Indic digits (`٠..٩`).
+ *
+ * [onContinue] opens the app without the import when retrying does not help.
  */
 @Composable
 fun AndroidUpgradeProgressOverlay(
     state: AndroidUpgradeState,
     onRetry: () -> Unit = {},
     modifier: Modifier = Modifier,
+    onContinue: (() -> Unit)? = null,
 ) {
+    // Offered only after a retry failed too, so a passing error does not cost the user the import.
+    var hasRetried by rememberSaveable { mutableStateOf(false) }
     if (state is AndroidUpgradeState.Idle || state is AndroidUpgradeState.NotNeeded) {
         return
     }
@@ -78,7 +90,10 @@ fun AndroidUpgradeProgressOverlay(
         contentAlignment = Alignment.Center,
     ) {
         Column(
-            modifier = Modifier.widthIn(max = 320.dp),
+            // Large text on a short screen must not push the way out of a failed upgrade off it.
+            modifier = Modifier
+                .widthIn(max = 320.dp)
+                .verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
@@ -155,7 +170,10 @@ fun AndroidUpgradeProgressOverlay(
                     )
                     Spacer(modifier = Modifier.height(20.dp))
                     Button(
-                        onClick = onRetry,
+                        onClick = {
+                            hasRetried = true
+                            onRetry()
+                        },
                         modifier = Modifier.semantics { testTag = "android-upgrade-retry-button" },
                         shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.buttonColors(
@@ -167,6 +185,27 @@ fun AndroidUpgradeProgressOverlay(
                             text = bayaanString("common:actions.retry"),
                             style = type.style(size = 14f, weight = FontWeight.SemiBold),
                             maxLines = 1,
+                        )
+                    }
+                    if (onContinue != null && hasRetried) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        TextButton(
+                            onClick = onContinue,
+                            modifier = Modifier.semantics { testTag = "android-upgrade-continue-button" },
+                            colors = ButtonDefaults.textButtonColors(contentColor = secondaryInk),
+                        ) {
+                            Text(
+                                text = bayaanString("native:upgrade.continueWithoutOldData"),
+                                style = type.style(size = 14f, weight = FontWeight.SemiBold),
+                                textAlign = TextAlign.Center,
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = bayaanString("native:upgrade.continueHint"),
+                            style = type.style(size = 12f, weight = FontWeight.Normal, lineHeight = 17f),
+                            color = secondaryInk,
+                            textAlign = TextAlign.Center,
                         )
                     }
                 }
@@ -199,7 +238,7 @@ internal fun localizedFailureMessage(
         failure = failure,
         isArabic = isArabic,
         formatNumber = { value -> strings.formatNumber(value) },
-        unexpectedErrorFallback = strings.get("content:errors.unexpected"),
+        translate = { key -> strings.get(key) },
     )
 }
 
@@ -215,14 +254,14 @@ internal fun localizedMigrationFailureMessage(
     failure = failure,
     isArabic = strings.language == LanguageCode.AR || strings.isRtl,
     formatNumber = { value -> strings.formatNumber(value) },
-    unexpectedErrorFallback = strings.get("content:errors.unexpected"),
+    translate = { key -> strings.get(key) },
 )
 
 private inline fun localizedMigrationFailureMessage(
     failure: AndroidUpgradeFailure,
     isArabic: Boolean,
     formatNumber: (Long) -> String,
-    unexpectedErrorFallback: String,
+    translate: (String) -> String,
 ): String = when (failure) {
     is AndroidUpgradeFailure.Cancelled -> {
         val completed = formatNumber(failure.completedStages.toLong())
@@ -250,21 +289,26 @@ private inline fun localizedMigrationFailureMessage(
         }
     }
     is AndroidUpgradeFailure.VerificationError -> {
-        if (isArabic) {
+        if (isDiskFull(failure.message, failure.cause)) {
+            translate("native:upgrade.diskFull")
+        } else if (isArabic) {
             "تعذّر التحقق من نقل البيانات. بياناتك السابقة محفوظة بأمان، يرجى إعادة المحاولة."
         } else {
             "Could not verify migrated data. Your previous data is safe — please try again."
         }
     }
-    is AndroidUpgradeFailure.MigrationFailed -> {
-        if (isArabic) {
-            "تعذّر إكمال نقل البيانات. بياناتك السابقة محفوظة بأمان، يرجى إعادة المحاولة."
-        } else {
-            failure.message.takeIf { it.isNotBlank() }
-                ?: unexpectedErrorFallback
-        }
-    }
+    is AndroidUpgradeFailure.MigrationFailed ->
+        // The raw exception text only picks the message; it is never shown.
+        translate(if (isDiskFull(failure.message, failure.cause)) "native:upgrade.diskFull" else "native:upgrade.failed")
 }
+
+/** How SQLite (`SQLITE_FULL`) and the OS (`ENOSPC`) word a full disk. */
+private val DISK_FULL_MARKERS = listOf("disk is full", "disk full", "no space left", "enospc")
+
+private fun isDiskFull(message: String, cause: Throwable?): Boolean =
+    listOfNotNull(message, cause?.message).any { text ->
+        DISK_FULL_MARKERS.any { marker -> text.contains(marker, ignoreCase = true) }
+    }
 
 /**
  * Exhaustive EN/AR localized label mapper for all 24 Rust `FfiCategoryVerification.category`

@@ -51,6 +51,11 @@ public struct AudioNoticeToastBanner: View {
         }
     }
 
+    static func accessibilityText(for notice: AudioNoticeModel, language: LanguageCode) -> String {
+        guard let message = notice.message, !message.isEmpty else { return notice.title }
+        return notice.title + (language == .ar ? "، " : ", ") + message
+    }
+
     public var body: some View {
         // Native iOS SPIndicator / burnt top pill toast (`VISUAL_SPEC_M2_M3_M4.json:1632-1654`)
         Button {
@@ -71,7 +76,8 @@ public struct AudioNoticeToastBanner: View {
                     Text(notice.title)
                         .font(BayaanFont.ui(size: 13, weight: .semibold, language: language))
                         .foregroundStyle(theme.text)
-                        .lineLimit(1)
+                        .lineLimit(notice.preset == .error ? 2 : 1)
+                        .multilineTextAlignment(.center)
                         .accessibilityIdentifier(
                             notice.kind == .playbackFailure
                                 ? "playback_failure_notice"
@@ -82,27 +88,56 @@ public struct AudioNoticeToastBanner: View {
                         Text(message)
                             .font(BayaanFont.ui(size: 11.5, weight: .regular, language: language))
                             .foregroundStyle(theme.textSecondary)
-                            .lineLimit(1)
+                            .lineLimit(3)
+                            .multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
             }
             .padding(.horizontal, 20)
             .padding(.vertical, 10)
-            .background(.regularMaterial, in: Capsule(style: .continuous))
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
             .overlay(
-                Capsule(style: .continuous)
+                RoundedRectangle(cornerRadius: 22, style: .continuous)
                     .stroke(theme.text.opacity(0.08), lineWidth: 0.5)
                     .allowsHitTesting(false)
             )
             .shadow(color: Color.black.opacity(theme.isDarkMode ? 0.35 : 0.12), radius: 12, y: 4)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(notice.title)
+        .accessibilityLabel(Self.accessibilityText(for: notice, language: language))
         .accessibilityHint(
-            notice.kind == .playbackFailure
+            notice.kind == .playbackFailure && onRetry != nil
                 ? (language == .ar ? "اضغط لإعادة محاولة التشغيل" : "Tap to retry playback")
                 : (language == .ar ? "اضغط للإغلاق" : "Tap to dismiss")
         )
+    }
+}
+
+// MARK: - VoiceOver
+
+/// Says a notice once, although the host of every page and sheet in the window shows it.
+@MainActor
+struct PlayerNoticeAnnouncer {
+    static var shared = PlayerNoticeAnnouncer()
+
+    private var saidId: String?
+
+    /// Whether the notice on show is still to be said. Nil, when none is, lets the same one be said again.
+    mutating func shouldSay(_ id: String?) -> Bool {
+        guard id != saidId else { return false }
+        saidId = id
+        return id != nil
+    }
+
+    static func update(_ notice: AudioNoticeModel?, language: LanguageCode) {
+        guard shared.shouldSay(notice?.id), let notice else { return }
+        #if os(iOS)
+        var text = AttributedString(AudioNoticeToastBanner.accessibilityText(for: notice, language: language))
+        // Else the name of the button just tapped cuts it off.
+        text.accessibilitySpeechAnnouncementPriority = .high
+        AccessibilityNotification.Announcement(text).post()
+        #endif
     }
 }
 
@@ -129,24 +164,103 @@ public struct PlayerNoticesOverlayHost: View {
 
     private var displayedNotice: AudioNoticeModel? {
         if let active = player.activeNotice {
-            return active
+            return Self.localized(active, engine: engine, language: language)
         }
         if let failureMsg = player.playbackFailureMessage, !failureMsg.isEmpty {
-            return AudioNoticeModel(
+            let failure = AudioNoticeModel(
                 kind: .playbackFailure,
                 preset: .error,
-                title: BayaanPlayerStudyL10n.t(
-                    "player:playback.failedTitle",
-                    engine: engine,
-                    language: language,
-                    en: "Couldn't play this recitation",
-                    ar: "تعذّر تشغيل هذه التلاوة"
-                ),
+                title: "",
                 message: failureMsg,
                 dedupeKey: "failure|\(player.playbackFailureCounter)"
             )
+            return Self.localized(failure, engine: engine, language: language)
         }
         return nil
+    }
+
+    /// Rust words its notices in English. The app words the ones it posts itself, some of them as
+    /// `mushafUntrackedSurah`, so only the dedupe key tells that kind of Rust's apart.
+    static func localized(
+        _ notice: AudioNoticeModel,
+        engine: any BayaanEngineProtocol,
+        language: LanguageCode
+    ) -> AudioNoticeModel {
+        func text(_ key: String, en: String, ar: String, params: [TranslationParam] = []) -> String {
+            BayaanPlayerStudyL10n.tWith(key, params: params, engine: engine, language: language, en: en, ar: ar)
+        }
+        func rewayahName(_ rewayah: RewayahId) -> String {
+            BayaanPlayerStudyL10n.shortRewayah(rewayah, engine: engine, language: language)
+        }
+        let title: String
+        var message = notice.message
+        switch notice.kind {
+        case .playingRewayahSwitch:
+            title = text("content:toasts.nowReading", en: "Now reading", ar: "الرواية الحالية")
+            message = notice.rewayah.map { rewayahName($0) } ?? notice.message
+        case .playingRewayahFallbackToHafs:
+            title = text("content:toasts.showingInHafs", en: "Showing in Hafs", ar: "العرض برواية حفص")
+        case .savedRewayahFallback:
+            guard let rewayah = notice.rewayah else { return notice }
+            title = text(
+                "settings:mushafSettings.fallback.title",
+                en: "Couldn't load {{rewayah}}",
+                ar: "تعذّر تحميل رواية {{rewayah}}",
+                params: [TranslationParam(key: "rewayah", value: rewayahName(rewayah))]
+            )
+            message = text(
+                "settings:mushafSettings.rewayahNotice.showingInstead",
+                en: "Showing {{rewayah}} instead.",
+                ar: "تُعرض رواية {{rewayah}} بدلًا منها.",
+                params: [TranslationParam(key: "rewayah", value: rewayahName(.hafs))]
+            )
+        case .playbackFailure:
+            title = text(
+                "player:playback.failedTitle",
+                en: "Couldn't play this recitation",
+                ar: "تعذّر تشغيل هذه التلاوة"
+            )
+            message = text(
+                "player:playback.failedHint",
+                en: "Check your internet connection and try again.",
+                ar: "يُرجى التحقق من اتصالك بالإنترنت والمحاولة مرة أخرى."
+            )
+        case .mushafUntrackedSurah:
+            guard notice.dedupeKey.hasPrefix("untracked|") else { return notice }
+            title = text(
+                "reader:playback.trackingUnavailable",
+                en: "Verse tracking unavailable",
+                ar: "تتبّع الآيات غير متاح"
+            )
+            let surah = notice.surah.flatMap { try? engine.surah(number: $0) }
+            let name = surah.map { M5Formatting.surahDisplayName($0, language: language) }
+                ?? text("reader:playback.surah", en: "This surah", ar: "هذه السورة")
+            let params = [TranslationParam(key: "surah", value: name)]
+            if notice.message?.contains("from the beginning") == true {
+                message = text(
+                    "reader:playback.fromBeginning",
+                    en: "{{surah}} plays from the beginning without verse tracking for this reciter.",
+                    ar: "تُشغّل {{surah}} من البداية دون تتبّع الآيات لهذا القارئ.",
+                    params: params
+                )
+            } else {
+                message = text(
+                    "reader:playback.untracked",
+                    en: "{{surah}} plays without verse highlighting for this reciter.",
+                    ar: "تُشغّل {{surah}} دون تمييز الآيات لهذا القارئ.",
+                    params: params
+                )
+            }
+        }
+        return AudioNoticeModel(
+            kind: notice.kind,
+            preset: notice.preset,
+            title: title,
+            message: message,
+            rewayah: notice.rewayah,
+            surah: notice.surah,
+            dedupeKey: notice.dedupeKey
+        )
     }
 
     public var body: some View {
@@ -154,7 +268,7 @@ public struct PlayerNoticesOverlayHost: View {
             if let notice = displayedNotice {
                 AudioNoticeToastBanner(
                     notice: notice,
-                    onRetry: notice.kind == .playbackFailure ? { retryPlayback() } : nil,
+                    onRetry: notice.kind == .playbackFailure && canRetryPlayback ? { retryPlayback() } : nil,
                     onDismiss: { dismissCurrentNotice() }
                 )
                 .transition(.move(edge: .top).combined(with: .opacity))
@@ -163,9 +277,11 @@ public struct PlayerNoticesOverlayHost: View {
         .allowsHitTesting(displayedNotice != nil)
         .animation(.spring(response: 0.30, dampingFraction: 0.84), value: displayedNotice?.id)
         .onAppear {
+            PlayerNoticeAnnouncer.update(displayedNotice, language: language)
             scheduleAutoDismiss(for: displayedNotice, id: displayedNotice?.id)
         }
         .onChange(of: displayedNotice?.id) { _, newId in
+            PlayerNoticeAnnouncer.update(displayedNotice, language: language)
             scheduleAutoDismiss(for: displayedNotice, id: newId)
         }
         .onDisappear {
@@ -174,15 +290,18 @@ public struct PlayerNoticesOverlayHost: View {
         }
     }
 
-    private func retryPlayback() {
+    /// A failed Mushaf session has already ended and handed playback back to the source it interrupted,
+    /// so playing then would start other audio. As in RN, that notice only informs.
+    var canRetryPlayback: Bool {
+        player.playbackState.status == .error
+    }
+
+    /// Reloads the failed track at the position it reached.
+    func retryPlayback() {
         player.dismissActiveNotice()
         player.dismissPlaybackFailure()
-        let idx = Int(player.playbackState.queueIndex)
-        if player.queueTracks.indices.contains(idx) {
-            player.jumpToQueueIndex(idx, autoPlay: true)
-        } else {
-            player.dispatch(.play)
-        }
+        guard canRetryPlayback else { return }
+        player.dispatch(.play)
     }
 
     private func dismissCurrentNotice() {

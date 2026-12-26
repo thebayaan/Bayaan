@@ -332,7 +332,7 @@ public enum BayaanLayoutMetrics {
     public static let miniPlayerGapAboveTabBar: CGFloat = 8
 
     // Tablet Breakpoints
-    public static let tabletMinWidth: CGFloat = 768
+    public static let tabletMinWidth: CGFloat = 600 // `TABLET_BREAKPOINT`, `utils/responsive.ts`
     public static let tabletLabelledRailMinWidth: CGFloat = 900
 
     // Full Player Floating Cards

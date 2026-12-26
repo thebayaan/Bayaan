@@ -44,7 +44,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -62,9 +61,12 @@ import com.bayaan.nativeapp.ui.components.AdaptiveSheetMetrics
 import com.bayaan.nativeapp.ui.components.TabletSheetPresentation
 import com.bayaan.nativeapp.ui.components.icons.BayaanIcon
 import com.bayaan.nativeapp.ui.components.icons.BayaanIconImage
+import com.bayaan.nativeapp.ui.components.rememberIsTabletSheet
+import com.bayaan.nativeapp.ui.components.skipLayoutWithoutRoom
 import com.bayaan.nativeapp.ui.player.playerActiveAccent
 import com.bayaan.nativeapp.ui.theme.Bayaan
 import com.bayaan.nativeapp.ui.theme.BayaanDimens
+import com.bayaan.nativeapp.ui.theme.DialogSystemBars
 import kotlinx.coroutines.launch
 
 /** Android Material 3 player sheet top corner radius (`VISUAL_SPEC_M8_M9_ANDROID.json:3947`). */
@@ -95,11 +97,7 @@ internal fun PlayerModalSheet(
 ) {
     val colors = Bayaan.colors
     val type = Bayaan.type
-    val configuration = LocalConfiguration.current
-    val isTablet = AdaptiveSheetMetrics.isTabletWindow(
-        widthDp = configuration.screenWidthDp,
-        heightDp = configuration.screenHeightDp,
-    )
+    val isTablet = rememberIsTabletSheet()
 
     if (isTablet) {
         AdaptiveActionSheet(
@@ -108,7 +106,7 @@ internal fun PlayerModalSheet(
             title = null,
             paneLabel = title,
             tabletPresentation = TabletSheetPresentation.CARD,
-            scrimAlpha = 0.50f,
+            scrimAlpha = AdaptiveSheetMetrics.CardScrimAlpha,
             sheetState = sheetState,
             isTabletOverride = true,
         ) {
@@ -162,15 +160,16 @@ internal fun PlayerModalSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        modifier = modifier,
+        modifier = modifier.skipLayoutWithoutRoom(),
         shape = sheetShape,
         containerColor = colors.background,
         contentColor = colors.text,
-        scrimColor = Color.Black.copy(alpha = 0.50f),
+        scrimColor = Color.Black.copy(alpha = AdaptiveSheetMetrics.CardScrimAlpha),
         tonalElevation = 0.dp,
         dragHandle = null,
         contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
     ) {
+        DialogSystemBars(isDark = colors.isDark)
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -595,11 +594,7 @@ internal fun SheetTextAction(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun rememberAnimatedSheetDismiss(sheetState: SheetState, onDismiss: () -> Unit): () -> Unit {
-    val configuration = LocalConfiguration.current
-    val isTablet = AdaptiveSheetMetrics.isTabletWindow(
-        widthDp = configuration.screenWidthDp,
-        heightDp = configuration.screenHeightDp,
-    )
+    val isTablet = rememberIsTabletSheet()
     val scope = rememberCoroutineScope()
     val latestOnDismiss by rememberUpdatedState(onDismiss)
     return remember(sheetState, scope, isTablet) {

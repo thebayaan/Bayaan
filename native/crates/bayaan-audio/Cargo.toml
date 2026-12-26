@@ -9,6 +9,7 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+bayaan-content.workspace = true
 bayaan-models.workspace = true
 bayaan-quran.workspace = true
 serde.workspace = true

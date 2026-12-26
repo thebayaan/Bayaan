@@ -1,6 +1,6 @@
 import BayaanCoreModels
 import BayaanRustBridge
-import BayaanUI
+@testable import BayaanUI
 import CryptoKit
 import Foundation
 import SQLite3
@@ -327,17 +327,25 @@ final class RnUpgradeCoordinatorTests: XCTestCase {
         XCTAssertEqual(outcome.report.notesImported, 1)
         XCTAssertEqual(outcome.report.highlightsImported, 1)
         XCTAssertEqual(outcome.report.widgetPendingTasbeehDrained, 1)
-        XCTAssertEqual(outcome.report.widgetPendingEventsDrained, 1)
+        XCTAssertEqual(outcome.report.widgetPendingEventsDrained, 0, "The app sends queued widget events itself")
         XCTAssertEqual(outcome.report.shareHandoffsImported, 1)
 
         // 4. Now hydrate UI stores AFTER migration -> verify migrated settings & collections hydrate accurately!
+        // @ai-start
+        let languageSuiteName = "bayaan.test.language.\(UUID().uuidString)"
+        let languageDefaults = try XCTUnwrap(UserDefaults(suiteName: languageSuiteName))
+        defer { languageDefaults.removePersistentDomain(forName: languageSuiteName) }
         let settingsStore = AppSettingsStore(
             engine: upgradeEngine,
             deviceLocaleTags: ["en-US"],
-            initialSystemIsDark: false
+            initialSystemIsDark: false,
+            languageDefaults: languageDefaults
         )
         XCTAssertEqual(settingsStore.language, .ar, "Migrated MMKV i18n language 'ar' must survive AppSettingsStore init")
-        XCTAssertEqual(settingsStore.languagePreference, "ar")
+        // iOS owns the language, so the migrated choice moves to the per-app iOS setting.
+        XCTAssertEqual(settingsStore.languagePreference, "system")
+        XCTAssertEqual(languageDefaults.stringArray(forKey: "AppleLanguages"), ["ar"])
+        // @ai-end
         XCTAssertEqual(settingsStore.readingTheme, .sand)
         XCTAssertEqual(settingsStore.darkReadingTheme, .darkAmber)
         XCTAssertEqual(settingsStore.mushafScript, .indoPak)
@@ -373,17 +381,18 @@ final class RnUpgradeCoordinatorTests: XCTestCase {
 
         let ambientMixer = AmbientSoundsMixer(enableAudioHardware: false)
         ambientMixer.bindEngine(upgradeEngine)
-        XCTAssertTrue(ambientMixer.isMasterEnabled)
-        XCTAssertTrue(ambientMixer.isPausedWithMain, "ambient-store must stay paused-with-main on cold launch")
-        XCTAssertFalse(ambientMixer.isAudible, "ambient-store must NEVER auto-start audio on launch")
-        XCTAssertEqual(ambientMixer.preferredTrack, .ocean)
-        XCTAssertEqual(ambientMixer.activeTracks, [.ocean])
-        XCTAssertEqual(ambientMixer.masterVolume, 0.65, accuracy: 0.001)
-        XCTAssertEqual(ambientMixer.channel(for: .ocean).volume, 1.0, accuracy: 0.001)
-        XCTAssertEqual(ambientMixer.effectiveGain(for: .ocean), 0.0, accuracy: 0.001)
+        // @ai-start
         ambientMixer.syncWithPrimaryPlayback(isPrimaryPlaying: true)
-        XCTAssertTrue(ambientMixer.isAudible)
-        XCTAssertEqual(ambientMixer.effectiveGain(for: .ocean), 0.65, accuracy: 0.001)
+        XCTAssertFalse(ambientMixer.isMasterEnabled)
+        XCTAssertFalse(ambientMixer.isAudible, "ambient-store must NEVER auto-start audio on launch")
+        XCTAssertNil(ambientMixer.selectedTrack)
+        // RN keeps the last sound even after "None", so only the volume carries over.
+        XCTAssertNil(ambientMixer.preferredTrack)
+        XCTAssertEqual(ambientMixer.masterVolume, 0.65, accuracy: 0.001)
+        ambientMixer.setMasterEnabled(true)
+        XCTAssertEqual(ambientMixer.activeTracks, [.rain])
+        XCTAssertEqual(ambientMixer.effectiveGain(for: .rain), 0.65, accuracy: 0.001)
+        // @ai-end
 
         XCTAssertEqual(try upgradeEngine.getPreference(key: "lastReadSurahId"), "18")
         XCTAssertEqual(try upgradeEngine.getPreference(key: "browseViewMode"), "list")
@@ -418,7 +427,11 @@ final class RnUpgradeCoordinatorTests: XCTestCase {
 
         // 5. Drained transient IPC keys cleared; preserved widget keys intact!
         XCTAssertNil(defaults.object(forKey: "widgets.pendingTasbeeh"))
-        XCTAssertNil(defaults.object(forKey: "widgets.pendingEvents"))
+        // @ai-start
+        // BayaanWidgetSyncBridge sends the queued events to analytics after the upgrade.
+        XCTAssertNotNil(defaults.string(forKey: "widgets.pendingEvents"))
+        XCTAssertNil(defaults.object(forKey: RnUpgradeCoordinator.migratingTasbeehKey))
+        // @ai-end
         XCTAssertNil(defaults.object(forKey: "bayaanShareKey"))
         XCTAssertNotNil(defaults.string(forKey: "widgets.adhkarSession"))
         XCTAssertNotNil(defaults.string(forKey: "widgets.artworkRequests"))

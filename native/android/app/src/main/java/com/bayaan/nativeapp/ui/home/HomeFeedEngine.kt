@@ -6,6 +6,7 @@ import com.bayaan.core.ffi.BayaanEngine
 import com.bayaan.core.ffi.FfiAdhkarIllustrationSet
 import com.bayaan.core.ffi.FfiCatalogReciter
 import com.bayaan.core.ffi.FfiFavoriteReciter
+import com.bayaan.core.ffi.FfiFavoriteSurah
 import com.bayaan.core.ffi.FfiHeroColorTheme
 import com.bayaan.core.ffi.FfiHomeCardOptionsInput
 import com.bayaan.core.ffi.FfiHomeCardOptionsPlan
@@ -25,6 +26,7 @@ import com.bayaan.core.ffi.shareReciterUrl as ffiShareReciterUrl
 import com.bayaan.core.models.SurahMeta as FfiSurahMeta
 import com.bayaan.nativeapp.core.BayaanApplication
 import com.bayaan.nativeapp.i18n.BayaanStrings
+import com.bayaan.nativeapp.ui.collection.CollectionNames
 import java.time.DayOfWeek
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -34,7 +36,8 @@ import java.util.Locale
  * Thin typed facade over shared Rust [BayaanEngine] UniFFI calls consumed by the Android Home
  * screen (`ui/home/`). Keeps Kotlin strictly free of duplicated Home business logic, shelf
  * ordering, shuffle math, random pick weighting, remaining-time formatting, option-sheet
- * capability gating, and tablet peek layout math.
+ * capability gating, and tablet peek layout math. The one exception is [collapseRecents], which
+ * reduces the per-surah history rows to one Continue Listening card per reciter or upload.
  */
 @Stable
 interface HomeFeedEngine {
@@ -72,6 +75,8 @@ interface HomeFeedEngine {
         nowMs: Long,
     ): Boolean
 
+    fun listFavoriteSurahs(): List<FfiFavoriteSurah>
+
     fun listPlaylists(): List<FfiUserPlaylist>
     fun createPlaylist(playlist: FfiUserPlaylist)
     fun listPlaylistTracks(playlistId: String): List<FfiPlaylistTrack>
@@ -80,6 +85,9 @@ interface HomeFeedEngine {
     fun pickNextPlaylistColor(existingColors: List<String>): String
 
     fun listUserUploads(): List<FfiUserUpload>
+
+    /** Who an own recording is by, as its tags say now. */
+    fun uploadReciterName(upload: FfiUserUpload, isArabic: Boolean): String
     fun buildSurahAudioUrl(reciterId: String, rewayahId: String?, surah: UShort): String
     fun surahs(): List<FfiSurahMeta>
     fun surah(number: UShort): FfiSurahMeta
@@ -175,6 +183,8 @@ class UniFfiHomeFeedEngine(
         nowMs,
     )
 
+    override fun listFavoriteSurahs(): List<FfiFavoriteSurah> = engine.listFavoriteSurahs()
+
     override fun listPlaylists(): List<FfiUserPlaylist> = engine.listPlaylists()
 
     override fun createPlaylist(playlist: FfiUserPlaylist) = engine.createPlaylist(playlist)
@@ -191,6 +201,11 @@ class UniFfiHomeFeedEngine(
         engine.pickNextPlaylistColor(existingColors)
 
     override fun listUserUploads(): List<FfiUserUpload> = engine.listUserUploads()
+
+    override fun uploadReciterName(upload: FfiUserUpload, isArabic: Boolean): String {
+        val customReciters = engine.listCustomReciters().associateBy { it.id }
+        return CollectionNames().uploadReciter(engine, upload, customReciters, isArabic).name
+    }
 
     override fun buildSurahAudioUrl(
         reciterId: String,

@@ -1,7 +1,5 @@
 package com.bayaan.nativeapp.benchmark
 
-import androidx.benchmark.macro.BaselineProfileMode
-import androidx.benchmark.macro.CompilationMode
 import androidx.benchmark.macro.FrameTimingMetric
 import androidx.benchmark.macro.StartupMode
 import androidx.benchmark.macro.junit4.MacrobenchmarkRule
@@ -25,7 +23,9 @@ import org.junit.runner.RunWith
  * Note on Renderer Selection (`dk_v2` vs `qcf_v2` COLR/CPAL):
  * - By default, Bayaan opens the user's persisted Mushaf renderer (`dk_v2` on fresh install).
  * - To benchmark QCF V4 `COLR`/`CPAL` (`QcfPageCanvas`), switch to QCF 1440 in Mushaf Settings
- *   (pre-caching pages 1..60 + 293 + 604) before running this suite on the physical device.
+ *   (pre-caching pages 1..70 + 293 + 294 + 603 + 604) and pass
+ *   `-Pandroid.testInstrumentationRunnerArguments.bayaan.benchmark.keepAppData=true`. Without that argument
+ *   Macrobenchmark reinstalls the app on non-rooted API 24-33 devices, and the suite measures `dk_v2`.
  *
  * Execute on a connected 120 Hz physical Android device:
  * ```bash
@@ -54,10 +54,7 @@ class MushafScrollBenchmark {
         benchmarkRule.measureRepeated(
             packageName = BenchmarkConfig.targetPackageName,
             metrics = listOf(FrameTimingMetric()),
-            compilationMode = CompilationMode.Partial(
-                baselineProfileMode = BaselineProfileMode.UseIfAvailable,
-                warmupIterations = 3,
-            ),
+            compilationMode = BenchmarkConfig.mushafCompilationMode(),
             startupMode = StartupMode.WARM,
             iterations = BenchmarkConfig.iterations(BenchmarkConfig.DEFAULT_SCROLL_ITERATIONS),
             setupBlock = {
@@ -103,10 +100,7 @@ class MushafScrollBenchmark {
         benchmarkRule.measureRepeated(
             packageName = BenchmarkConfig.targetPackageName,
             metrics = listOf(FrameTimingMetric()),
-            compilationMode = CompilationMode.Partial(
-                baselineProfileMode = BaselineProfileMode.UseIfAvailable,
-                warmupIterations = 3,
-            ),
+            compilationMode = BenchmarkConfig.mushafCompilationMode(),
             startupMode = StartupMode.WARM,
             iterations = BenchmarkConfig.iterations(BenchmarkConfig.DEFAULT_SCROLL_ITERATIONS),
             setupBlock = {
@@ -142,10 +136,7 @@ class MushafScrollBenchmark {
         benchmarkRule.measureRepeated(
             packageName = BenchmarkConfig.targetPackageName,
             metrics = listOf(FrameTimingMetric()),
-            compilationMode = CompilationMode.Partial(
-                baselineProfileMode = BaselineProfileMode.UseIfAvailable,
-                warmupIterations = 3,
-            ),
+            compilationMode = BenchmarkConfig.mushafCompilationMode(),
             startupMode = StartupMode.WARM,
             iterations = BenchmarkConfig.iterations(BenchmarkConfig.DEFAULT_SCROLL_ITERATIONS),
             setupBlock = {

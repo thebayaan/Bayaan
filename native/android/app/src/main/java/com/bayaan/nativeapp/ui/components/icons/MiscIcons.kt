@@ -169,3 +169,30 @@ internal val MenuOutlineVector: ImageVector by lazy {
         svgPath("M4 7 H20 M4 12 H20 M4 17 H20", stroke = true, strokeWidth = 2.0f, cap = StrokeCap.Round, join = StrokeJoin.Round)
     }
 }
+
+internal val SidebarOutlineVector: ImageVector by lazy {
+    buildIcon("Sidebar") {
+        svgPath(
+            "M5 3 H19 A2 2 0 0 1 21 5 V19 A2 2 0 0 1 19 21 H5 A2 2 0 0 1 3 19 V5 A2 2 0 0 1 5 3 Z M9 3 V21",
+            stroke = true,
+            strokeWidth = 2.0f,
+            cap = StrokeCap.Round,
+            join = StrokeJoin.Round,
+        )
+    }
+}
+
+internal val LogoVector: ImageVector by lazy {
+    buildIcon("Logo", scale = 24f / 500f) {
+        svgPath(
+            "M436.69 266.09L308.26 266.09L427.06 217.31L418.32 196.03L297.58 245.61L389.13 152.58L372.75 136.46" +
+                "L284.03 226.61L333.27 110.1L312.1 101.15L261.5 220.87L261.5 220.87L261.5 90.9L238.5 90.9" +
+                "L238.5 219.33L189.72 100.53L168.44 109.26L218.02 230.01L124.99 138.45L108.87 154.84L199.02 243.56" +
+                "L82.51 194.32L73.56 215.49L193.28 266.09L193.28 266.09L63.31 266.09L63.31 289.09L222.57 289.09" +
+                "L202.42 309.57L150.2 363.9L166.58 380.02L215.97 328.57L215.98 328.56L238.5 305.66L238.5 334.31" +
+                "L238.5 334.31L238.5 409.1L261.5 409.1L261.5 305.02L281.98 325.17L336.31 377.39L352.43 361.01" +
+                "L300.98 311.62L300.97 311.61L278.07 289.09L306.72 289.09L306.72 289.09L436.69 289.09L436.69 266.09",
+            fill = true,
+        )
+    }
+}

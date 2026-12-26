@@ -8,10 +8,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -32,8 +30,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -83,7 +84,8 @@ fun MiniPlayerBar(
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .height(BayaanDimens.MiniPlayerHeight)
+            // Taller at large font sizes, as in the React Native app.
+            .heightIn(min = BayaanDimens.MiniPlayerHeight)
             .pointerInput(state.isVisible) {
                 detectVerticalDragGestures(
                     onDragStart = { dragOffset = 0f },
@@ -104,7 +106,7 @@ fun MiniPlayerBar(
     ) {
         Row(
             modifier = Modifier
-                .fillMaxSize()
+                .fillMaxWidth()
                 .padding(horizontal = 14.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -114,7 +116,7 @@ fun MiniPlayerBar(
             Row(
                 modifier = Modifier
                     .weight(1f)
-                    .fillMaxHeight()
+                    .heightIn(min = BayaanDimens.MiniPlayerAvatar)
                     .clip(RoundedCornerShape(8.dp))
                     .semantics {
                         contentDescription = if (subtitle.isNotBlank()) "$title, $subtitle" else title
@@ -123,6 +125,7 @@ fun MiniPlayerBar(
                         interactionSource = bodyInteraction,
                         indication = rippleIndication,
                         role = Role.Button,
+                        onClickLabel = strings.get("player:a11y.openPlayer", fallback = "Opens the full player"),
                         onClick = actions.onOpenFullPlayer,
                     ),
                 verticalAlignment = Alignment.CenterVertically,
@@ -133,6 +136,7 @@ fun MiniPlayerBar(
                     size = BayaanDimens.MiniPlayerAvatar,
                     shape = RoundedCornerShape(8.dp),
                     iconSize = 18.dp,
+                    artist = state.artist,
                 )
                 Column(
                     modifier = Modifier.weight(1f),
@@ -164,6 +168,7 @@ fun MiniPlayerBar(
             MiniPlayerPlayButton(
                 isPlaying = state.isPlaying || (state.isBuffering && !state.isLoading),
                 isLoading = state.isLoading,
+                isWaiting = state.isLoading || state.isBuffering,
                 playLabel = strings.actionPlay,
                 pauseLabel = strings.actionPause,
                 onClick = actions.onTogglePlayPause,
@@ -176,6 +181,8 @@ fun MiniPlayerBar(
 private fun MiniPlayerPlayButton(
     isPlaying: Boolean,
     isLoading: Boolean,
+    /** No sound yet, or none for now. While a stream only stalls, a tap still pauses. */
+    isWaiting: Boolean,
     playLabel: String,
     pauseLabel: String,
     onClick: () -> Unit,
@@ -187,7 +194,10 @@ private fun MiniPlayerPlayButton(
         modifier = Modifier
             .size(BayaanDimens.MiniPlayerPlayButton)
             .clip(CircleShape)
-            .semantics { contentDescription = if (isPlaying) pauseLabel else playLabel }
+            .semantics {
+                contentDescription = if (isPlaying) pauseLabel else playLabel
+                if (isWaiting) progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate
+            }
             .clickable(
                 interactionSource = interaction,
                 indication = rippleIndication,
@@ -197,9 +207,9 @@ private fun MiniPlayerPlayButton(
             ),
         contentAlignment = Alignment.Center,
     ) {
-        if (isLoading) {
+        if (isWaiting) {
             CircularProgressIndicator(
-                modifier = Modifier.size(18.dp),
+                modifier = Modifier.size(18.dp).clearAndSetSemantics {},
                 strokeWidth = 2.dp,
                 color = colors.text,
             )

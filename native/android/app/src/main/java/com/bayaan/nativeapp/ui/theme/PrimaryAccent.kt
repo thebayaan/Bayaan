@@ -26,8 +26,8 @@ enum class PrimaryAccent(val id: String, val color: Color) {
     Steel("Steel", rgb(0x455A64));
 
     companion object {
-        /** Production default primary accent: Green `#4CAF50`. */
-        val Default: PrimaryAccent = Green
+        /** Production default primary accent: Blue `#2196F3` (`store/themeStore.ts`). */
+        val Default: PrimaryAccent = Blue
 
         fun fromId(id: String?): PrimaryAccent? = entries.firstOrNull { it.id.equals(id, ignoreCase = true) }
     }

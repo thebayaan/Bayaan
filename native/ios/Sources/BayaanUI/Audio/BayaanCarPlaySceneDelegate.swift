@@ -5,6 +5,7 @@ import Foundation
 
 #if os(iOS) && canImport(CarPlay)
 import CarPlay
+import CoreMedia
 import MediaPlayer
 import UIKit
 
@@ -22,22 +23,33 @@ public final class BayaanCarPlaySceneDelegate: UIResponder, CPTemplateApplicatio
 
     public private(set) static var isConnectedToCarPlay: Bool = false
 
-    private static let maxTemplateDepth = 5
+    /// `sharedPlayer` is set when the phone UI is built, which does not happen when the app is
+    /// launched from the car. The app-wide car controller has the same player from launch on.
+    private static var activePlayer: BayaanAudioPlayer? {
+        sharedPlayer ?? (sharedController ?? BayaanCarSnapshotController.shared)?.player
+    }
+
+    static let maxTemplateDepth = 5
     /// Exact rates cycled in CarPlay (`CarNowPlaying.swift:30` & Rust `carNextPlaybackRate`).
     private static let supportedPlaybackRates: [NSNumber] = [0.75, 1, 1.25, 1.5]
 
-    private var interfaceController: CPInterfaceController?
+    var interfaceController: CPInterfaceController?
     private var ownedController: BayaanCarSnapshotController?
-    private var isDarkStyle: Bool = true
+    var isDarkStyle: Bool = true
     private var rootTabBar: CPTabBarTemplate?
+    /// The language of the tab titles.
+    private var tabLanguage: LanguageCode?
     private var homeTemplate: CPListTemplate?
     private var libraryTemplate: CPListTemplate?
     private var recitersTemplate: CPListTemplate?
     private var surahsTemplate: CPListTemplate?
     private var searchTemplate: CPListTemplate?
+    /// What each tab was last built from (`BayaanCarTabSignature`).
+    private var tabSignatures: [ObjectIdentifier: String] = [:]
     private var upNextTemplate: CPListTemplate?
     private var upNextKey: String?
     private var lovedShown: Bool?
+    private var repeatShown: Bool?
     private var rateShown: Double?
     private var observers: [NSObjectProtocol] = []
     private let remoteCleanup = CarPlayRemoteCleanupBox()
@@ -56,7 +68,7 @@ public final class BayaanCarPlaySceneDelegate: UIResponder, CPTemplateApplicatio
         }
     }
 
-    private var activeController: BayaanCarSnapshotController? {
+    var activeController: BayaanCarSnapshotController? {
         if let injected = Self.sharedController ?? BayaanCarSnapshotController.shared {
             return injected
         }
@@ -79,7 +91,7 @@ public final class BayaanCarPlaySceneDelegate: UIResponder, CPTemplateApplicatio
         self.isDarkStyle = templateApplicationScene.contentStyle == .dark
         Self.isConnectedToCarPlay = true
 
-        Self.sharedPlayer?.setCarMode(true)
+        Self.activePlayer?.setCarMode(true)
         activeController?.setCarConnected(true)
 
         installCarPlayTrackCommandTargets()
@@ -108,14 +120,16 @@ public final class BayaanCarPlaySceneDelegate: UIResponder, CPTemplateApplicatio
         self.recitersTemplate = nil
         self.surahsTemplate = nil
         self.searchTemplate = nil
+        self.tabSignatures.removeAll()
         self.upNextTemplate = nil
         self.upNextKey = nil
         self.lovedShown = nil
+        self.repeatShown = nil
         self.rateShown = nil
         Self.isConnectedToCarPlay = false
 
         activeController?.setCarConnected(false)
-        Self.sharedPlayer?.setCarMode(false)
+        Self.activePlayer?.setCarMode(false)
     }
 
     public func contentStyleDidChange(_ contentStyle: UIUserInterfaceStyle) {
@@ -128,6 +142,10 @@ public final class BayaanCarPlaySceneDelegate: UIResponder, CPTemplateApplicatio
     public func sceneDidBecomeActive(_ scene: UIScene) {
         if let carScene = scene as? CPTemplateApplicationScene {
             isDarkStyle = carScene.contentStyle == .dark
+        }
+        if Self.isConnectedToCarPlay {
+            // The controller may be newer than the connection.
+            activeController?.setCarConnected(true)
         }
         _ = activeController?.refreshSnapshot(forceNotify: false)
         refreshVisibleTemplates()
@@ -181,7 +199,7 @@ public final class BayaanCarPlaySceneDelegate: UIResponder, CPTemplateApplicatio
         let center = MPRemoteCommandCenter.shared()
         center.skipForwardCommand.isEnabled = false
         center.skipBackwardCommand.isEnabled = false
-        if let player = Self.sharedPlayer, player.lockScreen != nil {
+        if let player = Self.activePlayer, player.lockScreen != nil {
             center.nextTrackCommand.isEnabled = player.capabilities.canNext
             center.previousTrackCommand.isEnabled = player.capabilities.canPrevious
         } else {
@@ -190,7 +208,7 @@ public final class BayaanCarPlaySceneDelegate: UIResponder, CPTemplateApplicatio
         }
         remoteCleanup.nextTarget = Self.addCarPlayRemoteTarget(center.nextTrackCommand) { _ in
             Task { @MainActor in
-                guard let player = Self.sharedPlayer else { return }
+                guard let player = Self.activePlayer else { return }
                 if !player.skipMushafVerseIfHeld(forward: true) {
                     player.dispatch(.skipNext)
                 }
@@ -199,7 +217,7 @@ public final class BayaanCarPlaySceneDelegate: UIResponder, CPTemplateApplicatio
         }
         remoteCleanup.previousTarget = Self.addCarPlayRemoteTarget(center.previousTrackCommand) { _ in
             Task { @MainActor in
-                guard let player = Self.sharedPlayer else { return }
+                guard let player = Self.activePlayer else { return }
                 if !player.skipMushafVerseIfHeld(forward: false) {
                     player.dispatch(.skipPrevious)
                 }
@@ -228,8 +246,8 @@ public final class BayaanCarPlaySceneDelegate: UIResponder, CPTemplateApplicatio
         center.changePlaybackRateCommand.supportedPlaybackRates =
             BayaanPlaybackConstants.playbackSpeeds.map { NSNumber(value: $0) }
         // Only disable remote commands when no active phone playback holds the Lock Screen;
-        // otherwise `Self.sharedPlayer?.setCarMode(false)` restores phone remote command state.
-        if Self.sharedPlayer?.lockScreen == nil {
+        // otherwise `Self.activePlayer?.setCarMode(false)` restores phone remote command state.
+        if Self.activePlayer?.lockScreen == nil {
             center.nextTrackCommand.isEnabled = false
             center.previousTrackCommand.isEnabled = false
             center.changeRepeatModeCommand.isEnabled = false
@@ -240,8 +258,12 @@ public final class BayaanCarPlaySceneDelegate: UIResponder, CPTemplateApplicatio
     // MARK: - Exact 4 Titled Tabs + Detached Search Tab (`carResolveTabBar`)
 
     private func buildRootTabBar() -> CPTabBarTemplate {
+        CPTabBarTemplate(templates: buildTabTemplates())
+    }
+
+    private func buildTabTemplates() -> [CPTemplate] {
+        tabLanguage = carLanguage
         let controller = activeController
-        let snapshot = controller?.latestSnapshot ?? controller?.refreshSnapshot(forceNotify: false)
 
         let siriEnabled = BayaanCarSiriHandler.isSiriEnabled
         let maxTabs = UInt32(max(4, CPTabBarTemplate.maximumTabCount))
@@ -255,59 +277,94 @@ public final class BayaanCarPlaySceneDelegate: UIResponder, CPTemplateApplicatio
         for tab in plan.titledTabs {
             switch tab {
             case .home:
-                let tmpl = buildHomeTemplate(snapshot: snapshot)
+                let tmpl = buildHomeTemplate()
                 self.homeTemplate = tmpl
                 templates.append(tmpl)
             case .library:
-                let tmpl = buildLibraryTemplate(snapshot: snapshot)
+                let tmpl = buildLibraryTemplate()
                 self.libraryTemplate = tmpl
                 templates.append(tmpl)
             case .reciters:
-                let tmpl = buildRecitersTemplate(snapshot: snapshot)
+                let tmpl = buildRecitersTemplate()
                 self.recitersTemplate = tmpl
                 templates.append(tmpl)
             case .surahs:
-                let tmpl = buildSurahsTemplate(snapshot: snapshot)
+                let tmpl = buildSurahsTemplate()
                 self.surahsTemplate = tmpl
                 templates.append(tmpl)
             }
         }
 
         if plan.detachedSearchTabEnabled {
-            let tmpl = buildSearchTemplate(snapshot: snapshot)
+            let tmpl = buildSearchTemplate()
             self.searchTemplate = tmpl
             templates.append(tmpl)
         }
 
-        return CPTabBarTemplate(templates: templates)
+        refreshVisibleTemplates()
+        return templates
     }
 
     private func refreshVisibleTemplates() {
+        // A list keeps the title it was made with, so another app language needs new ones.
+        if let rootTabBar, tabLanguage != carLanguage {
+            tabSignatures.removeAll()
+            rootTabBar.updateTemplates(buildTabTemplates())
+            return
+        }
         let controller = activeController
         let snapshot = controller?.latestSnapshot ?? controller?.refreshSnapshot(forceNotify: false)
-        homeTemplate?.updateSections(makeHomeSections(snapshot: snapshot))
-        libraryTemplate?.updateSections(makeLibrarySections(snapshot: snapshot))
-        recitersTemplate?.updateSections(makeRecitersSections(snapshot: snapshot))
-        surahsTemplate?.updateSections(makeSurahsSections(snapshot: snapshot))
-        searchTemplate?.updateSections(makeSearchSections(snapshot: snapshot))
+        updateTab(homeTemplate, signature: BayaanCarTabSignature.home(snapshot)) {
+            makeHomeSections(snapshot: snapshot)
+        }
+        updateTab(libraryTemplate, signature: BayaanCarTabSignature.library(snapshot)) {
+            makeLibrarySections(snapshot: snapshot)
+        }
+        updateTab(recitersTemplate, signature: BayaanCarTabSignature.reciters(snapshot)) {
+            makeRecitersSections(snapshot: snapshot)
+        }
+        updateTab(surahsTemplate, signature: BayaanCarTabSignature.surahs(snapshot)) {
+            makeSurahsSections(snapshot: snapshot)
+        }
+        updateTab(searchTemplate, signature: BayaanCarTabSignature.search(snapshot?.searchRecents ?? [])) {
+            makeSearchSections(snapshot: snapshot)
+        }
     }
 
-    private var carEngine: (any BayaanEngineProtocol)? {
+    private func updateTab(
+        _ template: CPListTemplate?,
+        signature: String,
+        sections: () -> [CPListSection]
+    ) {
+        guard let template else { return }
+        let key = ObjectIdentifier(template)
+        let shown = "\(signature)#\(isDarkStyle ? "dark" : "light")#\(carLanguage.rawValue)"
+        guard tabSignatures[key] != shown else { return }
+        tabSignatures[key] = shown
+        template.updateSections(sections())
+    }
+
+    /// Rows outlive the snapshot they were built from, so a tap looks things up in the newest one.
+    func currentSnapshot(_ built: CarSnapshotModel) -> CarSnapshotModel {
+        activeController?.latestSnapshot ?? built
+    }
+
+    var carEngine: (any BayaanEngineProtocol)? {
         activeController?.engine ?? Self.sharedEngine
     }
 
-    private var carLanguage: LanguageCode {
+    var carLanguage: LanguageCode {
         if let engine = carEngine {
             return engine.currentLanguage()
         }
         return Locale.preferredLanguages.first?.hasPrefix("ar") == true ? .ar : .en
     }
 
-    private func t(_ key: String, en: String, ar: String) -> String {
+    func t(_ key: String, en: String, ar: String) -> String {
         BayaanPlayerStudyL10n.t(key, engine: carEngine, language: carLanguage, en: en, ar: ar)
     }
 
-    private func tPlural(
+    func tPlural(
         _ key: String,
         count: Int,
         enOne: String,
@@ -337,9 +394,9 @@ public final class BayaanCarPlaySceneDelegate: UIResponder, CPTemplateApplicatio
 
     // MARK: - Tab 1: Home (`house.fill`)
 
-    private func buildHomeTemplate(snapshot: CarSnapshotModel?) -> CPListTemplate {
+    private func buildHomeTemplate() -> CPListTemplate {
         let title = t("common:tabs.home", en: "Home", ar: "الرئيسية")
-        let template = CPListTemplate(title: title, sections: makeHomeSections(snapshot: snapshot))
+        let template = CPListTemplate(title: title, sections: [])
         template.tabTitle = title
         template.tabImage = UIImage(systemName: "house.fill")
         template.emptyViewTitleVariants = [BayaanPlayerStudyL10n.appName(language: carLanguage)]
@@ -356,7 +413,6 @@ public final class BayaanCarPlaySceneDelegate: UIResponder, CPTemplateApplicatio
             return []
         }
 
-        let maxItemsPerImageRow = CPMaximumNumberOfGridImages
         return snapshot.homeSections.compactMap { section -> CPListSection? in
             guard !section.items.isEmpty else { return nil }
             switch section.style {
@@ -365,55 +421,114 @@ public final class BayaanCarPlaySceneDelegate: UIResponder, CPTemplateApplicatio
                 return CPListSection(items: items, header: section.title, sectionIndexTitle: nil)
 
             case .cards, .circles:
-                let slice = Array(section.items.prefix(max(4, min(8, maxItemsPerImageRow))))
-                let initialImages = slice.map { item in
-                    BayaanCarArtworkCache.shared.image(
-                        for: item.artwork,
-                        isDark: isDarkStyle,
-                        controller: activeController
-                    )
-                }
-                let rowItem = CPListImageRowItem(text: section.title, images: initialImages)
-                rowItem.listImageRowHandler = { [weak self] _, index, completion in
-                    guard let self, slice.indices.contains(index) else {
-                        completion()
-                        return
-                    }
-                    self.handleCarItemSelection(slice[index], snapshot: snapshot)
-                    completion()
-                }
-                rowItem.handler = { [weak self] _, completion in
-                    guard let self, let first = slice.first else {
-                        completion()
-                        return
-                    }
-                    self.handleCarItemSelection(first, snapshot: snapshot)
-                    completion()
-                }
-                for (idx, item) in slice.enumerated() {
-                    _ = BayaanCarArtworkCache.shared.image(
-                        for: item.artwork,
-                        isDark: isDarkStyle,
-                        controller: activeController
-                    ) { [weak rowItem] loaded in
-                        guard let rowItem else { return }
-                        var updated = rowItem.gridImages
-                        if updated.indices.contains(idx) {
-                            updated[idx] = loaded
-                            rowItem.update(updated)
-                        }
-                    }
-                }
+                let rowItem = makeHomeImageRow(section, snapshot: snapshot)
                 return CPListSection(items: [rowItem], header: nil, sectionIndexTitle: nil)
+            }
+        }
+    }
+
+    /// From iOS 26 a shelf shows cards or round portraits with their names; before that, pictures only.
+    private func makeHomeImageRow(_ section: CarSectionModel, snapshot: CarSnapshotModel) -> CPListImageRowItem {
+        let shown = Array(section.items.prefix(CPMaximumNumberOfGridImages))
+        let artwork = HomeRowArtwork()
+        let images = shown.enumerated().map { index, item in
+            BayaanCarArtworkCache.shared.image(
+                for: item.artwork,
+                isDark: isDarkStyle,
+                controller: activeController,
+                reciterName: BayaanCarSnapshotController.reciterPhotoName(of: item)
+            ) { loaded in
+                artwork.show(loaded, at: index)
+            }
+        }
+
+        let row: CPListImageRowItem
+        if #available(iOS 26.0, *) {
+            row = Self.makeElementRow(section, items: shown, images: images)
+        } else {
+            row = CPListImageRowItem(text: section.title, images: images)
+        }
+        artwork.row = row
+
+        row.listImageRowHandler = { [weak self] _, index, completion in
+            if let self, shown.indices.contains(index) {
+                self.handleCarItemSelection(shown[index], snapshot: snapshot)
+            }
+            completion()
+        }
+        // The shelf title is not a button.
+        row.handler = { _, completion in completion() }
+        return row
+    }
+
+    @available(iOS 26.0, *)
+    private static func makeElementRow(
+        _ section: CarSectionModel,
+        items: [CarItemModel],
+        images: [UIImage]
+    ) -> CPListImageRowItem {
+        if section.style == .circles {
+            let elements = zip(items, images).map { item, image in
+                CPListImageRowItemImageGridElement(
+                    image: image,
+                    imageShape: .circular,
+                    title: item.title,
+                    accessorySymbolName: nil
+                )
+            }
+            return CPListImageRowItem(text: section.title, imageGridElements: elements, allowsMultipleLines: false)
+        }
+        let elements = zip(items, images).map { item, image in
+            CPListImageRowItemCardElement(
+                image: image,
+                showsImageFullHeight: false,
+                title: item.title,
+                subtitle: item.subtitle,
+                tintColor: nil
+            )
+        }
+        return CPListImageRowItem(text: section.title, cardElements: elements, allowsMultipleLines: false)
+    }
+
+    /// Puts loaded artwork on a Home row, once for all pictures that arrive together.
+    @MainActor
+    private final class HomeRowArtwork {
+        weak var row: CPListImageRowItem?
+        private var pending: [Int: UIImage] = [:]
+
+        func show(_ image: UIImage, at index: Int) {
+            pending[index] = image
+            guard pending.count == 1 else { return }
+            Task { @MainActor in self.flush() }
+        }
+
+        private func flush() {
+            let loaded = pending
+            pending.removeAll()
+            guard let row else { return }
+            if #available(iOS 26.0, *) {
+                // Setting an element's image does not redraw the row, and `update(_:)` is
+                // unsupported on iOS 26; assigning the elements again does redraw it.
+                let elements = row.elements
+                for (index, image) in loaded where elements.indices.contains(index) {
+                    elements[index].image = image
+                }
+                row.elements = elements
+            } else {
+                var images = row.gridImages
+                for (index, image) in loaded where images.indices.contains(index) {
+                    images[index] = image
+                }
+                row.update(images)
             }
         }
     }
 
     // MARK: - Tab 2: Library (`books.vertical.fill`)
 
-    private func buildLibraryTemplate(snapshot: CarSnapshotModel?) -> CPListTemplate {
+    private func buildLibraryTemplate() -> CPListTemplate {
         let title = t("common:tabs.collection", en: "Collection", ar: "مكتبتي")
-        let template = CPListTemplate(title: title, sections: makeLibrarySections(snapshot: snapshot))
+        let template = CPListTemplate(title: title, sections: [])
         template.tabTitle = title
         template.tabImage = UIImage(systemName: "books.vertical.fill")
         template.emptyViewTitleVariants = [title]
@@ -434,9 +549,9 @@ public final class BayaanCarPlaySceneDelegate: UIResponder, CPTemplateApplicatio
 
     // MARK: - Tab 3: Reciters (`person.2.fill`, Favorites-First, Capped <= 250 in Rust)
 
-    private func buildRecitersTemplate(snapshot: CarSnapshotModel?) -> CPListTemplate {
+    private func buildRecitersTemplate() -> CPListTemplate {
         let title = t("common:terms.reciters", en: "Reciters", ar: "القرّاء")
-        let template = CPListTemplate(title: title, sections: makeRecitersSections(snapshot: snapshot))
+        let template = CPListTemplate(title: title, sections: [])
         template.tabTitle = title
         template.tabImage = UIImage(systemName: "person.2.fill")
         template.emptyViewTitleVariants = [title]
@@ -502,7 +617,8 @@ public final class BayaanCarPlaySceneDelegate: UIResponder, CPTemplateApplicatio
         let initialImg = BayaanCarArtworkCache.shared.image(
             for: reciter.artwork,
             isDark: isDarkStyle,
-            controller: activeController
+            controller: activeController,
+            reciterName: reciter.name
         ) { [weak item] loaded in
             item?.setImage(loaded)
         }
@@ -514,11 +630,11 @@ public final class BayaanCarPlaySceneDelegate: UIResponder, CPTemplateApplicatio
         return item
     }
 
-    // MARK: - Tab 4: Surahs (`list.number`, Grouped by Exact 30 Juz)
+    // MARK: - Tab 4: Surahs (`list.number`, one section per juz in which a surah starts)
 
-    private func buildSurahsTemplate(snapshot: CarSnapshotModel?) -> CPListTemplate {
+    private func buildSurahsTemplate() -> CPListTemplate {
         let title = t("common:terms.surahs", en: "Surahs", ar: "السور")
-        let template = CPListTemplate(title: title, sections: makeSurahsSections(snapshot: snapshot))
+        let template = CPListTemplate(title: title, sections: [])
         template.tabTitle = title
         template.tabImage = UIImage(systemName: "list.number")
         return template
@@ -526,7 +642,7 @@ public final class BayaanCarPlaySceneDelegate: UIResponder, CPTemplateApplicatio
 
     private func makeSurahsSections(snapshot: CarSnapshotModel?) -> [CPListSection] {
         guard let snapshot else { return [] }
-        let groups = snapshot.juz30Groups.isEmpty ? snapshot.juzGroups : snapshot.juz30Groups
+        let groups = BayaanCarSnapshotController.surahTabGroups(snapshot)
         let surahById = Dictionary(uniqueKeysWithValues: snapshot.surahs.map { ($0.id, $0) })
         let lang = carLanguage
 
@@ -545,8 +661,6 @@ public final class BayaanCarPlaySceneDelegate: UIResponder, CPTemplateApplicatio
                     arMany: "{{count}} آيةً",
                     arOther: "{{count}} آية"
                 )
-                let surahNumText = ListeningFormatting.localizeDigits("\(surah.id)", language: lang)
-                let primaryName = (lang == .ar && !surah.nameArabic.isEmpty) ? surah.nameArabic : surah.name
                 let detail: String
                 if lang == .ar {
                     detail = versesLabel
@@ -555,7 +669,8 @@ public final class BayaanCarPlaySceneDelegate: UIResponder, CPTemplateApplicatio
                         ? "\(surah.nameArabic) · \(versesLabel)"
                         : "\(surah.translation) · \(versesLabel)"
                 }
-                let item = CPListItem(text: "\(surahNumText). \(primaryName)", detailText: detail)
+                let title = BayaanCarSnapshotController.surahRowTitle(surah, language: lang)
+                let item = CPListItem(text: title, detailText: detail)
                 item.accessoryType = .disclosureIndicator
                 let img = BayaanCarArtworkCache.shared.image(
                     for: .surah(surahId: surah.id),
@@ -579,10 +694,10 @@ public final class BayaanCarPlaySceneDelegate: UIResponder, CPTemplateApplicatio
 
     // MARK: - Tab 5: Detached Search Tab (Siri Assistant + 6 Search Recents)
 
-    private func buildSearchTemplate(snapshot: CarSnapshotModel?) -> CPListTemplate {
+    private func buildSearchTemplate() -> CPListTemplate {
         let template = CPListTemplate(
             title: t("common:tabs.search", en: "Search", ar: "بحث"),
-            sections: makeSearchSections(snapshot: snapshot)
+            sections: []
         )
         template.tabSystemItem = .search
         template.assistantCellConfiguration = CPAssistantCellConfiguration(
@@ -600,10 +715,8 @@ public final class BayaanCarPlaySceneDelegate: UIResponder, CPTemplateApplicatio
     }
 
     private func makeSearchSections(snapshot: CarSnapshotModel?) -> [CPListSection] {
-        let recents = activeController?.searchRecents ?? snapshot?.searchRecents ?? []
-        let capped = Array(recents.prefix(BayaanCarSnapshotController.maxSearchRecents))
-        guard !capped.isEmpty, let snapshot else { return [] }
-        let items = capped.map { makeListItem(from: $0, snapshot: snapshot, recordInSearchRecents: true) }
+        guard let snapshot, !snapshot.searchRecents.isEmpty else { return [] }
+        let items = snapshot.searchRecents.map { makeListItem(from: $0, snapshot: snapshot) }
         return [
             CPListSection(
                 items: items,
@@ -613,291 +726,12 @@ public final class BayaanCarPlaySceneDelegate: UIResponder, CPTemplateApplicatio
         ]
     }
 
-    // MARK: - Drill-Down Navigation (Respecting Apple's Max Template Stack Depth = 5)
-
-    private func makeListItem(
-        from model: CarItemModel,
-        snapshot: CarSnapshotModel,
-        recordInSearchRecents: Bool = false
-    ) -> CPListItem {
-        let detail: String? = {
-            if model.isDownloaded {
-                if let sub = model.subtitle, !sub.isEmpty {
-                    return "↓ \(sub)"
-                }
-                return t("common:status.downloaded", en: "Downloaded", ar: "تم التنزيل")
-            }
-            return model.subtitle
-        }()
-
-        let item = CPListItem(text: model.title, detailText: detail)
-        if let progress = model.progress, progress > 0 {
-            item.playbackProgress = CGFloat(min(1.0, max(0.0, progress)))
-        }
-        switch model.action {
-        case .browse:
-            item.accessoryType = .disclosureIndicator
-        case .play:
-            item.accessoryType = .none
-        }
-
-        let initialImg = BayaanCarArtworkCache.shared.image(
-            for: model.artwork,
-            isDark: isDarkStyle,
-            controller: activeController
-        ) { [weak item] loaded in
-            item?.setImage(loaded)
-        }
-        item.setImage(initialImg)
-
-        item.handler = { [weak self] _, completion in
-            guard let self else {
-                completion()
-                return
-            }
-            if recordInSearchRecents {
-                self.activeController?.recordSearchRecent(model)
-            }
-            self.handleCarItemSelection(model, snapshot: snapshot)
-            completion()
-        }
-        return item
-    }
-
-    private func handleCarItemSelection(_ item: CarItemModel, snapshot: CarSnapshotModel) {
-        switch item.action {
-        case let .play(request):
-            activeController?.recordSearchRecent(item)
-            activeController?.execute(playRequest: request)
-            pushNowPlayingTemplate()
-
-        case let .browse(target):
-            switch target {
-            case let .list(listId):
-                pushCarList(listId: listId, fallbackTitle: item.title, snapshot: snapshot)
-            case let .reciter(reciterId):
-                if let reciter = snapshot.reciters.first(where: { $0.id == reciterId }) {
-                    pushReciter(reciter, snapshot: snapshot)
-                }
-            case let .surahReciters(surahId):
-                pushSurahReciters(surahId: surahId, snapshot: snapshot)
-            }
-        }
-    }
-
-    private func pushCarList(listId: String, fallbackTitle: String, snapshot: CarSnapshotModel) {
-        let list = snapshot.lists.first(where: { $0.id == listId })
-        let items = (list?.items ?? []).map { makeListItem(from: $0, snapshot: snapshot) }
-        let template = CPListTemplate(
-            title: list?.title ?? fallbackTitle,
-            sections: items.isEmpty ? [] : [CPListSection(items: items)]
-        )
-        template.emptyViewTitleVariants = [list?.title ?? fallbackTitle]
-        template.emptyViewSubtitleVariants = [t("common:status.empty", en: "Nothing here yet", ar: "لا يوجد شيء هنا بعد")]
-        pushSafely(template)
-    }
-
-    private func pushReciter(_ reciter: CarReciterModel, snapshot: CarSnapshotModel) {
-        if reciter.rewayat.count > 1 {
-            let items = reciter.rewayat.map { rewayah -> CPListItem in
-                let surahsCount = tPlural(
-                    "common:counts.surahs",
-                    count: rewayah.surahIds.count,
-                    enOne: "{{count}} surah",
-                    enOther: "{{count}} surahs",
-                    arZero: "لا توجد سور",
-                    arOne: "سورة واحدة",
-                    arTwo: "سورتان",
-                    arFew: "{{count}} سور",
-                    arMany: "{{count}} سورة",
-                    arOther: "{{count}} سورة"
-                )
-                let detail = rewayah.style.isEmpty
-                    ? surahsCount
-                    : "\(rewayah.style) · \(surahsCount)"
-                let item = CPListItem(text: rewayah.name, detailText: detail)
-                item.accessoryType = .disclosureIndicator
-                item.handler = { [weak self] _, completion in
-                    self?.pushReciterSurahs(reciter: reciter, rewayah: rewayah, snapshot: snapshot)
-                    completion()
-                }
-                return item
-            }
-            let template = CPListTemplate(title: reciter.name, sections: [CPListSection(items: items)])
-            pushSafely(template)
-        } else if let onlyRewayah = reciter.rewayat.first {
-            pushReciterSurahs(reciter: reciter, rewayah: onlyRewayah, snapshot: snapshot)
-        }
-    }
-
-    private func pushReciterSurahs(
-        reciter: CarReciterModel,
-        rewayah: CarRewayahModel,
-        snapshot: CarSnapshotModel
-    ) {
-        let downloadedSet = Set(snapshot.downloadedKeys)
-        let surahById = Dictionary(uniqueKeysWithValues: snapshot.surahs.map { ($0.id, $0) })
-        let surahIds = rewayah.surahIds.isEmpty ? snapshot.surahs.map(\.id) : rewayah.surahIds
-
-        let items: [CPListItem] = surahIds.compactMap { surahId in
-            guard let surah = surahById[surahId] else { return nil }
-            let dlKey = activeController?.downloadKey(
-                reciterId: reciter.id,
-                rewayatId: rewayah.id,
-                surahId: surah.id
-            ) ?? "\(reciter.id):\(rewayah.id):\(surah.id)"
-            let isDl = downloadedSet.contains(dlKey)
-            let detail = isDl ? "↓ \(rewayah.name)" : rewayah.name
-            let item = CPListItem(text: "\(surah.id). \(surah.name)", detailText: detail)
-            let img = BayaanCarArtworkCache.shared.image(
-                for: .surah(surahId: surah.id),
-                isDark: isDarkStyle,
-                controller: activeController
-            ) { [weak item] loaded in
-                item?.setImage(loaded)
-            }
-            item.setImage(img)
-            item.handler = { [weak self] _, completion in
-                guard let self else {
-                    completion()
-                    return
-                }
-                let req = CarPlayRequestModel.surah(
-                    reciterId: reciter.id,
-                    rewayatId: rewayah.id,
-                    surahId: surah.id,
-                    startAt: nil
-                )
-                self.activeController?.recordSearchRecent(
-                    CarItemModel(
-                        id: "surah-\(reciter.id)-\(rewayah.id)-\(surah.id)",
-                        title: surah.name,
-                        subtitle: reciter.name,
-                        artwork: .surah(surahId: surah.id),
-                        progress: nil,
-                        duration: nil,
-                        completionStatus: .notPlayed,
-                        isDownloaded: isDl,
-                        action: .play(request: req)
-                    )
-                )
-                self.activeController?.execute(playRequest: req)
-                self.pushNowPlayingTemplate()
-                completion()
-            }
-            return item
-        }
-        let template = CPListTemplate(title: reciter.name, sections: [CPListSection(items: items)])
-        pushSafely(template)
-    }
-
-    private func pushSurahReciters(surahId: UInt16, snapshot: CarSnapshotModel) {
-        let matchedSurah = snapshot.surahs.first(where: { $0.id == surahId })
-        let surahTitle: String = {
-            if let matchedSurah {
-                return (carLanguage == .ar && !matchedSurah.nameArabic.isEmpty) ? matchedSurah.nameArabic : matchedSurah.name
-            }
-            return BayaanPlayerStudyL10n.surahNumberLabel(surahId, engine: carEngine, language: carLanguage)
-        }()
-        let downloadedSet = Set(snapshot.downloadedKeys)
-
-        let matching = snapshot.reciters.filter { reciter in
-            reciter.rewayat.contains { $0.surahIds.isEmpty || $0.surahIds.contains(surahId) }
-        }
-        let candidates = matching.isEmpty ? snapshot.reciters : matching
-
-        let items: [CPListItem] = candidates.compactMap { reciter -> CPListItem? in
-            guard let rewayah = reciter.rewayat.first(where: {
-                $0.surahIds.isEmpty || $0.surahIds.contains(surahId)
-            }) ?? reciter.rewayat.first else { return nil }
-
-            let dlKey = activeController?.downloadKey(
-                reciterId: reciter.id,
-                rewayatId: rewayah.id,
-                surahId: surahId
-            ) ?? "\(reciter.id):\(rewayah.id):\(surahId)"
-            let isDl = downloadedSet.contains(dlKey)
-            let detail = isDl ? "↓ \(rewayah.name)" : rewayah.name
-
-            let item = CPListItem(text: reciter.name, detailText: detail)
-            let img = BayaanCarArtworkCache.shared.image(
-                for: reciter.artwork,
-                isDark: isDarkStyle,
-                controller: activeController
-            ) { [weak item] loaded in
-                item?.setImage(loaded)
-            }
-            item.setImage(img)
-            item.handler = { [weak self] _, completion in
-                guard let self else {
-                    completion()
-                    return
-                }
-                let req = CarPlayRequestModel.surah(
-                    reciterId: reciter.id,
-                    rewayatId: rewayah.id,
-                    surahId: surahId,
-                    startAt: nil
-                )
-                self.activeController?.recordSearchRecent(
-                    CarItemModel(
-                        id: "surah-\(reciter.id)-\(rewayah.id)-\(surahId)",
-                        title: surahTitle,
-                        subtitle: reciter.name,
-                        artwork: .surah(surahId: surahId),
-                        progress: nil,
-                        duration: nil,
-                        completionStatus: .notPlayed,
-                        isDownloaded: isDl,
-                        action: .play(request: req)
-                    )
-                )
-                self.activeController?.execute(playRequest: req)
-                self.pushNowPlayingTemplate()
-                completion()
-            }
-            return item
-        }
-        let template = CPListTemplate(title: surahTitle, sections: [CPListSection(items: items)])
-        pushSafely(template)
-    }
-
-    private func pushNowPlayingTemplate() {
-        configureNowPlayingTemplate()
-        guard let interfaceController else { return }
-        if interfaceController.topTemplate === CPNowPlayingTemplate.shared {
-            return
-        }
-        if interfaceController.templates.count >= Self.maxTemplateDepth {
-            interfaceController.popToRootTemplate(animated: false) { [weak self] _, _ in
-                Task { @MainActor [weak self] in
-                    self?.interfaceController?.pushTemplate(CPNowPlayingTemplate.shared, animated: true, completion: nil)
-                }
-            }
-        } else {
-            interfaceController.pushTemplate(CPNowPlayingTemplate.shared, animated: true, completion: nil)
-        }
-    }
-
-    private func pushSafely(_ template: CPTemplate) {
-        guard let interfaceController else { return }
-        if interfaceController.templates.count >= Self.maxTemplateDepth {
-            interfaceController.popTemplate(animated: false) { [weak self] _, _ in
-                Task { @MainActor [weak self] in
-                    self?.interfaceController?.pushTemplate(template, animated: true, completion: nil)
-                }
-            }
-        } else {
-            interfaceController.pushTemplate(template, animated: true, completion: nil)
-        }
-    }
-
     // MARK: - CPNowPlayingTemplate & Observer (Rate via Rust, Repeat, Dynamic Heart, Up Next, Reciter Drilldown)
 
-    private func configureNowPlayingTemplate() {
+    func configureNowPlayingTemplate() {
         let nowPlaying = CPNowPlayingTemplate.shared
         let center = MPRemoteCommandCenter.shared()
-        let player = Self.sharedPlayer
+        let player = Self.activePlayer
         let currentTrack = player?.playbackState.currentTrack
         let isLoved = currentTrack.map { player?.isTrackLoved($0.id) ?? false } ?? false
 
@@ -919,7 +753,8 @@ public final class BayaanCarPlaySceneDelegate: UIResponder, CPTemplateApplicatio
         case .off, .ayahRange: .off
         }
         center.changeRepeatModeCommand.currentRepeatType = mpRepeat
-        center.changeRepeatModeCommand.isEnabled = true
+        let offersRepeat = player?.offersQueueRepeat ?? true
+        center.changeRepeatModeCommand.isEnabled = offersRepeat
 
         if let playbackRate = player.map({ Double($0.playbackState.playbackRate) }),
            playbackRate > 0,
@@ -938,11 +773,12 @@ public final class BayaanCarPlaySceneDelegate: UIResponder, CPTemplateApplicatio
         nowPlaying.upNextTitle = t("player:queue.upNext", en: "Up Next", ar: "التالي")
         nowPlaying.isAlbumArtistButtonEnabled = !(currentTrack?.reciterId ?? "").isEmpty
 
-        guard lovedShown != isLoved else { return }
+        guard lovedShown != isLoved || repeatShown != offersRepeat else { return }
         lovedShown = isLoved
+        repeatShown = offersRepeat
 
         let rateButton = CPNowPlayingPlaybackRateButton { [weak self] _ in
-            guard let self, let player = Self.sharedPlayer else { return }
+            guard let self, let player = Self.activePlayer else { return }
             let currentRate = Double(player.playbackState.playbackRate)
             let nextRate = self.activeController?.nextPlaybackRate(currentRate) ?? 1.0
             player.setPlaybackRate(Float(nextRate))
@@ -951,19 +787,21 @@ public final class BayaanCarPlaySceneDelegate: UIResponder, CPTemplateApplicatio
         }
 
         let repeatButton = CPNowPlayingRepeatButton { [weak self] _ in
-            Self.sharedPlayer?.cycleRepeatMode()
+            Self.activePlayer?.cycleRepeatMode()
             self?.configureNowPlayingTemplate()
         }
 
         let heartName = isLoved ? "heart.fill" : "heart"
         let heartImage = (UIImage(systemName: heartName) ?? UIImage()).withRenderingMode(.alwaysTemplate)
         let loveButton = CPNowPlayingImageButton(image: heartImage) { [weak self] _ in
-            Self.sharedPlayer?.toggleLoveCurrentTrack()
+            Self.activePlayer?.toggleLoveCurrentTrack()
             self?.lovedShown = nil
             self?.configureNowPlayingTemplate()
         }
 
-        nowPlaying.updateNowPlayingButtons([rateButton, repeatButton, loveButton])
+        nowPlaying.updateNowPlayingButtons(
+            offersRepeat ? [rateButton, repeatButton, loveButton] : [rateButton, loveButton]
+        )
     }
 
     public nonisolated func nowPlayingTemplateUpNextButtonTapped(_ nowPlayingTemplate: CPNowPlayingTemplate) {
@@ -979,7 +817,7 @@ public final class BayaanCarPlaySceneDelegate: UIResponder, CPTemplateApplicatio
     }
 
     private func handleNowPlayingUpNextTapped() {
-        guard let interfaceController, let player = Self.sharedPlayer else { return }
+        guard let interfaceController, let player = Self.activePlayer else { return }
         if let existing = upNextTemplate,
            interfaceController.templates.contains(where: { $0 === existing })
         {
@@ -1008,7 +846,7 @@ public final class BayaanCarPlaySceneDelegate: UIResponder, CPTemplateApplicatio
 
     private func refreshUpNextIfVisible() {
         guard let template = upNextTemplate,
-              let player = Self.sharedPlayer,
+              let player = Self.activePlayer,
               interfaceController?.templates.contains(where: { $0 === template }) == true
         else {
             return
@@ -1080,18 +918,18 @@ public final class BayaanCarPlaySceneDelegate: UIResponder, CPTemplateApplicatio
         return sections
     }
 
-    private func popToNowPlaying() {
+    func popToNowPlaying() {
         guard let interfaceController else { return }
         let nowPlaying = CPNowPlayingTemplate.shared
         guard interfaceController.templates.contains(where: { $0 === nowPlaying }),
               interfaceController.topTemplate !== nowPlaying
         else { return }
-        interfaceController.pop(to: nowPlaying, animated: true, completion: nil)
+        interfaceController.pop(to: nowPlaying, animated: true) { _, _ in }
     }
 
     private func handleNowPlayingAlbumArtistTapped() {
         guard let interfaceController,
-              let reciterId = Self.sharedPlayer?.playbackState.currentTrack?.reciterId,
+              let reciterId = Self.activePlayer?.playbackState.currentTrack?.reciterId,
               let snapshot = activeController?.latestSnapshot ?? activeController?.refreshSnapshot(forceNotify: false),
               let reciter = snapshot.reciters.first(where: { $0.id == reciterId })
         else { return }

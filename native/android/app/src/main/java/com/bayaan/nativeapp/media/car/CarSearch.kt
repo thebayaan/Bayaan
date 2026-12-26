@@ -67,14 +67,7 @@ class CarSearch(
         time: FfiLocalTimeContext = timeProvider(),
     ): List<MediaItem> {
         val hints = extractSearchHints(extras)
-        val matches = searchMatches(
-            query = query,
-            artistHint = hints.artistHint,
-            wantsPlaylist = hints.wantsPlaylist,
-            shuffle = hints.shuffle,
-            maxResults = maxResults,
-            time = time,
-        )
+        val matches = matchesWithHints(query, hints, maxResults, time)
         return matches.map { match -> toMediaItem(match, isLightArtwork = isLightArtwork) }
     }
 
@@ -95,14 +88,34 @@ class CarSearch(
         if (query.isBlank() && hints.artistHint.isNullOrBlank()) {
             return FfiCarPlayRequest.Resume(recitationId = null)
         }
-        return searchMatches(
+        return matchesWithHints(query, hints, maxResults = 1, time = time).firstOrNull()?.request
+    }
+
+    /**
+     * Assistant sends the artist extra beside the full spoken text, and Rust only splits
+     * "Al-Kahf by Mishary" (or reads "Sudais" as a reciter) when it gets no artist. So when the
+     * hinted search finds nothing, the spoken text is searched on its own.
+     */
+    private fun matchesWithHints(
+        query: String?,
+        hints: CarSearchHints,
+        maxResults: Int,
+        time: FfiLocalTimeContext,
+    ): List<FfiCarVoiceMatch> {
+        fun search(artistHint: String?) = searchMatches(
             query = query,
-            artistHint = hints.artistHint,
+            artistHint = artistHint,
             wantsPlaylist = hints.wantsPlaylist,
             shuffle = hints.shuffle,
-            maxResults = 1,
+            maxResults = maxResults,
             time = time,
-        ).firstOrNull()?.request
+        )
+        val hinted = search(hints.artistHint)
+        return if (hinted.isEmpty() && hints.artistHint != null && !query.isNullOrBlank()) {
+            search(artistHint = null)
+        } else {
+            hinted
+        }
     }
 
     companion object {

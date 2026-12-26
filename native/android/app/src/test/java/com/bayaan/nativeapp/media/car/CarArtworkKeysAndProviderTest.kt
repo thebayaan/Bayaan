@@ -23,8 +23,10 @@ import com.bayaan.core.ffi.FfiCarSectionStyle
 import com.bayaan.core.ffi.FfiCarSnapshot
 import com.bayaan.core.ffi.FfiCarTabKind
 import com.bayaan.core.models.AdhkarTimeWindow
+import com.bayaan.nativeapp.media.RemoteCapabilitiesMapper
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.nio.file.Files
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -509,4 +511,101 @@ class CarArtworkKeysAndProviderTest {
         bmp.compress(Bitmap.CompressFormat.PNG, 100, out)
         return out.toByteArray()
     }
+
+    // @ai-start
+    private fun emptySnapshot() = FfiCarSnapshot(
+        generatedAtMs = 1L,
+        localYmd = "2026-12-12",
+        tabs = listOf(FfiCarTabKind.HOME, FfiCarTabKind.LIBRARY, FfiCarTabKind.RECITERS, FfiCarTabKind.SURAHS),
+        searchTabEnabled = true,
+        surahOfTheDay = 18u,
+        situationalSurah = null,
+        adhkarTimeWindow = AdhkarTimeWindow.MORNING,
+        situationalAdhkarSuperId = null,
+        recents = emptyList(),
+        favoriteReciters = emptyList(),
+        favoriteSurahs = emptyList(),
+        userPlaylists = emptyList(),
+        systemPlaylists = emptyList(),
+        featuredReciters = emptyList(),
+        surahsCount = 114u,
+    )
+
+    @Test
+    fun reciterKeysAcceptOnlyPlainSlugs() {
+        assertEquals("reciter-mishary-alafasi", CarArtworkKeys.reciterKey("mishary-alafasi"))
+        assertEquals(ArtworkKey.Reciter("mishary-alafasi"), CarArtworkKeys.parseKey("reciter-mishary-alafasi"))
+        assertNotNull(CarArtworkKeys.parseKey("reciter-" + "a".repeat(128)))
+        listOf("", "../x", "a/b", "a%2fb", "Mishary", "-a", "a-", "a.png", "a\u0000", "a".repeat(129)).forEach { slug ->
+            assertNull("Expected slug '$slug' to be rejected", CarArtworkKeys.reciterKey(slug))
+            assertNull("Expected key for '$slug' to be rejected", CarArtworkKeys.parseKey("reciter-$slug"))
+        }
+    }
+
+    @Test
+    fun otherProcessesReadOnlyThePicturesShippedWithTheApp() {
+        val data = File(context.filesDir, "bayaan_data")
+        val photo = File(data, "reciter-images/Shared Only Here (1).jpeg").apply { parentFile!!.mkdirs() }
+        val secret = File(context.filesDir, "bayaan_user.db")
+        val link = File(data, "reciter-images/link.png")
+        try {
+            photo.writeText("the picture as it is")
+            secret.writeText("private")
+            val uri = RemoteCapabilitiesMapper.sanitizeArtworkUri(photo.toURI().toString().replace("file:/", "file:///"))!!
+            assertEquals("content", uri.scheme)
+            assertTrue(CarArtworkProvider.isSharedFileUri(uri))
+            assertEquals("image/jpeg", provider.getType(uri))
+            val read = ParcelFileDescriptor.AutoCloseInputStream(provider.openFile(uri, "r")!!).use { it.readBytes() }
+            assertEquals("the picture as it is", read.decodeToString())
+            assertNull(provider.openFile(uri, "rw"))
+
+            assertNull(CarArtworkProvider.sharedUriFor(secret))
+            assertNull(CarArtworkProvider.sharedUriFor(File(data, "data/quran.db")))
+            for (path in listOf(
+                "../bayaan_user.db", "reciter-images/../../bayaan_user.db", "reciter-images/..png/../x.png",
+                "data/quran.db", "reciter-images/a.db", "uploads/a.png", "/etc/hosts.png", "reciter-images/",
+            )) {
+                assertNull(path, CarArtworkKeys.sharedFileKey(path))
+                assertNull(path, CarArtworkKeys.parseKey("file-" + CarArtworkKeys.encodeBase64Url(path)))
+            }
+            Files.createSymbolicLink(link.toPath(), secret.toPath())
+            assertNull(provider.openFile(CarArtworkProvider.sharedUriFor(link)!!, "r"))
+        } finally {
+            listOf(photo, secret, link).forEach { it.delete() }
+        }
+    }
+
+    @Test
+    fun recitersWithABundledPortraitShowItAndOthersKeepTheInitialsTile() {
+        val portraits = File(context.filesDir, "bayaan_data/reciter-images").apply { mkdirs() }
+        try {
+            File(portraits, "Portrait-Only-Here.png").writeBytes(makeTestPngBytes(300, 400, Color.RED))
+            val monogram = FfiCarArtwork.Monogram("PO", "#0F766E")
+            fun reciter(name: String, artwork: FfiCarArtwork = monogram) =
+                FfiCarReciter("id-$name", name, artwork, false, emptyList())
+            val remote = FfiCarArtwork.Url("https://a.com/r.png")
+            val snapshot = emptySnapshot().copy(
+                reciters = listOf(
+                    reciter("Portrait Only Here"),
+                    reciter("Nobody Has This Name"),
+                    reciter("Portrait Only Here", remote),
+                ),
+            )
+
+            val (withPortrait, withoutPortrait, withRemoteImage) =
+                CarBrowseTree.children(CarBrowseTree.TAB_RECITERS, snapshot).map { it.mediaMetadata.artworkUri!! }
+
+            assertEquals("reciter-portrait-only-here", withPortrait.lastPathSegment)
+            assertEquals(CarArtworkProvider.uriFor(monogram), withoutPortrait)
+            assertEquals(CarArtworkProvider.uriFor(remote), withRemoteImage)
+            val bitmap = openAndDecodeBitmap(withPortrait)
+            assertEquals(CarArtworkKeys.SIZE, bitmap.width)
+            assertEquals(CarArtworkKeys.SIZE, bitmap.height)
+            assertTrue(Color.red(bitmap.getPixel(128, 128)) > 200)
+            assertNull(provider.openFile(Uri.parse("content://$authority/reciter-nobody-has-this-name"), "r"))
+        } finally {
+            portraits.deleteRecursively()
+        }
+    }
+    // @ai-end
 }

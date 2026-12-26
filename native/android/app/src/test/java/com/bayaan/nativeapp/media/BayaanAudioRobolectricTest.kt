@@ -15,7 +15,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.LayoutDirection
@@ -39,6 +38,7 @@ import com.bayaan.nativeapp.core.PlayerUiState
 import com.bayaan.nativeapp.core.RemoteCapabilities
 import com.bayaan.nativeapp.core.StagedRustTestHarness
 import com.bayaan.nativeapp.core.TestBayaanRepository
+import com.bayaan.nativeapp.core.createMainThreadComposeRule
 import com.bayaan.nativeapp.core.model.AudioSourceKind
 import com.bayaan.nativeapp.core.model.AudioTrack
 import com.bayaan.nativeapp.core.model.LockScreenMetadata
@@ -103,7 +103,7 @@ class BayaanAudioRobolectricTest {
 
     @Rule
     @JvmField
-    val composeRule = createComposeRule()
+    val composeRule = createMainThreadComposeRule()
 
     // ── 1. Media3 / ExoPlayer Queue-End Pause-Before-Seek Invariant ──────────
 
@@ -1103,7 +1103,7 @@ class BayaanAudioRobolectricTest {
                             capturedRootDir = LocalLayoutDirection.current
                             androidx.compose.foundation.layout.Column {
                                 PlayerScrubber(
-                                    positionMs = 45_000L,
+                                    positionMs = { 45_000L },
                                     durationMs = 180_000L,
                                     onSeekTo = {},
                                     numbering = NumberingSystem.ARAB,

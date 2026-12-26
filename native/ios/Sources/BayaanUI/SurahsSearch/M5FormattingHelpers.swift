@@ -62,28 +62,72 @@ public enum M5Formatting {
         }
     }
 
+    /// "7 verses". Surah cards pass `common:counts.ayahs`, as `SurahCard.tsx` does.
     public static func versesCountLabel(
         _ count: UInt16,
         engine: any BayaanEngineProtocol,
-        language: LanguageCode
+        language: LanguageCode,
+        key: String = "home:surahItem.verses"
     ) -> String {
         let num = formatInt(Int(count), engine: engine)
-        if language == .ar {
-            return "\(num) آية"
-        }
-        return count == 1 ? "\(num) verse" : "\(num) verses"
+        return BayaanLocalizedText.tPlural(
+            engine,
+            key,
+            count: Int64(count),
+            params: [TranslationParam(key: "count", value: num)],
+            language: language,
+            en: count == 1 ? "\(num) verse" : "\(num) verses",
+            ar: arabicCount(
+                Int(count),
+                zero: "لا توجد آيات",
+                one: "آية واحدة",
+                two: "آيتان",
+                few: "\(num) آيات",
+                other: "\(num) آية"
+            )
+        )
     }
 
     public static func surahCountLabel(
         _ count: Int,
         engine: any BayaanEngineProtocol,
-        language: LanguageCode
+        language: LanguageCode,
+        key: String = "common:counts.surahs"
     ) -> String {
         let num = formatInt(count, engine: engine)
-        if language == .ar {
-            return "\(num) سورة"
+        return BayaanLocalizedText.tPlural(
+            engine,
+            key,
+            count: Int64(count),
+            params: [TranslationParam(key: "count", value: num)],
+            language: language,
+            en: count == 1 ? "\(num) surah" : "\(num) surahs",
+            ar: arabicCount(
+                count,
+                zero: "لا توجد سور",
+                one: "سورة واحدة",
+                two: "سورتان",
+                few: "\(num) سور",
+                other: "\(num) سورة"
+            )
+        )
+    }
+
+    /// Picks the Arabic plural form of `count`; the many and other forms are the same here.
+    private static func arabicCount(
+        _ count: Int,
+        zero: String,
+        one: String,
+        two: String,
+        few: String,
+        other: String
+    ) -> String {
+        switch count {
+        case 0: return zero
+        case 1: return one
+        case 2: return two
+        default: return (3...10).contains(abs(count) % 100) ? few : other
         }
-        return count == 1 ? "\(num) surah" : "\(num) surahs"
     }
 
     /// Formats the active filter result count in Browse Reciters (`"1 reciter found"` / `"4 reciters found"`
@@ -479,7 +523,26 @@ public enum M5Formatting {
     ) -> String {
         let trimmed = rawStyle.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return "" }
-        let compact = normalizeRewayahToken(trimmed).replacingOccurrences(of: "-", with: "")
+        guard let name = knownRecitationStyleName(trimmed, engine: engine, language: language) else {
+            return trimmed.capitalized
+        }
+        guard let number = recitationStyleNumber(trimmed) else { return name }
+        return "\(name) \(ListeningFormatting.localizeDigits(number, language: language))"
+    }
+
+    /// The number that tells two recordings in one style apart ("murattal 2"); a bare "4" is a style code.
+    private static func recitationStyleNumber(_ style: String) -> String? {
+        let digits = String(style.reversed().prefix { ("0"..."9").contains($0) }.reversed())
+        guard !digits.isEmpty, digits.count < style.count else { return nil }
+        return digits
+    }
+
+    private static func knownRecitationStyleName(
+        _ style: String,
+        engine: (any BayaanEngineProtocol)?,
+        language: LanguageCode
+    ) -> String? {
+        let compact = normalizeRewayahToken(style).replacingOccurrences(of: "-", with: "")
         if compact == "4" || compact.hasPrefix("murattal") || compact.hasPrefix("muratal") {
             return localizedRecitationStyle(.murattal, optionalEngine: engine, language: language)
         }
@@ -501,35 +564,33 @@ public enum M5Formatting {
             }
             return language == .ar ? "حدر" : "Hadr"
         }
-        return trimmed.capitalized
+        return nil
     }
 
+    /// The reciter header passes `player:reciterProfile.rewayatCount`, whose Arabic forms differ.
     public static func rewayatCountLabel(
         _ count: Int,
         engine: any BayaanEngineProtocol,
-        language: LanguageCode
+        language: LanguageCode,
+        key: String = "sheets:favoriteReciters.rewayatCount"
     ) -> String {
         let num = formatInt(count, engine: engine)
-        if engine.currentLanguage() == language {
-            let key = "sheets:favoriteReciters.rewayatCount"
-            let translated = engine.translatePlural(
-                key: key,
-                count: Int64(count),
-                params: [TranslationParam(key: "count", value: num)]
+        return BayaanLocalizedText.tPlural(
+            engine,
+            key,
+            count: Int64(count),
+            params: [TranslationParam(key: "count", value: num)],
+            language: language,
+            en: count == 1 ? "\(num) rewayah" : "\(num) rewayat",
+            ar: arabicCount(
+                count,
+                zero: "لا توجد روايات",
+                one: "رواية واحدة",
+                two: "روايتان",
+                few: "\(num) روايات",
+                other: "\(num) رواية"
             )
-            if !translated.isEmpty && translated != key && !translated.hasPrefix("sheets:") && !translated.contains("{{") {
-                return translated
-            }
-        }
-        if language == .ar {
-            if count == 0 { return "لا توجد روايات" }
-            if count == 1 { return "رواية واحدة" }
-            if count == 2 { return "روايتان" }
-            let mod100 = abs(count) % 100
-            if (3...10).contains(mod100) { return "\(num) روايات" }
-            return "\(num) رواية"
-        }
-        return count == 1 ? "\(num) rewayah" : "\(num) rewayat"
+        )
     }
 
     public static func reciterRewayatSubtitle(
@@ -563,18 +624,6 @@ public enum M5Formatting {
         }
         let mStr = formatInt(max(1, minutes), engine: engine)
         return language == .ar ? "\(mStr) د" : "\(mStr)m"
-    }
-
-    public static func formatUploadDuration(ms: UInt64?) -> String? {
-        guard let ms, ms > 0 else { return nil }
-        let totalSecs = Int(ms / 1000)
-        let hours = totalSecs / 3600
-        let mins = (totalSecs % 3600) / 60
-        let secs = totalSecs % 60
-        if hours > 0 {
-            return String(format: "%d:%02d:%02d", hours, mins, secs)
-        }
-        return String(format: "%d:%02d", mins, secs)
     }
 
     public static func rewayatTabLabel(_ rew: CatalogRewayatStream) -> String {
@@ -698,7 +747,8 @@ public enum M5Formatting {
     }
 
     public static func playlistSubtitle(_ meta: SystemPlaylistLocalizedMetaModel, language: LanguageCode) -> String? {
-        language == .ar ? meta.subtitleAr : meta.subtitleEn
+        guard language == .ar else { return meta.subtitleEn }
+        return meta.subtitleAr.map { ListeningFormatting.localizeDigits($0, language: language) }
     }
 
     public static func playlistDescription(_ meta: SystemPlaylistLocalizedMetaModel, language: LanguageCode) -> String {
@@ -712,520 +762,49 @@ public enum M5Formatting {
         language: LanguageCode
     ) -> String {
         let raw = language == .ar ? labelAr : labelEn
-        return raw.isEmpty ? (juz == 30 ? (language == .ar ? "جزء عمّ" : "Juz 'Amma") : (language == .ar ? "الجزء \(juz)" : "Juz \(juz)")) : raw
-    }
-}
-
-// MARK: - Gradient Text Palette (`VISUAL_SPEC_M5_M6_M7.json:102-113` `GRADIENT_COLORS`)
-
-public enum M5GradientPalette {
-    public static let colorsHex: [String] = [
-        "#FF6B6B", "#4ECDC4", "#45B7D1", "#96CEB4", "#FF9F43", "#6C5CE7",
-        "#A8E6CF", "#FFD93D", "#FF85A2", "#64B5F6", "#81C784", "#FFB74D",
-    ]
-
-    public static func pair(for seed: Int) -> [Color] {
-        let idx1 = abs(seed) % colorsHex.count
-        let idx2 = abs(seed + 4) % colorsHex.count
-        return [Color(bayaanHex: colorsHex[idx1]), Color(bayaanHex: colorsHex[idx2])]
-    }
-}
-
-/// Renders text with a deterministic diagonal gradient matching `GradientText` on playing tracks.
-public struct M5GradientText: View {
-    public let text: String
-    public let font: Font
-    public let seed: Int
-    public let lineLimit: Int
-
-    public init(_ text: String, font: Font, seed: Int, lineLimit: Int = 1) {
-        self.text = text
-        self.font = font
-        self.seed = seed
-        self.lineLimit = lineLimit
+        if !raw.isEmpty { return ListeningFormatting.localizeDigits(raw, language: language) }
+        if juz == 30 { return language == .ar ? "جزء عمّ" : "Juz 'Amma" }
+        return ListeningFormatting.localizeDigits(language == .ar ? "الجزء \(juz)" : "Juz \(juz)", language: language)
     }
 
-    public var body: some View {
-        Text(text)
-            .font(font)
-            .lineLimit(lineLimit)
-            .foregroundStyle(
-                LinearGradient(
-                    colors: M5GradientPalette.pair(for: seed),
-                    startPoint: .leading,
-                    endPoint: .trailing
-                )
-            )
-    }
-}
+    // MARK: - Verse Labels in Another Rewayah (`mushafSearchVerses.ts` `hitLabel`)
 
-// MARK: - Crisp Circular Progress Ring (`CircularProgress.tsx` 1:1)
-
-public struct M5CircularProgressRing: View {
-    public let progress: Double
-    public let size: CGFloat
-    public let strokeWidth: CGFloat
-    public let color: Color
-
-    public init(
-        progress: Double,
-        size: CGFloat = 14,
-        strokeWidth: CGFloat = 1.8,
-        color: Color
-    ) {
-        self.progress = min(1.0, max(0.0, progress))
-        self.size = size
-        self.strokeWidth = strokeWidth
-        self.color = color
-    }
-
-    public var body: some View {
-        ZStack {
-            Circle()
-                .stroke(color.opacity(0.22), lineWidth: strokeWidth)
-            Circle()
-                .trim(from: 0, to: max(0.06, progress))
-                .stroke(
-                    color,
-                    style: StrokeStyle(lineWidth: strokeWidth, lineCap: .round)
-                )
-                .rotationEffect(.degrees(-90))
-        }
-        .frame(width: size, height: size)
-        .accessibilityHidden(true)
-    }
-}
-
-// MARK: - Follow Along Badge (`FollowAlongBadge.tsx` 1:1)
-
-public struct M5FollowAlongBadge: View {
-    @Environment(\.bayaanTheme) private var theme
-    @Environment(\.bayaanLanguage) private var language
-
-    public var compact: Bool
-
-    public init(compact: Bool = false) {
-        self.compact = compact
-    }
-
-    public var body: some View {
-        HStack(spacing: BayaanScale.ms(3)) {
-            BayaanIconView(
-                .locate,
-                size: BayaanScale.ms(compact ? 9 : 10),
-                color: theme.textSecondary
-            )
-            Text(language == .ar ? "متابعة" : "Follow Along")
-                .font(BayaanFont.ui(
-                    size: compact ? BayaanScale.ms(8) : BayaanScale.ms(8.5),
-                    weight: .medium,
-                    language: language
-                ))
-                .foregroundStyle(theme.textSecondary)
-                .lineLimit(1)
-        }
-        .padding(.horizontal, BayaanScale.ms(compact ? 5 : 6))
-        .padding(.vertical, BayaanScale.ms(2))
-        .background(
-            theme.text.opacity(0.06),
-            in: RoundedRectangle(cornerRadius: BayaanScale.ms(6), style: .continuous)
+    /// Names an ayah found in the Hafs text as the mushaf on screen numbers it: "Quraysh 106:5 · Warsh".
+    /// While `units` is empty, or no verse holds the first matched word: "Quraysh 106:4 · Hafs".
+    static func verseLabel(
+        surahName: String,
+        hafsKey: VerseKey,
+        positions: [UInt32],
+        rewayah: RewayahId,
+        units: [VerseUnitModel],
+        engine: (any BayaanEngineProtocol)?,
+        language: LanguageCode
+    ) -> String {
+        let reference = MushafSearchVerses.hitReference(
+            verseKey: hafsKey,
+            position: positions.min() ?? 1,
+            rewayah: rewayah,
+            units: units
         )
-    }
-}
-
-// MARK: - Exact Feather Vector Icons (`viewBox="0 0 24 24"`, `strokeWidth: 2`, round cap/join)
-
-public enum M5FeatherGlyph: String, Sendable {
-    case search
-    case arrowUp
-    case arrowDown
-    case calendar
-    case list
-    case grid
-    case moreHorizontal
-    case sliders
-    case bookOpen
-    case music
-    case clock
-    case plus
-    case x
-    case chevronRight
-    case heart
-    case trash
-    case share
-    case mic
-
-    var flipsForRTL: Bool {
-        switch self {
-        case .chevronRight, .list:
-            return true
-        case .search, .arrowUp, .arrowDown, .calendar, .grid, .moreHorizontal,
-             .sliders, .bookOpen, .music, .clock, .plus, .x, .heart, .trash, .share, .mic:
-            return false
-        }
-    }
-}
-
-public struct M5FeatherIconView: View {
-    public let glyph: M5FeatherGlyph
-    public let size: CGFloat
-    public let color: Color
-    public var lineWidth: CGFloat
-    public var filled: Bool
-
-    public init(
-        _ glyph: M5FeatherGlyph,
-        size: CGFloat = 18,
-        color: Color,
-        lineWidth: CGFloat = 2.0,
-        filled: Bool = false
-    ) {
-        self.glyph = glyph
-        self.size = size
-        self.color = color
-        self.lineWidth = lineWidth
-        self.filled = filled
+        let verse = "\(surahName) \(ListeningFormatting.localizeDigits(reference.key, language: language))"
+        guard let shown = reference.rewayah else { return verse }
+        let short = BayaanPlayerStudyL10n.shortRewayah(shown, engine: engine, language: language)
+        return "\(verse) · \(short)"
     }
 
-    public var body: some View {
-        Canvas { ctx, sz in
-            let s = min(sz.width, sz.height) / 24.0
-            let stroke = StrokeStyle(lineWidth: lineWidth * s, lineCap: .round, lineJoin: .round)
-
-            switch glyph {
-            case .search:
-                ctx.stroke(Path(ellipseIn: CGRect(x: 3 * s, y: 3 * s, width: 16 * s, height: 16 * s)), with: .color(color), style: stroke)
-                var handle = Path()
-                handle.move(to: CGPoint(x: 21 * s, y: 21 * s))
-                handle.addLine(to: CGPoint(x: 16.65 * s, y: 16.65 * s))
-                ctx.stroke(handle, with: .color(color), style: stroke)
-
-            case .arrowUp:
-                var p = Path()
-                p.move(to: CGPoint(x: 12 * s, y: 19 * s))
-                p.addLine(to: CGPoint(x: 12 * s, y: 5 * s))
-                p.move(to: CGPoint(x: 5 * s, y: 12 * s))
-                p.addLine(to: CGPoint(x: 12 * s, y: 5 * s))
-                p.addLine(to: CGPoint(x: 19 * s, y: 12 * s))
-                ctx.stroke(p, with: .color(color), style: stroke)
-
-            case .arrowDown:
-                var p = Path()
-                p.move(to: CGPoint(x: 12 * s, y: 5 * s))
-                p.addLine(to: CGPoint(x: 12 * s, y: 19 * s))
-                p.move(to: CGPoint(x: 19 * s, y: 12 * s))
-                p.addLine(to: CGPoint(x: 12 * s, y: 19 * s))
-                p.addLine(to: CGPoint(x: 5 * s, y: 12 * s))
-                ctx.stroke(p, with: .color(color), style: stroke)
-
-            case .calendar:
-                ctx.stroke(
-                    Path(roundedRect: CGRect(x: 3 * s, y: 4 * s, width: 18 * s, height: 18 * s), cornerRadius: 2 * s),
-                    with: .color(color),
-                    style: stroke
-                )
-                var p = Path()
-                p.move(to: CGPoint(x: 16 * s, y: 2 * s))
-                p.addLine(to: CGPoint(x: 16 * s, y: 6 * s))
-                p.move(to: CGPoint(x: 8 * s, y: 2 * s))
-                p.addLine(to: CGPoint(x: 8 * s, y: 6 * s))
-                p.move(to: CGPoint(x: 3 * s, y: 10 * s))
-                p.addLine(to: CGPoint(x: 21 * s, y: 10 * s))
-                ctx.stroke(p, with: .color(color), style: stroke)
-
-            case .list:
-                var p = Path()
-                for y in [6.0, 12.0, 18.0] {
-                    p.move(to: CGPoint(x: 8 * s, y: y * s))
-                    p.addLine(to: CGPoint(x: 21 * s, y: y * s))
-                    p.move(to: CGPoint(x: 3 * s, y: y * s))
-                    p.addLine(to: CGPoint(x: 3.01 * s, y: y * s))
-                }
-                ctx.stroke(p, with: .color(color), style: stroke)
-
-            case .grid:
-                for (x, y) in [(3.0, 3.0), (14.0, 3.0), (14.0, 14.0), (3.0, 14.0)] {
-                    ctx.stroke(
-                        Path(roundedRect: CGRect(x: x * s, y: y * s, width: 7 * s, height: 7 * s), cornerRadius: 1 * s),
-                        with: .color(color),
-                        style: stroke
-                    )
-                }
-
-            case .moreHorizontal:
-                for cx in [5.0, 12.0, 19.0] {
-                    ctx.fill(
-                        Path(ellipseIn: CGRect(x: (cx - 1.5) * s, y: 10.5 * s, width: 3 * s, height: 3 * s)),
-                        with: .color(color)
-                    )
-                }
-
-            case .sliders:
-                var p = Path()
-                p.move(to: CGPoint(x: 4 * s, y: 21 * s)); p.addLine(to: CGPoint(x: 4 * s, y: 14 * s))
-                p.move(to: CGPoint(x: 4 * s, y: 10 * s)); p.addLine(to: CGPoint(x: 4 * s, y: 3 * s))
-                p.move(to: CGPoint(x: 12 * s, y: 21 * s)); p.addLine(to: CGPoint(x: 12 * s, y: 12 * s))
-                p.move(to: CGPoint(x: 12 * s, y: 8 * s)); p.addLine(to: CGPoint(x: 12 * s, y: 3 * s))
-                p.move(to: CGPoint(x: 20 * s, y: 21 * s)); p.addLine(to: CGPoint(x: 20 * s, y: 16 * s))
-                p.move(to: CGPoint(x: 20 * s, y: 12 * s)); p.addLine(to: CGPoint(x: 20 * s, y: 3 * s))
-                p.move(to: CGPoint(x: 1 * s, y: 14 * s)); p.addLine(to: CGPoint(x: 7 * s, y: 14 * s))
-                p.move(to: CGPoint(x: 9 * s, y: 8 * s)); p.addLine(to: CGPoint(x: 15 * s, y: 8 * s))
-                p.move(to: CGPoint(x: 17 * s, y: 16 * s)); p.addLine(to: CGPoint(x: 23 * s, y: 16 * s))
-                ctx.stroke(p, with: .color(color), style: stroke)
-
-            case .bookOpen:
-                var p = Path()
-                p.move(to: CGPoint(x: 2 * s, y: 3 * s))
-                p.addLine(to: CGPoint(x: 8 * s, y: 3 * s))
-                p.addQuadCurve(to: CGPoint(x: 12 * s, y: 7 * s), control: CGPoint(x: 12 * s, y: 3 * s))
-                p.addLine(to: CGPoint(x: 12 * s, y: 21 * s))
-                p.addQuadCurve(to: CGPoint(x: 9 * s, y: 18 * s), control: CGPoint(x: 12 * s, y: 18 * s))
-                p.addLine(to: CGPoint(x: 2 * s, y: 18 * s))
-                p.closeSubpath()
-
-                p.move(to: CGPoint(x: 22 * s, y: 3 * s))
-                p.addLine(to: CGPoint(x: 16 * s, y: 3 * s))
-                p.addQuadCurve(to: CGPoint(x: 12 * s, y: 7 * s), control: CGPoint(x: 12 * s, y: 3 * s))
-                p.addLine(to: CGPoint(x: 12 * s, y: 21 * s))
-                p.addQuadCurve(to: CGPoint(x: 15 * s, y: 18 * s), control: CGPoint(x: 12 * s, y: 18 * s))
-                p.addLine(to: CGPoint(x: 22 * s, y: 18 * s))
-                p.closeSubpath()
-                ctx.stroke(p, with: .color(color), style: stroke)
-
-            case .music:
-                var p = Path()
-                p.move(to: CGPoint(x: 9 * s, y: 18 * s))
-                p.addLine(to: CGPoint(x: 9 * s, y: 5 * s))
-                p.addLine(to: CGPoint(x: 21 * s, y: 3 * s))
-                p.addLine(to: CGPoint(x: 21 * s, y: 16 * s))
-                ctx.stroke(p, with: .color(color), style: stroke)
-                ctx.stroke(Path(ellipseIn: CGRect(x: 3 * s, y: 15 * s, width: 6 * s, height: 6 * s)), with: .color(color), style: stroke)
-                ctx.stroke(Path(ellipseIn: CGRect(x: 15 * s, y: 13 * s, width: 6 * s, height: 6 * s)), with: .color(color), style: stroke)
-
-            case .clock:
-                ctx.stroke(Path(ellipseIn: CGRect(x: 2 * s, y: 2 * s, width: 20 * s, height: 20 * s)), with: .color(color), style: stroke)
-                var hands = Path()
-                hands.move(to: CGPoint(x: 12 * s, y: 6 * s))
-                hands.addLine(to: CGPoint(x: 12 * s, y: 12 * s))
-                hands.addLine(to: CGPoint(x: 16 * s, y: 14 * s))
-                ctx.stroke(hands, with: .color(color), style: stroke)
-
-            case .plus:
-                var p = Path()
-                p.move(to: CGPoint(x: 12 * s, y: 5 * s)); p.addLine(to: CGPoint(x: 12 * s, y: 19 * s))
-                p.move(to: CGPoint(x: 5 * s, y: 12 * s)); p.addLine(to: CGPoint(x: 19 * s, y: 12 * s))
-                ctx.stroke(p, with: .color(color), style: stroke)
-
-            case .x:
-                var p = Path()
-                p.move(to: CGPoint(x: 18 * s, y: 6 * s)); p.addLine(to: CGPoint(x: 6 * s, y: 18 * s))
-                p.move(to: CGPoint(x: 6 * s, y: 6 * s)); p.addLine(to: CGPoint(x: 18 * s, y: 18 * s))
-                ctx.stroke(p, with: .color(color), style: stroke)
-
-            case .chevronRight:
-                var p = Path()
-                p.move(to: CGPoint(x: 9 * s, y: 18 * s))
-                p.addLine(to: CGPoint(x: 15 * s, y: 12 * s))
-                p.addLine(to: CGPoint(x: 9 * s, y: 6 * s))
-                ctx.stroke(p, with: .color(color), style: stroke)
-
-            case .heart:
-                var p = Path()
-                p.move(to: CGPoint(x: 12 * s, y: 21.35 * s))
-                p.addCurve(
-                    to: CGPoint(x: 2 * s, y: 8.5 * s),
-                    control1: CGPoint(x: 5.5 * s, y: 16 * s),
-                    control2: CGPoint(x: 2 * s, y: 12.6 * s)
-                )
-                p.addCurve(
-                    to: CGPoint(x: 7.5 * s, y: 3 * s),
-                    control1: CGPoint(x: 2 * s, y: 5.2 * s),
-                    control2: CGPoint(x: 4.5 * s, y: 3 * s)
-                )
-                p.addCurve(
-                    to: CGPoint(x: 12 * s, y: 5.6 * s),
-                    control1: CGPoint(x: 9.4 * s, y: 3 * s),
-                    control2: CGPoint(x: 11 * s, y: 4 * s)
-                )
-                p.addCurve(
-                    to: CGPoint(x: 16.5 * s, y: 3 * s),
-                    control1: CGPoint(x: 13 * s, y: 4 * s),
-                    control2: CGPoint(x: 14.6 * s, y: 3 * s)
-                )
-                p.addCurve(
-                    to: CGPoint(x: 22 * s, y: 8.5 * s),
-                    control1: CGPoint(x: 19.5 * s, y: 3 * s),
-                    control2: CGPoint(x: 22 * s, y: 5.2 * s)
-                )
-                p.addCurve(
-                    to: CGPoint(x: 12 * s, y: 21.35 * s),
-                    control1: CGPoint(x: 22 * s, y: 12.6 * s),
-                    control2: CGPoint(x: 18.5 * s, y: 16 * s)
-                )
-                p.closeSubpath()
-                if filled {
-                    ctx.fill(p, with: .color(color))
-                }
-                ctx.stroke(p, with: .color(color), style: stroke)
-
-            case .trash:
-                var p = Path()
-                p.move(to: CGPoint(x: 3 * s, y: 6 * s)); p.addLine(to: CGPoint(x: 21 * s, y: 6 * s))
-                p.move(to: CGPoint(x: 19 * s, y: 6 * s))
-                p.addLine(to: CGPoint(x: 18 * s, y: 20 * s))
-                p.addQuadCurve(to: CGPoint(x: 16 * s, y: 22 * s), control: CGPoint(x: 18 * s, y: 22 * s))
-                p.addLine(to: CGPoint(x: 8 * s, y: 22 * s))
-                p.addQuadCurve(to: CGPoint(x: 6 * s, y: 20 * s), control: CGPoint(x: 6 * s, y: 22 * s))
-                p.addLine(to: CGPoint(x: 5 * s, y: 6 * s))
-                p.move(to: CGPoint(x: 8 * s, y: 6 * s))
-                p.addLine(to: CGPoint(x: 8 * s, y: 4 * s))
-                p.addQuadCurve(to: CGPoint(x: 10 * s, y: 2 * s), control: CGPoint(x: 8 * s, y: 2 * s))
-                p.addLine(to: CGPoint(x: 14 * s, y: 2 * s))
-                p.addQuadCurve(to: CGPoint(x: 16 * s, y: 4 * s), control: CGPoint(x: 16 * s, y: 2 * s))
-                p.addLine(to: CGPoint(x: 16 * s, y: 6 * s))
-                ctx.stroke(p, with: .color(color), style: stroke)
-
-            case .share:
-                var p = Path()
-                p.move(to: CGPoint(x: 4 * s, y: 12 * s))
-                p.addLine(to: CGPoint(x: 4 * s, y: 20 * s))
-                p.addQuadCurve(to: CGPoint(x: 6 * s, y: 22 * s), control: CGPoint(x: 4 * s, y: 22 * s))
-                p.addLine(to: CGPoint(x: 18 * s, y: 22 * s))
-                p.addQuadCurve(to: CGPoint(x: 20 * s, y: 20 * s), control: CGPoint(x: 20 * s, y: 22 * s))
-                p.addLine(to: CGPoint(x: 20 * s, y: 12 * s))
-                p.move(to: CGPoint(x: 16 * s, y: 6 * s))
-                p.addLine(to: CGPoint(x: 12 * s, y: 2 * s))
-                p.addLine(to: CGPoint(x: 8 * s, y: 6 * s))
-                p.move(to: CGPoint(x: 12 * s, y: 2 * s))
-                p.addLine(to: CGPoint(x: 12 * s, y: 15 * s))
-                ctx.stroke(p, with: .color(color), style: stroke)
-
-            case .mic:
-                ctx.stroke(
-                    Path(roundedRect: CGRect(x: 9 * s, y: 1 * s, width: 6 * s, height: 12 * s), cornerRadius: 3 * s),
-                    with: .color(color),
-                    style: stroke
-                )
-                var arc = Path()
-                arc.addArc(
-                    center: CGPoint(x: 12 * s, y: 10 * s),
-                    radius: 7 * s,
-                    startAngle: .degrees(0),
-                    endAngle: .degrees(180),
-                    clockwise: false
-                )
-                arc.move(to: CGPoint(x: 12 * s, y: 17 * s))
-                arc.addLine(to: CGPoint(x: 12 * s, y: 23 * s))
-                arc.move(to: CGPoint(x: 8 * s, y: 23 * s))
-                arc.addLine(to: CGPoint(x: 16 * s, y: 23 * s))
-                ctx.stroke(arc, with: .color(color), style: stroke)
+    /// Verse units by surah for `verseLabel`, read off the main actor; empty for Hafs, which needs none.
+    static func loadVerseUnits(
+        rewayah: RewayahId,
+        surahs: Set<UInt16>,
+        engine: any BayaanEngineProtocol
+    ) async -> [UInt16: [VerseUnitModel]] {
+        guard rewayah != .hafs, !surahs.isEmpty else { return [:] }
+        return await Task.detached(priority: .userInitiated) {
+            var units: [UInt16: [VerseUnitModel]] = [:]
+            for surah in surahs {
+                units[surah] = (try? engine.rewayahVerseUnitsForSurah(rewayah: rewayah, surah: surah)) ?? []
             }
-        }
-        .frame(width: size, height: size)
-        .flipsForRightToLeftLayoutDirection(glyph.flipsForRTL)
-        .accessibilityHidden(true)
-    }
-}
-
-// MARK: - Thin Native iOS Share Sheet Presenter (`UIActivityViewController` ONLY — Zero `PHPhotoLibrary`)
-
-public enum M5ShareSheetPresenter {
-    @MainActor
-    public static func present(items: [Any]) {
-        #if os(iOS)
-        guard !items.isEmpty else { return }
-        let scene = UIApplication.shared.connectedScenes
-            .compactMap { $0 as? UIWindowScene }
-            .first(where: { $0.activationState == .foregroundActive })
-            ?? UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first
-        guard let root = scene?.windows.first(where: \.isKeyWindow)?.rootViewController
-            ?? scene?.windows.first?.rootViewController
-        else { return }
-        var top = root
-        while let presented = top.presentedViewController {
-            top = presented
-        }
-        let activity = UIActivityViewController(activityItems: items, applicationActivities: nil)
-        if let pop = activity.popoverPresentationController {
-            pop.sourceView = top.view
-            pop.sourceRect = CGRect(
-                x: top.view.bounds.midX,
-                y: top.view.bounds.midY,
-                width: 1,
-                height: 1
-            )
-            pop.permittedArrowDirections = []
-        }
-        top.present(activity, animated: true)
-        #endif
-    }
-}
-
-// MARK: - Safe iOS 26 Liquid Glass Surface Modifier
-
-public struct M5GlassRoundedModifier: ViewModifier {
-    public let cornerRadius: CGFloat
-    public let fallbackFill: Color
-    public let fallbackBorder: Color
-    public let fallbackBorderWidth: CGFloat
-    public let tintOverlay: Color?
-
-    public init(
-        cornerRadius: CGFloat,
-        fallbackFill: Color,
-        fallbackBorder: Color = .clear,
-        fallbackBorderWidth: CGFloat = 1,
-        tintOverlay: Color? = nil
-    ) {
-        self.cornerRadius = cornerRadius
-        self.fallbackFill = fallbackFill
-        self.fallbackBorder = fallbackBorder
-        self.fallbackBorderWidth = fallbackBorderWidth
-        self.tintOverlay = tintOverlay
-    }
-
-    public func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-        #if os(iOS) && compiler(>=6.2)
-        if #available(iOS 26.0, *) {
-            if let tintOverlay {
-                content.glassEffect(.regular.tint(tintOverlay), in: shape)
-            } else {
-                content.glassEffect(.regular, in: shape)
-            }
-        } else {
-            fallbackStyled(content, shape: shape)
-        }
-        #else
-        fallbackStyled(content, shape: shape)
-        #endif
-    }
-
-    private func fallbackStyled(_ content: Content, shape: RoundedRectangle) -> some View {
-        content
-            .background(fallbackFill, in: shape)
-            .overlay(
-                shape.stroke(fallbackBorder, lineWidth: fallbackBorderWidth)
-            )
-    }
-}
-
-public extension View {
-    func m5GlassCard(
-        cornerRadius: CGFloat,
-        fallbackFill: Color,
-        fallbackBorder: Color = .clear,
-        fallbackBorderWidth: CGFloat = 1,
-        tintOverlay: Color? = nil
-    ) -> some View {
-        modifier(
-            M5GlassRoundedModifier(
-                cornerRadius: cornerRadius,
-                fallbackFill: fallbackFill,
-                fallbackBorder: fallbackBorder,
-                fallbackBorderWidth: fallbackBorderWidth,
-                tintOverlay: tintOverlay
-            )
-        )
+            return units
+        }.value
     }
 }

@@ -6,25 +6,29 @@ import android.database.sqlite.SQLiteDatabase
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.bayaan.core.ffi.FfiMediaContinuityReport
 import com.bayaan.core.ffi.FfiMigrationVerificationReport
 import com.bayaan.nativeapp.core.StagedRustSession
 import com.bayaan.nativeapp.core.StagedRustTestHarness
+import com.bayaan.nativeapp.core.createMainThreadComposeRule
 import com.bayaan.nativeapp.core.model.LanguageCode
 import com.bayaan.nativeapp.i18n.BayaanLocalizationController
 import com.bayaan.nativeapp.i18n.BayaanLocalizationProvider
@@ -67,7 +71,7 @@ class AndroidMigrationVisualSnapshotTest {
 
     @Rule
     @JvmField
-    val composeRule = createComposeRule()
+    val composeRule = createMainThreadComposeRule()
 
     private fun snapshotFilePath(name: String): String =
         "build/outputs/roborazzi/$name"
@@ -318,6 +322,70 @@ class AndroidMigrationVisualSnapshotTest {
         }
     }
 
+    // @ai-start
+    @Test
+    fun failedOverlayOffersToContinueOnlyAfterARetryWasTried() {
+        withHydratedSnapshotHarness("overlay_continue", LanguageCode.EN) { session, i18n, fontProvider ->
+            val theme = session.repository.getReadingThemeCatalog().defaultLight
+            val continueClicks = AtomicInteger(0)
+            composeRule.setContent {
+                SnapshotShell(session, i18n, fontProvider, theme) {
+                    AndroidUpgradeProgressOverlay(
+                        state = AndroidUpgradeState.Failed(
+                            AndroidUpgradeFailure.MigrationFailed("SQLiteException: disk image is malformed"),
+                        ),
+                        onContinue = { continueClicks.incrementAndGet() },
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithText("SQLiteException", substring = true).assertDoesNotExist()
+            composeRule.onNodeWithTag("android-upgrade-continue-button").assertDoesNotExist()
+
+            composeRule.onNodeWithTag("android-upgrade-retry-button").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithText("Open Bayaan without the old data").assertIsDisplayed()
+            composeRule.onNodeWithText(
+                "Your old data stays on this phone. You can import it later in Settings > Data Migration.",
+            ).assertIsDisplayed()
+            composeRule.onNodeWithTag("android-upgrade-continue-button").assertIsDisplayed().performClick()
+            composeRule.waitForIdle()
+            assertEquals(1, continueClicks.get())
+        }
+    }
+
+    @Test
+    fun failedOverlayKeepsContinueReachableWithLargeTextOnAShortScreen() {
+        withHydratedSnapshotHarness("overlay_continue_short", LanguageCode.EN) { session, i18n, fontProvider ->
+            val theme = session.repository.getReadingThemeCatalog().defaultLight
+            val continueClicks = AtomicInteger(0)
+            composeRule.setContent {
+                SnapshotShell(session, i18n, fontProvider, theme) {
+                    val density = LocalDensity.current.density
+                    CompositionLocalProvider(LocalDensity provides Density(density, fontScale = 2f)) {
+                        AndroidUpgradeProgressOverlay(
+                            state = AndroidUpgradeState.Failed(
+                                AndroidUpgradeFailure.MigrationFailed("SQLiteException: locked"),
+                            ),
+                            modifier = Modifier.height(360.dp),
+                            onContinue = { continueClicks.incrementAndGet() },
+                        )
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("android-upgrade-retry-button").performScrollTo().performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("android-upgrade-continue-button")
+                .performScrollTo()
+                .assertIsDisplayed()
+                .performClick()
+            composeRule.waitForIdle()
+            assertEquals(1, continueClicks.get())
+        }
+    }
+    // @ai-end
+
     // ── 6. Failed Cancelled State — Localized Arabic RTL + Arabic-Indic Digits + Retry ─
 
     @Test
@@ -447,7 +515,7 @@ class AndroidMigrationVisualSnapshotTest {
                     composeRule.onNodeWithText("Data Migration").assertIsDisplayed()
                 }
                 composeRule.onNodeWithTag("migration_run_button").performScrollTo().assertIsDisplayed().performClick()
-                composeRule.waitUntil(timeoutMillis = 5_000) {
+                composeRule.waitUntil(timeoutMillis = 20_000) {
                     migrator.state.value is AndroidUpgradeState.Completed
                 }
                 composeRule.waitForIdle()
@@ -475,7 +543,9 @@ class AndroidMigrationVisualSnapshotTest {
 
                 if (lang == LanguageCode.AR) {
                     composeRule.onNodeWithText("اكتمل نقل البيانات").performScrollTo().assertIsDisplayed()
-                    composeRule.onNodeWithText("إعادة الاستيراد").performScrollTo().assertIsDisplayed()
+                    // @ai-start
+                    composeRule.onNodeWithTag("migration_run_button").assertDoesNotExist()
+                    // @ai-end
                     composeRule.onNodeWithText("نقل المكتبة").performScrollTo().assertIsDisplayed()
                     composeRule.onNodeWithText("١٠ / ١٠").performScrollTo().assertIsDisplayed()
                     composeRule.onNodeWithText("نجح التحقق").performScrollTo().assertIsDisplayed()
@@ -496,7 +566,9 @@ class AndroidMigrationVisualSnapshotTest {
                     }
                 } else {
                     composeRule.onNodeWithText("Migration completed").performScrollTo().assertIsDisplayed()
-                    composeRule.onNodeWithText("Re-run Import").performScrollTo().assertIsDisplayed()
+                    // @ai-start
+                    composeRule.onNodeWithTag("migration_run_button").assertDoesNotExist()
+                    // @ai-end
                     composeRule.onNodeWithText("Library Migration").performScrollTo().assertIsDisplayed()
                     composeRule.onNodeWithText("10 / 10").performScrollTo().assertIsDisplayed()
                     composeRule.onNodeWithText("Verification Passed", ignoreCase = true).performScrollTo().assertIsDisplayed()

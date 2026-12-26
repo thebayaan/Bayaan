@@ -29,6 +29,18 @@ const val DEFAULT_UPLOAD_REWAYAH: String = "Hafs A'n Assem"
 /** Default recitation style stored when organizing an upload (`origin/develop` parity). */
 const val DEFAULT_UPLOAD_STYLE: String = "murattal"
 
+/** Longest custom upload title accepted by Rust `organizeUserUpload` (RN title input `maxLength`). */
+const val UPLOAD_TITLE_MAX_LEN: Int = 100
+
+/**
+ * Caps [raw] at [UPLOAD_TITLE_MAX_LEN] UTF-16 units without splitting a surrogate pair. Rust counts
+ * Unicode scalars, so a capped title is always within its limit.
+ */
+internal fun capUploadTitle(raw: String): String {
+    val capped = raw.take(UPLOAD_TITLE_MAX_LEN)
+    return if (capped.length < raw.length && capped.last().isHighSurrogate()) capped.dropLast(1) else capped
+}
+
 /** Resolves `<filesDir>/user-recitations/`. */
 fun userRecitationsDir(filesDir: File): File = File(filesDir, USER_RECITATIONS_SUBDIR)
 
@@ -262,12 +274,16 @@ data class UserUpload(
     /** Resolves the audio file under `<filesDir>/user-recitations/`. */
     fun resolveAudioFile(filesDir: File): File = resolveUploadAudioFile(filesDir, localPath)
 
-    /** Builds a Media3-playable [AudioTrack] referencing the app-private local file URI. */
+    /**
+     * Builds a Media3-playable [AudioTrack] referencing the app-private local file URI. [rewayahId] is
+     * the catalogue id (`resolveUploadRewayahId`), which verse timings are looked up by.
+     */
     fun toAudioTrack(
         filesDir: File,
         resolvedTitle: String,
         resolvedSubtitle: String,
         resolvedArtist: String,
+        rewayahId: String?,
         artworkUrl: String? = null,
     ): AudioTrack {
         val file = resolveAudioFile(filesDir)
@@ -282,9 +298,8 @@ data class UserUpload(
             artworkUrl = artworkUrl,
             durationMs = durationMs,
             surah = surahNumber,
-            ayah = startVerse,
             reciterId = reciterId ?: customReciterId,
-            rewayahId = rewayah,
+            rewayahId = rewayahId,
         )
     }
 
@@ -312,6 +327,16 @@ data class UserUpload(
     companion object {
         fun trackIdFor(uploadId: String): String = "upload-$uploadId"
 
+        private fun legacyTrackIdFor(uploadId: String): String = "upload:$uploadId"
+
+        /** Every player track id that can refer to [uploadId]: canonical and legacy `upload:<id>`. */
+        internal fun trackIdsFor(uploadId: String): Set<String> =
+            setOf(trackIdFor(uploadId), legacyTrackIdFor(uploadId))
+
+        /** True when the player track [trackId] plays the upload [uploadId]. */
+        fun isTrackFor(trackId: String?, uploadId: String): Boolean =
+            trackId != null && trackId in trackIdsFor(uploadId)
+
         fun fromFfi(ffi: FfiUserUpload): UserUpload = UserUpload(
             id = ffi.id,
             localPath = ffi.localPath,
@@ -335,15 +360,35 @@ data class UserUpload(
     }
 }
 
+/**
+ * Queue indices to remove, in order, so that no track of [uploadIds] stays in [queue]. Each index is
+ * valid once the ones before it are removed. The current track goes last, so that the player moves on
+ * at most once and only to a track that stays.
+ */
+internal fun queueIndicesToRemove(
+    queue: List<AudioTrack>,
+    currentIndex: Int,
+    uploadIds: Set<String>,
+): List<Int> {
+    val trackIds = uploadIds.flatMapTo(HashSet(), UserUpload::trackIdsFor)
+    val matches = queue.indices.filter { queue[it].id in trackIds }
+    val others = matches.filter { it != currentIndex }.sortedDescending()
+    return if (currentIndex in matches) {
+        others + (currentIndex - others.count { it < currentIndex })
+    } else {
+        others
+    }
+}
+
 /** Editable form state produced by `OrganizeRecitationSheet` and committed via Rust `organizeUserUpload`. */
 @Immutable
 data class UploadOrganizeDraft(
-    val uploadType: UploadType = UploadType.SURAH,
+    val uploadType: UploadType? = null,
     val surahNumber: Int? = null,
     val startVerse: Int? = null,
     val endVerse: Int? = null,
     val title: String = "",
-    val category: UploadCategory = UploadCategory.DUA,
+    val category: UploadCategory? = null,
     val reciterId: String? = null,
     val customReciterId: String? = null,
     val newCustomReciterName: String? = null,
@@ -358,13 +403,14 @@ data class UploadOrganizeDraft(
      */
     fun toFfiUpdate(resolvedCustomReciterId: String? = customReciterId): FfiUserUploadOrganizeUpdate {
         val isSurah = uploadType == UploadType.SURAH
-        val cleanTitle = title.trim()
+        val isOther = uploadType == UploadType.OTHER
+        val cleanTitle = capUploadTitle(title.trim()).trim()
         val cleanRewayah = rewayah?.trim()?.takeIf { it.isNotEmpty() }
         val cleanStyle = style?.trim()?.takeIf { it.isNotEmpty() }
 
-        val effectiveStart = if (isSurah) startVerse?.takeIf { it >= 1 } else null
-        val effectiveEnd = if (isSurah && effectiveStart != null) {
-            endVerse?.takeIf { it >= effectiveStart } ?: effectiveStart
+        val effectiveStart = if (isSurah && surahNumber != null) startVerse?.takeIf { it >= 1 } else null
+        val effectiveEnd = if (isSurah && surahNumber != null) {
+            endVerse?.takeIf { it >= 1 && (effectiveStart == null || it >= effectiveStart) }
         } else {
             null
         }
@@ -372,13 +418,17 @@ data class UploadOrganizeDraft(
         val finalCatalogReciter = if (resolvedCustomReciterId != null) null else reciterId?.takeIf { it.isNotBlank() }
 
         return FfiUserUploadOrganizeUpdate(
-            uploadType = FfiUploadTypePatch.Set(uploadType.toFfi()),
-            title = if (!isSurah && cleanTitle.isNotEmpty()) {
+            uploadType = if (uploadType != null) {
+                FfiUploadTypePatch.Set(uploadType.toFfi())
+            } else {
+                FfiUploadTypePatch.Clear
+            },
+            title = if (isOther && cleanTitle.isNotEmpty()) {
                 FfiStringPatch.Set(cleanTitle)
             } else {
                 FfiStringPatch.Clear
             },
-            category = if (!isSurah) {
+            category = if (isOther && category != null) {
                 FfiUploadCategoryPatch.Set(category.toFfi())
             } else {
                 FfiUploadCategoryPatch.Clear
@@ -408,12 +458,12 @@ data class UploadOrganizeDraft(
             } else {
                 FfiU16Patch.Clear
             },
-            rewayah = if (isSurah && cleanRewayah != null) {
+            rewayah = if (cleanRewayah != null) {
                 FfiStringPatch.Set(cleanRewayah)
             } else {
                 FfiStringPatch.Clear
             },
-            style = if (isSurah && cleanStyle != null) {
+            style = if (cleanStyle != null) {
                 FfiStringPatch.Set(cleanStyle)
             } else {
                 FfiStringPatch.Clear
@@ -430,24 +480,21 @@ data class UploadOrganizeDraft(
 
     companion object {
         fun fromUpload(upload: UserUpload): UploadOrganizeDraft {
-            val type = upload.uploadType ?: UploadType.SURAH
+            val type = upload.uploadType
             val isSurah = type == UploadType.SURAH
+            val isOther = type == UploadType.OTHER
             return UploadOrganizeDraft(
                 uploadType = type,
                 surahNumber = if (isSurah) upload.surahNumber else null,
                 startVerse = if (isSurah) upload.startVerse else null,
                 endVerse = if (isSurah) upload.endVerse else null,
-                title = if (!isSurah) {
-                    (upload.title ?: upload.originalFilename.substringBeforeLast('.')).trim()
-                } else {
-                    ""
-                },
-                category = if (!isSurah) (upload.category ?: UploadCategory.DUA) else UploadCategory.DUA,
+                title = if (isOther) capUploadTitle(upload.title.orEmpty().trim()).trim() else "",
+                category = upload.category.takeIf { isOther },
                 reciterId = upload.reciterId,
                 customReciterId = upload.customReciterId,
                 newCustomReciterName = null,
-                rewayah = if (isSurah) (upload.rewayah ?: DEFAULT_UPLOAD_REWAYAH) else null,
-                style = if (isSurah) (upload.style ?: DEFAULT_UPLOAD_STYLE) else null,
+                rewayah = upload.rewayah ?: DEFAULT_UPLOAD_REWAYAH.takeIf { isSurah },
+                style = upload.style ?: DEFAULT_UPLOAD_STYLE.takeIf { isSurah },
                 recordingType = upload.recordingType,
             )
         }
@@ -502,8 +549,15 @@ object UploadValidator {
         "mp4",
         "caf",
         "aiff",
+        "aif",
+        "amr",
+        "3gp",
+        "3ga",
+        "m4b",
+        "oga",
+        "mka",
+        "weba",
     )
-    const val MAX_SIZE_BYTES: Long = 500L * 1024L * 1024L
 
     fun extensionOf(fileName: String): String =
         fileName.substringAfterLast('.', "").trim().lowercase()
@@ -514,7 +568,6 @@ object UploadValidator {
             return UploadValidation.Invalid("Unsupported file type. Use mp3, m4a, wav, aac, ogg or flac")
         }
         if (sizeBytes <= 0L) return UploadValidation.Invalid("File is empty")
-        if (sizeBytes > MAX_SIZE_BYTES) return UploadValidation.Invalid("File is larger than 500 MB")
         return UploadValidation.Valid
     }
 }

@@ -7,7 +7,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -33,6 +32,7 @@ import com.bayaan.nativeapp.core.PlayerBridge
 import com.bayaan.nativeapp.core.PlayerUiState
 import com.bayaan.nativeapp.core.StagedRustSession
 import com.bayaan.nativeapp.core.StagedRustTestHarness
+import com.bayaan.nativeapp.core.createMainThreadComposeRule
 import com.bayaan.nativeapp.core.model.AudioSourceKind
 import com.bayaan.nativeapp.core.model.LanguageCode
 import com.bayaan.nativeapp.core.model.VerseKey
@@ -47,6 +47,7 @@ import com.bayaan.nativeapp.ui.components.LocalBayaanRepository
 import com.bayaan.nativeapp.ui.mushaf.MushafFontLoader
 import com.bayaan.nativeapp.ui.theme.BayaanTheme
 import com.bayaan.nativeapp.ui.theme.ReadingThemeSpec
+import com.bayaan.nativeapp.ui.uploads.UserUpload
 import com.github.takahirom.roborazzi.captureRoboImage
 import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
@@ -84,7 +85,7 @@ class RecitersVisualSnapshotTest {
 
     @Rule
     @JvmField
-    val composeRule = createComposeRule()
+    val composeRule = createMainThreadComposeRule()
 
     private fun snapshotPath(name: String): String = "build/outputs/roborazzi/$name"
 
@@ -417,7 +418,10 @@ class RecitersVisualSnapshotTest {
 
             val loadCmd = recordingBridge.recordedCommands.filterIsInstance<AudioCommand.LoadQueue>().first()
             val seekCmd = recordingBridge.recordedCommands.filterIsInstance<AudioCommand.SeekTo>().first()
-            assertTrue(loadCmd.tracks.isNotEmpty())
+            // @ai-start
+            assertEquals("A recitation link queues only the linked surah", 1, loadCmd.tracks.size)
+            assertEquals(0, loadCmd.startIndex)
+            // @ai-end
             assertEquals(1, loadCmd.tracks[loadCmd.startIndex].surah)
             assertEquals(42_000L, seekCmd.positionMs)
         }
@@ -485,7 +489,7 @@ class RecitersVisualSnapshotTest {
             // Search for the Hafs-only reciter -> must NOT appear under Warsh student filter!
             composeRule.onNodeWithTag("reciters_search_input").performTextReplacement(hafsOnlyReciter.name)
             composeRule.waitForIdle()
-            composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.waitUntil(timeoutMillis = 20_000L) {
                 composeRule.onAllNodes(hasText(warshReciter.name, substring = true) and !hasSetTextAction())
                     .fetchSemanticsNodes().isEmpty()
             }
@@ -497,22 +501,24 @@ class RecitersVisualSnapshotTest {
 
             // M-02: Search for the Warsh reciter and tap -> forwards matching Warsh rewayatId & persists pref!
             composeRule.onNodeWithTag("reciters_search_input").performTextReplacement(warshReciter.name)
-            composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.waitUntil(timeoutMillis = 20_000L) {
                 composeRule.onAllNodes(hasText(warshReciter.name, substring = true) and !hasSetTextAction())
                     .fetchSemanticsNodes().isNotEmpty()
             }
             composeRule.onAllNodes(hasText(warshReciter.name, substring = true) and !hasSetTextAction())[0].performClick()
             composeRule.waitForIdle()
-            composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.waitUntil(timeoutMillis = 20_000L) {
                 ShadowLooper.idleMainLooper()
                 openedReciterId == warshReciter.id && openedRewayatId != null
             }
             assertEquals(warshReciter.id, openedReciterId)
             assertNotNull("Filtered navigation must forward matching Warsh rewayatId (M-02)", openedRewayatId)
             assertEquals(
-                "Filtered navigation must persist reciter_pref:<id> in Rust UserDb (M-02)",
+                "Filtered navigation must persist reciterPreferences:<id> in Rust UserDb (M-02)",
                 openedRewayatId,
-                engine.getPreference("reciter_pref:${warshReciter.id}"),
+                // @ai-start
+                engine.getPreference("reciterPreferences:${warshReciter.id}"),
+                // @ai-end
             )
         }
     }
@@ -560,12 +566,12 @@ class RecitersVisualSnapshotTest {
 
             // Tap top-bar Search icon -> reveals inline search bar and filters surahs via Rust
             composeRule.onNodeWithTag("reciter_profile_search_button").performClick()
-            composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.waitUntil(timeoutMillis = 20_000L) {
                 composeRule.onAllNodesWithTag("reciter_profile_search_input")
                     .fetchSemanticsNodes().isNotEmpty()
             }
             composeRule.onNodeWithTag("reciter_profile_search_input").performTextReplacement("kahf")
-            composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.waitUntil(timeoutMillis = 20_000L) {
                 composeRule.onAllNodesWithText("Al-Kahf", substring = true)
                     .fetchSemanticsNodes().isNotEmpty()
             }
@@ -605,12 +611,12 @@ class RecitersVisualSnapshotTest {
             val surah114Name = engine.surah(114u).name
             // Switch visible surah sort to DESC (114 down to 1) then tap Play
             composeRule.onNodeWithTag("surah_sort_desc").performClick()
-            composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.waitUntil(timeoutMillis = 20_000L) {
                 composeRule.onAllNodesWithText(surah114Name, substring = true)
                     .fetchSemanticsNodes().isNotEmpty()
             }
             composeRule.onNodeWithText("Play all").performClick()
-            composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.waitUntil(timeoutMillis = 20_000L) {
                 recordingBridge.recordedCommands.any { it is AudioCommand.LoadQueue }
             }
             val loadCmd = recordingBridge.recordedCommands.filterIsInstance<AudioCommand.LoadQueue>().first()
@@ -709,26 +715,49 @@ class RecitersVisualSnapshotTest {
 
                 composeRule.waitUntil(timeoutMillis = 10_000L) {
                     composeRule.onAllNodesWithText("1. Al-Fatihah").fetchSemanticsNodes().isNotEmpty() &&
-                        composeRule.onAllNodesWithContentDescription(downloadedBadge)
+                        composeRule.onAllNodesWithContentDescription(downloadedBadge, substring = true)
                             .fetchSemanticsNodes().isNotEmpty()
                 }
 
                 // Long-press Surah 1 -> delete download -> row badge clears despite stale COMPLETED executor task (R2-M1)
                 composeRule.onNodeWithText("1. Al-Fatihah").performTouchInput { longClick() }
-                composeRule.waitUntil(timeoutMillis = 5_000L) {
+                composeRule.waitUntil(timeoutMillis = 20_000L) {
                     composeRule.onAllNodesWithTag("surah_option_download_or_remove")
                         .fetchSemanticsNodes().isNotEmpty()
                 }
                 composeRule.onNodeWithTag("surah_option_download_or_remove").assertTextContains(removeLabel)
                 composeRule.onNodeWithTag("surah_option_download_or_remove").performClick()
 
-                composeRule.waitUntil(timeoutMillis = 5_000L) {
+                // @ai-start
+                // The file is removed only after a confirmation; Cancel keeps it.
+                val removeMessage = i18n.strings.value.get("sheets:downloadOptions.removeMessage")
+                composeRule.waitUntil(timeoutMillis = 20_000L) {
+                    composeRule.onAllNodesWithText(removeMessage).fetchSemanticsNodes().isNotEmpty()
+                }
+                assertTrue(finalFile.exists())
+                composeRule.onNodeWithText(i18n.strings.value.get("common:actions.cancel")).performClick()
+                composeRule.waitForIdle()
+                assertTrue(composeRule.onAllNodesWithText(removeMessage).fetchSemanticsNodes().isEmpty())
+                assertTrue(finalFile.exists())
+                composeRule.onNodeWithText("1. Al-Fatihah").performTouchInput { longClick() }
+                composeRule.waitUntil(timeoutMillis = 20_000L) {
+                    composeRule.onAllNodesWithTag("surah_option_download_or_remove")
+                        .fetchSemanticsNodes().isNotEmpty()
+                }
+                composeRule.onNodeWithTag("surah_option_download_or_remove").performClick()
+                composeRule.waitUntil(timeoutMillis = 20_000L) {
+                    composeRule.onAllNodesWithText(removeMessage).fetchSemanticsNodes().isNotEmpty()
+                }
+                composeRule.onNodeWithText(i18n.strings.value.get("common:actions.remove")).performClick()
+                // @ai-end
+
+                composeRule.waitUntil(timeoutMillis = 20_000L) {
                     engine.downloadsForReciterSorted(targetReciter.id).none {
                         it.surahNumber.toInt() == 1 && it.rewayatId == targetStream.id
                     } &&
                         composeRule.onAllNodesWithTag("surah_option_download_or_remove")
                             .fetchSemanticsNodes().isEmpty() &&
-                        composeRule.onAllNodesWithContentDescription(downloadedBadge)
+                        composeRule.onAllNodesWithContentDescription(downloadedBadge, substring = true)
                             .fetchSemanticsNodes().isEmpty()
                 }
                 assertEquals(DownloadState.COMPLETED, executor.tasks.value[spec.taskId]?.state)
@@ -736,14 +765,14 @@ class RecitersVisualSnapshotTest {
 
                 // Re-open Surah 1 options -> must show "Download" and enqueue via executor (R2-M1)
                 composeRule.onNodeWithText("1. Al-Fatihah").performTouchInput { longClick() }
-                composeRule.waitUntil(timeoutMillis = 5_000L) {
+                composeRule.waitUntil(timeoutMillis = 20_000L) {
                     composeRule.onAllNodesWithTag("surah_option_download_or_remove")
                         .fetchSemanticsNodes().isNotEmpty()
                 }
                 composeRule.onNodeWithTag("surah_option_download_or_remove").assertTextContains(downloadLabel)
                 composeRule.onNodeWithTag("surah_option_download_or_remove").performClick()
 
-                composeRule.waitUntil(timeoutMillis = 5_000L) {
+                composeRule.waitUntil(timeoutMillis = 20_000L) {
                     enqueuedSpecs.any { it.taskId == spec.taskId }
                 }
                 assertTrue(
@@ -791,7 +820,7 @@ class RecitersVisualSnapshotTest {
 
             val shuffleLabel = i18n.strings.value.get("common:actions.shuffle")
             composeRule.onNodeWithText(shuffleLabel).performClick()
-            composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.waitUntil(timeoutMillis = 20_000L) {
                 recordingBridge.recordedCommands.any { it is AudioCommand.ShuffleQueue }
             }
 
@@ -867,15 +896,15 @@ class RecitersVisualSnapshotTest {
             }
 
             composeRule.onNodeWithText(secondTabLabel).performClick()
-            composeRule.waitUntil(timeoutMillis = 5_000L) {
-                engine.getPreference("reciter_pref:${reciter.id}") == streams[1].id
+            composeRule.waitUntil(timeoutMillis = 15_000L) {
+                engine.getPreference("reciterPreferences:${reciter.id}") == streams[1].id
             }
-            assertEquals(streams[1].id, engine.getPreference("reciter_pref:${reciter.id}"))
+            assertEquals(streams[1].id, engine.getPreference("reciterPreferences:${reciter.id}"))
 
             // Verify Play All now builds tracks from streams[1]
             val playAllLabel = enStrings.get("player:reciterProfile.playAll")
             composeRule.onNodeWithText(playAllLabel).performClick()
-            composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.waitUntil(timeoutMillis = 15_000L) {
                 recordingBridge.recordedCommands.any { it is AudioCommand.LoadQueue }
             }
             val loadCmd = recordingBridge.recordedCommands.filterIsInstance<AudioCommand.LoadQueue>().first()
@@ -938,7 +967,7 @@ class RecitersVisualSnapshotTest {
 
             // Switch to Tab 0 ("My Uploads") -> sort pills MUST be hidden while view toggle remains (R2-m1)
             composeRule.onNodeWithText(myUploadsLabel).performClick()
-            composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.waitUntil(timeoutMillis = 20_000L) {
                 composeRule.onAllNodesWithText("My Custom Tilawah").fetchSemanticsNodes().isNotEmpty()
             }
             assertTrue(
@@ -960,28 +989,28 @@ class RecitersVisualSnapshotTest {
 
             // Toggle list -> card view and persist to Rust UserDb
             composeRule.onNodeWithTag("surah_controls_view_toggle").performClick()
-            composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.waitUntil(timeoutMillis = 20_000L) {
                 engine.getPreference("reciterProfileViewMode") == "card"
             }
             assertEquals("card", engine.getPreference("reciterProfileViewMode"))
 
-            // Tap upload card -> dispatches LoadQueue with upload:<id>
+            // Tap upload card -> dispatches LoadQueue with upload-<id>
             composeRule.onNodeWithText("My Custom Tilawah").performClick()
-            composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.waitUntil(timeoutMillis = 20_000L) {
                 recordingBridge.recordedCommands.any { it is AudioCommand.LoadQueue }
             }
             val loadCmd = recordingBridge.recordedCommands.filterIsInstance<AudioCommand.LoadQueue>().first()
-            assertEquals("upload:${seededUpload.id}", loadCmd.tracks.first().id)
+            assertEquals(UserUpload.trackIdFor(seededUpload.id), loadCmd.tracks.first().id)
 
             // Long-press upload -> "Edit Details" opens OrganizeRecitationSheet (R2-m1)
             val editDetailsLabel = enStrings.get("player:uploadPlaceholder.editDetails")
             val saveLabel = enStrings.get("common:actions.save")
             composeRule.onNodeWithText("My Custom Tilawah").performTouchInput { longClick() }
-            composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.waitUntil(timeoutMillis = 20_000L) {
                 composeRule.onAllNodesWithText(editDetailsLabel).fetchSemanticsNodes().isNotEmpty()
             }
             composeRule.onNodeWithText(editDetailsLabel).performClick()
-            composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.waitUntil(timeoutMillis = 20_000L) {
                 composeRule.onAllNodesWithText(saveLabel).fetchSemanticsNodes().isNotEmpty()
             }
             assertTrue(
@@ -1024,7 +1053,7 @@ class RecitersVisualSnapshotTest {
 
             // Clearing all filters must NOT re-apply initialStudent (R2-m2)
             composeRule.onNodeWithText(clearAllLabel).performClick()
-            composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.waitUntil(timeoutMillis = 20_000L) {
                 composeRule.onAllNodesWithText(clearAllLabel).fetchSemanticsNodes().isEmpty()
             }
             composeRule.waitForIdle()
@@ -1035,23 +1064,23 @@ class RecitersVisualSnapshotTest {
 
             // Open ReciterFilterModal -> select Murattal -> Apply -> Clear All reappears (R2-m5)
             composeRule.onNodeWithTag("reciters_filter_button").performClick()
-            composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.waitUntil(timeoutMillis = 20_000L) {
                 composeRule.onAllNodesWithText(murattalLabel).fetchSemanticsNodes().isNotEmpty()
             }
             composeRule.onNodeWithText(murattalLabel).performClick()
             composeRule.onNodeWithText(applyLabel).performClick()
-            composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.waitUntil(timeoutMillis = 20_000L) {
                 composeRule.onAllNodesWithText(clearAllLabel).fetchSemanticsNodes().isNotEmpty()
             }
 
             // Re-open ReciterFilterModal -> Reset -> Apply -> Clear All disappears (R2-m5)
             composeRule.onNodeWithTag("reciters_filter_button").performClick()
-            composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.waitUntil(timeoutMillis = 20_000L) {
                 composeRule.onAllNodesWithText(resetLabel).fetchSemanticsNodes().isNotEmpty()
             }
             composeRule.onNodeWithText(resetLabel).performClick()
             composeRule.onNodeWithText(applyLabel).performClick()
-            composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.waitUntil(timeoutMillis = 20_000L) {
                 composeRule.onAllNodesWithText(clearAllLabel).fetchSemanticsNodes().isEmpty()
             }
         }

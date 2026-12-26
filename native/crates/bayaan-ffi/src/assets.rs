@@ -2,13 +2,18 @@
 //! (`databases/`, `fonts/`, `locales/`, `data/`) and legacy `assets-linked/`
 //! (`mushaf/`, `db/`, `wbw/`, `locales/i18n-locales/`, `catalogs/`) layouts.
 
+use std::collections::HashSet;
+use std::fs::File;
+use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 
-use bayaan_content::{
-    AdhkarEngine, BUNDLED_TAFSEER_ID, ReciterCatalog, TafseerEngine, TranslationEngine,
-};
+use bayaan_content::{AdhkarEngine, ReciterCatalog, TafseerEngine, TranslationEngine};
 use bayaan_db::WordStudyPaths;
+use bayaan_models::{BayaanError, BayaanResult};
 use bayaan_mushaf::{MemoryTier, MushafEngine, MushafFontRole};
+use serde::Deserialize;
+use serde_json::Value;
 
 use crate::types::BayaanEngineConfig;
 
@@ -31,8 +36,12 @@ pub struct ResolvedAssetPaths {
     pub adhkar_json: Option<PathBuf>,
     pub adhkar_db: Option<PathBuf>,
     pub reciters_fallback_json: Option<PathBuf>,
+    /// The list the last completed API sync saved. It lives next to the user database, because on
+    /// iOS the asset root is the read-only app bundle. `None` without a user directory, and while
+    /// the killswitch holds the app on the bundled list.
     pub reciters_cache_json: Option<PathBuf>,
     pub rewayat_slugs_json: Option<PathBuf>,
+    pub transliteration_json: Option<PathBuf>,
     pub saheeh_json: Option<PathBuf>,
     pub clear_quran_json: Option<PathBuf>,
     pub ibn_kathir_json: Option<PathBuf>,
@@ -126,8 +135,10 @@ impl ResolvedAssetPaths {
         out.adhkar_json = find_file_in_dirs(&data_candidates, &["adhkar.json"]);
         out.reciters_fallback_json =
             find_file_in_dirs(&data_candidates, &["reciters-fallback.json"]);
+        // Android saves its downloaded list here.
         out.reciters_cache_json = find_file_in_dirs(&data_candidates, &["reciters_cache.json"]);
         out.rewayat_slugs_json = find_file_in_dirs(&data_candidates, &["rewayat-slugs.json"]);
+        out.transliteration_json = find_file_in_dirs(&data_candidates, &["transliteration.json"]);
         out.saheeh_json = find_file_in_dirs(
             &data_candidates,
             &[
@@ -333,35 +344,129 @@ pub(crate) fn load_adhkar_from_paths(paths: &ResolvedAssetPaths) -> Option<Adhka
     None
 }
 
-/// Loads Reciters from `reciters-fallback.json` (+ optional `rewayat-slugs.json`)
-/// and merges any locally cached live API `reciters_cache.json`.
-pub(crate) fn load_reciters_from_paths(paths: &ResolvedAssetPaths) -> Option<ReciterCatalog> {
-    let mut catalog = if let Some(ref fallback) = paths.reciters_fallback_json
-        && fallback.is_file()
-    {
-        ReciterCatalog::from_json_files(fallback, paths.rewayat_slugs_json.as_deref()).ok()?
-    } else if let Some(ref cache) = paths.reciters_cache_json
-        && cache.is_file()
-    {
-        ReciterCatalog::from_json_files(cache, paths.rewayat_slugs_json.as_deref()).ok()?
-    } else {
-        return None;
-    };
-
-    if let Some(ref cache) = paths.reciters_cache_json
-        && cache.is_file()
-        && paths.reciters_fallback_json.as_ref() != Some(cache)
-        && let Ok(json) = std::fs::read_to_string(cache)
-    {
-        let _ = catalog.merge_api_json(&json);
-    }
-
-    Some(catalog)
+/// Where a completed API sync saves its reciter list.
+pub(crate) fn reciters_cache_path(content_db_dir: Option<&Path>) -> Option<PathBuf> {
+    content_db_dir.map(|dir| dir.join("reciters_cache.json"))
 }
 
-/// Loads strictly the bundled `reciters-fallback.json` (+ optional `rewayat-slugs.json`),
-/// intentionally bypassing `reciters_cache.json` and any API-merged reciters when the
-/// remote killswitch (`{"useBackendApi": false}`) is active (`F-CT-01`).
+/// The saved reciter list to start from: the one of [`reciters_cache_path`], else `beside_assets`,
+/// which Android writes itself.
+pub(crate) fn saved_reciters_cache(
+    content_db_dir: Option<&Path>,
+    beside_assets: Option<PathBuf>,
+) -> Option<PathBuf> {
+    reciters_cache_path(content_db_dir)
+        .filter(|own| own.is_file())
+        .or(beside_assets)
+}
+
+/// Loads the list the last completed API sync saved, else the bundled `reciters-fallback.json`
+/// (`services/dataService.ts` `loadReciters`).
+///
+/// The saved list stands on its own. Merged over the bundled one, a reciter that the backend
+/// withdrew would come back at every launch.
+pub(crate) fn load_reciters_from_paths(paths: &ResolvedAssetPaths) -> Option<ReciterCatalog> {
+    paths
+        .reciters_cache_json
+        .as_deref()
+        .and_then(|cache| read_saved_reciters(cache, paths))
+        .or_else(|| load_bundled_fallback_reciters_from_paths(paths))
+}
+
+/// The list saved at `cache`, unless it is missing, damaged or empty.
+fn read_saved_reciters(cache: &Path, paths: &ResolvedAssetPaths) -> Option<ReciterCatalog> {
+    let json = std::fs::read_to_string(cache).ok()?;
+    // `save_reciters_cache` writes a bare list. A saved API response has an envelope.
+    reciters_from_api_list(&json, paths)
+        .or_else(|_| {
+            let list = join_reciters_api_pages(&[json])?;
+            reciters_from_api_list(&list, paths)
+        })
+        .ok()
+        .filter(|catalog| !catalog.is_empty())
+}
+
+/// Whether a downloaded list is on disk for a later launch to start from.
+pub(crate) fn has_saved_reciters(
+    content_db_dir: Option<&Path>,
+    paths: &ResolvedAssetPaths,
+) -> bool {
+    [
+        reciters_cache_path(content_db_dir),
+        paths.reciters_cache_json.clone(),
+        // Android can write its copy after the engine has looked for one.
+        paths
+            .reciters_fallback_json
+            .as_ref()
+            .map(|bundled| bundled.with_file_name("reciters_cache.json")),
+    ]
+    .into_iter()
+    .flatten()
+    .any(|cache| read_saved_reciters(&cache, paths).is_some())
+}
+
+/// One page of `/v1/reciters`, or a versioned catalogue file, which is a bare list.
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum RecitersPage {
+    List(Vec<Value>),
+    Envelope { data: Vec<Value> },
+}
+
+/// Joins the pages of one API sync into a single JSON list. A reciter that moved to the next page
+/// while the pages were being fetched appears on both, and is kept once.
+pub(crate) fn join_reciters_api_pages(pages: &[String]) -> BayaanResult<String> {
+    let invalid = |e: serde_json::Error| BayaanError::SerializationError {
+        message: format!("failed to parse reciters page: {e}"),
+    };
+    let mut seen = HashSet::new();
+    let mut reciters = Vec::new();
+    for page in pages {
+        let (RecitersPage::List(rows) | RecitersPage::Envelope { data: rows }) =
+            serde_json::from_str(page).map_err(invalid)?;
+        reciters.extend(rows.into_iter().filter(|row| {
+            let id = row.get("id").and_then(Value::as_str);
+            id.is_none_or(|id| seen.insert(id.to_owned()))
+        }));
+    }
+    serde_json::to_string(&reciters).map_err(invalid)
+}
+
+/// Builds the catalogue from a list made by [`join_reciters_api_pages`].
+pub(crate) fn reciters_from_api_list(
+    list: &str,
+    paths: &ResolvedAssetPaths,
+) -> BayaanResult<ReciterCatalog> {
+    let slugs = paths
+        .rewayat_slugs_json
+        .as_ref()
+        .and_then(|path| std::fs::read_to_string(path).ok());
+    ReciterCatalog::from_json_str(list, slugs.as_deref())
+}
+
+/// Saves a synced list at `path`. The previous one stays in place until the new one is complete on
+/// disk, so an app killed half-way through still starts from a whole catalogue.
+pub(crate) fn save_reciters_cache(path: &Path, list: &str) -> BayaanResult<()> {
+    // Two saves must not write the same temporary file at once.
+    static SAVING: Mutex<()> = Mutex::new(());
+    let _saving = SAVING.lock();
+
+    // Not `.part`: on Android this directory is swept for abandoned downloads.
+    let staged = path.with_extension("json.tmp");
+    File::create(&staged)
+        .and_then(|mut file| {
+            file.write_all(list.as_bytes())?;
+            file.sync_all()
+        })
+        .and_then(|()| std::fs::rename(&staged, path))
+        .map_err(|e| BayaanError::IoError {
+            message: format!("failed to save reciters '{}': {e}", path.display()),
+        })
+}
+
+/// Loads strictly the bundled `reciters-fallback.json` (+ optional `rewayat-slugs.json`), whatever
+/// `reciters_cache.json` holds: the catalogue before the first API sync, and while the remote
+/// killswitch (`{"useBackendApi": false}`) is active (`F-CT-01`).
 pub(crate) fn load_bundled_fallback_reciters_from_paths(
     paths: &ResolvedAssetPaths,
 ) -> Option<ReciterCatalog> {
@@ -373,7 +478,7 @@ pub(crate) fn load_bundled_fallback_reciters_from_paths(
 }
 
 /// Auto-imports bundled English translations (`saheeh`, `clear-quran`) if present on disk
-/// and not yet installed in `engine`. Returns the count of newly imported editions.
+/// and not installed in `engine` from the same file yet. Returns the count of imported editions.
 pub(crate) fn import_bundled_translations(
     engine: &TranslationEngine,
     paths: &ResolvedAssetPaths,
@@ -382,23 +487,23 @@ pub(crate) fn import_bundled_translations(
     let mut imported = 0u32;
     if let Some(ref p) = paths.saheeh_json
         && p.is_file()
-        && !engine.is_installed("saheeh").unwrap_or(false)
-        && engine.import_saheeh_json_file(p, now_ms).is_ok()
+        && engine.import_saheeh_if_changed(p, now_ms).unwrap_or(false)
     {
         imported += 1;
     }
     if let Some(ref p) = paths.clear_quran_json
         && p.is_file()
-        && !engine.is_installed("clear-quran").unwrap_or(false)
-        && engine.import_clear_quran_json_file(p, now_ms).is_ok()
+        && engine
+            .import_clear_quran_if_changed(p, now_ms)
+            .unwrap_or(false)
     {
         imported += 1;
     }
     imported
 }
 
-/// Auto-imports bundled Ibn Kathir Abridged (`"169"`) if present on disk and not yet
-/// installed in `engine`. Returns the count of newly imported editions.
+/// Auto-imports bundled Ibn Kathir Abridged (`"169"`) if present on disk and not
+/// installed in `engine` from the same file yet. Returns the count of imported editions.
 pub(crate) fn import_bundled_tafaseer(
     engine: &TafseerEngine,
     paths: &ResolvedAssetPaths,
@@ -406,8 +511,9 @@ pub(crate) fn import_bundled_tafaseer(
 ) -> u32 {
     if let Some(ref p) = paths.ibn_kathir_json
         && p.is_file()
-        && !engine.is_installed(BUNDLED_TAFSEER_ID).unwrap_or(false)
-        && engine.import_bundled_ibn_kathir_file(p, now_ms).is_ok()
+        && engine
+            .import_bundled_ibn_kathir_if_changed(p, now_ms)
+            .unwrap_or(false)
     {
         return 1;
     }

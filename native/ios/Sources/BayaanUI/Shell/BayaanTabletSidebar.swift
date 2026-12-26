@@ -27,18 +27,45 @@ public enum BayaanTabletSidebarMetrics {
     public static let itemRowMinHeightPt: CGFloat = 44
     public static let itemRailMinHeightPt: CGFloat = 60
     public static let collapsedPreferenceKey = "tablet-sidebar.collapsed"
+    /// RN stops the sidebar's own labels at 1.3x (`MAX_FONT_SCALE`); body text is 1.24x at this size and 1.35x at the next.
+    public static let maxDynamicTypeSize: DynamicTypeSize = .xxLarge
 
     /// Exact `getIsTablet()` rule (`utils/responsive.ts:40-45`):
     /// iPad always uses the tablet shell (even in Split View / Slide Over), and any window
     /// with `min(width, height) >= 600` (e.g. unfolded foldable / macOS wide window) uses tablet.
+    public static func isTablet(isPad: Bool, windowSize: CGSize) -> Bool {
+        isPad || min(windowSize.width, windowSize.height) >= tabletBreakpointPt
+    }
+
     @MainActor
     public static func isTabletShell(windowSize: CGSize) -> Bool {
         #if os(iOS)
-        if UIDevice.current.userInterfaceIdiom == .pad {
-            return true
-        }
+        return isTablet(isPad: UIDevice.current.userInterfaceIdiom == .pad, windowSize: windowSize)
+        #else
+        return isTablet(isPad: false, windowSize: windowSize)
         #endif
-        return min(windowSize.width, windowSize.height) >= tabletBreakpointPt
+    }
+
+    #if os(iOS)
+    /// The same rule for code that has no view size at hand. It reads the window because the screen
+    /// of an unfolded iPhone Duo still reports its folded size.
+    @MainActor
+    public static var isTabletWindow: Bool {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        let scene = scenes.first(where: { $0.activationState == .foregroundActive }) ?? scenes.first
+        let window = scene?.keyWindow ?? scene?.windows.first
+        return isTabletShell(windowSize: window?.bounds.size ?? .zero)
+    }
+    #endif
+
+    /// Adhkar opened from Home stays in Home, so it is selected only while Home is on show
+    /// (`selectedSidebarItem`, `sidebarNav.ts`).
+    public static func isAdhkarSelected(selectedTab: BayaanTab, isShowingAdhkarRoute: Bool) -> Bool {
+        selectedTab == .adhkar || (selectedTab == .home && isShowingAdhkarRoute)
+    }
+
+    public static func listOverflows(viewport: CGFloat, content: CGFloat) -> Bool {
+        viewport > 0 && content > viewport + 1
     }
 
     public static func canShowSidebar(windowWidth: CGFloat) -> Bool {
@@ -118,7 +145,8 @@ public struct BayaanTabletSidebar<DockedPlayer: View>: View {
 
     @State private var scrollViewportHeight: CGFloat = 0
     @State private var scrollContentHeight: CGFloat = 0
-    @State private var showOverflowHint: Bool = false
+    @State private var isListOverflowing: Bool = false
+    @State private var overflowFlashToken: Int = 0
 
     public init(
         engine: any BayaanEngineProtocol,
@@ -177,11 +205,12 @@ public struct BayaanTabletSidebar<DockedPlayer: View>: View {
             VStack(alignment: .leading, spacing: 0) {
                 // Brand Header (`TabletSidebar.tsx:388-412`)
                 headerView
+                    .dynamicTypeSize(...BayaanTabletSidebarMetrics.maxDynamicTypeSize)
                     .accessibilityElement(children: .contain)
                     .accessibilityIdentifier("bayaan_sidebar_header")
 
                 // Scrollable Top Nav + Collection Sections (`TabletSidebar.tsx:414-439`)
-                ScrollView(.vertical, showsIndicators: showOverflowHint) {
+                ScrollView(.vertical, showsIndicators: true) {
                     VStack(alignment: .leading, spacing: 4) {
                         sidebarTabRow(
                             tab: .home,
@@ -197,7 +226,10 @@ public struct BayaanTabletSidebar<DockedPlayer: View>: View {
                         )
                         sidebarTabRow(
                             tab: .adhkar,
-                            isSelected: selectedTab == .adhkar || isShowingAdhkarRoute
+                            isSelected: BayaanTabletSidebarMetrics.isAdhkarSelected(
+                                selectedTab: selectedTab,
+                                isShowingAdhkarRoute: isShowingAdhkarRoute
+                            )
                         )
 
                         if isLabelled {
@@ -241,15 +273,18 @@ public struct BayaanTabletSidebar<DockedPlayer: View>: View {
                         )
                     }
                 )
+                // A list cut off between two rows looks complete, so show that it scrolls.
+                .scrollIndicatorsFlash(trigger: overflowFlashToken)
                 .onPreferenceChange(SidebarContentHeightKey.self) { height in
                     scrollContentHeight = height
-                    updateOverflowHint()
+                    flashIndicatorIfListOverflows()
                 }
                 .onPreferenceChange(SidebarViewportHeightKey.self) { height in
                     scrollViewportHeight = height
-                    updateOverflowHint()
+                    flashIndicatorIfListOverflows()
                 }
                 .frame(maxHeight: .infinity)
+                .dynamicTypeSize(...BayaanTabletSidebarMetrics.maxDynamicTypeSize)
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("bayaan_sidebar_nav_scroll")
 
@@ -258,6 +293,7 @@ public struct BayaanTabletSidebar<DockedPlayer: View>: View {
                     tab: .settings,
                     isSelected: selectedTab == .settings
                 )
+                .dynamicTypeSize(...BayaanTabletSidebarMetrics.maxDynamicTypeSize)
                 .padding(.top, 8)
 
                 // Footer Docked Player (`TabletSidebar.tsx:443-447`, `TabletDockedPlayer.tsx:183` alignSelf: 'center')
@@ -282,7 +318,7 @@ public struct BayaanTabletSidebar<DockedPlayer: View>: View {
         }
         .frame(width: railWidth)
         .background(sidebarSurface.ignoresSafeArea())
-        // Cap sidebar Dynamic Type at ~1.3x (`TabletSidebar.tsx:61` `MAX_FONT_SCALE = 1.3`).
+        // For the docked player, whose text RN does not hold to `MAX_FONT_SCALE`.
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("bayaan.tablet.sidebar")
@@ -300,7 +336,7 @@ public struct BayaanTabletSidebar<DockedPlayer: View>: View {
                     .frame(width: 32, height: 32)
                     .accessibilityHidden(true)
 
-                Text(language == .ar ? "بيان" : "Bayaan")
+                Text(verbatim: "Bayaan")
                     .font(BayaanFont.ui(size: 18, weight: .semibold, language: language))
                     .foregroundStyle(theme.text)
                     .lineLimit(1)
@@ -533,10 +569,16 @@ public struct BayaanTabletSidebar<DockedPlayer: View>: View {
 
     // MARK: - Helpers
 
-    private func updateOverflowHint() {
-        let overflows = scrollViewportHeight > 0 && scrollContentHeight > scrollViewportHeight + 1
-        if overflows != showOverflowHint {
-            showOverflowHint = overflows
+    /// Flashes once, and again only after the list has fitted (`TabletSidebar.tsx` `checkOverflow`).
+    private func flashIndicatorIfListOverflows() {
+        let overflows = BayaanTabletSidebarMetrics.listOverflows(
+            viewport: scrollViewportHeight,
+            content: scrollContentHeight
+        )
+        guard overflows != isListOverflowing else { return }
+        isListOverflowing = overflows
+        if overflows {
+            overflowFlashToken &+= 1
         }
     }
 

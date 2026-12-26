@@ -67,7 +67,7 @@ Selecting a reading theme applies its colors **app-wide** (not only inside the M
 
 #### Tajweed Rules & Rewayah Diffs (`constants/tajweedColors.ts`)
 
-- **Dark-mode transform:** Lighten each Tajweed HSL color by `+30%` lightness and `+10%` saturation for dark themes.
+- **Dark-mode transform:** Only the colour sample and swatches in Mushaf settings are lightened (HSL `+30%` lightness, `+10%` saturation) in dark themes. Painted Quran text keeps the canonical colours in every theme.
 - **Whole-word Rewayah Diff Background:** `REWAYAH_DIFF_BACKGROUND = rgba(255, 107, 53, 0.3)` (background block only — keeps foreground free for `silah` `#8A4FFF`).
 
 | Rule Group | Rule Keys | Light Hex |
@@ -272,7 +272,7 @@ Vertical scroll layout with `16.dp` horizontal margins (`HOME_MARGIN`):
   - Phone Portrait: `paddingHorizontal = 8.dp` (`4.dp` if height < 700), `paddingTop = 130.dp` (`95.dp` compact), `paddingBottom = 100.dp` (`70.dp` compact), `LINES_PER_PAGE = 15`.
   - Font Size Scaling: `fontSize ≈ contentWidth × 0.053` (Digital Khatt `PAGE_WIDTH = 17000`, `FONTSIZE = 1000`, `× 0.9` render factor).
   - Bottom Diacritic Overflow: extend canvas vertically by `canvasBottomOverflow = ceil(fontSize)` below line 15 so deep tails/low meem/tanween never clip.
-  - Short Page Centering: Pages `1`, `2`, and IndoPak page `610` center their line block vertically inside `contentHeight` (disabled in phone landscape scroll).
+  - Short Page Centering: Pages `1`, `2`, and the last page, `604`, center their line block vertically inside `contentHeight` (disabled in phone landscape scroll).
   - Page Edge Decoration (Book Layout): alternating `PAGE_EDGE_INNER_MARGIN = 2.dp` (gutter) and `PAGE_EDGE_OUTER_MARGIN = 14.dp` (outer edge); symmetric on single-page tablet portrait.
   - Page Margin Labels: Top Surah & Juz labels at `paddingTop - 30.dp`; Bottom page number at `paddingBottom - 35.dp` (fullscreen) or centered in bottom book gutter.
   - Phone Landscape: Zoomed-in `ScrollView` where `baseLineHeight = fontSizeEst × 2.1`, horizontal swipe turns pages.

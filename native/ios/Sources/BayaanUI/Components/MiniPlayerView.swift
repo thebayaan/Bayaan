@@ -14,29 +14,39 @@ import UIKit
 /// - Title `Manrope-SemiBold 13pt` at full `theme.text` (`opacity: 1.0`); subtitle `Manrope-Medium 11pt`
 ///   at `theme.text.opacity(0.50)` (`spacing: 2pt`) showing reciter name ONLY (never verse key).
 /// - Single trailing `36×36pt` Play/Pause button (`22pt` icon on iOS 26 glass / `20pt` on floating).
-/// - Separate VoiceOver hit targets for expand body vs Play/Pause; swipe up expands Full Player,
-///   swipe down / VoiceOver custom action dismisses when `onDismiss` is provided.
+/// - Separate VoiceOver hit targets for expand body vs Play/Pause; swipe up expands Full Player.
+///   As in RN, a swipe down does nothing.
 public struct MiniPlayerView: View {
     @Environment(\.bayaanTheme) private var theme
     @Environment(\.bayaanLanguage) private var language
+    @Environment(\.playerUploads) private var uploadStore
 
     public let player: BayaanAudioPlayer
     public let useGlassContainer: Bool
     public let hostedInBottomAccessory: Bool
-    public let onDismiss: (() -> Void)?
+    /// Vertical translation of a swipe up that opens the player under the finger. Without it, the
+    /// player opens on release.
+    public let onExpandDragChanged: ((CGFloat) -> Void)?
+    /// Vertical translation and velocity (pt/s) at the end of that swipe.
+    public let onExpandDragEnded: ((CGFloat, CGFloat) -> Void)?
     public let onTapExpand: () -> Void
+
+    @State private var isExpandDragActive = false
+    @GestureState private var isDragging = false
 
     public init(
         player: BayaanAudioPlayer,
         useGlassContainer: Bool = true,
         hostedInBottomAccessory: Bool = false,
-        onDismiss: (() -> Void)? = nil,
+        onExpandDragChanged: ((CGFloat) -> Void)? = nil,
+        onExpandDragEnded: ((CGFloat, CGFloat) -> Void)? = nil,
         onTapExpand: @escaping () -> Void
     ) {
         self.player = player
         self.useGlassContainer = useGlassContainer
         self.hostedInBottomAccessory = hostedInBottomAccessory
-        self.onDismiss = onDismiss
+        self.onExpandDragChanged = onExpandDragChanged
+        self.onExpandDragEnded = onExpandDragEnded
         self.onTapExpand = onTapExpand
     }
 
@@ -57,11 +67,12 @@ public struct MiniPlayerView: View {
     }
 
     public var body: some View {
-        if let track = player.currentTrackSummary, player.isMiniPlayerVisible {
-            let status = player.currentPlaybackStatus
-            let isLoading = status == .loading
-            let showSpinner = player.showBufferingSpinner
-            let isPlaying = player.isActivelyPlaying || isLoading
+        // Adhkar and Mushaf audio only pause the Quran player, which stays here to be resumed.
+        if let track = player.mainPlayerTrack.map({ uploadStore?.shownTrack($0) ?? $0 }) {
+            let isMainActive = player.isMainPlayerActive
+            let isLoading = isMainActive && player.currentPlaybackStatus == .loading
+            let showSpinner = isMainActive && player.showBufferingSpinner
+            let isPlaying = isMainActive && (player.isActivelyPlaying || isLoading)
             let subtitle = subtitleText(for: track)
 
             swiftUIMiniPlayerBody(
@@ -94,7 +105,6 @@ public struct MiniPlayerView: View {
             ar: "{{title}}، {{artist}}"
         )
         let openPlayerHint = tr("player:a11y.openPlayer", en: "Opens the full player", ar: "يفتح المشغّل الكامل")
-        let dismissActionLabel = tr("player:a11y.closePlayer", en: "Close player", ar: "إغلاق المشغّل")
         let playPauseLabel = isPlaying
             ? tr("common:actions.pause", en: "Pause", ar: "إيقاف مؤقت")
             : tr("common:actions.play", en: "Play", ar: "تشغيل")
@@ -102,11 +112,14 @@ public struct MiniPlayerView: View {
             ? tr("common:status.loading", en: "Loading…", ar: "جارٍ التحميل…")
             : (isPlaying
                 ? tr("home:surahItem.a11yPlaying", en: "currently playing", ar: "قيد التشغيل")
-                : tr("common:actions.pause", en: "Pause", ar: "إيقاف مؤقت"))
+                : "")
 
         return HStack(spacing: 10) {
                 // Separate VoiceOver hit target for expanding full player (`MiniPlayer/index.tsx:76-89`)
-                Button(action: onTapExpand) {
+                Button {
+                    guard buttonMayAct() else { return }
+                    onTapExpand()
+                } label: {
                     HStack(spacing: 10) {
                         reciterAvatar(for: track)
 
@@ -118,7 +131,7 @@ public struct MiniPlayerView: View {
 
                             Text(subtitle)
                                 .font(BayaanFont.ui(size: 11, weight: .medium, language: language))
-                                .foregroundStyle(theme.text.opacity(0.68))
+                                .foregroundStyle(theme.text.opacity(0.5))
                                 .lineLimit(1)
                         }
 
@@ -131,18 +144,11 @@ public struct MiniPlayerView: View {
                 .accessibilityLabel(nowPlayingLabel)
                 .accessibilityHint(openPlayerHint)
                 .accessibilityIdentifier("mini_player_expand_button")
-                .accessibilityAction(named: Text(dismissActionLabel)) {
-                    onDismiss?()
-                }
 
                 // Single Play/Pause button (`MiniPlayer/index.tsx:112-129`)
                 Button {
-                    guard !isLoading else { return }
-                    if isPlaying {
-                        player.dispatch(.pause)
-                    } else {
-                        player.dispatch(.play)
-                    }
+                    guard buttonMayAct() else { return }
+                    togglePlayback()
                 } label: {
                     Group {
                         if showSpinner {
@@ -169,28 +175,107 @@ public struct MiniPlayerView: View {
                 .environment(\.layoutDirection, .leftToRight)
             }
             .padding(.horizontal, 14)
-            .padding(.vertical, 4)
+            // The system gives its accessory a fixed height; elsewhere the pill grows with the text, as in RN.
+            .padding(.vertical, hostedInBottomAccessory ? 4 : 7)
             .frame(maxWidth: .infinity)
-            .frame(height: 48)
+            .frame(minHeight: 48, maxHeight: hostedInBottomAccessory ? 48 : nil)
+            .background { tapRescue }
             .modifier(
                 CapsuleSurfaceModifier(
                     enabled: !hostedInBottomAccessory,
                     useGlass: useGlassContainer,
-                    pillColor: theme.floatingPillColor,
-                    borderColor: theme.text.opacity(0.10)
+                    theme: theme
                 )
             )
-            .simultaneousGesture(
-                DragGesture(minimumDistance: 16)
-                    .onEnded { value in
-                        if value.translation.height < -20 {
-                            onTapExpand()
-                        } else if value.translation.height > 28, let onDismiss {
-                            onDismiss()
-                        }
-                    }
-            )
+            // High priority so that a swipe cancels the button it started on.
+            .highPriorityGesture(swipeGesture)
+            .onChange(of: isDragging) { _, dragging in
+                // A gesture the system cancels never reaches `onEnded`.
+                if !dragging { cancelExpandDrag() }
+            }
+            // Nor does one whose mini player goes away, which would leave the player half open.
+            .onDisappear { cancelExpandDrag() }
             .accessibilityElement(children: .contain)
+    }
+
+    private func buttonMayAct() -> Bool {
+        #if os(iOS)
+        return MiniPlayerTapRescue.buttonMayAct()
+        #else
+        return true
+        #endif
+    }
+
+    private func togglePlayback() { playbackToggle()() }
+
+    /// Pause or Play, as the button shows it now.
+    private func playbackToggle() -> () -> Void {
+        let isMainActive = player.isMainPlayerActive
+        if isMainActive, player.currentPlaybackStatus == .loading { return {} }
+        if isMainActive, player.isActivelyPlaying { return { player.dispatch(.pause) } }
+        return { player.playMainPlayer() }
+    }
+
+    @ViewBuilder
+    private var tapRescue: some View {
+        #if os(iOS)
+        if hostedInBottomAccessory, Self.rescuesTaps {
+            MiniPlayerTapRescue(
+                actionOfTap: { fromLeading, width in
+                    Self.isOnPlayButton(fromLeading: fromLeading, width: width) ? playbackToggle() : onTapExpand
+                },
+                onSwipeUp: onTapExpand
+            )
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
+        #endif
+    }
+
+    #if DEBUG
+    /// The walk that counts lost taps also starts the app without the rescue.
+    private static let rescuesTaps = !ProcessInfo.processInfo.arguments.contains("-BayaanMiniPlayerWithoutRescue")
+    #else
+    private static let rescuesTaps = true
+    #endif
+
+    /// Play is 36 points wide with 14 beside it; half of the gap to its neighbour belongs to it.
+    nonisolated static func isOnPlayButton(fromLeading: CGFloat, width: CGFloat) -> Bool {
+        fromLeading >= width - 14 - 36 - 5
+    }
+
+    private func cancelExpandDrag() {
+        guard isExpandDragActive else { return }
+        isExpandDragActive = false
+        onExpandDragEnded?(0, 0)
+    }
+
+    /// From here on a finger on the mini player swipes and no longer taps.
+    static let swipeDistance: CGFloat = 16
+
+    private var swipeGesture: some Gesture {
+        DragGesture(minimumDistance: Self.swipeDistance)
+            .updating($isDragging) { _, state, _ in
+                state = true
+            }
+            .onChanged { value in
+                guard let onExpandDragChanged else { return }
+                let translation = value.translation
+                if !isExpandDragActive {
+                    guard translation.height < 0, abs(translation.height) > abs(translation.width) else { return }
+                    isExpandDragActive = true
+                }
+                onExpandDragChanged(translation.height)
+            }
+            .onEnded { value in
+                let translationY = value.translation.height
+                if isExpandDragActive {
+                    isExpandDragActive = false
+                    onExpandDragEnded?(translationY, value.velocity.height)
+                } else if translationY < -20 {
+                    onTapExpand()
+                }
+            }
     }
 
     @ViewBuilder
@@ -243,6 +328,7 @@ public struct MiniPlayerView: View {
 public struct BayaanTabletDockedPlayer: View {
     @Environment(\.bayaanTheme) private var theme
     @Environment(\.bayaanLanguage) private var language
+    @Environment(\.playerUploads) private var uploadStore
 
     public let player: BayaanAudioPlayer
     public let compact: Bool
@@ -269,12 +355,21 @@ public struct BayaanTabletDockedPlayer: View {
         BayaanPlayerStudyL10n.t(key, engine: localizationEngine, language: language, en: en, ar: ar)
     }
 
+    private func togglePlayback(isPlaying: Bool) {
+        if isPlaying {
+            player.dispatch(.pause)
+        } else {
+            player.playMainPlayer()
+        }
+    }
+
     public var body: some View {
-        if let track = player.currentTrackSummary, player.isMiniPlayerVisible {
-            let status = player.currentPlaybackStatus
-            let isLoading = status == .loading
-            let showSpinner = player.showBufferingSpinner
-            let isPlaying = player.isActivelyPlaying || isLoading
+        // Adhkar and Mushaf audio only pause the Quran player, which stays here to be resumed.
+        if let track = player.mainPlayerTrack.map({ uploadStore?.shownTrack($0) ?? $0 }) {
+            let isMainActive = player.isMainPlayerActive
+            let isLoading = isMainActive && player.currentPlaybackStatus == .loading
+            let showSpinner = isMainActive && player.showBufferingSpinner
+            let isPlaying = isMainActive && (player.isActivelyPlaying || isLoading)
             let displayTitle = BayaanPlayerStudyL10n.localizedTrackTitle(track, engine: localizationEngine, language: language)
             let artistName = BayaanPlayerStudyL10n.localizedTrackArtist(track, engine: localizationEngine, language: language)
             let nowPlayingLabel = BayaanPlayerStudyL10n.tWith(
@@ -289,9 +384,14 @@ public struct BayaanTabletDockedPlayer: View {
                 ar: "{{title}}، {{artist}}"
             )
             let openPlayerHint = tr("player:a11y.openPlayer", en: "Opens the full player", ar: "يفتح المشغّل الكامل")
-            let playPauseLabel = isPlaying
+            // While loading nothing sounds yet, so the button is Play and busy (`usePlayerA11y.ts`).
+            let playPauseLabel = isMainActive && !isLoading && player.isActivelyPlaying
                 ? tr("common:actions.pause", en: "Pause", ar: "إيقاف مؤقت")
                 : tr("common:actions.play", en: "Play", ar: "تشغيل")
+            let playbackStatusValue = showSpinner
+                ? tr("common:status.loading", en: "Loading…", ar: "جارٍ التحميل…")
+                : ""
+            let busyTraits: AccessibilityTraits = showSpinner ? .updatesFrequently : []
             let togglePlaybackLabel = tr("common:keyboard.playPause", en: "Play/Pause", ar: "تشغيل/إيقاف مؤقت")
 
             Group {
@@ -307,7 +407,7 @@ public struct BayaanTabletDockedPlayer: View {
 
                         Button {
                             guard !isLoading else { return }
-                            player.dispatch(isPlaying ? .pause : .play)
+                            togglePlayback(isPlaying: isPlaying)
                         } label: {
                             Group {
                                 if showSpinner {
@@ -328,6 +428,8 @@ public struct BayaanTabletDockedPlayer: View {
                         .buttonStyle(.plain)
                         .disabled(isLoading)
                         .accessibilityLabel(playPauseLabel)
+                        .accessibilityValue(playbackStatusValue)
+                        .accessibilityAddTraits(busyTraits)
                         .accessibilityIdentifier("tablet_docked_play_pause_button")
                         .environment(\.layoutDirection, .leftToRight)
                     }
@@ -362,7 +464,7 @@ public struct BayaanTabletDockedPlayer: View {
 
                         Button {
                             guard !isLoading else { return }
-                            player.dispatch(isPlaying ? .pause : .play)
+                            togglePlayback(isPlaying: isPlaying)
                         } label: {
                             Group {
                                 if showSpinner {
@@ -383,6 +485,8 @@ public struct BayaanTabletDockedPlayer: View {
                         .buttonStyle(.plain)
                         .disabled(isLoading)
                         .accessibilityLabel(playPauseLabel)
+                        .accessibilityValue(playbackStatusValue)
+                        .accessibilityAddTraits(busyTraits)
                         .accessibilityIdentifier("tablet_docked_play_pause_button")
                         .environment(\.layoutDirection, .leftToRight)
                     }
@@ -402,7 +506,7 @@ public struct BayaanTabletDockedPlayer: View {
             .bayaanPointerHover(cornerRadius: 14)
             .accessibilityAction(named: Text(togglePlaybackLabel)) {
                 guard !isLoading else { return }
-                player.dispatch(isPlaying ? .pause : .play)
+                togglePlayback(isPlaying: isPlaying)
             }
         }
     }
@@ -467,17 +571,8 @@ internal struct BayaanAsyncReciterPortraitView<Fallback: View>: View {
             )
 
         ZStack {
-            if let localImage = resolvedImage {
-                #if os(iOS)
-                Image(uiImage: localImage)
-                    .resizable()
-                    .scaledToFill()
-                #elseif os(macOS)
-                Image(nsImage: localImage)
-                    .resizable()
-                    .scaledToFill()
-                #endif
-            } else if let urlStr = artworkUrl, let url = URL(string: urlStr) {
+            // The catalogue photo comes first, as in RN's `ReciterImage`.
+            if let urlStr = artworkUrl, let url = URL(string: urlStr) {
                 AsyncImage(url: url) { phase in
                     switch phase {
                     case .success(let image):
@@ -485,11 +580,11 @@ internal struct BayaanAsyncReciterPortraitView<Fallback: View>: View {
                             .resizable()
                             .scaledToFill()
                     default:
-                        fallback()
+                        bundledPortrait(resolvedImage)
                     }
                 }
             } else {
-                fallback()
+                bundledPortrait(resolvedImage)
             }
         }
         .task(id: lookupKey) {
@@ -511,6 +606,23 @@ internal struct BayaanAsyncReciterPortraitView<Fallback: View>: View {
             }
         }
     }
+
+    @ViewBuilder
+    private func bundledPortrait(_ localImage: BayaanPlatformImage?) -> some View {
+        if let localImage {
+            #if os(iOS)
+            Image(uiImage: localImage)
+                .resizable()
+                .scaledToFill()
+            #elseif os(macOS)
+            Image(nsImage: localImage)
+                .resizable()
+                .scaledToFill()
+            #endif
+        } else {
+            fallback()
+        }
+    }
 }
 
 // MARK: - Capsule Surface Modifier
@@ -518,8 +630,7 @@ internal struct BayaanAsyncReciterPortraitView<Fallback: View>: View {
 private struct CapsuleSurfaceModifier: ViewModifier {
     let enabled: Bool
     let useGlass: Bool
-    let pillColor: Color
-    let borderColor: Color
+    let theme: BayaanTheme
 
     func body(content: Content) -> some View {
         if !enabled {
@@ -545,13 +656,6 @@ private struct CapsuleSurfaceModifier: ViewModifier {
     }
 
     private func fallbackCapsule(_ content: Content) -> some View {
-        content
-            .background(pillColor, in: Capsule(style: .continuous))
-            .overlay(
-                Capsule(style: .continuous)
-                    .stroke(borderColor, lineWidth: 0.75)
-                    .allowsHitTesting(false)
-            )
-            .shadow(color: Color.black.opacity(0.08), radius: 8, y: 2)
+        content.frostedCapsule(theme: theme)
     }
 }

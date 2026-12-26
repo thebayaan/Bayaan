@@ -503,6 +503,7 @@ public final class QCFV4FontCache: @unchecked Sendable {
         sweepLegacyFontsOnceIfNeeded(documentsDir: docsDir, dataSource: dataSource)
 
         if let hit = getTypeface(page: page, variant: variant) {
+            recordUse(of: hit, dataSource: dataSource)
             return hit
         }
 
@@ -562,12 +563,7 @@ public final class QCFV4FontCache: @unchecked Sendable {
                 localFilePath: fontPath,
                 byteSize: UInt64(patched.count)
             )
-            let rustEviction = dataSource?.qcfRecordTypefaceLoaded(
-                pageNumber: page,
-                variant: variant,
-                byteSize: handle.byteSize
-            )
-            self.insertIntoLRU(handle: handle, rustEviction: rustEviction)
+            self.recordUse(of: handle, dataSource: dataSource)
             return handle
         }.value
     }
@@ -794,6 +790,17 @@ public final class QCFV4FontCache: @unchecked Sendable {
         for waiter in waiters {
             waiter.resume(with: result)
         }
+    }
+
+    /// Makes `handle` the most recently used typeface here and in Rust, which names the one to evict.
+    /// Cache hits count too: otherwise Rust would name the font loaded first, even while it is on screen.
+    private func recordUse(of handle: QCFTypefaceHandle, dataSource: (any MushafStudyDataSource)?) {
+        let eviction = dataSource?.qcfRecordTypefaceLoaded(
+            pageNumber: handle.pageNumber,
+            variant: handle.variant,
+            byteSize: handle.byteSize
+        )
+        insertIntoLRU(handle: handle, rustEviction: eviction)
     }
 
     private func insertIntoLRU(handle: QCFTypefaceHandle, rustEviction: QcfTypefaceInsertResultModel?) {

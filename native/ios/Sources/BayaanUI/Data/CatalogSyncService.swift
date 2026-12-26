@@ -1,5 +1,6 @@
 import BayaanCoreModels
 import Foundation
+import os
 
 /// Lightweight HTTP response returned by `CatalogSyncHTTPTransport`.
 public struct CatalogSyncHTTPResponse: Sendable, Equatable {
@@ -79,19 +80,24 @@ public struct CatalogSyncOutcome: Sendable, Equatable {
     public let catalogVersionUpdatedTo: String?
     public let apiPagesFetched: Int
     public let activeReciterCount: UInt32?
+    /// The catalogue is known to be current: a source answered and its answer was applied. False
+    /// when a request failed and when nothing was due.
+    public let refreshed: Bool
 
     public init(
         backendEnabled: Bool,
         fallbackApplied: Bool,
         catalogVersionUpdatedTo: String?,
         apiPagesFetched: Int,
-        activeReciterCount: UInt32?
+        activeReciterCount: UInt32?,
+        refreshed: Bool = false
     ) {
         self.backendEnabled = backendEnabled
         self.fallbackApplied = fallbackApplied
         self.catalogVersionUpdatedTo = catalogVersionUpdatedTo
         self.apiPagesFetched = apiPagesFetched
         self.activeReciterCount = activeReciterCount
+        self.refreshed = refreshed
     }
 }
 
@@ -104,6 +110,13 @@ public struct CatalogSyncOutcome: Sendable, Equatable {
 /// comparison, and `RECITER_MERGES` folding live exclusively in Rust (`bayaan-content::catalog_sync`).
 @MainActor
 public final class CatalogSyncService {
+    private nonisolated static let logger = Logger(subsystem: "com.bayaan.app", category: "CatalogSync")
+    private static let maxApiPages: UInt32 = 50
+
+    /// Called only when the backend becomes unreachable or reachable again, including on the first
+    /// sync of a launch. `usingCache` is false until a catalogue was downloaded in this launch.
+    public var onApiHealthChange: (@MainActor (_ isDisrupted: Bool, _ usingCache: Bool) -> Void)?
+
     private let engine: any BayaanEngineProtocol
     public let configuration: CatalogSyncConfiguration
     private let transport: CatalogSyncHTTPTransport
@@ -112,6 +125,8 @@ public final class CatalogSyncService {
     private var lastVersionPollAtMs: Int64?
     private var lastApiRefreshAtMs: Int64?
     private var isApiDisrupted: Bool = false
+    private var hasDownloadedCatalog = false
+    private var hasWarnedApiNotConfigured = false
     private var inFlightTask: Task<CatalogSyncOutcome, Never>?
 
     public init(
@@ -158,9 +173,29 @@ public final class CatalogSyncService {
         }
     }
 
+    /// Downloads the catalogue again when the network comes back (`services/dataService.ts:384`).
+    public func scheduleReconnectSync() {
+        Task { @MainActor [weak self] in
+            await self?.syncAfterReconnect()
+        }
+    }
+
+    /// A sync already running may have gone out on the connection that was just replaced: if it gets
+    /// through, that is the refresh; if not, sync again at once, whatever the refresh intervals say.
+    func syncAfterReconnect() async {
+        while let running = inFlightTask {
+            if await running.value.refreshed { return }
+        }
+        _ = await runSync(recheckKillswitch: true, ignoreIntervals: true)
+    }
+
     /// Runs killswitch check, `catalogVersionPoll`, and optional API refresh in Rust-governed order.
     @discardableResult
     public func syncNow(recheckKillswitch: Bool = true) async -> CatalogSyncOutcome {
+        await runSync(recheckKillswitch: recheckKillswitch, ignoreIntervals: false)
+    }
+
+    private func runSync(recheckKillswitch: Bool, ignoreIntervals: Bool) async -> CatalogSyncOutcome {
         if let existing = inFlightTask {
             return await existing.value
         }
@@ -176,27 +211,43 @@ public final class CatalogSyncService {
                 )
             }
             defer { self.inFlightTask = nil }
-            return await self.performSync(recheckKillswitch: recheckKillswitch)
+            return await self.performSync(
+                recheckKillswitch: recheckKillswitch,
+                ignoreIntervals: ignoreIntervals
+            )
         }
         inFlightTask = task
         return await task.value
     }
 
-    private func performSync(recheckKillswitch: Bool) async -> CatalogSyncOutcome {
+    private func performSync(recheckKillswitch: Bool, ignoreIntervals: Bool) async -> CatalogSyncOutcome {
         let nowMs = nowMsProvider()
         let apiPlan = engine.catalogPlanApiSync(
             apiBaseUrl: configuration.apiBaseUrl,
             apiKey: configuration.apiKey,
             killswitchUrl: configuration.killswitchUrl,
-            lastRefreshAtMs: lastApiRefreshAtMs,
+            lastRefreshAtMs: ignoreIntervals ? nil : lastApiRefreshAtMs,
             isDisrupted: isApiDisrupted,
             nowMs: nowMs
         )
 
+        // When unconfigured (`nil`), Rust returns `shouldPoll = false` (strict no-op).
+        let pollPlan = engine.catalogPlanVersionPoll(
+            endpointUrl: configuration.catalogVersionEndpoint,
+            lastPolledAtMs: ignoreIntervals ? nil : lastVersionPollAtMs,
+            nowMs: nowMs
+        )
+        if !apiPlan.canFetchFromApi, !hasWarnedApiNotConfigured {
+            hasWarnedApiNotConfigured = true
+            Self.logger.warning("BAYAAN_API_URL or BAYAAN_API_KEY is not set; the live catalogue is off")
+        }
+
         // 1. Optional Remote Killswitch (`services/dataService.ts:31-50`).
-        //    When unconfigured (`nil`), skips with zero network calls.
+        //    Asked only when a request to the backend would follow; unconfigured (`nil`) skips it.
         let engineRef = self.engine
+        let isApiRefreshDue = apiPlan.canFetchFromApi && apiPlan.shouldRefreshNow
         if recheckKillswitch,
+           isApiRefreshDue || pollPlan.shouldPoll,
            let ksUrlString = apiPlan.killswitchUrl,
            let ksUrl = URL(string: ksUrlString) {
             let timeout = TimeInterval(apiPlan.killswitchTimeoutMs) / 1000.0
@@ -210,12 +261,15 @@ public final class CatalogSyncService {
                     )
                 }.value
                 if let ksResult, !ksResult.useBackendApi {
+                    lastApiRefreshAtMs = nowMs
+                    lastVersionPollAtMs = nowMs
                     return CatalogSyncOutcome(
                         backendEnabled: false,
                         fallbackApplied: ksResult.fallbackApplied,
                         catalogVersionUpdatedTo: nil,
                         apiPagesFetched: 0,
-                        activeReciterCount: ksResult.activeReciterCount
+                        activeReciterCount: ksResult.activeReciterCount,
+                        refreshed: true
                     )
                 }
             }
@@ -224,14 +278,10 @@ public final class CatalogSyncService {
         var updatedVersion: String?
         var apiPagesFetched = 0
         var lastReciterCount: UInt32?
+        var versionPollSucceeded = false
+        var apiRefreshSucceeded: Bool?
 
         // 2. Optional Catalog Version Poll (`services/catalogVersionPoll.ts`).
-        //    When unconfigured (`nil`), Rust returns `shouldPoll = false` (strict no-op).
-        let pollPlan = engine.catalogPlanVersionPoll(
-            endpointUrl: configuration.catalogVersionEndpoint,
-            lastPolledAtMs: lastVersionPollAtMs,
-            nowMs: nowMs
-        )
         if pollPlan.shouldPoll,
            let endpointString = pollPlan.endpointUrl,
            let endpointUrl = URL(string: endpointString) {
@@ -246,39 +296,31 @@ public final class CatalogSyncService {
                         body: body
                     )
                 }.value
+                versionPollSucceeded = decision?.remoteVersion != nil
                 if let decision, decision.shouldRefetch, let remoteVersion = decision.remoteVersion {
                     var refetchSucceeded = true
                     if let versionedUrlString = decision.versionedUrl,
                        let versionedUrl = URL(string: versionedUrlString) {
-                        let fetchTimeout = TimeInterval(apiPlan.refreshTimeoutMs) / 1000.0
-                        if let catalogResponse = try? await transport(versionedUrl, [:], fetchTimeout),
-                           (200..<300).contains(catalogResponse.statusCode),
-                           let loaded = await Self.loadRecitersJsonOffMain(
-                               engine: engineRef,
-                               body: catalogResponse.body
-                           ) {
+                        let deadline = Self.deadline(afterMs: apiPlan.refreshTimeoutMs)
+                        if let catalogBody = await Self.fetchBody(
+                            versionedUrl,
+                            headers: [:],
+                            deadline: deadline,
+                            transport: transport
+                        ), let loaded = await applyCatalogPages([catalogBody]) {
                             lastReciterCount = loaded
                             apiPagesFetched += 1
                         } else {
                             refetchSucceeded = false
                         }
                     } else if apiPlan.canFetchFromApi {
-                        let (pages, count, ok) = await fetchPaginatedApiCatalog(
-                            apiPlan: apiPlan,
-                            timeoutMs: apiPlan.refreshTimeoutMs
-                        )
-                        apiPagesFetched += pages
-                        if let count {
-                            lastReciterCount = count
-                        }
-                        refetchSucceeded = ok
-                        if ok {
-                            lastApiRefreshAtMs = nowMs
-                            isApiDisrupted = false
-                        } else {
-                            isApiDisrupted = true
-                        }
+                        let result = await refreshFromApi(apiPlan: apiPlan, nowMs: nowMs)
+                        apiPagesFetched = result?.pages ?? 0
+                        lastReciterCount = result?.reciterCount
+                        refetchSucceeded = result != nil
+                        apiRefreshSucceeded = refetchSucceeded
                     }
+                    versionPollSucceeded = refetchSucceeded
 
                     if refetchSucceeded,
                        let committed = try? engine.catalogCheckVersion(remoteVersion: remoteVersion),
@@ -292,19 +334,12 @@ public final class CatalogSyncService {
         // 3. Optional Paginated Backend API Refresh (`services/dataService.ts:135-171`).
         //    Only runs when BOTH `BayaanApiBaseURL` and `BayaanApiKey` are configured.
         if apiPagesFetched == 0,
-           apiPlan.canFetchFromApi,
-           apiPlan.shouldRefreshNow {
-            let timeoutMs = lastApiRefreshAtMs == nil ? apiPlan.firstLoadTimeoutMs : apiPlan.refreshTimeoutMs
-            lastApiRefreshAtMs = nowMs
-            let (pages, count, ok) = await fetchPaginatedApiCatalog(
-                apiPlan: apiPlan,
-                timeoutMs: timeoutMs
-            )
-            apiPagesFetched += pages
-            if let count {
-                lastReciterCount = count
-            }
-            isApiDisrupted = !ok
+           apiRefreshSucceeded == nil,
+           isApiRefreshDue {
+            let result = await refreshFromApi(apiPlan: apiPlan, nowMs: nowMs)
+            apiPagesFetched = result?.pages ?? 0
+            lastReciterCount = result?.reciterCount
+            apiRefreshSucceeded = result != nil
         }
 
         return CatalogSyncOutcome(
@@ -312,73 +347,109 @@ public final class CatalogSyncService {
             fallbackApplied: false,
             catalogVersionUpdatedTo: updatedVersion,
             apiPagesFetched: apiPagesFetched,
-            activeReciterCount: lastReciterCount
+            activeReciterCount: lastReciterCount,
+            refreshed: apiRefreshSucceeded ?? (versionPollSucceeded && !isApiDisrupted)
         )
     }
 
-    private func fetchPaginatedApiCatalog(
+    /// One paginated download attempt. Records when it ran and whether the backend is reachable.
+    private func refreshFromApi(
         apiPlan: CatalogApiSyncPlanModel,
-        timeoutMs: UInt64
-    ) async -> (pagesFetched: Int, activeReciterCount: UInt32?, succeeded: Bool) {
-        guard let apiBaseUrl = configuration.apiBaseUrl else {
-            return (0, nil, false)
+        nowMs: Int64
+    ) async -> (pages: Int, reciterCount: UInt32)? {
+        lastApiRefreshAtMs = nowMs
+        var result: (pages: Int, reciterCount: UInt32)?
+        if let pages = await fetchAllApiPages(apiPlan: apiPlan),
+           let count = await applyCatalogPages(pages) {
+            result = (pages.count, count)
         }
+        setApiDisrupted(result == nil)
+        return result
+    }
+
+    private func setApiDisrupted(_ disrupted: Bool) {
+        guard disrupted != isApiDisrupted else { return }
+        isApiDisrupted = disrupted
+        onApiHealthChange?(disrupted, hasDownloadedCatalog)
+    }
+
+    /// Every page of the catalogue, or `nil` when any of them is missing. The refresh time limit
+    /// covers all pages together.
+    private func fetchAllApiPages(apiPlan: CatalogApiSyncPlanModel) async -> [String]? {
+        guard let apiBaseUrl = configuration.apiBaseUrl else { return nil }
         var headers: [String: String] = ["Content-Type": "application/json"]
         if let apiKey = configuration.apiKey?.trimmingCharacters(in: .whitespacesAndNewlines),
            !apiKey.isEmpty {
             headers["Authorization"] = "Bearer \(apiKey)"
         }
 
-        let timeout = TimeInterval(timeoutMs) / 1000.0
-        var page: UInt32 = 1
-        var fetched = 0
-        var latestCount: UInt32?
-
         let engineRef = self.engine
-        while page <= 50 {
-            guard let pageUrlString = engine.catalogBuildRecitersApiPageUrl(
-                apiBaseUrl: apiBaseUrl,
-                page: page,
-                limit: apiPlan.pageSize
-            ), let pageUrl = URL(string: pageUrlString) else {
-                return (fetched, latestCount, fetched > 0)
+        let deadline = Self.deadline(afterMs: apiPlan.refreshTimeoutMs)
+        var bodies: [String] = []
+        var nextPage: UInt32? = 1
+        while let page = nextPage {
+            guard page <= Self.maxApiPages,
+                  let pageUrlString = engine.catalogBuildRecitersApiPageUrl(
+                      apiBaseUrl: apiBaseUrl,
+                      page: page,
+                      limit: apiPlan.pageSize
+                  ),
+                  let pageUrl = URL(string: pageUrlString),
+                  let body = await Self.fetchBody(
+                      pageUrl,
+                      headers: headers,
+                      deadline: deadline,
+                      transport: transport
+                  ) else {
+                return nil
             }
-            guard let response = try? await transport(pageUrl, headers, timeout),
-                  (200..<300).contains(response.statusCode) else {
-                return (fetched, latestCount, false)
-            }
-            let currentPage = page
-            let pageBody = response.body
-            let (loadedCount, nextPage) = await Task.detached(priority: .utility) { () -> (UInt32?, UInt32?) in
-                guard let count = try? engineRef.loadRecitersJson(pageBody) else {
-                    return (nil, nil)
-                }
-                let next = engineRef.catalogParseRecitersApiNextPage(
-                    pageJson: pageBody,
-                    currentPage: currentPage
-                )
-                return (count, next)
+            bodies.append(body)
+            nextPage = await Task.detached(priority: .utility) {
+                engineRef.catalogParseRecitersApiNextPage(pageJson: body, currentPage: page)
             }.value
-            guard let count = loadedCount else {
-                return (fetched, latestCount, false)
-            }
-            fetched += 1
-            latestCount = count
-            guard let nextPage else {
-                break
-            }
-            page = nextPage
         }
-
-        return (fetched, latestCount, fetched > 0)
+        return bodies
     }
 
-    private nonisolated static func loadRecitersJsonOffMain(
-        engine: any BayaanEngineProtocol,
-        body: String
-    ) async -> UInt32? {
-        await Task.detached(priority: .utility) {
-            try? engine.loadRecitersJson(body)
+    /// Replaces the catalogue in one step and saves it for the next launch. An unreadable page leaves
+    /// the old one in place.
+    private func applyCatalogPages(_ pages: [String]) async -> UInt32? {
+        let engineRef = self.engine
+        let count = await Task.detached(priority: .utility) {
+            try? engineRef.replaceRecitersFromApiPages(pages)
         }.value
+        if count != nil {
+            hasDownloadedCatalog = true
+        }
+        return count
+    }
+
+    private nonisolated static func deadline(afterMs timeoutMs: UInt64) -> TimeInterval {
+        ProcessInfo.processInfo.systemUptime + TimeInterval(timeoutMs) / 1000.0
+    }
+
+    /// Body of a 2xx answer that is complete before `deadline` (system uptime). The race is needed
+    /// because `URLRequest.timeoutInterval` only limits the wait between bytes.
+    private nonisolated static func fetchBody(
+        _ url: URL,
+        headers: [String: String],
+        deadline: TimeInterval,
+        transport: @escaping CatalogSyncHTTPTransport
+    ) async -> String? {
+        let remaining = deadline - ProcessInfo.processInfo.systemUptime
+        guard remaining > 0 else { return nil }
+        let response = try? await withThrowingTaskGroup(of: CatalogSyncHTTPResponse.self) { group in
+            group.addTask {
+                try await transport(url, headers, remaining)
+            }
+            group.addTask {
+                try await Task.sleep(for: .seconds(remaining))
+                throw URLError(.timedOut)
+            }
+            defer { group.cancelAll() }
+            return try await group.next()
+        }
+        guard let response, (200..<300).contains(response.statusCode) else { return nil }
+        return response.body
     }
 }

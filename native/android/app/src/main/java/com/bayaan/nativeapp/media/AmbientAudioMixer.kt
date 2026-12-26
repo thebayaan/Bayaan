@@ -2,6 +2,8 @@ package com.bayaan.nativeapp.media
 
 import android.content.Context
 import android.net.Uri
+import android.os.Handler
+import android.os.SystemClock
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -75,8 +77,9 @@ fun interface AmbientUriResolver {
 }
 
 /**
- * Lightweight secondary Media3 [ExoPlayer] dedicated exclusively to single-sound
- * looping of the 7 bundled ambient MP3 soundscapes.
+ * Lightweight secondary Media3 [ExoPlayer] pair dedicated exclusively to single-sound
+ * looping of the 7 bundled ambient MP3 soundscapes. The files are not seamless, so each repeat
+ * starts on the other player and blends in ([AmbientLoopCrossfade]).
  *
  * Configured with `handleAudioFocus = false` and `handleAudioBecomingNoisy = false`,
  * and NEVER registered with a [androidx.media3.session.MediaSession], guaranteeing
@@ -86,13 +89,25 @@ fun interface AmbientUriResolver {
 class ExoPlayerAmbientBackend(
     private val context: Context,
 ) : AmbientAudioBackend {
-    private var player: ExoPlayer? = null
+    private class LoopPlayers(var active: ExoPlayer, var standby: ExoPlayer) {
+        val handler = Handler(active.applicationLooper)
+    }
+
+    private var players: LoopPlayers? = null
+    private val crossfade = AmbientLoopCrossfade()
+
+    /** The mixer's volume, which the crossfade splits between the two players. */
+    private var masterGain: Float = 0f
+
+    private val loopCheck = Runnable { checkLoop() }
 
     override val createsMediaSession: Boolean = false
     override val requestsAudioFocus: Boolean = false
 
-    private fun ensurePlayer(): ExoPlayer {
-        player?.let { return it }
+    private fun ensurePlayers(): LoopPlayers =
+        players ?: LoopPlayers(active = buildPlayer(), standby = buildPlayer()).also { players = it }
+
+    private fun buildPlayer(): ExoPlayer {
         val attributes = AudioAttributes.Builder()
             .setUsage(C.USAGE_MEDIA)
             .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
@@ -103,34 +118,60 @@ class ExoPlayerAmbientBackend(
             .setHandleAudioBecomingNoisy(false)
             .build()
             .apply {
-                repeatMode = Player.REPEAT_MODE_ONE
+                repeatMode = Player.REPEAT_MODE_OFF
+                addListener(
+                    object : Player.Listener {
+                        override fun onPlaybackStateChanged(playbackState: Int) {
+                            if (playbackState == Player.STATE_ENDED) handleEnded(this@apply)
+                        }
+                    },
+                )
             }
-            .also { player = it }
     }
 
     override fun loadAndLoop(uri: String, initialVolume: Float, playWhenReady: Boolean) {
-        val exo = ensurePlayer()
-        exo.volume = initialVolume.coerceIn(0f, 1f)
-        exo.repeatMode = Player.REPEAT_MODE_ONE
-        exo.setMediaItem(MediaItem.fromUri(uri))
-        exo.prepare()
-        exo.playWhenReady = playWhenReady
+        val pair = ensurePlayers()
+        cancelLoopCheck(pair)
+        masterGain = initialVolume.coerceIn(0f, 1f)
+        val item = MediaItem.fromUri(uri)
+        for (exo in listOf(pair.active, pair.standby)) {
+            exo.playWhenReady = false
+            exo.setMediaItem(item)
+            exo.prepare()
+        }
+        applyGains(pair)
+        if (playWhenReady) {
+            pair.active.playWhenReady = true
+            pair.handler.post(loopCheck)
+        }
     }
 
     override fun setVolume(volume: Float) {
-        player?.volume = volume.coerceIn(0f, 1f)
+        masterGain = volume.coerceIn(0f, 1f)
+        players?.let(::applyGains)
     }
 
     override fun pause() {
-        player?.playWhenReady = false
+        val pair = players ?: return
+        cancelLoopCheck(pair)
+        pair.active.playWhenReady = false
+        rewind(pair.standby)
+        applyGains(pair)
     }
 
     override fun resume() {
-        player?.playWhenReady = true
+        val pair = players ?: return
+        if (pair.active.playWhenReady) return
+        cancelLoopCheck(pair)
+        applyGains(pair)
+        pair.active.playWhenReady = true
+        pair.handler.post(loopCheck)
     }
 
     override fun stop() {
-        player?.let { exo ->
+        val pair = players ?: return
+        cancelLoopCheck(pair)
+        for (exo in listOf(pair.active, pair.standby)) {
             exo.playWhenReady = false
             exo.stop()
             exo.clearMediaItems()
@@ -138,9 +179,60 @@ class ExoPlayerAmbientBackend(
     }
 
     override fun release() {
-        player?.release()
-        player = null
+        val pair = players ?: return
+        cancelLoopCheck(pair)
+        pair.active.release()
+        pair.standby.release()
+        players = null
     }
+
+    private fun checkLoop() {
+        val pair = players ?: return
+        when (crossfade.tick(remainingMs(pair.active), SystemClock.elapsedRealtime())) {
+            AmbientLoopCrossfade.Action.START_STANDBY -> pair.standby.playWhenReady = true
+            AmbientLoopCrossfade.Action.SWAP -> swap(pair)
+            AmbientLoopCrossfade.Action.NONE -> Unit
+        }
+        applyGains(pair)
+        pair.handler.postDelayed(loopCheck, crossfade.nextTickDelayMs(remainingMs(pair.active)))
+    }
+
+    /** The active player ran out before a crossfade finished: continue on the standby at once. */
+    private fun handleEnded(player: ExoPlayer) {
+        val pair = players ?: return
+        if (player !== pair.active || !player.playWhenReady) return
+        pair.standby.playWhenReady = true
+        swap(pair)
+        applyGains(pair)
+        pair.handler.removeCallbacks(loopCheck)
+        pair.handler.post(loopCheck)
+    }
+
+    private fun swap(pair: LoopPlayers) {
+        val finished = pair.active
+        pair.active = pair.standby
+        pair.standby = finished
+        crossfade.reset()
+        rewind(finished)
+    }
+
+    private fun rewind(player: ExoPlayer) {
+        player.playWhenReady = false
+        player.seekTo(0L)
+    }
+
+    private fun cancelLoopCheck(pair: LoopPlayers) {
+        pair.handler.removeCallbacks(loopCheck)
+        crossfade.reset()
+    }
+
+    private fun applyGains(pair: LoopPlayers) {
+        pair.active.volume = masterGain * (1f - crossfade.progress)
+        pair.standby.volume = masterGain * crossfade.progress
+    }
+
+    private fun remainingMs(player: ExoPlayer): Long? =
+        player.duration.takeIf { it > 0L }?.let { (it - player.currentPosition).coerceAtLeast(0L) }
 }
 
 /**
@@ -149,13 +241,14 @@ class ExoPlayerAmbientBackend(
  * `FfiUnifiedAudioTransition` / `FfiUnifiedAudioEffect` directives.
  *
  * Guarantees (`audio_contract_reference.json`):
- * - Backed by a separate secondary [ExoPlayer] via [AmbientAudioBackend]; zero MediaSession,
+ * - Backed by separate secondary [ExoPlayer]s via [AmbientAudioBackend]; zero MediaSession,
  *   zero OS audio-focus requests.
  * - Single-sound parity matching `origin/develop` `ambientStore.ts` (`DEFAULT_VOLUME = 0.30f`,
  *   `500ms` / `25ms` fade curves).
- * - Honors `pauseWithMain` (default `true`): pauses hardware output alongside primary playback
- *   without losing the user's chosen sound, fades back in when primary playback resumes, and
- *   smoothly fades out on queue completion.
+ * - Honors `pauseWithMain` (default `true`): pauses hardware output alongside Quran or Mushaf
+ *   playback without losing the user's chosen sound and fades back in when it resumes. Queue
+ *   completion and sleep-timer expiry fade out first, then hold the sound the same way. The sound
+ *   does not follow adhkar playback: it waits while adhkar play.
  * - Cleanly stops preview sampling when `AmbientMixerSheet` dismisses while primary audio is idle.
  * - Respects exclusive Tilawa `MicActive` gating (`isPausedForMic`) and transient OS focus ducking.
  */
@@ -289,7 +382,7 @@ class AmbientAudioMixer(
                         currentAppliedVolume = 0f
                         _state.update { it.copy(isPausedForMic = true) }
                     } else if (_state.value.isEnabled) {
-                        fadeOut(disableAfter = false)
+                        fadeOutAndHold()
                     }
                 }
                 FfiUnifiedAudioEffect.StopAllAmbient -> {
@@ -333,6 +426,17 @@ class AmbientAudioMixer(
                 isPausedWithMain = false,
                 isFadingOut = false,
             )
+            return
+        }
+
+        // The slider sends the whole selection for each step. While ambient waits for the
+        // recitation to resume, a new volume is only stored; choosing the sound itself starts it.
+        if (previous.isEnabled &&
+            previous.isPausedWithMain &&
+            previous.sound == sound &&
+            previous.volume != clampedVolume
+        ) {
+            _state.value = previous.copy(volume = clampedVolume)
             return
         }
 
@@ -401,9 +505,10 @@ class AmbientAudioMixer(
     }
 
     /**
-     * Synchronizes ambient playback with primary Quran / Mushaf / Adhkar playback
-     * (`ExpoAudioProvider.tsx:646-700`):
-     * - Queue end (`primaryDidEnd == true`): fades ambient out cleanly.
+     * Synchronizes ambient playback with Quran and Mushaf playback
+     * (`ExpoAudioProvider.tsx:646-700`). The caller reports adhkar as not playing, so a sound that
+     * pauses with the recitation also waits while they play:
+     * - Queue end (`primaryDidEnd == true`): fades ambient out, ready to resume with the next play.
      * - Primary playing: if paused-with-main, resumes ambient with a smooth fade-in.
      * - Primary paused/idle & `pauseWithMain == true`: pauses hardware output without
      *   clearing `sound` or `isEnabled` so resuming primary automatically resumes ambient.
@@ -413,9 +518,7 @@ class AmbientAudioMixer(
         if (current.isPausedForMic) return
 
         if (primaryDidEnd) {
-            if (current.isEnabled && current.sound != null) {
-                fadeOut(disableAfter = false)
-            }
+            fadeOutAndHold()
             return
         }
 
@@ -469,36 +572,26 @@ class AmbientAudioMixer(
         }
     }
 
-    /** Smoothly fades out active ambient output (used on sleep-timer expiry and queue completion). */
-    fun fadeOut(
-        durationMs: Long = fadeDurationMs,
-        disableAfter: Boolean = false,
-    ) {
-        cancelFade()
+    /**
+     * Fades ambient out (sleep-timer expiry, queue completion) and leaves it paused with the
+     * recitation: the sound stays enabled and comes back when primary playback resumes, also in
+     * the middle of the fade.
+     */
+    private fun fadeOutAndHold() {
         val current = _state.value
-        if (!current.isEnabled || current.sound == null) {
-            if (disableAfter) stop()
-            return
-        }
+        if (!current.isEnabled || current.sound == null || current.isPausedWithMain) return
+        cancelFade()
 
-        if (durationMs <= 0L) {
-            backend.stop()
-            loadedSound = null
+        if (fadeDurationMs <= 0L) {
+            _state.update { it.copy(isPausedWithMain = true) }
+            backend.pause()
             currentAppliedVolume = 0f
-            _state.update {
-                it.copy(
-                    sound = if (disableAfter) null else it.sound,
-                    isEnabled = false,
-                    isPausedWithMain = false,
-                    isFadingOut = false,
-                )
-            }
             return
         }
 
-        _state.update { it.copy(isFadingOut = true) }
+        _state.update { it.copy(isPausedWithMain = true, isFadingOut = true) }
         val startGain = currentAppliedVolume.coerceIn(0f, 1f)
-        val steps = (durationMs / DEFAULT_FADE_STEP_MS).toInt().coerceAtLeast(1)
+        val steps = (fadeDurationMs / DEFAULT_FADE_STEP_MS).toInt().coerceAtLeast(1)
         fadeJob = scope.launch {
             for (step in 1..steps) {
                 val fraction = 1f - (step.toFloat() / steps.toFloat())
@@ -507,17 +600,9 @@ class AmbientAudioMixer(
                 backend.setVolume(level)
                 delay(DEFAULT_FADE_STEP_MS)
             }
-            backend.stop()
-            loadedSound = null
+            backend.pause()
             currentAppliedVolume = 0f
-            _state.update {
-                it.copy(
-                    sound = if (disableAfter) null else it.sound,
-                    isEnabled = false,
-                    isPausedWithMain = false,
-                    isFadingOut = false,
-                )
-            }
+            _state.update { it.copy(isFadingOut = false) }
         }
     }
 
@@ -547,7 +632,7 @@ class AmbientAudioMixer(
         }
     }
 
-    /** Releases the underlying lightweight [ExoPlayer] and cancels fade coroutines. */
+    /** Releases the underlying lightweight [ExoPlayer] pair and cancels fade coroutines. */
     fun release() {
         cancelFade()
         backend.release()
@@ -566,10 +651,11 @@ class AmbientAudioMixer(
         cancelFade()
         if (loadedSound == sound) {
             if (fadeIn && fadeDurationMs > 0L && targetEffective > 0f) {
-                currentAppliedVolume = 0f
-                backend.setVolume(0f)
+                // Zero after a pause; still above it when playback resumes during a fade-out.
+                val startGain = currentAppliedVolume
+                backend.setVolume(startGain)
                 backend.resume()
-                animateGain(from = 0f, to = targetEffective)
+                animateGain(from = startGain, to = targetEffective)
             } else {
                 currentAppliedVolume = targetEffective
                 backend.setVolume(targetEffective)

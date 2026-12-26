@@ -8,9 +8,13 @@
  *    (it used to become the start of the next Play on any page), and so is
  *    a range no playback is using;
  *  - closed by Play: the range Play applied stays.
+ *
+ * And that a person can close it while a range picker is open: the drag stays
+ * on, and a phone keeps a dimmed strip above the sheet.
  */
 
 import React, {act} from 'react';
+import {Dimensions, StyleSheet, type ViewStyle} from 'react-native';
 import TestRenderer from 'react-test-renderer';
 import type {SheetProps} from 'react-native-actions-sheet';
 
@@ -19,13 +23,16 @@ import type {SheetProps} from 'react-native-actions-sheet';
 interface MockSheetProps {
   children: React.ReactNode;
   onBeforeClose?: () => void;
+  gestureEnabled?: boolean;
+  containerStyle?: object;
+  indicatorStyle?: object;
 }
 jest.mock('@/components/sheets/AdaptiveActionSheet', () => {
   const {View: MockView} = jest.requireActual('react-native');
   return {
     __esModule: true,
-    default: ({children, onBeforeClose}: MockSheetProps) => (
-      <MockView testID="sheet" onBeforeClose={onBeforeClose}>
+    default: ({children, ...props}: MockSheetProps) => (
+      <MockView testID="sheet" {...props}>
         {children}
       </MockView>
     ),
@@ -42,7 +49,9 @@ jest.mock('@/components/sheets/SheetGestures', () => {
   const {ScrollView: MockScrollView, View: MockView} =
     jest.requireActual('react-native');
   return {
-    SheetScrollView: MockScrollView,
+    SheetScrollView: (props: object) => (
+      <MockScrollView {...props} testID="sheet-scroll" />
+    ),
     SheetNestedScrollView: MockScrollView,
     SheetFooter: (props: object) => (
       <MockView {...props} testID="sheet-footer" />
@@ -59,8 +68,9 @@ jest.mock('react-native-reanimated', () => {
     withTiming: (v: number) => v,
   };
 });
+let mockInsets = {top: 0, bottom: 0, left: 0, right: 0};
 jest.mock('react-native-safe-area-context', () => ({
-  useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0}),
+  useSafeAreaInsets: () => mockInsets,
 }));
 jest.mock('@/hooks/useTheme', () => ({
   useTheme: () => ({
@@ -149,7 +159,59 @@ async function pressPlay() {
   });
 }
 
+/** Opens a range picker: a press on its row. */
+async function openPicker(label: 'Starting Verse' | 'Ending Verse') {
+  const row = renderer!.root
+    .findAll(
+      n =>
+        typeof n.props.onPress === 'function' &&
+        n.findAll(c => c.props.children === label).length > 0,
+    )
+    .pop();
+  if (!row) throw new Error(`no row ${label}`);
+  await act(async () => {
+    row.props.onPress();
+  });
+}
+
+const byTestID = (testID: string) =>
+  renderer!.root.find(n => n.props.testID === testID);
+
+function setWindow(width: number, height: number) {
+  const size = {width, height, scale: 3, fontScale: 1};
+  act(() => {
+    Dimensions.set({window: size, screen: size});
+  });
+}
+
+/** What the sheet at its full height leaves free under the status bar. */
+function dimmedStrip(windowHeight: number): number {
+  const flat = (style: unknown): ViewStyle =>
+    StyleSheet.flatten(style as ViewStyle) ?? {};
+  const n = (value: unknown) => (typeof value === 'number' ? value : 0);
+  const sheet = byTestID('sheet');
+  const footer = byTestID('sheet-footer');
+  const play = footer.find(c => c.props.disabled !== undefined);
+  const container = flat(sheet.props.containerStyle);
+  const footerStyle = flat(footer.props.style);
+  // react-native-actions-sheet: 5 above and below the handle, and the bottom
+  // inset under the content
+  const handle = 5 + n(flat(sheet.props.indicatorStyle).height) + 5;
+  const sheetHeight =
+    handle +
+    n(container.paddingTop) +
+    n(flat(byTestID('sheet-scroll').props.style).maxHeight) +
+    n(footerStyle.paddingTop) +
+    n(flat(play.props.style).height) +
+    n(footerStyle.paddingBottom) +
+    mockInsets.bottom;
+  return windowHeight - mockInsets.top - sheetHeight;
+}
+
+const initialWindow = Dimensions.get('window');
+
 beforeEach(() => {
+  mockInsets = {top: 0, bottom: 0, left: 0, right: 0};
   mockHideSheet.mockClear();
   useMushafPlayerStore.setState(initial, true);
   jest.spyOn(console, 'warn').mockImplementation(() => undefined);
@@ -159,6 +221,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => renderer?.unmount());
   renderer = null;
+  setWindow(initialWindow.width, initialWindow.height);
   jest.restoreAllMocks();
 });
 
@@ -227,4 +290,33 @@ it('keeps the sheet drag off Play', async () => {
     footer = footer.parent;
   }
   expect(footer).toBeTruthy();
+});
+
+it.each(['Starting Verse', 'Ending Verse'] as const)(
+  'a swipe down can close the sheet while the picker of %s is open',
+  async label => {
+    await open();
+    expect(byTestID('sheet').props.gestureEnabled).toBe(true);
+    await openPicker(label);
+    expect(byTestID('sheet').props.gestureEnabled).toBe(true);
+  },
+);
+
+it('a phone keeps a dimmed strip of 48 above the sheet, also after it turns', async () => {
+  mockInsets = {top: 62, bottom: 34, left: 0, right: 0};
+  setWindow(402, 874);
+  await open();
+  await openPicker('Starting Verse');
+  expect(dimmedStrip(874)).toBeCloseTo(48);
+
+  mockInsets = {top: 0, bottom: 20, left: 62, right: 62};
+  setWindow(874, 402);
+  expect(dimmedStrip(402)).toBeCloseTo(48);
+});
+
+it('a tablet gets no height limit from the sheet: the card has its own', async () => {
+  setWindow(820, 1180);
+  await open();
+  const style = StyleSheet.flatten(byTestID('sheet-scroll').props.style);
+  expect(style.maxHeight).toBeUndefined();
 });

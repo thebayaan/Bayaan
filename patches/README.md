@@ -133,3 +133,17 @@ view waits for. Scrolling inside a sheet is linked to the drag through
 `components/sheets/SheetGestures.tsx`; this patch only changes when the drag
 starts. When upgrading the library, re-check that both offsets are still
 ±5 upstream and regenerate the patch.
+
+# FlashList initial scroll
+
+`@shopify+flash-list+2.3.2.patch` changes one method,
+`RecyclerViewManager.applyInitialScrollAdjustment`, in `dist/` (the file Metro
+bundles) and in `src/`. FlashList recomputes only the rows up to
+`initialScrollIndex` while it still estimates row heights, so the rows after
+the target keep their old places and the search for the visible rows can return
+rows far from the target. The Mushaf's List view then opened many pages away
+from the page asked for. The patch recomputes all the rows.
+
+`patches/__tests__/flash-list-initial-scroll-offset.test.ts` drives the
+installed `RecyclerViewManager` and fails without the patch. When FlashList is
+upgraded, run it without the patch first, and remove the patch if it passes.

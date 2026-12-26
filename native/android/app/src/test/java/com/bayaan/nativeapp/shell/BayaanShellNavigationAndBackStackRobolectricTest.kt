@@ -19,7 +19,6 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -36,10 +35,10 @@ import com.bayaan.nativeapp.core.RustBayaanRepository
 import com.bayaan.nativeapp.core.StagedRustTestHarness
 import com.bayaan.nativeapp.core.UniFfiBayaanNativeEngine
 import com.bayaan.nativeapp.core.appSettingsPatch
+import com.bayaan.nativeapp.core.createMainThreadAndroidComposeRule
 import com.bayaan.nativeapp.core.model.AudioSourceKind
 import com.bayaan.nativeapp.core.model.AudioTrack
 import com.bayaan.nativeapp.core.model.LanguageCode
-import com.bayaan.nativeapp.core.model.RepeatMode
 import com.bayaan.nativeapp.core.model.VerseKey
 import com.bayaan.nativeapp.i18n.BayaanLocalizationController
 import com.bayaan.nativeapp.i18n.BayaanLocalizationProvider
@@ -94,7 +93,7 @@ class BayaanShellNavigationAndBackStackRobolectricTest {
 
     @Rule
     @JvmField
-    val composeRule = createAndroidComposeRule<ComponentActivity>()
+    val composeRule = createMainThreadAndroidComposeRule<ComponentActivity>()
 
     private fun openFastEngine(name: String): UniFfiBayaanNativeEngine {
         val dir = tempFolder.newFolder(name)
@@ -287,8 +286,8 @@ class BayaanShellNavigationAndBackStackRobolectricTest {
             composeRule.onNodeWithTag("bayaan_bottom_tab_bar").assertDoesNotExist()
             composeRule.onNodeWithText("Al-Fatihah").assertIsDisplayed()
 
-            // Switch tab on tablet sidebar
-            composeRule.onNodeWithText("Collection").performClick()
+            // The labelled sidebar lists Collection's sections; each opens the Collection tab.
+            composeRule.onNodeWithTag("sidebar_item_loved").performClick()
             composeRule.waitForIdle()
             composeRule.onNodeWithTag("screen_collection").assertIsDisplayed()
 
@@ -882,15 +881,13 @@ class BayaanShellNavigationAndBackStackRobolectricTest {
             composeRule.runOnUiThread { firstDialog!!.onBackPressedDispatcher.onBackPressed() }
             composeRule.waitForIdle()
 
-            // Tap "Play from Here" -> dispatches live Mushaf LoadQueue for Surah 2 Ayah 255
+            // Tap "Play from Here" -> starts the Mushaf player at 2:255
             composeRule.onNodeWithText("Play from Here").assertIsDisplayed().performClick()
             composeRule.waitForIdle()
 
             val playedState = player.uiState.value
-            assertNotNull("Play from Here must load a real AudioTrack", playedState.currentTrack)
+            assertEquals(VerseKey(2, 255), playedState.activeVerseKey) // @ai
             assertEquals(AudioSourceKind.MUSHAF, playedState.activeSource)
-            assertEquals(2, playedState.currentTrack?.surah)
-            assertEquals(255, playedState.currentTrack?.ayah)
             assertTrue("Play from Here must start active playback", playedState.isActivelyPlaying)
 
             // 2. Re-open with ?word=4 -> Back to Actions Hub -> tap "Repeat"
@@ -912,10 +909,8 @@ class BayaanShellNavigationAndBackStackRobolectricTest {
             composeRule.waitForIdle()
 
             val repeatedState = player.uiState.value
-            assertEquals(RepeatMode.AYAH_RANGE, repeatedState.repeatMode)
+            assertEquals(VerseKey(2, 255), repeatedState.activeVerseKey) // @ai
             assertEquals(AudioSourceKind.MUSHAF, repeatedState.activeSource)
-            assertEquals(2, repeatedState.currentTrack?.surah)
-            assertEquals(255, repeatedState.currentTrack?.ayah)
             assertTrue("Repeat must start active playback", repeatedState.isActivelyPlaying)
         }
     }

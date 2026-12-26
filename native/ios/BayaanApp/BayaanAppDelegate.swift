@@ -5,6 +5,7 @@ import Foundation
 import BackgroundTasks
 import CarPlay
 import Intents
+import Observation
 import UIKit
 
 /// Objective-C visible CarPlay scene delegate matching `Info.plist`'s
@@ -175,6 +176,28 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     }
 }
 
+/// The app has one window, as in RN (`plugins/bayaan-car/SceneDelegate.swift`): a second one is closed
+/// as it opens, and the link it carried goes to the window already there. Playback, sheets, links and
+/// keyboard shortcuts are shared state that two windows would take from each other.
+/// `@Observable` puts it in the environment of its window's views.
+@MainActor
+@Observable
+final class ExtraWindowSceneDelegate: UIResponder, UIWindowSceneDelegate {
+    func scene(
+        _ scene: UIScene,
+        willConnectTo session: UISceneSession,
+        options connectionOptions: UIScene.ConnectionOptions
+    ) {
+        UIApplication.shared.requestSceneSessionDestruction(session, options: nil, errorHandler: nil)
+        for context in connectionOptions.urlContexts {
+            BayaanAppCoordinator.shared.handleIncomingURL(context.url)
+        }
+        for activity in connectionOptions.userActivities {
+            BayaanAppCoordinator.shared.handleUserActivity(activity)
+        }
+    }
+}
+
 /// Ensures `BGTask.setTaskCompleted(success:)` is called at most once across work completion
 /// and iOS expiration callbacks under Swift 6 strict concurrency.
 private final class BackgroundRefreshCompletionGate: @unchecked Sendable {
@@ -221,8 +244,9 @@ private final class BackgroundRefreshCompletionGate: @unchecked Sendable {
 ///   `@objc func bayaanKeyCommand(_:)` participate directly in UIKit's responder chain for iPad
 ///   hardware keyboard shortcuts (`develop-ref/ios/Bayaan/AppDelegate.swift`).
 /// - Returns a `CarPlay` `UISceneConfiguration` ONLY when `connectingSceneSession.role == .carTemplateApplication`.
-/// - Leaves `UIWindowSceneSessionRoleApplication` with `delegateClass == nil` so SwiftUI's native
-///   `AppSceneDelegate` owns `WindowGroup`, `.onOpenURL`, `.onContinueUserActivity`, and iPad multi-window.
+/// - Leaves the app's one `UIWindowSceneSessionRoleApplication` scene with `delegateClass == nil` so SwiftUI's
+///   native `AppSceneDelegate` owns `WindowGroup`, `.onOpenURL`, `.onContinueUserActivity`. A second window
+///   gets `ExtraWindowSceneDelegate`, which closes it.
 /// - Self-heals persisted RN v2.2.1 `"Phone"` scene sessions during in-place upgrades (`build 940 -> 941`).
 @MainActor
 final class BayaanAppDelegate: UIResponder, UIApplicationDelegate {
@@ -243,6 +267,8 @@ final class BayaanAppDelegate: UIResponder, UIApplicationDelegate {
             BayaanLaunchLinkTracker.markColdLaunchLinkDetected()
         }
         registerBackgroundTasks()
+        // A background launch may never create a scene, and widget and Siri commands need the runtime.
+        _ = BayaanAppCoordinator.shared
         cleanupLegacyReactNativeSessions(in: application)
         // Defer App Shortcuts parameter donation off synchronous didFinishLaunching so Frame 1 commits immediately.
         Task.detached(priority: .utility) {
@@ -305,6 +331,14 @@ final class BayaanAppDelegate: UIResponder, UIApplicationDelegate {
         configurationForConnecting connectingSceneSession: UISceneSession,
         options: UIScene.ConnectionOptions
     ) -> UISceneConfiguration {
+        // Before the link check: a link carried by a second window is never a cold launch.
+        if connectingSceneSession.role == .windowApplication,
+           Self.hasConnectedWindow(in: application, besides: connectingSceneSession)
+        {
+            let config = UISceneConfiguration(name: nil, sessionRole: connectingSceneSession.role)
+            config.delegateClass = ExtraWindowSceneDelegate.self
+            return config
+        }
         if !options.urlContexts.isEmpty || options.userActivities.contains(where: { activity in
             activity.activityType == NSUserActivityTypeBrowsingWeb
                 || activity.webpageURL != nil
@@ -350,6 +384,16 @@ final class BayaanAppDelegate: UIResponder, UIApplicationDelegate {
         )
     }
 
+    /// The RN session being replaced after an upgrade does not count: its replacement connects beside it.
+    private static func hasConnectedWindow(in application: UIApplication, besides session: UISceneSession) -> Bool {
+        application.connectedScenes.contains { scene in
+            scene.session.role == .windowApplication
+                && scene.session !== session
+                && scene.activationState != .unattached
+                && !isLegacyReactNativeSession(scene.session)
+        }
+    }
+
     static func isLegacyReactNativeSession(_ session: UISceneSession) -> Bool {
         guard session.role == .windowApplication else { return false }
         return session.configuration.name == legacyReactNativeSceneConfigurationName
@@ -378,13 +422,15 @@ final class BayaanAppDelegate: UIResponder, UIApplicationDelegate {
         application.activateSceneSession(for: activationRequest, errorHandler: nil)
     }
 
+    /// The handlers are `@Sendable` so that they do not inherit this class's `@MainActor` isolation:
+    /// `BGTaskScheduler` calls them on a background queue, where Swift 6 traps an isolated closure.
     private func registerBackgroundTasks() {
         BGTaskScheduler.shared.register(
             forTaskWithIdentifier: Self.audioBackgroundTaskIdentifier,
             using: nil
-        ) { task in
+        ) { @Sendable task in
             let gate = BackgroundRefreshCompletionGate(bgTask: task)
-            task.expirationHandler = {
+            task.expirationHandler = { @Sendable in
                 gate.complete(success: false)
             }
             gate.complete(success: true)
@@ -392,9 +438,9 @@ final class BayaanAppDelegate: UIResponder, UIApplicationDelegate {
         BGTaskScheduler.shared.register(
             forTaskWithIdentifier: Self.widgetRefreshBackgroundTaskIdentifier,
             using: nil
-        ) { task in
+        ) { @Sendable task in
             let gate = BackgroundRefreshCompletionGate(bgTask: task)
-            task.expirationHandler = {
+            task.expirationHandler = { @Sendable in
                 gate.complete(success: false)
             }
             let work = Task { @MainActor in

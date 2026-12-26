@@ -23,8 +23,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -63,6 +66,7 @@ fun TabletDockedPlayer(
     val dockShape = RoundedCornerShape(14.dp)
     val title = state.title.ifBlank { state.subtitle }
     val subtitle = state.artist.ifBlank { state.subtitle.takeIf { it != title }.orEmpty() }
+    val openPlayerLabel = strings.get("player:a11y.openPlayer", fallback = "Opens the full player")
     val rippleIndication = remember { ripple(bounded = true, color = Color.Black.copy(alpha = 0.10f)) }
 
     if (labelled) {
@@ -93,6 +97,7 @@ fun TabletDockedPlayer(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = rippleIndication,
                             role = Role.Button,
+                            onClickLabel = openPlayerLabel,
                             onClick = actions.onOpenFullPlayer,
                         ),
                     verticalAlignment = Alignment.CenterVertically,
@@ -103,6 +108,7 @@ fun TabletDockedPlayer(
                         size = 40.dp,
                         shape = RoundedCornerShape(8.dp),
                         iconSize = 20.dp,
+                        artist = state.artist,
                     )
                     Column(
                         modifier = Modifier.weight(1f),
@@ -155,11 +161,14 @@ fun TabletDockedPlayer(
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
-                        .semantics { contentDescription = title }
+                        .semantics {
+                            contentDescription = if (subtitle.isNotBlank()) "$title, $subtitle" else title
+                        }
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = rippleIndication,
                             role = Role.Button,
+                            onClickLabel = openPlayerLabel,
                             onClick = actions.onOpenFullPlayer,
                         ),
                 ) {
@@ -168,6 +177,7 @@ fun TabletDockedPlayer(
                         size = 40.dp,
                         shape = RoundedCornerShape(8.dp),
                         iconSize = 20.dp,
+                        artist = state.artist,
                     )
                 }
                 DockedPlayButton(
@@ -193,18 +203,22 @@ private fun DockedPlayButton(
     onClick: () -> Unit,
 ) {
     val colors = Bayaan.colors
-    val showSpinner = state.isLoading
+    val showSpinner = state.isLoading || state.isBuffering
     val showPause = state.isPlaying || (state.isBuffering && !state.isLoading)
     val rippleIndication = remember { ripple(bounded = false, radius = buttonSize / 2, color = Color.Black.copy(alpha = 0.12f)) }
     Box(
         modifier = Modifier
             .size(buttonSize)
             .clip(CircleShape)
-            .semantics { contentDescription = if (showPause) pauseLabel else playLabel }
+            .semantics {
+                contentDescription = if (showPause) pauseLabel else playLabel
+                if (showSpinner) progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate
+            }
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = rippleIndication,
-                enabled = !showSpinner,
+                // A stalled stream shows the spinner too, but a tap still pauses it.
+                enabled = !state.isLoading,
                 role = Role.Button,
                 onClick = onClick,
             ),
@@ -212,7 +226,7 @@ private fun DockedPlayButton(
     ) {
         if (showSpinner) {
             CircularProgressIndicator(
-                modifier = Modifier.size(iconSize),
+                modifier = Modifier.size(iconSize).clearAndSetSemantics {},
                 strokeWidth = 2.dp,
                 color = colors.text,
             )

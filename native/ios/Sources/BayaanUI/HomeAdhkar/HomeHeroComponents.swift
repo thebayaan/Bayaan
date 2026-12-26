@@ -5,6 +5,49 @@ import SwiftUI
 import UIKit
 #endif
 
+// MARK: - Launch Session
+
+/// What Home keeps from launch to exit. The iPad shell builds a new `HomeView` on every tab
+/// switch, so this cannot be view state.
+enum HomeSession {
+    /// Picks the hero colours, hero copy and shelf order (`SESSION_SEED` in `heroThemes.ts`).
+    static let seed: Int64 = makeSeed(arguments: ProcessInfo.processInfo.arguments, now: Date())
+
+    static func makeSeed(arguments: [String], now: Date) -> Int64 {
+        if let idx = arguments.firstIndex(of: "-BayaanHomeSeed"),
+           idx + 1 < arguments.count,
+           let seed = Int64(arguments[idx + 1]) {
+            return seed
+        }
+        return Int64(now.timeIntervalSince1970 * 1000)
+    }
+
+    private static let openCountPreferenceKey = "home.reciters_view_open_count"
+
+    @MainActor private static var countedOpens: UInt32?
+
+    /// How many launches have opened Home, this one included. Counts this launch on the first call.
+    @MainActor
+    static func openCount(engine: any BayaanEngineProtocol) -> UInt32 {
+        if let countedOpens { return countedOpens }
+        let count = recordOpen(engine: engine)
+        countedOpens = count
+        return count
+    }
+
+    static func recordOpen(engine: any BayaanEngineProtocol) -> UInt32 {
+        let stored = (try? engine.getPreference(key: openCountPreferenceKey))
+            .flatMap { UInt32($0) } ?? 0
+        let next = stored &+ 1
+        try? engine.setPreference(
+            key: openCountPreferenceKey,
+            value: String(next),
+            updatedAtMs: Int64(Date().timeIntervalSince1970 * 1000)
+        )
+        return next
+    }
+}
+
 // MARK: - Responsive Spacing & Grid Helpers (`utils/gridLayout.ts` 1:1)
 
 public struct HomePageSpacing: Hashable, Sendable {
@@ -27,6 +70,11 @@ public struct HomePageSpacing: Hashable, Sendable {
 }
 
 public enum HomeShelfSizing {
+    /// Every iPad pane, however narrow (`useResponsive.ts`), and any other pane that is wide enough.
+    static func usesTabletLayout(paneWidth: CGFloat, isPad: Bool) -> Bool {
+        isPad || paneWidth >= 700
+    }
+
     /// Aspect-preserving iPad shelf card sizing (`components/RecitersView.tsx:128-136`):
     /// `cardSize(shelf, phoneW, phoneH) => { width: shelf.cardWidth, height: (shelf.cardWidth * phoneH) / phoneW }`
     public static func cardSize(
@@ -125,558 +173,6 @@ public struct MushafiIconView: View {
         }
         .frame(width: size, height: size)
         .accessibilityHidden(true)
-    }
-}
-
-// MARK: - 1. BrowseAllHero (`components/hero/BrowseAllHero.tsx` 1:1)
-
-/// 150pt animated 20-column drifting mosaic hero navigating to Browse All Reciters.
-public struct HomeBrowseAllHeroView: View {
-    @Environment(\.bayaanTheme) private var theme
-    @Environment(\.bayaanLanguage) private var language
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.bayaanZoomNamespace) private var zoomNamespace
-
-    public let model: BrowseAllHeroCardModel
-    public let sessionSeed: Int64
-    public let isScreenActive: Bool
-    public let engine: (any BayaanEngineProtocol)?
-    public let localizedLabel: String?
-    public let localizedTitle: String?
-    public let zoomSourceID: String?
-    public let onPress: () -> Void
-
-    @State private var startDate: Date = Date()
-
-    public init(
-        model: BrowseAllHeroCardModel,
-        sessionSeed: Int64,
-        isScreenActive: Bool = true,
-        engine: (any BayaanEngineProtocol)? = nil,
-        localizedLabel: String? = nil,
-        localizedTitle: String? = nil,
-        zoomSourceID: String? = nil,
-        onPress: @escaping () -> Void
-    ) {
-        self.model = model
-        self.sessionSeed = sessionSeed
-        self.isScreenActive = isScreenActive
-        self.engine = engine
-        self.localizedLabel = localizedLabel
-        self.localizedTitle = localizedTitle
-        self.zoomSourceID = zoomSourceID
-        self.onPress = onPress
-    }
-
-    private static let arabicBrowseAllVariants: [(label: String, title: String)] = [
-        ("جميع القرّاء", "تصفّح المكتبة كاملة"),
-        ("تصفّح الأصوات", "استكشف جميع القرّاء"),
-        ("اكتشف", "كل الأصوات في مكان واحد"),
-        ("المكتبة كاملة", "عالم من التلاوات"),
-        ("استكشف", "جميع القرّاء بانتظارك"),
-        ("تصفّح", "كل القرّاء بلمسة واحدة"),
-    ]
-
-    private func resolvedBrowseLabel() -> String {
-        if let localizedLabel, !localizedLabel.isEmpty {
-            return localizedLabel
-        }
-        let key = model.labelI18nKey.contains(":") ? model.labelI18nKey : "home:\(model.labelI18nKey)"
-        let fallbackAr = Self.arabicBrowseAllVariants[Int(model.variantIndex) % Self.arabicBrowseAllVariants.count].label
-        return BayaanLocalizedText.t(engine, key, language: language, en: model.labelEn, ar: fallbackAr)
-    }
-
-    private func resolvedBrowseTitle() -> String {
-        if let localizedTitle, !localizedTitle.isEmpty {
-            return localizedTitle
-        }
-        let key = model.titleI18nKey.contains(":") ? model.titleI18nKey : "home:\(model.titleI18nKey)"
-        let fallbackAr = Self.arabicBrowseAllVariants[Int(model.variantIndex) % Self.arabicBrowseAllVariants.count].title
-        return BayaanLocalizedText.t(engine, key, language: language, en: model.titleEn, ar: fallbackAr)
-    }
-
-    private static let tileColors: [Color] = [
-        Color(bayaanHex: "#fbbf24"),
-        Color(bayaanHex: "#ef4444"),
-        Color(bayaanHex: "#8b5cf6"),
-        Color(bayaanHex: "#34d399"),
-        Color(bayaanHex: "#38bdf8"),
-        Color(bayaanHex: "#ec4899"),
-        Color(bayaanHex: "#f97316"),
-        Color(bayaanHex: "#06b6d4"),
-        Color(bayaanHex: "#a78bfa"),
-        Color(bayaanHex: "#fb923c"),
-        Color(bayaanHex: "#4ade80"),
-        Color(bayaanHex: "#f472b6"),
-    ]
-
-    /// Exact 20 column speeds (ms) and start offsets matching `BrowseAllHero.tsx:71-92`.
-    private static let columnConfigs: [(speedMs: Double, startOffset: CGFloat)] = [
-        (180_000, 0), (200_000, 30), (160_000, 60), (210_000, 15),
-        (190_000, 45), (170_000, 70), (220_000, 25), (185_000, 55),
-        (195_000, 10), (175_000, 40), (205_000, 65), (165_000, 20),
-        (215_000, 50), (180_000, 35), (200_000, 5), (190_000, 60),
-        (170_000, 22), (210_000, 48), (185_000, 12), (195_000, 58),
-    ]
-
-    private struct TileSpec: Sendable {
-        let colorIndex: Int
-        let alpha: Double
-    }
-
-    private static func generateColumnTiles(seed: Int64, colIndex: Int, count: Int) -> [TileSpec] {
-        var s = Int64(truncatingIfNeeded: seed) &+ Int64(colIndex * 7919)
-        func nextRand() -> Double {
-            s = (s &* 16807 &+ 11) % 2_147_483_647
-            if s < 0 { s += 2_147_483_647 }
-            return Double(s & 0x7FFF_FFFF) / 2_147_483_647.0
-        }
-        var tiles: [TileSpec] = []
-        tiles.reserveCapacity(count)
-        for _ in 0..<count {
-            let colorIndex = Int(floor(nextRand() * Double(tileColors.count))) % tileColors.count
-            let alpha = 0.15 + nextRand() * 0.25
-            tiles.append(TileSpec(colorIndex: colorIndex, alpha: alpha))
-        }
-        return tiles
-    }
-
-    private struct MosaicCacheKey: Hashable {
-        let seed: Int64
-        let columns: Int
-        let tilesPerColumn: Int
-    }
-
-    @MainActor
-    private static var mosaicCache: [MosaicCacheKey: [[TileSpec]]] = [:]
-
-    @MainActor
-    private static func cachedColumns(seed: Int64, columnsCount: Int, tilesPerColumn: Int) -> [[TileSpec]] {
-        let key = MosaicCacheKey(seed: seed, columns: columnsCount, tilesPerColumn: tilesPerColumn)
-        if let cached = mosaicCache[key] {
-            return cached
-        }
-        let generated = (0..<columnsCount).map { col in
-            generateColumnTiles(seed: seed, colIndex: col, count: tilesPerColumn)
-        }
-        if mosaicCache.count >= 8 {
-            mosaicCache.removeAll(keepingCapacity: true)
-        }
-        mosaicCache[key] = generated
-        return generated
-    }
-
-    public var body: some View {
-        let isDark = theme.isDarkMode
-        let heroTheme = model.theme
-        let bg = Color(bayaanHex: isDark ? heroTheme.bgStart : heroTheme.bgLightStart)
-        let labelColor = Color(bayaanHex: isDark ? heroTheme.accentDim : heroTheme.accentDark)
-        let titleColor = Color(bayaanHex: isDark ? heroTheme.accentLight : heroTheme.accentDark)
-        let chevronColor = Color(bayaanHex: isDark ? heroTheme.accent : heroTheme.accentDark)
-        let tileOpacity: Double = isDark ? 0.12 : 0.18
-
-        let cardHeight = BayaanScale.ms(CGFloat(model.heightPt > 0 ? model.heightPt : 150))
-        let radius = BayaanScale.ms(CGFloat(model.borderRadiusPt > 0 ? model.borderRadiusPt : 20))
-        let tileSize = BayaanScale.ms(16)
-        let tileRadius = BayaanScale.ms(3)
-        let tileGap = BayaanScale.ms(3)
-        let tileStep = tileSize + tileGap
-        let tilesPerColumn = max(12, Int(ceil(cardHeight / tileStep)) + 4)
-        let columnsCount = min(Self.columnConfigs.count, max(1, Int(model.animatedColumnCount)))
-        let precomputedColumns = Self.cachedColumns(
-            seed: sessionSeed,
-            columnsCount: columnsCount,
-            tilesPerColumn: tilesPerColumn
-        )
-
-        let rawLabel = resolvedBrowseLabel()
-        let labelText = language.isRTL ? rawLabel : rawLabel.uppercased()
-        let titleText = resolvedBrowseTitle()
-
-        Button(action: onPress) {
-            ZStack(alignment: .bottomLeading) {
-                bg
-
-                TimelineView(.animation(minimumInterval: 1.0 / 12.0, paused: !isScreenActive || reduceMotion)) { timeline in
-                    let elapsedMs = max(0, timeline.date.timeIntervalSince(startDate) * 1000.0)
-                    Canvas { ctx, size in
-                        let totalMosaicWidth = CGFloat(columnsCount) * tileSize + CGFloat(max(0, columnsCount - 1)) * tileGap
-                        let originX = (size.width - totalMosaicWidth) * 0.5
-                        let singleSetHeight = CGFloat(tilesPerColumn) * tileStep
-
-                        for col in 0..<columnsCount {
-                            let cfg = Self.columnConfigs[col]
-                            let progress = reduceMotion ? 0.0 : (elapsedMs / cfg.speedMs)
-                            let rawScroll = cfg.startOffset + CGFloat(progress) * singleSetHeight
-                            let offset = rawScroll.truncatingRemainder(dividingBy: singleSetHeight)
-                            let x = originX + CGFloat(col) * tileStep
-                            guard x + tileSize >= 0 && x <= size.width else { continue }
-                            let tiles = precomputedColumns[col]
-
-                            for pass in 0..<2 {
-                                let baseY = CGFloat(pass) * singleSetHeight - offset
-                                for (row, tile) in tiles.enumerated() {
-                                    let y = baseY + CGFloat(row) * tileStep
-                                    if y + tileSize < 0 || y > size.height { continue }
-                                    let rect = CGRect(x: x, y: y, width: tileSize, height: tileSize)
-                                    let path = Path(roundedRect: rect, cornerRadius: tileRadius, style: .continuous)
-                                    ctx.fill(
-                                        path,
-                                        with: .color(Self.tileColors[tile.colorIndex].opacity(tile.alpha * tileOpacity))
-                                    )
-                                }
-                            }
-                        }
-                    }
-                    .allowsHitTesting(false)
-                }
-
-                HStack(alignment: .bottom, spacing: 0) {
-                    VStack(alignment: .leading, spacing: BayaanScale.ms(2)) {
-                        Text(labelText)
-                            .font(BayaanFont.ui(size: BayaanScale.ms(9), weight: .bold, language: language))
-                            .tracking(BayaanTypographyRegistry.safeTracking(1.2, for: language))
-                            .foregroundStyle(labelColor)
-                            .lineLimit(1)
-
-                        Text(titleText)
-                            .font(BayaanFont.ui(size: BayaanScale.ms(14), weight: .semibold, language: language))
-                            .foregroundStyle(titleColor)
-                            .lineLimit(2)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-
-                    HeroChevronShape()
-                        .stroke(
-                            chevronColor,
-                            style: StrokeStyle(
-                                lineWidth: 2.5 * (BayaanScale.ms(16) / 24.0),
-                                lineCap: .round,
-                                lineJoin: .round
-                            )
-                        )
-                        .frame(width: BayaanScale.ms(16), height: BayaanScale.ms(16))
-                        .scaleEffect(x: language.isRTL ? -1 : 1, y: 1)
-                        .padding(.leading, BayaanScale.ms(8))
-                        .padding(.bottom, BayaanScale.ms(2))
-                }
-                .padding(.horizontal, BayaanScale.ms(16))
-                .padding(.bottom, BayaanScale.ms(14))
-            }
-            .frame(maxWidth: .infinity)
-            .frame(height: cardHeight)
-            .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
-            .bayaanZoomSource(id: zoomSourceID, in: zoomNamespace, cornerRadius: radius)
-        }
-        .buttonStyle(BayaanHomeHeroPressStyle(scaleTo: 0.98))
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(labelText), \(titleText)")
-        .accessibilityIdentifier("home_browse_all_hero")
-    }
-}
-
-private struct HeroChevronShape: Shape {
-    func path(in rect: CGRect) -> Path {
-        let sx = rect.width / 24.0
-        let sy = rect.height / 24.0
-        var p = Path()
-        p.move(to: CGPoint(x: 9 * sx, y: 6 * sy))
-        p.addLine(to: CGPoint(x: 15 * sx, y: 12 * sy))
-        p.addLine(to: CGPoint(x: 9 * sx, y: 18 * sy))
-        return p
-    }
-}
-
-// MARK: - 2. RandomRecitationHero (`components/hero/RandomRecitationHero.tsx` + `FWRibbonBackground` 1:1)
-
-/// Exact `fw-ribbon` Bezier ribbon card (`75pt` compact on phone, fills 150pt on iPad 2:1 row).
-public struct HomeRandomRecitationHeroView: View {
-    @Environment(\.bayaanTheme) private var theme
-    @Environment(\.bayaanLanguage) private var language
-
-    public let model: RandomRecitationHeroCardModel
-    public let fillHeight: Bool
-    public let engine: (any BayaanEngineProtocol)?
-    public let localizedLabel: String?
-    public let localizedSubtitle: String?
-    public let onPress: () -> Void
-
-    public init(
-        model: RandomRecitationHeroCardModel,
-        fillHeight: Bool = false,
-        engine: (any BayaanEngineProtocol)? = nil,
-        localizedLabel: String? = nil,
-        localizedSubtitle: String? = nil,
-        onPress: @escaping () -> Void
-    ) {
-        self.model = model
-        self.fillHeight = fillHeight
-        self.engine = engine
-        self.localizedLabel = localizedLabel
-        self.localizedSubtitle = localizedSubtitle
-        self.onPress = onPress
-    }
-
-    private static let randomVariants: [(labelKey: String, subtitleKey: String, labelAr: String, subtitleAr: String)] = [
-        ("home:randomHero.shuffleListen", "home:randomHero.letQuranSurprise", "استمع عشوائيًا", "دع القرآن يفاجئك"),
-        ("home:randomHero.discover", "home:randomHero.hearSomethingNew", "اكتشف", "استمع إلى شيء جديد"),
-        ("home:randomHero.explore", "home:randomHero.discoverNewVoice", "استكشف", "اكتشف صوتًا جديدًا"),
-        ("home:randomHero.randomRecitation", "home:randomHero.surpriseMe", "تلاوة عشوائية", "فاجئني"),
-        ("home:randomHero.shuffleListen", "home:randomHero.exploreUnexpected", "استمع عشوائيًا", "استكشف غير المتوقع"),
-        ("home:randomHero.randomMix", "home:randomHero.chosenForMoment", "مزيج عشوائي", "تلاوة اختيرت لهذه اللحظة"),
-    ]
-
-    public var body: some View {
-        let isDark = theme.isDarkMode
-        let baseBg = Color(bayaanHex: isDark ? model.darkBaseHex : model.lightBaseHex)
-        let labelColor = isDark ? Color.white.opacity(0.50) : Color.black.opacity(0.45)
-        let subtitleColor = isDark ? Color.white : Color(bayaanHex: "#1a1a2e")
-        let radius = BayaanScale.ms(CGFloat(model.borderRadiusPt > 0 ? model.borderRadiusPt : 20))
-        let padding = BayaanScale.ms(CGFloat(model.paddingPt > 0 ? model.paddingPt : 14))
-        let compactHeight = BayaanScale.ms(CGFloat(model.heightPt > 0 ? model.heightPt : 75))
-        let variant = Self.randomVariants[Int(model.variantIndex) % Self.randomVariants.count]
-        let resolvedLabel = localizedLabel ?? BayaanLocalizedText.t(
-            engine,
-            variant.labelKey,
-            language: language,
-            en: model.labelEn,
-            ar: variant.labelAr
-        )
-        let labelText = language.isRTL ? resolvedLabel : resolvedLabel.uppercased()
-        let subtitleText = localizedSubtitle ?? BayaanLocalizedText.t(
-            engine,
-            variant.subtitleKey,
-            language: language,
-            en: model.subtitleEn,
-            ar: variant.subtitleAr
-        )
-
-        Button {
-            #if os(iOS)
-            BayaanHaptics.impact(.medium)
-            #endif
-            onPress()
-        } label: {
-            ZStack(alignment: .leading) {
-                baseBg
-                FWRibbonBackgroundCanvas(isDark: isDark)
-                    .allowsHitTesting(false)
-
-                VStack(alignment: .leading, spacing: BayaanScale.vs(2)) {
-                    Text(labelText)
-                        .font(BayaanFont.ui(size: BayaanScale.ms(9), weight: .bold, language: language))
-                        .tracking(BayaanTypographyRegistry.safeTracking(BayaanScale.ms(0.5), for: language))
-                        .foregroundStyle(labelColor)
-                        .lineLimit(1)
-
-                    Text(subtitleText)
-                        .font(BayaanFont.ui(size: BayaanScale.ms(11), weight: .medium, language: language))
-                        .foregroundStyle(subtitleColor)
-                        .lineLimit(2)
-                }
-                .padding(padding)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-            }
-            .frame(maxWidth: .infinity)
-            .frame(height: fillHeight ? nil : compactHeight)
-            .frame(maxHeight: fillHeight ? .infinity : nil)
-            .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
-        }
-        .buttonStyle(BayaanHomeHeroPressStyle(scaleTo: 0.98))
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(labelText), \(subtitleText)")
-        .accessibilityIdentifier("home_random_recitation_hero")
-    }
-}
-
-/// Exact 3-curve rainbow ribbon SVG (`components/hero/random-recitation/backgrounds.tsx:446-538`).
-public struct FWRibbonBackgroundCanvas: View {
-    public let isDark: Bool
-
-    public init(isDark: Bool) {
-        self.isDark = isDark
-    }
-
-    public var body: some View {
-        Canvas { ctx, size in
-            let sx = size.width / 400.0
-            let sy = size.height / 85.0
-            func pt(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
-                CGPoint(x: x * sx, y: y * sy)
-            }
-
-            let rib1Stops: [Gradient.Stop] = [
-                .init(color: Color(bayaanHex: "#8b5cf6").opacity(isDark ? 0.40 : 0.20), location: 0.00),
-                .init(color: Color(bayaanHex: "#ec4899").opacity(isDark ? 0.35 : 0.15), location: 0.25),
-                .init(color: Color(bayaanHex: "#38bdf8").opacity(isDark ? 0.30 : 0.15), location: 0.50),
-                .init(color: Color(bayaanHex: "#34d399").opacity(isDark ? 0.35 : 0.15), location: 0.75),
-                .init(color: Color(bayaanHex: "#fbbf24").opacity(isDark ? 0.30 : 0.15), location: 1.00),
-            ]
-            let rib2Stops: [Gradient.Stop] = [
-                .init(color: Color(bayaanHex: "#34d399").opacity(isDark ? 0.20 : 0.10), location: 0.00),
-                .init(color: Color(bayaanHex: "#8b5cf6").opacity(isDark ? 0.25 : 0.12), location: 0.50),
-                .init(color: Color(bayaanHex: "#ec4899").opacity(isDark ? 0.20 : 0.10), location: 1.00),
-            ]
-
-            let rib1 = GraphicsContext.Shading.linearGradient(
-                Gradient(stops: rib1Stops),
-                startPoint: CGPoint(x: 0, y: 0),
-                endPoint: CGPoint(x: size.width, y: 0)
-            )
-            let rib2 = GraphicsContext.Shading.linearGradient(
-                Gradient(stops: rib2Stops),
-                startPoint: CGPoint(x: 0, y: 0),
-                endPoint: CGPoint(x: size.width, y: 0)
-            )
-
-            // Path 1: M0 55 Q50 20, 100 40 T200 35 T300 50 T400 30
-            var p1 = Path()
-            p1.move(to: pt(0, 55))
-            p1.addQuadCurve(to: pt(100, 40), control: pt(50, 20))
-            p1.addQuadCurve(to: pt(200, 35), control: pt(150, 60))
-            p1.addQuadCurve(to: pt(300, 50), control: pt(250, 10))
-            p1.addQuadCurve(to: pt(400, 30), control: pt(350, 90))
-            ctx.drawLayer { layer in
-                layer.opacity = 0.8
-                layer.stroke(p1, with: rib1, style: StrokeStyle(lineWidth: 3.0 * min(sx, sy), lineCap: .round))
-            }
-
-            // Path 2: M0 65 Q80 30, 150 50 T280 45 T400 60
-            var p2 = Path()
-            p2.move(to: pt(0, 65))
-            p2.addQuadCurve(to: pt(150, 50), control: pt(80, 30))
-            p2.addQuadCurve(to: pt(280, 45), control: pt(220, 70))
-            p2.addQuadCurve(to: pt(400, 60), control: pt(340, 20))
-            ctx.drawLayer { layer in
-                layer.opacity = 0.6
-                layer.stroke(p2, with: rib2, style: StrokeStyle(lineWidth: 2.0 * min(sx, sy), lineCap: .round))
-            }
-
-            // Path 3: M0 45 Q60 70, 120 45 T240 55 T360 40 T400 50
-            var p3 = Path()
-            p3.move(to: pt(0, 45))
-            p3.addQuadCurve(to: pt(120, 45), control: pt(60, 70))
-            p3.addQuadCurve(to: pt(240, 55), control: pt(180, 20))
-            p3.addQuadCurve(to: pt(360, 40), control: pt(300, 90))
-            p3.addQuadCurve(to: pt(400, 50), control: pt(420, -10))
-            ctx.drawLayer { layer in
-                layer.opacity = 0.3
-                layer.stroke(p3, with: rib1, style: StrokeStyle(lineWidth: 1.5 * min(sx, sy), lineCap: .round))
-            }
-        }
-    }
-}
-
-// MARK: - 3. Unified HeroSection (`components/hero/HeroSection.tsx` + `RecitersHero.tsx` 1:1)
-
-/// Phone: stacked BrowseAllHero (150pt) + vs(10) gap + RandomRecitationHero (75pt).
-/// iPad: 2:1 horizontal row at BrowseAllHero height (150pt).
-public struct HomeHeroSectionView: View {
-    public let heroBundle: HomeHeroBundleModel
-    public let isTablet: Bool
-    public let paneWidth: CGFloat
-    public let isScreenActive: Bool
-    public let engine: (any BayaanEngineProtocol)?
-    public let browseLabel: String?
-    public let browseTitle: String?
-    public let randomLabel: String?
-    public let randomSubtitle: String?
-    public let browseZoomSourceID: String?
-    public let onBrowseAllReciters: () -> Void
-    public let onRandomRecitation: () -> Void
-
-    public init(
-        heroBundle: HomeHeroBundleModel,
-        isTablet: Bool,
-        paneWidth: CGFloat,
-        isScreenActive: Bool = true,
-        engine: (any BayaanEngineProtocol)? = nil,
-        browseLabel: String? = nil,
-        browseTitle: String? = nil,
-        randomLabel: String? = nil,
-        randomSubtitle: String? = nil,
-        browseZoomSourceID: String? = nil,
-        onBrowseAllReciters: @escaping () -> Void,
-        onRandomRecitation: @escaping () -> Void
-    ) {
-        self.heroBundle = heroBundle
-        self.isTablet = isTablet
-        self.paneWidth = paneWidth
-        self.isScreenActive = isScreenActive
-        self.engine = engine
-        self.browseLabel = browseLabel
-        self.browseTitle = browseTitle
-        self.randomLabel = randomLabel
-        self.randomSubtitle = randomSubtitle
-        self.browseZoomSourceID = browseZoomSourceID
-        self.onBrowseAllReciters = onBrowseAllReciters
-        self.onRandomRecitation = onRandomRecitation
-    }
-
-    public var body: some View {
-        let tabletSpacing = HomePageSpacing.forWindowWidth(paneWidth)
-        let pad: CGFloat = isTablet ? tabletSpacing.margin : BayaanScale.ms(16)
-        let gap: CGFloat = isTablet ? tabletSpacing.gap : BayaanScale.ms(10)
-        let heroHeight = BayaanScale.ms(CGFloat(heroBundle.browseAllHero.heightPt > 0 ? heroBundle.browseAllHero.heightPt : 150))
-
-        Group {
-            if isTablet {
-                let innerWidth = max(300, paneWidth - pad * 2 - gap)
-                let mainWidth = innerWidth * (2.0 / 3.0)
-                let randomWidth = innerWidth * (1.0 / 3.0)
-                HStack(spacing: gap) {
-                    HomeBrowseAllHeroView(
-                        model: heroBundle.browseAllHero,
-                        sessionSeed: heroBundle.sessionSeed,
-                        isScreenActive: isScreenActive,
-                        engine: engine,
-                        localizedLabel: browseLabel,
-                        localizedTitle: browseTitle,
-                        zoomSourceID: browseZoomSourceID,
-                        onPress: onBrowseAllReciters
-                    )
-                    .frame(width: mainWidth, height: heroHeight)
-
-                    HomeRandomRecitationHeroView(
-                        model: heroBundle.randomRecitationHero,
-                        fillHeight: true,
-                        engine: engine,
-                        localizedLabel: randomLabel,
-                        localizedSubtitle: randomSubtitle,
-                        onPress: onRandomRecitation
-                    )
-                    .frame(width: randomWidth, height: heroHeight)
-                }
-                .padding(.horizontal, pad)
-            } else {
-                VStack(spacing: BayaanScale.vs(10)) {
-                    HomeBrowseAllHeroView(
-                        model: heroBundle.browseAllHero,
-                        sessionSeed: heroBundle.sessionSeed,
-                        isScreenActive: isScreenActive,
-                        engine: engine,
-                        localizedLabel: browseLabel,
-                        localizedTitle: browseTitle,
-                        zoomSourceID: browseZoomSourceID,
-                        onPress: onBrowseAllReciters
-                    )
-                    .padding(.horizontal, pad)
-
-                    HomeRandomRecitationHeroView(
-                        model: heroBundle.randomRecitationHero,
-                        fillHeight: false,
-                        engine: engine,
-                        localizedLabel: randomLabel,
-                        localizedSubtitle: randomSubtitle,
-                        onPress: onRandomRecitation
-                    )
-                    .padding(.horizontal, pad)
-                }
-            }
-        }
-        .padding(.bottom, BayaanScale.ms(16))
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("home_hero_section")
     }
 }
 
@@ -894,6 +390,7 @@ public struct SavedAdhkarHeroView: View {
                         }
                     }
                     .padding(BayaanScale.ms(10))
+                    .frame(maxHeight: .infinity, alignment: .top)
                 }
                 .frame(maxWidth: .infinity)
                 .frame(height: height)

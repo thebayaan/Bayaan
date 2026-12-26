@@ -214,6 +214,12 @@ OrtSession *createJudgeCpuSession(
     OrtSession *_judgeSession;
     OrtMemoryInfo *_judgeMemoryInfo;
 
+    // The main thread asks for these while a load holds the mutex. They change only under it.
+    std::atomic<bool> _isTilawaReady;
+    std::atomic<bool> _isJudgeReady;
+    NSString *_tilawaPath;
+    NSString *_judgePath;
+
     dispatch_queue_t _lifecycleQueue;
     dispatch_source_t _idleTimer;
     uint64_t _timerGeneration;
@@ -232,6 +238,8 @@ OrtSession *createJudgeCpuSession(
         _tilawaMemoryInfo = nullptr;
         _judgeSession = nullptr;
         _judgeMemoryInfo = nullptr;
+        _isTilawaReady.store(false);
+        _isJudgeReady.store(false);
         _stateBuffers = [[NSMutableArray alloc] init];
         _lifecycleQueue = dispatch_queue_create("com.bayaan.ort.lifecycle", DISPATCH_QUEUE_SERIAL);
         _idleTimer = nil;
@@ -361,8 +369,16 @@ OrtSession *createJudgeCpuSession(
             __strong typeof(weakSelf) inner = weakSelf;
             if (!inner) return;
             if (![inner claimIdleTimerFireForGeneration:generation]) return;
-            [inner unloadTilawa];
-            [inner unloadJudge];
+            dispatch_async(dispatch_get_main_queue(), ^{
+                __strong typeof(weakSelf) strongSelf = weakSelf;
+                if (!strongSelf) return;
+                if ([strongSelf isModelInUse]) {
+                    // A held or silent take runs no inference, so the timer can expire during it.
+                    [strongSelf touchIdleTimer];
+                } else {
+                    [strongSelf unloadOnLifecycleQueueKeepingTilawa:NO];
+                }
+            });
         });
         previousTimer = _idleTimer;
         _idleTimer = timer;
@@ -374,22 +390,40 @@ OrtSession *createJudgeCpuSession(
     }
 }
 
+/// Main queue only.
+- (BOOL)isModelInUse {
+    BOOL (^check)(void) = self.isInUse;
+    return check ? check() : NO;
+}
+
+- (void)unloadOnLifecycleQueueKeepingTilawa:(BOOL)keepTilawa {
+    __weak typeof(self) weakSelf = self;
+    dispatch_async(_lifecycleQueue, ^{
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        if (!strongSelf) return;
+        if (!keepTilawa) {
+            [strongSelf unloadTilawa];
+        }
+        [strongSelf unloadJudge];
+    });
+}
+
 - (void)touchIdleTimer {
     const double seconds = _idleUnloadSeconds.load(std::memory_order_relaxed);
     [self scheduleIdleUnloadAfterSeconds:seconds];
 }
 
 - (BOOL)isTilawaLoaded {
-    std::lock_guard<std::mutex> lock(_tilawaMutex);
-    return _tilawaSession != nullptr;
+    return _isTilawaReady.load();
 }
 
 - (BOOL)isJudgeLoaded {
-    std::lock_guard<std::mutex> lock(_judgeMutex);
-    return _judgeSession != nullptr;
+    return _isJudgeReady.load();
 }
 
 - (void)closeTilawaLocked {
+    _isTilawaReady.store(false);
+    _tilawaPath = nil;
     const OrtApi *api = sharedApi();
     if (api && _tilawaSession) {
         api->ReleaseSession(_tilawaSession);
@@ -424,6 +458,13 @@ OrtSession *createJudgeCpuSession(
     if (!api || !env || !_tilawaMemoryInfo) {
         NSLog(@"[BayaanORT] loadTilawaAtPath unavailable (api=%p env=%p memInfo=%p).", api, env, _tilawaMemoryInfo);
         return NO;
+    }
+
+    if (_tilawaSession && [_tilawaPath isEqualToString:modelPath]) {
+        // A second start waited here for the load of the first.
+        [self resetTilawaStatesLocked];
+        [self touchIdleTimer];
+        return YES;
     }
 
     [self closeTilawaLocked];
@@ -534,6 +575,8 @@ OrtSession *createJudgeCpuSession(
     _tilawaSession = session;
     _stateSpecs = std::move(discovered);
     [self resetTilawaStatesLocked];
+    _tilawaPath = [modelPath copy];
+    _isTilawaReady.store(true);
     [self touchIdleTimer];
     os_log_info(
         sharedOrtLog(),
@@ -711,12 +754,20 @@ OrtSession *createJudgeCpuSession(
     OrtEnv *env = sharedEnv();
     if (!api || !env || !_judgeMemoryInfo) return NO;
 
+    if (_judgeSession && [_judgePath isEqualToString:modelPath]) {
+        [self touchIdleTimer];
+        return YES;
+    }
+
+    _isJudgeReady.store(false);
     if (_judgeSession) {
         api->ReleaseSession(_judgeSession);
         _judgeSession = nullptr;
     }
     _judgeSession = createJudgeCpuSession(api, env, modelPath.UTF8String);
     if (_judgeSession) {
+        _judgePath = [modelPath copy];
+        _isJudgeReady.store(true);
         [self touchIdleTimer];
         return YES;
     }
@@ -836,6 +887,8 @@ OrtSession *createJudgeCpuSession(
 
 - (void)unloadJudge {
     std::lock_guard<std::mutex> lock(_judgeMutex);
+    _isJudgeReady.store(false);
+    _judgePath = nil;
     const OrtApi *api = sharedApi();
     if (api && _judgeSession) {
         api->ReleaseSession(_judgeSession);
@@ -844,19 +897,17 @@ OrtSession *createJudgeCpuSession(
 }
 
 - (void)handleMemoryWarning {
-    [self cancelIdleTimer];
-    if (_lifecycleQueue) {
-        __weak typeof(self) weakSelf = self;
-        dispatch_async(_lifecycleQueue, ^{
-            __strong typeof(weakSelf) strongSelf = weakSelf;
-            if (!strongSelf) return;
-            [strongSelf unloadTilawa];
-            [strongSelf unloadJudge];
-        });
-    } else {
-        [self unloadTilawa];
-        [self unloadJudge];
-    }
+    __weak typeof(self) weakSelf = self;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        if (!strongSelf) return;
+        // The judge is optional; a take without Tilawa would go on and follow nothing.
+        const BOOL inUse = [strongSelf isModelInUse];
+        if (!inUse) {
+            [strongSelf cancelIdleTimer];
+        }
+        [strongSelf unloadOnLifecycleQueueKeepingTilawa:inUse];
+    });
 }
 
 - (void)close {

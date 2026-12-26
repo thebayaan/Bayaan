@@ -42,9 +42,9 @@ object BayaanMushafIcons {
     /** Verse-by-Verse / Reading List view pill icon (`ListViewPillIcon` — `Icons.tsx:1243-1290`). */
     val ListViewPill: ImageVector by lazy {
         mushafIcon("ListViewPill") {
-            roundedRect(10f, 2.5f, 11f, 3f, 1.5f, fill = true, stroke = true, strokeWidth = 0.8f, fillAlpha = 0.15f, strokeAlpha = 1f)
+            roundedRect(10f, 2.5f, 11f, 3f, 1.5f, fill = true, stroke = true, strokeWidth = 0.8f, alpha = 0.15f)
             roundedRect(3f, 7.5f, 12f, 3f, 1.5f, fill = true, stroke = true, strokeWidth = 0.8f, alpha = 0.5f)
-            roundedRect(9f, 12.5f, 12f, 3f, 1.5f, fill = true, stroke = true, strokeWidth = 0.8f, fillAlpha = 0.15f, strokeAlpha = 1f)
+            roundedRect(9f, 12.5f, 12f, 3f, 1.5f, fill = true, stroke = true, strokeWidth = 0.8f, alpha = 0.15f)
             roundedRect(3f, 17.5f, 11f, 3f, 1.5f, fill = true, stroke = true, strokeWidth = 0.8f, alpha = 0.5f)
         }
     }
@@ -131,8 +131,7 @@ object BayaanMushafIcons {
                 stroke = true,
                 strokeWidth = 1.2f,
                 join = StrokeJoin.Round,
-                fillAlpha = 0.15f,
-                strokeAlpha = 1f,
+                alpha = 0.15f,
             )
             path("M14 15L13 19L15 15.5", stroke = true, strokeWidth = 1.2f, cap = StrokeCap.Round, join = StrokeJoin.Round)
         }
@@ -190,9 +189,9 @@ object BayaanMushafIcons {
             line(8f, 8f, 8f, 11f, strokeWidth = 1.2f, alpha = 0.4f)
             line(12f, 8f, 12f, 11f, strokeWidth = 1.2f, alpha = 0.4f)
             line(16f, 8f, 16f, 11f, strokeWidth = 1.2f, alpha = 0.4f)
-            roundedRect(2f, 11f, 5.5f, 5f, 1.5f, fill = true, stroke = true, strokeWidth = 1.2f, fillAlpha = 0.10f, strokeAlpha = 1f)
-            roundedRect(9.25f, 11f, 5.5f, 5f, 1.5f, fill = true, stroke = true, strokeWidth = 1.2f, fillAlpha = 0.10f, strokeAlpha = 1f)
-            roundedRect(16.5f, 11f, 5.5f, 5f, 1.5f, fill = true, stroke = true, strokeWidth = 1.2f, fillAlpha = 0.10f, strokeAlpha = 1f)
+            roundedRect(2f, 11f, 5.5f, 5f, 1.5f, fill = true, stroke = true, strokeWidth = 1.2f, alpha = 0.10f)
+            roundedRect(9.25f, 11f, 5.5f, 5f, 1.5f, fill = true, stroke = true, strokeWidth = 1.2f, alpha = 0.10f)
+            roundedRect(16.5f, 11f, 5.5f, 5f, 1.5f, fill = true, stroke = true, strokeWidth = 1.2f, alpha = 0.10f)
             line(3f, 19f, 6.5f, 19f, strokeWidth = 1.1f, alpha = 0.4f)
             line(10.25f, 19f, 13.75f, 19f, strokeWidth = 1.1f, alpha = 0.4f)
             line(17.5f, 19f, 21f, 19f, strokeWidth = 1.1f, alpha = 0.4f)

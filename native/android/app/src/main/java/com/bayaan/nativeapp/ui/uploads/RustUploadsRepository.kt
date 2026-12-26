@@ -1,7 +1,6 @@
 package com.bayaan.nativeapp.ui.uploads
 
 import com.bayaan.core.ffi.BayaanEngine
-import com.bayaan.core.ffi.FfiListeningHistoryEntry
 import com.bayaan.core.ffi.FfiPlaylistTrack
 import com.bayaan.core.ffi.FfiShareExtensionPostImportAction
 import com.bayaan.core.ffi.FfiUploadDeletionCascadeReport
@@ -10,6 +9,8 @@ import com.bayaan.core.ffi.FfiUserPlaylist
 import com.bayaan.nativeapp.core.model.RevelationPlace
 import com.bayaan.nativeapp.core.model.SurahMeta
 import com.bayaan.nativeapp.core.model.TOTAL_SURAHS
+import com.bayaan.nativeapp.migration.AndroidUpgradeMigrator
+import com.bayaan.nativeapp.ui.reciters.resolveUploadRewayahId
 import java.io.File
 import java.util.UUID
 
@@ -64,6 +65,9 @@ interface UploadsRepository {
     fun deleteAllUploadsCascade(): UploadDeletionReport
 
     fun listCustomReciters(): List<CustomReciter>
+
+    /** Saved reciters whose name matches [query], best first, with the catalogue's matcher. */
+    fun searchCustomReciters(query: String, limit: Int): List<CustomReciter>
     fun createCustomReciter(
         name: String,
         imageUri: String? = null,
@@ -81,6 +85,11 @@ interface UploadsRepository {
     fun lovedUploadIds(): Set<String> = listUploads().filter { isLovedUpload(it) }.map { it.id }.toSet()
     fun toggleLovedUpload(upload: UserUpload, nowMs: Long = System.currentTimeMillis()): Boolean
     fun listPlaylists(): List<UploadPlaylistSummary> = emptyList()
+
+    /**
+     * Returns true when [upload] is in the playlist afterwards, also if it already was there, and
+     * false when the call failed.
+     */
     fun addUploadToPlaylist(
         playlistId: String,
         upload: UserUpload,
@@ -92,13 +101,6 @@ interface UploadsRepository {
         nowMs: Long = System.currentTimeMillis(),
     ): UploadPlaylistSummary? = null
 
-    fun recordUploadPlayback(
-        upload: UserUpload,
-        resolvedTitle: String,
-        resolvedArtist: String,
-        nowMs: Long = System.currentTimeMillis(),
-    )
-
     fun allSurahs(): List<SurahMeta>
     fun surahById(surahNumber: Int): SurahMeta?
     fun searchSurahs(query: String): List<SurahMeta>
@@ -107,19 +109,22 @@ interface UploadsRepository {
     fun searchCatalogReciters(query: String, arabic: Boolean): List<CatalogReciterSummary>
     fun catalogReciterById(reciterId: String): CatalogReciterSummary?
 
+    /** Id of the catalogue rewayah that [upload] is tagged with, as the player needs it. */
+    fun playbackRewayahId(upload: UserUpload): String?
+
     fun canonicalRewayatOptions(): List<UploadRewayahOption>
 }
 
 /**
  * Production [UploadsRepository] backed 100% by Rust [BayaanEngine] (`UserDb` + catalog search).
  *
- * - Persists all user uploads, custom reciters, loved links, and listening history in WAL `UserDb`.
+ * - Persists all user uploads, custom reciters and loved links in WAL `UserDb`.
  * - Resolves surah/reciter search & ranking strictly via Rust `searchSurahs` / `rankReciters`.
  * - Enforces SQLite FK ordering (persists new custom reciter BEFORE `organizeUserUpload`).
  * - Safely removes deleted/orphan audio files strictly from `<filesDir>/user-recitations/`.
  */
 class RustUploadsRepository(
-    private val engine: BayaanEngine,
+    internal val engine: BayaanEngine,
     override val filesDir: File,
 ) : UploadsRepository {
 
@@ -175,6 +180,9 @@ class RustUploadsRepository(
     override fun listCustomReciters(): List<CustomReciter> =
         engine.listCustomReciters().map(CustomReciter::fromFfi)
 
+    override fun searchCustomReciters(query: String, limit: Int): List<CustomReciter> =
+        engine.searchCustomReciters(query, limit.toUInt()).map(CustomReciter::fromFfi)
+
     override fun createCustomReciter(
         name: String,
         imageUri: String?,
@@ -195,11 +203,26 @@ class RustUploadsRepository(
     override fun deleteCustomReciter(id: String): Boolean =
         engine.deleteCustomReciter(id)
 
+    /**
+     * The sweep deletes every recording without a `user_uploads` row, so it runs only when the rows can
+     * be trusted: not while the import of the RN data is pending or was skipped, and never once an empty
+     * table was found next to recordings.
+     */
     override fun runOrphanCheckIfDue(nowMs: Long): UploadOrphanSweepResult {
-        if (!engine.shouldRunUploadOrphanCheck(nowMs)) {
+        if (!engine.shouldRunUploadOrphanCheck(nowMs) || isRnImportUnverified()) {
             return UploadOrphanSweepResult(ran = false)
         }
-        val report: FfiUploadOrphanReport = engine.detectOrphanUploadFiles(filesDir.absolutePath)
+        val report: FfiUploadOrphanReport =
+            UploadImports.unlessImporting { engine.detectOrphanUploadFiles(filesDir.absolutePath) }
+                ?: return UploadOrphanSweepResult(ran = false)
+        val hasNoRows = report.trackedFileCount.toInt() == 0 && report.missingTrackedIds.isEmpty()
+        // A `.part` file is an unfinished copy, not a recording.
+        if (hasNoRows && report.orphanPaths.any { !it.endsWith(".part") }) {
+            // The rows were lost or never imported. Held for good: one new import would otherwise
+            // make the table look sound and the next check would delete the older recordings.
+            engine.markUploadOrphanCheckRan(Long.MAX_VALUE)
+            return UploadOrphanSweepResult(ran = false)
+        }
         val canonicalUploadsRoot = userRecitationsDir(filesDir).canonicalFile
         var removedCount = 0
         for (rawPath in report.orphanPaths) {
@@ -222,6 +245,12 @@ class RustUploadsRepository(
         )
     }
 
+    private fun isRnImportUnverified(): Boolean {
+        val state = engine.getPreference(AndroidUpgradeMigrator.PREF_ANDROID_VERIFICATION_STATE)?.trim()
+        return state == AndroidUpgradeMigrator.VERIFICATION_STATE_PENDING ||
+            state == AndroidUpgradeMigrator.VERIFICATION_STATE_SKIPPED
+    }
+
     override fun computeStorageBytes(): Long =
         engine.computeUploadsStorageBytes(filesDir.absolutePath).toLong()
 
@@ -232,10 +261,9 @@ class RustUploadsRepository(
         engine.shareExtensionPostImportAction(importedUploadIds)
 
     override fun isLovedUpload(upload: UserUpload): Boolean {
-        val validSurah = (upload.surahNumber ?: 1).coerceIn(1, TOTAL_SURAHS).toUShort()
         return runCatching {
             engine.isLovedRecitation(
-                surahNumber = validSurah,
+                surahNumber = upload.surahNumberOrZero(),
                 reciterId = upload.reciterId ?: upload.customReciterId,
                 rewayatId = upload.rewayah,
                 userRecitationId = upload.id,
@@ -250,9 +278,8 @@ class RustUploadsRepository(
     }.getOrDefault(emptySet())
 
     override fun toggleLovedUpload(upload: UserUpload, nowMs: Long): Boolean {
-        val validSurah = (upload.surahNumber ?: 1).coerceIn(1, TOTAL_SURAHS).toUShort()
         return engine.toggleLovedRecitation(
-            surahNumber = validSurah,
+            surahNumber = upload.surahNumberOrZero(),
             reciterId = upload.reciterId ?: upload.customReciterId,
             rewayatId = upload.rewayah,
             userRecitationId = upload.id,
@@ -277,11 +304,10 @@ class RustUploadsRepository(
         nowMs: Long,
     ): Boolean = runCatching {
         val existingCount = runCatching { engine.listPlaylistTracks(playlistId).size }.getOrDefault(0)
-        val surahNum = (upload.surahNumber ?: 1).coerceIn(1, TOTAL_SURAHS).toUShort()
         val track = FfiPlaylistTrack(
             id = "plitem_${nowMs}_${UUID.randomUUID().toString().take(8)}",
             playlistId = playlistId,
-            surahNumber = surahNum,
+            surahNumber = upload.surahNumberOrZero(),
             reciterId = upload.reciterId ?: upload.customReciterId ?: "upload",
             rewayatId = upload.rewayah,
             userRecitationId = upload.id,
@@ -289,6 +315,7 @@ class RustUploadsRepository(
             addedAtMs = nowMs,
         )
         engine.addPlaylistTrackDedup(track, nowMs)
+        true
     }.getOrDefault(false)
 
     override fun createPlaylist(
@@ -312,29 +339,6 @@ class RustUploadsRepository(
         )
         UploadPlaylistSummary(id = id, name = validated, colorHex = color, itemCount = 0)
     }.getOrNull()
-
-    override fun recordUploadPlayback(
-        upload: UserUpload,
-        resolvedTitle: String,
-        resolvedArtist: String,
-        nowMs: Long,
-    ) {
-        val entry = FfiListeningHistoryEntry(
-            id = UserUpload.trackIdFor(upload.id),
-            reciterId = upload.reciterId ?: upload.customReciterId ?: "upload",
-            rewayatId = upload.rewayah,
-            surahNumber = upload.surahNumber?.coerceIn(1, TOTAL_SURAHS)?.toUShort(),
-            positionMs = 0uL,
-            durationMs = (upload.durationMs ?: 0L).coerceAtLeast(0L).toULong(),
-            isUserUpload = true,
-            userRecitationId = upload.id,
-            titleOverride = resolvedTitle,
-            artistOverride = resolvedArtist,
-            playCount = 1u,
-            updatedAtMs = nowMs,
-        )
-        runCatching { engine.recordListeningHistory(entry = entry, incrementPlays = true) }
-    }
 
     override fun allSurahs(): List<SurahMeta> =
         (1..TOTAL_SURAHS).mapNotNull { id -> surahById(id) }
@@ -372,10 +376,19 @@ class RustUploadsRepository(
             engine.getReciter(reciterId)?.let(CatalogReciterSummary::fromFfi)
         }.getOrNull()
 
+    override fun playbackRewayahId(upload: UserUpload): String? {
+        val reciter = upload.reciterId?.let { id -> runCatching { engine.getReciter(id) }.getOrNull() }
+        return resolveUploadRewayahId(upload.toFfi(), reciter?.rewayat.orEmpty())
+    }
+
     override fun canonicalRewayatOptions(): List<UploadRewayahOption> =
         runCatching {
             engine.canonicalRewayatRegistry().map(UploadRewayahOption::fromFfi)
         }.getOrDefault(emptyList())
+
+    /** Surah stored for loved and playlist rows; 0 when the upload has none, so it never reads as Al-Fatihah. */
+    private fun UserUpload.surahNumberOrZero(): UShort =
+        (surahNumber?.takeIf { it in 1..TOTAL_SURAHS } ?: 0).toUShort()
 
     private fun deleteDiskPaths(paths: List<String>): Int {
         var deleted = 0

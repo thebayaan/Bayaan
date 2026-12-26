@@ -164,9 +164,12 @@ if [[ "${CLEAN}" -eq 1 ]]; then
 fi
 
 if [[ "${DRY_RUN}" -eq 0 ]]; then
+  # Earlier versions bundled this retired file. Its old timings would win over the corrected ones.
+  rm -f "${ASSETS_OUT}/databases/timestamps.db"
+  # Nothing reads these: the IndoPak mushaf is drawn from the Digital Khatt words.
+  rm -rf "${ASSETS_OUT}/databases/mushaf/legacy"
   mkdir -p \
     "${ASSETS_OUT}/databases/mushaf/digitalkhatt" \
-    "${ASSETS_OUT}/databases/mushaf/legacy/indopak" \
     "${ASSETS_OUT}/databases/mushaf/qcf" \
     "${ASSETS_OUT}/databases/wbw" \
     "${ASSETS_OUT}/fonts" \
@@ -328,23 +331,6 @@ if [[ "${PROFILE}" == "phone" || "${PROFILE}" == "full" ]]; then
         "${GDRIVE_OFFLOAD}/databases/mushaf/digitalkhatt/${overlay}"
     done
   done
-
-  # IndoPak 604p Hafs layout & words DBs (origin/develop)
-  stage_file "databases/mushaf/legacy/indopak/qudratullah-indopak-15-lines.db" \
-    "${PRIMARY_SRC}/data/mushaf/legacy/indopak/qudratullah-indopak-15-lines.db" \
-    "${SECONDARY_SRC:+${SECONDARY_SRC}/data/mushaf/legacy/indopak/qudratullah-indopak-15-lines.db}" \
-    "${GDRIVE_OFFLOAD}/databases/mushaf/legacy/indopak/qudratullah-indopak-15-lines.db"
-
-  stage_file "databases/mushaf/legacy/indopak/indopak-nastaleeq.db" \
-    "${PRIMARY_SRC}/data/mushaf/legacy/indopak/indopak-nastaleeq.db" \
-    "${SECONDARY_SRC:+${SECONDARY_SRC}/data/mushaf/legacy/indopak/indopak-nastaleeq.db}" \
-    "${GDRIVE_OFFLOAD}/databases/mushaf/legacy/indopak/indopak-nastaleeq.db"
-
-  # Bundled offline ayah timestamps DB (always staged in phone & full)
-  stage_file "databases/timestamps.db" \
-    "${PRIMARY_SRC}/assets/data/timestamps.db" \
-    "${SECONDARY_SRC:+${SECONDARY_SRC}/assets/data/timestamps.db}" \
-    "${GDRIVE_OFFLOAD}/databases/timestamps.db"
 fi
 
 if [[ "${PROFILE}" == "full" ]]; then

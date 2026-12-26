@@ -135,6 +135,7 @@
 -keep class com.bayaan.nativeapp.widget.adhkar.AdhkarCountAction { public <init>(); }
 -keep class com.bayaan.nativeapp.widget.adhkar.AdhkarRestartAction { public <init>(); }
 
+# The names of the 12 widget receivers are persisted by launchers and must survive R8 unchanged.
 -keep public class * extends androidx.glance.appwidget.GlanceAppWidgetReceiver {
     public <init>();
 }
@@ -144,18 +145,6 @@
 -keep public class * extends android.appwidget.AppWidgetProvider {
     public <init>();
 }
--keep class com.bayaan.nativeapp.widget.continuelistening.ContinueListeningReceiver { public <init>(); }
--keep class com.bayaan.nativeapp.widget.continuereading.ContinueReadingReceiver { public <init>(); }
--keep class com.bayaan.nativeapp.widget.quicksurah.QuickSurahReceiver { public <init>(); }
--keep class com.bayaan.nativeapp.widget.pinnedreciter.PinnedReciterReceiver { public <init>(); }
--keep class com.bayaan.nativeapp.widget.ayahoftheday.AyahOfTheDayReceiver { public <init>(); }
--keep class com.bayaan.nativeapp.widget.tasbeeh.TasbeehReceiver { public <init>(); }
--keep class com.bayaan.nativeapp.widget.recentlyplayed.RecentlyPlayedReceiver { public <init>(); }
--keep class com.bayaan.nativeapp.widget.libraryshelf.LibraryShelfReceiver { public <init>(); }
--keep class com.bayaan.nativeapp.widget.bedtime.BedtimeReceiver { public <init>(); }
--keep class com.bayaan.nativeapp.widget.spotlight.ReciterSpotlightReceiver { public <init>(); }
--keep class com.bayaan.nativeapp.widget.adhkar.AdhkarReceiver { public <init>(); }
--keep class com.bayaan.nativeapp.widget.bayaannow.BayaanNowReceiver { public <init>(); }
 
 -keep class com.bayaan.nativeapp.widget.quicksurah.QuickSurahConfigActivity { public <init>(); }
 -keep class com.bayaan.nativeapp.widget.pinnedreciter.PinnedReciterConfigActivity { public <init>(); }

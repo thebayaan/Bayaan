@@ -6,7 +6,6 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.Image
@@ -31,7 +30,6 @@ import androidx.glance.layout.size
 import androidx.glance.layout.width
 import androidx.glance.state.GlanceStateDefinition
 import androidx.glance.state.PreferencesGlanceStateDefinition
-import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
@@ -46,6 +44,7 @@ import com.bayaan.nativeapp.widget.WidgetWireModels
 import com.bayaan.nativeapp.widget.ui.Eyebrow
 import com.bayaan.nativeapp.widget.ui.PrimaryButton
 import com.bayaan.nativeapp.widget.ui.SurahCard
+import com.bayaan.nativeapp.widget.ui.WholeText
 import com.bayaan.nativeapp.widget.ui.WidgetColors
 import com.bayaan.nativeapp.widget.ui.WidgetPalette
 import com.bayaan.nativeapp.widget.ui.WidgetSizes
@@ -55,13 +54,15 @@ import com.bayaan.nativeapp.widget.ui.playOrPause
 import com.bayaan.nativeapp.widget.ui.playingTrack
 import com.bayaan.nativeapp.widget.ui.recordMissingArtwork
 import com.bayaan.nativeapp.widget.ui.startBedtimeCommand
+import com.bayaan.nativeapp.widget.ui.surahNames
+import com.bayaan.nativeapp.widget.ui.widgetSp
 
 class BedtimeWidget : GlanceAppWidget() {
     override val sizeMode = SizeMode.Responsive(setOf(WidgetSizes.SMALL, WidgetSizes.MEDIUM))
     override val stateDefinition: GlanceStateDefinition<*> = PreferencesGlanceStateDefinition
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        WidgetEngineGateway.refreshSnapshotFromEngine(context)
+        WidgetEngineGateway.refreshSnapshotIfStale(context)
         val stored = GlanceState.stored(context, GlanceState.appWidgetId(context, id))
         recordMissingArtwork(context, listOf(WidgetConfigJson.decodeBedtime(stored.configJson).surahId), emptyList())
         provideContent {
@@ -123,17 +124,19 @@ fun BedtimeContent(context: Context, config: BedtimeConfig, inputs: WidgetInputs
                 if (!short) SurahCard(context, surah, 36)
             }
             Spacer(GlanceModifier.defaultWeight())
-            Text(
-                text = surah?.name ?: "",
-                maxLines = 1,
-                style = TextStyle(color = WidgetColors.WHITE, fontSize = 16.sp, fontWeight = FontWeight.Bold),
+            WholeText(
+                context = context,
+                names = surahNames(surah?.name.orEmpty()),
+                widthDp = LocalSize.current.width.value - 24f,
+                maxSp = 16,
+                color = WidgetColors.WHITE,
             )
             Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = subtitle,
                     maxLines = 2,
                     modifier = GlanceModifier.defaultWeight(),
-                    style = TextStyle(color = WidgetColors.SECONDARY, fontSize = 11.sp),
+                    style = TextStyle(color = WidgetColors.SECONDARY, fontSize = 11.widgetSp),
                 )
                 Spacer(GlanceModifier.width(4.dp))
                 PrimaryButton(
@@ -163,16 +166,18 @@ fun BedtimeContent(context: Context, config: BedtimeConfig, inputs: WidgetInputs
                 Spacer(GlanceModifier.width(6.dp))
                 Eyebrow("Bedtime", moon)
             }
-            Text(
-                text = surah?.name ?: "",
-                maxLines = 1,
-                style = TextStyle(color = WidgetColors.WHITE, fontSize = 17.sp, fontWeight = FontWeight.Bold),
+            WholeText(
+                context = context,
+                names = surahNames(surah?.name.orEmpty()),
+                widthDp = LocalSize.current.width.value - 24f - (if (short) 80f else 92f) - 12f,
+                maxSp = 17,
+                color = WidgetColors.WHITE,
             )
             if (reciterName != null && !short) {
                 Text(
                     text = reciterName,
                     maxLines = 1,
-                    style = TextStyle(color = WidgetColors.SECONDARY, fontSize = 12.sp),
+                    style = TextStyle(color = WidgetColors.SECONDARY, fontSize = 12.widgetSp),
                 )
             }
             Spacer(GlanceModifier.height(4.dp))
@@ -181,7 +186,7 @@ fun BedtimeContent(context: Context, config: BedtimeConfig, inputs: WidgetInputs
                     text = subtitle,
                     maxLines = 1,
                     modifier = GlanceModifier.defaultWeight(),
-                    style = TextStyle(color = WidgetColors.SECONDARY, fontSize = 12.sp),
+                    style = TextStyle(color = WidgetColors.SECONDARY, fontSize = 12.widgetSp),
                 )
                 PrimaryButton(
                     context = context,

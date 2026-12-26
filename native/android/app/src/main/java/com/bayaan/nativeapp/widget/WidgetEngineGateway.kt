@@ -18,8 +18,14 @@ import com.bayaan.core.ffi.FfiWidgetSnapshot
 import com.bayaan.core.ffi.FfiWidgetSnapshotOptions
 import com.bayaan.core.ffi.FfiWidgetTasbeehEntry
 import com.bayaan.core.ffi.studioQcfSurahNameChar
+import com.bayaan.core.models.AdhkarTimeWindow
 import com.bayaan.nativeapp.core.BayaanApplication
 import com.bayaan.nativeapp.core.RustQuranMetadata
+import com.bayaan.nativeapp.data.sync.CatalogSyncService
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.TimeZone
@@ -55,7 +61,15 @@ object WidgetEngineLocator {
  */
 object WidgetEngineGateway {
     private const val MEDIUM_DHIKR_MAX_CHARS = 120
-    private const val LARGE_DHIKR_MAX_CHARS = 380
+    private const val LARGE_DHIKR_MAX_CHARS = 420
+
+    /** A sync redraws every widget it touches; their sessions reuse the data it has just written. */
+    private const val FRESH_SNAPSHOT_MS = 60_000L
+
+    /** Marks a reciter taken over from the React Native app's catalogue. */
+    private const val FROM_PREVIOUS_APP = "fromPreviousApp"
+
+    private val staleRefreshMutex = Mutex()
 
     private val surahCache = ConcurrentHashMap<Int, WidgetSurahInfo>()
 
@@ -99,6 +113,28 @@ object WidgetEngineGateway {
         return snapshot
     }
 
+    /**
+     * Rebuilds the stored widget data for a Glance session unless a sync has just done so. Glance
+     * renders on the main thread, so the database and engine work leaves it here.
+     */
+    suspend fun refreshSnapshotIfStale(
+        context: Context,
+        nowMs: Long = System.currentTimeMillis(),
+    ) {
+        withContext(Dispatchers.IO) {
+            // Every placed widget starts its session at the same time; one rebuild serves them all.
+            staleRefreshMutex.withLock {
+                // Slightly negative when the rebuild was made while this session waited for it.
+                val ageMs = WidgetStorage.readSnapshot(context)?.let { nowMs - it.generatedAt }
+                val isFresh = ageMs != null && ageMs in -FRESH_SNAPSHOT_MS..FRESH_SNAPSHOT_MS
+                // Data left by the React Native app has a snapshot, but no situational part.
+                if (!isFresh || WidgetStorage.readSituationalJson(context) == null) {
+                    refreshSnapshotFromEngine(context, nowMs = nowMs)
+                }
+            }
+        }
+    }
+
     /** Persists an already-built [FfiWidgetSnapshot] into [WidgetStorage] for Glance consumption. */
     fun persistRustSnapshot(
         context: Context,
@@ -112,7 +148,7 @@ object WidgetEngineGateway {
             WidgetStorage.writeContent(context, snapshot.contentJson)
         }
         if (snapshot.catalogJson.isNotBlank()) {
-            WidgetStorage.writeCatalog(context, snapshot.catalogJson)
+            WidgetStorage.writeCatalog(context, withConfiguredReciters(context, snapshot.catalogJson))
         }
         snapshot.bundle?.situational?.let { sit ->
             val ayahView = sit.ayahOfTheDay?.let { a ->
@@ -171,6 +207,34 @@ object WidgetEngineGateway {
     }
 
     /**
+     * Keeps the reciters chosen on placed widgets that only the React Native app's catalogue has,
+     * until the live catalogue has been downloaded once and decides whether they still exist.
+     */
+    private fun withConfiguredReciters(context: Context, catalogJson: String): String {
+        val liveCatalogue = CatalogSyncService.cacheFile(context)
+        if (liveCatalogue.exists()) return catalogJson
+        // Entries this app wrote itself are not kept: the killswitch removes the live catalogue on
+        // purpose. Checked before the catalogue is read, as another refresh writes it first.
+        val isFromPreviousApp = WidgetStorage.readSituationalJson(context) == null
+        return runCatching {
+            val stored = JSONObject(WidgetStorage.readCatalogJson(context) ?: return catalogJson)
+                .optJSONArray("reciters") ?: return catalogJson
+            val catalog = JSONObject(catalogJson)
+            val reciters = catalog.getJSONArray("reciters")
+            val missingIds = WidgetStorage.configuredReciterIds(context).toMutableSet()
+            for (i in 0 until reciters.length()) missingIds -= reciters.getJSONObject(i).getString("id")
+            for (i in 0 until stored.length()) {
+                val reciter = stored.optJSONObject(i) ?: continue
+                if (!isFromPreviousApp && !reciter.optBoolean(FROM_PREVIOUS_APP)) continue
+                if (missingIds.remove(reciter.optString("id"))) {
+                    reciters.put(reciter.put(FROM_PREVIOUS_APP, true))
+                }
+            }
+            catalog.toString()
+        }.getOrDefault(catalogJson)
+    }
+
+    /**
      * Appends one Tasbeeh tap or reset via Rust `widgetAppendPendingTasbeeh` and persists
      * the canonical JSON under `bayaan_widgets` `pendingTasbeeh`.
      */
@@ -181,14 +245,13 @@ object WidgetEngineGateway {
         reset: Boolean,
         engine: BayaanEngine? = WidgetEngineLocator.engineOrNull(context),
     ): String {
-        val existing = WidgetStorage.readPendingTasbeehJson(context)
-        val updated = engine?.let { eng ->
-            runCatching {
-                eng.widgetAppendPendingTasbeeh(existing, dhikrId, todayYmd, reset)
-            }.getOrNull()
-        } ?: appendPendingTasbeehOfflineWire(existing, dhikrId, todayYmd, reset)
-        WidgetStorage.writePendingTasbeehJson(context, updated)
-        return updated
+        return WidgetStorage.updatePendingTasbeeh(context) { existing ->
+            engine?.let { eng ->
+                runCatching {
+                    eng.widgetAppendPendingTasbeeh(existing, dhikrId, todayYmd, reset)
+                }.getOrNull()
+            } ?: appendPendingTasbeehOfflineWire(existing, dhikrId, todayYmd, reset)
+        }
     }
 
     /** Computes the optimistic Tasbeeh count displayed by `TasbeehWidget` via Rust `widgetTasbeehDisplayCount`. */
@@ -235,7 +298,7 @@ object WidgetEngineGateway {
             eng.drainPendingWidgetTasbeehDetailed(pendingJson, time)
         }.getOrNull()
         if (report == null) {
-            WidgetStorage.restorePendingTasbeehIfEmpty(context, pendingJson)
+            WidgetStorage.restorePendingTasbeeh(context, pendingJson)
             return null
         }
         return report
@@ -256,7 +319,7 @@ object WidgetEngineGateway {
             eng.drainPendingWidgetTasbeeh(pendingJson, time).toInt()
         }.getOrNull()
         if (applied == null) {
-            WidgetStorage.restorePendingTasbeehIfEmpty(context, pendingJson)
+            WidgetStorage.restorePendingTasbeeh(context, pendingJson)
             return 0
         }
         return applied
@@ -362,12 +425,20 @@ object WidgetEngineGateway {
         period: FfiWidgetAdhkarPeriodKind,
         engine: BayaanEngine? = WidgetEngineLocator.engineOrNull(context),
     ): WidgetAdhkarPeriodView? {
-        val wire = if (period == FfiWidgetAdhkarPeriodKind.MORNING) "morning" else "evening"
         if (engine != null) {
             refreshAdhkarPeriodCache(context, engine, period)?.let { return it }
         }
-        return WidgetWireModels.decodeAdhkarPeriod(WidgetStorage.readAdhkarPeriodCacheJson(context, wire))
+        return storedAdhkarPeriodData(context, period)
     }
+
+    /** The Morning or Evening Adhkar items of the last refresh. Safe during composition. */
+    fun storedAdhkarPeriodData(context: Context, period: FfiWidgetAdhkarPeriodKind): WidgetAdhkarPeriodView? =
+        WidgetWireModels.decodeAdhkarPeriod(
+            WidgetStorage.readAdhkarPeriodCacheJson(
+                context,
+                if (period == FfiWidgetAdhkarPeriodKind.MORNING) "morning" else "evening",
+            ),
+        )
 
     private fun refreshAdhkarPeriodCache(
         context: Context,
@@ -380,7 +451,7 @@ object WidgetEngineGateway {
         val entries = superData.categoryGroups.flatMap { it.adhkar }
         if (entries.isEmpty()) return null
         val items = entries.map { d ->
-            val arabic = WidgetDhikrText.cleanDhikrArabic(d.arabic)
+            val arabic = WidgetDhikrText.sessionDhikrText(d.arabic)
             val (mediumText, mediumCut) = truncateAtWord(arabic, MEDIUM_DHIKR_MAX_CHARS)
             val (largeText, largeCut) = truncateAtWord(arabic, LARGE_DHIKR_MAX_CHARS)
             WidgetSessionDhikrItem(
@@ -408,6 +479,11 @@ object WidgetEngineGateway {
             title = widgetTitle,
             arabicTitle = superData.superCategory.arabicTitle,
             items = items,
+            featuredIds = runCatching {
+                engine.adhkarPeriodSpec(
+                    if (period == FfiWidgetAdhkarPeriodKind.MORNING) AdhkarTimeWindow.MORNING else AdhkarTimeWindow.EVENING,
+                ).featuredDhikrIds
+            }.getOrDefault(emptyList()),
         )
         WidgetStorage.writeAdhkarPeriodCache(context, wire, WidgetWireModels.encodeAdhkarPeriod(view))
         return view
@@ -472,9 +548,10 @@ object WidgetEngineGateway {
 
     private fun truncateAtWord(text: String, maxChars: Int): Pair<String, Boolean> {
         if (text.length <= maxChars) return text to false
-        val slice = text.substring(0, maxChars)
-        val cutAt = slice.lastIndexOf(' ').takeIf { it > maxChars / 2 } ?: maxChars
-        return "${text.substring(0, cutAt).trimEnd()}…" to true
+        // The ellipsis counts too, like cutToBudget in services/widgets/widgetStaticData.ts.
+        val head = text.substring(0, maxChars - 1)
+        val space = head.lastIndexOf(' ')
+        return "${(if (space > 0) head.substring(0, space) else head).trim()}…" to true
     }
 
     private fun appendPendingTasbeehOfflineWire(

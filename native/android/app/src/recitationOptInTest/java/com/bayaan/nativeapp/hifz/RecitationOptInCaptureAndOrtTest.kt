@@ -564,6 +564,40 @@ class RecitationOptInCaptureAndOrtTest {
         }
     }
 
+    // @ai-start
+    @Test
+    fun aRecorderThatDeliversNothingEndsInAnErrorInsteadOfSpinning() {
+        for (result in listOf(0, AudioRecord.ERROR)) {
+            val reads = AtomicInteger(0)
+            val failed = CountDownLatch(1)
+            val recorder = ScriptedPcmRecorder(readBehavior = { _, _, _, _ ->
+                reads.incrementAndGet()
+                result
+            })
+            val ioExecutor = Executors.newSingleThreadExecutor()
+            val ioDispatcher = ioExecutor.asCoroutineDispatcher()
+            val capture = AndroidAudioRecordCapture(
+                context = ApplicationProvider.getApplicationContext(),
+                audioFocusCoordinator = null,
+                onSetMicActive = null,
+                isRecitationAvailable = { true },
+                ioDispatcher = ioDispatcher,
+                permissionChecker = { true },
+                minBufferBytesProvider = { AndroidAudioRecordCapture.FRAME_BYTES },
+                recorderFactory = { recorder },
+            )
+            try {
+                capture.start(onFrameLe = {}, onError = { failed.countDown() })
+                assertTrue("read() == $result must be reported", failed.await(5L, TimeUnit.SECONDS))
+                assertTrue("no more than a few reads", reads.get() <= 10)
+            } finally {
+                capture.close()
+                ioDispatcher.close()
+            }
+        }
+    }
+    // @ai-end
+
     @Test
     fun androidAudioRecordCaptureConcurrentStopAndRestartDuringInitializingNeverReturnsFalseStarted() {
         val context = ApplicationProvider.getApplicationContext<Context>()

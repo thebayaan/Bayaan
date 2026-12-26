@@ -54,6 +54,8 @@ interface AndroidMigrationEngineBridge {
     fun getPreference(key: String): String?
     fun setPreference(key: String, value: String, updatedAtMs: Long) {}
     fun getAppSettings(): FfiAppSettingsSnapshot
+    fun shouldRunUploadOrphanCheck(nowMs: Long): Boolean
+    fun markUploadOrphanCheckRan(nowMs: Long)
     fun createCancellationToken(): FfiCancellationToken = FfiCancellationToken()
 }
 
@@ -91,6 +93,13 @@ class UniFfiAndroidMigrationBridge(
     }
 
     override fun getAppSettings(): FfiAppSettingsSnapshot = engineProvider().getAppSettings()
+
+    override fun shouldRunUploadOrphanCheck(nowMs: Long): Boolean =
+        engineProvider().shouldRunUploadOrphanCheck(nowMs)
+
+    override fun markUploadOrphanCheckRan(nowMs: Long) {
+        engineProvider().markUploadOrphanCheckRan(nowMs)
+    }
 }
 
 /** Result of the sub-millisecond cold-launch migration requirement probe. */
@@ -212,6 +221,8 @@ class AndroidUpgradeMigrator(
     private val onMigrationCompleted: suspend (AndroidUpgradeOutcome) -> Unit = {},
     private val onWidgetsRefreshRequested: () -> Unit = {},
     private val onProgressChanged: ((stage: String, completedStages: Int, totalStages: Int) -> Unit)? = null,
+    /** Runs deferred startup hydration when the app opens after a failure without a completed import. */
+    private val onStartupUnblocked: suspend () -> Unit = {},
 ) {
     private val executionMutex = Mutex()
     private val activeCancelToken = AtomicReference<FfiCancellationToken?>(null)
@@ -222,6 +233,10 @@ class AndroidUpgradeMigrator(
     @Volatile
     var lastOutcome: AndroidUpgradeOutcome? = null
         private set
+
+    /** Snapshot whose widget queues Rust already imported in this process, if any. */
+    @Volatile
+    private var importedWidgetInventory: AndroidLegacySandboxInventory? = null
 
     /** Returns `true` while cold-boot migration is actively running or blocked on a failure overlay. */
     fun isBlockingAppStartup(): Boolean {
@@ -234,26 +249,37 @@ class AndroidUpgradeMigrator(
      * before the first `MainActivity` frame mounts (mirroring iOS `BayaanAppMain.swift`).
      *
      * - If already completed AND verified (no pending verification marker): transitions `Idle -> NotNeeded`
-     *   in `< 1 ms` without scanning disk.
+     *   in `< 1 ms` without scanning disk. The same applies after [continueWithoutImport].
      * - If fresh install (no legacy RN v2 data): transitions `Idle -> NotNeeded`.
      * - If legacy RN v2 data exists OR a prior run left verification pending: synchronously calls
      *   [prepareForMigration] (`_state = Migrating`) BEFORE returning so Frame 0 immediately shows
      *   [AndroidUpgradeProgressOverlay] without flashing empty Home or mounting `BayaanNavHost`.
      */
     fun probeAndPrepareOnColdLaunch(): AndroidMigrationRequirement {
+        if (isImportSkippedInDb()) {
+            _state.compareAndSet(AndroidUpgradeState.Idle, AndroidUpgradeState.NotNeeded)
+            return AndroidMigrationRequirement.NotNeeded
+        }
         val verificationPending = isVerificationPendingInDb()
         if (!verificationPending && engine.isRnV2MigrationCompleted()) {
             _state.compareAndSet(AndroidUpgradeState.Idle, AndroidUpgradeState.NotNeeded)
             return AndroidMigrationRequirement.NotNeeded
         }
         val inventory = discovery.discover()
-        if (!verificationPending && !engine.hasAndroidRnV2LegacyData(inventory.paths)) {
+        if (!verificationPending && !hasMigratableLegacyData(inventory)) {
             _state.compareAndSet(AndroidUpgradeState.Idle, AndroidUpgradeState.NotNeeded)
             return AndroidMigrationRequirement.NotNeeded
         }
         prepareForMigration()
         return AndroidMigrationRequirement.Required(inventory)
     }
+
+    /**
+     * `true` when [inventory] holds real RN v2 stores. Rust also counts `bayaan_widgets` queues as
+     * legacy data, but native widgets write the same keys, so those alone never mean an upgrade.
+     */
+    private fun hasMigratableLegacyData(inventory: AndroidLegacySandboxInventory): Boolean =
+        engine.hasAndroidRnV2LegacyData(inventory.paths.copy(widgetsPrefsJson = null))
 
     /**
      * Marks a synchronous cold-launch probe error as [AndroidUpgradeState.Failed] so the app blocks
@@ -278,7 +304,7 @@ class AndroidUpgradeMigrator(
             return@withContext AndroidMigrationRequirement.NotNeeded
         }
         val inventory = discovery.discover()
-        if (!verificationPending && !engine.hasAndroidRnV2LegacyData(inventory.paths)) {
+        if (!verificationPending && !hasMigratableLegacyData(inventory)) {
             return@withContext AndroidMigrationRequirement.NotNeeded
         }
         AndroidMigrationRequirement.Required(inventory)
@@ -349,6 +375,11 @@ class AndroidUpgradeMigrator(
         val forceRecovery = _state.value is AndroidUpgradeState.Failed ||
             withContext(ioDispatcher) { isVerificationPendingInDb() }
 
+        if (!forceRecovery && withContext(ioDispatcher) { isImportSkippedInDb() }) {
+            _state.value = AndroidUpgradeState.NotNeeded
+            return@withLock AndroidUpgradeResult.NotNeeded
+        }
+
         if (forceRecovery) {
             val inventory = try {
                 withContext(ioDispatcher) { discovery.discover() }
@@ -405,15 +436,22 @@ class AndroidUpgradeMigrator(
     ): AndroidUpgradeResult = rerunMigration(cancelToken = cancelToken)
 
     /**
-     * Explicitly re-runs the idempotent 10-stage Rust Android RN v2 importer + verifier from a
-     * fresh sandbox discovery (e.g., Settings `MigrationPage` "Re-run Import" or recovery retry).
-     * Never duplicates rows and never overwrites post-upgrade user edits.
+     * Re-runs the idempotent 10-stage Rust Android RN v2 importer + verifier from a fresh sandbox
+     * discovery (recovery retry). Never duplicates rows and never overwrites post-upgrade user edits.
+     * A verified import is final and returns [AndroidUpgradeResult.NotNeeded]; see [settleWithoutImport].
      */
     suspend fun rerunMigration(
         cancelToken: FfiCancellationToken? = null,
     ): AndroidUpgradeResult = executionMutex.withLock {
         val inventory = try {
-            withContext(ioDispatcher) { discovery.discover() }
+            settleWithoutImport()?.let { return@withLock it }
+            withContext(ioDispatcher) {
+                // Rust recognises an imported queue only while it is unchanged, so a tap since the
+                // failed run would make it add all the counts again.
+                runCatching { drainImportedTasbeehQueue() }
+                    .onFailure { err -> Log.w(TAG, "Imported widget queue drain failed", err) }
+                discovery.discover()
+            }
         } catch (cancelled: CancellationException) {
             markCancelledIfMigrating()
             throw cancelled
@@ -422,7 +460,9 @@ class AndroidUpgradeMigrator(
                 message = err.message ?: err.javaClass.simpleName,
                 cause = err,
             )
-            _state.value = AndroidUpgradeState.Failed(failure)
+            if (!withContext(ioDispatcher) { isImportSkippedInDb() }) {
+                _state.value = AndroidUpgradeState.Failed(failure)
+            }
             return@withLock AndroidUpgradeResult.Failed(failure)
         }
         runMigrationLocked(
@@ -446,6 +486,41 @@ class AndroidUpgradeMigrator(
         )
     }
 
+    /**
+     * Opens the app after a failed upgrade without the missing RN data. Everything the importer
+     * already committed stays, no legacy file is touched, and [runMigration] can still import the
+     * rest later from Settings without blocking the app. No-op unless [state] is
+     * [AndroidUpgradeState.Failed]. The app stays blocked if the cleanup of untracked uploads
+     * cannot be put on hold, because that cleanup would delete the RN recordings.
+     */
+    suspend fun continueWithoutImport() = executionMutex.withLock {
+        if (_state.value !is AndroidUpgradeState.Failed) return@withLock
+        val holdError = withContext(ioDispatcher) {
+            if (isVerifiedInDb()) null else runCatching { holdUploadOrphanCheck() }.exceptionOrNull()
+        }
+        if (holdError != null) {
+            Log.w(TAG, "Failed to hold the upload orphan check; the app stays blocked", holdError)
+            _state.value = AndroidUpgradeState.Failed(
+                AndroidUpgradeFailure.MigrationFailed(
+                    message = holdError.message ?: holdError.javaClass.simpleName,
+                    cause = holdError,
+                ),
+            )
+            return@withLock
+        }
+        val localeSync = withContext(ioDispatcher) {
+            if (!isVerifiedInDb()) persistVerificationState(VERIFICATION_STATE_SKIPPED)
+            runCatching { drainImportedTasbeehQueue() }
+                .onFailure { err -> Log.w(TAG, "Imported widget queue drain failed", err) }
+            normalizeMigratedAndroidPreferences()
+            val hasMigratedLanguage = runCatching {
+                !engine.getPreference(PREF_I18N_LANGUAGE_PREFERENCE).isNullOrBlank()
+            }.getOrDefault(false)
+            if (hasMigratedLanguage) resolvePostMigrationLocaleSync() else null
+        }
+        unblockStartup(localeSync)
+    }
+
     /** Cooperatively cancels any in-flight migration via Rust's [FfiCancellationToken]. */
     fun cancel() {
         activeCancelToken.get()?.cancel()
@@ -464,20 +539,62 @@ class AndroidUpgradeMigrator(
         engine.listMigrationJournal()
     }
 
+    /**
+     * Returns a result when the import must not run, else `null`.
+     *
+     * Verification compares the untouched legacy files with the live library, so once an import is
+     * verified any later deletion by the user would make it fail. A verified import is therefore
+     * never run or verified as a gate again. If a failure overlay is up anyway (e.g. the cold-launch
+     * probe threw), the app is opened.
+     */
+    private suspend fun settleWithoutImport(): AndroidUpgradeResult? {
+        val verified = withContext(ioDispatcher) { isVerifiedInDb() }
+        val skippedButBlocked = !verified && isBlockingAppStartup() &&
+            withContext(ioDispatcher) { isImportSkippedInDb() }
+        if (!verified && !skippedButBlocked) return null
+        if (isBlockingAppStartup()) unblockStartup(localeSync = null)
+        return AndroidUpgradeResult.NotNeeded
+    }
+
+    private suspend fun unblockStartup(localeSync: AndroidMigrationLocaleSync?) {
+        runCatching { onStartupUnblocked() }
+            .onFailure { err -> Log.w(TAG, "onStartupUnblocked callback failed", err) }
+        if (localeSync != null) applyLocaleSync(localeSync)
+        _state.value = AndroidUpgradeState.NotNeeded
+        runCatching { onWidgetsRefreshRequested() }
+            .onFailure { err -> Log.w(TAG, "Widget refresh callback failed", err) }
+    }
+
     private suspend fun runMigrationLocked(
         inventory: AndroidLegacySandboxInventory,
         externalCancelToken: FfiCancellationToken?,
     ): AndroidUpgradeResult {
         val token = externalCancelToken ?: engine.createCancellationToken()
         activeCancelToken.set(token)
-        _state.value = AndroidUpgradeState.Migrating(
-            stage = STAGE_PREPARE,
-            completedStages = 0,
-            totalStages = TOTAL_STAGES,
-        )
         val migrationFinished = AtomicBoolean(false)
 
         return try {
+            settleWithoutImport()?.let { return it }
+            // Started from Settings the app is in use: run without the blocking overlay, which would
+            // also remove the screen whose scope runs this import, and leave the live widget queues
+            // to the regular widget sync that owns them by then.
+            val stateBefore = _state.value
+            val appInUse = stateBefore is AndroidUpgradeState.NotNeeded ||
+                stateBefore is AndroidUpgradeState.Completed ||
+                withContext(ioDispatcher) { isImportSkippedInDb() }
+            val effectiveInventory = if (appInUse) {
+                inventory.copy(
+                    paths = inventory.paths.copy(widgetsPrefsJson = null),
+                    widgetsPrefsSnapshot = emptyMap(),
+                )
+            } else {
+                _state.value = AndroidUpgradeState.Migrating(
+                    stage = STAGE_PREPARE,
+                    completedStages = 0,
+                    totalStages = TOTAL_STAGES,
+                )
+                inventory
+            }
             coroutineScope {
                 // Propagate coroutine cancellation synchronously into Rust's cooperative
                 // FfiCancellationToken even while blocking JNI `migrateAndroidRnV2` runs on IO.
@@ -508,13 +625,19 @@ class AndroidUpgradeMigrator(
 
                 try {
                     val outcomeResult = withContext(ioDispatcher) {
-                        executeRustMigrationAndVerification(inventory = inventory, token = token)
+                        executeRustMigrationAndVerification(
+                            inventory = effectiveInventory,
+                            token = token,
+                            appInUse = appInUse,
+                        )
                     }
                     migrationFinished.set(true)
 
                     when (outcomeResult) {
                         is InternalRunOutcome.Failure -> {
-                            _state.value = AndroidUpgradeState.Failed(outcomeResult.failure)
+                            if (!appInUse) {
+                                _state.value = AndroidUpgradeState.Failed(outcomeResult.failure)
+                            }
                             AndroidUpgradeResult.Failed(outcomeResult.failure)
                         }
                         is InternalRunOutcome.Success -> {
@@ -527,40 +650,8 @@ class AndroidUpgradeMigrator(
                                 .onFailure { err ->
                                     Log.w(TAG, "Post-migration onMigrationCompleted callback failed", err)
                                 }
-                            // 2. Sync live in-memory BayaanLocalizationController BEFORE
-                            //    AppCompatDelegate emits configuration/lifecycle callbacks.
-                            runCatching { onLocaleSynced(outcomeResult.outcome.localeSync) }
-                                .onFailure { err ->
-                                    Log.w(TAG, "Post-migration onLocaleSynced callback failed", err)
-                                }
-                            // 3. Apply AppCompatDelegate per-app locale on Main dispatcher cleanly
-                            //    and persist `i18n.appcompat_locale_synced` so Android 13+
-                            //    dead-process OS resets back to System Default are detected on
-                            //    the next cold launch (`R3-MINOR-3`).
-                            var appCompatSynced = false
-                            withContext(mainDispatcher) {
-                                val applied = runCatching { localeApplier(outcomeResult.outcome.localeSync) }
-                                    .onFailure { err ->
-                                        Log.w(TAG, "Post-migration AppCompatDelegate locale sync failed", err)
-                                    }
-                                    .isSuccess
-                                if (applied) {
-                                    val syncChoice = outcomeResult.outcome.localeSync.choice
-                                    appCompatSynced = syncChoice != AppLanguageChoice.SYSTEM &&
-                                        BayaanLocalizationController.readAppCompatLanguageChoice() == syncChoice
-                                }
-                            }
-                            withContext(ioDispatcher) {
-                                runCatching {
-                                    engine.setPreference(
-                                        key = PREF_I18N_APPCOMPAT_LOCALE_SYNCED,
-                                        value = appCompatSynced.toString(),
-                                        updatedAtMs = System.currentTimeMillis(),
-                                    )
-                                }.onFailure { err ->
-                                    Log.w(TAG, "Failed to persist $PREF_I18N_APPCOMPAT_LOCALE_SYNCED=$appCompatSynced", err)
-                                }
-                            }
+                            // 2-3. Sync the migrated language into the live app.
+                            applyLocaleSync(outcomeResult.outcome.localeSync)
 
                             // 4. Dismiss blocking overlay only after all stores and locales are
                             //    deterministically hydrated.
@@ -590,6 +681,43 @@ class AndroidUpgradeMigrator(
         }
     }
 
+    private suspend fun applyLocaleSync(sync: AndroidMigrationLocaleSync) {
+        // 1. Sync live in-memory BayaanLocalizationController BEFORE
+        //    AppCompatDelegate emits configuration/lifecycle callbacks.
+        runCatching { onLocaleSynced(sync) }
+            .onFailure { err ->
+                Log.w(TAG, "Post-migration onLocaleSynced callback failed", err)
+            }
+        // 2. Apply AppCompatDelegate per-app locale on Main dispatcher cleanly
+        //    and persist `i18n.appcompat_locale_synced` so Android 13+
+        //    dead-process OS resets back to System Default are detected on
+        //    the next cold launch (`R3-MINOR-3`).
+        var appCompatSynced = false
+        withContext(mainDispatcher) {
+            val applied = runCatching { localeApplier(sync) }
+                .onFailure { err ->
+                    Log.w(TAG, "Post-migration AppCompatDelegate locale sync failed", err)
+                }
+                .isSuccess
+            if (applied) {
+                val syncChoice = sync.choice
+                appCompatSynced = syncChoice != AppLanguageChoice.SYSTEM &&
+                    BayaanLocalizationController.readAppCompatLanguageChoice() == syncChoice
+            }
+        }
+        withContext(ioDispatcher) {
+            runCatching {
+                engine.setPreference(
+                    key = PREF_I18N_APPCOMPAT_LOCALE_SYNCED,
+                    value = appCompatSynced.toString(),
+                    updatedAtMs = System.currentTimeMillis(),
+                )
+            }.onFailure { err ->
+                Log.w(TAG, "Failed to persist $PREF_I18N_APPCOMPAT_LOCALE_SYNCED=$appCompatSynced", err)
+            }
+        }
+    }
+
     private fun markCancelledIfMigrating() {
         val current = _state.value
         if (current is AndroidUpgradeState.Migrating) {
@@ -610,20 +738,17 @@ class AndroidUpgradeMigrator(
     private fun executeRustMigrationAndVerification(
         inventory: AndroidLegacySandboxInventory,
         token: FfiCancellationToken,
+        appInUse: Boolean,
     ): InternalRunOutcome {
         val paths = inventory.paths
-        val hadPriorCommittedStage9 = runCatching {
-            engine.listMigrationJournal().any {
-                it.stage == JOURNAL_STAGE_WIDGETS &&
-                    it.status == JOURNAL_STATUS_COMPLETED &&
-                    it.rowsImported > 0u
-            }
-        }.getOrDefault(false)
+        val priorWidgetStage = committedWidgetStage()
+        val hadPriorCommittedStage9 = priorWidgetStage != null && priorWidgetStage.rowsImported > 0u
 
         // Persist a pending-verification watermark before Rust Stage 10 can commit
         // `migration_v2_full_completed = '1'`. Cleared strictly AFTER verification passes so a
         // verification failure or mid-verification crash never deadlocks into silent `NotNeeded`.
-        persistVerificationState(VERIFICATION_STATE_PENDING)
+        // An import started while the app is in use never blocks a later launch.
+        if (!appInUse) persistVerificationState(VERIFICATION_STATE_PENDING)
 
         val report = try {
             engine.migrateAndroidRnV2(paths = paths, cancel = token)
@@ -646,7 +771,15 @@ class AndroidUpgradeMigrator(
                     cause = err,
                 ),
             )
+        } finally {
+            // An unchanged entry is from an earlier run, which may have imported an older queue.
+            val widgetStage = committedWidgetStage()
+            if (!appInUse && widgetStage != null && widgetStage != priorWidgetStage) {
+                importedWidgetInventory = inventory
+            }
         }
+        // The importer skips an unchanged queue it has already applied without a new entry.
+        if (!appInUse) importedWidgetInventory = inventory
 
         val verification = try {
             engine.verifyAndroidRnV2Migration(paths)
@@ -683,6 +816,8 @@ class AndroidUpgradeMigrator(
             allowPriorCommittedStage9 = hadPriorCommittedStage9,
         )
 
+        releaseUploadOrphanCheck()
+
         // Mark Android verification durably complete only after verification & widget drain succeed.
         persistVerificationState(VERIFICATION_STATE_VERIFIED)
 
@@ -701,9 +836,42 @@ class AndroidUpgradeMigrator(
         )
     }
 
-    private fun isVerificationPendingInDb(): Boolean = runCatching {
-        engine.getPreference(PREF_ANDROID_VERIFICATION_STATE)?.trim() == VERIFICATION_STATE_PENDING
+    /**
+     * RN recordings live in `user-recitations/`, where the uploads screen deletes every file without
+     * a `user_uploads` row. Until an import is verified those rows can be missing, so the check must
+     * not become due.
+     */
+    private fun holdUploadOrphanCheck() = engine.markUploadOrphanCheckRan(UPLOAD_ORPHAN_CHECK_HELD_MS)
+
+    /** Restarts the regular check interval from now if [holdUploadOrphanCheck] stopped it. */
+    private fun releaseUploadOrphanCheck() {
+        runCatching {
+            // At this time the check is due after any real last run, so only a hold makes it `false`.
+            if (!engine.shouldRunUploadOrphanCheck(UPLOAD_ORPHAN_CHECK_HELD_MS)) {
+                engine.markUploadOrphanCheckRan(System.currentTimeMillis())
+            }
+        }.onFailure { err -> Log.w(TAG, "Failed to release the upload orphan check", err) }
+    }
+
+    private fun committedWidgetStage(): FfiMigrationJournalEntry? = runCatching {
+        engine.listMigrationJournal().firstOrNull {
+            it.stage == JOURNAL_STAGE_WIDGETS && it.status == JOURNAL_STATUS_COMPLETED
+        }
+    }.getOrNull()
+
+    private fun isVerificationPendingInDb(): Boolean =
+        readVerificationState() == VERIFICATION_STATE_PENDING
+
+    private fun isImportSkippedInDb(): Boolean =
+        readVerificationState() == VERIFICATION_STATE_SKIPPED
+
+    private fun isVerifiedInDb(): Boolean = runCatching {
+        readVerificationState() == VERIFICATION_STATE_VERIFIED && engine.isRnV2MigrationCompleted()
     }.getOrDefault(false)
+
+    private fun readVerificationState(): String? = runCatching {
+        engine.getPreference(PREF_ANDROID_VERIFICATION_STATE)?.trim()
+    }.getOrNull()
 
     private fun persistVerificationState(value: String) {
         runCatching {
@@ -726,6 +894,7 @@ class AndroidUpgradeMigrator(
      *   `toBooleanStrictOrNull()`.
      * - `"ui.accentColor"` -> `"android.ui.accent"`: projects migrated primary accent if absent.
      * - `"analytics.device_id"`: unquotes JSON-encoded `"\"<uuid>\""` -> `"<uuid>"` for PostHog.
+     * - Per-reciter rewayahs: projected into the keys the reciter screens use, if absent.
      */
     private fun normalizeMigratedAndroidPreferences() {
         val nowMs = System.currentTimeMillis()
@@ -766,6 +935,25 @@ class AndroidUpgradeMigrator(
                 }
             }
         }
+    }
+
+    /**
+     * Removes the Tasbeeh counts Rust already imported from the live widget queue when the user
+     * retries or leaves a failed upgrade, so neither the next import nor the regular widget sync
+     * adds them a second time.
+     */
+    private fun drainImportedTasbeehQueue() {
+        val inventory = importedWidgetInventory?.takeIf { drainLiveWidgetQueues } ?: return
+        val widgetsPrefsJson = inventory.paths.widgetsPrefsJson ?: return
+        val classification = engine.classifyWidgetPrefsKeys(widgetsPrefsJson)
+        discovery.drainVerifiedLiveWidgetQueues(
+            classification = classification.copy(
+                drainableKeys = classification.drainableKeys
+                    .filter { it in AndroidLegacyMigrationDiscovery.TASBEEH_QUEUE_KEYS },
+            ),
+            snapshottedWidgetValues = inventory.widgetsPrefsSnapshot,
+        )
+        importedWidgetInventory = null
     }
 
     private fun drainWidgetsAfterVerification(
@@ -858,6 +1046,8 @@ class AndroidUpgradeMigrator(
         const val PREF_ANDROID_VERIFICATION_STATE: String = "migration.android_v2_verification_state"
         const val VERIFICATION_STATE_PENDING: String = "pending"
         const val VERIFICATION_STATE_VERIFIED: String = "verified"
+        const val VERIFICATION_STATE_SKIPPED: String = "skipped"
+        private const val UPLOAD_ORPHAN_CHECK_HELD_MS: Long = Long.MAX_VALUE
         private const val PREF_WIDGETS_DRAINED_PENDING_EVENTS: String = "widgets.drained_pending_events"
         private const val PREF_APP_GROUP_SHARE_KEY: String = "app_group:bayaanShareKey"
 
@@ -872,6 +1062,7 @@ class AndroidUpgradeMigrator(
             onMigrationCompleted: suspend (AndroidUpgradeOutcome) -> Unit = {},
             onWidgetsRefreshRequested: () -> Unit = {},
             onProgressChanged: ((stage: String, completedStages: Int, totalStages: Int) -> Unit)? = null,
+            onStartupUnblocked: suspend () -> Unit = {},
         ): AndroidUpgradeMigrator = AndroidUpgradeMigrator(
             engine = UniFfiAndroidMigrationBridge(engineProvider),
             discovery = AndroidLegacyMigrationDiscovery(context),
@@ -882,6 +1073,7 @@ class AndroidUpgradeMigrator(
             onMigrationCompleted = onMigrationCompleted,
             onWidgetsRefreshRequested = onWidgetsRefreshRequested,
             onProgressChanged = onProgressChanged,
+            onStartupUnblocked = onStartupUnblocked,
         )
 
         /** Default Android per-app locale synchronization via `AppCompatDelegate.setApplicationLocales`. */

@@ -177,12 +177,17 @@ describe('readingPageUnitItems: one page as a verse list', () => {
       ...u.unitsOfSurah(71).map(unit => unit.key),
     ]);
     expect(items[0]).toMatchObject({showBismillah: true});
-    // A page without the surah's header line: rows only.
+    // @ai a page without the surah's header line (it ends the page
+    // before, as for Al-Hajj on 331/332) still opens the surah with its
+    // header and basmala before the first row.
     const noHeader: PageLinesSource = p =>
       pageLines(p).filter(line => line.line_type !== 'surah_name');
-    expect(keysOf(readingPageUnitItems(u, page, noHeader))).toEqual(
-      u.unitsOfSurah(71).map(unit => unit.key),
-    );
+    const opened = readingPageUnitItems(u, page, noHeader);
+    expect(keysOf(opened)).toEqual([
+      'header:71',
+      ...u.unitsOfSurah(71).map(unit => unit.key),
+    ]);
+    expect(opened[0]).toMatchObject({showBismillah: true});
   });
 
   it('a page without layout (not loaded) has no rows', () => {

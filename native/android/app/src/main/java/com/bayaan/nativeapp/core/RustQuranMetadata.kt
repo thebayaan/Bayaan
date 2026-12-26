@@ -21,7 +21,7 @@ object RustQuranMetadata {
     private data class Snapshot(
         val surahs: List<SurahMeta>,
         val surahMap: Map<Int, SurahMeta>,
-        val juzStartPagesByScript: Map<MushafScript, List<Int>>,
+        val madaniJuzStartPages: List<Int>,
         val digitZeros: Map<NumberingSystem, Char>,
     )
 
@@ -53,16 +53,8 @@ object RustQuranMetadata {
 
     private fun buildSnapshot(engine: BayaanNativeEngine): Snapshot {
         val surahList = engine.getSurahs()
+        // Madani only: an IndoPak page lookup opens the whole Mushaf engine, and this runs at startup.
         val madaniPages = (1..30).map { juz -> engine.getPageForJuz(juz, MushafScript.MADANI_1421) }
-        val indoPakPages = (1..30).map { juz -> engine.getPageForJuz(juz, MushafScript.INDO_PAK) }
-        val byScript = EnumMap<MushafScript, List<Int>>(MushafScript::class.java).apply {
-            put(MushafScript.MADANI_1405, madaniPages)
-            put(MushafScript.MADANI_1421, madaniPages)
-            put(MushafScript.MADANI_1441, madaniPages)
-            put(MushafScript.QCF_V1, madaniPages)
-            put(MushafScript.QCF_V2, madaniPages)
-            put(MushafScript.INDO_PAK, indoPakPages)
-        }
         val digitZeros = EnumMap<NumberingSystem, Char>(NumberingSystem::class.java)
         val previousLanguage = engine.currentLanguage()
         try {
@@ -83,7 +75,7 @@ object RustQuranMetadata {
         return Snapshot(
             surahs = surahList,
             surahMap = surahList.associateBy { it.id },
-            juzStartPagesByScript = byScript,
+            madaniJuzStartPages = madaniPages,
             digitZeros = digitZeros,
         )
     }
@@ -96,23 +88,16 @@ object RustQuranMetadata {
     fun maxAyahForSurah(surahId: Int): Int? = surahById(surahId)?.versesCount
 
     val madaniJuzStartPages: List<Int>
-        get() = snapshot().juzStartPagesByScript[MushafScript.MADANI_1421].orEmpty()
+        get() = snapshot().madaniJuzStartPages
 
-    fun startPageForJuz(
-        juzNumber: Int,
-        script: MushafScript = MushafScript.MADANI_1421,
-    ): Int {
-        val clamped = juzNumber.coerceIn(1, 30)
-        val table = snapshot().juzStartPagesByScript[script] ?: madaniJuzStartPages
-        return table.getOrNull(clamped - 1) ?: 1
-    }
+    /** The page of the Madani Mushaf. */
+    fun startPageForJuz(juzNumber: Int): Int =
+        madaniJuzStartPages.getOrNull(juzNumber.coerceIn(1, 30) - 1) ?: 1
 
-    fun juzForPage(
-        pageNumber: Int,
-        script: MushafScript = MushafScript.MADANI_1421,
-    ): Int {
+    /** The juz a page of the Madani Mushaf starts in. */
+    fun juzForPage(pageNumber: Int): Int {
         val clamped = pageNumber.coerceIn(1, TOTAL_MUSHAF_PAGES)
-        val table = snapshot().juzStartPagesByScript[script] ?: madaniJuzStartPages
+        val table = madaniJuzStartPages
         var juz = 1
         for (index in table.indices) {
             if (table[index] <= clamped) {

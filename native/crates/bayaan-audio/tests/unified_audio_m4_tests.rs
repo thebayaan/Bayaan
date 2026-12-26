@@ -79,6 +79,8 @@ fn make_mushaf_cfg(surah: u16, start_ayah: u16) -> MushafPlaybackConfig {
         rate: 1.0,
         reciter_rewayah_name: Some("Hafs A'n Assem".to_owned()),
         mushaf_rewayah: RewayahId::Hafs,
+        start_unit: None,
+        range_units: None,
     }
 }
 
@@ -240,12 +242,8 @@ fn issue_503_lock_screen_handover_matrix_across_main_mushaf_and_adhkar() {
     let t_failed = state.mushaf_on_load_failed("network offline".to_owned());
     assert_eq!(t_failed.active_channel, AudioChannel::Main);
     assert_eq!(t_failed.playback_state.status, PlaybackStatus::Paused);
-    assert!(
-        t_failed
-            .notices
-            .iter()
-            .any(|n| n.kind == AudioNoticeKind::PlaybackFailure)
-    );
+    // The reader shows the exact reason itself.
+    assert!(t_failed.notices.is_empty());
 
     // 7. Artwork URL sanitizer matches LockScreenService.ts (`https://`, `http://`, `file://` only)
     assert_eq!(

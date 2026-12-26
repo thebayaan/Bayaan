@@ -11,6 +11,7 @@ import android.text.StaticLayout
 import android.text.TextDirectionHeuristics
 import android.text.TextPaint
 import android.text.TextUtils
+import com.bayaan.nativeapp.ui.mushaf.FontCopies
 import java.io.File
 import kotlin.math.max
 import kotlin.math.min
@@ -72,19 +73,32 @@ object ArabicBitmap {
         for (candidate in candidates) {
             val extractedFile = File(appContext.filesDir, "bayaan_data/$candidate")
             if (extractedFile.isFile && extractedFile.length() > 0L) {
-                val fromFile = runCatching { Typeface.createFromFile(extractedFile) }.getOrNull()
+                val fromFile = FontCopies.fromFile(appContext, extractedFile)
                 if (fromFile != null) {
                     typefaces[fontAsset] = fromFile
                     return fromFile
                 }
             }
-            val fromAsset = runCatching { Typeface.createFromAsset(appContext.assets, candidate) }.getOrNull()
+            val fromAsset = FontCopies.fromAsset(appContext, candidate)
             if (fromAsset != null) {
                 typefaces[fontAsset] = fromAsset
                 return fromAsset
             }
         }
         null
+    }
+
+    /** Whether all of [text] fits into the given room at [textPx]. */
+    fun fitsWhole(context: Context, text: String, fontAsset: String, widthPx: Int, heightPx: Int, textPx: Float): Boolean {
+        val face = loadTypeface(context, fontAsset) ?: return true
+        val paint = TextPaint(TextPaint.ANTI_ALIAS_FLAG).apply {
+            typeface = face
+            textSize = textPx
+        }
+        return StaticLayout.Builder.obtain(text, 0, text.length, paint, widthPx)
+            .setTextDirection(TextDirectionHeuristics.RTL)
+            .setIncludePad(true)
+            .build().height <= heightPx
     }
 
     /**

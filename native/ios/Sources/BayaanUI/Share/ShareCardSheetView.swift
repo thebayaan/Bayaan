@@ -43,8 +43,7 @@ public struct InlineShareCardStudioView: View {
     @State private var statusMessage: String?
 
     #if os(iOS)
-    @State private var shareActivityItems: [Any] = []
-    @State private var showActivitySheet: Bool = false
+    @State private var sharePayload: SharePayload?
     @State private var dismissAfterShare: Bool = false
     #endif
 
@@ -100,13 +99,17 @@ public struct InlineShareCardStudioView: View {
         let retryNonce: Int
     }
 
+    private var cardInput: StudioShareCardInput {
+        input.localizedRewayahLabel(engine: renderer.engine, language: language)
+    }
+
     private var renderKey: PreviewRenderKey {
         PreviewRenderKey(
             verses: input.verses,
             translation: input.translation,
             verseRefText: input.verseRefText,
             rewayah: input.rewayah,
-            rewayahShortLabel: input.rewayahShortLabel,
+            rewayahShortLabel: cardInput.rewayahShortLabel,
             isDarkMode: effectiveIsDarkMode,
             showBasmallah: showBasmallah,
             showWatermark: showWatermark,
@@ -163,13 +166,13 @@ public struct InlineShareCardStudioView: View {
             await refreshPreview()
         }
         #if os(iOS)
-        .sheet(isPresented: $showActivitySheet, onDismiss: {
+        .sheet(item: $sharePayload, onDismiss: {
             if dismissAfterShare {
                 dismissAfterShare = false
                 onDone?()
             }
-        }) {
-            ShareActivitySheet(items: shareActivityItems)
+        }) { payload in
+            ShareActivitySheet(items: payload.items)
         }
         #endif
     }
@@ -254,7 +257,8 @@ public struct InlineShareCardStudioView: View {
                 )
             }
         }
-        .frame(maxWidth: .infinity)
+        // Without `minWidth: 0` the section cannot get narrower than the last rendered image.
+        .frame(minWidth: 0, maxWidth: .infinity)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("share_card_preview")
     }
@@ -440,11 +444,11 @@ public struct InlineShareCardStudioView: View {
             digitalKhattFontFilename: digitalKhattFontFilename,
             arabicFontURL: arabicFontURL
         )
-        let cardInput = input
+        let renderInput = cardInput
         let studioRenderer = renderer
 
         let rendered = await Task.detached(priority: .userInitiated) {
-            studioRenderer.renderPlanAndCGImage(input: cardInput, options: options)
+            studioRenderer.renderPlanAndCGImage(input: renderInput, options: options)
         }.value
 
         guard !Task.isCancelled else { return }
@@ -467,7 +471,7 @@ public struct InlineShareCardStudioView: View {
         statusMessage = nil
         defer { isCapturing = false }
 
-        let cardInput = input
+        let renderInput = cardInput
         let studioRenderer = renderer
         let dark = effectiveIsDarkMode
         let basm = showBasmallah
@@ -478,7 +482,7 @@ public struct InlineShareCardStudioView: View {
 
         let exportedURL: URL? = await Task.detached(priority: .userInitiated) {
             studioRenderer.writeExportPNGToCache(
-                input: cardInput,
+                input: renderInput,
                 isDarkMode: dark,
                 showBasmallah: basm,
                 showWatermark: watermark,
@@ -495,8 +499,7 @@ public struct InlineShareCardStudioView: View {
 
         #if os(iOS)
         dismissAfterShare = false
-        shareActivityItems = [fileURL]
-        showActivitySheet = true
+        sharePayload = SharePayload(items: [fileURL])
         #else
         statusMessage = "Exported 1080px PNG to \(fileURL.lastPathComponent)"
         #endif
@@ -516,13 +519,12 @@ public struct InlineShareCardStudioView: View {
             translation: input.translation,
             verseRef: input.verseRefText,
             rewayahSlug: input.rewayah.rawValue,
-            rewayahShortLabel: input.rewayahShortLabel
+            rewayahShortLabel: cardInput.rewayahShortLabel
         )
 
         #if os(iOS)
         dismissAfterShare = true
-        shareActivityItems = [message]
-        showActivitySheet = true
+        sharePayload = SharePayload(items: [message])
         #else
         statusMessage = message
         onDone?()
@@ -534,33 +536,17 @@ public struct InlineShareCardStudioView: View {
         triggerLightHaptic()
         statusMessage = nil
 
-        let isLight = !effectiveIsDarkMode
-        let rewayahSlug = input.rewayah.rawValue
-        let engine = renderer.engine
-
-        let urlString: String
-        if let anchor = input.anchorKey,
-           let anchorUrl = engine.shareAnchorUrl(anchorKey: anchor, isLightTheme: isLight, rewayah: rewayahSlug)
-        {
-            urlString = anchorUrl
-        } else {
-            urlString = engine.shareVerseUrl(
-                surah: input.linkSurah,
-                ayah: input.linkAyah,
-                isLightTheme: isLight,
-                rewayah: rewayahSlug
-            )
-        }
+        let urlString = input.shareLink(engine: renderer.engine, isLightTheme: !effectiveIsDarkMode)
+        BayaanAnalytics.track(.shareCreated(url: urlString))
 
         #if os(iOS)
         // Exact `shareUtils.ts:130-131` iOS parity: share ONLY `[url]` (so iOS fetches rich preview without duplicating text).
         dismissAfterShare = true
         if let url = URL(string: urlString) {
-            shareActivityItems = [url]
+            sharePayload = SharePayload(items: [url])
         } else {
-            shareActivityItems = [urlString]
+            sharePayload = SharePayload(items: [urlString])
         }
-        showActivitySheet = true
         #else
         statusMessage = urlString
         onDone?()
@@ -687,6 +673,11 @@ public struct ShareCardSheetView: View {
 }
 
 #if os(iOS)
+private struct SharePayload: Identifiable {
+    let id = UUID()
+    let items: [Any]
+}
+
 private struct ShareActivitySheet: UIViewControllerRepresentable {
     let items: [Any]
 

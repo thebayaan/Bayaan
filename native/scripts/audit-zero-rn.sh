@@ -130,7 +130,7 @@ fi
 
 JS_FILES="$(
   find "${REPO_ROOT}/ios" "${REPO_ROOT}/crates" "${REPO_ROOT}/scripts" \
-    \( -path "*/.build/*" -o -path "*/target/*" -o -path "*/bayaan_data/*" -o -path "*/Bayaan.xcodeproj/xcuserdata/*" -o -path "*/Bayaan.xcodeproj/project.xcworkspace/*" \) -prune -o \
+    \( -path "*/.build/*" -o -path "*/DerivedData/*" -o -path "*/target/*" -o -path "*/bayaan_data/*" -o -path "*/Bayaan.xcodeproj/xcuserdata/*" -o -path "*/Bayaan.xcodeproj/project.xcworkspace/*" \) -prune -o \
     -name "*.js" -print | sort
 )"
 
@@ -180,6 +180,15 @@ fi
 echo ""
 echo "[3/5] Auditing source Info.plist and .entitlements files..."
 
+# plutil ships with macOS only; python3 parses the same files on Linux and CI.
+lint_plist() {
+  if command -v plutil >/dev/null 2>&1; then
+    plutil -lint "$1"
+  else
+    python3 -c 'import plistlib, sys; plistlib.load(open(sys.argv[1], "rb"))' "$1"
+  fi
+}
+
 for plist_file in \
   "${REPO_ROOT}/ios/BayaanApp/Info.plist" \
   "${REPO_ROOT}/ios/BayaanWidgets/Info.plist" \
@@ -188,13 +197,14 @@ for plist_file in \
   "${REPO_ROOT}/ios/BayaanWidgets/BayaanWidgets.entitlements" \
   "${REPO_ROOT}/ios/ShareExtension/ShareExtension.entitlements" \
   "${REPO_ROOT}/ios/BayaanApp/PrivacyInfo.xcprivacy" \
+  "${REPO_ROOT}/ios/BayaanWidgets/PrivacyInfo.xcprivacy" \
   "${REPO_ROOT}/ios/ShareExtension/PrivacyInfo.xcprivacy"; do
   if [[ ! -f "${plist_file}" ]]; then
     fail "Missing required plist/entitlements/privacy file: ${plist_file}"
-  elif plutil -lint "${plist_file}" >/dev/null 2>&1; then
-    pass "plutil -lint OK: ${plist_file#${REPO_ROOT}/}"
+  elif lint_plist "${plist_file}" >/dev/null 2>&1; then
+    pass "Valid plist: ${plist_file#${REPO_ROOT}/}"
   else
-    fail "plutil -lint failed: ${plist_file#${REPO_ROOT}/}"
+    fail "Invalid plist: ${plist_file#${REPO_ROOT}/}"
   fi
 done
 
@@ -242,12 +252,15 @@ if "CPTemplateApplicationSceneSessionRoleApplication" not in scene_cfg:
 
 forbidden_app_keys = [
     "EXDevLauncher", "EXUpdatesURL", "EXUpdatesEnabled", "EXUpdatesRuntimeVersion",
-    "RCTNewArchEnabled", "RCTMetroPort", "NSPhotoLibraryAddUsageDescription",
-    "NSPhotoLibraryUsageDescription",
+    "RCTNewArchEnabled", "RCTMetroPort", "NSPhotoLibraryUsageDescription",
 ]
 for k in forbidden_app_keys:
     if k in app_plist:
         errors.append(f"BayaanApp/Info.plist contains forbidden key: {k}")
+
+# iOS ends the app when Save Image is tapped in the share sheet without this text.
+if not app_plist.get("NSPhotoLibraryAddUsageDescription"):
+    errors.append("BayaanApp/Info.plist missing NSPhotoLibraryAddUsageDescription")
 
 bonjour = app_plist.get("NSBonjourServices", [])
 if any("expo" in str(s).lower() for s in bonjour):
@@ -330,7 +343,7 @@ EXPO_ENV_HITS="$(
     "${REPO_ROOT}/ios/BayaanWidgets" \
     "${REPO_ROOT}/ios/ShareExtension" \
     "${REPO_ROOT}/ios/Sources" \
-    --exclude-dir="bayaan_data" | grep -vE ":[[:space:]]*(//|/\*|\*)" || true
+    --exclude-dir="bayaan_data" | grep -vE "^[^:]+:[0-9]+:[[:space:]]*(//|/\*|\*)" || true
 )"
 
 if [[ -z "${EXPO_ENV_HITS}" ]]; then
@@ -414,10 +427,12 @@ if app_plist.get("BayaanAppGroup") != "group.com.bayaan.app":
 for forbidden in [
     "EXDevLauncher", "EXUpdatesURL", "EXUpdatesEnabled", "EXUpdatesRuntimeVersion",
     "RCTNewArchEnabled", "RCTMetroPort",
-    "NSPhotoLibraryAddUsageDescription", "NSPhotoLibraryUsageDescription",
+    "NSPhotoLibraryUsageDescription",
 ]:
     if forbidden in app_plist:
         errors.append(f"Compiled Bayaan.app Info.plist contains forbidden key: {forbidden}")
+if not app_plist.get("NSPhotoLibraryAddUsageDescription"):
+    errors.append("Compiled Bayaan.app Info.plist missing NSPhotoLibraryAddUsageDescription")
 
 bonjour = app_plist.get("NSBonjourServices", [])
 if any("expo" in str(s).lower() for s in bonjour):
@@ -451,6 +466,8 @@ if not (app / "PrivacyInfo.xcprivacy").is_file():
     errors.append("Bayaan.app missing PrivacyInfo.xcprivacy")
 if not (app / "PlugIns/BayaanShareExtension.appex/PrivacyInfo.xcprivacy").is_file():
     errors.append("BayaanShareExtension.appex missing PrivacyInfo.xcprivacy")
+if not (app / "PlugIns/BayaanWidgets.appex/PrivacyInfo.xcprivacy").is_file():
+    errors.append("BayaanWidgets.appex missing PrivacyInfo.xcprivacy")
 
 if errors:
     for e in errors:
@@ -537,12 +554,20 @@ PY
       echo "${BUNDLE_JS_FILES}" >&2
     fi
 
-    # Required legal license texts bundled alongside followerConstants.npl.json (`F-TL-06`)
-    for req_license in "NPL-1.2.txt" "quran-asr-small-MIT.txt"; do
-      if [[ -s "${APP_PATH}/bayaan_data/licenses/${req_license}" ]]; then
-        pass "Bundled legal license present: bayaan_data/licenses/${req_license}"
+    # Every notice stage-ios-assets.sh requires must reach the bundle unchanged (`F-TL-06`)
+    for req_license in \
+      "GPL-3.0.txt" \
+      "NPL-1.2.txt" \
+      "NoorBayan-Quranic-MIT.txt" \
+      "quran-asr-small-MIT.txt" \
+      "quranic-arabic-corpus-notice.txt"; do
+      bundled_license="${APP_PATH}/bayaan_data/licenses/${req_license}"
+      if [[ ! -s "${bundled_license}" ]]; then
+        fail "Missing required legal license in bundle: ${bundled_license}"
+      elif cmp -s "${REPO_ROOT}/licenses/${req_license}" "${bundled_license}"; then
+        pass "Bundled legal license matches the repository copy: bayaan_data/licenses/${req_license}"
       else
-        fail "Missing required legal license in bundle: ${APP_PATH}/bayaan_data/licenses/${req_license}"
+        fail "Bundled legal license differs from licenses/${req_license}: ${bundled_license}"
       fi
     done
 

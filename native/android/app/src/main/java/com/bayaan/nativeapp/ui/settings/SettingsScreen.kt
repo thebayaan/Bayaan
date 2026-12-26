@@ -2,7 +2,6 @@ package com.bayaan.nativeapp.ui.settings
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -24,7 +23,12 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.SnapshotStateList
+import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
@@ -35,17 +39,19 @@ import com.bayaan.core.ffi.BayaanEngine
 import com.bayaan.core.ffi.FfiExternalLinkKind
 import com.bayaan.core.ffi.FfiSettingsSplitNavAction
 import com.bayaan.core.ffi.FfiWhatsNewPageSpec
-import com.bayaan.core.models.ReadingThemeMode
 import com.bayaan.nativeapp.analytics.BayaanAnalyticsCoordinator
 import com.bayaan.nativeapp.core.BayaanApplication
 import com.bayaan.nativeapp.core.BayaanRepository
 import com.bayaan.nativeapp.core.model.LanguageCode
 import com.bayaan.nativeapp.i18n.BayaanLocalizationController
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
+import com.bayaan.nativeapp.migration.AndroidMigrationRequirement
+import com.bayaan.nativeapp.migration.AndroidUpgradeMigrator
 import com.bayaan.nativeapp.ui.components.LocalFloatingChromeBottomPadding
 import com.bayaan.nativeapp.ui.components.TabletLayout
 import com.bayaan.nativeapp.ui.resilience.PlayReviewHelper
 import com.bayaan.nativeapp.ui.theme.Bayaan
+import com.bayaan.nativeapp.ui.theme.RealDensity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -67,6 +73,7 @@ fun SettingsScreen(
     localizationController: BayaanLocalizationController? = null,
     analyticsCoordinator: BayaanAnalyticsCoordinator? = null,
     initialRoute: String? = null,
+    upgradeMigrator: AndroidUpgradeMigrator? = null,
 ) {
     val context = LocalContext.current
     val app = context.applicationContext as? BayaanApplication
@@ -89,12 +96,12 @@ fun SettingsScreen(
     val resolvedEngine = engine ?: bridge.engineOrNull() ?: app?.nativeEngine?.engine
     val resolvedDownloads = downloads ?: app?.downloadsController
     val resolvedMigrationRunner = migrationRunner ?: app?.legacyMigrationRunner
+    val resolvedUpgradeMigrator = upgradeMigrator ?: app?.upgradeMigrator
     val resolvedLocalization = localizationController ?: app?.localizationController
     val resolvedAnalytics = analyticsCoordinator ?: app?.analyticsCoordinator
 
     val strings = LocalBayaanStrings.current
     val settings by bridge.state.collectAsState()
-    val systemDark = isSystemInDarkTheme()
     val scope = rememberCoroutineScope()
 
     val aboutMeta = remember(resolvedEngine) {
@@ -106,17 +113,11 @@ fun SettingsScreen(
     val canRateApp = remember(resolvedEngine) { PlayReviewHelper.canOpenStoreForReview(resolvedEngine) }
 
     var showMigrationRow by remember { mutableStateOf(false) }
-    LaunchedEffect(resolvedMigrationRunner, context) {
-        val runner = resolvedMigrationRunner
-        val hasLegacy = if (runner != null) {
-            withContext(Dispatchers.IO) {
-                val paths = LegacyInventory.buildAndroidMigrationPaths(context)
-                runner.hasLegacyData(paths) || runner.isCompleted()
-            }
-        } else {
-            false
-        }
-        showMigrationRow = hasLegacy
+    LaunchedEffect(resolvedUpgradeMigrator, resolvedMigrationRunner) {
+        // The same rule as the startup upgrade, so the row and the upgrade screen agree.
+        val isRequired = runCatching { resolvedUpgradeMigrator?.evaluateRequirement() }
+            .getOrNull() is AndroidMigrationRequirement.Required
+        showMigrationRow = isRequired || resolvedMigrationRunner?.isCompleted() == true
     }
 
     // Optional replayed WhatsNewModal triggered from WhatsNewPage
@@ -125,7 +126,14 @@ fun SettingsScreen(
     // Unified navigation stack preserved across orientation / foldable 900dp transitions:
     // - Empty when on Hub in single-pane mode (renders defaultSplitRoute in 2-pane split mode).
     // - Preserves open subpage (and nested `[mushaf-settings, reading-theme]`) across layout changes.
-    val navStack = remember(initialRoute) {
+    // - Saved, so the open page is still there after switching tabs.
+    val navStack = rememberSaveable(
+        initialRoute,
+        saver = listSaver<SnapshotStateList<String>, String>(
+            save = { it.toList() },
+            restore = { it.toMutableStateList() },
+        ),
+    ) {
         mutableStateListOf<String>().apply {
             val start = initialRoute?.takeIf { it.isNotBlank() }
             if (start == SettingsRoutes.READING_THEME) {
@@ -137,34 +145,10 @@ fun SettingsScreen(
         }
     }
 
+    // Only the mode changes; each mode keeps the reading theme saved for it (`ThemePicker.tsx`).
     fun selectAppearanceMode(mode: AppearanceMode) {
-        val wantDarkNow = when (settings.appearanceMode) {
-            AppearanceMode.SYSTEM -> systemDark
-            AppearanceMode.LIGHT -> false
-            AppearanceMode.DARK -> true
-        }
-        val wantDarkAfter = when (mode) {
-            AppearanceMode.SYSTEM -> systemDark
-            AppearanceMode.LIGHT -> false
-            AppearanceMode.DARK -> true
-        }
-        val currentActiveId = settings.activeThemeId(wantDarkNow)
-        val switched = runCatching {
-            resolvedEngine?.switchReadingThemeMode(
-                currentId = currentActiveId,
-                targetMode = if (wantDarkAfter) ReadingThemeMode.DARK else ReadingThemeMode.LIGHT,
-            )
-        }.getOrNull()
-
-        bridge.update { cur ->
-            val updatedLight = if (switched != null && !switched.isDark) switched.id else cur.readingThemeId
-            val updatedDark = if (switched != null && switched.isDark) switched.id else cur.darkReadingThemeId
-            cur.copy(
-                appearanceMode = mode,
-                readingThemeId = updatedLight,
-                darkReadingThemeId = updatedDark,
-            )
-        }
+        if (mode == settings.appearanceMode) return
+        bridge.update { it.copy(appearanceMode = mode) }
     }
 
     fun openExternalLink(kind: FfiExternalLinkKind) {
@@ -177,7 +161,22 @@ fun SettingsScreen(
         resolvedAnalytics?.onConsentChanged(enabled)
     }
 
+    // Keeps each page's scroll position while another one covers it, as RN's native stack does.
+    val pageStates = rememberSaveableStateHolder()
+
+    /** Forgets the state of the pages that left the stack, so they open at the top next time. */
+    fun forgetClosedPages(routes: List<String>) {
+        routes.filter { it !in navStack }.forEach(pageStates::removeState)
+    }
+
+    fun popPage() {
+        val closed = navStack.lastOrNull() ?: return
+        navStack.removeAt(navStack.lastIndex)
+        forgetClosedPages(listOf(closed))
+    }
+
     fun navigateInSplit(targetRoute: String) {
+        val before = navStack.toList().ifEmpty { listOf(defaultSplitRoute) }
         val current = navStack.lastOrNull() ?: defaultSplitRoute
         when (val action = planSplitNavigation(targetRoute, current, resolvedEngine)) {
             FfiSettingsSplitNavAction.None -> Unit
@@ -201,6 +200,7 @@ fun SettingsScreen(
                 navStack.add(action.routeName)
             }
         }
+        if (navStack.isNotEmpty()) forgetClosedPages(before)
     }
 
     fun pushReadingThemeInSplit() {
@@ -296,7 +296,7 @@ fun SettingsScreen(
                 runner = resolvedMigrationRunner,
                 onBack = onBack,
                 hideBackButton = hideBackButton,
-                upgradeMigrator = app?.upgradeMigrator,
+                upgradeMigrator = resolvedUpgradeMigrator,
                 settingsBridge = bridge,
                 analyticsCoordinator = resolvedAnalytics,
                 engine = resolvedEngine,
@@ -315,12 +315,11 @@ fun SettingsScreen(
     val configuration = LocalConfiguration.current
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val windowWidthDp = configuration.screenWidthDp.takeIf { it > 0 } ?: maxWidth.value.toInt()
-        val windowHeightDp = configuration.screenHeightDp.takeIf { it > 0 } ?: maxHeight.value.toInt()
-        val isTablet = TabletLayout.usesSidebar(windowWidthDp, windowHeightDp)
+        val isTablet = TabletLayout.isTablet(configuration)
         val splitActive = isSettingsSplitViewActive(
             widthDp = windowWidthDp,
             engine = resolvedEngine,
-            heightDp = windowHeightDp,
+            isTabletOverride = isTablet,
         )
 
         if (splitActive) {
@@ -329,7 +328,7 @@ fun SettingsScreen(
             val canPopDetail = navStack.size > 1
 
             BackHandler(enabled = canPopDetail) {
-                if (navStack.size > 1) navStack.removeAt(navStack.lastIndex)
+                if (navStack.size > 1) popPage()
             }
 
             SettingsSplitLayout(
@@ -345,71 +344,79 @@ fun SettingsScreen(
                 onOpenExternalLink = ::openExternalLink,
                 onToggleAnalyticsConsent = ::toggleAnalyticsConsent,
                 detailPane = {
-                    RenderSubpage(
-                        route = activeDetailRoute,
-                        // Sibling detail roots hide back button; nested `reading-theme` retains it!
-                        hideBackButton = !canPopDetail,
-                        onBack = {
-                            if (navStack.size > 1) navStack.removeAt(navStack.lastIndex)
-                        },
-                        onPushReadingTheme = ::pushReadingThemeInSplit,
-                    )
+                    pageStates.SaveableStateProvider(activeDetailRoute) {
+                        RenderSubpage(
+                            route = activeDetailRoute,
+                            // Sibling detail roots hide back button; nested `reading-theme` retains it!
+                            hideBackButton = !canPopDetail,
+                            onBack = {
+                                if (navStack.size > 1) popPage()
+                            },
+                            onPushReadingTheme = ::pushReadingThemeInSplit,
+                        )
+                    }
                 },
             )
         } else {
             val currentSinglePaneRoute = navStack.lastOrNull()
             BackHandler(enabled = currentSinglePaneRoute != null) {
-                if (navStack.isNotEmpty()) navStack.removeAt(navStack.lastIndex)
+                popPage()
             }
 
             if (currentSinglePaneRoute != null) {
-                RenderSubpage(
-                    route = currentSinglePaneRoute,
-                    hideBackButton = false,
-                    onBack = {
-                        if (navStack.isNotEmpty()) navStack.removeAt(navStack.lastIndex)
-                    },
-                    onPushReadingTheme = { navStack.add(SettingsRoutes.READING_THEME) },
-                )
-            } else if (isTablet) {
-                // Narrow tablet (`600..899dp`, e.g. portrait tablet): centered `640dp` TabletSettingsList
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(Bayaan.colors.background),
-                    contentAlignment = Alignment.TopCenter,
-                ) {
-                    TabletSettingsListColumn(
-                        isSplitMode = false,
-                        selectedRoute = null,
-                        appearanceMode = settings.appearanceMode,
-                        analyticsConsent = settings.analyticsConsent,
-                        appName = appName,
-                        canRateApp = canRateApp,
-                        showMigrationRow = showMigrationRow,
-                        onSelectAppearanceMode = ::selectAppearanceMode,
-                        onSelectRoute = { route -> navStack.add(route) },
-                        onOpenExternalLink = ::openExternalLink,
-                        onToggleAnalyticsConsent = ::toggleAnalyticsConsent,
-                        modifier = Modifier
-                            .widthIn(max = SettingsTokens.DetailMaxWidth)
-                            .fillMaxWidth()
-                            .fillMaxHeight()
-                            .testTag("settings_hub_phone"),
+                pageStates.SaveableStateProvider(currentSinglePaneRoute) {
+                    RenderSubpage(
+                        route = currentSinglePaneRoute,
+                        hideBackButton = false,
+                        onBack = { popPage() },
+                        onPushReadingTheme = { navStack.add(SettingsRoutes.READING_THEME) },
                     )
                 }
             } else {
-                SettingsHubPhoneContent(
-                    appearanceMode = settings.appearanceMode,
-                    analyticsConsent = settings.analyticsConsent,
-                    appName = appName,
-                    canRateApp = canRateApp,
-                    showMigrationRow = showMigrationRow,
-                    onSelectAppearanceMode = ::selectAppearanceMode,
-                    onNavigate = { route -> navStack.add(route) },
-                    onOpenExternalLink = ::openExternalLink,
-                    onToggleAnalyticsConsent = ::toggleAnalyticsConsent,
-                )
+                pageStates.SaveableStateProvider(HUB_STATE_KEY) {
+                    if (isTablet) {
+                        // Narrow tablet (`600..899dp`, e.g. portrait tablet): centered `640dp` TabletSettingsList
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(Bayaan.colors.background),
+                            contentAlignment = Alignment.TopCenter,
+                        ) {
+                            RealDensity {
+                                TabletSettingsListColumn(
+                                    isSplitMode = false,
+                                    selectedRoute = null,
+                                    appearanceMode = settings.appearanceMode,
+                                    analyticsConsent = settings.analyticsConsent,
+                                    appName = appName,
+                                    canRateApp = canRateApp,
+                                    showMigrationRow = showMigrationRow,
+                                    onSelectAppearanceMode = ::selectAppearanceMode,
+                                    onSelectRoute = { route -> navStack.add(route) },
+                                    onOpenExternalLink = ::openExternalLink,
+                                    onToggleAnalyticsConsent = ::toggleAnalyticsConsent,
+                                    modifier = Modifier
+                                        .widthIn(max = SettingsTokens.DetailMaxWidth)
+                                        .fillMaxWidth()
+                                        .fillMaxHeight()
+                                        .testTag("settings_hub_phone"),
+                                )
+                            }
+                        }
+                    } else {
+                        SettingsHubPhoneContent(
+                            appearanceMode = settings.appearanceMode,
+                            analyticsConsent = settings.analyticsConsent,
+                            appName = appName,
+                            canRateApp = canRateApp,
+                            showMigrationRow = showMigrationRow,
+                            onSelectAppearanceMode = ::selectAppearanceMode,
+                            onNavigate = { route -> navStack.add(route) },
+                            onOpenExternalLink = ::openExternalLink,
+                            onToggleAnalyticsConsent = ::toggleAnalyticsConsent,
+                        )
+                    }
+                }
             }
         }
     }
@@ -422,6 +429,9 @@ fun SettingsScreen(
         )
     }
 }
+
+/** [SettingsScreen]'s saved-state key for the hub; no page route has this name. */
+private const val HUB_STATE_KEY = "settings-hub"
 
 /**
  * Phone Settings Hub matching `develop-ref/app/(tabs)/(d.settings)/index.tsx`:
@@ -461,8 +471,8 @@ internal fun SettingsHubPhoneContent(
         modifier = modifier
             .fillMaxSize()
             .background(colors.background)
-            .statusBarsPadding()
             .verticalScroll(rememberScrollState())
+            .statusBarsPadding()
             .padding(top = 10.dp, bottom = bottomClearance + 28.dp)
             .testTag("settings_hub_phone"),
     ) {

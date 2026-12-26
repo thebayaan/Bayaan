@@ -2,8 +2,11 @@ package com.bayaan.nativeapp.widget
 
 import android.app.AlarmManager
 import android.app.Application
+import android.appwidget.AppWidgetManager
 import android.content.Context
+import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.net.Uri
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
@@ -11,35 +14,44 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.work.ListenableWorker
 import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.testing.WorkManagerTestInitHelper
+import com.bayaan.core.ffi.FfiCustomReciter
 import com.bayaan.core.ffi.FfiPlaylistTrack
 import com.bayaan.core.ffi.FfiUserDataDomain
 import com.bayaan.core.ffi.FfiUserPlaylist
 import com.bayaan.core.ffi.FfiUserUpload
+import com.bayaan.core.ffi.FfiUserUploadType
 import com.bayaan.core.ffi.FfiWidgetAdhkarPeriodKind
 import com.bayaan.core.ffi.FfiWidgetAdhkarSessionAction
+import com.bayaan.core.ffi.FfiWidgetAdhkarSessionState
 import com.bayaan.core.ffi.FfiWidgetAmbientSound
 import com.bayaan.core.ffi.FfiWidgetCommand
 import com.bayaan.core.ffi.FfiWidgetKind
 import com.bayaan.core.ffi.FfiWidgetSnapshotOptions
 import com.bayaan.core.ffi.studioQcfSurahNameChar
+import com.bayaan.nativeapp.analytics.AnalyticsHttpTransport
+import com.bayaan.nativeapp.analytics.BayaanAnalyticsCoordinator
 import com.bayaan.nativeapp.core.StagedRustTestHarness
+import com.bayaan.nativeapp.data.sync.CatalogSyncService
+import com.bayaan.nativeapp.ui.reciters.ReciterPortraitAssets
 import com.bayaan.nativeapp.ui.uploads.UserUpload
 import com.bayaan.nativeapp.ui.uploads.userRecitationsDir
-import com.bayaan.nativeapp.widget.adhkar.AdhkarReceiver
 import com.bayaan.nativeapp.widget.adhkar.AdhkarSessionActions
-import com.bayaan.nativeapp.widget.ayahoftheday.AyahOfTheDayReceiver
-import com.bayaan.nativeapp.widget.bayaannow.BayaanNowReceiver
+import com.bayaan.nativeapp.widget.adhkar.adhkarLinkPath
+import com.bayaan.nativeapp.widget.adhkar.featuredDhikr
 import com.bayaan.nativeapp.widget.bayaannow.BayaanNowTrackEndWorker
-import com.bayaan.nativeapp.widget.bedtime.BedtimeReceiver
-import com.bayaan.nativeapp.widget.continuelistening.ContinueListeningReceiver
-import com.bayaan.nativeapp.widget.continuereading.ContinueReadingReceiver
-import com.bayaan.nativeapp.widget.libraryshelf.LibraryShelfReceiver
-import com.bayaan.nativeapp.widget.pinnedreciter.PinnedReciterReceiver
-import com.bayaan.nativeapp.widget.quicksurah.QuickSurahReceiver
-import com.bayaan.nativeapp.widget.recentlyplayed.RecentlyPlayedReceiver
-import com.bayaan.nativeapp.widget.spotlight.ReciterSpotlightReceiver
 import com.bayaan.nativeapp.widget.tasbeeh.TasbeehActions
-import com.bayaan.nativeapp.widget.tasbeeh.TasbeehReceiver
+import expo.modules.bayaanwidgets.adhkar.AdhkarReceiver
+import expo.modules.bayaanwidgets.ayahoftheday.AyahOfTheDayReceiver
+import expo.modules.bayaanwidgets.bayaannow.BayaanNowReceiver
+import expo.modules.bayaanwidgets.bedtime.BedtimeReceiver
+import expo.modules.bayaanwidgets.continuelistening.ContinueListeningReceiver
+import expo.modules.bayaanwidgets.continuereading.ContinueReadingReceiver
+import expo.modules.bayaanwidgets.libraryshelf.LibraryShelfReceiver
+import expo.modules.bayaanwidgets.pinnedreciter.PinnedReciterReceiver
+import expo.modules.bayaanwidgets.quicksurah.QuickSurahReceiver
+import expo.modules.bayaanwidgets.recentlyplayed.RecentlyPlayedReceiver
+import expo.modules.bayaanwidgets.spotlight.ReciterSpotlightReceiver
+import expo.modules.bayaanwidgets.tasbeeh.TasbeehReceiver
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
@@ -70,6 +82,9 @@ import org.xmlpull.v1.XmlPullParser
 import java.io.File
 import java.io.FileOutputStream
 import java.util.TimeZone
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 
 /**
@@ -260,7 +275,7 @@ class BayaanWidgetsRustJniRobolectricTest {
             }
             assertTrue("pendingTasbeeh" in classification!!.drainableKeys)
             assertTrue("adhkarSession" in classification.drainableKeys)
-            assertTrue("pendingEvents" in classification.drainableKeys)
+            assertFalse("pendingEvents" in classification.drainableKeys)
 
             // Verify deleteConfigs removes only deleted widget IDs
             WidgetStorage.deleteConfigs(context, intArrayOf(102, 104))
@@ -794,6 +809,85 @@ class BayaanWidgetsRustJniRobolectricTest {
         }
     }
 
+    // @ai-start
+    @Test
+    fun widgetProvidersKeepTheClassNamesPlacedWidgetsWereSavedWith() {
+        val shippedNames = setOf(
+            "expo.modules.bayaanwidgets.continuelistening.ContinueListeningReceiver",
+            "expo.modules.bayaanwidgets.continuereading.ContinueReadingReceiver",
+            "expo.modules.bayaanwidgets.quicksurah.QuickSurahReceiver",
+            "expo.modules.bayaanwidgets.pinnedreciter.PinnedReciterReceiver",
+            "expo.modules.bayaanwidgets.ayahoftheday.AyahOfTheDayReceiver",
+            "expo.modules.bayaanwidgets.tasbeeh.TasbeehReceiver",
+            "expo.modules.bayaanwidgets.recentlyplayed.RecentlyPlayedReceiver",
+            "expo.modules.bayaanwidgets.libraryshelf.LibraryShelfReceiver",
+            "expo.modules.bayaanwidgets.bedtime.BedtimeReceiver",
+            "expo.modules.bayaanwidgets.spotlight.ReciterSpotlightReceiver",
+            "expo.modules.bayaanwidgets.adhkar.AdhkarReceiver",
+            "expo.modules.bayaanwidgets.bayaannow.BayaanNowReceiver",
+        )
+        assertEquals(shippedNames, BayaanWidgetSyncManager.ALL_WIDGET_RECEIVERS.map { it.name }.toSet())
+        // Alarms look their widgets up by the same components.
+        val clockReceivers = MidnightReceiver.PROVIDERS + ContextClockReceiver.TARGETS.map { it.receiver }
+        assertTrue(shippedNames.containsAll(clockReceivers.map { it.name }))
+
+        val registered = context.packageManager.queryBroadcastReceivers(
+            Intent(AppWidgetManager.ACTION_APPWIDGET_UPDATE).setPackage(context.packageName),
+            0,
+        )
+        assertEquals(shippedNames, registered.map { it.activityInfo.name }.toSet())
+    }
+
+    @Test
+    fun snapshotTracksGetTheirSurahCardWithoutAnotherWidgetAskingForIt() {
+        StagedRustTestHarness.openHydratedSession(
+            tempRoot = tempFolder.newFolder("widget_snapshot_artwork"),
+            ioDispatcher = Dispatchers.Unconfined,
+            seedSampleTranslationsAndTafseer = false,
+        ).use { session ->
+            WidgetStorage.artworkDir(context).listFiles()?.forEach { it.delete() }
+            WidgetStorage.clearArtworkRequests(context)
+            val track = JSONObject()
+                .put("surahId", 2)
+                .put("surahName", "Al-Baqarah")
+                .put("reciterId", "reciter-a")
+                .put("reciterName", "Reciter A")
+                .put("isUserUpload", false)
+            val upload = JSONObject(track.toString()).put("surahId", 5).put("isUserUpload", true)
+            WidgetStorage.writeSnapshot(
+                context,
+                JSONObject()
+                    .put("version", WidgetWireModels.SCHEMA_VERSION)
+                    .put("generatedAt", 1_000L)
+                    .put("theme", "system")
+                    .put(
+                        "nowPlaying",
+                        JSONObject()
+                            .put("track", track)
+                            .put("isPlaying", true)
+                            .put("positionSec", 0.0)
+                            .put("durationSec", 100.0)
+                            .put("rate", 1.0),
+                    )
+                    .put("upNext", JSONArray())
+                    .put("recent", JSONArray().put(upload))
+                    .put("defaultReciter", JSONObject.NULL)
+                    .put("reciterRecents", JSONObject())
+                    .put("lastRead", JSONObject.NULL)
+                    .put("tasbeeh", JSONObject())
+                    .toString(),
+            )
+
+            BayaanWidgetSyncManager.requestSnapshotArtwork(context, session.nativeEngine.engine)
+
+            val requests = JSONObject(WidgetStorage.readArtworkRequestsJson(context))
+            val surahIds = requests.getJSONArray("surahIds").let { ids -> (0 until ids.length()).map { ids.getInt(it) } }
+            assertEquals(listOf(1, 2, 18, 36, 56, 67), surahIds)
+            assertEquals("reciter-a", requests.getJSONArray("reciterIds").getString(0))
+        }
+    }
+    // @ai-end
+
     @Test
     fun dhikrTextSanitizerStripsEditorialNotesAndLiveCatalogHasCleanArabic() {
         assertEquals(
@@ -827,6 +921,294 @@ class BayaanWidgetsRustJniRobolectricTest {
             }
         }
     }
+
+    // @ai-start
+    @Test
+    fun adhkarCardsHaveTheirTextAndTheSmallWidgetRotatesTheFeaturedOnes() {
+        assertEquals(
+            "قُلْ هُوَ اللَّهُ أَحَدٌ قُلْ أَعُوذُ بِرَبِّ الْفَلَقِ",
+            WidgetDhikrText.sessionDhikrText("(قُلْ هُوَ اللَّهُ أَحَدٌ) (قُلْ أَعُوذُ بِرَبِّ الْفَلَقِ)."),
+        )
+        assertEquals("ا ب", WidgetDhikrText.cleanDhikrArabic("(ا) (ب)"))
+
+        StagedRustTestHarness.openHydratedSession(
+            tempRoot = tempFolder.newFolder("widget_adhkar_cards"),
+            ioDispatcher = Dispatchers.Unconfined,
+            seedSampleTranslationsAndTafseer = false,
+        ).use { session ->
+            val engine = session.nativeEngine.engine
+            for (period in FfiWidgetAdhkarPeriodKind.entries) {
+                val data = WidgetEngineGateway.adhkarPeriodData(context, period, engine)!!
+                for (item in data.items) {
+                    assertTrue("Dhikr ${item.id} has no text", item.mediumText.isNotBlank() && item.largeText.isNotBlank())
+                }
+                assertFalse("Dhikr 84 fits the large card", data.items.first { it.id == "84" }.largeCut)
+                assertTrue(data.featuredIds.isNotEmpty())
+                assertEquals(data, WidgetEngineGateway.storedAdhkarPeriodData(context, period))
+
+                // 23:30 and 00:30 in Riyadh are the same day in UTC.
+                val riyadh = TimeZone.getTimeZone("Asia/Riyadh")
+                val lateEveningMs = WidgetClock.nextLocalMidnightMs(morningFridayMs, riyadh) - 30L * 60_000L
+                val picks = (0L..data.featuredIds.size).map {
+                    featuredDhikr(data, lateEveningMs + it * 86_400_000L, riyadh).id
+                }
+                assertEquals(data.featuredIds.toSet(), picks.toSet())
+                assertEquals(picks[1], featuredDhikr(data, lateEveningMs + 60L * 60_000L, riyadh).id)
+            }
+        }
+    }
+
+    @Test
+    fun simultaneousTasbeehTapsAreAllCounted() {
+        val taps = List(4) {
+            Thread {
+                repeat(50) { WidgetEngineGateway.appendPendingTasbeeh(context, "91", "2026-12-11", reset = false, engine = null) }
+            }
+        }
+        taps.forEach { it.start() }
+        taps.forEach { it.join() }
+        assertEquals(
+            200,
+            WidgetEngineGateway.tasbeehDisplayCount(
+                context = context,
+                snapshotEntry = null,
+                pendingJson = WidgetStorage.readPendingTasbeehJson(context),
+                dhikrId = "91",
+                todayYmd = "2026-12-11",
+                engine = null,
+            ),
+        )
+    }
+
+    @Test
+    fun tapsOfAFailedDrainAreKeptTogetherWithNewerOnes() {
+        val day = "2026-12-11"
+        fun tap() = WidgetEngineGateway.appendPendingTasbeeh(context, "91", day, reset = false, engine = null)
+        fun count() = WidgetEngineGateway.tasbeehDisplayCount(
+            context = context,
+            snapshotEntry = null,
+            pendingJson = WidgetStorage.readPendingTasbeehJson(context),
+            dhikrId = "91",
+            todayYmd = day,
+            engine = null,
+        )
+        repeat(3) { tap() }
+        val failed = WidgetStorage.takePendingTasbeeh(context)!!
+        tap()
+        WidgetStorage.restorePendingTasbeeh(context, failed)
+        assertEquals(4, count())
+
+        val failedAgain = WidgetStorage.takePendingTasbeeh(context)!!
+        WidgetStorage.restorePendingTasbeeh(context, failedAgain)
+        assertEquals(4, count())
+    }
+
+    @Test
+    fun glanceSessionsRebuildOnlyStaleDataAndNotOnTheirOwnThread() = runBlocking {
+        StagedRustTestHarness.openHydratedSession(
+            tempRoot = tempFolder.newFolder("widget_stale_refresh"),
+            ioDispatcher = Dispatchers.Unconfined,
+            seedSampleTranslationsAndTafseer = false,
+        ).use { session ->
+            val engine = session.nativeEngine.engine
+            val rebuildThread = AtomicReference<Thread?>(null)
+            WidgetEngineLocator.setEngineProviderForTesting {
+                rebuildThread.set(Thread.currentThread())
+                engine
+            }
+
+            WidgetEngineGateway.refreshSnapshotIfStale(context, morningFridayMs)
+            assertNotNull(WidgetStorage.readSnapshot(context))
+            assertNotNull(rebuildThread.get())
+            assertFalse(rebuildThread.get() === Thread.currentThread())
+
+            rebuildThread.set(null)
+            WidgetEngineGateway.refreshSnapshotIfStale(context, morningFridayMs + 5_000L)
+            assertNull("A snapshot written by the sync is used as it is", rebuildThread.get())
+
+            WidgetEngineGateway.refreshSnapshotIfStale(context, morningFridayMs + 600_000L)
+            assertNotNull(rebuildThread.get())
+        }
+    }
+
+    @Test
+    fun adhkarSessionsFinishedInTheOldAppAreTakenOnce() {
+        StagedRustTestHarness.openHydratedSession(
+            tempRoot = tempFolder.newFolder("widget_migrated_events"),
+            ioDispatcher = Dispatchers.Unconfined,
+            seedSampleTranslationsAndTafseer = false,
+        ).use { session ->
+            val engine = session.nativeEngine.engine
+            val key = "widgets.drained_pending_events"
+            engine.setPreference(
+                key,
+                """[{"name":"adhkar_session_completed","props":{"category":"morning-adhkar"},"completedAtMs":5}]""",
+                1L,
+            )
+            assertEquals(
+                listOf("adhkar_session_completed"),
+                BayaanWidgetSyncManager.takeMigratedEvents(context, engine).map { it.name },
+            )
+            assertTrue(BayaanWidgetSyncManager.takeMigratedEvents(context, engine).isEmpty())
+            assertEquals("[]", engine.getPreference(key))
+        }
+    }
+
+    @Test
+    fun overlappingSyncsTakeAMigratedEventOnce() {
+        StagedRustTestHarness.openHydratedSession(
+            tempRoot = tempFolder.newFolder("widget_migrated_events_race"),
+            ioDispatcher = Dispatchers.Unconfined,
+            seedSampleTranslationsAndTafseer = false,
+        ).use { session ->
+            val engine = session.nativeEngine.engine
+            repeat(20) {
+                engine.setPreference(
+                    "widgets.drained_pending_events",
+                    """[{"name":"adhkar_session_completed","props":{},"completedAtMs":5}]""",
+                    1L,
+                )
+                val taken = AtomicInteger()
+                val start = CountDownLatch(1)
+                val syncs = List(4) {
+                    Thread {
+                        start.await()
+                        taken.addAndGet(BayaanWidgetSyncManager.takeMigratedEvents(context, engine).size)
+                    }
+                }
+                syncs.forEach { it.start() }
+                start.countDown()
+                syncs.forEach { it.join() }
+                assertEquals(1, taken.get())
+            }
+        }
+    }
+
+    @Test
+    fun finishedAdhkarSessionsWaitUntilTheConsentIsKnown() {
+        StagedRustTestHarness.openHydratedSession(
+            tempRoot = tempFolder.newFolder("widget_events_consent"),
+            ioDispatcher = Dispatchers.Unconfined,
+            seedSampleTranslationsAndTafseer = false,
+        ).use { session ->
+            val engine = session.nativeEngine.engine
+            val sent = CopyOnWriteArrayList<String>()
+            val event = """{"name":"adhkar_session_completed","props":{"category":"%s"},"completedAtMs":5}"""
+            WidgetStorage.addPendingEvent(context, JSONObject(event.format("queued-one")))
+            engine.setPreference("widgets.drained_pending_events", "[${event.format("migrated-one")}]", 1L)
+
+            BayaanAnalyticsCoordinator(
+                engineProvider = { engine },
+                buildAnalyticsEnabled = true,
+                environment = "production",
+                postHogApiKey = "phc_test",
+                transport = AnalyticsHttpTransport { _, _, _, body ->
+                    sent += String(body, Charsets.UTF_8)
+                    200
+                },
+                ioDispatcher = Dispatchers.Unconfined,
+                enablePeriodicPostHogFlush = false,
+            ).use { analytics ->
+                BayaanWidgetSyncManager.reportPendingEvents(context, analytics, engine)
+                assertTrue("[]" != engine.getPreference("widgets.drained_pending_events"))
+
+                analytics.onConsentChanged(true)
+                BayaanWidgetSyncManager.reportPendingEvents(context, analytics, engine)
+                analytics.flush()
+            }
+            val body = sent.joinToString()
+            assertTrue(body, "queued-one" in body && "migrated-one" in body)
+            assertEquals("[]", engine.getPreference("widgets.drained_pending_events"))
+            assertEquals("[]", WidgetStorage.takePendingEvents(context))
+        }
+    }
+
+    @Test
+    fun adhkarWidgetOpensTheListAtTheDhikrOnItsCard() {
+        fun item(id: String) = WidgetSessionDhikrItem(
+            id = id,
+            arabic = "",
+            translation = null,
+            repeatCount = 1,
+            audioFile = null,
+            mediumText = "",
+            mediumCut = false,
+            largeText = "",
+            largeCut = false,
+        )
+        val data = WidgetAdhkarPeriodView(
+            period = FfiWidgetAdhkarPeriodKind.MORNING,
+            superId = "morning-adhkar",
+            title = "",
+            arabicTitle = "",
+            items = listOf(item("75"), item("76"), item("77")),
+            featuredIds = emptyList(),
+        )
+        fun link(index: Int, completed: Boolean = false) = adhkarLinkPath(
+            data,
+            FfiWidgetAdhkarSessionState(
+                period = FfiWidgetAdhkarPeriodKind.MORNING,
+                day = "2026-12-11",
+                index = index.toUInt(),
+                remaining = 1u,
+                completed = completed,
+                startedAtMs = 1L,
+            ),
+        )
+        assertEquals("adhkar/morning-adhkar", link(0))
+        assertEquals("adhkar/morning-adhkar?dhikr=76", link(1))
+        assertEquals("adhkar/morning-adhkar", link(2, completed = true))
+        assertEquals("adhkar/morning-adhkar", link(3))
+    }
+
+    @Test
+    fun pinnedReciterOfTheOldAppStaysUntilTheLiveCatalogueIsDownloaded() {
+        StagedRustTestHarness.openHydratedSession(
+            tempRoot = tempFolder.newFolder("widget_carried_reciters"),
+            ioDispatcher = Dispatchers.Unconfined,
+            seedSampleTranslationsAndTafseer = false,
+        ).use { session ->
+            val engine = session.nativeEngine.engine
+            val config = PinnedReciterConfig(reciterId = "api-only")
+            WidgetStorage.writeConfig(context, 102, WidgetConfigJson.encode(config))
+            val oldCatalog = """{"version":1,"reciters":[
+                {"id":"api-only","name":"New Reciter","artworkFile":"reciter-api-only.jpg"},
+                {"id":"not-chosen","name":"Other Reciter","artworkFile":"reciter-not-chosen.jpg"}
+            ],"adhkar":[]}"""
+            WidgetStorage.writeCatalog(context, oldCatalog)
+
+            fun refreshedState(): PinnedReciterViewState {
+                assertNotNull(WidgetEngineGateway.refreshSnapshotFromEngine(context, engine, morningFridayMs, utcTz))
+                return WidgetWireModels.projectPinnedReciter(
+                    config = config,
+                    catalog = WidgetStorage.readCatalog(context),
+                    snapshot = WidgetStorage.readSnapshot(context),
+                )
+            }
+
+            repeat(2) {
+                val state = refreshedState()
+                assertEquals("New Reciter", (state as? PinnedReciterViewState.Ready)?.name)
+            }
+            val reciterIds = WidgetStorage.readCatalog(context)!!.reciters.map { it.id }
+            assertEquals(1, reciterIds.count { it == "api-only" })
+            assertFalse("not-chosen" in reciterIds)
+            assertTrue(reciterIds.size > 1)
+
+            val liveCatalogue = CatalogSyncService.cacheFile(context)
+            liveCatalogue.writeText("[]")
+            try {
+                assertEquals(PinnedReciterViewState.Unavailable, refreshedState())
+            } finally {
+                liveCatalogue.delete()
+            }
+
+            // The killswitch deletes the live catalogue: what this app wrote from it is not kept.
+            WidgetStorage.writeCatalog(context, oldCatalog)
+            assertEquals(PinnedReciterViewState.Unavailable, refreshedState())
+        }
+    }
+    // @ai-end
 
     @Test
     fun artworkStoreEnforcesHttpsAndPathSafetyAndSyncManagerDrainsArtworkRequests() {
@@ -928,6 +1310,43 @@ class BayaanWidgetsRustJniRobolectricTest {
         }
     }
 
+    // @ai-start
+    @Test
+    fun reciterWithoutACatalogueImageGetsTheBundledPortrait() {
+        StagedRustTestHarness.openHydratedSession(
+            tempRoot = tempFolder.newFolder("widget_bundled_portrait"),
+            ioDispatcher = Dispatchers.Unconfined,
+            seedSampleTranslationsAndTafseer = false,
+        ).use { session ->
+            val engine = session.nativeEngine.engine
+            BayaanWidgetSyncManager.clearArtworkBackoffForTest()
+            WidgetStorage.artworkDir(context).listFiles()?.forEach { it.delete() }
+            WidgetStorage.clearArtworkRequests(context)
+
+            val reciter = engine.searchReciters(null, null, null, false).first { it.imageUrl.isNullOrBlank() }
+            val portraits = File(context.filesDir, "bayaan_data/reciter-images").apply { mkdirs() }
+            val key = ReciterPortraitAssets.normalizeReciterImageKey(reciter.name)
+            FileOutputStream(File(portraits, "$key.png")).use { out ->
+                Bitmap.createBitmap(40, 60, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.PNG, 100, out)
+            }
+            ReciterPortraitAssets.clearCache()
+            try {
+                WidgetStorage.recordArtworkRequests(context, surahIds = emptyList(), reciterIds = listOf(reciter.id))
+
+                assertEquals(1, BayaanWidgetSyncManager.drainArtworkRequests(context, engine))
+
+                val cached = File(WidgetStorage.artworkDir(context), engine.widgetReciterArtworkFilename(reciter.id))
+                val bitmap = requireNotNull(BitmapFactory.decodeFile(cached.absolutePath))
+                assertEquals(300, bitmap.width)
+                assertEquals(300, bitmap.height)
+                assertEquals("{}", WidgetStorage.readArtworkRequestsJson(context))
+            } finally {
+                ReciterPortraitAssets.clearCache()
+            }
+        }
+    }
+    // @ai-end
+
     @Test
     fun widgetCommandActivityResolvesUploadedTracksInLovedAndCustomPlaylists() = runBlocking {
         StagedRustTestHarness.openHydratedSession(
@@ -1010,6 +1429,26 @@ class BayaanWidgetsRustJniRobolectricTest {
                     File(requireNotNull(Uri.parse(lovedTracks.first().url).path)).isFile,
                 )
                 assertEquals("My Al-Mulk Recording", lovedTracks.first().title)
+                // @ai-start
+                assertEquals(engine.translate("home:home.myRecitations"), lovedTracks.first().artist)
+
+                engine.upsertCustomReciter(
+                    FfiCustomReciter(id = "custom-1", name = "Grandfather", imageUri = null, createdAtMs = 1L),
+                )
+                val stored = engine.listUserUploads().single { it.id == uploadId }
+                engine.upsertUserUpload(
+                    stored.copy(customReciterId = "custom-1", uploadType = FfiUserUploadType.SURAH),
+                )
+                val (tagged, _) = NativeBayaanWidgetCommandDispatcher.resolvePlaylistTracks(
+                    context = context,
+                    playlistId = "loved",
+                    itemId = null,
+                    repository = null,
+                    engine = engine,
+                )
+                assertEquals("Grandfather", tagged.single().artist)
+                assertEquals(engine.surah(67u)?.name, tagged.single().title)
+                // @ai-end
 
                 val (playlistTracks, startIdx) = NativeBayaanWidgetCommandDispatcher.resolvePlaylistTracks(
                     context = context,

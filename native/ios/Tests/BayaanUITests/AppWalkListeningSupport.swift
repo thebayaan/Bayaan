@@ -1,0 +1,236 @@
+// @ai-generated
+import UIKit
+import XCTest
+
+/// What the walks through listening share, on iPhone and iPad.
+extension AppWalkCase {
+    /// Mishary Alafasi: the CI marks verse timings on his Hafs recitation, and he has a second rewayah.
+    func openMishary(rewayah: String = "Hafs") {
+        launch(["-BayaanOpenURL", "bayaan://reciter/mishary-alafasi", "-BayaanLanguage", "en"])
+        see(element("reciter_detail_screen"), "the page of Mishary Alafasi", timeout: 45)
+        chooseReciterTab(rewayah)
+        // The page keeps the order that an earlier flow chose.
+        tap(element("reciter_sort_asc"), "Asc on the reciter's page")
+    }
+
+    func chooseReciterTab(_ rewayah: String) {
+        let tab = app.buttons.matching(
+            NSPredicate(format: "identifier BEGINSWITH 'reciter_tab_' AND label CONTAINS %@", rewayah)
+        ).firstMatch
+        see(tab, "the tab \(rewayah) of the reciter")
+        let bar = element("reciter_rewayat_tab_bar")
+        for _ in 0..<5 where !tab.isHittable {
+            bar.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5))
+                .press(forDuration: 0.05, thenDragTo: bar.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.5)))
+            waitUntil(1) { tab.isHittable }
+        }
+        tab.tap()
+    }
+
+    func surahRow(_ number: Int) -> XCUIElement { element("reciter_surah_row_\(number)") }
+
+    /// The short surahs come first in descending order.
+    func showShortSurahs() {
+        tap(element("reciter_sort_desc"), "Desc on the reciter's page")
+    }
+
+    /// Plays a surah of the reciter on show and returns its name.
+    @discardableResult
+    func play(surah number: Int) -> String {
+        let row = surahRow(number)
+        scrollTo(row, "surah \(number) of the reciter")
+        let name = surahName(ofRow: row.label)
+        for _ in 0..<2 {
+            // The list swallows a tap that comes while it still moves.
+            if row.exists, row.isHittable { row.tap() }
+            if waitUntil(30, { smallPlayer.exists && smallPlayer.label.hasPrefix(name) && smallPlayerButton.label == "Pause" }) {
+                return name
+            }
+        }
+        require(false, "\(name) to play after a tap on its row")
+        return name
+    }
+
+    /// Chooses from the menu of a surah's row.
+    func choose(_ option: String, forSurah number: Int) {
+        let options = element("reciter_surah_row_options_\(number)")
+        scrollTo(options, "the options of surah \(number)")
+        options.tap()
+        tap(menuOption(option), "\(option) in the menu of surah \(number)")
+    }
+
+    /// A row of an open menu or options sheet. The reciter's page has buttons of the same names.
+    func menuOption(_ label: String) -> XCUIElement {
+        app.buttons.matching(
+            NSPredicate(format: "label == %@ AND NOT (identifier BEGINSWITH 'reciter_')", label)
+        ).firstMatch
+    }
+
+    func closeMenu() {
+        // Not in the status bar, whose taps never reach the menu.
+        let behind = app.otherElements["PopoverDismissRegion"].firstMatch
+        for _ in 0..<3 {
+            app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.13)).tap()
+            if waitUntil(3, { !behind.exists }) { return }
+        }
+        require(false, "the menu to close")
+    }
+
+    /// Starts the app three times from a link that plays a surah at once, and times how long it takes to
+    /// answer. Once, an iPad gave no answer for 30 s here; `walk-ios.sh` samples the app when it happens.
+    func walkColdLinks() {
+        for (round, surah) in [18, 36, 67].enumerated() {
+            launch(["-BayaanOpenURL", "bayaan://reciter/mishary-alafasi/\(surah)", "-BayaanLanguage", "en"])
+            see(element("reciter_detail_screen"), "the reciter's page after the link", timeout: 60)
+            var slowest = 0.0
+            for _ in 0..<12 {
+                let asked = Date()
+                _ = smallPlayerButton.exists
+                slowest = max(slowest, Date().timeIntervalSince(asked))
+                waitUntil(1) { false }
+            }
+            note(slowest < 8, "start \(round + 1): the app took \(Int(slowest)) s to answer")
+            require(waitUntil(45) { smallPlayerButton.exists && smallPlayerButton.label == "Pause" }, "surah \(surah) to play from the link")
+            shot("surah-\(surah)")
+        }
+        report()
+    }
+
+    /// Opens Downloads and, when they are of several reciters, the first of them.
+    func openDownloads() {
+        openCollection("downloads")
+        see(element("collection_downloads_screen"), "Downloads")
+        openFirstDownloadedReciter()
+    }
+
+    func openFirstDownloadedReciter() {
+        let group = element(identifierStartsWith: "collection_downloads_reciter_row_")
+        if group.waitForExistence(timeout: 5) { group.tap() }
+    }
+
+    // MARK: - Player
+
+    /// The mini player, or the one in the iPad's sidebar.
+    var smallPlayer: XCUIElement {
+        app.buttons.matching(NSPredicate(
+            format: "identifier IN %@", ["mini_player_expand_button", "tablet_docked_expand_button"]
+        )).firstMatch
+    }
+
+    var smallPlayerButton: XCUIElement {
+        app.buttons.matching(NSPredicate(
+            format: "identifier IN %@", ["mini_player_play_pause_button", "tablet_docked_play_pause_button"]
+        )).firstMatch
+    }
+
+    var playPause: XCUIElement { element("player_play_pause_button") }
+
+    func openPlayer() {
+        tap(smallPlayer, "the small player")
+        see(playPause, "the full player", timeout: 30)
+        require(waitUntil(60) { elapsedSeconds() != nil }, "an elapsed time")
+    }
+
+    func requirePlaying(_ when: String, file: StaticString = #filePath, line: UInt = #line) {
+        guard let start = elapsedSeconds() else { return require(false, "an elapsed time \(when)", file: file, line: line) }
+        let moves = waitUntil(40) { playPause.label == "Pause" && (elapsedSeconds() ?? start) != start }
+        require(moves, "the recitation to play \(when); it stays at \(start) s", file: file, line: line)
+    }
+
+    /// Seconds from the scrubber's "1:02" or "1:02:03".
+    func elapsedSeconds() -> Int? {
+        guard let text = element("player_scrubber").value as? String, !text.isEmpty else { return nil }
+        let parts = text.split(separator: ":").map { Int($0.trimmingCharacters(in: .whitespaces)) }
+        guard parts.count >= 2, !parts.contains(nil) else { return nil }
+        return parts.compactMap { $0 }.reduce(0) { $0 * 60 + $1 }
+    }
+
+    /// The length of the recording on show, from the time played and the time left ("- 1:33" or "-1:33").
+    func lengthSeconds() -> Int? {
+        let left = app.staticTexts.matching(NSPredicate(format: "label MATCHES '- ?[0-9:]+'")).firstMatch
+        guard left.exists, let played = elapsedSeconds() else { return nil }
+        let parts = left.label.filter { $0.isNumber || $0 == ":" }.split(separator: ":").compactMap { Int($0) }
+        return played + parts.reduce(0) { $0 * 60 + $1 }
+    }
+
+    func scrub(to part: CGFloat) {
+        element("player_scrubber").coordinate(withNormalizedOffset: CGVector(dx: part, dy: 0.5)).tap()
+    }
+
+    /// Whether the time jumps back within `timeout`, as at the start of a repeat.
+    func jumpsBack(within timeout: TimeInterval) -> Bool {
+        var last = elapsedSeconds() ?? 0
+        return waitUntil(timeout) {
+            guard let now = elapsedSeconds() else { return false }
+            defer { last = now }
+            return now < last
+        }
+    }
+
+    /// The colour of one point of the screen, given in parts of its width and height, each part 0 to 255.
+    func color(x: CGFloat, y: CGFloat) -> [Int] {
+        guard let image = XCUIScreen.main.screenshot().image.cgImage else { return [] }
+        var pixel = [UInt8](repeating: 0, count: 4)
+        pixel.withUnsafeMutableBytes { bytes in
+            let context = CGContext(
+                data: bytes.baseAddress,
+                width: 1,
+                height: 1,
+                bitsPerComponent: 8,
+                bytesPerRow: 4,
+                space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            )
+            let width = CGFloat(image.width), height = CGFloat(image.height)
+            // The context's origin is at the bottom.
+            context?.draw(image, in: CGRect(x: -width * x, y: -height * (1 - y), width: width, height: height))
+        }
+        return pixel.prefix(3).map(Int.init)
+    }
+
+    // MARK: - Queue
+
+    /// The titles of Up Next, from the top.
+    func upNext() -> [String] {
+        let rows = app.buttons.matching(
+            NSPredicate(format: "identifier MATCHES 'queue_row_[0-9]+'")
+        ).allElementsBoundByIndex
+        return rows.filter(\.exists).map { row in
+            // "112. Al-Ikhlas, Mishary Alafasi · Hafs"
+            let title = row.label.components(separatedBy: ", ").first ?? row.label
+            return title.replacingOccurrences(of: "^[0-9]+\\. ", with: "", options: .regularExpression)
+        }
+    }
+
+    /// Drags a row of Up Next to the top by its handle, as slowly as a finger: at the usual speed it is gone a
+    /// tenth of a second after the row has lifted. By the middle of the row it works too, but not every time.
+    /// Ends 16 points above the middle of the first row (the handle is 8 high), where the row goes before it.
+    func dragToTopOfQueue(row: Int) {
+        let handles = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Reorder'"))
+        see(handles.element(boundBy: row), "the handle of row \(row + 1) in the queue")
+        func point(_ row: Int, _ height: CGFloat) -> XCUICoordinate {
+            handles.element(boundBy: row).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: height))
+        }
+        point(row, 0.5).press(forDuration: 1.2, thenDragTo: point(0, -1.5), withVelocity: .slow, thenHoldForDuration: 0.8)
+    }
+
+    func chooseInQueue(_ option: String, row: Int) {
+        let more = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'queue_row_more_'")).element(boundBy: row)
+        // On a phone the controls lie over the lower rows and would take the tap.
+        let controls = element("player_love_button")
+        if UIDevice.current.userInterfaceIdiom == .phone, controls.exists, more.exists {
+            let window = app.windows.firstMatch
+            for _ in 0..<4 where more.frame.maxY > controls.frame.minY - 24 {
+                window.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.5)).press(
+                    forDuration: 0.05,
+                    thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.38)),
+                    withVelocity: .slow,
+                    thenHoldForDuration: 0.3
+                )
+                waitForStillScreen()
+            }
+        }
+        tap(more, "the options of row \(row + 1) in the queue")
+        tap(menuOption(option), "\(option) in the queue")
+    }
+}

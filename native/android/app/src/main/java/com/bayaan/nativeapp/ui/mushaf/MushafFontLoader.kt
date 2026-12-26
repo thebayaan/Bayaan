@@ -27,7 +27,6 @@ import com.bayaan.nativeapp.data.download.TransferResult
 import java.io.File
 import java.nio.ByteBuffer
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -35,6 +34,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 
@@ -49,7 +50,13 @@ data class DkNativeFontHandle(
     val typeface: AndroidTypeface,
     val platformFont: Any?,
     val sourceKey: String,
-)
+    /** The font with a character for each glyph, below Android 12. */
+    val glyphTypeface: AndroidTypeface? = null,
+) {
+    /** The glyphs Rust shaped can be drawn as they are; else the text is shaped again. */
+    val drawsGlyphs: Boolean
+        get() = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) platformFont is PlatformFont else glyphTypeface != null
+}
 
 /** Loaded QCF V4 per-page typeface handle ready for COLR/CPAL Canvas drawing. */
 @Immutable
@@ -103,7 +110,8 @@ object MushafFontLoader {
     private val ornamentTypefaceCache = LinkedHashMap<String, AndroidTypeface?>(8, 0.75f, true)
     private val qcfTypefaceCache = LinkedHashMap<String, QcfTypefaceHandle>(32, 0.75f, true)
 
-    private val legacySweepTriggered = AtomicBoolean(false)
+    private val legacySweepMutex = Mutex()
+    private var legacySweepDone = false
     private val inFlightDownloads = ConcurrentHashMap<Int, Deferred<File?>>()
     private val prefetchScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -184,13 +192,14 @@ object MushafFontLoader {
 
     /**
      * Sweeps legacy `QCF2\d{3}\.ttf(\.download)?` files once per app session via Rust
-     * `BayaanEngine.qcfSweepLegacyFonts`. Safe to call repeatedly.
+     * `BayaanEngine.qcfSweepLegacyFonts`. Safe to call repeatedly: later callers wait for the first
+     * sweep, which deletes `.part` files, so it never meets a download of its own session.
      */
     suspend fun sweepLegacyQcfFontsOnce(
         context: Context,
         repository: BayaanRepository,
-    ) {
-        if (!legacySweepTriggered.compareAndSet(false, true)) return
+    ): Unit = legacySweepMutex.withLock {
+        if (legacySweepDone) return@withLock
         val appContext = context.applicationContext ?: context
         withContext(Dispatchers.IO) {
             try {
@@ -208,6 +217,7 @@ object MushafFontLoader {
                 Log.w(TAG, "Legacy QCF sweep skipped/failed", err)
             }
         }
+        legacySweepDone = true
     }
 
     /**
@@ -237,6 +247,8 @@ object MushafFontLoader {
             null
         }
         if (cachedPrimary != null && (!needMonoOverlay || primaryVariant == QcfFontVariant.V4_MONO || cachedMono != null)) {
+            recordQcfTypeface(repository, cachedPrimary)
+            cachedMono?.let { recordQcfTypeface(repository, it) }
             return@withContext QcfFontLoadResult.Ready(
                 primary = cachedPrimary,
                 mono = if (primaryVariant == QcfFontVariant.V4_MONO) cachedPrimary else cachedMono,
@@ -333,17 +345,24 @@ object MushafFontLoader {
         rewayah: RewayahId,
         pageNumber: Int = 1,
     ): FontFamily {
-        val cacheKey = when (script) {
-            MushafScript.QCF_V1, MushafScript.QCF_V2 -> "${script.name}:p$pageNumber"
-            else -> "${script.name}:${rewayah.canonicalSlug}"
+        // The IndoPak font lacks marks every other rewayah needs (`getDkFontFamily`).
+        val drawnScript =
+            if (script == MushafScript.INDO_PAK && rewayah != RewayahId.HAFS) MushafScript.MADANI_1421 else script
+        val cacheKey = when (drawnScript) {
+            MushafScript.QCF_V1, MushafScript.QCF_V2 -> "${drawnScript.name}:p$pageNumber"
+            else -> drawnScript.name
         }
         synchronized(cacheLock) {
             composeFontCache[cacheKey]?.let { return it }
         }
 
-        val candidates = candidatePathsFor(script, pageNumber)
+        val candidates = candidatePathsFor(drawnScript, pageNumber)
         val loaded = loadFirstAvailableTypeface(context, candidates)
-        val family = if (loaded != null) FontFamily(Typeface(loaded)) else FontFamily.Serif
+        val family = if (loaded != null) {
+            MarksFont.remember(FontFamily(Typeface(loaded)), drawnScript)
+        } else {
+            FontFamily.Serif
+        }
 
         synchronized(cacheLock) {
             if (composeFontCache.size >= MAX_COMPOSE_FONTS) {
@@ -355,7 +374,10 @@ object MushafFontLoader {
         return family
     }
 
-    /** Loads Uthmani / Scheherazade Arabic reading font for Verse-by-Verse & Study sheets. */
+    /**
+     * Loads the KFGQPC Uthmani font for root and lemma chips. Never for verse text: it lacks the
+     * open tanween marks (U+08F0..U+08F2) of the mushaf's words.
+     */
     fun loadArabicReadingFontFamily(context: Context): FontFamily {
         val appContext = context.applicationContext ?: context
         val cacheKey = "arabic_reading_body"
@@ -618,25 +640,9 @@ object MushafFontLoader {
             byteSize = patchedBytes.size.toLong(),
         )
 
-        val lruOutcome = try {
-            repository.qcfRecordTypefaceLoaded(
-                pageNumber = pageNumber,
-                variant = variant.id,
-                byteSize = handle.byteSize,
-            )
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Throwable) {
-            null
-        }
-
+        recordQcfTypeface(repository, handle)
         val key = qcfCacheKey(pageNumber, variant)
-        val evictedPage = lruOutcome?.evictedPage
-        val evictedVariant = lruOutcome?.evictedVariant
         synchronized(cacheLock) {
-            if (evictedPage != null && evictedVariant != null) {
-                qcfTypefaceCache.remove("p${evictedPage.toInt()}-$evictedVariant")
-            }
             while (qcfTypefaceCache.size >= MAX_QCF_TYPEFACES) {
                 val eldest = qcfTypefaceCache.entries.firstOrNull()?.key ?: break
                 qcfTypefaceCache.remove(eldest)
@@ -644,6 +650,29 @@ object MushafFontLoader {
             qcfTypefaceCache[key] = handle
         }
         return handle
+    }
+
+    /**
+     * Tells Rust's LRU that [handle] was loaded or used again, so that the entry it evicts is the
+     * least recently used one, and drops that entry here.
+     */
+    private fun recordQcfTypeface(repository: BayaanRepository, handle: QcfTypefaceHandle) {
+        val outcome = try {
+            repository.qcfRecordTypefaceLoaded(
+                pageNumber = handle.pageNumber,
+                variant = handle.variant.id,
+                byteSize = handle.byteSize,
+            )
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Throwable) {
+            return
+        }
+        val evictedPage = outcome.evictedPage ?: return
+        val evictedVariant = outcome.evictedVariant ?: return
+        synchronized(cacheLock) {
+            qcfTypefaceCache.remove("p${evictedPage.toInt()}-$evictedVariant")
+        }
     }
 
     private fun createTypefaceFromBytes(
@@ -741,43 +770,44 @@ object MushafFontLoader {
         sourceKey: String,
     ): DkNativeFontHandle? {
         val dataRoot = File(context.filesDir, "bayaan_data")
+        // Rust numbers the glyphs of this one font; by those numbers another font shows other letters.
+        val shapedWith = relativePaths.first().substringAfterLast('/')
         for (rel in relativePaths) {
-            val extractedFile = File(dataRoot, rel)
-            if (extractedFile.isFile && extractedFile.length() > 0L) {
-                val tf = runCatching { AndroidTypeface.createFromFile(extractedFile) }.getOrNull()
-                if (tf != null) {
-                    val pf = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                        buildPlatformFontFromFileApi29(extractedFile)
+            val isShapedWith = rel.substringAfterLast('/') == shapedWith
+            for (file in listOf(File(dataRoot, rel), File(context.filesDir, rel))) {
+                val typeface = FontCopies.fromFile(context, file) ?: continue
+                return DkNativeFontHandle(
+                    typeface = typeface,
+                    platformFont = if (isShapedWith && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        buildPlatformFontFromFileApi29(file)
                     } else {
                         null
-                    }
-                    return DkNativeFontHandle(tf, pf, "$sourceKey:$rel")
-                }
+                    },
+                    sourceKey = "$sourceKey:$rel",
+                    glyphTypeface = if (isShapedWith) glyphTypeface(context, file) else null,
+                )
             }
-            val directFile = File(context.filesDir, rel)
-            if (directFile.isFile && directFile.length() > 0L) {
-                val tf = runCatching { AndroidTypeface.createFromFile(directFile) }.getOrNull()
-                if (tf != null) {
-                    val pf = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                        buildPlatformFontFromFileApi29(directFile)
-                    } else {
-                        null
-                    }
-                    return DkNativeFontHandle(tf, pf, "$sourceKey:$rel")
-                }
-            }
-            val assetTf = runCatching { AndroidTypeface.createFromAsset(context.assets, rel) }.getOrNull()
-            if (assetTf != null) {
-                val pf = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val typeface = FontCopies.fromAsset(context, rel) ?: continue
+            return DkNativeFontHandle(
+                typeface = typeface,
+                platformFont = if (isShapedWith && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     buildPlatformFontFromAssetApi29(context, rel)
                 } else {
                     null
-                }
-                return DkNativeFontHandle(assetTf, pf, "$sourceKey:asset:$rel")
-            }
+                },
+                sourceKey = "$sourceKey:asset:$rel",
+                glyphTypeface = if (isShapedWith) {
+                    FontCopies.assetFile(context, context.assets, rel)?.let { glyphTypeface(context, it) }
+                } else {
+                    null
+                },
+            )
         }
         return null
     }
+
+    private fun glyphTypeface(context: Context, font: File): AndroidTypeface? =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) null else GlyphFont.load(context, font)
 
     @RequiresApi(Build.VERSION_CODES.Q)
     private fun buildPlatformFontFromFileApi29(file: File): PlatformFont? =
@@ -792,21 +822,11 @@ object MushafFontLoader {
         relativePaths: List<String>,
     ): AndroidTypeface? {
         val dataRoot = File(context.filesDir, "bayaan_data")
-        for (rel in relativePaths) {
-            val extractedFile = File(dataRoot, rel)
-            if (extractedFile.isFile && extractedFile.length() > 0L) {
-                val tf = runCatching { AndroidTypeface.createFromFile(extractedFile) }.getOrNull()
-                if (tf != null) return tf
-            }
-            val directFile = File(context.filesDir, rel)
-            if (directFile.isFile && directFile.length() > 0L) {
-                val tf = runCatching { AndroidTypeface.createFromFile(directFile) }.getOrNull()
-                if (tf != null) return tf
-            }
-            val assetTf = runCatching { AndroidTypeface.createFromAsset(context.assets, rel) }.getOrNull()
-            if (assetTf != null) return assetTf
+        return relativePaths.firstNotNullOfOrNull { path ->
+            FontCopies.fromFile(context, File(dataRoot, path))
+                ?: FontCopies.fromFile(context, File(context.filesDir, path))
+                ?: FontCopies.fromAsset(context, path)
         }
-        return null
     }
 
     private fun resolveOkHttpClient(context: Context): OkHttpClient {
@@ -837,12 +857,6 @@ fun rememberMushafFontFamily(
             pageNumber = pageNumber,
         )
     }
-}
-
-@Composable
-fun rememberArabicReadingFontFamily(): FontFamily {
-    val context = LocalContext.current
-    return remember { MushafFontLoader.loadArabicReadingFontFamily(context) }
 }
 
 @Composable

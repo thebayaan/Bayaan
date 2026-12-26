@@ -1,0 +1,12 @@
+{
+  "images" : [
+    {
+      "filename" : "car_icon_reciters.png",
+      "idiom" : "universal"
+    }
+  ],
+  "info" : {
+    "author" : "xcode",
+    "version" : 1
+  }
+}

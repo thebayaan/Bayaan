@@ -1,60 +1,28 @@
 package com.bayaan.nativeapp.ui.adhkar
 
-import com.bayaan.core.ffi.BayaanEngine
 import com.bayaan.core.ffi.FfiAdhkarPlaybackMode
 import com.bayaan.core.ffi.FfiAdhkarPlaybackStatus
-import com.bayaan.core.ffi.FfiMemoryTier
-import com.bayaan.core.ffi.FfiPlayAllButtonState
 import com.bayaan.core.ffi.FfiSuperCategorySection
-import com.bayaan.core.models.AudioSourceKind as FfiAudioSourceKind
-import com.bayaan.core.models.LanguageCode as FfiLanguageCode
 import com.bayaan.nativeapp.core.AudioCommand
-import com.bayaan.nativeapp.core.MiniPlayerState
-import com.bayaan.nativeapp.core.NoOpAudioFocusCoordinator
-import com.bayaan.nativeapp.core.PlayerBridge
-import com.bayaan.nativeapp.core.PlayerUiState
 import com.bayaan.nativeapp.core.StagedRustTestHarness
-import com.bayaan.nativeapp.core.UniFfiBayaanNativeEngine
-import com.bayaan.nativeapp.core.model.AudioSourceKind
-import com.bayaan.nativeapp.core.model.AudioTrack
 import com.bayaan.nativeapp.core.model.LanguageCode
-import com.bayaan.nativeapp.core.model.PlaybackStatus
-import com.bayaan.nativeapp.core.model.RepeatMode
-import com.bayaan.nativeapp.core.model.VerseKey
 import com.bayaan.nativeapp.i18n.BayaanLocalizationController
 import com.bayaan.nativeapp.i18n.UniFfiRustI18nBridge
-import com.bayaan.nativeapp.media.AmbientAudioBackend
-import com.bayaan.nativeapp.media.AmbientAudioMixer
-import com.bayaan.nativeapp.media.BayaanPlaybackController
-import com.bayaan.nativeapp.media.NoOpLockScreenSink
-import com.bayaan.nativeapp.media.PrimaryPlaybackEngine
 import java.io.File
-import java.util.concurrent.atomic.AtomicBoolean
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.async
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.double
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
-import org.junit.rules.TemporaryFolder
 
 /**
  * Authentic live host-JNI verification of the Rust-backed Adhkar & Tasbeeh domain:
@@ -71,101 +39,7 @@ import org.junit.rules.TemporaryFolder
  * - Canonical Rust/iOS RN-v2 migration JSON schemas (`adhkar-settings-v1` & `adhkar-session-v1`)
  * - Multi-segment Arabic Quran block separation & Latin translation/transliteration spacing
  */
-class AdhkarRustJniTest {
-
-    @Rule
-    @JvmField
-    val tempFolder: TemporaryFolder = TemporaryFolder()
-
-    @After
-    fun tearDown() {
-        AdhkarSessionRuntime.clearForTesting()
-    }
-
-    private class RecordingPlayerBridge : PlayerBridge {
-        private val _uiState = MutableStateFlow(PlayerUiState())
-        override val uiState: StateFlow<PlayerUiState> = _uiState.asStateFlow()
-        private val _miniPlayerState = MutableStateFlow(MiniPlayerState())
-        override val miniPlayerState: StateFlow<MiniPlayerState> = _miniPlayerState.asStateFlow()
-        private val _activeVerseKey = MutableStateFlow<VerseKey?>(null)
-        override val activeVerseKey: StateFlow<VerseKey?> = _activeVerseKey.asStateFlow()
-        val commands = mutableListOf<AudioCommand>()
-
-        override fun dispatch(command: AudioCommand) {
-            commands += command
-        }
-
-        fun setState(state: PlayerUiState) {
-            _uiState.value = state
-            _miniPlayerState.value = state.miniPlayer
-            _activeVerseKey.value = state.activeVerseKey
-        }
-    }
-
-    private object TestNoOpAmbientBackend : AmbientAudioBackend {
-        override fun loadAndLoop(uri: String, initialVolume: Float, playWhenReady: Boolean) = Unit
-        override fun setVolume(volume: Float) = Unit
-        override fun pause() = Unit
-        override fun resume() = Unit
-        override fun stop() = Unit
-        override fun release() = Unit
-    }
-
-    private class FakePrimaryPlaybackEngine : PrimaryPlaybackEngine {
-        private var listener: PrimaryPlaybackEngine.Listener? = null
-        override var currentPositionMs: Long = 0L
-        override var durationMs: Long = 30_000L
-        override var isPlaying: Boolean = false
-        var lastLoadedTrack: AudioTrack? = null
-        var stopCount: Int = 0
-
-        override fun loadAndPlay(track: AudioTrack, startPositionMs: Long, autoPlay: Boolean) {
-            lastLoadedTrack = track
-            currentPositionMs = startPositionMs
-            durationMs = 30_000L
-            isPlaying = autoPlay
-        }
-
-        fun emitReady() {
-            listener?.onTrackReady(durationMs)
-        }
-
-        override fun pause() {
-            isPlaying = false
-            listener?.onPlaybackStateChanged(PlaybackStatus.PAUSED, durationMs)
-        }
-
-        override fun resume() {
-            isPlaying = true
-            listener?.onPlaybackStateChanged(PlaybackStatus.PLAYING, durationMs)
-        }
-
-        override fun seekTo(positionMs: Long) {
-            currentPositionMs = positionMs
-        }
-
-        override fun stop() {
-            stopCount += 1
-            isPlaying = false
-            listener?.onPlaybackStateChanged(PlaybackStatus.IDLE, 0L)
-        }
-
-        override fun setPlaybackRate(rate: Float) = Unit
-
-        override fun setListener(listener: PrimaryPlaybackEngine.Listener?) {
-            this.listener = listener
-        }
-
-        override fun release() {
-            isPlaying = false
-            listener = null
-        }
-
-        fun emitTrackEnded() {
-            isPlaying = false
-            listener?.onTrackEnded()
-        }
-    }
+class AdhkarRustJniTest : AdhkarRustJniTestBase() {
 
     @Test
     fun catalogHydratesExact29SuperCategories134Subcategories412ItemsAnd58Illustrations() {
@@ -407,169 +281,6 @@ class AdhkarRustJniTest {
     }
 
     @Test
-    fun playAllSwipeEndedLoadingRecoverySeekAndPerDhikrRepeatIsolation() = runBlocking {
-        val fixedNowMs = 1_760_000_200_000L
-        StagedRustTestHarness.openHydratedSession(
-            tempRoot = tempFolder.newFolder("adhkar_playback_session"),
-            ioDispatcher = Dispatchers.Unconfined,
-            seedSampleTranslationsAndTafseer = false,
-        ).use { session ->
-            val backend = RustAdhkarBackend(session.nativeEngine.engine)
-            val bridge = RecordingPlayerBridge()
-            val store = AdhkarStore(
-                backend = backend,
-                playerBridge = bridge,
-                clockMs = { fixedNowMs },
-                ioDispatcher = Dispatchers.Unconfined,
-            )
-            store.hydrate(LanguageCode.EN, heroSeed = 13L)
-
-            assertEquals(FfiPlayAllButtonState.IDLE, store.playAllButtonState("evening-adhkar"))
-
-            // 1. Start Play-All on evening-adhkar -> dispatches StartAdhkarSession with evening MP3 overrides
-            store.pressPlayAll(listId = "evening-adhkar", isSaved = false, artistLabel = "Adhkar")
-            val startCmd = bridge.commands.filterIsInstance<AudioCommand.StartAdhkarSession>().lastOrNull()
-            assertNotNull("Expected AudioCommand.StartAdhkarSession dispatch", startCmd)
-            assertEquals("evening-adhkar", startCmd!!.categoryId)
-            assertTrue(startCmd.autoPlay)
-            assertTrue(startCmd.items.all { it.track.source == FfiAudioSourceKind.ADHKAR })
-            assertTrue(startCmd.items.any { it.track.url.startsWith("adhkar_evening_") })
-            assertEquals(FfiAdhkarPlaybackMode.ALL, store.state.value.session?.mode)
-            assertEquals(FfiPlayAllButtonState.PLAYING, store.playAllButtonState("evening-adhkar"))
-
-            val firstDhikrId = store.state.value.session!!.items[0].dhikrId
-            val secondDhikrId = store.state.value.session!!.items[1].dhikrId
-            val thirdDhikrId = store.state.value.session!!.items[2].dhikrId
-
-            // Emit PLAYING on Media3 -> transitions LOADING -> PLAYING
-            bridge.setState(
-                PlayerUiState(
-                    activeSource = AudioSourceKind.ADHKAR,
-                    status = PlaybackStatus.PLAYING,
-                    currentTrack = AudioTrack(
-                        id = "adhkar:$firstDhikrId",
-                        source = AudioSourceKind.ADHKAR,
-                        title = "Evening Adhkar",
-                        subtitle = "",
-                        artist = "Adhkar",
-                        url = "adhkar_evening_1.mp3",
-                    ),
-                    positionMs = 4_000L,
-                    durationMs = 20_000L,
-                ),
-            )
-            assertEquals(FfiAdhkarPlaybackStatus.PLAYING, store.state.value.session?.status)
-
-            // 2. Manual swipe during Play-All MUST dispatch StartAdhkarSession with autoPlay = true for swiped dhikr!
-            bridge.commands.clear()
-            store.onSwipedTo("evening-adhkar", thirdDhikrId, artistLabel = "Adhkar")
-            val swipeCmd = bridge.commands.filterIsInstance<AudioCommand.StartAdhkarSession>().lastOrNull()
-            assertNotNull("Swiping during Play-All must dispatch StartAdhkarSession", swipeCmd)
-            assertTrue("Swiping while playing must keep autoPlay = true", swipeCmd!!.autoPlay)
-            assertEquals(thirdDhikrId, store.state.value.session!!.items[store.state.value.session!!.index.toInt()].dhikrId)
-
-            // Switching directly between two PLAYING tracks keeps playerState.status == PLAYING ->
-            // coordinator MUST still deliver PlayStarted without gating on status != prevStatus!
-            bridge.setState(
-                PlayerUiState(
-                    activeSource = AudioSourceKind.ADHKAR,
-                    status = PlaybackStatus.PLAYING,
-                    currentTrack = AudioTrack(
-                        id = "adhkar:$thirdDhikrId",
-                        source = AudioSourceKind.ADHKAR,
-                        title = "Evening Adhkar",
-                        subtitle = "",
-                        artist = "Adhkar",
-                        url = "adhkar_evening_3.mp3",
-                    ),
-                    positionMs = 500L,
-                    durationMs = 20_000L,
-                ),
-            )
-            assertEquals(
-                "LOADING -> PLAYING must complete even when Media3 status stayed PLAYING across tracks",
-                FfiAdhkarPlaybackStatus.PLAYING,
-                store.state.value.session?.status,
-            )
-
-            // 3. Natural track completion (PlaybackStatus.ENDED) must emit TrackEnded and advance Play-All!
-            bridge.commands.clear()
-            bridge.setState(
-                bridge.uiState.value.copy(status = PlaybackStatus.ENDED),
-            )
-            val advanceIndex = store.state.value.session!!.index.toInt()
-            assertTrue("TrackEnded during Play-All must advance index past 2, got $advanceIndex", advanceIndex > 2)
-            assertNotNull(
-                "TrackEnded advancement must dispatch StartAdhkarSession for the next item",
-                bridge.commands.filterIsInstance<AudioCommand.StartAdhkarSession>().lastOrNull(),
-            )
-            val advancedDhikrId = store.state.value.session!!.items[advanceIndex].dhikrId
-            bridge.setState(
-                PlayerUiState(
-                    activeSource = AudioSourceKind.ADHKAR,
-                    status = PlaybackStatus.PLAYING,
-                    currentTrack = AudioTrack(
-                        id = "adhkar:$advancedDhikrId",
-                        source = AudioSourceKind.ADHKAR,
-                        title = "Evening Adhkar",
-                        subtitle = "",
-                        artist = "Adhkar",
-                        url = "adhkar_evening_4.mp3",
-                    ),
-                    positionMs = 1_000L,
-                    durationMs = 20_000L,
-                ),
-            )
-            assertEquals(FfiAdhkarPlaybackStatus.PLAYING, store.state.value.session?.status)
-
-            // 4. Seek persists PositionSaved; pause + swipe while paused cues with autoPlay = false
-            store.seekToMs(8_500L)
-            assertEquals(8.5, store.state.value.session!!.positionSec, 0.05)
-
-            bridge.commands.clear()
-            store.pressPlayAll(listId = "evening-adhkar", isSaved = false, artistLabel = "Adhkar")
-            assertEquals(FfiAdhkarPlaybackStatus.PAUSED, store.state.value.session?.status)
-            assertTrue(bridge.commands.any { it is AudioCommand.Pause })
-
-            bridge.commands.clear()
-            store.onSwipedTo("evening-adhkar", secondDhikrId, artistLabel = "Adhkar")
-            val pausedSwipeCmd = bridge.commands.filterIsInstance<AudioCommand.StartAdhkarSession>().lastOrNull()
-            assertNotNull("Swiping while paused on Adhkar channel must cue target dhikr", pausedSwipeCmd)
-            assertFalse("Swiping while paused must set autoPlay = false", pausedSwipeCmd!!.autoPlay)
-
-            // 5. Stop clears session AND removes `adhkar-session-v1` from UserDb!
-            store.stopSession()
-            assertNull(store.state.value.session)
-            assertNull(backend.getPreference(ADHKAR_SESSION_PREF_KEY))
-
-            // 6. Per-dhikr armed repeat isolation (`R1-BLOCKER-2`): arming card B must NOT affect card A or C!
-            assertFalse(store.isRepeatActive("evening-adhkar", firstDhikrId))
-            assertFalse(store.isRepeatActive("evening-adhkar", secondDhikrId))
-            store.toggleRepeat("evening-adhkar", secondDhikrId)
-            assertTrue(store.isRepeatActive("evening-adhkar", secondDhikrId))
-            assertFalse("Arming repeat on card B must NOT bleed onto card A", store.isRepeatActive("evening-adhkar", firstDhikrId))
-            assertFalse("Arming repeat on card B must NOT bleed onto card C", store.isRepeatActive("evening-adhkar", thirdDhikrId))
-
-            // Pressing Play on armed card B transfers loopSingle = true into Rust session & Media3 RepeatMode.ONE
-            bridge.commands.clear()
-            store.pressCard("evening-adhkar", secondDhikrId, isSaved = false, artistLabel = "Adhkar")
-            assertEquals(FfiAdhkarPlaybackMode.SINGLE, store.state.value.session?.mode)
-            assertTrue(store.state.value.session?.loopSingle == true)
-            assertTrue(store.isRepeatActive("evening-adhkar", secondDhikrId))
-            assertFalse(store.isRepeatActive("evening-adhkar", firstDhikrId))
-            assertTrue(bridge.commands.any { it is AudioCommand.SetRepeatMode && it.mode == RepeatMode.ONE })
-
-            // Toggling repeat on active card B turns loopSingle OFF without affecting other cards
-            bridge.commands.clear()
-            store.toggleRepeat("evening-adhkar", secondDhikrId)
-            assertFalse(store.isRepeatActive("evening-adhkar", secondDhikrId))
-            assertTrue(bridge.commands.any { it is AudioCommand.SetRepeatMode && it.mode == RepeatMode.OFF })
-
-            store.disposeUiMirror()
-        }
-    }
-
-    @Test
     fun rnV2MigratedJsonSchemasDecodeLosslesslyForAdhkarSettingsAndSession() = runBlocking {
         val fixedNowMs = 1_760_000_300_000L
         StagedRustTestHarness.openHydratedSession(
@@ -731,102 +442,6 @@ class AdhkarRustJniTest {
     }
 
     @Test
-    fun liveBayaanPlaybackControllerEndToEndAdhkarLifecycleAndQuranTakeover() = runBlocking {
-        val fixedNowMs = 1_760_000_400_000L
-        StagedRustTestHarness.openHydratedSession(
-            tempRoot = tempFolder.newFolder("adhkar_live_controller"),
-            ioDispatcher = Dispatchers.Unconfined,
-            seedSampleTranslationsAndTafseer = false,
-        ).use { session ->
-            val controllerScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
-            try {
-                val fakeEngine = FakePrimaryPlaybackEngine()
-                val controller = BayaanPlaybackController(
-                    repository = session.repository,
-                    primaryEngine = fakeEngine,
-                    lockScreenSink = NoOpLockScreenSink,
-                    ambientMixer = AmbientAudioMixer(
-                        backend = TestNoOpAmbientBackend,
-                        scope = controllerScope,
-                        fadeDurationMs = 0L,
-                    ),
-                    scope = controllerScope,
-                    audioFocusCoordinator = NoOpAudioFocusCoordinator(),
-                    ioDispatcher = Dispatchers.Unconfined,
-                    clockMs = { fixedNowMs },
-                )
-                val backend = RustAdhkarBackend(session.nativeEngine.engine)
-                val store = AdhkarStore(
-                    backend = backend,
-                    playerBridge = controller,
-                    clockMs = { fixedNowMs },
-                    ioDispatcher = Dispatchers.Unconfined,
-                )
-                store.hydrate(LanguageCode.EN, heroSeed = 21L)
-
-                // Start Play-All on Morning Adhkar via real BayaanPlaybackController
-                store.pressPlayAll("morning-adhkar", isSaved = false, artistLabel = "Adhkar", localizedListTitle = "Morning Adhkar")
-                fakeEngine.emitReady()
-                assertEquals(AudioSourceKind.ADHKAR, controller.uiState.value.activeSource)
-                assertEquals(PlaybackStatus.PLAYING, controller.uiState.value.status)
-                assertEquals(FfiAdhkarPlaybackStatus.PLAYING, store.state.value.session?.status)
-                assertTrue(store.coordinator.isSessionActivelyPlaying())
-
-                // Home summary must strip `adhkar:` prefix and localize title cleanly for Arabic RTL
-                val arSummary = store.coordinator.activeSummaryForHome(isRtl = true, savedLabel = "المحفوظة")
-                assertNotNull(arSummary)
-                assertFalse("Home summary dhikrId must never include adhkar: prefix", arSummary!!.dhikrId.startsWith("adhkar:"))
-                assertTrue("Arabic Home summary must use Arabic super-category title", arSummary.listTitle.any { it in '\u0600'..'\u06FF' })
-
-                // Start Quran playback (MAIN) on the live controller -> Adhkar pauses cleanly via OtherAudioStarted
-                val quranTrack = AudioTrack(
-                    id = "main:alafasy:hafs:1",
-                    source = AudioSourceKind.MAIN,
-                    title = "Al-Fatihah",
-                    subtitle = "Hafs",
-                    artist = "Alafasy",
-                    url = "https://cdn.thebayaan.com/001.mp3",
-                    surah = 1,
-                    reciterId = "alafasy",
-                    rewayahId = "hafs",
-                )
-                controller.dispatchSuspending(
-                    AudioCommand.LoadQueue(AudioSourceKind.MAIN, listOf(quranTrack), startIndex = 0, autoPlay = true),
-                )
-                fakeEngine.emitReady()
-                assertEquals(AudioSourceKind.MAIN, controller.uiState.value.activeSource)
-                assertEquals(PlaybackStatus.PLAYING, controller.uiState.value.status)
-                assertEquals(
-                    "Starting Quran must pause Adhkar session via OtherAudioStarted",
-                    FfiAdhkarPlaybackStatus.PAUSED,
-                    store.state.value.session?.status,
-                )
-                assertFalse(
-                    "Adhkar card must NEVER report isPlaying while Quran MAIN is playing",
-                    store.coordinator.isSessionActivelyPlaying(),
-                )
-
-                // Stopping Adhkar while Quran plays clears `adhkar-session-v1` WITHOUT stopping Quran!
-                val stopsBefore = fakeEngine.stopCount
-                store.stopSession()
-                assertNull(store.state.value.session)
-                assertNull(backend.getPreference(ADHKAR_SESSION_PREF_KEY))
-                assertEquals(
-                    "Stopping dismissed Adhkar session must NEVER stop active Quran playback",
-                    stopsBefore,
-                    fakeEngine.stopCount,
-                )
-                assertEquals(AudioSourceKind.MAIN, controller.uiState.value.activeSource)
-                assertEquals(PlaybackStatus.PLAYING, controller.uiState.value.status)
-
-                store.disposeUiMirror()
-            } finally {
-                controllerScope.cancel()
-            }
-        }
-    }
-
-    @Test
     fun all134SubcategoriesAnd412AdhkarLocalizeToArabicWithZeroEnglishLeaks() {
         StagedRustTestHarness.openHydratedSession(
             tempRoot = tempFolder.newFolder("adhkar_ar_all_short_titles"),
@@ -960,317 +575,52 @@ class AdhkarRustJniTest {
         }
     }
 
+    // @ai-start
     @Test
-    fun transientOpenFastRestoreFailurePreservesPersistedSessionAndConcurrentHydrationNeverClobbers() = runBlocking {
-        val fixedNowMs = 1_760_000_500_000L
-        StagedRustTestHarness.openHydratedSession(
-            tempRoot = tempFolder.newFolder("adhkar_openfast_retry"),
-            ioDispatcher = Dispatchers.Unconfined,
-            seedSampleTranslationsAndTafseer = false,
-        ).use { session ->
-            val realBackend = RustAdhkarBackend(session.nativeEngine.engine)
-            val queue = realBackend.buildPlayAllQueueForSuperCategory("morning-adhkar")
-            val firstItem = queue.items.first()
-            val seededJson = """
-                {
-                  "listId": "morning-adhkar",
-                  "listTitle": "Morning",
-                  "index": 0,
-                  "mode": "all",
-                  "loopSingle": false,
-                  "status": "paused",
-                  "positionSec": 19.5,
-                  "durationSec": 45.0,
-                  "lastActiveAtMs": $fixedNowMs,
-                  "items": [
-                    {
-                      "index": 0,
-                      "dhikrId": "${firstItem.dhikrId}",
-                      "categoryId": "${firstItem.categoryId}",
-                      "audioFile": "${firstItem.audioFile ?: ""}",
-                      "playable": true,
-                      "repeatCount": ${firstItem.repeatCount},
-                      "preview": "Ayat al-Kursi"
-                    }
-                  ]
-                }
-            """.trimIndent()
-            realBackend.setPreference(ADHKAR_SESSION_PREF_KEY, seededJson, fixedNowMs)
-
-            // 1. Simulate Phase 1 `openFast()` throwing DatabaseNotOpen("adhkar.json")
-            val catalogReady = AtomicBoolean(false)
-            val gatedBackend = object : AdhkarBackend by realBackend {
-                override fun listSuperCategories(): List<com.bayaan.core.ffi.FfiAdhkarSuperCategory> {
-                    if (!catalogReady.get()) throw IllegalStateException("DatabaseNotOpen: adhkar.json")
-                    return realBackend.listSuperCategories()
-                }
-
-                override fun restoreSession(
-                    session: com.bayaan.core.ffi.FfiAdhkarPlaybackSession,
-                    tzOffsetSeconds: Int,
-                    nowMs: Long,
-                ): com.bayaan.core.ffi.FfiAdhkarPlaybackSession? {
-                    if (!catalogReady.get()) throw IllegalStateException("DatabaseNotOpen: adhkar.json")
-                    return realBackend.restoreSession(session, tzOffsetSeconds, nowMs)
-                }
+    fun firstTasbeehTapOfANewDayStartsFromZero() {
+        val clock = longArrayOf(localMs(0, 22))
+        withClockedStore("adhkar_midnight_tap", clock) { store, backend, _ ->
+            val ids = store.loadSuperCategory("morning-adhkar")!!.categoryGroups.flatMap { it.adhkar }.map { it.id }
+            for (step in 1..33) {
+                assertEquals(step, store.incrementTasbeeh(ids[0], "morning-adhkar", 33))
             }
+            store.incrementTasbeeh(ids[1], "morning-adhkar", 3)
 
-            val bridge = RecordingPlayerBridge()
-            val coordinator = AdhkarPlaybackCoordinator(
-                backend = gatedBackend,
-                playerBridge = bridge,
-                clockMs = { fixedNowMs },
-                ioDispatcher = Dispatchers.Unconfined,
-            )
-
-            // Phase 1 pre-hydration attempt fails transiently -> MUST NOT delete `adhkar-session-v1`!
-            val firstAttempt = coordinator.hydrateSessionIfNeeded()
-            assertNull(firstAttempt)
-            assertNotNull(
-                "Transient DatabaseNotOpen during openFast MUST NOT delete adhkar-session-v1",
-                realBackend.getPreference(ADHKAR_SESSION_PREF_KEY),
-            )
-            assertTrue(coordinator.categoriesById.value.isEmpty())
-
-            // Phase 2 catalog becomes ready -> retry restores session AND populates all 29 super-categories!
-            catalogReady.set(true)
-            val secondAttempt = coordinator.hydrateSessionIfNeeded()
-            assertNotNull("Retry after catalog hydration must restore persisted session", secondAttempt)
-            assertEquals("morning-adhkar", secondAttempt!!.listId)
-            assertEquals(19.5, secondAttempt.positionSec, 0.01)
-            assertEquals(29, coordinator.categoriesById.value.size)
-
-            // 2. Concurrent hydrateSessionIfNeeded callers must BOTH receive the restored session (never null)
-            //    and AdhkarStore.hydrate() must never clobber coordinator.session!
-            val restoreEntered = CompletableDeferred<Unit>()
-            val allowRestoreComplete = CompletableDeferred<Unit>()
-            val slowBackend = object : AdhkarBackend by realBackend {
-                override fun restoreSession(
-                    session: com.bayaan.core.ffi.FfiAdhkarPlaybackSession,
-                    tzOffsetSeconds: Int,
-                    nowMs: Long,
-                ): com.bayaan.core.ffi.FfiAdhkarPlaybackSession? {
-                    restoreEntered.complete(Unit)
-                    runBlocking { allowRestoreComplete.await() }
-                    return realBackend.restoreSession(session, tzOffsetSeconds, nowMs)
-                }
-            }
-            val bridge2 = RecordingPlayerBridge()
-            val concurrentCoord = AdhkarPlaybackCoordinator(
-                backend = slowBackend,
-                playerBridge = bridge2,
-                clockMs = { fixedNowMs },
-                ioDispatcher = Dispatchers.IO,
-            )
-            val callerA = async(Dispatchers.Default) { concurrentCoord.hydrateSessionIfNeeded() }
-            restoreEntered.await()
-            val callerB = async(Dispatchers.Default) { concurrentCoord.hydrateSessionIfNeeded() }
-            allowRestoreComplete.complete(Unit)
-            val resA = callerA.await()
-            val resB = callerB.await()
-            assertNotNull("First concurrent caller must receive restored session", resA)
-            assertNotNull("Second concurrent caller must await mutex and receive restored session (never null)", resB)
-            assertEquals(resA!!.listId, resB!!.listId)
-
-            val store = AdhkarStore(
-                backend = realBackend,
-                playerBridge = bridge2,
-                clockMs = { fixedNowMs },
-                ioDispatcher = Dispatchers.Unconfined,
-                coordinator = concurrentCoord,
-            )
-            store.hydrate(LanguageCode.EN, heroSeed = 7L)
-            assertNotNull("AdhkarStore.hydrate must preserve restored session", store.state.value.session)
-            assertEquals(19.5, store.state.value.session!!.positionSec, 0.01)
-
-            // Verify off-main Quran passage cache populates on loadSuperCategory (`R2-MINOR-2`)
-            val morningBundle = store.loadSuperCategory("morning-adhkar")
-            assertNotNull(morningBundle)
-            assertTrue("Dhikr #75 Quran passages must be pre-cached on loadSuperCategory", store.quranPassagesCache.contains("75"))
-            assertNotNull(store.quranPassagesCache.get("75"))
-            assertTrue("Dhikr #76 Quran passages must be pre-cached on loadSuperCategory", store.quranPassagesCache.contains("76"))
-            assertNotNull(store.quranPassagesCache.get("76"))
-
-            store.disposeUiMirror()
-            coordinator.close()
-            concurrentCoord.close()
+            clock[0] = localMs(1, 7)
+            assertEquals(1, store.incrementTasbeeh(ids[0], "morning-adhkar", 33))
+            assertEquals(1, store.countFor(ids[0], "morning-adhkar"))
+            assertEquals(0, store.countFor(ids[1], "morning-adhkar"))
+            val key = store.countKeyFor(ids[0], "morning-adhkar")
+            val today = backend.getAdhkarDailySummary(AdhkarLocalTime.now(clock[0]))
+            assertEquals(1u, today.entries.first { it.dhikrKey == key }.count)
+            assertEquals(2, store.incrementTasbeeh(ids[0], "morning-adhkar", 33))
         }
     }
 
     @Test
-    fun inAppPauseAndQuranTakeoverPersistPositionSavedInUserDbAndRestoreAccurately() = runBlocking {
-        val fixedNowMs = 1_760_000_600_000L
-        StagedRustTestHarness.openHydratedSession(
-            tempRoot = tempFolder.newFolder("adhkar_pause_position_saved"),
-            ioDispatcher = Dispatchers.Unconfined,
-            seedSampleTranslationsAndTafseer = false,
-        ).use { session ->
-            val backend = RustAdhkarBackend(session.nativeEngine.engine)
-            val bridge = RecordingPlayerBridge()
-            val store = AdhkarStore(
-                backend = backend,
-                playerBridge = bridge,
-                clockMs = { fixedNowMs },
-                ioDispatcher = Dispatchers.Unconfined,
+    fun resumeOnANewDayLoadsThatDaysTasbeehCounts() {
+        val clock = longArrayOf(localMs(0, 22))
+        withClockedStore("adhkar_midnight_resume", clock) { store, backend, _ ->
+            val ids = store.loadSuperCategory("morning-adhkar")!!.categoryGroups.flatMap { it.adhkar }.map { it.id }
+            store.incrementTasbeeh(ids[0], "morning-adhkar", 3)
+            store.refreshCountsForToday()
+            assertEquals("Same day keeps the counts", 1, store.countFor(ids[0], "morning-adhkar"))
+
+            clock[0] = localMs(1, 7)
+            // Counted by the widget while the screen was in the background.
+            backend.incrementAdhkarProgress(
+                store.countKeyFor(ids[1], "morning-adhkar"),
+                AdhkarLocalTime.now(clock[0]),
+                3u,
             )
-            store.hydrate(LanguageCode.EN, heroSeed = 13L)
+            store.refreshCountsForToday()
+            assertEquals(0, store.countFor(ids[0], "morning-adhkar"))
+            assertEquals(1, store.countFor(ids[1], "morning-adhkar"))
 
-            // 1. Start Play-All on morning-adhkar, advance live Media3 player to 18s / 45s
-            store.pressPlayAll("morning-adhkar", isSaved = false, artistLabel = "Adhkar", localizedListTitle = "Morning")
-            val activeDhikrId = store.state.value.session!!.items.first().dhikrId
-            val adhkarTrack = AudioTrack(
-                id = "adhkar:$activeDhikrId",
-                source = AudioSourceKind.ADHKAR,
-                title = "Morning",
-                subtitle = "Ayat al-Kursi",
-                artist = "Adhkar",
-                url = "file:///adhkar.mp3",
-            )
-            bridge.setState(
-                PlayerUiState(
-                    status = PlaybackStatus.PLAYING,
-                    activeSource = AudioSourceKind.ADHKAR,
-                    currentTrack = adhkarTrack,
-                    positionMs = 18_000L,
-                    durationMs = 45_000L,
-                ),
-            )
-            store.syncFromPlayerState(bridge.uiState.value)
-            assertEquals(FfiAdhkarPlaybackStatus.PLAYING, store.state.value.session?.status)
-
-            // 2. Pause via in-app toggleSessionPlayback -> MUST dispatch PositionSaved(18.0, 45.0) & persist!
-            store.toggleSessionPlayback(artistLabel = "Adhkar", localizedListTitle = "Morning")
-            assertEquals(FfiAdhkarPlaybackStatus.PAUSED, store.state.value.session?.status)
-            assertEquals(18.0, store.state.value.session!!.positionSec, 0.01)
-            assertEquals(45.0, store.state.value.session!!.durationSec!!, 0.01)
-
-            val persistedAfterToggle = backend.getPreference(ADHKAR_SESSION_PREF_KEY)
-            assertNotNull(persistedAfterToggle)
-            val toggleJson = Json.parseToJsonElement(persistedAfterToggle!!).jsonObject
-            assertEquals(18.0, toggleJson["positionSec"]!!.jsonPrimitive.double, 0.01)
-            assertEquals(45.0, toggleJson["durationSec"]!!.jsonPrimitive.double, 0.01)
-
-            // 3. Resume, advance to 27s / 45s, and pause via pressCard -> MUST persist 27.0 / 45.0!
-            store.pressCard("morning-adhkar", activeDhikrId, isSaved = false, artistLabel = "Adhkar", localizedListTitle = "Morning")
-            bridge.setState(
-                PlayerUiState(
-                    status = PlaybackStatus.PLAYING,
-                    activeSource = AudioSourceKind.ADHKAR,
-                    currentTrack = adhkarTrack,
-                    positionMs = 27_000L,
-                    durationMs = 45_000L,
-                ),
-            )
-            store.syncFromPlayerState(bridge.uiState.value)
-            store.pressCard("morning-adhkar", activeDhikrId, isSaved = false, artistLabel = "Adhkar", localizedListTitle = "Morning")
-            assertEquals(FfiAdhkarPlaybackStatus.PAUSED, store.state.value.session?.status)
-            assertEquals(27.0, store.state.value.session!!.positionSec, 0.01)
-            assertEquals(45.0, store.state.value.session!!.durationSec!!, 0.01)
-
-            // 4. Resume, advance to 31s / 45s, and pause via pressPlayAll -> MUST persist 31.0 / 45.0!
-            store.pressPlayAll("morning-adhkar", isSaved = false, artistLabel = "Adhkar", localizedListTitle = "Morning")
-            bridge.setState(
-                PlayerUiState(
-                    status = PlaybackStatus.PLAYING,
-                    activeSource = AudioSourceKind.ADHKAR,
-                    currentTrack = adhkarTrack,
-                    positionMs = 31_000L,
-                    durationMs = 45_000L,
-                ),
-            )
-            store.syncFromPlayerState(bridge.uiState.value)
-            store.pressPlayAll("morning-adhkar", isSaved = false, artistLabel = "Adhkar", localizedListTitle = "Morning")
-            assertEquals(FfiAdhkarPlaybackStatus.PAUSED, store.state.value.session?.status)
-            assertEquals(31.0, store.state.value.session!!.positionSec, 0.01)
-            assertEquals(45.0, store.state.value.session!!.durationSec!!, 0.01)
-
-            // 5. Cold-start restoration recovers exact 31.0s / 45.0s saved position & duration
-            val freshBridge = RecordingPlayerBridge()
-            val freshCoord = AdhkarPlaybackCoordinator(
-                backend = backend,
-                playerBridge = freshBridge,
-                clockMs = { fixedNowMs },
-                ioDispatcher = Dispatchers.Unconfined,
-            )
-            val restored = freshCoord.hydrateSessionIfNeeded()
-            assertNotNull(restored)
-            assertEquals(FfiAdhkarPlaybackStatus.PAUSED, restored!!.status)
-            assertEquals(31.0, restored.positionSec, 0.01)
-            assertEquals(45.0, restored.durationSec!!, 0.01)
-
-            store.disposeUiMirror()
-            freshCoord.close()
+            clock[0] = localMs(2, 7)
+            store.resetTasbeeh(ids[0], "morning-adhkar")
+            assertEquals("A reset also starts the new day", 0, store.countFor(ids[1], "morning-adhkar"))
         }
     }
-
-    @Test
-    fun phase1OpenFastDatabaseNotOpenStaysLoadingUntilReloadAssetsDirHydrates() = runBlocking {
-        val stagedAssetsDir = StagedRustTestHarness.resolveStagedAssetsDir()
-        val stagedAdhkarJson = listOf(
-            File(stagedAssetsDir, "data/adhkar.json"),
-            File(stagedAssetsDir, "catalogs/adhkar.json"),
-            File(stagedAssetsDir, "adhkar.json"),
-        ).firstOrNull { it.isFile }
-            ?: error("Staged adhkar.json not found under ${stagedAssetsDir.absolutePath}")
-
-        val phase1Dir = tempFolder.newFolder("adhkar_phase1_empty_assets")
-        val docsDir = tempFolder.newFolder("adhkar_phase1_docs")
-        val userDbFile = File(docsDir, "bayaan_user.db")
-
-        val rawEngine = BayaanEngine.openFast(
-            assetsDir = phase1Dir.absolutePath,
-            userDbPath = userDbFile.absolutePath,
-            initialLanguage = FfiLanguageCode.EN,
-            memoryTier = FfiMemoryTier.STANDARD4_GB,
-        )
-        val nativeEngine = UniFfiBayaanNativeEngine(
-            initialEngine = rawEngine,
-            assetsRootDir = phase1Dir,
-        )
-        val bridge = RecordingPlayerBridge()
-        val store = AdhkarStore(
-            backend = RustAdhkarBackend { nativeEngine.engine },
-            playerBridge = bridge,
-            clockMs = { 1_760_000_700_000L },
-            ioDispatcher = Dispatchers.Unconfined,
-        )
-        try {
-            // 1. Phase 1 before AssetBootstrapManager extracts adhkar.json:
-            //    Rust returns BayaanException.DatabaseNotOpen("adhkar.json"), which MUST keep
-            //    AdhkarStore in loading state (`isLoaded = false`, `hasLoadError = false`) while awaitingHydration == true.
-            assertFalse(nativeEngine.isHydrated.value)
-            store.hydrate(language = LanguageCode.EN, heroSeed = 17L, awaitingHydration = true)
-            assertFalse("Phase 1 DatabaseNotOpen must keep isLoaded == false", store.state.value.isLoaded)
-            assertFalse("Phase 1 DatabaseNotOpen must NOT latch hasLoadError", store.state.value.hasLoadError)
-            assertNull("Phase 1 DatabaseNotOpen must NOT latch errorMessage", store.state.value.errorMessage)
-            assertTrue(store.state.value.allCategories.isEmpty())
-
-            // 2. If hydration finishes WITHOUT adhkar.json (genuine missing asset), awaitingHydration == false
-            //    MUST surface `hasLoadError = true` so the user gets localized error + Retry.
-            nativeEngine.hydrateBackground(null)
-            assertTrue(nativeEngine.isHydrated.value)
-            store.hydrate(language = LanguageCode.EN, heroSeed = 17L, awaitingHydration = false)
-            assertTrue("Post-hydration missing catalog must finish loading", store.state.value.isLoaded)
-            assertTrue("Post-hydration missing catalog must surface hasLoadError", store.state.value.hasLoadError)
-            assertTrue(store.state.value.allCategories.isEmpty())
-
-            // 3. Stage real adhkar.json and run reloadAssetsDir() -> subsequent hydrate recovers cleanly to 29 categories.
-            val targetAdhkar = File(phase1Dir, "data/adhkar.json")
-            targetAdhkar.parentFile?.mkdirs()
-            stagedAdhkarJson.copyTo(targetAdhkar, overwrite = true)
-            val report = nativeEngine.reloadAssetsDir(null)
-            assertNotNull(report)
-            assertTrue(report!!.adhkarLoaded)
-            assertTrue(nativeEngine.isHydrated.value)
-
-            store.hydrate(language = LanguageCode.EN, heroSeed = 17L, awaitingHydration = false)
-            assertTrue(store.state.value.isLoaded)
-            assertFalse("Recovery hydrate must clear hasLoadError", store.state.value.hasLoadError)
-            assertNull("Recovery hydrate must clear errorMessage", store.state.value.errorMessage)
-            assertEquals(29, store.state.value.allCategories.size)
-        } finally {
-            store.disposeUiMirror()
-            runCatching { nativeEngine.close() }
-        }
-    }
+    // @ai-end
 }

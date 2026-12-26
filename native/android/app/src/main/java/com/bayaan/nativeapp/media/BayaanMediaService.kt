@@ -8,32 +8,34 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.content.res.Configuration
 import android.media.AudioManager
 import android.os.Build
+import android.os.Bundle
 import android.util.Log
 import androidx.core.content.ContextCompat
-import androidx.media3.common.AudioAttributes
-import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.session.CommandButton
 import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaLibraryService
+import androidx.media3.session.MediaNotification
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
+import com.bayaan.core.ffi.FfiAudioChannel
 import com.bayaan.core.ffi.FfiCarArtwork
 import com.bayaan.nativeapp.R
 import com.bayaan.nativeapp.core.AndroidAudioFocusCoordinator
 import com.bayaan.nativeapp.core.AudioCommand
+import com.bayaan.nativeapp.core.AudioFocusCoordinator
 import com.bayaan.nativeapp.core.BayaanApplication
-import com.bayaan.nativeapp.core.RustQuranMetadata
 import com.bayaan.nativeapp.core.UniFfiBayaanNativeEngine
 import com.bayaan.nativeapp.core.model.AudioTrack
 import com.bayaan.nativeapp.core.model.Reciter
 import com.bayaan.nativeapp.core.model.RepeatMode
+import com.bayaan.nativeapp.core.model.RewayahId
 import com.bayaan.nativeapp.media.car.CarArtworkForwardingPlayer
 import com.bayaan.nativeapp.media.car.CarArtworkProvider
 import com.bayaan.nativeapp.media.car.CarBrand
@@ -45,6 +47,7 @@ import com.bayaan.nativeapp.media.car.CarSessionCommands
 import com.bayaan.nativeapp.media.car.CarSnapshotStore
 import com.bayaan.nativeapp.media.car.UniFfiCarEnginePort
 import com.bayaan.nativeapp.widget.BayaanWidgetSyncManager
+import com.google.common.collect.ImmutableList
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -52,6 +55,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -73,6 +77,8 @@ import kotlinx.coroutines.withContext
  *   unplugged-headphone pauses immediately into Rust `UnifiedAudioState`.
  * - Serves the full Rust-backed Android Auto 4-tab browse tree, voice search, Now Playing custom
  *   controls, and allowlisted [CarArtworkProvider] through [CarMediaLibraryCallback].
+ * - Stays in the foreground through a pause ([onUpdateNotification]), so Play on the lock screen or
+ *   a headset, and resuming after a call, work however long the pause was.
  * - Handles API 31+ [ForegroundServiceStartNotAllowedException] gracefully without crashing.
  */
 @androidx.annotation.OptIn(UnstableApi::class)
@@ -91,6 +97,13 @@ class BayaanMediaService : MediaLibraryService() {
     private var carLibraryCallback: CarMediaLibraryCallback? = null
     private var carStateSyncJob: Job? = null
     private var carConnectionSyncJob: Job? = null
+    private var lovedStateJob: Job? = null
+    private var sessionQueueJob: Job? = null
+    private var sessionRepeatModeJob: Job? = null
+    private var delayedFocusJob: Job? = null
+
+    /** Playback has put the service in the foreground, and it stays there while paused. */
+    private var foregroundHeld: Boolean = false
 
     private var activeController: BayaanPlaybackController? = null
     private var ownsController: Boolean = false
@@ -99,8 +112,7 @@ class BayaanMediaService : MediaLibraryService() {
     private val becomingNoisyReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent?.action != AudioManager.ACTION_AUDIO_BECOMING_NOISY) return
-            val coordinator = (application as? BayaanApplication)?.audioFocusCoordinator
-                ?: BayaanAudioRuntime.audioFocusCoordinator
+            val coordinator = audioFocusCoordinator()
             if (coordinator != null) {
                 coordinator.notifyBecomingNoisy()
             } else {
@@ -111,6 +123,11 @@ class BayaanMediaService : MediaLibraryService() {
 
     override fun onCreate() {
         super.onCreate()
+        // The user database did not open: there is nothing to play until the app shows that and retries.
+        if ((application as? BayaanApplication)?.startupError != null) {
+            stopSelf()
+            return
+        }
         ensurePlaybackNotificationChannel()
 
         // Initialize Android Auto brand label, ContentProvider authority, and widget runtime sync.
@@ -123,7 +140,7 @@ class BayaanMediaService : MediaLibraryService() {
             .setChannelName(R.string.playback_channel_name)
             .setNotificationId(NOTIFICATION_ID)
             .build()
-        setMediaNotificationProvider(notificationProvider)
+        setMediaNotificationProvider(ForegroundHoldingNotificationProvider(notificationProvider))
         setListener(ForegroundServiceResilienceListener())
 
         val app = application as? BayaanApplication
@@ -134,19 +151,7 @@ class BayaanMediaService : MediaLibraryService() {
             assetsRootDir = assetsRootDir,
         )
 
-        val speechAudioAttributes = AudioAttributes.Builder()
-            .setUsage(C.USAGE_MEDIA)
-            .setContentType(C.AUDIO_CONTENT_TYPE_SPEECH)
-            .build()
-
-        // Sole OS AudioManager focus owner is AudioFocusCoordinator (driven by Rust
-        // ConfigureAudioSession), so ExoPlayer runs with handleAudioFocus = false and
-        // handleAudioBecomingNoisy = false (handled via becomingNoisyReceiver -> Rust).
-        val player = ExoPlayer.Builder(this)
-            .setAudioAttributes(speechAudioAttributes, /* handleAudioFocus = */ false)
-            .setHandleAudioBecomingNoisy(false)
-            .setWakeMode(C.WAKE_MODE_LOCAL)
-            .build()
+        val player = createListeningPlayer(this)
         exoPlayer = player
 
         val engine = ExoPlayerPrimaryEngine(
@@ -158,6 +163,9 @@ class BayaanMediaService : MediaLibraryService() {
         val forwarding = BayaanForwardingPlayer(
             player = player,
             onRemoteCommand = { command ->
+                // Android 15 refuses audio focus to an app that is neither on screen nor running a
+                // foreground service. A media button press may start one, so do that first.
+                if (command == AudioCommand.Play && !isPlaybackOngoing()) promoteToForeground()
                 activeController?.dispatch(command)
             },
         )
@@ -233,6 +241,10 @@ class BayaanMediaService : MediaLibraryService() {
             snapshotStore = snapshotStore,
             playerBridgeProvider = { activeController },
             uploadsFilesDir = filesDir,
+            onLoveToggled = { surah, reciterId, isAdded ->
+                (application as? BayaanApplication)?.analyticsCoordinator?.events
+                    ?.favoriteToggled(surah, reciterId, isAdded)
+            },
         )
         val libraryCallback = CarMediaLibraryCallback(
             ownPackage = packageName,
@@ -241,7 +253,6 @@ class BayaanMediaService : MediaLibraryService() {
             playbackExecutor = playbackExecutor,
             playerBridgeProvider = { activeController },
             scope = serviceScope,
-            isLightArtworkProvider = { !isNightModeConfiguration() },
             emptyMessageProvider = {
                 val translated = carPort.translate("common:status.empty")
                 translated.takeIf { it.isNotBlank() && it != "common:status.empty" } ?: "Nothing here yet"
@@ -254,7 +265,6 @@ class BayaanMediaService : MediaLibraryService() {
             player = forwarding,
             isCarModeActive = { snapshotStore.isCarConnected.value },
             nowPlayingArtworkProvider = { snapshotStore.nowPlayingArtwork },
-            isLightArtworkProvider = { !isNightModeConfiguration() },
         )
         carArtworkPlayer = sessionPlayer
 
@@ -271,6 +281,7 @@ class BayaanMediaService : MediaLibraryService() {
                 CarSessionCommands.buildMediaButtonPreferences(
                     isLoved = false,
                     repeatMode = initialRepeatMode,
+                    channel = activeController?.uiState?.value?.activeChannel ?: FfiAudioChannel.IDLE,
                 ),
             )
 
@@ -288,12 +299,10 @@ class BayaanMediaService : MediaLibraryService() {
                     val uiState = activeController?.uiState?.value ?: return@collect
                     val track = uiState.currentTrack
                     val surahNumber = uiState.activeVerseKey?.surah ?: track?.surah
-                    val ayah = uiState.activeVerseKey?.ayah ?: track?.ayah
+                    val ayah = carLabelAyah(uiState)
+                    val rewayah = uiState.recitedRewayah ?: RewayahId.HAFS
                     withContext(Dispatchers.IO) {
-                        val totalVerses = surahNumber?.let { sid ->
-                            RustQuranMetadata.surahById(sid)?.versesCount
-                                ?: runCatching { carPort.surah(sid.toUShort())?.versesCount?.toInt() }.getOrNull()
-                        }
+                        val totalVerses = surahNumber?.let { carPort.verseCount(it.toUShort(), rewayah) }
                         snapshotStore.updateCarAyahLabel(ayah = ayah, totalVerses = totalVerses)
                     }
                 }
@@ -312,7 +321,8 @@ class BayaanMediaService : MediaLibraryService() {
                         CarSyncFingerprint(
                             trackId = track?.id,
                             surahNumber = uiState.activeVerseKey?.surah ?: track?.surah,
-                            ayah = uiState.activeVerseKey?.ayah ?: track?.ayah,
+                            ayah = carLabelAyah(uiState),
+                            recitedRewayah = uiState.recitedRewayah ?: RewayahId.HAFS,
                             reciterId = track?.reciterId,
                             rewayahId = track?.rewayahId,
                             artworkUrl = track?.artworkUrl,
@@ -336,10 +346,8 @@ class BayaanMediaService : MediaLibraryService() {
                         val isLoved = withContext(Dispatchers.IO) {
                             val loved = playbackExecutor.isCurrentTrackLoved()
                             if (snapshotStore.isCarConnected.value) {
-                                val totalVerses = state.surahNumber?.let { sid ->
-                                    RustQuranMetadata.surahById(sid)?.versesCount
-                                        ?: runCatching { carPort.surah(sid.toUShort())?.versesCount?.toInt() }.getOrNull()
-                                }
+                                val totalVerses = state.surahNumber
+                                    ?.let { carPort.verseCount(it.toUShort(), state.recitedRewayah) }
                                 snapshotStore.updateCarAyahLabel(ayah = state.ayah, totalVerses = totalVerses)
                             }
                             loved
@@ -349,6 +357,41 @@ class BayaanMediaService : MediaLibraryService() {
                             repeatMode = state.repeatMode,
                         )
                     }
+            }
+
+            sessionQueueJob = serviceScope.launch {
+                var tracks: List<AudioTrack> = emptyList()
+                var items: List<MediaItem> = emptyList()
+                controllerForSync.uiState.map { sessionQueue(it) }.distinctUntilChanged().collect { queue ->
+                    if (queue.tracks != tracks) {
+                        tracks = queue.tracks
+                        items = tracks.map(::toQueueMediaItem)
+                    }
+                    forwarding.updateQueue(items, queue.index)
+                }
+            }
+            sessionRepeatModeJob = serviceScope.launch {
+                controllerForSync.uiState.map { it.repeatMode }.distinctUntilChanged()
+                    .collect { mode -> forwarding.updateRepeatMode(mode) }
+            }
+        }
+
+        // The car's heart button must follow loves made anywhere in the app. The phone's media
+        // notification has the 10-second buttons instead.
+        if (repository != null) {
+            lovedStateJob = serviceScope.launch {
+                repository.engineEvents
+                    .filter { changesLovedTracks(it) }
+                    .collect { libraryCallback.syncMediaButtonPreferencesAsync() }
+            }
+        }
+
+        // Play tapped during a call waits for audio focus. Enter the foreground while the app is
+        // still on screen, so that playback can start when the call ends.
+        val focusCoordinator = audioFocusCoordinator()
+        if (focusCoordinator != null) {
+            delayedFocusJob = serviceScope.launch {
+                focusCoordinator.isFocusDelayed.filter { it }.collect { promoteToForeground() }
             }
         }
     }
@@ -360,9 +403,7 @@ class BayaanMediaService : MediaLibraryService() {
         return try {
             super.onStartCommand(intent, flags, startId)
         } catch (error: IllegalStateException) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-                error is ForegroundServiceStartNotAllowedException
-            ) {
+            if (isForegroundStartBlocked(error)) {
                 Log.w(TAG, "Foreground service start blocked by OS background policy", error)
                 START_NOT_STICKY
             } else {
@@ -371,6 +412,67 @@ class BayaanMediaService : MediaLibraryService() {
         }
     }
 
+    /**
+     * Media3 takes a paused service out of the foreground after ten minutes. Android then refuses
+     * the audio focus or the foreground start that the next Play needs, and may kill the process,
+     * so once playback has started, or waits for a call to end, the service holds its place until it
+     * is stopped or dismissed.
+     */
+    override fun onUpdateNotification(session: MediaSession, startInForegroundRequired: Boolean) {
+        if (startInForegroundRequired) {
+            super.onUpdateNotification(session, true)
+            foregroundHeld = true
+            return
+        }
+        if (!shouldHoldForeground()) {
+            super.onUpdateNotification(session, false)
+            return
+        }
+        try {
+            super.onUpdateNotification(session, true)
+            foregroundHeld = true
+        } catch (error: IllegalStateException) {
+            if (!isForegroundStartBlocked(error)) throw error
+            super.onUpdateNotification(session, false)
+        }
+    }
+
+    private fun shouldHoldForeground(): Boolean {
+        if (mediaLibrarySession?.player?.currentMediaItem == null) {
+            foregroundHeld = false
+            return false
+        }
+        val awaitingFocus = audioFocusCoordinator()?.isFocusDelayed?.value == true
+        return (foregroundHeld || awaitingFocus) && when (activeController?.uiState?.value?.activeChannel) {
+            FfiAudioChannel.MAIN, FfiAudioChannel.MUSHAF, FfiAudioChannel.ADHKAR -> true
+            else -> false
+        }
+    }
+
+    private fun audioFocusCoordinator(): AudioFocusCoordinator? =
+        (application as? BayaanApplication)?.audioFocusCoordinator
+            ?: BayaanAudioRuntime.audioFocusCoordinator
+
+    private fun promoteToForeground() {
+        val session = mediaLibrarySession ?: return
+        if (session.player.currentMediaItem == null) return
+        try {
+            onUpdateNotification(session, true)
+        } catch (error: IllegalStateException) {
+            if (!isForegroundStartBlocked(error)) throw error
+            Log.w(TAG, "Foreground service start blocked before playback", error)
+        }
+    }
+
+    private fun isForegroundStartBlocked(error: IllegalStateException): Boolean =
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            error is ForegroundServiceStartNotAllowedException
+
+    /**
+     * Keeps reciting when the app is swiped away, as media apps on Android do. This differs from the
+     * React Native app on purpose: there the pause was a side effect of how expo-audio drives
+     * Media3. A paused or finished session gives up the foreground.
+     */
     override fun onTaskRemoved(rootIntent: Intent?) {
         val player = mediaLibrarySession?.player
         if (player == null ||
@@ -378,7 +480,9 @@ class BayaanMediaService : MediaLibraryService() {
             player.mediaItemCount == 0 ||
             player.playbackState == Player.STATE_ENDED
         ) {
-            stopSelf()
+            foregroundHeld = false
+            pauseAllPlayersAndStopSelf()
+            mediaLibrarySession?.let { super.onUpdateNotification(it, false) }
         }
     }
 
@@ -389,6 +493,14 @@ class BayaanMediaService : MediaLibraryService() {
         carStateSyncJob = null
         carConnectionSyncJob?.cancel()
         carConnectionSyncJob = null
+        lovedStateJob?.cancel()
+        lovedStateJob = null
+        sessionQueueJob?.cancel()
+        sessionQueueJob = null
+        sessionRepeatModeJob?.cancel()
+        sessionRepeatModeJob = null
+        delayedFocusJob?.cancel()
+        delayedFocusJob = null
         carArtworkPlayer = null
 
         carLibraryCallback?.detachSession()
@@ -436,11 +548,6 @@ class BayaanMediaService : MediaLibraryService() {
         super.onDestroy()
     }
 
-    private fun isNightModeConfiguration(): Boolean {
-        val uiMode = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
-        return uiMode != Configuration.UI_MODE_NIGHT_NO
-    }
-
     private fun ensurePlaybackNotificationChannel() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val manager = getSystemService(NotificationManager::class.java) ?: return
@@ -484,10 +591,43 @@ class BayaanMediaService : MediaLibraryService() {
         }
     }
 
+    /**
+     * Late artwork updates the notification without going through [onUpdateNotification], which would
+     * take a paused service out of the foreground. While the foreground is held, rebuild the
+     * notification instead; the artwork is cached by then.
+     */
+    private inner class ForegroundHoldingNotificationProvider(
+        private val delegate: MediaNotification.Provider,
+    ) : MediaNotification.Provider {
+        override fun createNotification(
+            mediaSession: MediaSession,
+            mediaButtonPreferences: ImmutableList<CommandButton>,
+            actionFactory: MediaNotification.ActionFactory,
+            onNotificationChangedCallback: MediaNotification.Provider.Callback,
+        ): MediaNotification = delegate.createNotification(
+            mediaSession,
+            mediaButtonPreferences,
+            actionFactory,
+        ) { notification ->
+            if (shouldHoldForeground()) {
+                onUpdateNotification(mediaSession, false)
+            } else {
+                onNotificationChangedCallback.onNotificationChanged(notification)
+            }
+        }
+
+        override fun handleCustomCommand(
+            session: MediaSession,
+            action: String,
+            extras: Bundle,
+        ): Boolean = delegate.handleCustomCommand(session, action, extras)
+    }
+
     private data class CarSyncFingerprint(
         val trackId: String?,
         val surahNumber: Int?,
         val ayah: Int?,
+        val recitedRewayah: RewayahId,
         val reciterId: String?,
         val rewayahId: String?,
         val artworkUrl: String?,

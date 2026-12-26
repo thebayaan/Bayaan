@@ -1,0 +1,12 @@
+{
+  "images" : [
+    {
+      "filename" : "car_icon_downloads_light.png",
+      "idiom" : "universal"
+    }
+  ],
+  "info" : {
+    "author" : "xcode",
+    "version" : 1
+  }
+}

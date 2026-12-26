@@ -612,6 +612,14 @@ final class M8M9ParityUITests: XCTestCase {
             let colTab = app.buttons["bayaan_tab_collection"].firstMatch
             XCTAssertTrue(colTab.waitForExistence(timeout: 6))
             colTab.tap()
+            // @ai-start
+            // The tab keeps its section while another tab is on show; pressing it again opens the hub.
+            XCTAssertTrue(
+                app.descendants(matching: .any)["collection_downloads_screen"].waitForExistence(timeout: 8),
+                "Returning to Collection on iPad must show the section that was left open"
+            )
+            colTab.tap()
+            // @ai-end
             XCTAssertTrue(
                 app.descendants(matching: .any)["collection_root_screen"].waitForExistence(timeout: 8),
                 "iPad must cleanly reach collection_root_screen after leaving bayaan://collection/downloads (R1-M1)"
