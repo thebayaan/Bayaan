@@ -228,11 +228,11 @@ public struct SettingsView: View {
         let meta = engine.settingsAboutMetadata()
         let sections = SettingsHubCatalog.sections(engine: engine)
         let analyticsTitle = settingsStore.translateLocalized(
-            "settings:index.analytics.title",
+            "native:analytics.title",
             fallback: isArabic ? "مشاركة بيانات استخدام مجهولة الهوية" : "Share anonymous usage data"
         )
         let analyticsDescription = settingsStore.translateWithLocalized(
-            "settings:index.analytics.description",
+            "native:analytics.description",
             params: [TranslationParam(key: "appName", value: meta.appName)],
             fallback: isArabic
                 ? "ساعد في تحسين \(meta.appName) بإحصاءات استخدام مجهولة الهوية وغير شخصية. لا تتم مشاركة اسمك أو حسابك مطلقًا."

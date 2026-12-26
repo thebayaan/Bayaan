@@ -445,7 +445,7 @@ internal fun TabletSettingsListColumn(
 
         // Privacy (Analytics Opt-Out)
         TabletSectionHeader(strings.get("settings:index.analytics.section"))
-        val analyticsDescription = strings.format("settings:index.analytics.description", appNameParams)
+        val analyticsDescription = strings.format("native:analytics.description", appNameParams)
         TabletSettingsCard {
             Row(
                 modifier = Modifier
@@ -477,7 +477,7 @@ internal fun TabletSettingsListColumn(
                 Spacer(Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = strings.get("settings:index.analytics.title"),
+                        text = strings.get("native:analytics.title"),
                         style = Bayaan.type.style(16f, FontWeight.Medium).withRnHeight(),
                         color = colors.text,
                     )
