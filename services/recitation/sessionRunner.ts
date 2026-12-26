@@ -38,6 +38,7 @@ import {
   type SessionPurpose,
 } from './activeSession';
 import {recentAudio} from './secondLook/audioRing';
+import {pushMicAudio, resetMicLevels} from './micLevel';
 import {SECOND_LOOK_ENABLED} from './secondLook/config';
 
 // The one listening session: microphone permission, pausing Bayaan's own
@@ -441,11 +442,14 @@ export async function startSession(
     engine.setStructural(options.structural ?? false);
     engine.setHint(options.hint);
     session.lastChunkAt = Date.now();
+    if (session.purpose === 'identify') resetMicLevels(); // @ai
     const mic = await startMicStream(
       pcm => {
         session.lastChunkAt = Date.now();
         if (session.held) return;
         engine.feed(pcm);
+        // The Recite sheet's waveform. @ai
+        if (session.purpose === 'identify') pushMicAudio(pcm);
         if (session.purpose === 'follow') {
           debugTakeAudio(pcm);
           if (SECOND_LOOK_ENABLED) recentAudio.push(pcm);

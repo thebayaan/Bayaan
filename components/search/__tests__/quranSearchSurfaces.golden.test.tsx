@@ -53,6 +53,7 @@ jest.mock('@react-native-async-storage/async-storage', () =>
   require('@react-native-async-storage/async-storage/jest/async-storage-mock'),
 );
 jest.mock('expo-router', () => ({
+  useSegments: () => ['(tabs)', '(b.search)'],
   useRouter: () => ({push: jest.fn()}),
   useNavigationContainerRef: () => ({isReady: () => false}),
 }));
@@ -199,6 +200,7 @@ jest.mock('@/services/analytics/AnalyticsService', () => ({
   analyticsService: {trackSearchPerformed: jest.fn()},
 }));
 
+import {SearchResultsPhone} from '../SearchResultsPhone';
 import {SearchView} from '../SearchView';
 import MushafSearchView from '@/components/mushaf/MushafSearchView';
 
@@ -327,12 +329,19 @@ async function openSearchTab(query: string) {
   const tablet = root.findAll(
     n => (n.type as unknown) === 'TabletSearchResults',
   );
-  const catalogueRows = root.findAll(
-    n => (n.type as unknown) === 'SurahItem',
-  ).length;
+  // The phone's surah and reciter rows carry testID "catalog-row". @ai
+  const catalogueRows =
+    root.findAll(n => (n.type as unknown) === 'SurahItem').length +
+    root.findAll(
+      n => typeof n.type === 'string' && n.props.testID === 'catalog-row',
+    ).length;
+  // The phone lists three ayahs under All; read every row it was given. @ai
+  const phone = root.findAllByType(SearchResultsPhone);
   const rows = tablet.length
     ? (tablet[0].props.quranRows as QuranResultRow[])
-    : quranRowsOf(root);
+    : phone.length
+      ? (phone[0].props.quranRows as QuranResultRow[])
+      : quranRowsOf(root);
   return {tablet: tablet.length > 0, catalogueRows, ...readRows(rows)};
 }
 

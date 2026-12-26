@@ -9,11 +9,13 @@ import {
 import {BottomSheet, Group, Host, RNHostView} from '@expo/ui/swift-ui';
 import {
   ignoreSafeArea,
+  presentationBackground,
   presentationDetents,
   presentationDragIndicator,
 } from '@expo/ui/swift-ui/modifiers';
 import {
   getNativeSheetLevels,
+  isNativeSheetOpaque,
   notifyNativeSheetClosing,
   notifyNativeSheetDismissed,
   setNativeSheetHostMounted,
@@ -22,6 +24,7 @@ import {
 } from './nativeSheets';
 import {NativeSheetLevelContext} from './nativeSheetContext';
 import {useNativeTheme} from './useNativeTheme';
+import {useTheme} from '@/hooks/useTheme'; // @ai
 
 /**
  * Sheet content runs under the home indicator, to the screen's bottom edge,
@@ -50,6 +53,7 @@ function SheetLevel({
   index: number;
 }) {
   const native = useNativeTheme();
+  const {theme} = useTheme(); // @ai
   const level = levels[index];
   const key = level?.key;
   const id = level?.id;
@@ -84,6 +88,10 @@ function SheetLevel({
               // Without this the content stops above the home indicator and
               // leaves a blank band at the bottom of every sheet.
               ignoreSafeArea({regions: 'container', edges: 'bottom'}),
+              // @ai: a few sheets ask for an opaque page (see nativeSheets).
+              ...(isNativeSheetOpaque(level.id)
+                ? [presentationBackground(theme.colors.background)]
+                : []),
             ]}>
             <RNHostView>
               {/* Inside the sheet the content sits outside the app's

@@ -18,6 +18,11 @@ jest.mock('@/hooks/useTheme', () => ({
     theme: {colors: {text: '#000000', textSecondary: '#666666'}},
   }),
 }));
+jest.mock('../SearchMosaic', () => ({SearchMosaic: () => 'SearchMosaic'}));
+jest.mock('expo-router/react-navigation', () => ({useHeaderHeight: () => 0}));
+jest.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0}),
+}));
 jest.mock('expo-glass-effect', () => ({GlassView: 'GlassView'}));
 jest.mock('expo-router', () => {
   const Link = ({children}: {children: React.ReactNode}) => children;
@@ -97,11 +102,10 @@ describe('ExploreView on iPad', () => {
 });
 
 describe('ExploreView on phones', () => {
-  it('keeps the two-column bento', () => {
+  it('shows the Mosaic instead of the bento', () => {
     mockResponsive.isTablet = false;
-    const sizes = tileSizes(render());
-    expect(sizes.length).toBeGreaterThan(2);
-    // Bento tiles come in two heights; the iPad grid has one.
-    expect(new Set(sizes.map(s => s.height)).size).toBe(2);
+    const r = render();
+    expect(tileSizes(r)).toHaveLength(0);
+    expect(JSON.stringify(r.toJSON())).toContain('SearchMosaic');
   });
 });

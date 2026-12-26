@@ -14,6 +14,7 @@ import {
   isNativeSheetPresented,
   nativeSheetsSettled,
   presentNativeSheet,
+  setNativeSheetOpaque,
   type NativeSheetSizing,
 } from '@/components/native/nativeSheets';
 
@@ -44,8 +45,13 @@ const openNativeSheets = new Map<string, Promise<unknown>>();
 export function registerNativeSheet<Id extends SheetId>(
   id: Id,
   Sheet: ComponentType<SheetProps<Id>>,
-  options?: {detents?: NativeSheetSizing},
+  options?: {
+    detents?: NativeSheetSizing;
+    /** Drawn on the app's background, not see-through glass. @ai */
+    opaque?: boolean;
+  },
 ): void {
+  if (options?.opaque) setNativeSheetOpaque(id); // @ai
   nativeSheets.set(id, {
     Sheet: Sheet as ComponentType<SheetProps<never>>,
     detents: options?.detents,
