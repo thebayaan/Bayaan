@@ -177,7 +177,7 @@ internal fun SearchSurahOptionsHost(
         val play = data.target as? SurahPlaybackTarget.Play
         val task = play
             ?.let { tasks[canonicalSurahTaskId(it.reciter.id, it.stream.id, surah.id)] }
-            ?.takeIf { it.isActive }
+            ?.takeIf { it.isActive && !it.waitsInBatch }
         val shareText = bayaanString(
             "sheets:options.shareListenSurah",
             mapOf("surah" to surahDisplayName(surah, strings.isRtl), "appName" to "Bayaan"),

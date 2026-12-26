@@ -28,6 +28,7 @@ internal fun BayaanDownloadExecutor.savePendingDownloads() = synchronized(pendin
             requireUnmetered = wifiOverrideByTaskId[task.taskId] ?: !spec.allowCellular,
             state = state,
             bytesTotal = task.bytesTotal,
+            isInBatch = batchMarks[task.taskId] == true,
         )
     }
     val notYetRestored = if (pendingRestored) {
@@ -52,6 +53,8 @@ internal fun BayaanDownloadExecutor.restorePendingDownloads() {
         val stored = pendingStore.load().filter { it.partPath.startsWith(documentsPrefix) }
         if (stored.isEmpty()) return
         for (pending in stored) {
+            // Also for one whose worker was faster, but not over a choice made since the start.
+            batchMarks.putIfAbsent(pending.taskId, pending.isInBatch)
             if (_tasks.value.containsKey(pending.taskId)) continue
             runCatching { restorePendingDownload(pending) }
                 .onSuccess { restored ->

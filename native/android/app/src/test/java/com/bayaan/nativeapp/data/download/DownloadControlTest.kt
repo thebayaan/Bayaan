@@ -172,6 +172,37 @@ class DownloadControlTest {
     }
 
     @Test
+    fun theBatchADownloadBelongsToSurvivesProcessDeathResumeAndRetry() = runTest {
+        val docsDir = tempFolder.newFolder("restart_batch")
+        val specs = (1..3).map { surah ->
+            surahSpec(docsDir, File(docsDir, "$surah.mp3")).copy(taskId = "surah:reciter:00$surah")
+        }
+        fun BayaanDownloadExecutor.marks() = specs.map { isInBatch(it.taskId) }
+        UniFfiBayaanNativeEngine.inMemory().use { engine ->
+            val executor = executor(engine, docsDir)
+            val plan = engine.engine.downloadPlanTranslation("en.sahih", docsDir.absolutePath)
+            executor.enqueuePlan(plan.copy(specs = specs), isBatch = true)
+            executor.pause(specs[0].taskId)
+            executor.resume(specs[0].taskId)
+            executor.onWorkerStarted(specs[0].taskId)
+            executor.onWorkerFailed(specs[0].taskId, "timeout", "timeout", null)
+            executor.enqueuePlan(plan.copy(specs = listOf(specs[1])))
+            // "Download all" once more does not send the chosen one back.
+            executor.enqueuePlan(plan.copy(specs = specs), isBatch = true)
+            assertEquals(listOf(true, false, true), executor.marks())
+            executor.close()
+        }
+
+        UniFfiBayaanNativeEngine.inMemory().use { engine ->
+            val executor = executor(engine, docsDir)
+            // As a worker that Android starts first does.
+            executor.ensureTaskRegistered(specs[2])
+            assertEquals(listOf(true, false, true), executor.marks())
+            executor.close()
+        }
+    }
+
+    @Test
     fun theSweepKeepsAPageFontThatIsBeingDownloaded() = runTest {
         val docsDir = tempFolder.newFolder("fonts")
         UniFfiBayaanNativeEngine.inMemory().use { engine ->

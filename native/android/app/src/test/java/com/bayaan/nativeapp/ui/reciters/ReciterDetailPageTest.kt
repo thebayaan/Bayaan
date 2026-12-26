@@ -561,6 +561,21 @@ class ReciterDetailPageTest {
     }
 
     @Test
+    fun aSurahThatWaitsWithItsBatchCanStillBeChosenByItself() = withShell("download_ahead") {
+        val target = target()
+        withExecutor { executor, _ ->
+            openLoved(target, executor, 1, 2, 3)
+            tap("Download")
+            val ids = listOf(1, 2, 3).map { taskId(target, it) }
+            waitFor { ids.all { executor.isInBatch(it) } }
+
+            tapDownloadInOptions(rowText(3))
+            waitFor { !executor.isInBatch(ids[2]) }
+            assertEquals(listOf(true, true, false), ids.map(executor::isInBatch))
+        }
+    }
+
+    @Test
     fun downloadResumesAPausedSurah() = withShell("download_paused") {
         val target = target()
         withExecutor { executor, scheduler ->

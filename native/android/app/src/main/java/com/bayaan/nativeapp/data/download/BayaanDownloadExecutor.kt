@@ -77,6 +77,9 @@ class BayaanDownloadExecutor(
     internal val wifiOverrideByTaskId = ConcurrentHashMap<String, Boolean>()
     internal val pausedTaskIds: MutableSet<String> =
         Collections.newSetFromMap(ConcurrentHashMap<String, Boolean>())
+
+    /** Whether a download was queued with a batch (`true`) or chosen by itself since (`false`). */
+    internal val batchMarks = ConcurrentHashMap<String, Boolean>()
     private val cancelledTaskIds: MutableSet<String> =
         Collections.newSetFromMap(ConcurrentHashMap<String, Boolean>())
     private val retryScheduledTaskIds: MutableSet<String> =
@@ -155,6 +158,7 @@ class BayaanDownloadExecutor(
                 title = labels?.first ?: st.taskId,
                 subtitle = labels?.second.orEmpty(),
                 metadataJson = spec?.metadataJson.orEmpty(),
+                isInBatch = batchMarks[st.taskId] == true,
             )
         }
         val pending = _tasks.value.values
@@ -197,6 +201,7 @@ class BayaanDownloadExecutor(
         wifiOnlyOverride: Boolean? = null,
         labelsByTaskId: Map<String, Pair<String, String>> = emptyMap(),
         failNewWhenOffline: Boolean = false,
+        isBatch: Boolean = false,
     ): List<DownloadStatus> {
         val engine = engineProvider()
         val isOffline = failNewWhenOffline && hasNoNetwork()
@@ -212,6 +217,7 @@ class BayaanDownloadExecutor(
             pausedTaskIds.remove(spec.taskId)
             cancelledTaskIds.remove(spec.taskId)
             retryScheduledTaskIds.remove(spec.taskId)
+            markBatch(spec.taskId, isBatch, isNew = before[spec.taskId]?.isTerminal != false)
         }
         refreshFromRust()
         val pausedIds = mutableListOf<String>()
@@ -247,6 +253,17 @@ class BayaanDownloadExecutor(
         return statuses.map { refused[it.taskId] ?: resumed[it.taskId] ?: it }
     }
 
+    /** A batch does not take back a surah that was chosen by itself and still goes on. */
+    private fun markBatch(taskId: String, isBatch: Boolean, isNew: Boolean) {
+        if (isBatch && !isNew) return
+        val wasInBatch = batchMarks.put(taskId, isBatch) == true
+        if (isBatch || !wasInBatch) return
+        DownloadWorkerBridge.moveAhead(taskId)
+        pendingChanges.trySend(Unit)
+    }
+
+    override fun isInBatch(taskId: String): Boolean = batchMarks[taskId] == true
+
     fun enqueueQcfFont(page: Int): List<DownloadStatus> {
         val plan = engineProvider().downloadPlanQcfFont(page.toUShort(), documentsDir.absolutePath)
         val labels = plan.specs.associate { it.taskId to ("Mushaf Page $page" to "QCF V4 Font") }
@@ -268,6 +285,8 @@ class BayaanDownloadExecutor(
         title: String? = null,
         subtitle: String? = null,
         wifiOnlyOverride: Boolean? = null,
+        /** One of many that are queued together; a surah chosen by itself does not wait for those. */
+        isBatch: Boolean = false,
     ): List<DownloadStatus> {
         val plan = engineProvider().downloadPlanSurah(
             reciterId = reciterId,
@@ -283,6 +302,7 @@ class BayaanDownloadExecutor(
             wifiOnlyOverride = wifiOnlyOverride,
             labelsByTaskId = labels,
             failNewWhenOffline = true,
+            isBatch = isBatch,
         )
     }
 
@@ -441,6 +461,7 @@ class BayaanDownloadExecutor(
             val status = runCatching { engineProvider().downloadCancel(taskId) }.getOrNull()
             specsByTaskId.remove(taskId)
             wifiOverrideByTaskId.remove(taskId)
+            batchMarks.remove(taskId)
             status
         }
         refreshFromRust()
@@ -628,6 +649,8 @@ class BayaanDownloadExecutor(
         requireUnmetered: Boolean,
     ) {
         cancelledTaskIds.remove(spec.taskId)
+        // Android may start the worker before the unfinished downloads are read back.
+        restorePendingDownloads()
         specsByTaskId.putIfAbsent(spec.taskId, spec)
         titlesByTaskId.putIfAbsent(spec.taskId, title to subtitle)
         wifiOverrideByTaskId.putIfAbsent(spec.taskId, requireUnmetered)

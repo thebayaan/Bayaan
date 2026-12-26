@@ -25,6 +25,7 @@ internal class CollectionDownloadQueue(
         surahNumber: Int,
         title: String?,
         subtitle: String?,
+        isBatch: Boolean = false,
     ): List<DownloadStatus> = try {
         val executor = downloadExecutor
         if (executor != null) {
@@ -34,6 +35,7 @@ internal class CollectionDownloadQueue(
                 surah = surahNumber,
                 title = title,
                 subtitle = subtitle,
+                isBatch = isBatch,
             )
         } else {
             val engine = engineProvider()
@@ -66,7 +68,7 @@ internal class CollectionDownloadQueue(
             currentCoroutineContext().ensureActive()
             val surahTitle = names.surahDisplayName(surahsMap[surahNumber], surahNumber, isArabic)
             val reciterName = names.resolveReciterName(engine, reciterId, null, emptyMap(), isArabic)
-            val statuses = queueSurah(reciterId, rewayatId, surahNumber, surahTitle, reciterName)
+            val statuses = queueSurah(reciterId, rewayatId, surahNumber, surahTitle, reciterName, isBatch = items.size > 1)
             if (statuses.isEmpty()) {
                 unqueued++
             } else {
