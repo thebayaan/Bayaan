@@ -27,8 +27,13 @@ import com.bayaan.nativeapp.ui.adhkar.AdhkarPlaybackCoordinator
 import com.bayaan.nativeapp.ui.adhkar.AdhkarSessionRuntime
 import com.bayaan.nativeapp.ui.adhkar.RustAdhkarBackend
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -214,6 +219,69 @@ class WidgetCommandPlaybackTest {
 
             assertEquals(2, controller.uiState.value.currentTrack?.surah)
             assertTrue(player.isPlaying)
+        }
+    }
+    // @ai-end
+
+    // @ai-start
+    /** In real time: the clock of a test runs ahead while the command works in the background. */
+    @Test
+    fun adhkarThatStartTheAppKeepTheSavedQueueBehindThem() {
+        for (command in listOf(
+            FfiWidgetCommand.PlayAdhkar(superId = "morning-adhkar", dhikrId = null),
+            FfiWidgetCommand.SetAdhkarPlayback(true),
+        )) {
+            StagedRustTestHarness.openHydratedSession(
+                tempRoot = tempFolder.newFolder(),
+                ioDispatcher = Dispatchers.Unconfined,
+                seedSampleTranslationsAndTafseer = false,
+            ).use { session ->
+                runBlocking {
+                    session.repository.configureTimestampsCacheDb(
+                        File(tempFolder.newFolder(), "timestamps_v5.db").absolutePath,
+                    )
+                    session.nativeEngine.engine.recordListeningHistory(historyEntry(2, 42_000L), true)
+                    val queue = listOf(1, 2, 3).map { session.repository.buildSurahTrack(it, MISHARY, MISHARY_HAFS) }
+                    val store = PlaybackSessionStore(session.repository, Dispatchers.Unconfined)
+                    store.saveQueue(queue)
+                    store.savePlace(PlaybackPlace(queue[1].id, index = 1, positionMs = 42_000L, durationMs = 7_000_000L))
+                    val scope = CoroutineScope(coroutineContext + SupervisorJob())
+                    val controller = BayaanPlaybackController(
+                        repository = session.repository,
+                        primaryEngine = FakePlayer(),
+                        ambientMixer = AmbientAudioMixer(FakeAmbient, scope, fadeDurationMs = 0L),
+                        scope = scope,
+                        audioFocusCoordinator = NoOpAudioFocusCoordinator(),
+                        ioDispatcher = Dispatchers.Unconfined,
+                        // Reading the saved queue takes longer than the adhkar need to start.
+                        awaitSessionRestoreReady = { delay(1_000L) },
+                    )
+                    val coordinator = AdhkarSessionRuntime.forBridge(
+                        playerBridge = controller,
+                        backend = RustAdhkarBackend(session.nativeEngine.engine),
+                        ioDispatcher = Dispatchers.Unconfined,
+                    )
+                    try {
+                        assertTrue(
+                            NativeBayaanWidgetCommandDispatcher.executeCommand(
+                                context = context,
+                                command = command,
+                                controller = controller,
+                                repository = session.repository,
+                                engine = session.nativeEngine.engine,
+                            ),
+                        )
+                        assertEquals(AudioSourceKind.ADHKAR, controller.uiState.value.activeSource)
+                        controller.awaitRestoredSession()
+                        val behind = session.repository.audioQueueSnapshot(AudioSourceKind.MAIN)
+                        assertEquals(listOf(1, 2, 3), behind.tracks.map { it.surah?.toInt() })
+                        assertEquals(1, behind.currentIndex.toInt())
+                    } finally {
+                        coordinator.close()
+                        scope.cancel()
+                    }
+                }
+            }
         }
     }
     // @ai-end
@@ -405,25 +473,24 @@ class WidgetCommandPlaybackTest {
         fun runRestore() = scope.runCurrent()
 
         fun recordHistory(surah: Int, positionMs: Long, updatedAtMs: Long = 1_000L) {
-            session.nativeEngine.engine.recordListeningHistory(
-                FfiListeningHistoryEntry(
-                    id = "$MISHARY:$MISHARY_HAFS:$surah",
-                    reciterId = MISHARY,
-                    rewayatId = MISHARY_HAFS,
-                    surahNumber = surah.toUShort(),
-                    positionMs = positionMs.toULong(),
-                    durationMs = 7_000_000uL,
-                    isUserUpload = false,
-                    userRecitationId = null,
-                    titleOverride = null,
-                    artistOverride = null,
-                    playCount = 1u,
-                    updatedAtMs = updatedAtMs,
-                ),
-                true,
-            )
+            session.nativeEngine.engine.recordListeningHistory(historyEntry(surah, positionMs, updatedAtMs), true)
         }
     }
+
+    private fun historyEntry(surah: Int, positionMs: Long, updatedAtMs: Long = 1_000L) = FfiListeningHistoryEntry(
+        id = "$MISHARY:$MISHARY_HAFS:$surah",
+        reciterId = MISHARY,
+        rewayatId = MISHARY_HAFS,
+        surahNumber = surah.toUShort(),
+        positionMs = positionMs.toULong(),
+        durationMs = 7_000_000uL,
+        isUserUpload = false,
+        userRecitationId = null,
+        titleOverride = null,
+        artistOverride = null,
+        playCount = 1u,
+        updatedAtMs = updatedAtMs,
+    )
 
     private class FakePlayer : PrimaryPlaybackEngine {
         val seeks = mutableListOf<Long>()
