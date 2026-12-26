@@ -43,6 +43,8 @@ import type {RecitationSummary} from '@/store/recitationTrackingStore';
 import {HomeCardOptionsSheet} from './HomeCardOptionsSheet';
 import {AdhkarSessionOptionsSheet} from './AdhkarSessionOptionsSheet';
 import {ReciterFiltersSheet} from './ReciterFiltersSheet'; // @ai
+import {ViewMenuSheet} from './ViewMenuSheet';
+import type {ViewMenuPayload} from './ViewMenuSheet';
 import type {FilterOptions} from '@/components/browse/FilterModal'; // @ai
 import {installRewayahFallbackNotice} from './rewayahFallbackNotice'; // @ai
 import type {SurahOptionsPayload} from './options/surahOptions'; // @ai
@@ -73,6 +75,7 @@ registerSheet('upload-options', UploadOptionsSheet);
 registerSheet('add-to-collection', AddToCollectionSheet);
 registerSheet('ambient-sounds', AmbientSoundsSheet);
 registerSheet('collection-options', CollectionOptionsSheet);
+registerSheet('view-menu', ViewMenuSheet);
 registerSheet('reciter-filters', ReciterFiltersSheet); // @ai
 registerSheet('verse-actions', VerseActionsSheet);
 // @ai-start
@@ -133,6 +136,7 @@ registerNativeSheet('select-reciter', SelectReciterSheet, {detents: 'fit'});
 registerNativeSheet('collection-options', CollectionOptionsSheet, {
   detents: 'fit',
 });
+registerNativeSheet('view-menu', ViewMenuSheet, {detents: 'fit'});
 registerNativeSheet('playlist-context', PlaylistContextSheet, {detents: 'fit'});
 registerNativeSheet('player-options', PlayerOptionsSheet, {detents: 'fit'});
 registerNativeSheet('rewayat-info', RewayatInfoSheet);
@@ -273,6 +277,9 @@ declare module 'react-native-actions-sheet' {
     'ambient-sounds': SheetDefinition;
     'collection-options': SheetDefinition<{
       payload: CollectionOptionsPayload; // @ai
+    }>;
+    'view-menu': SheetDefinition<{
+      payload: ViewMenuPayload;
     }>;
     'verse-actions': SheetDefinition<{
       payload: {

@@ -12,6 +12,7 @@ import {USE_GLASS} from '@/hooks/useGlassProps';
 import {moderateScale, ScaledSheet} from '@/utils/scale';
 import {Theme} from '@/utils/themeUtils';
 import {NativeMenu} from '@/components/native/NativeMenu';
+import {showSheet} from '@/components/sheets/sheetControl';
 import {nativeMenusAvailable} from '@/components/native/nativeMenus';
 import type {NativeMenuEntry} from '@/components/native/menuTypes';
 import {
@@ -304,7 +305,28 @@ export function CollectionHeaderActions({
             />
           )}
         </NativeMenu>
-      ) : null}
+      ) : (
+        // Android has no native menu: the same entries open as a sheet.
+        <Pressable
+          onPress={() =>
+            showSheet('view-menu', {
+              payload: {
+                title: t('collectionScreen.view.menuLabel'),
+                entries,
+                onSelect,
+              },
+            })
+          }
+          hitSlop={8}
+          accessibilityRole="button"
+          accessibilityLabel={t('collectionScreen.view.menuLabel')}>
+          <MaterialIcons
+            name="sort"
+            size={iconSize}
+            color={theme.colors.text}
+          />
+        </Pressable>
+      )}
       {extra}
       {onAdd ? (
         <Pressable
