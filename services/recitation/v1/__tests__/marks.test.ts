@@ -76,7 +76,12 @@ describe('v1 marks (Tilawa v5 direct confirmation)', () => {
       id: 'm3',
       errorClass: 'madd_natural',
       word: 2,
-      madd: {held: 1, expected: {min: 4, max: 5}, direction: 'short', rule: 'muttasil'},
+      madd: {
+        held: 1,
+        expected: {min: 4, max: 5},
+        direction: 'short',
+        rule: 'muttasil',
+      },
     });
     expect(shownV1(book, counts).marks).toEqual([
       expect.objectContaining({
@@ -95,7 +100,12 @@ describe('v1 marks (Tilawa v5 direct confirmation)', () => {
         word: 2,
         kind: 'tajweed',
         errorClass: 'madd_natural',
-        madd: {held: 1, expected: {min: 4, max: 5}, direction: 'short', rule: 'muttasil'},
+        madd: {
+          held: 1,
+          expected: {min: 4, max: 5},
+          direction: 'short',
+          rule: 'muttasil',
+        },
       }),
     ]);
   });
@@ -136,14 +146,20 @@ describe('v1 marks (Tilawa v5 direct confirmation)', () => {
     const corrected = noteV1Mark(shown, mark({state: 'resolved'})).book;
     expect(shownV1(corrected, counts).marks[0].status).toBe('corrected');
 
-    const suspected = noteV1Mark(emptyV1Book(), mark({state: 'suspected'})).book;
+    const suspected = noteV1Mark(
+      emptyV1Book(),
+      mark({state: 'suspected'}),
+    ).book;
     const dropped = noteV1Mark(suspected, mark({state: 'resolved'})).book;
     expect(dropped.get('m1')?.status).toBe('dropped');
     expect(shownV1(dropped, counts).marks).toEqual([]);
   });
 
   it('an uncertain suspected mark is dropped', () => {
-    const suspected = noteV1Mark(emptyV1Book(), mark({state: 'suspected'})).book;
+    const suspected = noteV1Mark(
+      emptyV1Book(),
+      mark({state: 'suspected'}),
+    ).book;
     const book = noteV1Mark(suspected, mark({state: 'uncertain'})).book;
     expect(book.get('m1')?.status).toBe('dropped');
   });
@@ -157,7 +173,11 @@ describe('v1 marks (Tilawa v5 direct confirmation)', () => {
 
   describe('the restart rule', () => {
     it('corrects wrong, tashkeel, and tajweed marks once the reader goes back before them and reads past them', () => {
-      let book = confirm(emptyV1Book(), {id: 'm1', errorClass: 'wrong_word', word: 2});
+      let book = confirm(emptyV1Book(), {
+        id: 'm1',
+        errorClass: 'wrong_word',
+        word: 2,
+      });
       book = confirm(book, {id: 'm2', errorClass: 'short_vowel', word: 1});
       book = confirm(book, {id: 'm3', errorClass: 'ghunna', word: 1});
       book = noteV1Place(book, {surah: 1, ayah: 1, word: 3});
@@ -184,5 +204,45 @@ describe('v1 marks (Tilawa v5 direct confirmation)', () => {
       book = noteV1Place(book, {surah: 1, ayah: 1, word: 3});
       expect(book.get('m1')?.status).toBe('shown');
     });
+  });
+});
+
+describe('a skipped passage', () => {
+  const skipped = (resumedAt: {surah: number; ayah: number; word: number}) =>
+    shownV1(
+      confirm(emptyV1Book(), {
+        errorClass: 'skipped_passage',
+        surah: 2,
+        ayah: 3,
+        word: 0,
+        resumedAt,
+      }),
+      counts,
+    );
+
+  it('reports whole ayat as skipped, with no word marks', () => {
+    expect(skipped({surah: 2, ayah: 5, word: 0})).toEqual({
+      marks: [],
+      skippedAyat: ['2:3', '2:4'],
+    });
+  });
+
+  it('drops the skip once the reader goes back and recites it', () => {
+    const at = {
+      errorClass: 'skipped_passage' as const,
+      surah: 2,
+      ayah: 3,
+      word: 0,
+      resumedAt: {surah: 2, ayah: 4, word: 0},
+    };
+    const book = confirm(emptyV1Book(), at);
+    const {book: after} = noteV1Mark(book, mark({...at, state: 'resolved'}));
+    expect(shownV1(after, counts)).toEqual({marks: [], skippedAyat: []});
+  });
+
+  it('marks the words of an ayah only partly left out', () => {
+    const shown = skipped({surah: 2, ayah: 4, word: 2});
+    expect(shown.skippedAyat).toEqual(['2:3']);
+    expect(shown.marks.map(m => `${m.ayah}:${m.word}`)).toEqual(['4:0', '4:1']);
   });
 });

@@ -100,6 +100,11 @@ export function noteV1Mark(
       : known?.madd !== undefined
         ? {madd: known.madd}
         : {}),
+    ...(mark.resumedAt !== undefined
+      ? {resumedAt: mark.resumedAt}
+      : known?.resumedAt !== undefined
+        ? {resumedAt: known.resumedAt}
+        : {}),
   };
   switch (mark.state) {
     case 'suspected':
@@ -322,7 +327,8 @@ export function shownV1(
         at.word === 0 &&
         (at.ayah !== e.resumedAt.ayah || at.surah !== e.resumedAt.surah);
       if (wholeAyah) {
-        ayat.add(`${at.surah}:${at.ayah}`);
+        // One the reader went back and recited is not skipped any more.
+        if (e.status === 'shown') ayat.add(`${at.surah}:${at.ayah}`);
         at = {surah: at.surah, ayah: at.ayah + 1, word: 0};
         continue;
       }

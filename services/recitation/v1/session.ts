@@ -29,6 +29,8 @@ export interface V1TakeHost {
 
 interface V1Take {
   host: V1TakeHost;
+  /** Its word counts are still needed once the take's session has stopped. */
+  engine: V1Engine | null;
   book: V1Book;
   /** Marks the reader dismissed this take, by place. */
   dismissed: Set<string>;
@@ -43,7 +45,7 @@ const shownKey = (p: Place, kind: WordMark['kind']) =>
   `${placeKey(p)}${kind === 'added' ? '+' : ''}`;
 
 function visibleMarks(current: V1Take): V1Shown {
-  const engine = current.host.engine();
+  const engine = current.host.engine() ?? current.engine;
   const shown = shownV1(current.book, (s, a) => engine?.wordCount(s, a) ?? 0);
   return {
     marks: shown.marks.filter(m => !current.dismissed.has(shownKey(m, m.kind))),
@@ -62,6 +64,7 @@ export function startV1Take(host: V1TakeHost): void {
   if (take) take.over = true;
   take = {
     host,
+    engine: host.engine(),
     book: emptyV1Book(),
     dismissed: new Set(),
     over: false,

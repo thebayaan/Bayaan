@@ -1,3 +1,4 @@
+import {AppState, type NativeEventSubscription} from 'react-native';
 import * as Haptics from 'expo-haptics';
 import {qfAction} from '@/services/analytics/qf/qfAction'; // @ai
 import type {CorrectionIssue, ExpectedPassage, SearchHint} from '@tilawa/core';
@@ -6,6 +7,7 @@ import {
   isTakeActive,
   RECITATION_TRACKING_IDLE,
   useRecitationTrackingStore,
+  type RecitationSummary,
   type RecitationSummaryMark,
 } from '@/store/recitationTrackingStore';
 import i18n from '@/i18n';
@@ -20,6 +22,7 @@ import {
   takeEvent,
   takePeek,
   type TakeBuilder,
+  type TakeFlag,
   type TakeRecord,
   type TakeWord,
 } from './take';
@@ -172,12 +175,35 @@ let dismissedAdded: WordMark[] = [];
 let lastTakeId: string | null = null;
 
 // Takes that end in the mushaf get a summary; the others (left the mushaf,
-// app in the background, playback, another session) are only logged.
+// app in the background, playback, another session) are only logged. 'idle'
+// is a locked phone's take running out: its summary waits for the reader.
 const SUMMARY_REASONS: ReadonlySet<RecitationStopReason> = new Set([
   'user',
   'mic_silent',
   'interruption',
+  'idle',
 ]);
+
+// A summary made while the app is in the background, shown on return.
+let summaryWait: NativeEventSubscription | null = null;
+
+function dropSummaryWait(): void {
+  summaryWait?.remove();
+  summaryWait = null;
+}
+
+function publishSummary(summary: RecitationSummary): void {
+  dropSummaryWait();
+  if (AppState.currentState !== 'background') {
+    setState({summary});
+    return;
+  }
+  summaryWait = AppState.addEventListener('change', next => {
+    if (next !== 'active') return;
+    dropSummaryWait();
+    setState({summary});
+  });
+}
 
 // The expected passage: PASSAGE_AYAT ayat from where the tracker locked,
 // sliding forward as the reader nears its end. Tilawa's tracker follows the
@@ -279,17 +305,31 @@ function v1AyahFlag(key: string): ShownFlag {
   return {...shown, key: flagKey(shown)};
 }
 
+/** The take record's flags for the ayat a Tilawa 1.0 skip left out. */
+function v1SkippedFlags(): TakeFlag[] {
+  return (v1Final?.skippedAyat ?? []).map(key => {
+    const [surah, ayah] = key.split(':').map(Number);
+    return {
+      kind: 'possible_skipped_ayah',
+      surah,
+      ayah,
+      word: 0,
+      source: 'ayah_order',
+    };
+  });
+}
+
 function publishV1(shown: V1Shown): void {
   const {flags} = useRecitationTrackingStore.getState();
-  const fresh = shown.skippedAyat
+  // Tilawa v5 raises no other flags, so the skipped ayat are the take's flags:
+  // one the reader has since recited goes.
+  const skipped = shown.skippedAyat
     .map(v1AyahFlag)
-    .filter(
-      f => !memo?.dismissed.has(f.key) && !flags.some(o => o.key === f.key),
-    );
-  setState({
-    marks: shown.marks,
-    ...(fresh.length > 0 ? {flags: [...flags, ...fresh]} : {}),
-  });
+    .filter(f => !memo?.dismissed.has(f.key));
+  const same =
+    skipped.length === flags.length &&
+    skipped.every(f => flags.some(o => o.key === f.key));
+  setState({marks: shown.marks, ...(same ? {} : {flags: skipped})});
 }
 
 const v1Host = {
@@ -595,6 +635,11 @@ function hafsWordPosition(
       totalWords,
     ) ?? word + 1
   );
+}
+
+/** Only the page view hides words: the list shows all its text. */
+function textHidden(hideText: boolean): boolean {
+  return hideText && useMushafSettingsStore.getState().viewMode !== 'list';
 }
 
 /** Whether the text is hidden now, for a word with no verdict of its own. */
@@ -976,11 +1021,15 @@ function onUpdate(update: SessionUpdate): void {
         id: newTakeId(),
         purpose: 'follow',
         startedAt: takeStartedAt,
-        hidden: useMushafSettingsStore.getState().recitationHideText,
+        hidden: textHidden(
+          useMushafSettingsStore.getState().recitationHideText,
+        ),
         expected: null,
       });
       memo = {
-        hidden: useMushafSettingsStore.getState().recitationHideText,
+        hidden: textHidden(
+          useMushafSettingsStore.getState().recitationHideText,
+        ),
         check: useMushafSettingsStore.getState().recitationCheckMistakes,
         correction: false,
         checked: false,
@@ -1109,22 +1158,17 @@ const handlers: SessionHandlers = {
         `take-${new Date().toISOString().replace(/[:.]/g, '-')}`,
       );
     if (listened && finished) {
+      const base = finishTake(finished, messages, reason, Date.now());
       const record: TakeRecord = {
-        ...finishTake(finished, messages, reason, Date.now()),
+        ...base,
+        // Tilawa v5 raises no corrections: its skipped ayat join the flags here.
+        flags: [...base.flags, ...v1SkippedFlags()],
         words: takeWords(),
       };
       saveTake(record);
       lastTakeId = record.id;
       if (checked?.checked && SUMMARY_REASONS.has(reason)) {
-        const takeFlags = shownFlags(record.flags, checked.dismissed);
-        const v1Flags = (v1Final?.skippedAyat ?? [])
-          .map(v1AyahFlag)
-          .filter(
-            f =>
-              !checked.dismissed.has(f.key) &&
-              !takeFlags.some(o => o.key === f.key),
-          );
-        const flags = [...takeFlags, ...v1Flags];
+        const flags = shownFlags(record.flags, checked.dismissed);
         const marks: RecitationSummaryMark[] = (
           v1Final?.marks ??
           shownMarks(
@@ -1147,15 +1191,13 @@ const handlers: SessionHandlers = {
           ...(m.madd !== undefined ? {madd: m.madd} : {}),
         }));
         if (record.ayat.length > 0 || flags.length > 0 || marks.length > 0) {
-          setState({
-            summary: {
-              takeId: record.id,
-              startedAt: record.startedAt,
-              endedAt: record.endedAt,
-              ayat: record.ayat.map(({surah, ayah}) => ({surah, ayah})),
-              flags,
-              marks,
-            },
+          publishSummary({
+            takeId: record.id,
+            startedAt: record.startedAt,
+            endedAt: record.endedAt,
+            ayat: record.ayat.map(({surah, ayah}) => ({surah, ayah})),
+            flags,
+            marks,
           });
         }
       }
@@ -1179,6 +1221,7 @@ export async function startRecitationTracking(
   if (status !== 'off' && status !== 'error') return;
   takeHint = hint;
   takePage = new Set(pageVerseKeys);
+  dropSummaryWait();
   ensureRecitationActivitySync(); // @ai The lock screen shows the take.
   setState({...RECITATION_TRACKING_IDLE, status: 'loading'});
   const settings = useMushafSettingsStore.getState();
@@ -1269,7 +1312,7 @@ export function setRecitationHint(
  */
 export function setRecitationHidden(hidden: boolean): void {
   if (!memo || activeSessionPurpose() !== 'follow') return;
-  memo.hidden = hidden;
+  memo.hidden = textHidden(hidden);
 }
 
 /**

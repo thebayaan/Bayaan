@@ -4,9 +4,19 @@ jest.mock('onnxruntime-react-native', () => ({
 }));
 jest.mock('expo-file-system/legacy', () => ({readAsStringAsync: jest.fn()}));
 
-import type {EngineEvent, SessionPolicy} from '@tilawa/core-v1';
+import {
+  loadReferenceIndex,
+  type EngineEvent,
+  type SessionPolicy,
+} from '@tilawa/core-v1';
 import type {EngineMessage} from '../../recitationEngine';
-import {createTilawaV1Engine, V1_POLICY, type V1Sdk} from '../engine';
+import {
+  createTilawaV1Engine,
+  resumedAfter,
+  V1_POLICY,
+  type RefAyah,
+  type V1Sdk,
+} from '../engine';
 
 type Listener = (e: EngineEvent) => void;
 
@@ -42,9 +52,9 @@ class FakeSession {
 
 const reference = {
   ayahs: [
-    {s: 1, a: 1, w: ['a', 'b', 'c', 'd']},
-    {s: 1, a: 2, w: ['e', 'f', 'g', 'h']},
-    {s: 1, a: 3, w: ['i', 'j', 'k', 'l', 'm', 'n']},
+    {s: 1, a: 1, w: ['a', 'b', 'c', 'd'], p: 'aa|b|cc|d'},
+    {s: 1, a: 2, w: ['e', 'f', 'g', 'h'], p: 'ee|f|g|hhh'},
+    {s: 1, a: 3, w: ['i', 'j', 'k', 'l', 'm', 'n'], p: 'i|j|k|l|m|n'},
   ],
 };
 
@@ -254,7 +264,12 @@ describe('createTilawaV1Engine', () => {
         {surah: 1, ayah: 3, word: 4},
         't1',
       ),
-      madd: {held: 1, expected: {min: 4, max: 5}, direction: 'short', rule: 'muttasil'},
+      madd: {
+        held: 1,
+        expected: {min: 4, max: 5},
+        direction: 'short',
+        rule: 'muttasil',
+      },
     } as unknown as EngineEvent);
     session().emit(
       checker(
@@ -293,7 +308,12 @@ describe('createTilawaV1Engine', () => {
         state: 'confirmed',
         errorClass: 'madd_natural',
         word: 3,
-        madd: {held: 1, expected: {min: 4, max: 5}, direction: 'short', rule: 'muttasil'},
+        madd: {
+          held: 1,
+          expected: {min: 4, max: 5},
+          direction: 'short',
+          rule: 'muttasil',
+        },
       }),
     ]);
   });
@@ -381,5 +401,68 @@ describe('createTilawaV1Engine', () => {
     ).rejects.toThrow('no');
     expect(verifierReleases).toBe(1);
     expect(releases).toBe(1);
+  });
+});
+
+describe('a skipped passage', () => {
+  it('reaches the app with the word the reader went on at', async () => {
+    const messages: EngineMessage[] = [];
+    const engine = await createTilawaV1Engine(
+      {modelPath: 'm', referencePath: 'r', verifierPath: 'v', tier: 'full'},
+      msg => messages.push(msg),
+      sdk(),
+    );
+    engine.reset();
+    await flush();
+    // All of 1:2 (7 phonemes) left out; word numbers are 1-based here.
+    sessions[0].emit({
+      ...checker(10, 'confirmed', 'skipped_passage', {
+        surah: 1,
+        ayah: 2,
+        word: 1,
+      }),
+      expected: 'eefghhh',
+    } as EngineEvent);
+    expect(messages).toContainEqual(
+      expect.objectContaining({
+        type: 'v1_mark',
+        word: 0,
+        resumedAt: {surah: 1, ayah: 3, word: 0},
+      }),
+    );
+    await engine.dispose();
+  });
+
+  it('counts the words off the real reference as the checker joins them', () => {
+    const asset = jest.requireActual('@tilawa/core-v1/assets/ref-v3.json') as {
+      ayahs: RefAyah[];
+    };
+    const index = loadReferenceIndex(asset as never);
+    const at = (surah: number, ayah: number, word: number) =>
+      index.words.findIndex(
+        w => w.surah === surah && w.ayah === ayah && w.word === word,
+      );
+    // What the checker sends: the phonemes from the first word left out to the
+    // last.
+    const spoken = (from: number, to: number) =>
+      index.phonemes.slice(index.words[from].start, index.words[to].end);
+    const basmala = {surah: 2, ayah: 3, word: 0};
+
+    const whole = spoken(at(2, 3, 1), at(2, 4, 1) - 1);
+    expect(resumedAfter(asset.ayahs, basmala, whole)).toEqual({
+      surah: 2,
+      ayah: 4,
+      word: 0,
+    });
+    const two = spoken(at(2, 3, 1), at(2, 5, 1) - 1);
+    expect(resumedAfter(asset.ayahs, basmala, two)).toEqual({
+      surah: 2,
+      ayah: 5,
+      word: 0,
+    });
+    const part = spoken(at(2, 3, 2), at(2, 3, 4));
+    expect(
+      resumedAfter(asset.ayahs, {surah: 2, ayah: 3, word: 1}, part),
+    ).toEqual({surah: 2, ayah: 3, word: 4});
   });
 });

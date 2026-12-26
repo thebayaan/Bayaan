@@ -136,6 +136,43 @@ export const defaultV1Sdk: V1Sdk = {
 const wordKey = (w: {surah: number; ayah: number; word: number}) =>
   `${w.surah}:${w.ayah}:${w.word}`;
 
+/** An ayah of ref-v3: its words, and their phonemes with `|` between them. */
+export interface RefAyah {
+  s: number;
+  a: number;
+  w: string[];
+  p?: string;
+}
+
+/**
+ * The first word after a skipped passage. Tilawa names only the first word left
+ * out, and gives the phonemes of all of them as `expected`, so words are
+ * counted off the reference until they cover it. Words are 0-based.
+ * @param ayahs - The reference's ayahs, in mushaf order
+ */
+export function resumedAfter(
+  ayahs: readonly RefAyah[],
+  from: {surah: number; ayah: number; word: number},
+  expected: string,
+): {surah: number; ayah: number; word: number} | undefined {
+  let left = expected.length;
+  let index = ayahs.findIndex(a => a.s === from.surah && a.a === from.ayah);
+  let word = from.word;
+  for (; index >= 0 && index < ayahs.length; index++, word = 0) {
+    const {s, a, w, p} = ayahs[index];
+    const phonemes = p?.split('|') ?? [];
+    if (phonemes.length !== w.length) return undefined;
+    for (; word < phonemes.length; word++) {
+      left -= phonemes[word].length;
+      if (left > 0) continue;
+      return word + 1 < phonemes.length
+        ? {surah: s, ayah: a, word: word + 1}
+        : {surah: s, ayah: a + 1, word: 0};
+    }
+  }
+  return undefined;
+}
+
 export async function createTilawaV1Engine(
   // requireVerifier: fail, rather than go on without, if the verifier won't load.
   assets: V1AssetPaths & {requireVerifier?: boolean},
@@ -161,9 +198,9 @@ export async function createTilawaV1Engine(
     await model.backend.release().catch(() => undefined);
     throw error;
   }
+  const refAyahs = (reference as {ayahs?: RefAyah[]}).ayahs ?? [];
   const wordCounts = new Map<string, number>();
-  for (const a of (reference as {ayahs?: {s: number; a: number; w: string[]}[]})
-    .ayahs ?? []) {
+  for (const a of refAyahs) {
     wordCounts.set(`${a.s}:${a.a}`, a.w.length);
   }
   const stats: RecitationStats = {
@@ -310,6 +347,14 @@ export async function createTilawaV1Engine(
 
   function onChecker(e: CheckerEvent): void {
     if (!ALL_V1_ERROR_CLASSES.has(e.errorClass)) return;
+    const resumedAt =
+      e.errorClass === 'skipped_passage' && e.expected !== undefined
+        ? resumedAfter(
+            refAyahs,
+            {...e.location, word: e.location.word - 1},
+            e.expected,
+          )
+        : undefined;
     const msg: V1MarkMessage = {
       type: 'v1_mark',
       id: e.id,
@@ -324,6 +369,7 @@ export async function createTilawaV1Engine(
       ...(e.expected !== undefined ? {expected: e.expected} : {}),
       ...(e.observed !== undefined ? {observed: e.observed} : {}),
       ...(e.madd !== undefined ? {madd: e.madd} : {}),
+      ...(resumedAt ? {resumedAt} : {}),
       ...(e.due ? {due: true as const} : {}),
     };
     onEvent(msg);

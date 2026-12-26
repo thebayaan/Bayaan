@@ -181,6 +181,8 @@ export interface ContentEventProps {
 export type RecitationStopReason =
   | 'user'
   | 'background'
+  // A locked phone's take that followed nothing for a while.
+  | 'idle'
   | 'mushaf_closed'
   | 'playback_started'
   | 'interruption'

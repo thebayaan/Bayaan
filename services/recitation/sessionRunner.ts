@@ -275,7 +275,7 @@ function stopTimers(session: ActiveSession): void {
 function armBackgroundIdle(session: ActiveSession): void {
   if (session.backgroundIdle) clearTimeout(session.backgroundIdle);
   session.backgroundIdle = setTimeout(() => {
-    if (active === session) void stopSession('background');
+    if (active === session) void stopSession('idle');
   }, BACKGROUND_IDLE_MS);
 }
 
@@ -504,7 +504,10 @@ export async function startSession(
       if (!current()) return abandon();
     }
     stage = 'mic';
-    if ('setPronunciation' in engine && typeof engine.setPronunciation === 'function') {
+    if (
+      'setPronunciation' in engine &&
+      typeof engine.setPronunciation === 'function'
+    ) {
       engine.setPronunciation(options.pronunciation ?? false);
     }
     engine.reset();
