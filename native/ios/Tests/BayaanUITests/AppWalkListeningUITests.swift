@@ -120,6 +120,11 @@ final class AppWalkListeningUITests: AppWalkCase {
 
         // By the finger: the second row up to the first.
         let rows = app.buttons.matching(NSPredicate(format: "identifier MATCHES 'queue_row_[0-9]+'"))
+        // The first row's drag to the top changes nothing. It goes first because the simulator has lifted the first
+        // row that was dragged after its start without moving it, on this phone and on the iPad.
+        dragToTopOfQueue(row: 0)
+        require(waitUntil(10) { upNext() == moved }, "\(moved) still, after the first row is dragged to the top")
+        waitForStillScreen()
         dragToTopOfQueue(row: 1)
         note(waitUntil(10) { upNext() == names }, "dragging the second row to the top gave \(upNext()), not \(names)")
         shot("moved")

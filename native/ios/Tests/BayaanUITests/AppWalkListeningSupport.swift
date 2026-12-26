@@ -153,6 +153,14 @@ extension AppWalkCase {
         return played + parts.reduce(0) { $0 * 60 + $1 }
     }
 
+    /// Whether the full player is on the screen. A player that was closed, or a swipe that opened nothing,
+    /// leaves it in the window unseen with its controls still listed, so that `exists` says nothing.
+    var isFullPlayerOnShow: Bool {
+        // Not `isHittable`, which fails the test when the button is on its way out.
+        guard playPause.exists, let button = try? playPause.snapshot() else { return false }
+        return !button.frame.isEmpty && app.windows.firstMatch.frame.intersects(button.frame)
+    }
+
     func scrub(to part: CGFloat) {
         element("player_scrubber").coordinate(withNormalizedOffset: CGVector(dx: part, dy: 0.5)).tap()
     }

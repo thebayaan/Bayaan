@@ -35,12 +35,12 @@ final class AppWalkTapUITests: AppWalkCase {
                 note(!acted || !waitUntil(2) { smallPlayerButton.label == "Play" }, "\(name): played and paused")
             case .title:
                 smallPlayer.tap()
-                acted = waitUntil(8) { playPause.exists }
+                acted = waitUntil(8) { isFullPlayerOnShow }
                 note(!acted || playPause.label == "Play", "\(name): started the recitation")
             case .swipe:
                 let finger = smallPlayer.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
                 finger.press(forDuration: 0.05, thenDragTo: finger.withOffset(CGVector(dx: 0, dy: -420)))
-                acted = waitUntil(8) { playPause.exists }
+                acted = waitUntil(8) { isFullPlayerOnShow }
                 note(!acted || playPause.label == "Play", "\(name): started the recitation")
             }
             tried[touch, default: 0] += 1
@@ -104,7 +104,7 @@ final class AppWalkTapUITests: AppWalkCase {
         }
         let finger = smallPlayer.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
         finger.press(forDuration: 0.05, thenDragTo: finger.withOffset(CGVector(dx: 0, dy: -420)))
-        note(waitUntil(8) { playPause.exists }, "a later swipe up did not open the player")
+        note(waitUntil(8) { isFullPlayerOnShow }, "a later swipe up did not open the player")
         report()
     }
 

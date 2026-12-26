@@ -7,7 +7,7 @@ name: Native (Rust, Android, iOS)
 
 on:
   push:
-    branches: [main, native-parity-fixes, ios-upload-check]
+    branches: [main, native-parity-fixes]
     paths:
       - 'native/**'
       - '.github/workflows/native.yml'

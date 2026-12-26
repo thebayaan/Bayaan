@@ -83,7 +83,8 @@ cleanup() {
   [[ -z "${picker:-}" ]] || kill "$picker" 2>/dev/null || true
   [[ ! -e "$work/offline" ]] || network on
   xcrun simctl shutdown "$UDID" >/dev/null 2>&1 || true
-  rm -rf "$work"
+  # A sample that the watcher started can still be writing into the folder. What is left over fails no walk.
+  rm -rf "$work" 2>/dev/null || { sleep 5; rm -rf "$work" 2>/dev/null || true; }
 }
 trap cleanup EXIT
 xcrun simctl boot "$UDID" 2>/dev/null || true
@@ -461,8 +462,9 @@ fi
 sed -nE 's/.*(The mini player.*|A touch over the mini player.*)/mini player: \1/p' "$OUT/mini-player.log" 2>/dev/null |
   sort | uniq -c || true
 
-# A file that had to be chosen again is said on the run page, also when the flow passed.
-grep -h '^PICKER: ' "$OUT/xcodebuild.log" 2>/dev/null | sed 's/^/::warning::/' || true
+# What a flow had to do over, such as a file chosen again or a tap made again, is said on the run page, also
+# when the flow passed.
+grep -hE '^(PICKER|TAP LOST): ' "$OUT/xcodebuild.log" 2>/dev/null | sed 's/^/::warning::/' || true
 grep -m1 'LocalStorageFileProvider\[.*index one batch: done' "$OUT/picker.log" 2>/dev/null | cut -c1-120 || true
 grep -v '^Filtering' "$OUT/picker.log" 2>/dev/null |
   grep -E 'did Pick URLs|Cannot get URL|full rescan|resolve did=' | cut -c1-240 | tail -12 || true

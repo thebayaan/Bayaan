@@ -47,6 +47,21 @@ extension AppWalkCase {
         row.tap()
     }
 
+    /// Taps a switch at `x` of its width and waits for it to turn. A tap on a switch has changed nothing on the
+    /// screen, then or later, with nothing of the app's over the switch. A person taps again, and the run page
+    /// says each time that was needed.
+    func turnSwitch(_ toggle: XCUIElement, at x: CGFloat, _ expected: String, file: StaticString = #filePath, line: UInt = #line) {
+        let before = toggle.value as? String ?? ""
+        func hasTurned() -> Bool { (toggle.value as? String ?? "") != before }
+        let point = toggle.coordinate(withNormalizedOffset: CGVector(dx: x, dy: 0.5))
+        point.tap()
+        if !waitUntil(6, { hasTurned() }) {
+            print("TAP LOST: the switch \(toggle.identifier)")
+            point.tap()
+        }
+        require(waitUntil(10) { hasTurned() }, expected, file: file, line: line)
+    }
+
     /// Starts the app by a link, also when it runs already: `XCUIApplication.open` ends it first. For a link
     /// that reaches the running app there is `openWhileRunning`.
     func startByLink(_ link: String) {
