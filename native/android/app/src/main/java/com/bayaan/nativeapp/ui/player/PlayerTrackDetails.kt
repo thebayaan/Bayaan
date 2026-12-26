@@ -71,6 +71,12 @@ internal fun rememberTrackDetails(track: AudioTrack?, revision: Int = 0): Player
     return loaded.value?.takeIf { it.trackId == track?.id }
 }
 
+/** The surah of [track]. An own recording has the one of its tags as they are now, not as it was queued with. */
+internal fun shownSurah(track: AudioTrack, details: PlayerTrackDetails?): Int? {
+    val upload = details?.upload ?: return track.surah
+    return upload.surahNumber
+}
+
 /** Title, reciter and tags of a track in the app language, whatever language it was queued in. */
 @Immutable
 internal data class PlayerTrackText(
@@ -87,11 +93,12 @@ internal fun playerTrackText(
     engine: BayaanEngine?,
 ): PlayerTrackText {
     val isUpload = uploadIdOf(track.id) != null
-    val surah = track.surah
+    val surah = shownSurah(track, details)
         ?.takeIf { track.source != AudioSourceKind.ADHKAR }
         ?.let(RustQuranMetadata::surahById)
-    val title = if (surah != null && !isUpload) surahDisplayName(surah, strings.isRtl) else track.title
     val upload = details?.upload
+    val surahName = surah?.let { surahDisplayName(it, strings.isRtl) }
+    val title = if (isUpload) upload?.displayTitle(surahName) ?: track.title else surahName ?: track.title
     val tags = when {
         isUpload && upload != null -> uploadTags(upload, strings)
         details?.recording != null -> listOf(localizedRewayahShortName(details.recording, engine, strings))
