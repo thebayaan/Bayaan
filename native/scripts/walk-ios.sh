@@ -83,7 +83,8 @@ cleanup() {
   [[ -z "${picker:-}" ]] || kill "$picker" 2>/dev/null || true
   [[ ! -e "$work/offline" ]] || network on
   xcrun simctl shutdown "$UDID" >/dev/null 2>&1 || true
-  rm -rf "$work"
+  # A sample that the watcher started can still be writing into the folder. What is left over fails no walk.
+  rm -rf "$work" 2>/dev/null || { sleep 5; rm -rf "$work" 2>/dev/null || true; }
 }
 trap cleanup EXIT
 xcrun simctl boot "$UDID" 2>/dev/null || true
