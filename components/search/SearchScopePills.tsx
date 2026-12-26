@@ -92,13 +92,12 @@ export function SearchScopePills<Id extends string = string>(
             ]}>
             <Text style={[styles.label, on && styles.labelOn]}>
               {scope.label}
-              {scope.count ? (
-                <Text style={styles.count}>
-                  {'  '}
-                  {localizeDigits(scope.count)}
-                </Text>
-              ) : null}
             </Text>
+            {scope.count ? (
+              <Text style={[styles.label, on && styles.labelOn, styles.count]}>
+                {localizeDigits(scope.count)}
+              </Text>
+            ) : null}
           </Pressable>
         );
       })}
@@ -118,6 +117,9 @@ const createStyles = (theme: Theme) =>
       paddingVertical: '8@ms',
     },
     pill: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: '5@ms',
       paddingHorizontal: '12@ms',
       paddingVertical: '6@ms',
       borderRadius: '999@ms',

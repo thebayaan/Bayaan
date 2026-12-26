@@ -4,9 +4,25 @@ import {adhkarService} from '@/services/adhkar/AdhkarService';
 import {useUploadsStore} from '@/store/uploadsStore';
 import {getSurahById} from '@/services/dataService';
 import {getSurahDisplayName} from '@/i18n/format';
-import {matchesQuery} from '@/utils/collectionSearch';
+import {rankList} from '@/utils/search/filterList';
+import type {SearchField} from '@/utils/search/createSearchIndex';
 import type {Dhikr, SuperCategory} from '@/types/adhkar';
 import type {CustomReciter, UploadedRecitation} from '@/types/uploads';
+
+const COLLECTION_FIELDS: readonly SearchField<SuperCategory>[] = [
+  {get: c => c.title, weight: 3},
+  {get: c => c.arabicTitle ?? '', weight: 3},
+];
+
+const DHIKR_FIELDS: readonly SearchField<Dhikr>[] = [
+  {get: d => d.arabic, weight: 2},
+  {get: d => d.transliteration ?? '', weight: 2},
+  {get: d => d.translation ?? '', weight: 1},
+];
+
+const CUSTOM_RECITER_FIELDS: readonly SearchField<CustomReciter>[] = [
+  {get: r => r.name, weight: 3},
+];
 
 /** An adhkar collection, or one dhikr or dua inside one. */
 export type AdhkarHit =
@@ -101,64 +117,83 @@ export function useAppWideSearch(
 
   const adhkar = useMemo<AdhkarHit[]>(() => {
     if (!index || !q) return [];
-    const collections: AdhkarHit[] = index.collections
-      .filter(c => matchesQuery(q, [c.title, c.arabicTitle]))
-      .map(c => ({kind: 'collection', key: `c-${c.id}`, collection: c}));
+    const collections: AdhkarHit[] = rankList(
+      index.collections,
+      q,
+      COLLECTION_FIELDS,
+    ).map(c => ({kind: 'collection', key: `c-${c.id}`, collection: c}));
     // Adhkar from a collection the query names come first ("morning"
     // lists the morning adhkar before a salah dhikr that says morning).
     const named = new Set(
       collections.map(h => (h.kind === 'collection' ? h.collection.id : '')),
     );
     const inNamed: AdhkarHit[] = [];
-    const elsewhere: AdhkarHit[] = [];
+    const seen = new Set<string>();
     for (const d of index.adhkar) {
       if (inNamed.length >= MAX_DHIKR_HITS) break;
       const home = index.home.get(d.id);
-      if (!home) continue;
-      const inCollection = named.has(home.id);
-      if (
-        inCollection ||
-        matchesQuery(q, [d.arabic, d.transliteration, d.translation])
-      ) {
-        if (!inCollection && elsewhere.length >= MAX_DHIKR_HITS) continue;
-        (inCollection ? inNamed : elsewhere).push({
+      if (!home || !named.has(home.id)) continue;
+      seen.add(d.id);
+      inNamed.push({kind: 'dhikr', key: `d-${d.id}`, dhikr: d, collection: home});
+    }
+    const elsewhere: AdhkarHit[] = [];
+    if (inNamed.length < MAX_DHIKR_HITS) {
+      for (const d of rankList(index.adhkar, q, DHIKR_FIELDS, {
+        limit: MAX_DHIKR_HITS,
+      })) {
+        if (seen.has(d.id)) continue;
+        const home = index.home.get(d.id);
+        if (!home) continue;
+        elsewhere.push({
           kind: 'dhikr',
           key: `d-${d.id}`,
           dhikr: d,
           collection: home,
         });
+        if (inNamed.length + elsewhere.length >= MAX_DHIKR_HITS) break;
       }
     }
-    const single = [...inNamed, ...elsewhere].slice(0, MAX_DHIKR_HITS);
-    return [...collections, ...single];
+    return [...collections, ...inNamed, ...elsewhere];
   }, [index, q]);
 
   const uploads = useMemo<UploadHit[]>(() => {
     if (!q) return [];
-    const reciterHits: UploadHit[] = customReciters
-      .filter(r => matchesQuery(q, [r.name]))
-      .map(r => ({
-        kind: 'reciter',
-        key: `r-${r.id}`,
-        reciter: r,
-        count: recitations.filter(u => u.customReciterId === r.id).length,
-      }));
-    const recitationHits: UploadHit[] = recitations
-      .filter(u => {
-        const surah = u.surahNumber ? getSurahById(u.surahNumber) : undefined;
-        const reciter = u.customReciterId
-          ? customReciters.find(r => r.id === u.customReciterId)?.name
-          : undefined;
-        return matchesQuery(q, [
-          uploadTitle(u),
-          u.originalFilename,
-          surah?.name,
-          surah?.name_arabic,
-          surah?.translated_name_english,
-          reciter,
-        ]);
-      })
-      .map(u => ({kind: 'recitation', key: `u-${u.id}`, recitation: u}));
+    const reciterById = new Map(customReciters.map(r => [r.id, r.name]));
+    const reciterHits: UploadHit[] = rankList(
+      customReciters,
+      q,
+      CUSTOM_RECITER_FIELDS,
+    ).map(r => ({
+      kind: 'reciter',
+      key: `r-${r.id}`,
+      reciter: r,
+      count: recitations.filter(u => u.customReciterId === r.id).length,
+    }));
+    const recitationFields: readonly SearchField<UploadedRecitation>[] = [
+      {get: u => uploadTitle(u), weight: 3},
+      {get: u => u.originalFilename, weight: 2},
+      {
+        get: u => {
+          const surah = u.surahNumber ? getSurahById(u.surahNumber) : undefined;
+          return [
+            surah?.name ?? '',
+            surah?.name_arabic ?? '',
+            surah?.translated_name_english ?? '',
+          ];
+        },
+        weight: 2,
+      },
+      {
+        get: u =>
+          (u.customReciterId ? reciterById.get(u.customReciterId) : '') ?? '',
+        weight: 1,
+      },
+    ];
+    const recitationHits: UploadHit[] = rankList(
+      recitations,
+      q,
+      recitationFields,
+    ).map(u => ({kind: 'recitation', key: `u-${u.id}`, recitation: u}));
     return [...reciterHits, ...recitationHits];
   }, [q, recitations, customReciters]);
 

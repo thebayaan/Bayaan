@@ -19,6 +19,7 @@ jest.mock('expo-glass-effect', () => ({GlassView: () => null}));
 jest.mock('@/hooks/useGlassProps', () => ({
   USE_GLASS: false,
   useGlassColorScheme: () => 'light',
+  useGlassTint: () => undefined,
 }));
 jest.mock('@/hooks/useTheme', () => ({
   useTheme: () => ({theme: {isDarkMode: false, colors: {}}}),

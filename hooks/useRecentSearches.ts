@@ -37,6 +37,7 @@ export interface UseRecentSearchesResult<T> {
   recents: T[];
   loaded: boolean;
   load: () => Promise<void>;
+  reload: () => Promise<void>;
   addRecent: (item: T) => Promise<void>;
   clearRecents: () => Promise<void>;
 }
@@ -125,5 +126,10 @@ export function useRecentSearches<T>(
     await AsyncStorage.setItem(storageKey, JSON.stringify([]));
   }, [load, storageKey]);
 
-  return {recents, loaded, load, addRecent, clearRecents};
+  const reload = useCallback(() => {
+    readPromiseRef.current = null;
+    return load();
+  }, [load]);
+
+  return {recents, loaded, load, reload, addRecent, clearRecents};
 }

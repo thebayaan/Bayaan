@@ -289,7 +289,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockLoved.tracks = [];
   mockLoved.listeners.clear();
-  mockSearch.props = null;
+  mockSearch.onChangeText = null;
   mockNav.openSearch = null;
   mockTabBar.activeTabId = null;
   for (const key of Object.keys(mockLists)) delete mockLists[key];

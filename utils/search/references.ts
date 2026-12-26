@@ -90,6 +90,7 @@ export type QuranReference =
       kind: 'juz';
       juz: number;
       page: number;
+      byNumber?: boolean;
     }
   | {
       kind: 'juz-list';
@@ -331,6 +332,7 @@ export function parseQuranReference(
         kind: 'juz',
         juz: n,
         page: juzStartPage(n, edition) ?? JUZ_START_PAGES[n - 1],
+        byNumber: true,
       });
     }
     if (isPage(n, edition)) {

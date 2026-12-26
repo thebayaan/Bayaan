@@ -236,6 +236,7 @@ export function SearchView({
     recents: recentSearches,
     loaded: recentsLoaded,
     load: readRecents,
+    reload: reloadRecents,
     addRecent: rememberSearch,
     clearRecents: clearRecentSearches,
   } = useRecentSearches<RecentSearchItem>('search:home', {
@@ -413,51 +414,13 @@ export function SearchView({
     resultsListRef.current?.scrollToOffset({offset: 0, animated: false});
   }, [debouncedQuery]);
 
-  // The stored recent searches, read once. Not after the catalogue: its
-  // reciters can wait seconds on the network, and the Ayahs rows can be
-  // tapped before they arrive.
-  const readRecents = useCallback(() => {
-    recentsRead.current ??= readStoredRecents().then(
-      stored => {
-        recentsRef.current = stored;
-        setRecentSearches(stored);
-        setRecentsLoaded(true);
-      },
-      error => {
-        console.error('Error loading recent searches:', error);
-        setRecentsLoaded(true);
-      },
-    );
-    return recentsRead.current;
-  }, []);
-
   // Recite to search adds the ayahs it places; read the list again then.
   useEffect(
     () =>
       subscribeRecentSearches(() => {
-        recentsRead.current = null;
-        readRecents();
+        reloadRecents();
       }),
-    [readRecents],
-  );
-
-  // Puts `item` first in the recent searches, once (an older entry for the
-  // same surah, reciter or ayah goes), on top of the stored list.
-  const rememberSearch = useCallback(
-    async (item: RecentSearchItem) => {
-      await readRecents();
-      const id = recentId(item);
-      const updated = [
-        item,
-        ...recentsRef.current.filter(
-          search => search.type !== item.type || recentId(search) !== id,
-        ),
-      ].slice(0, MAX_RECENT_SEARCHES);
-      recentsRef.current = updated;
-      setRecentSearches(updated);
-      await AsyncStorage.setItem(RECENT_SEARCHES_KEY, JSON.stringify(updated));
-    },
-    [readRecents],
+    [reloadRecents],
   );
   // Lazy-init Fuse.js when user first activates search
   const fuseInitialized = useRef(false);

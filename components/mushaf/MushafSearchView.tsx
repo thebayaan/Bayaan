@@ -329,7 +329,9 @@ function parseSearchQuery(
           type: 'juz',
           juz: ref.juz,
           page: ref.page,
-          primary: juzLabel(ref.juz),
+          primary: ref.byNumber
+            ? i18n.t('common:labels.juzNumber', {number: ref.juz})
+            : juzLabel(ref.juz),
           secondary: pageWithSurahLabel(ref.page, pageToSurah[ref.page]),
         });
         break;
