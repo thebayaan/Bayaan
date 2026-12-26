@@ -217,7 +217,7 @@ PY
 # How much of one processor core the app uses while nobody asks it anything, for AppWalkProcessorUITests.
 # "15-home" is 15 seconds of the screen "home". Prints "percent <n>", or nothing when the app ended meanwhile,
 # and "links <n>", the display links that wait for a glass surface to come into view.
-# Where the app is busy, its threads are recorded, a few times at most: naming the functions takes long.
+# Where the app is far too busy, its threads are recorded once: naming the functions took seven minutes.
 processor() {
   local seconds="${1%%-*}" name="${1#*-}" pid answer
   pid="$(app_pid)"
@@ -245,8 +245,8 @@ PY
   )" || true
   echo "$answer"
   echo "links $(sed -nE 's/.*Bayaan\['"$pid"'[]:].*Display links running: ([0-9]+).*/\1/p' "$OUT/mini-player.log" 2>/dev/null | tail -1 | grep . || echo 0)"
-  if [[ "$answer" =~ ^percent\ ([0-9]+) && "${BASH_REMATCH[1]}" -ge 15 ]] &&
-    [[ "$(find "$OUT" -name 'processor-*.txt' | wc -l)" -lt 4 ]]; then
+  if [[ "$answer" =~ ^percent\ ([0-9]+) && "${BASH_REMATCH[1]}" -ge 40 ]] &&
+    [[ "$(find "$OUT" -name 'processor-*.txt' | wc -l)" -lt 1 ]]; then
     sudo -n spindump "$pid" 3 10 -file "$work/processor.txt" >/dev/null 2>&1 || true
     sudo -n cat "$work/processor.txt" 2>/dev/null |
       awk '/^Process: /{keep = /^Process: +Bayaan /} NR < 40 || keep' >"$OUT/processor-$name.txt" || true
