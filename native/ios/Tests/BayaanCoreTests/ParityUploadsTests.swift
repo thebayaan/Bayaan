@@ -371,6 +371,48 @@ final class ParityUploadsTests: XCTestCase {
         XCTAssertEqual(store.shownTrack(unknown), unknown)
     }
 
+    /// The repeat of the queue's track would replace the recording, or loop verses that are not on screen.
+    @MainActor
+    func testNoVerseRepeatForARecordingThatGotAnotherSurah() throws {
+        let (engine, directory) = try makeEngine()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = UserCollectionStore(engine: engine, documentsDirectory: directory)
+        // Queued without a surah, or as Al-Baqarah; then tagged as Ya-Sin.
+        for queuedSurah in [nil, 2] as [UInt16?] {
+            let source = directory.appendingPathComponent("\(UUID().uuidString).mp3")
+            try Data([0, 1, 2]).write(to: source)
+            var upload = try store.importAudioFile(from: source)
+            if let queuedSurah {
+                upload = try XCTUnwrap(store.organizeUploadThrowing(
+                    uploadId: upload.id,
+                    update: UserUploadOrganizeUpdateModel(uploadType: .set(.surah), surahNumber: .set(queuedSurah))
+                ))
+            }
+            let suite = "bayaan_no_repeat_\(UUID().uuidString)"
+            defer { UserDefaults.standard.removePersistentDomain(forName: suite) }
+            let player = BayaanAudioPlayer(
+                engine: engine,
+                backend: RecordingPlayerBackend(),
+                documentsDirectory: directory,
+                sessionPersistenceDefaults: try XCTUnwrap(UserDefaults(suiteName: suite))
+            )
+            player.playPlaylist(tracks: [store.audioTrack(for: upload)], autoPlay: false)
+            let before = FullPlayerView.shownTrack(of: player, uploads: store)
+            XCTAssertTrue(FullPlayerView.mayRepeatVerses(of: before, player: player))
+            XCTAssertNil(player.activeNotice)
+
+            _ = try store.organizeUploadThrowing(
+                uploadId: upload.id,
+                update: UserUploadOrganizeUpdateModel(uploadType: .set(.surah), surahNumber: .set(36))
+            )
+            let shown = FullPlayerView.shownTrack(of: player, uploads: store)
+            XCTAssertTrue(FullPlayerView.supportsSurahControls(shown), "The repeat button is there")
+            XCTAssertFalse(FullPlayerView.mayRepeatVerses(of: shown, player: player))
+            XCTAssertNotNil(player.activeNotice)
+            XCTAssertEqual(player.queueTracks.map(\.id), ["upload-\(upload.id)"])
+        }
+    }
+
     /// An import has its file before its row, so the weekly clean-up would take the recording for a leftover.
     @MainActor
     func testCleanUpLeavesEverythingWhileARecordingIsImported() async throws {

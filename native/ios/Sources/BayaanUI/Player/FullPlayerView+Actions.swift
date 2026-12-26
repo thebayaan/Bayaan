@@ -63,6 +63,15 @@ extension FullPlayerView {
         return true
     }
 
+    /// Not for an own recording that got another surah: the repeat works on the queue's track, so it would loop
+    /// the old surah's verses, or put the reciter's recitation in place of the recording. Says so.
+    @MainActor
+    static func mayRepeatVerses(of shown: AudioTrack?, player: BayaanAudioPlayer) -> Bool {
+        guard !verseTimesFit(shown, player: player) else { return true }
+        postOtherSurahNotice(player)
+        return false
+    }
+
     @MainActor
     static func postOtherSurahNotice(_ player: BayaanAudioPlayer) {
         let engine = player.engine
