@@ -31,6 +31,9 @@ class ExoPlayerPrimaryEngine(
 
     private var desiredPlaybackRate: Float = 1.0f
     private var loadGeneration: Long = 0L
+
+    /** The length measured at the import, for a file of which the player only estimates it. */
+    private var importedDurationMs: Long? = null
     private var reportedReadyForGeneration: Boolean = false
     private var reportedEndedForGeneration: Boolean = false
     private var suppressingEndedResetCallback: Boolean = false
@@ -132,7 +135,7 @@ class ExoPlayerPrimaryEngine(
         get() = exoPlayer.currentPosition.coerceAtLeast(0L)
 
     override val durationMs: Long
-        get() = exoPlayer.duration.takeIf { it > 0L } ?: 0L
+        get() = importedDurationMs ?: exoPlayer.duration.takeIf { it > 0L } ?: 0L
 
     override val isPlaying: Boolean
         get() = exoPlayer.isPlaying
@@ -162,6 +165,9 @@ class ExoPlayerPrimaryEngine(
         desiredPlaybackRate = playbackRate.coerceIn(0.5f, 2.0f)
 
         val resolvedUri = urlResolver.resolveTrackUri(track)
+        importedDurationMs = track.durationMs?.takeIf {
+            it > 0L && resolvedUri.substringAfterLast('.').lowercase() in EXTENSIONS_WITHOUT_LENGTH
+        }
         val metadata = MediaMetadata.Builder()
             .setTitle(track.title)
             .setDisplayTitle(track.title)
