@@ -56,7 +56,6 @@ import com.bayaan.nativeapp.core.model.SurahMeta
 import com.bayaan.nativeapp.core.model.UserPreferences
 import com.bayaan.nativeapp.i18n.BayaanStrings
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
-import com.bayaan.nativeapp.ui.components.AdaptiveSheetMetrics
 import com.bayaan.nativeapp.ui.components.AndroidOptionsSurfacePolicy
 import com.bayaan.nativeapp.ui.components.BayaanMenuEntry
 import com.bayaan.nativeapp.ui.components.BayaanMenuGroup
@@ -64,6 +63,7 @@ import com.bayaan.nativeapp.ui.components.BayaanMenuItem
 import com.bayaan.nativeapp.ui.components.LocalBayaanRepository
 import com.bayaan.nativeapp.ui.components.MenuTriggerKind
 import com.bayaan.nativeapp.ui.components.OptionsSurfaceKind
+import com.bayaan.nativeapp.ui.components.TabletLayout
 import com.bayaan.nativeapp.ui.mushaf.shownIn
 import com.bayaan.nativeapp.ui.player.sheets.RepeatSeed
 import com.bayaan.nativeapp.ui.reciters.PlaylistPickerDialog
@@ -217,10 +217,7 @@ fun FullPlayerSheet(
         )
     }
     val configuration = LocalConfiguration.current
-    val isTablet = AdaptiveSheetMetrics.isTabletWindow(
-        widthDp = configuration.screenWidthDp,
-        heightDp = configuration.screenHeightDp,
-    )
+    val isTablet = TabletLayout.isTablet(configuration)
     val useTabletOptionsDropdown = AndroidOptionsSurfacePolicy.resolveOptionsSurface(
         isTablet = isTablet,
         trigger = MenuTriggerKind.TAP,

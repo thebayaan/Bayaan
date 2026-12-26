@@ -68,6 +68,7 @@ import com.bayaan.nativeapp.ui.components.AdaptiveActionSheet
 import com.bayaan.nativeapp.ui.components.AdaptiveSheetMetrics
 import com.bayaan.nativeapp.ui.components.TabletSheetPresentation
 import com.bayaan.nativeapp.ui.components.clearOfStatusBar
+import com.bayaan.nativeapp.ui.components.rememberIsTabletSheet
 import com.bayaan.nativeapp.ui.components.skipLayoutWithoutRoom
 import com.bayaan.nativeapp.ui.mushaf.EngineUnitMarksSource
 import com.bayaan.nativeapp.ui.mushaf.MushafTextWeight
@@ -151,10 +152,7 @@ fun VerseActionsSheet(
     var shareRequest by remember(verseKey, selectionVerseKeys) { mutableStateOf<ShareCardPresentationRequest?>(null) }
     val configuration = LocalConfiguration.current
     val screenHeightDp = configuration.screenHeightDp
-    val isTablet = AdaptiveSheetMetrics.isTabletWindow(
-        widthDp = configuration.screenWidthDp,
-        heightDp = configuration.screenHeightDp,
-    )
+    val isTablet = rememberIsTabletSheet()
     val strings = LocalBayaanStrings.current
     val bayaanColors = Bayaan.colors
     val prefs by repository.observePreferences().collectAsStateWithLifecycle()

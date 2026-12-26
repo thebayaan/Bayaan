@@ -83,8 +83,8 @@ import com.bayaan.nativeapp.ui.components.AdaptiveActionSheet
 import com.bayaan.nativeapp.ui.components.AdaptiveSheetMetrics
 import com.bayaan.nativeapp.ui.components.MenuAnchorPoint
 import com.bayaan.nativeapp.ui.components.SheetDragHandle
-import com.bayaan.nativeapp.ui.components.TabletLayout
 import com.bayaan.nativeapp.ui.components.TabletSheetPresentation
+import com.bayaan.nativeapp.ui.components.rememberIsTabletSheet
 import com.bayaan.nativeapp.ui.components.skipLayoutWithoutRoom
 import com.bayaan.nativeapp.ui.theme.Bayaan
 import com.bayaan.nativeapp.ui.theme.DialogSystemBars
@@ -205,7 +205,7 @@ private fun AdaptiveAdhkarSheet(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val config = LocalConfiguration.current
-    val isTablet = TabletLayout.usesSidebar(config.screenWidthDp, config.screenHeightDp)
+    val isTablet = rememberIsTabletSheet()
     val colors = Bayaan.colors
 
     if (isTablet) {
@@ -269,8 +269,7 @@ fun AdhkarLayoutSheet(
     onSettingsChange: ((AdhkarLayoutSettings) -> AdhkarLayoutSettings) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val config = LocalConfiguration.current
-    val isTablet = TabletLayout.usesSidebar(config.screenWidthDp, config.screenHeightDp)
+    val isTablet = rememberIsTabletSheet()
     AdaptiveAdhkarSheet(
         onDismiss = onDismiss,
         phoneHeightFraction = ADHKAR_LAYOUT_SHEET_HEIGHT_FRACTION,

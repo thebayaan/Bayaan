@@ -48,7 +48,7 @@ import com.bayaan.nativeapp.ui.theme.windowDp
 @Composable
 fun isCollectionTablet(): Boolean {
     val cfg = LocalConfiguration.current
-    return TabletLayout.usesSidebar(cfg.screenWidthDp, cfg.screenHeightDp)
+    return TabletLayout.isTablet(cfg)
 }
 
 /** Centers child Collection detail screens within `720.dp` on tablets (`MaxWidthContainer.tsx`). */

@@ -76,7 +76,7 @@ import com.bayaan.nativeapp.core.model.RewayahId
 import com.bayaan.nativeapp.core.model.TOTAL_MUSHAF_PAGES
 import com.bayaan.nativeapp.core.model.VerseKey
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
-import com.bayaan.nativeapp.ui.components.AdaptiveSheetMetrics
+import com.bayaan.nativeapp.ui.components.TabletLayout
 import com.bayaan.nativeapp.ui.hifz.MushafRecitationOverlayActions
 import com.bayaan.nativeapp.ui.hifz.MushafRecitationOverlayHost
 import com.bayaan.nativeapp.ui.hifz.MushafRecitationOverlayState
@@ -180,10 +180,7 @@ fun MushafScreen(
     val themeSpec = uiState.themeSpec
     val strings = LocalBayaanStrings.current
     val configuration = LocalConfiguration.current
-    val isTablet = AdaptiveSheetMetrics.isTabletWindow(
-        widthDp = configuration.screenWidthDp,
-        heightDp = configuration.screenHeightDp,
-    )
+    val isTablet = TabletLayout.isTablet(configuration)
     val isTabletLandscape = isTablet && configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
     val view = LocalView.current
     val outerLayoutDirection = LocalLayoutDirection.current

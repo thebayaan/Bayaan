@@ -48,7 +48,7 @@ object UiScale {
 
     internal fun factorFor(configuration: Configuration): Float {
         ofThisStart?.let { (density, factor) -> if (density == configuration.densityDpi) return factor }
-        val factor = factorFor(min(configuration.screenWidthDp, configuration.screenHeightDp).toFloat())
+        val factor = factorFor(configuration.shortSideDp.toFloat())
         ofThisStart = configuration.densityDpi to factor
         return factor
     }
@@ -67,6 +67,13 @@ object UiScale {
         ofThisStart = null
     }
 }
+
+/**
+ * The shorter side of the window, the same upright and sideways. Before Android 15 [Configuration.screenHeightDp]
+ * leaves out the system bars: a tablet 600 dp wide is lower than that when it is turned, and counted as a phone.
+ */
+val Configuration.shortSideDp: Int
+    get() = max(min(screenWidthDp, screenHeightDp), smallestScreenWidthDp)
 
 /** The system's own density, or null where nothing is scaled, as in tests of single screens. */
 val LocalRealDensity = staticCompositionLocalOf<Float?> { null }
@@ -98,7 +105,7 @@ fun windowDp(dp: Float): Dp = (dp / currentUiScale).dp
 @ReadOnlyComposable
 fun verticalDp(size: Float): Dp {
     val configuration = LocalConfiguration.current
-    val short = min(configuration.screenWidthDp, configuration.screenHeightDp)
+    val short = configuration.shortSideDp
     val long = max(configuration.screenWidthDp, configuration.screenHeightDp)
     return windowDp(size * (if (short >= UiScale.TABLET_MIN_SHORT_SIDE_DP) UiScale.TALL_PHONE_DP else long.toFloat()) / 680f)
 }

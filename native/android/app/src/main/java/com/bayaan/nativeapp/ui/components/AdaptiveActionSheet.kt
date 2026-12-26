@@ -41,7 +41,6 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
@@ -133,10 +132,6 @@ object AdaptiveSheetMetrics {
     /** Lighter scrim alpha for tablet compact menu cards (`MENU_OVERLAY_OPACITY`). */
     const val MenuScrimAlpha: Float = 0.12f
 
-    /** Returns `true` when the active window is a tablet or unfolded foldable (`sw >= 600dp`). */
-    fun isTabletWindow(widthDp: Int, heightDp: Int): Boolean =
-        TabletLayout.usesSidebar(widthDp, heightDp)
-
     /** Effective sheet width in dp for [windowWidthDp] (`AdaptiveActionSheet.tsx:getSheetWidth`). */
     fun sheetWidthDp(windowWidthDp: Int, isTablet: Boolean): Int =
         if (isTablet) minOf(windowWidthDp, SheetMaxWidth.value.toInt()) else windowWidthDp
@@ -207,12 +202,8 @@ fun AdaptiveActionSheet(
     contentHorizontalPadding: Dp = 20.dp,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val configuration = LocalConfiguration.current
     val strings = LocalBayaanStrings.current
-    val isTablet = isTabletOverride ?: AdaptiveSheetMetrics.isTabletWindow(
-        widthDp = configuration.screenWidthDp,
-        heightDp = configuration.screenHeightDp,
-    )
+    val isTablet = isTabletOverride ?: rememberIsTabletSheet()
     val colors = Bayaan.colors
     val effectiveScrimAlpha = scrimAlpha ?: when {
         isTablet && tabletPresentation == TabletSheetPresentation.MENU -> AdaptiveSheetMetrics.MenuScrimAlpha

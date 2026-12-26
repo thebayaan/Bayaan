@@ -54,8 +54,8 @@ import com.bayaan.nativeapp.core.model.RewayahId
 import com.bayaan.nativeapp.core.model.VerseHighlight
 import com.bayaan.nativeapp.core.model.VerseKey
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
-import com.bayaan.nativeapp.ui.components.AdaptiveSheetMetrics
 import com.bayaan.nativeapp.ui.components.LoadingIndicator
+import com.bayaan.nativeapp.ui.components.TabletLayout
 import com.bayaan.nativeapp.ui.hifz.MushafRecitationOverlayState
 import com.bayaan.nativeapp.ui.hifz.MushafRecitationWordMark
 import com.bayaan.nativeapp.ui.theme.ReadingThemeSpec
@@ -215,10 +215,7 @@ fun MushafPageFrame(
         ?: strings.formatNumber(pageNumber)
 
     val configuration = LocalConfiguration.current
-    val isTablet = AdaptiveSheetMetrics.isTabletWindow(
-        widthDp = configuration.screenWidthDp,
-        heightDp = configuration.screenHeightDp,
-    )
+    val isTablet = TabletLayout.isTablet(configuration)
     val isPhoneLandscape = !isDualSpreadPane &&
         isPhoneLandscapeWindow(configuration.screenWidthDp, configuration.screenHeightDp, isTablet)
     // Ignoring visibility: hiding the bars must not reshape the page.

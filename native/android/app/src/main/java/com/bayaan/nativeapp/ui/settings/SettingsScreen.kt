@@ -315,12 +315,11 @@ fun SettingsScreen(
     val configuration = LocalConfiguration.current
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val windowWidthDp = configuration.screenWidthDp.takeIf { it > 0 } ?: maxWidth.value.toInt()
-        val windowHeightDp = configuration.screenHeightDp.takeIf { it > 0 } ?: maxHeight.value.toInt()
-        val isTablet = TabletLayout.usesSidebar(windowWidthDp, windowHeightDp)
+        val isTablet = TabletLayout.isTablet(configuration)
         val splitActive = isSettingsSplitViewActive(
             widthDp = windowWidthDp,
             engine = resolvedEngine,
-            heightDp = windowHeightDp,
+            isTabletOverride = isTablet,
         )
 
         if (splitActive) {

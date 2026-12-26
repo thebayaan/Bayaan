@@ -1,5 +1,6 @@
 package com.bayaan.nativeapp.ui.components
 
+import android.content.res.Configuration
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -24,6 +25,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -33,6 +35,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
@@ -55,11 +58,12 @@ import com.bayaan.nativeapp.ui.components.icons.BayaanIcon
 import com.bayaan.nativeapp.ui.components.icons.BayaanIconImage
 import com.bayaan.nativeapp.ui.theme.Bayaan
 import com.bayaan.nativeapp.ui.theme.BayaanDimens
+import com.bayaan.nativeapp.ui.theme.shortSideDp
 
 /**
  * Tablet & unfolded-foldable breakpoints matching `develop-ref/utils/responsive.ts` &
  * `develop-ref/components/tablet/sidebarNav.ts`:
- * - Tablet shell activates at `min(widthDp, heightDp) >= 600dp` (`sw600dp`), keeping landscape
+ * - Tablet shell activates when the shorter side has `600dp` (`sw600dp`), keeping landscape
  *   phones on the phone shell and giving unfolded foldables + tablets the sidebar shell.
  * - Below `900dp` wide (or when collapsed) the sidebar renders as an `88dp` icon rail;
  *   from `900dp` (`240dp` wide) and `1280dp` (`280dp` wide) it renders labelled rows.
@@ -72,8 +76,8 @@ object TabletLayout {
     val LabelledRailWidth: Dp = 240.dp
     val LargeLabelledRailWidth: Dp = 280.dp
 
-    fun usesSidebar(widthDp: Int, heightDp: Int): Boolean =
-        minOf(widthDp, heightDp) >= TabletMinShortestSide.value.toInt()
+    fun isTablet(configuration: Configuration): Boolean =
+        configuration.shortSideDp >= TabletMinShortestSide.value.toInt()
 
     fun usesLabelledRail(widthDp: Int, collapsed: Boolean = false): Boolean =
         widthDp >= LabelledRailMinWidth.value.toInt() && !collapsed
@@ -83,6 +87,16 @@ object TabletLayout {
         widthDp >= LargeRailMinWidth.value.toInt() -> LargeLabelledRailWidth
         else -> LabelledRailWidth
     }
+}
+
+/**
+ * Whether a sheet takes the form it has on tablets. It keeps the form it was opened with: the other one would
+ * start its content anew, and what is typed there would be gone when a foldable is unfolded.
+ */
+@Composable
+fun rememberIsTabletSheet(): Boolean {
+    val configuration = LocalConfiguration.current
+    return remember { TabletLayout.isTablet(configuration) }
 }
 
 /** Text here follows the system's font size only this far, so that labels still fit the width. */

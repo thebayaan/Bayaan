@@ -75,6 +75,7 @@ import com.bayaan.nativeapp.ui.components.AdaptiveActionSheet
 import com.bayaan.nativeapp.ui.components.AdaptiveSheetMetrics
 import com.bayaan.nativeapp.ui.components.BayaanMushafIcons
 import com.bayaan.nativeapp.ui.components.LocalBayaanRepository
+import com.bayaan.nativeapp.ui.components.TabletLayout
 import com.bayaan.nativeapp.ui.components.TabletSheetPresentation
 import com.bayaan.nativeapp.ui.components.clearOfStatusBar
 import com.bayaan.nativeapp.ui.components.icons.BayaanIcon
@@ -139,10 +140,7 @@ fun MushafAudioOptionsSheet(
 ) {
     val strings = LocalBayaanStrings.current
     val configuration = LocalConfiguration.current
-    val effectiveIsTablet = isTablet ?: AdaptiveSheetMetrics.isTabletWindow(
-        widthDp = configuration.screenWidthDp,
-        heightDp = configuration.screenHeightDp,
-    )
+    val effectiveIsTablet = isTablet ?: TabletLayout.isTablet(configuration)
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val sheetShape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
     val sheetTitle = strings.get("sheets:mushafPlayer.title", fallback = "Playback Settings")

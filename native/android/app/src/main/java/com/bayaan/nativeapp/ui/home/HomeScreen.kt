@@ -366,7 +366,7 @@ fun HomeScreen(
         }
     }
 
-    val isTablet = TabletLayout.usesSidebar(config.screenWidthDp, config.screenHeightDp)
+    val isTablet = TabletLayout.isTablet(config)
     val floatingChromeBottom = LocalFloatingChromeBottomPadding.current
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val bottomClearance = floatingChromeBottom + navBarBottom + 24.dp

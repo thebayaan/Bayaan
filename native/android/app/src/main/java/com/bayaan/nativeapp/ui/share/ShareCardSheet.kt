@@ -14,7 +14,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -33,8 +32,8 @@ import com.bayaan.nativeapp.share.ShareCardTheme
 import com.bayaan.nativeapp.share.ShareThemeMode
 import com.bayaan.nativeapp.share.StudioShareCardPresenter
 import com.bayaan.nativeapp.share.toShareCardContent
-import com.bayaan.nativeapp.ui.components.AdaptiveSheetMetrics
 import com.bayaan.nativeapp.ui.components.BayaanModalSheet
+import com.bayaan.nativeapp.ui.components.rememberIsTabletSheet
 import com.bayaan.nativeapp.ui.components.skipLayoutWithoutRoom
 import com.bayaan.nativeapp.ui.theme.Bayaan
 import com.bayaan.nativeapp.ui.theme.DialogSystemBars
@@ -111,11 +110,7 @@ fun ShareCardSheet(
     engine: BayaanEngine? = null,
     renderDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) {
-    val configuration = LocalConfiguration.current
-    val isTablet = AdaptiveSheetMetrics.isTabletWindow(
-        widthDp = configuration.screenWidthDp,
-        heightDp = configuration.screenHeightDp,
-    )
+    val isTablet = rememberIsTabletSheet()
     val bayaanStrings = LocalBayaanStrings.current
     val resolvedStrings = remember(strings, bayaanStrings, watermarkText) {
         val base = strings ?: ShareCardStrings.fromLocalization(bayaanStrings)

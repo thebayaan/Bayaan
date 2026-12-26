@@ -69,7 +69,7 @@ object SettingsRoutes {
 /**
  * Evaluates whether Tablet 2-pane split-view is active strictly via Rust `settingsIsSplitViewActive`.
  *
- * Uses [TabletLayout.usesSidebar] (`minOf(widthDp, heightDp) >= 600`) whenever [heightDp] is provided
+ * Asks for `minOf(widthDp, heightDp) >= 600` whenever [heightDp] is provided and [isTabletOverride] is not,
  * so landscape phones (e.g. `915x412dp`) never falsely trigger Tablet Split-View, while tablets with
  * `windowWidth >= 900dp` (even beside a `240dp` sidebar) properly activate split-view.
  */
@@ -79,11 +79,8 @@ fun isSettingsSplitViewActive(
     heightDp: Int? = null,
     isTabletOverride: Boolean? = null,
 ): Boolean {
-    val isTablet = isTabletOverride ?: if (heightDp != null) {
-        TabletLayout.usesSidebar(widthDp, heightDp)
-    } else {
-        widthDp >= TabletLayout.TabletMinShortestSide.value.toInt()
-    }
+    val isTablet = isTabletOverride
+        ?: (minOf(widthDp, heightDp ?: widthDp) >= TabletLayout.TabletMinShortestSide.value.toInt())
     if (engine != null) {
         return runCatching {
             engine.settingsIsSplitViewActive(isTablet = isTablet, widthPt = widthDp.coerceAtLeast(0).toUInt())

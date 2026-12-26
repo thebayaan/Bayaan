@@ -82,6 +82,7 @@ import com.bayaan.nativeapp.ui.components.AdaptiveActionSheet
 import com.bayaan.nativeapp.ui.components.AdaptiveSheetMetrics
 import com.bayaan.nativeapp.ui.components.BayaanMushafIcons
 import com.bayaan.nativeapp.ui.components.LocalBayaanRepository
+import com.bayaan.nativeapp.ui.components.TabletLayout
 import com.bayaan.nativeapp.ui.components.TabletSheetPresentation
 import com.bayaan.nativeapp.ui.hifz.RecitationAvailability
 import com.bayaan.nativeapp.ui.settings.AppearanceMode
@@ -163,10 +164,7 @@ fun MushafSettingsSheet(
     val themeSpec = uiState.themeSpec
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val configuration = LocalConfiguration.current
-    val effectiveIsTablet = isTablet || AdaptiveSheetMetrics.isTabletWindow(
-        widthDp = configuration.screenWidthDp,
-        heightDp = configuration.screenHeightDp,
-    )
+    val effectiveIsTablet = isTablet || TabletLayout.isTablet(configuration)
     val screenHeightDp = windowDp(configuration.screenHeightDp.toFloat())
     val maxSheetHeight = (screenHeightDp * 0.82f).coerceAtLeast(420.dp)
     val sheetShape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)

@@ -206,7 +206,7 @@ class MainActivity : AppCompatActivity() {
 
         // Unlock rotation immediately before the first frame on tablets & unfolded foldables.
         applyOrientationPolicy(
-            isTablet = isTabletConfiguration(resources.configuration),
+            isTablet = TabletLayout.isTablet(resources.configuration),
             isMushafActive = false,
         )
 
@@ -340,10 +340,7 @@ class MainActivity : AppCompatActivity() {
             val mushafDataUnavailable by app.mushafDataUnavailable.collectAsStateWithLifecycle()
             val systemDark = isSystemInDarkTheme()
             val configuration = LocalConfiguration.current
-            val isTablet = TabletLayout.usesSidebar(
-                widthDp = configuration.screenWidthDp,
-                heightDp = configuration.screenHeightDp,
-            )
+            val isTablet = TabletLayout.isTablet(configuration)
             var isMushafActive by remember { mutableStateOf(false) }
 
             val wantDark = when (settingsState.appearanceMode) {
@@ -781,7 +778,7 @@ class MainActivity : AppCompatActivity() {
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         applyOrientationPolicy(
-            isTablet = isTabletConfiguration(newConfig),
+            isTablet = TabletLayout.isTablet(newConfig),
             isMushafActive = isMushafRouteActive,
         )
         val app = application as? BayaanApplication ?: return
@@ -829,16 +826,6 @@ class MainActivity : AppCompatActivity() {
             !isMushafActive -> requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         }
     }
-
-    private fun isTabletConfiguration(config: Configuration): Boolean =
-        if (config.screenWidthDp > 0 && config.screenHeightDp > 0) {
-            TabletLayout.usesSidebar(
-                widthDp = config.screenWidthDp,
-                heightDp = config.screenHeightDp,
-            )
-        } else {
-            config.smallestScreenWidthDp >= TabletLayout.TabletMinShortestSide.value.toInt()
-        }
 
     private fun extractConfigLocaleTags(config: Configuration): List<String> {
         val locales = config.locales
