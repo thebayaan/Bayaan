@@ -15,6 +15,7 @@ class AppWalkCase: XCTestCase {
     /// What a flow found wrong without stopping, for `report()`.
     var findings: [String] = []
     var app: XCUIApplication!
+    private var launchedAt = Date()
     /// What the app finds in its environment, such as keys.
     ///
     /// `OS_ACTIVITY_DT_MODE`: by itself XCTest has the app copy its log to a terminal that xcodebuild reads, and the app
@@ -46,6 +47,7 @@ class AppWalkCase: XCTestCase {
         application.launchArguments = arguments
         application.launchEnvironment = environment
         app = application
+        launchedAt = Date()
         if ProcessInfo.processInfo.environment["BAYAAN_WALK_STORE_BUILD"] == "1" {
             launchStoreBuild(application, like: arguments)
         } else {
@@ -471,7 +473,14 @@ extension AppWalkCase {
     func leaveReader() {
         let backs = app.buttons.matching(NSPredicate(format: "label == %@", "Back"))
         see(backs.firstMatch, "the Back button of the Mushaf")
-        (backs.allElementsBoundByIndex.first { $0.isHittable } ?? backs.firstMatch).tap()
+        func tapBack() { (backs.allElementsBoundByIndex.first { $0.isHittable } ?? backs.firstMatch).tap() }
+        tapBack()
+        // iOS 26 can show the finger on the glass without telling the button in it. A person taps again; the line
+        // counts how often that is needed.
+        if !waitUntil(6, { !readerTitle.exists }), backs.firstMatch.exists {
+            print("TAP LOST: Back in the reader, \(Int(Date().timeIntervalSince(launchedAt))) s after the start")
+            tapBack()
+        }
         gone(readerTitle, "the Mushaf to close")
     }
 
