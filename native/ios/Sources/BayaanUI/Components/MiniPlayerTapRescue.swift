@@ -58,6 +58,9 @@ final class MiniPlayerPlaceView: UIView {
         super.didMoveToWindow()
         guard let window else { return }
         MiniPlayerTapWatcher.of(window).places.add(self)
+        #if DEBUG
+        MiniPlayerActivationTest.runOnce(in: window)
+        #endif
     }
 
     /// For the log: where this player is, and what hides it.
@@ -284,4 +287,49 @@ private final class MiniPlayerSwipeWatcher: UIPanGestureRecognizer, UIGestureRec
         true
     }
 }
+
+#if DEBUG
+/// Activates Play in the mini player as VoiceOver does, by its accessibility element and without a touch, some
+/// seconds after a start. A UI test can only touch.
+@MainActor
+enum MiniPlayerActivationTest {
+    private static var hasRun = false
+
+    static func runOnce(in window: UIWindow) {
+        guard !hasRun, ProcessInfo.processInfo.arguments.contains("-BayaanActivateMiniPlayer") else { return }
+        hasRun = true
+        Task { [weak window] in
+            try? await Task.sleep(for: .seconds(5))
+            guard let window else { return }
+            let places = MiniPlayerTapWatcher.of(window).places.allObjects.map { $0.describe(in: window) }
+            var left = 20_000
+            let button = element("mini_player_play_pause_button", in: window, &left)
+            let result = button.map { "found, activated: \($0.accessibilityActivate())" } ?? "not found"
+            MiniPlayerTapRescue.logger.notice(
+                "Activation without a touch: \(result, privacy: .public), players \(places, privacy: .public)"
+            )
+        }
+    }
+
+    private static func element(_ identifier: String, in parent: NSObject, _ left: inout Int) -> NSObject? {
+        left -= 1
+        guard left > 0 else { return nil }
+        // SwiftUI's elements have the property without saying so.
+        let name = NSSelectorFromString("accessibilityIdentifier")
+        if parent.responds(to: name), parent.perform(name)?.takeUnretainedValue() as? String == identifier { return parent }
+        var children = (parent.accessibilityElements ?? []).compactMap { $0 as? NSObject }
+        if children.isEmpty {
+            let count = parent.accessibilityElementCount()
+            if count != NSNotFound, count > 0 {
+                children = (0..<count).compactMap { parent.accessibilityElement(at: $0) as? NSObject }
+            }
+        }
+        if let view = parent as? UIView { children += view.subviews }
+        for child in children {
+            if let found = element(identifier, in: child, &left) { return found }
+        }
+        return nil
+    }
+}
+#endif
 #endif

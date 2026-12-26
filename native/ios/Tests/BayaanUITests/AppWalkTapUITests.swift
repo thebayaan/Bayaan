@@ -80,6 +80,49 @@ final class AppWalkTapUITests: AppWalkCase {
         }
     }
 
+    /// Neither down nor sideways does anything, and once the views are back only the buttons act.
+    func testC_OtherSwipesAndTheNextTouches() {
+        flow = "tap-others"
+        executionTimeAllowance = 660
+        openMishary()
+        play(surah: 2)
+        for (name, way) in [("down", CGVector(dx: 0, dy: 60)), ("left", CGVector(dx: -200, dy: 0)), ("right", CGVector(dx: 150, dy: 0))] {
+            open(.home)
+            let finger = smallPlayer.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            finger.press(forDuration: 0.05, thenDragTo: finger.withOffset(way))
+            note(!waitUntil(4) { playPause.exists }, "a swipe \(name) opened the player")
+            note(smallPlayerButton.label == "Play", "a swipe \(name) started the recitation")
+        }
+        open(.home)
+        // Another tab brings the views back.
+        openTab("Collection")
+        waitForStillScreen()
+        for expected in ["Pause", "Play", "Pause", "Play"] {
+            smallPlayerButton.tap()
+            note(waitUntil(8) { smallPlayerButton.label == expected }, "a later tap did not lead to \(expected)")
+            note(!waitUntil(2) { smallPlayerButton.label != expected }, "a later tap acted twice, against \(expected)")
+        }
+        let finger = smallPlayer.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        finger.press(forDuration: 0.05, thenDragTo: finger.withOffset(CGVector(dx: 0, dy: -420)))
+        note(waitUntil(8) { playPause.exists }, "a later swipe up did not open the player")
+        report()
+    }
+
+    /// What VoiceOver's double tap does: it activates the element and touches nothing.
+    func testD_ActivationWithoutATouch() {
+        flow = "tap-activate"
+        openMishary()
+        play(surah: 2)
+        for round in 1...4 {
+            launch(["-BayaanStartTab", "home", "-BayaanLanguage", "en", "-BayaanActivateMiniPlayer"])
+            require(waitUntil(30) { smallPlayerButton.exists }, "the mini player")
+            let acted = waitUntil(15) { smallPlayerButton.label == "Pause" }
+            print("by hand: activation \(round) without a touch \(acted ? "acted" : "was LOST")")
+            note(acted, "activation \(round) without a touch did nothing")
+        }
+        report()
+    }
+
     func testA_FirstTouch() { touchAfterStarts() }
     func testB_FirstTouchAgain() { touchAfterStarts() }
 }
