@@ -155,6 +155,10 @@ final class AppWalkListeningUITests: AppWalkCase {
             require(mode.value as? String == value, "Repeat to say \(value), not \(mode.value ?? "nothing")")
         }
 
+        // Set at once, while the short surah of the start still plays. Had it ended first, the one that Repeat One
+        // then holds would be any of the shuffled ones, and the longest outlast the time a flow may take.
+        setMode("One")
+
         tap(element("player_queue_button"), "Queue in the player")
         let ordered = upNext()
         require(ordered.count > 3, "more surahs up next than \(ordered)")
@@ -163,8 +167,9 @@ final class AppWalkListeningUITests: AppWalkCase {
         shot("shuffled")
         tap(element("player_queue_button"), "Queue again, for the text")
 
+        // Shuffle leaves the repeat as it is.
         setMode("One")
-        // The short surah of the start may have ended by now.
+        // The short surah of the start may have ended before Repeat One held it.
         let name = element("player_surah_name").label
         scrub(to: 0.9)
         // Shuffle may have brought a long surah.

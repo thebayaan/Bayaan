@@ -80,6 +80,7 @@ cleanup() {
   [[ -z "${helper:-}" ]] || kill "$helper" 2>/dev/null || true
   [[ -z "${services:-}" ]] || kill "$services" 2>/dev/null || true
   [[ -z "${listener:-}" ]] || kill "$listener" 2>/dev/null || true
+  [[ -z "${picker:-}" ]] || kill "$picker" 2>/dev/null || true
   [[ ! -e "$work/offline" ]] || network on
   xcrun simctl shutdown "$UDID" >/dev/null 2>&1 || true
   rm -rf "$work"
@@ -112,12 +113,15 @@ if [[ "$CLASS" == *Lab* ]]; then
 fi
 
 # Two recordings of different length in the Files app, for the flows that import one.
+storage=""
 files="$(grep -l 'group.com.apple.FileProvider.LocalStorage' \
   "$HOME/Library/Developer/CoreSimulator/Devices/$UDID/data/Containers/Shared/AppGroup"/*/.com.apple.mobile_container_manager.metadata.plist \
   2>/dev/null | head -1 || true)"
 if [[ -n "$files" ]]; then
   storage="$(dirname "$files")/File Provider Storage"
   mkdir -p "$storage"
+  # Copies that a flow of an earlier walk asked for.
+  rm -f "$storage"/walk-*-[0-9].m4a
   python3 -I - "$work" <<'PY'
 import math, struct, sys, wave
 
@@ -321,6 +325,23 @@ help_flows() {
       sleep 2
       touch "$request-done"
     done
+    # The Files app indexes On My iPhone after the first look into it since the simulator started. Its picker was
+    # seen to list a file and then not find it only before that. Answered once the storage provider says it is done.
+    if [[ -e "$ask/files-indexed" ]] &&
+      grep -q 'LocalStorageFileProvider\[.*index one batch: done' "$OUT/picker.log" 2>/dev/null; then
+      rm -f "$ask/files-indexed"
+      touch "$ask/files-indexed-done"
+    fi
+    # "recording-walk-short-2" asks for walk-short once more under that name, after the Files app would not hand
+    # over the one it listed. It is made elsewhere and moved in, so that it arrives whole.
+    for request in "$ask"/recording-*; do
+      [[ -e "$request" && "$request" != *-done ]] || continue
+      rm -f "$request"
+      name="${request##*/recording-}"
+      if afconvert -f m4af -d aac "$work/${name%-*}.wav" "$work/$name.m4a" && mv "$work/$name.m4a" "$storage/$name.m4a"; then
+        touch "$request-done"
+      fi
+    done
     if [[ -e "$ask/share-state" ]]; then
       rm -f "$ask/share-state"
       (share_state) 2>&1 | tr '\n' ' ' | cut -c1-3000 >"$ask/share-state-part" || true
@@ -368,6 +389,8 @@ watch_for_hangs() {
     if [[ -f "$OUT/xcodebuild.log" ]]; then quiet=$(($(date +%s) - $(stat -f %m "$OUT/xcodebuild.log"))); fi
     # Measuring stops the app for a while.
     [[ ! -e "$work/measuring" ]] || continue
+    # A flow that waits for the Files app logs nothing for minutes.
+    [[ -z "$(find "$OUT/live/ask/files-indexed" -mmin -5 2>/dev/null)" ]] || continue
     if [[ "$busy" -ge 3 || "$quiet" -ge 15 ]]; then
       taken=$((taken + 1))
       load="$(sysctl -n vm.loadavg | awk '{print $2}')"
@@ -400,6 +423,11 @@ helper=$!
 xcrun simctl spawn "$UDID" log stream --level info --style compact \
   --predicate 'subsystem == "com.bayaan.app" AND category IN {"MiniPlayer", "DisplayLinks"}' >"$OUT/mini-player.log" 2>/dev/null &
 listener=$!
+# What Apple's file picker handed to the app, why it handed over nothing, and when its storage had indexed.
+xcrun simctl spawn "$UDID" log stream --level info --style compact --predicate \
+  'eventMessage CONTAINS "did Pick URLs" OR eventMessage CONTAINS "Cannot get URL for item ID" OR eventMessage CONTAINS "forcing full rescan" OR eventMessage CONTAINS "resolve did=" OR (process == "LocalStorageFileProvider" AND eventMessage CONTAINS "index one batch")' \
+  >"$OUT/picker.log" 2>/dev/null &
+picker=$!
 xcodebuild test-without-building \
   -project Bayaan.xcodeproj \
   -scheme Bayaan \
@@ -416,10 +444,10 @@ xcodebuild test-without-building \
   ARCHS=arm64 ONLY_ACTIVE_ARCH=YES \
   CODE_SIGNING_ALLOWED=NO \
   COMPILER_INDEX_STORE_ENABLE=NO \
-  2>&1 | tee "$OUT/xcodebuild.log" | grep --line-buffered -E "^Test (Case|Suite) |: error: |TEST EXECUTE|^by hand: |^memory: |^TAP LOST: "
+  2>&1 | tee "$OUT/xcodebuild.log" | grep --line-buffered -E "^Test (Case|Suite) |: error: |TEST EXECUTE|^by hand: |^memory: |^TAP LOST: |^PICKER: "
 status=${PIPESTATUS[0]}
-kill "$watcher" "$helper" "$listener" 2>/dev/null
-wait "$watcher" "$helper" "$listener" 2>/dev/null
+kill "$watcher" "$helper" "$listener" "$picker" 2>/dev/null
+wait "$watcher" "$helper" "$listener" "$picker" 2>/dev/null
 set -e
 
 if [[ -d "$work/walk.xcresult" ]]; then
@@ -432,6 +460,12 @@ fi
 # How often the mini player missed a tap, and how often its rescue came too early or saw nothing to do.
 sed -nE 's/.*(The mini player.*|A touch over the mini player.*)/mini player: \1/p' "$OUT/mini-player.log" 2>/dev/null |
   sort | uniq -c || true
+
+# A file that had to be chosen again is said on the run page, also when the flow passed.
+grep -h '^PICKER: ' "$OUT/xcodebuild.log" 2>/dev/null | sed 's/^/::warning::/' || true
+grep -m1 'LocalStorageFileProvider\[.*index one batch: done' "$OUT/picker.log" 2>/dev/null | cut -c1-120 || true
+grep -v '^Filtering' "$OUT/picker.log" 2>/dev/null |
+  grep -E 'did Pick URLs|Cannot get URL|full rescan|resolve did=' | cut -c1-240 | tail -12 || true
 
 failed=0
 python3 -I - "$work/tests.json" "$OUT/xcodebuild.log" <<'PY' || failed=1
