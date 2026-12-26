@@ -298,9 +298,41 @@ if [[ "$CLASS" == *Keys* ]]; then
   export TEST_RUNNER_BAYAAN_WALK_SERVER=http://localhost:8099
 fi
 
+# For the round that looks for a pause: after 10 s without a line in the log it writes who uses the Mac and
+# where every thread of the app is, with names. The debugger holds the app for that long.
+record_pauses() {
+  local taken=0 pid quiet file
+  while sleep 2; do
+    [[ "$taken" -lt 12 && -f "$OUT/xcodebuild.log" ]] || continue
+    quiet=$(($(date +%s) - $(stat -f %m "$OUT/xcodebuild.log")))
+    [[ "$quiet" -ge 10 ]] || continue
+    pid="$(ps -Ao pid=,comm= | awk '/\/Bayaan.app\/Bayaan$/ {print $1; exit}')"
+    [[ -n "$pid" ]] || continue
+    # A start is slow as well, and a debugger would disturb it.
+    [[ "$(ps -o etime= -p "$pid" | tr -d ' ')" != 00:[0-3]* ]] || continue
+    taken=$((taken + 1))
+    file="$OUT/pause-$taken.txt"
+    {
+      date +%H:%M:%S
+      uptime
+      ps -Aro pcpu=,pid=,time=,comm= | head -15
+      vm_stat | head -8
+    } >"$file" 2>&1 || true
+    # perl: macOS has no `timeout`.
+    perl -e 'alarm 120; exec @ARGV' xcrun lldb --batch -p "$pid" \
+      -o "thread backtrace all" -o detach >>"$file" 2>&1 </dev/null || true
+    echo "recorded a pause: ${quiet} s without a line in the log, done at $(date +%H:%M:%S) (pause-$taken.txt)"
+    sleep 5
+  done
+}
+
 # A walk only sees that the app does not answer. This keeps what it was doing then: when the app is busy
 # for half a minute, or nothing has been logged for a while, a few seconds of its threads are recorded.
 watch_for_hangs() {
+  if [[ "$CLASS" == *Pause* ]]; then
+    record_pauses
+    return 0
+  fi
   local busy=0 taken=0 line pid cpu quiet
   while sleep 10; do
     [[ "$taken" -lt 10 ]] || return 0

@@ -35,10 +35,11 @@ class AppWalkMonkeyCase: AppWalkCase {
         XCUIDevice.shared.appearance = .light
     }
 
-    func press(_ name: String, _ arguments: [String], turning: Bool = false) {
+    /// `repeating` is the seed of an earlier round, to press the same again.
+    func press(_ name: String, _ arguments: [String], turning: Bool = false, repeating: UInt64? = nil) {
         flow = "monkey-\(name)"
         executionTimeAllowance = 600
-        let seed = UInt64(ProcessInfo.processInfo.environment["BAYAAN_WALK_SEED"] ?? "") ?? 1
+        let seed = repeating ?? UInt64(ProcessInfo.processInfo.environment["BAYAAN_WALK_SEED"] ?? "") ?? 1
         random = SeededNumbers(seed: seed)
         print("Seed of \(name): \(seed)")
         launch(arguments)
@@ -55,8 +56,11 @@ class AppWalkMonkeyCase: AppWalkCase {
                 app.activate()
                 require(app.wait(for: .runningForeground, timeout: 30), "the app to come back to the front")
             }
+            let asked = Date()
             act(turning: turning)
             actions += 1
+            let took = Int(Date().timeIntervalSince(asked))
+            if took >= 20 { print("by hand: action \(actions) in \(name) took \(took) s with seed \(seed)") }
         }
         print("\(actions) actions in \(name)")
         shot("after-the-presses")
