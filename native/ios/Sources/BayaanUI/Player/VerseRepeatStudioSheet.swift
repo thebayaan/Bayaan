@@ -257,6 +257,8 @@ public struct VerseRepeatStudioSheet: View {
                                 canIncrement: fromAyah < toAyah,
                                 minusId: "repeat_from_minus",
                                 plusId: "repeat_from_plus",
+                                minusName: tr("native:repeat.startEarlier", en: "Start one verse earlier", ar: "ابدأ قبل ذلك بآية"),
+                                plusName: tr("native:repeat.startLater", en: "Start one verse later", ar: "ابدأ بعد ذلك بآية"),
                                 onDecrement: { fromAyah = max(1, fromAyah - 1) },
                                 onIncrement: { fromAyah = min(toAyah, fromAyah + 1) }
                             )
@@ -267,6 +269,8 @@ public struct VerseRepeatStudioSheet: View {
                                 canIncrement: toAyah < totalVerses,
                                 minusId: "repeat_to_minus",
                                 plusId: "repeat_to_plus",
+                                minusName: tr("native:repeat.endEarlier", en: "End one verse earlier", ar: "أنهِ قبل ذلك بآية"),
+                                plusName: tr("native:repeat.endLater", en: "End one verse later", ar: "أنهِ بعد ذلك بآية"),
                                 onDecrement: { toAyah = max(fromAyah, toAyah - 1) },
                                 onIncrement: { toAyah = min(totalVerses, toAyah + 1) }
                             )
@@ -301,6 +305,7 @@ public struct VerseRepeatStudioSheet: View {
                                     chipButton(
                                         title: repeatLabel(value),
                                         active: config.verseRepeatCount == value,
+                                        group: tr("sheets:repeat.eachVerse", en: "Play each verse", ar: "تكرار كل آية"),
                                         identifier: "repeat_verse_\(value)"
                                     ) {
                                         config.verseRepeatCount = value
@@ -317,6 +322,7 @@ public struct VerseRepeatStudioSheet: View {
                                     chipButton(
                                         title: repeatLabel(value),
                                         active: config.rangeRepeatCount == value,
+                                        group: tr("sheets:repeat.range", en: "Play the range", ar: "تكرار النطاق"),
                                         identifier: "repeat_range_\(value)"
                                     ) {
                                         config.rangeRepeatCount = value
@@ -415,28 +421,36 @@ public struct VerseRepeatStudioSheet: View {
         canIncrement: Bool,
         minusId: String,
         plusId: String,
+        minusName: String,
+        plusName: String,
         onDecrement: @escaping () -> Void,
         onIncrement: @escaping () -> Void
     ) -> some View {
-        HStack {
+        let number = ListeningFormatting.localizeDigits("\(value)", language: language)
+        return HStack {
             Text(label)
                 .font(BayaanFont.ui(size: BayaanScale.ms(13), weight: .semibold, language: language))
                 .foregroundStyle(theme.text)
+                // Said with the number.
+                .accessibilityHidden(true)
             Spacer()
             HStack(spacing: BayaanScale.ms(12)) {
-                stepperCircle(symbol: "−", disabled: !canDecrement, identifier: minusId, action: onDecrement)
-                Text(ListeningFormatting.localizeDigits("\(value)", language: language))
+                stepperCircle(symbol: "−", name: minusName, value: number, disabled: !canDecrement, identifier: minusId, action: onDecrement)
+                Text(number)
                     .font(BayaanFont.ui(size: BayaanScale.ms(15), weight: .bold, language: language))
                     .foregroundStyle(theme.text)
                     .monospacedDigit()
                     .frame(minWidth: BayaanScale.ms(28))
-                stepperCircle(symbol: "+", disabled: !canIncrement, identifier: plusId, action: onIncrement)
+                    .accessibilityLabel("\(label) \(number)")
+                stepperCircle(symbol: "+", name: plusName, value: number, disabled: !canIncrement, identifier: plusId, action: onIncrement)
             }
         }
     }
 
     private func stepperCircle(
         symbol: String,
+        name: String,
+        value: String,
         disabled: Bool,
         identifier: String,
         action: @escaping () -> Void
@@ -451,6 +465,9 @@ public struct VerseRepeatStudioSheet: View {
         .buttonStyle(.plain)
         .disabled(disabled)
         .opacity(disabled ? 0.5 : 1.0)
+        .accessibilityLabel(name)
+        // VoiceOver says the new number after each tap.
+        .accessibilityValue(value)
         .accessibilityIdentifier(identifier)
     }
 
@@ -479,9 +496,11 @@ public struct VerseRepeatStudioSheet: View {
         .accessibilityIdentifier(identifier)
     }
 
+    /// `group` tells the two rows of the same choices apart for VoiceOver.
     private func chipButton(
         title: String,
         active: Bool,
+        group: String? = nil,
         identifier: String,
         action: @escaping () -> Void
     ) -> some View {
@@ -500,6 +519,7 @@ public struct VerseRepeatStudioSheet: View {
                 )
         }
         .buttonStyle(BayaanPressScaleStyle())
+        .accessibilityLabel(group.map { $0 + (language == .ar ? "، " : ", ") + title } ?? title)
         .accessibilityAddTraits(active ? .isSelected : [])
         .accessibilityIdentifier(identifier)
     }

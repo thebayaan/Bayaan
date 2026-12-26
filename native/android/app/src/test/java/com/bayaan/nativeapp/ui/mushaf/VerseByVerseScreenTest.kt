@@ -16,6 +16,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
@@ -49,7 +51,9 @@ import com.bayaan.nativeapp.core.model.LanguageCode
 import com.bayaan.nativeapp.core.model.MushafScript
 import com.bayaan.nativeapp.core.model.NumberingSystem
 import com.bayaan.nativeapp.core.model.RewayahId
+import com.bayaan.nativeapp.core.model.TextDirection
 import com.bayaan.nativeapp.core.model.VerseKey
+import com.bayaan.nativeapp.core.model.VerseTranslation
 import com.bayaan.nativeapp.core.toAppModel
 import com.bayaan.nativeapp.i18n.BayaanLocalizationController
 import com.bayaan.nativeapp.i18n.BayaanLocalizationProvider
@@ -743,6 +747,41 @@ class VerseByVerseScreenTest {
         assertEquals("not (of)", second.words.first().gloss?.translation)
         assertEquals("Hafs 1:7", second.hafsNotice)
     }
+
+    // @ai-start
+    @Test
+    fun talkBackOpensTheFootnotesOfEveryTranslation() = withSession { session ->
+        fun translation(edition: String, vararg notes: Pair<String, String>) = VerseTranslation(
+            verseKey = VerseKey(2, 6),
+            editionId = edition,
+            editionName = "Edition $edition",
+            text = "Text $edition",
+            direction = TextDirection.LTR,
+            footnotes = notes.toMap(),
+            rawText = notes.mapIndexed { i, (id, _) -> "Part $edition<sup foot_note=$id>${i + 1}</sup>" }.joinToString(" "),
+        )
+        val rows = entries(session, 3).map { entry ->
+            if (entry is VerseByVerseDisplayEntry.VerseRow && entry.verseKey == VerseKey(2, 6)) {
+                entry.copy(translations = listOf(translation("a", "11" to "note one", "12" to "note two"), translation("b", "21" to "note three")))
+            } else {
+                entry
+            }
+        }
+        composeRule.setContent { VerseList(session, 3, rows) }
+
+        val texts = composeRule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.CustomActions)).fetchSemanticsNodes()
+            .map { it.config[SemanticsActions.CustomActions] }
+            .filter { actions -> actions.any { it.label.startsWith("Footnote") } }
+        assertEquals(listOf(listOf("Footnote 1", "Footnote 2"), listOf("Footnote 1")), texts.map { list -> list.map { it.label } })
+        composeRule.onNodeWithText("note two").assertDoesNotExist()
+        composeRule.runOnIdle { texts[0][1].action() }
+        composeRule.onNodeWithText("note two").assertExists()
+        composeRule.runOnIdle { texts[1][0].action() }
+        composeRule.onNodeWithText("note three").assertExists()
+        composeRule.runOnIdle { texts[0][1].action() }
+        composeRule.onNodeWithText("note two").assertDoesNotExist()
+    }
+    // @ai-end
 
     @Test
     fun aFootnoteOpensOnlyAtItsMarker() {

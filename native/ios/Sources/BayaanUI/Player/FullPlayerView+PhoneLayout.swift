@@ -23,6 +23,7 @@ extension FullPlayerView {
             && player.followAlongEnabled
             && player.isFollowAlongAvailable
             && !followAlongUserScrolled
+            && verseTimesFit
 
         let isDismissDragEnabled = activeSheet == nil
         // Use `.global` coordinate space so translating the player container during interactive
@@ -92,11 +93,11 @@ extension FullPlayerView {
             } else if let surahNum = currentTrack?.surah, currentTrack?.source != .adhkar {
                 PlayerQuranView(
                     surahNumber: surahNum,
-                    activeAyah: player.activeVerseKey?.ayah,
+                    activeAyah: verseTimesFit ? player.activeVerseKey?.ayah : nil,
                     activeVerseKeys: activeVerseKeySet,
                     activeUnitKeys: activeUnitKeySet,
                     activeWordPosition: nil,
-                    isBasmalaActive: player.isInBasmalaIntro,
+                    isBasmalaActive: player.isInBasmalaIntro && verseTimesFit,
                     displayedRewayah: resolvedTrackRewayah.rewayah,
                     followAlongLocked: isFollowAlongLocked,
                     showTranslation: showTranslation,
@@ -113,9 +114,11 @@ extension FullPlayerView {
                         }
                     },
                     onTapAyahPlay: { ayah in
+                        guard verseTimesFit else { return Self.postOtherSurahNotice(player) }
                         player.seekToAyah(ayah)
                     },
                     onTapRewayahUnitPlay: { unitKey, fallbackHafsAyah in
+                        guard verseTimesFit else { return Self.postOtherSurahNotice(player) }
                         player.seekToRewayahUnit(
                             unitKey,
                             rewayah: resolvedTrackRewayah.rewayah,

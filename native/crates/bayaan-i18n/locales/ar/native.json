@@ -45,6 +45,12 @@
     "noTiming": "لا يتوفر توقيت لآيات هذه السورة لدى هذا القارئ.",
     "otherSurah": "المشغّل الآن على سورة أخرى."
   },
+  "repeat": {
+    "startEarlier": "ابدأ قبل ذلك بآية",
+    "startLater": "ابدأ بعد ذلك بآية",
+    "endEarlier": "أنهِ قبل ذلك بآية",
+    "endLater": "أنهِ بعد ذلك بآية"
+  },
   "queue": {
     "sectionExpanded": "موسّع",
     "sectionCollapsed": "مطوي"

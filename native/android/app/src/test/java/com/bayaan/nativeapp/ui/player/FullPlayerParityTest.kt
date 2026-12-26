@@ -80,6 +80,7 @@ import com.bayaan.nativeapp.ui.player.sheets.RepeatStudioSheet
 import com.bayaan.nativeapp.ui.player.sheets.SleepTimerSheet
 import com.bayaan.nativeapp.ui.theme.BayaanTheme
 import com.bayaan.nativeapp.ui.theme.ReadingThemeCatalog
+import com.bayaan.nativeapp.ui.uploads.UploadType
 import com.bayaan.nativeapp.ui.uploads.UserUpload
 import java.io.File
 import kotlinx.coroutines.Dispatchers
@@ -685,6 +686,31 @@ class FullPlayerParityTest {
         shown.value = playing(track(2))
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Save").assertExists()
+    }
+
+    /** The track is a snapshot from when it was queued; it stays in the saved queue over a restart too. */
+    @Test
+    fun anUploadIsShownWithTheSurahOfItsTagsAsTheyAreNow() = withEngine { engine, i18n ->
+        val queued = track(2, id = "upload-u1", reciterId = null).copy(title = "Al-Baqarah")
+        fun shown(surah: Int?): Pair<Int?, String> {
+            engine.engine.upsertUserUpload(
+                UserUpload(
+                    id = "u1",
+                    localPath = "u1.mp3",
+                    originalFilename = "u1.mp3",
+                    uploadType = if (surah != null) UploadType.SURAH else null,
+                    surahNumber = surah,
+                    createdAtMs = 1L,
+                    updatedAtMs = 1L,
+                ).toFfi(),
+            )
+            val details = loadTrackDetails(engine.engine, queued)
+            return shownSurah(queued, details) to
+                playerTrackText(queued, details, i18n.strings.value, engine.engine).numberedTitle
+        }
+        assertEquals(18 to "18. Al-Kahf", shown(18))
+        assertEquals("the surah was taken off", null to "u1", shown(null))
+        assertEquals("not read yet", 2, shownSurah(queued, details = null))
     }
 
     @Test

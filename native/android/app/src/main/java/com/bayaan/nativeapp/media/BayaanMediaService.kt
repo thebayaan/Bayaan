@@ -31,11 +31,11 @@ import com.bayaan.nativeapp.core.AndroidAudioFocusCoordinator
 import com.bayaan.nativeapp.core.AudioCommand
 import com.bayaan.nativeapp.core.AudioFocusCoordinator
 import com.bayaan.nativeapp.core.BayaanApplication
-import com.bayaan.nativeapp.core.RustQuranMetadata
 import com.bayaan.nativeapp.core.UniFfiBayaanNativeEngine
 import com.bayaan.nativeapp.core.model.AudioTrack
 import com.bayaan.nativeapp.core.model.Reciter
 import com.bayaan.nativeapp.core.model.RepeatMode
+import com.bayaan.nativeapp.core.model.RewayahId
 import com.bayaan.nativeapp.media.car.CarArtworkForwardingPlayer
 import com.bayaan.nativeapp.media.car.CarArtworkProvider
 import com.bayaan.nativeapp.media.car.CarBrand
@@ -300,11 +300,9 @@ class BayaanMediaService : MediaLibraryService() {
                     val track = uiState.currentTrack
                     val surahNumber = uiState.activeVerseKey?.surah ?: track?.surah
                     val ayah = carLabelAyah(uiState)
+                    val rewayah = uiState.recitedRewayah ?: RewayahId.HAFS
                     withContext(Dispatchers.IO) {
-                        val totalVerses = surahNumber?.let { sid ->
-                            RustQuranMetadata.surahById(sid)?.versesCount
-                                ?: runCatching { carPort.surah(sid.toUShort())?.versesCount?.toInt() }.getOrNull()
-                        }
+                        val totalVerses = surahNumber?.let { carPort.verseCount(it.toUShort(), rewayah) }
                         snapshotStore.updateCarAyahLabel(ayah = ayah, totalVerses = totalVerses)
                     }
                 }
@@ -324,6 +322,7 @@ class BayaanMediaService : MediaLibraryService() {
                             trackId = track?.id,
                             surahNumber = uiState.activeVerseKey?.surah ?: track?.surah,
                             ayah = carLabelAyah(uiState),
+                            recitedRewayah = uiState.recitedRewayah ?: RewayahId.HAFS,
                             reciterId = track?.reciterId,
                             rewayahId = track?.rewayahId,
                             artworkUrl = track?.artworkUrl,
@@ -347,10 +346,8 @@ class BayaanMediaService : MediaLibraryService() {
                         val isLoved = withContext(Dispatchers.IO) {
                             val loved = playbackExecutor.isCurrentTrackLoved()
                             if (snapshotStore.isCarConnected.value) {
-                                val totalVerses = state.surahNumber?.let { sid ->
-                                    RustQuranMetadata.surahById(sid)?.versesCount
-                                        ?: runCatching { carPort.surah(sid.toUShort())?.versesCount?.toInt() }.getOrNull()
-                                }
+                                val totalVerses = state.surahNumber
+                                    ?.let { carPort.verseCount(it.toUShort(), state.recitedRewayah) }
                                 snapshotStore.updateCarAyahLabel(ayah = state.ayah, totalVerses = totalVerses)
                             }
                             loved
@@ -630,6 +627,7 @@ class BayaanMediaService : MediaLibraryService() {
         val trackId: String?,
         val surahNumber: Int?,
         val ayah: Int?,
+        val recitedRewayah: RewayahId,
         val reciterId: String?,
         val rewayahId: String?,
         val artworkUrl: String?,

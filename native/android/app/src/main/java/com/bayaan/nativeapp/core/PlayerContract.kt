@@ -333,7 +333,10 @@ data class PlayerUiState(
     val isFollowAlongAvailable: Boolean = false,
     val timingNumberingMode: FfiTimingNumberingMode = FfiTimingNumberingMode.HAFS,
     val activeMappedAyah: FfiMappedAyahTiming? = null,
-    /** The Hafs ayah the main player recites, for the car's label; kept there with follow-along off. */
+    /**
+     * The ayah the main player recites, for the car's label, in the numbers of [recitedRewayah] (Hafs if that
+     * is null); kept there with follow-along off.
+     */
     val recitedAyah: Int? = null,
     /**
      * The rewayah of the main player's recitation, which [activeMappedAyah]'s `unitKeys` are numbered

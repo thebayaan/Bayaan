@@ -169,10 +169,10 @@ fun FullPlayerSheet(
     var editedUpload by remember { mutableStateOf<UserUpload?>(null) }
     var detailsRevision by remember { mutableIntStateOf(0) }
 
-    val surahId = track.surah
-    val surahMeta = remember(surahId) { surahId?.let { id -> RustQuranMetadata.surahById(id) } }
     val uploadId = uploadIdOf(track.id)
     val details = rememberTrackDetails(track, detailsRevision)
+    val surahId = shownSurah(track, details)
+    val surahMeta = remember(surahId) { surahId?.let { id -> RustQuranMetadata.surahById(id) } }
     val trackText = rememberPlayerTrackText(track, details, strings)
     val showsVerses = PlayerFormat.canFollowAlong(state) && repository != null
     val followAlongSupported = details?.recording?.hasTimestamps == true || state.isFollowAlongAvailable
@@ -262,9 +262,11 @@ fun FullPlayerSheet(
     val tellOtherSurah: () -> Unit = {
         Toast.makeText(context, strings.get("native:playFromHere.otherSurah"), Toast.LENGTH_SHORT).show()
     }
-    // A verse of the surah before must not be played or repeated in the next one.
+    // A verse of the surah before must not be played or repeated in the next one. After a recording got another
+    // surah, the verse times are still those of the surah it was loaded with.
     val isOfPlayingSurah: (PlayerVerseSelection) -> Boolean = { selection ->
-        (selection.verseKey.surah == surahId).also { isPlaying -> if (!isPlaying) tellOtherSurah() }
+        (selection.verseKey.surah == surahId && surahId == track.surah)
+            .also { isPlaying -> if (!isPlaying) tellOtherSurah() }
     }
     val playFromVerse: (PlayerVerseSelection) -> Unit = { selection ->
         when {

@@ -10,6 +10,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -350,6 +351,22 @@ class PlayerQuranViewTest {
             unitMarksSource = unitMarksSource,
         )
     }
+
+    // @ai-start
+    @Test
+    fun talkBackOpensTheFootnoteOfATranslation() = withSession { session ->
+        composeRule.setContent { Shell(session) { Player(session.repository) } }
+        composeRule.waitForIdle()
+        val note = runBlocking { session.repository.getVerseTranslation(VerseKey(1, 1), "saheeh") }.footnotes.getValue("226403")
+        val actions = composeRule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.CustomActions)).fetchSemanticsNodes()
+            .map { it.config[SemanticsActions.CustomActions] }
+            .first { actions -> actions.any { it.label.startsWith("Footnote") } }
+        assertEquals(listOf("Footnote 1", "Footnote 2"), actions.map { it.label })
+        composeRule.onNodeWithText(note).assertDoesNotExist()
+        composeRule.runOnIdle { actions[1].action() }
+        composeRule.onNodeWithText(note).assertExists()
+    }
+    // @ai-end
 
     @Test
     fun aMarkOnOnePartOfADividedVerseShowsOnThatPartOnly() = withSession { session ->

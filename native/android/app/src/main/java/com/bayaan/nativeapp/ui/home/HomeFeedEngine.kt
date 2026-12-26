@@ -26,6 +26,7 @@ import com.bayaan.core.ffi.shareReciterUrl as ffiShareReciterUrl
 import com.bayaan.core.models.SurahMeta as FfiSurahMeta
 import com.bayaan.nativeapp.core.BayaanApplication
 import com.bayaan.nativeapp.i18n.BayaanStrings
+import com.bayaan.nativeapp.ui.collection.CollectionNames
 import java.time.DayOfWeek
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -84,6 +85,9 @@ interface HomeFeedEngine {
     fun pickNextPlaylistColor(existingColors: List<String>): String
 
     fun listUserUploads(): List<FfiUserUpload>
+
+    /** Who an own recording is by, as its tags say now. */
+    fun uploadReciterName(upload: FfiUserUpload, isArabic: Boolean): String
     fun buildSurahAudioUrl(reciterId: String, rewayahId: String?, surah: UShort): String
     fun surahs(): List<FfiSurahMeta>
     fun surah(number: UShort): FfiSurahMeta
@@ -197,6 +201,11 @@ class UniFfiHomeFeedEngine(
         engine.pickNextPlaylistColor(existingColors)
 
     override fun listUserUploads(): List<FfiUserUpload> = engine.listUserUploads()
+
+    override fun uploadReciterName(upload: FfiUserUpload, isArabic: Boolean): String {
+        val customReciters = engine.listCustomReciters().associateBy { it.id }
+        return CollectionNames().uploadReciter(engine, upload, customReciters, isArabic).name
+    }
 
     override fun buildSurahAudioUrl(
         reciterId: String,
