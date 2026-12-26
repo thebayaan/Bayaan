@@ -271,7 +271,7 @@ class FullPlayerParityTest {
     @Test
     fun repeatSettingsStayWithTheSurahTheyWereOpenedFor() = withEngine { engine, i18n ->
         val calls = mutableListOf<String>()
-        var state by mutableStateOf(playing(track(111), track(110), index = 0))
+        var state by mutableStateOf(playing(track(111), track(110), index = 0).copy(isFollowAlongAvailable = true))
         composeRule.setContent {
             Shell(engine, i18n) {
                 FullPlayerSheet(
@@ -290,12 +290,55 @@ class FullPlayerParityTest {
         composeRule.onNodeWithText("111:1", substring = true).assertExists()
 
         // The next surah begins while the sheet is open.
-        state = playing(track(111), track(110), index = 1)
+        state = playing(track(111), track(110), index = 1).copy(isFollowAlongAvailable = true)
         composeRule.waitForIdle()
         composeRule.onNodeWithText("111:1", substring = true).assertExists()
         composeRule.onNodeWithText("Start").performClick()
         composeRule.waitForIdle()
         assertEquals(listOf("select 0", "repeat 111"), calls)
+    }
+
+    private fun assertRepeatExplainsItself(openRepeat: () -> Unit) = withEngine { engine, i18n ->
+        composeRule.setContent {
+            Shell(engine, i18n) { FullPlayerSheet(playing(track(2)), PlayerActions(), onDismiss = {}) }
+        }
+        composeRule.waitForIdle()
+        openRepeat()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Start").assertDoesNotExist()
+        composeRule.onNodeWithText("Verse-by-verse playback is not supported", substring = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun repeatWithoutVerseTimingsExplainsItself() = assertRepeatExplainsItself {
+        composeRule.onNodeWithContentDescription("Repeat").performTouchInput { longClick() }
+    }
+
+    @Test
+    fun repeatWithoutVerseTimingsExplainsItselfFromTheOptions() = assertRepeatExplainsItself {
+        chooseOption("Repeat Settings")
+    }
+
+    @Test
+    @Config(sdk = [34], application = Application::class, qualifiers = "w800dp-h1280dp-xhdpi")
+    fun repeatWithoutVerseTimingsExplainsItselfOnATablet() = assertRepeatExplainsItself {
+        composeRule.onNodeWithContentDescription("Repeat").performTouchInput { longClick() }
+    }
+
+    @Test
+    fun theTextAboutASurahStaysWhenTheNextOneBegins() = withEngine { engine, i18n ->
+        var state by mutableStateOf(playing(track(111), track(110), index = 0))
+        composeRule.setContent {
+            Shell(engine, i18n) { FullPlayerSheet(state, PlayerActions(), onDismiss = {}) }
+        }
+        composeRule.waitForIdle()
+        chooseOption("Learn About Surah")
+        composeRule.onNodeWithText("About Al-Masad").assertExists()
+
+        state = playing(track(111), track(110), index = 1)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("About Al-Masad").assertExists()
+        composeRule.onNodeWithText("About An-Nasr").assertDoesNotExist()
     }
 
     // ── Mini player and dock ─────────────────────────────────────────────────
