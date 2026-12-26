@@ -7,6 +7,7 @@ import TestRenderer, {act} from 'react-test-renderer';
 
 let mockThemeMode: 'light' | 'dark' | 'system' = 'light';
 const mockSetThemeMode = jest.fn();
+jest.mock('@/hooks/useBottomInset', () => ({useBottomInset: () => 0}));
 jest.mock('@/hooks/useTheme', () => ({
   useTheme: () => ({
     theme: {

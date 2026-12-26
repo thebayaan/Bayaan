@@ -57,8 +57,10 @@ appId: com.bayaan.app
     element:
       text: 'Word details.*'
     direction: DOWN
-    centerElement: true
     timeout: 30000
+# Bring the row clear of the floating tab bar.
+- swipe:
+    direction: UP
 - tapOn: 'Word details.*'
 - waitForAnimationToEnd:
     timeout: 8000
