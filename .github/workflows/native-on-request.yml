@@ -95,10 +95,12 @@ jobs:
       - name: Build the app
         uses: ./native/ci/android-app
 
+      # The image of Android 13 with Google's services hangs when the window changes size.
       - name: Start the emulator
         uses: ./native/ci/android-emulator
         with:
           api: ${{ matrix.api }}
+          target: ${{ matrix.api == 33 && 'default' || 'google_apis' }}
 
       - name: Open the app in the emulator
         id: smoke
@@ -112,6 +114,10 @@ jobs:
         if: always() && steps.smoke.outcome != 'skipped'
         timeout-minutes: 35
         run: ./scripts/walk-android.py "$RUNNER_TEMP/screens"
+
+      - name: Keep the emulator's log
+        if: always() && steps.smoke.outcome != 'skipped'
+        run: cp "$RUNNER_TEMP/emulator.log" "$RUNNER_TEMP/screens/" || true
 
       - name: Upload screenshots
         if: always() && steps.smoke.outcome != 'skipped'
@@ -393,7 +399,7 @@ jobs:
       - name: Version of the sources
         id: version
         run: |
-          echo "tree=$(git rev-parse HEAD:native/crates HEAD:native/android HEAD:data HEAD:i18n HEAD:assets | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
+          echo "tree=$(git rev-parse HEAD:native/crates HEAD:native/android HEAD:native/scripts HEAD:native/vendor-data HEAD:data HEAD:i18n HEAD:assets | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
 
       - name: Cache the app
         id: app
@@ -704,7 +710,7 @@ jobs:
       - name: Version of the sources
         id: version
         run: |
-          echo "tree=$(git rev-parse HEAD:native/crates HEAD:native/ios HEAD:data HEAD:i18n HEAD:assets | shasum -a 256 | cut -c1-16)" >> "$GITHUB_OUTPUT"
+          echo "tree=$(git rev-parse HEAD:native/crates HEAD:native/ios HEAD:native/scripts HEAD:native/vendor-data HEAD:data HEAD:i18n HEAD:assets | shasum -a 256 | cut -c1-16)" >> "$GITHUB_OUTPUT"
 
       - name: Cache the app
         id: app

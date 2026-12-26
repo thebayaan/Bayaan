@@ -9,6 +9,9 @@ inputs:
   abi:
     description: The processor type, "x86_64" or the 32-bit "x86".
     default: x86_64
+  target:
+    description: The system image, with Google's services ("google_apis") or without ("default").
+    default: google_apis
 
 runs:
   using: composite
@@ -26,7 +29,7 @@ runs:
         export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
         mkdir -p "$ANDROID_AVD_HOME"
         tools="$ANDROID_HOME/cmdline-tools/latest/bin"
-        image='system-images;android-${{ inputs.api }};google_apis;${{ inputs.abi }}'
+        image='system-images;android-${{ inputs.api }};${{ inputs.target }};${{ inputs.abi }}'
         # `yes` ends with an error once nobody reads it any more, which counts here.
         { yes || true; } | "$tools/sdkmanager" --install emulator platform-tools "$image" >/dev/null
         echo no | "$tools/avdmanager" create avd --name smoke --package "$image" --device pixel_7
