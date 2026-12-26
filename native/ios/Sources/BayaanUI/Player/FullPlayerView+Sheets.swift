@@ -44,6 +44,9 @@ extension FullPlayerView {
         if (sheet == .reciterSwitcher || sheet == .repeatStudio) && !supportsSurahControls {
             return
         }
+        if sheet == .repeatStudio && !Self.mayRepeatVerses(of: currentTrack, player: player) {
+            return
+        }
         if sheet == .surahInfo && currentSurahMeta == nil {
             return
         }
