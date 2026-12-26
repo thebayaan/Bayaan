@@ -54,6 +54,12 @@ final class AppWalkListeningUITests: AppWalkCase {
                 return
             }
             if round == "first" {
+                // It can also end between the look above and this one. A transfer that is still there must offer Pause.
+                if !button(startingWith: "Pause, ").waitForExistence(timeout: 5), !transfer.exists {
+                    shot("first-already-done")
+                    require(element("collection_downloads_screen").exists, "the Downloads page")
+                    return
+                }
                 tap(button(startingWith: "Pause, "), "Pause of the download")
                 note(button(startingWith: "Resume, ").waitForExistence(timeout: 15), "a paused download offers no Resume")
                 shot("paused")
