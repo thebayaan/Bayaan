@@ -679,15 +679,20 @@ export function SearchView({
   const handleUploadPress = useCallback(
     (hit: UploadHit) => {
       dismissKeyboard();
-      router.push({
-        pathname: '/(tabs)/(c.collection)/collection/uploads',
-        params: {
-          q:
-            hit.kind === 'reciter'
-              ? hit.reciter.name
-              : (hit.recitation.title ?? debouncedQuery.trim()),
+      // Another tab: withAnchor puts Library's home under Uploads when that
+      // tab is not opened yet, or it would hold Uploads only.
+      router.push(
+        {
+          pathname: '/(tabs)/(c.collection)/collection/uploads',
+          params: {
+            q:
+              hit.kind === 'reciter'
+                ? hit.reciter.name
+                : (hit.recitation.title ?? debouncedQuery.trim()),
+          },
         },
-      });
+        {withAnchor: true},
+      );
     },
     [router, dismissKeyboard, debouncedQuery],
   );
