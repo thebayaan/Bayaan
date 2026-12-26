@@ -132,6 +132,7 @@ import {keyCommandsSupported} from '@/services/keyboard/keyCommands';
 import {closeTopSheet} from '@/services/keyboard/keyActions';
 import {ReadingSettingsPopover} from '@/components/popovers/ToolPopovers'; // @ai
 import {sameSpread, spreadPageToShow} from './spreadPage'; // @ai
+import {nextTitleShift} from './titleShift'; // @ai
 // @ai-end
 // @ai-start
 import type {PageEdition} from '@/services/mushaf/mushafLineLayout';
@@ -963,10 +964,16 @@ export default function MushafViewer({
   const centerTitlePill = useCallback(() => {
     if (!titleSettledRef.current) return;
     titlePillRef.current?.measureInWindow((x, _y, w) => {
-      // x includes the current shift; take it out to get where it lands.
-      const landed = x - titleShiftRef.current + w / 2;
-      const next = Math.round((windowWidth / 2 - landed) * 2) / 2;
-      if (Math.abs(next - titleShiftRef.current) < 0.5) return;
+      // @ai-start
+      const next = nextTitleShift({
+        x,
+        width: w,
+        shift: titleShiftRef.current,
+        windowWidth,
+        limit: HEADER_SIDE_WIDTH,
+      });
+      if (next === null) return;
+      // @ai-end
       titleShiftRef.current = next;
       setTitleShift(next);
     });
@@ -1268,6 +1275,16 @@ export default function MushafViewer({
       : pageToSurah[currentPage];
   const currentSurahId = knownSurahId || 1;
   const currentJuz = juzOfPage(currentPage, pageEdition);
+  // @ai-start
+  // Measured again a moment after the title first shows and after its text
+  // changes: a measure taken before the header had placed it is not repeated
+  // by any layout event.
+  useEffect(() => {
+    if (!USE_GLASS || !titleReady) return;
+    const again = setTimeout(centerTitlePill, 500);
+    return () => clearTimeout(again);
+  }, [titleReady, currentPage, currentSurahId, rewayah, centerTitlePill]);
+  // @ai-end
 
   // Last-read is the page on screen together with the surah the header
   // names for it, so "Continue reading" names the same surah. It used to
