@@ -21,6 +21,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
+import {useResponsive} from '@/hooks/useResponsive'; // @ai
 import {useTheme} from '@/hooks/useTheme';
 import {Theme} from '@/utils/themeUtils';
 import {SheetProps, SheetManager} from 'react-native-actions-sheet';
@@ -70,6 +71,17 @@ function getRepeatLabel(value: number): string {
     ? i18n.t('sheets:repeat.loop')
     : i18n.t('sheets:repeat.times', {count: value});
 }
+// @ai-end
+
+// @ai-start
+// The dimmed area that stays free on a phone between the status bar and the
+// sheet. A tap there closes the sheet, so it is a full touch target (48dp).
+const DIMMED_STRIP = 48;
+// The parts of the sheet around its scroll view, without the bottom insets:
+// - the drag handle: 2.5 high, and react-native-actions-sheet adds 5 above
+//   and 5 below;
+// - the paddings of `sheetContainer` and `stickyFooter`, and the Play button.
+const SHEET_FRAME_HEIGHT = 12.5 + ms(8) + ms(12) + ms(42) + ms(4);
 // @ai-end
 
 type AccordionSection = 'startVerse' | 'endVerse' | null; // @ai
@@ -144,6 +156,21 @@ export const MushafPlayerOptionsSheet = (
   const styles = createStyles(theme);
   const {t} = useTranslation('sheets');
   const insets = useSafeAreaInsets();
+  // @ai-start
+  // react-native-actions-sheet replaces a `maxHeight` of the container with
+  // the window height minus the top inset. With a range picker open, the sheet
+  // then reached the status bar and left no dimmed area to tap. So the limit
+  // is on the scroll view. The bottom inset counts twice: the library and the
+  // footer each add it. The iPad card limits its own height.
+  const {height: windowHeight, isTablet} = useResponsive();
+  const scrollMaxHeight = isTablet
+    ? undefined
+    : windowHeight -
+      insets.top -
+      2 * insets.bottom -
+      SHEET_FRAME_HEIGHT -
+      DIMMED_STRIP;
+  // @ai-end
 
   const currentPage = props.payload?.currentPage ?? 1;
 
@@ -482,14 +509,13 @@ export const MushafPlayerOptionsSheet = (
       id={props.sheetId}
       containerStyle={styles.sheetContainer}
       indicatorStyle={styles.indicator}
-      // Disable the sheet's drag-to-dismiss pan while an accordion is open
-      // so vertical scrolling inside the accordion's inner ScrollView isn't
-      // intercepted by the sheet's gesture handler. Re-enable when nothing
-      // is expanded so the user can still swipe the sheet away.
-      gestureEnabled={expandedSection === null}
+      // Also on while a range picker is open (@ai): the picker's list is in a
+      // SheetNoDrag, so a scroll of the list does not move the sheet. On iOS,
+      // a swipe down at the top of the list does, as in the other sheets.
+      gestureEnabled={true}
       onBeforeClose={handleBeforeClose /* @ai */}>
       <SheetScrollView
-        style={styles.scrollView}
+        style={[styles.scrollView, {maxHeight: scrollMaxHeight}] /* @ai */}
         contentContainerStyle={styles.container}
         showsVerticalScrollIndicator={false}>
         {/* Title */}
@@ -734,7 +760,6 @@ const createStyles = (theme: Theme) =>
       borderTopLeftRadius: ms(20),
       borderTopRightRadius: ms(20),
       paddingTop: ms(8),
-      maxHeight: '85%',
       borderTopWidth: StyleSheet.hairlineWidth,
       borderLeftWidth: StyleSheet.hairlineWidth,
       borderRightWidth: StyleSheet.hairlineWidth,
