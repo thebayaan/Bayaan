@@ -606,6 +606,75 @@ def tasbeeh_widget():
         set_clock(None)
 
 
+def keeps_its_size(name, heights, grown):
+    """Doubles the system's text size right after a tap on a widget, while it is still alive, and waits for its own size.
+
+    heights() are those of its texts, or None. The launcher doubles them at once, until the widget is drawn again:
+    then each has grown by no more than its part of `grown`.
+    """
+    before = heights()
+    expect(before, f"{name}: no text to measure")
+    seen = [before]
+
+    def now():
+        if (found := heights()) != seen[-1]:
+            seen.append(found)
+        return found
+
+    def settled():
+        found = now()
+        return found and all(0.9 * old <= new <= most * old + 2 for old, new, most in zip(before, found, grown))
+
+    try:
+        shell("settings put system font_scale 2.0")
+        # The usual heights prove nothing before the new size has reached the home screen.
+        wait_for(lambda: now() not in (None, before), 40, f"{name}: the text size does not reach the home screen")
+        try:
+            wait_for(settled, 40, "it is not drawn anew")
+        except Failed:
+            raise Failed(f"{name}: with text of twice the size its texts are {seen[-1]} high, before {before}") from None
+        finally:
+            save(f"text-size-{name}")
+            print(f"        {name}: at twice the size {seen}", flush=True)
+    finally:
+        shell("settings put system font_scale 1.0")
+    wait_for(lambda: now() == before, 40, f"{name}: back at the usual size its texts do not return to {before}")
+
+
+def text_size_widgets():
+    """A widget that was just used is drawn anew when the system's text size changes, so its texts stay in their place."""
+
+    def beads():
+        on_screen = elements()
+        ring = next((e for e in on_screen if re.match(r"Count, \d+ of", e.description)), None)
+        inside = [e for e in on_screen if ring and ring.box[0] <= e.center[0] <= ring.box[2] and ring.box[1] <= e.center[1] <= ring.box[3]]
+        texts_inside = [[e.box[3] - e.box[1] for e in inside if re.match(like, e.text)] for like in (r"\d+$", r"of \d+$")]
+        return tuple(found[0] for found in texts_inside) if all(texts_inside) else None
+
+    place_widget("Tasbeeh", "Tasbeeh")
+    start, found = widget_count()
+    tap_at(found)
+    wait_for(lambda: widget_count()[0] == start + 1, 20, "the tap does not count")
+    tap_at(found)
+    time.sleep(2)
+    # The number fills its ring at any size, the line below it may grow a little.
+    keeps_its_size("Tasbeeh", beads, (1.05, 1.2))
+    expect(widget_count()[0] == start + 2, f"after two taps it shows {widget_count()[0]}")
+
+    def title():
+        found = [e.box[3] - e.box[1] for e in elements() if e.text == "Al-Mulk"]
+        return tuple(found[:1]) or None
+
+    remove_widgets()
+    play("Al-Mulk")
+    place_widget("Continue Listening", "ContinueListening")
+    widget_shows("Al-Mulk")
+    tap("Pause")
+    listening.wait_for_media(PAUSED)
+    time.sleep(2)
+    keeps_its_size("ContinueListening", title, (1.2,))
+
+
 def adhkar_widget():
     """The adhkar widget shows a dhikr of the time of day, opens its list, and plays it with the app closed."""
     clock(0, 9)
@@ -780,7 +849,7 @@ def remove_widgets():
 FLOWS = [counter, saved, links_and_hub, jump_to_playing, sizes, copies, shares, session, reader_text, every_list]
 
 # walk-android-widgets.py runs these.
-WIDGET_FLOWS = [tasbeeh_widget, adhkar_widget, ayah_widget, playing_widgets, other_widgets]
+WIDGET_FLOWS = [tasbeeh_widget, text_size_widgets, adhkar_widget, ayah_widget, playing_widgets, other_widgets]
 
 
 def restore():
