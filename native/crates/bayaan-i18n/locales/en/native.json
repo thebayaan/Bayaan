@@ -45,6 +45,12 @@
     "noTiming": "This reciter has no verse timing for this surah.",
     "otherSurah": "The player is now on another surah."
   },
+  "repeat": {
+    "startEarlier": "Start one verse earlier",
+    "startLater": "Start one verse later",
+    "endEarlier": "End one verse earlier",
+    "endLater": "End one verse later"
+  },
   "queue": {
     "sectionExpanded": "Expanded",
     "sectionCollapsed": "Collapsed"

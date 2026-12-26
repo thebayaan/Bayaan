@@ -820,6 +820,19 @@ final class ListeningPanesTests: XCTestCase {
         XCTAssertEqual(label("", .en), "Now reading")
     }
 
+    // @ai-start
+    /// The root view, the player and each sheet hold a host, and all of them show the same notice.
+    @MainActor
+    func testANoticeShownInSeveralPlacesIsSaidOnce() {
+        var announcer = PlayerNoticeAnnouncer()
+        XCTAssertFalse(announcer.shouldSay(nil))
+        XCTAssertEqual((0 ..< 3).map { _ in announcer.shouldSay("failure|1") }, [true, false, false])
+        XCTAssertTrue(announcer.shouldSay("failure|2"))
+        XCTAssertFalse(announcer.shouldSay(nil), "Dismissed")
+        XCTAssertTrue(announcer.shouldSay("failure|2"), "The same failure after another try")
+    }
+
+    // @ai-end
     @MainActor
     func testRustNoticesAreShownInTheAppLanguage() throws {
         let engine = try UniFfiBayaanEngine.inMemory()
