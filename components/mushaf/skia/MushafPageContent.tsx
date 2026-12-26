@@ -24,6 +24,7 @@ import {mushafLayoutCacheService} from '@/services/mushaf/MushafLayoutCacheServi
 import {quranTextService} from '@/services/mushaf/QuranTextService';
 import {mushafVerseMapService} from '@/services/mushaf/MushafVerseMapService';
 import {rewayahVerseUnitsService} from '@/services/mushaf/RewayahVerseUnitsService'; // @ai
+import {usesStockLayout} from '@/services/mushaf/dkStockLayout'; // @ai
 import type {IndexedTajweedData} from '@/utils/tajweedLoader';
 import SkiaLine from './SkiaLine';
 import SkiaSurahHeader from './SkiaSurahHeader';
@@ -138,12 +139,17 @@ const MushafPageContent: React.FC<MushafPageContentProps> = React.memo(
     } = render;
 
     // ── Page data ──────────────────────────────────────────
+    // @ai-start
+    // A fresh array per text: the char-offset hooks memo on it (see
+    // SkiaPage: getPageLines gives the same array whatever text the lines
+    // draw).
     const pageLines = useMemo(
-      () => digitalKhattDataService.getPageLines(pageNumber),
+      () => [...digitalKhattDataService.getPageLines(pageNumber)],
       // textIdentity: re-read after a data reload.
       // eslint-disable-next-line react-hooks/exhaustive-deps
-      [pageNumber, textIdentity], // @ai
+      [pageNumber, textIdentity],
     );
+    // @ai-end
 
     const justResults = useMemo(() => {
       const cached = JustService.getCachedPageLayout(
@@ -399,6 +405,15 @@ const MushafPageContent: React.FC<MushafPageContentProps> = React.memo(
     // @ai-end
 
     // ── Render ─────────────────────────────────────────────
+    // @ai-start
+    // The view stacks its pages with no gap, and the marks below the last
+    // line of the page above are drawn past that page (canvasBottomOverflow),
+    // into this page's first line. With the larger letters of a family set
+    // the stock way (dkStockLayout.ts) they reach a title there on most
+    // pages, so that title takes the inset of a title below a line of its
+    // own page. Page 1 has no page above.
+    const firstLineHasLineAbove = pageNumber > 1 && usesStockLayout(fontFamily);
+    // @ai-end
     const content = (
       <View
         style={{
@@ -432,6 +447,7 @@ const MushafPageContent: React.FC<MushafPageContentProps> = React.memo(
                   dividerColor={dividerColor}
                   nameColor={textColor}
                   lineHeight={baseLineHeight}
+                  hasLineAbove={lineIndex > 0 || firstLineHasLineAbove} // @ai
                 />
               );
             }
@@ -441,6 +457,7 @@ const MushafPageContent: React.FC<MushafPageContentProps> = React.memo(
             const lineInfo = quranTextService.getLineInfo(
               pageNumber,
               lineIndex,
+              fontFamily, // @ai
             );
             let lineMargin = skiaMargin;
             if (lineInfo.lineWidthRatio !== 1) {

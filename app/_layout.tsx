@@ -86,6 +86,7 @@ import {showToast} from '@/utils/toastUtils';
 import {mushafSessionStore} from '@/services/mushaf/MushafSessionStore';
 import {mushafPreloadService} from '@/services/mushaf/MushafPreloadService'; // @ai
 import {sweepOrphanedDownloads} from '@/services/downloadService'; // @ai
+import {editionParams} from '@/utils/pageEditionParams'; // @ai
 // @ai-start
 import {
   HomeHeldContext,
@@ -549,7 +550,16 @@ function RootLayout() {
         const lastReadPage = mushafSessionStore.getLastReadPage();
         router.push({
           pathname: '/mushaf',
-          params: lastReadPage ? {page: String(lastReadPage)} : undefined,
+          // @ai-start
+          // With its page edition: an IndoPak page names it, and a Madani
+          // page goes as it always did.
+          params: lastReadPage
+            ? {
+                page: String(lastReadPage),
+                ...editionParams(mushafSessionStore.getLastReadEdition()),
+              }
+            : undefined,
+          // @ai-end
         });
         dispatchRestore('pushed'); // @ai
       });

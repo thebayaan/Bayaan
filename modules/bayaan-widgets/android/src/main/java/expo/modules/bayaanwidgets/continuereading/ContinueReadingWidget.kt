@@ -33,6 +33,7 @@ import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import expo.modules.bayaanwidgets.ArabicBitmap
+import expo.modules.bayaanwidgets.ContinueReadingLogic // @ai
 import expo.modules.bayaanwidgets.GlanceState
 import expo.modules.bayaanwidgets.SnapshotModels
 import expo.modules.bayaanwidgets.StaticData
@@ -70,12 +71,15 @@ class ContinueReadingWidget : GlanceAppWidget() {
   @Composable
   private fun Content(context: Context, lastRead: WidgetLastRead?) {
     val size = LocalSize.current
-    val page = lastRead?.page ?: 1
+    // A page of another edition than the Madani one is shown and opened as
+    // such (ContinueReadingLogic).
+    val shownPage = ContinueReadingLogic.shownPage(lastRead)
+    val total = ContinueReadingLogic.pageCount(lastRead)
     val surah = StaticData.surah(context, lastRead?.surahId ?: 1)
     val surahName = lastRead?.surahName ?: surah?.name ?: "Al-Fatihah"
-    val progress = (page.toFloat() / MUSHAF_PAGES).coerceIn(0f, 1f)
+    val progress = (shownPage.toFloat() / total).coerceIn(0f, 1f)
     val root = GlanceModifier.fillMaxSize().background(ReadingColors.BACKGROUND).cornerRadius(20.dp)
-      .clickable(appLink(context, "mushaf/$page"))
+      .clickable(appLink(context, ContinueReadingLogic.link(lastRead)))
     val eyebrow = if (lastRead == null) "Start reading" else "Continue reading"
     val short = WidgetSizes.isShort(size)
     if (size.width >= WidgetSizes.MEDIUM.width) {
@@ -85,7 +89,7 @@ class ContinueReadingWidget : GlanceAppWidget() {
         Column(GlanceModifier.defaultWeight().fillMaxHeight()) {
           Eyebrow(eyebrow, ReadingColors.LABEL)
           Text(surahName, maxLines = 1, style = TextStyle(color = ReadingColors.PRIMARY, fontSize = 18.sp, fontWeight = FontWeight.Bold))
-          Text(lastRead?.let { "Page ${it.page} · Juz ${it.juz}" } ?: "Page 1", maxLines = 1,
+          Text(lastRead?.let { "Page $shownPage · Juz ${it.juz}" } ?: "Page 1", maxLines = 1,
             style = TextStyle(color = ReadingColors.SECONDARY, fontSize = 12.sp))
           Spacer(GlanceModifier.defaultWeight())
           PageProgress(progress)
@@ -107,7 +111,7 @@ class ContinueReadingWidget : GlanceAppWidget() {
       Column(root.padding(12.dp)) {
         Eyebrow(if (lastRead == null) "Start" else "Last read", ReadingColors.LABEL)
         Spacer(GlanceModifier.defaultWeight())
-        Text("$page", maxLines = 1, style = TextStyle(color = ReadingColors.PRIMARY, fontSize = 28.sp, fontWeight = FontWeight.Bold))
+        Text("$shownPage", maxLines = 1, style = TextStyle(color = ReadingColors.PRIMARY, fontSize = 28.sp, fontWeight = FontWeight.Bold))
         Text(lastRead?.let { "page · Juz ${it.juz}" } ?: "page", maxLines = 1,
           style = TextStyle(color = ReadingColors.SECONDARY, fontSize = 11.sp, fontWeight = FontWeight.Medium))
         Text(surahName, maxLines = 1,
@@ -145,10 +149,6 @@ class ContinueReadingWidget : GlanceAppWidget() {
         }
       }
     }
-  }
-
-  private companion object {
-    const val MUSHAF_PAGES = 604
   }
   // @ai-end
 }

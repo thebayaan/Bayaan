@@ -17,9 +17,32 @@ let dir = CommandLine.arguments[1]
 let targetDir = CommandLine.arguments[2]
 func load(_ path: String) -> Data { try! Data(contentsOf: URL(fileURLWithPath: path)) }
 
-for name in ["snapshot.full.json", "snapshot.empty.json"] {
+for name in ["snapshot.full.json", "snapshot.empty.json", "snapshot.indopak.json"] { // @ai
   precondition(WidgetSnapshot.decode(load("\(dir)/\(name)")) != nil, "failed to decode \(name)")
 }
+// @ai-start
+// A page of IndoPak's own pages keeps the Madani page in `page`; the full
+// fixture, a Madani page, has none of the edition fields.
+let indopakRead = WidgetSnapshot.decode(load("\(dir)/snapshot.indopak.json"))!.lastRead
+precondition(indopakRead?.page == 603 && indopakRead?.edition == "indopak"
+  && indopakRead?.editionPage == 609 && indopakRead?.pageCount == 610, "indopak lastRead")
+let madaniRead = WidgetSnapshot.decode(load("\(dir)/snapshot.full.json"))!.lastRead
+precondition(madaniRead != nil && madaniRead?.edition == nil && madaniRead?.editionPage == nil
+  && madaniRead?.pageCount == nil, "full lastRead has edition fields")
+// The page Continue Reading shows and opens (same cases as ContinueReadingLogicTest.kt).
+precondition(ContinueReadingLogic.shownPage(madaniRead) == 293 && ContinueReadingLogic.pageCount(madaniRead) == 604
+  && ContinueReadingLogic.link(madaniRead) == "mushaf/293", "continue reading madani")
+precondition(ContinueReadingLogic.shownPage(indopakRead) == 609 && ContinueReadingLogic.pageCount(indopakRead) == 610
+  && ContinueReadingLogic.link(indopakRead) == "mushaf/609?edition=indopak", "continue reading indopak")
+var noEditionPage = indopakRead!
+noEditionPage.editionPage = nil
+var noEdition = indopakRead!
+noEdition.edition = nil
+precondition(ContinueReadingLogic.link(noEditionPage) == "mushaf/603" && ContinueReadingLogic.link(noEdition) == "mushaf/603",
+  "continue reading without both edition fields")
+precondition(ContinueReadingLogic.shownPage(nil) == 1 && ContinueReadingLogic.pageCount(nil) == 604
+  && ContinueReadingLogic.link(nil) == "mushaf/1", "continue reading nothing read")
+// @ai-end
 var bumped = try! String(contentsOfFile: "\(dir)/snapshot.full.json", encoding: .utf8)
 bumped = bumped.replacingOccurrences(of: "\"version\": 1", with: "\"version\": 2")
 precondition(WidgetSnapshot.decode(bumped.data(using: .utf8)!) == nil, "accepted future version")
@@ -87,7 +110,7 @@ let recents = WidgetSnapshot(
   version: fullSnapshot.version, generatedAt: fullSnapshot.generatedAt, theme: fullSnapshot.theme,
   nowPlaying: fullSnapshot.nowPlaying, upNext: fullSnapshot.upNext, recent: fullSnapshot.recent,
   defaultReciter: fullSnapshot.defaultReciter, reciterRecents: ["r-alafasi": [fullSnapshot.upNext[0]]],
-  lastRead: fullSnapshot.lastRead, tasbeeh: fullSnapshot.tasbeeh)
+  lastRead: fullSnapshot.lastRead, tasbeeh: fullSnapshot.tasbeeh, adhkar: nil) // @ai
 precondition(PinnedReciterResolver.resolve(reciterId: "r-alafasi", catalog: catalog, snapshot: recents)
   == .ready(id: "r-alafasi", name: "Mishary Alafasi", artworkFile: "reciter-r-alafasi.jpg",
             rows: [PinnedRow(surahId: 36, rewayatId: "rw-1")]), "pinned configured")
@@ -98,7 +121,7 @@ precondition(PinnedReciterResolver.resolve(reciterId: nil, catalog: catalog, sna
 let noDefault = WidgetSnapshot(
   version: fullSnapshot.version, generatedAt: fullSnapshot.generatedAt, theme: fullSnapshot.theme,
   nowPlaying: nil, upNext: [], recent: [], defaultReciter: nil, reciterRecents: [:],
-  lastRead: nil, tasbeeh: [:])
+  lastRead: nil, tasbeeh: [:], adhkar: nil) // @ai
 precondition(PinnedReciterResolver.resolve(reciterId: nil, catalog: nil, snapshot: noDefault) == .unset, "pinned unset")
 print("swift widget logic: OK")
 SWIFT

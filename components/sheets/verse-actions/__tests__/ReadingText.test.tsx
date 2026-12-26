@@ -125,8 +125,9 @@ it('draws in the font the mushaf uses for the rewayah', () => {
   };
   expect(family('warsh')).toEqual(['DigitalKhattV2']);
   setRenderer('dk_indopak');
-  expect(family('hafs')).toEqual(['DigitalKhattIndoPak']);
-  expect(family('warsh')).toEqual(['DigitalKhattV2']); // IndoPak draws Hafs only
+  // A reading is Uthmani words: the IndoPak face draws only the mushaf page.
+  expect(family('hafs')).toEqual(['DigitalKhattV2']);
+  expect(family('warsh')).toEqual(['DigitalKhattV2']);
   setRenderer('dk_v1');
   expect(family('warsh')).toEqual(['DigitalKhattV1']);
   setRenderer('qcf_v2');

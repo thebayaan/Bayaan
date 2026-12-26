@@ -10,6 +10,12 @@
  *
  * Fix a failure with: node scripts/rewayah/gen-mushaf-tables.mjs (when the
  * tables are stale), then node scripts/rewayah/gen-manifest.mjs
+ * @ai The same holds for the page lines of the 1441H print
+ * (mushafTables1441.generated.ts, Madani 1441): when they are stale, run node
+ * scripts/rewayah/gen-mushaf-tables-1441.mjs before gen-manifest.mjs.
+ * @ai And for IndoPak's own pages and their line widths
+ * (mushafTablesIndoPak.generated.ts): when they are stale, run node
+ * scripts/rewayah/gen-mushaf-tables-indopak.mjs before gen-manifest.mjs.
  *
  * Plain Node APIs only (fs, crypto, child_process), so it runs under the
  * Node 20 CI job; only the full tables check needs node:sqlite (Node >= 22.13).
@@ -35,6 +41,8 @@ import os from 'os';
 import path from 'path';
 
 import {
+  MUSHAF_TABLES_1441_SHA256, // @ai
+  MUSHAF_TABLES_INDOPAK_SHA256, // @ai
   MUSHAF_TABLES_SHA256,
   REWAYAH_DATA_MANIFEST,
   REWAYAH_DATA_MD5,
@@ -183,16 +191,36 @@ describe('rewayahDataManifest (contract C4)', () => {
   });
 
   describe('in a copy of the scripts', () => {
+    // IndoPak's sources: the layout DB of its pages, the vendored widths and
+    // the measured ones.
+    const INDOPAK_LAYOUT =
+      'data/mushaf/legacy/indopak/qudratullah-indopak-15-lines.db';
+    const INDOPAK_WIDTHS =
+      'scripts/indopak/sources/indopak_15_line_widths.json';
+    const INDOPAK_MEASURED_WIDTHS =
+      'scripts/indopak/sources/indopak_15_line_widths_measured.json';
     let root = '';
     let assetDir = '';
     let script = '';
+    let qcfPages = '';
     beforeEach(() => {
       root = mkdtempSync(path.join(os.tmpdir(), 'gen-manifest-'));
       assetDir = path.join(root, 'data', 'mushaf', 'digitalkhatt');
       script = path.join(root, 'scripts', 'rewayah', 'gen-manifest.mjs');
+      qcfPages = path.join(root, 'data', 'mushaf', 'qcf', 'qcf-pages.json');
       mkdirSync(assetDir, {recursive: true});
       mkdirSync(path.dirname(script), {recursive: true});
       mkdirSync(path.join(root, 'services', 'mushaf'), {recursive: true});
+      mkdirSync(path.dirname(qcfPages), {recursive: true});
+      writeFileSync(qcfPages, "the 1441H print's lines");
+      for (const [file, content] of [
+        [INDOPAK_LAYOUT, 'the IndoPak layout'],
+        [INDOPAK_WIDTHS, 'the IndoPak widths'],
+        [INDOPAK_MEASURED_WIDTHS, 'the measured IndoPak widths'],
+      ]) {
+        mkdirSync(path.dirname(path.join(root, file)), {recursive: true});
+        writeFileSync(path.join(root, file), content);
+      }
       copyFileSync(
         path.join(REPO_ROOT, 'scripts', 'rewayah', 'gen-manifest.mjs'),
         script,
@@ -211,8 +239,14 @@ describe('rewayahDataManifest (contract C4)', () => {
     afterEach(() => rmSync(root, {recursive: true, force: true}));
 
     // What gen-mushaf-tables.mjs writes: the tables and the sha256 of each DB
-    // they come from.
-    function writeTables(data: string) {
+    // they come from. Then, unless `lines1441` is false, what
+    // gen-mushaf-tables-1441.mjs writes after it (writeTables1441), and
+    // unless `linesIndoPak` is false, what gen-mushaf-tables-indopak.mjs
+    // writes after it (writeTablesIndoPak).
+    function writeTables(
+      data: string,
+      {lines1441 = true, linesIndoPak = true} = {},
+    ) {
       const source = (file: string) =>
         `//   ${createHash('sha256')
           .update(readFileSync(path.join(assetDir, file)))
@@ -221,19 +255,77 @@ describe('rewayahDataManifest (contract C4)', () => {
         path.join(root, 'services', 'mushaf', 'mushafTables.generated.ts'),
         [source('qf-mushaf-1.txt'), source('a.db'), data, ''].join('\n'),
       );
+      if (lines1441) writeTables1441('lines 1441');
+      if (linesIndoPak) writeTablesIndoPak('lines IndoPak');
+    }
+    // What gen-mushaf-tables-1441.mjs writes: the 1441H print's lines, with
+    // the sha256 of qcf-pages.json and of the data of the tables (the file
+    // without its header) they are checked against.
+    function writeTables1441(data: string) {
+      const hashOf = (content: string | Buffer) =>
+        createHash('sha256').update(content).digest('hex');
+      const tables = readFileSync(
+        path.join(root, 'services', 'mushaf', 'mushafTables.generated.ts'),
+        'utf8',
+      ).replace(/^(?:\/\/.*\n)*/, '');
+      writeFileSync(
+        path.join(root, 'services', 'mushaf', 'mushafTables1441.generated.ts'),
+        [
+          `//   ${hashOf(readFileSync(qcfPages))} qcf-pages.json`,
+          `//   ${hashOf(tables)} mushafTables.generated.ts`,
+          '',
+          data,
+          '',
+        ].join('\n'),
+      );
+    }
+    // What gen-mushaf-tables-indopak.mjs writes: IndoPak's own pages and
+    // their line widths, with the sha256 of the layout DB, of the widths and
+    // of the data of the tables (the file without its header) they are
+    // checked against.
+    function writeTablesIndoPak(data: string) {
+      const hashOf = (content: string | Buffer) =>
+        createHash('sha256').update(content).digest('hex');
+      const tables = readFileSync(
+        path.join(root, 'services', 'mushaf', 'mushafTables.generated.ts'),
+        'utf8',
+      ).replace(/^(?:\/\/.*\n)*/, '');
+      writeFileSync(
+        path.join(
+          root,
+          'services',
+          'mushaf',
+          'mushafTablesIndoPak.generated.ts',
+        ),
+        [
+          ...[INDOPAK_LAYOUT, INDOPAK_WIDTHS, INDOPAK_MEASURED_WIDTHS].map(
+            file =>
+              `//   ${hashOf(
+                readFileSync(path.join(root, file)),
+              )} ${path.basename(file)}`,
+          ),
+          `//   ${hashOf(tables)} mushafTables.generated.ts`,
+          '',
+          data,
+          '',
+        ].join('\n'),
+      );
     }
     const run = (...args: string[]) =>
       spawnSync(process.execPath, [script, ...args], {
         cwd: root,
         encoding: 'utf8',
       });
-    const tablesKey = () =>
-      /MUSHAF_TABLES_SHA256 =\s*'([0-9a-f]{64})'/.exec(
+    const manifestKey = (name: string) =>
+      new RegExp(`${name} =\\s*'([0-9a-f]{64})'`).exec(
         readFileSync(
           path.join(root, 'services', 'mushaf', 'rewayahDataManifest.ts'),
           'utf8',
         ),
       )?.[1];
+    const tablesKey = () => manifestKey('MUSHAF_TABLES_SHA256');
+    const tables1441Key = () => manifestKey('MUSHAF_TABLES_1441_SHA256');
+    const tablesIndoPakKey = () => manifestKey('MUSHAF_TABLES_INDOPAK_SHA256');
 
     it('fails the check once the tables change without a new manifest', () => {
       expect(run().status).toBe(0);
@@ -316,6 +408,166 @@ describe('rewayahDataManifest (contract C4)', () => {
       expect(run('--check').status).toBe(0);
       expect(tablesKey()).toBe(key);
     });
+
+    it('fails every run once qcf-pages.json changes, until the 1441H lines are generated again', () => {
+      expect(run().status).toBe(0);
+      const key = tablesKey();
+      const key1441 = tables1441Key();
+      expect(key1441).toMatch(/^[0-9a-f]{64}$/);
+      expect(key1441).not.toBe(key);
+
+      writeFileSync(qcfPages, 'a corrected print');
+      for (const stale of [run(), run('--check')]) {
+        expect(stale.status).toBe(1);
+        expect(stale.stderr).toContain(
+          'mushafTables1441.generated.ts is stale: qcf-pages.json changed',
+        );
+      }
+
+      writeTables1441('lines 1441, corrected');
+      expect(run().status).toBe(0);
+      expect(run('--check').status).toBe(0);
+      expect(tables1441Key()).not.toBe(key1441);
+      // The 1421H tables keep their key, and every layout saved on them.
+      expect(tablesKey()).toBe(key);
+    });
+
+    it('fails every run once the tables change, until the 1441H lines are checked against them again', () => {
+      expect(run().status).toBe(0);
+      const key1441 = tables1441Key();
+
+      writeTables('tables 2', {lines1441: false});
+      for (const stale of [run(), run('--check')]) {
+        expect(stale.status).toBe(1);
+        expect(stale.stderr).toContain(
+          'mushafTables1441.generated.ts is stale: mushafTables.generated.ts changed',
+        );
+      }
+
+      // The same lines of the same print: the key stays.
+      writeTables1441('lines 1441');
+      expect(run().status).toBe(0);
+      expect(run('--check').status).toBe(0);
+      expect(tables1441Key()).toBe(key1441);
+    });
+
+    it('fails without the 1441H lines', () => {
+      rmSync(
+        path.join(root, 'services', 'mushaf', 'mushafTables1441.generated.ts'),
+      );
+      const missing = run();
+      expect(missing.status).toBe(1);
+      expect(missing.stderr).toContain(
+        'mushafTables1441.generated.ts not found',
+      );
+    });
+
+    it.each([INDOPAK_LAYOUT, INDOPAK_WIDTHS, INDOPAK_MEASURED_WIDTHS])(
+      'fails every run once %s changes, until the IndoPak lines are generated again',
+      file => {
+        expect(run().status).toBe(0);
+        const key = tablesKey();
+        const key1441 = tables1441Key();
+        const keyIndoPak = tablesIndoPakKey();
+        expect(keyIndoPak).toMatch(/^[0-9a-f]{64}$/);
+        expect(new Set([key, key1441, keyIndoPak]).size).toBe(3);
+
+        writeFileSync(path.join(root, file), 'a corrected version');
+        for (const stale of [run(), run('--check')]) {
+          expect(stale.status).toBe(1);
+          expect(stale.stderr).toContain(
+            `mushafTablesIndoPak.generated.ts is stale: ${path.basename(
+              file,
+            )} changed`,
+          );
+        }
+
+        writeTablesIndoPak('lines IndoPak, corrected');
+        expect(run().status).toBe(0);
+        expect(run('--check').status).toBe(0);
+        expect(tablesIndoPakKey()).not.toBe(keyIndoPak);
+        // The 1421H and 1441H tables keep their keys.
+        expect(tablesKey()).toBe(key);
+        expect(tables1441Key()).toBe(key1441);
+      },
+    );
+
+    it('fails every run once the tables change, until the IndoPak lines are checked against them again', () => {
+      expect(run().status).toBe(0);
+      const keyIndoPak = tablesIndoPakKey();
+
+      writeTables('tables 2', {linesIndoPak: false});
+      for (const stale of [run(), run('--check')]) {
+        expect(stale.status).toBe(1);
+        expect(stale.stderr).toContain(
+          'mushafTablesIndoPak.generated.ts is stale: mushafTables.generated.ts changed',
+        );
+      }
+
+      // The same pages with the same widths: the key stays.
+      writeTablesIndoPak('lines IndoPak');
+      expect(run().status).toBe(0);
+      expect(run('--check').status).toBe(0);
+      expect(tablesIndoPakKey()).toBe(keyIndoPak);
+    });
+
+    it('fails without the IndoPak lines', () => {
+      rmSync(
+        path.join(
+          root,
+          'services',
+          'mushaf',
+          'mushafTablesIndoPak.generated.ts',
+        ),
+      );
+      const missing = run();
+      expect(missing.status).toBe(1);
+      expect(missing.stderr).toContain(
+        'mushafTablesIndoPak.generated.ts not found',
+      );
+    });
+
+    it.each([
+      'mushafTables1441.generated.ts',
+      'mushafTablesIndoPak.generated.ts',
+    ])(
+      'fails every run while %s names a file it is not made from',
+      generated => {
+        expect(run().status).toBe(0);
+
+        // One more source line in the header, as a generator that read one
+        // more file would write it.
+        const file = path.join(root, 'services', 'mushaf', generated);
+        writeFileSync(
+          file,
+          `//   ${'0'.repeat(64)} extra.json\n${readFileSync(file, 'utf8')}`,
+        );
+        for (const other of [run(), run('--check')]) {
+          expect(other.status).toBe(1);
+          expect(other.stderr).toContain(
+            `${generated} was generated from other files`,
+          );
+        }
+      },
+    );
+
+    it("writes MUSHAF_TABLES_INDOPAK_SHA256 from the module's data, and keeps it when only the header changes", () => {
+      expect(run().status).toBe(0);
+      // The data: the module without its header (writeTablesIndoPak).
+      const key = tablesIndoPakKey();
+      expect(key).toBe(
+        createHash('sha256').update('\nlines IndoPak\n').digest('hex'),
+      );
+
+      // A new copy of the layout DB with the same pages: the header names
+      // its new hash, and the data is the same.
+      writeFileSync(path.join(root, INDOPAK_LAYOUT), 'the same pages again');
+      expect(run().status).toBe(1);
+      writeTablesIndoPak('lines IndoPak');
+      expect(run().status).toBe(0);
+      expect(run('--check').status).toBe(0);
+      expect(tablesIndoPakKey()).toBe(key);
+    });
   });
   // @ai-end
 });
@@ -357,3 +609,56 @@ describe('MUSHAF_TABLES_SHA256', () => {
     },
   );
 });
+
+// @ai-start
+// The key of the page lines of the 1441H print (Madani 1441) in the data
+// identity. That gen-mushaf-tables-1441.mjs makes these lines of
+// qcf-pages.json now is mushafTables1441.test.ts's check.
+describe('MUSHAF_TABLES_1441_SHA256', () => {
+  it('is the hash of the 1441H page lines without their header', () => {
+    const source = readFileSync(
+      path.join(
+        REPO_ROOT,
+        'services',
+        'mushaf',
+        'mushafTables1441.generated.ts',
+      ),
+      'utf8',
+    );
+    const data = source.slice(source.indexOf('\n\n') + 1);
+    expect(data).toContain('\nexport const PAGE_LINES_1441');
+    expect(MUSHAF_TABLES_1441_SHA256).toBe(
+      createHash('sha256').update(data).digest('hex'),
+    );
+    expect(MUSHAF_TABLES_1441_SHA256).not.toBe(MUSHAF_TABLES_SHA256);
+  });
+});
+// @ai-end
+
+// @ai-start
+// The hash of IndoPak's own pages and their line widths. That
+// gen-mushaf-tables-indopak.mjs makes these tables of the layout DB and the
+// vendored widths now is mushafTablesIndoPak.test.ts's check.
+describe('MUSHAF_TABLES_INDOPAK_SHA256', () => {
+  it("is the hash of IndoPak's pages and widths without their header", () => {
+    const source = readFileSync(
+      path.join(
+        REPO_ROOT,
+        'services',
+        'mushaf',
+        'mushafTablesIndoPak.generated.ts',
+      ),
+      'utf8',
+    );
+    const data = source.slice(source.indexOf('\n\n') + 1);
+    // The widths are in the data, so a changed width changes the hash.
+    expect(data).toContain('\nexport const PAGE_LINES_INDOPAK');
+    expect(data).toContain('\nexport const INDOPAK_LINE_WIDTHS');
+    expect(MUSHAF_TABLES_INDOPAK_SHA256).toBe(
+      createHash('sha256').update(data).digest('hex'),
+    );
+    expect(MUSHAF_TABLES_INDOPAK_SHA256).not.toBe(MUSHAF_TABLES_SHA256);
+    expect(MUSHAF_TABLES_INDOPAK_SHA256).not.toBe(MUSHAF_TABLES_1441_SHA256);
+  });
+});
+// @ai-end

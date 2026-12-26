@@ -37,6 +37,11 @@ jest.mock('@shopify/react-native-skia', () => ({
     Typeface: {MakeFreeTypeFaceFromData: () => ({})},
   },
 }));
+// The stock drawing check builds paragraphs, which this Skia stand-in has
+// not (stockDrawingProbe.test.ts runs it).
+jest.mock('@/components/mushaf/skia/stockDrawingProbe', () => ({
+  probeStockDrawing: () => [],
+}));
 jest.mock('@/services/mushaf/DigitalKhattDataService', () => ({
   digitalKhattDataService: {
     get initialized() {
@@ -48,6 +53,7 @@ jest.mock('@/services/mushaf/DigitalKhattDataService', () => ({
       mockDk.listeners.forEach(l => l());
     },
     onRewayahChange: () => () => undefined,
+    onLineLayoutChange: () => () => undefined,
     getRewayahLoadState: () => (mockDk.initialized ? 'ready' : 'loading'),
     subscribeCacheChanges: (l: () => void) => {
       mockDk.listeners.add(l);

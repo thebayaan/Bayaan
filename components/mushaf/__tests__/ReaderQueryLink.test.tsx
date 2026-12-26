@@ -143,3 +143,41 @@ it('leaves a cold link as it is, and keeps the host of an App Link', () => {
     }),
   ).toBe('https://example.com/mushaf/50');
 });
+
+it('mushaf?page=N&edition=E goes back to the open reader, with the page and its edition', async () => {
+  await readerUnderTranslations();
+  await openUrl('bayaan://mushaf?page=609&edition=indopak');
+  expect(stack().map(r => r.name)).toEqual(['index', 'mushaf']);
+  expect(stack()[1].params).toEqual({page: '609', edition: 'indopak'});
+});
+
+it('sends a warm page link with an edition the reader knows through the page route', () => {
+  const {redirectSystemPath} = routes['+native-intent'];
+  const warm = (path: string) => redirectSystemPath({path, initial: false});
+  expect(warm('mushaf?page=609&edition=indopak')).toBe(
+    'mushaf/609?edition=indopak',
+  );
+  expect(warm('bayaan://mushaf?page=609&edition=indopak')).toBe(
+    'bayaan://mushaf/609?edition=indopak',
+  );
+  expect(warm('https://example.com/mushaf?edition=indopak&page=609')).toBe(
+    'https://example.com/mushaf/609?edition=indopak',
+  );
+  expect(warm('mushaf?page=23&edition=madani')).toBe(
+    'mushaf/23?edition=madani',
+  );
+});
+
+it('leaves an unknown edition, a surah link with an edition and a cold link as they are', () => {
+  const {redirectSystemPath} = routes['+native-intent'];
+  for (const path of [
+    'mushaf?page=609&edition=foo',
+    'mushaf?surah=2&edition=indopak',
+    'mushaf?surah=2&ayah=255&edition=indopak',
+    'mushaf?page=609&surah=109&edition=indopak',
+  ]) {
+    expect(redirectSystemPath({path, initial: false})).toBe(path);
+  }
+  const cold = 'mushaf?page=609&edition=indopak';
+  expect(redirectSystemPath({path: cold, initial: true})).toBe(cold);
+});

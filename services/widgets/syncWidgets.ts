@@ -21,6 +21,7 @@ import {useThemeStore} from '@/store/themeStore';
 import {digitalKhattDataService} from '@/services/mushaf/DigitalKhattDataService'; // @ai
 import {mushafSessionStore} from '@/services/mushaf/MushafSessionStore'; // @ai
 import {useAdhkarSessionStore} from '@/store/adhkarSessionStore'; // @ai
+import {parsePageEdition} from '@/utils/pageEditionParams'; // @ai
 import {getReciterByIdSync} from '@/services/dataService';
 import {getReciterArtwork} from '@/utils/artworkUtils';
 import {
@@ -155,11 +156,14 @@ export function flushWidgetSnapshot(forceContinueListening = false): void {
     if (kinds.length === 0 && !adhkarChanged) return; // @ai
     writeSnapshot(next);
     // @ai-start
-    // A snapshot taken before the Mushaf data loads shows this line again.
+    // A snapshot taken before the Mushaf data loads shows this line again,
+    // for the page it was shown on: the page of its edition when it names
+    // one, else the Madani page.
     if (changed.includes('ContinueReading') && next.lastRead?.openingText) {
       mushafSessionStore.setLastOpeningText(
-        next.lastRead.page,
+        next.lastRead.editionPage ?? next.lastRead.page,
         next.lastRead.openingText,
+        parsePageEdition(next.lastRead.edition) ?? 'madani',
       );
     }
     // @ai-end

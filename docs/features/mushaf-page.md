@@ -329,7 +329,7 @@ interface MushafReadingState {
 
 1. **Tafsir source**: Which tafsir(s) to integrate? Ibn Kathir, Jalalayn, etc.? Bundled or fetched?
 2. **Reading plans**: What does a khatmah tracker look like?
-3. **Multiple mushaf editions**: Should users choose between Madani, Indopak layouts (beyond font)?
+3. **Multiple mushaf editions**: Should users choose between Madani, Indopak layouts (beyond font)? Answered: the IndoPak option has its own 610 pages (`docs/features/digital-khatt/stock-layout.md`, IndoPak).
 4. **Landscape mode**: Should the mushaf support landscape for wider reading?
 5. **iPad/tablet**: Two-page spread like a physical mushaf?
 6. **Night mode for reading**: Separate from app dark mode? (Sepia, true black, etc.)

@@ -12,11 +12,13 @@ import {
 } from '@/services/rewayah/RewayahIdentity';
 import type {CancelMayCancel} from '@/services/recitation/secondLook/config';
 import type {EngineChoice} from '@/services/recitation/engineHost';
+import type {PageEdition} from '@/services/mushaf/mushafLineLayout'; // @ai
 import {
   perLanguageReadingAids,
   type ReadingAidsByLanguage,
   type WithPersistedReadingAids,
 } from '@/store/readingAidsByLanguage';
+import {recentReadPageIn} from '@/utils/recentReadPage'; // @ai
 
 // Re-exported for backward compat with existing imports across the app.
 // RewayahIdentity is the canonical source; do not redefine the union here.
@@ -40,7 +42,14 @@ export const getDisplayValue = (actualFontSize: number): number => {
   );
 };
 
-export type MushafRenderer = 'dk_v1' | 'dk_v2' | 'dk_indopak' | 'qcf_v2';
+// @ai 'dk_1441' (Madani 1441): the Madani 1421 typeface on the lines of the
+// 1441H print (services/mushaf/mushafLineLayout.ts).
+export type MushafRenderer =
+  | 'dk_v1'
+  | 'dk_v2'
+  | 'dk_1441' // @ai
+  | 'dk_indopak'
+  | 'qcf_v2';
 
 // @ai-start
 // Renderer gating for non-Hafs rewayat.
@@ -68,32 +77,39 @@ export function isRendererCompatibleWithRewayah(
   return rewayah === 'hafs' || renderer !== 'dk_indopak';
 }
 
-export type DkFontFamily =
-  | 'DigitalKhattV1'
-  | 'DigitalKhattV2'
-  | 'DigitalKhattIndoPak';
+/** The faces getDkFontFamily gives. The IndoPak face is not one: only the
+ *  mushaf page draws it, for the IndoPak text (see below). */
+export type DkFontFamily = 'DigitalKhattV1' | 'DigitalKhattV2';
 
 /**
  * Skia font family for drawing `rewayah` text under the user's renderer.
  * Surfaces that can show a rewayah other than the active mushaf one (a
  * reciter's rewayah in the player, a bookmark saved in another rewayah) must
- * use this rather than mapping the renderer directly: IndoPak draws Hafs only.
+ * use this rather than mapping the renderer directly.
  * qcf_v2 has no DigitalKhatt face of its own: its pages draw another
  * rewayah, and every DigitalKhatt surface its text, in Madani 1421.
+ * IndoPak: the IndoPak face draws DigitalKhatt's IndoPak text, which only the
+ * mushaf page shows (it picks its face from
+ * DigitalKhattDataService.pageText); every surface this serves shows the
+ * Uthmani words, in Madani 1421. So the rewayah changes no face now; it is
+ * kept for the callers, which name the rewayah of the text they show.
  */
 export function getDkFontFamily(
   renderer: MushafRenderer,
-  rewayah: RewayahId,
+  _rewayah: RewayahId,
 ): DkFontFamily {
   if (renderer === 'dk_v1') return 'DigitalKhattV1';
-  if (renderer === 'dk_indopak' && rewayah === 'hafs') {
-    return 'DigitalKhattIndoPak';
-  }
   return 'DigitalKhattV2';
 }
 
 const uthmaniFontForRenderer = (renderer: MushafRenderer): 'v1' | 'v2' =>
   renderer === 'dk_v1' ? 'v1' : 'v2';
+
+/** Whether `renderer` draws its pages with a DigitalKhatt font (every font
+ *  but Mushaf 1440, whose Hafs pages are the print's glyphs). */
+export function isDigitalKhattRenderer(renderer: MushafRenderer): boolean {
+  return renderer !== 'qcf_v2';
+}
 // @ai-end
 
 export type MushafPageLayout = 'fullscreen' | 'book';
@@ -109,7 +125,26 @@ export interface RecentRead {
   surahId: number;
   page: number;
   timestamp: number;
+  // @ai-start
+  /** The edition `page` numbers; none: 'madani' (every entry from before
+   *  page editions, and every Madani entry). */
+  edition?: PageEdition;
+  // @ai-end
 }
+
+// @ai-start
+/** A Recent reads entry. Only an IndoPak page names its edition, so a Madani
+ *  entry keeps the three keys it was always saved with. */
+const recentEntry = (
+  surahId: number,
+  page: number,
+  edition: PageEdition,
+): RecentRead => {
+  const entry: RecentRead = {surahId, page, timestamp: Date.now()};
+  if (edition === 'indopak') entry.edition = edition;
+  return entry;
+};
+// @ai-end
 
 /**
  * The English reading aids: the verse translation and transliteration of
@@ -242,8 +277,15 @@ interface MushafSettingsState {
   setPageLayout: (layout: MushafPageLayout) => void;
   setViewMode: (mode: MushafViewMode) => void;
   setScrollDirection: (direction: MushafScrollDirection) => void;
-  updateActiveChain: (surahId: number, page: number) => void;
-  startNewChain: (surahId: number, page: number) => void;
+  // @ai-start
+  // `edition`: the edition `page` numbers ('madani' when not given).
+  updateActiveChain: (
+    surahId: number,
+    page: number,
+    edition?: PageEdition,
+  ) => void;
+  startNewChain: (surahId: number, page: number, edition?: PageEdition) => void;
+  // @ai-end
   resumeChain: (index: number) => void;
   clearRecentPages: () => void;
   setSelectedTranslationId: (id: string) => void;
@@ -436,24 +478,36 @@ export const useMushafSettingsStore = create<MushafSettingsState>()(
       // @ai-end
       setScrollDirection: (direction: MushafScrollDirection) =>
         set({scrollDirection: direction}),
-      updateActiveChain: (surahId: number, page: number) =>
+      // @ai-start
+      updateActiveChain: (
+        surahId: number,
+        page: number,
+        edition: PageEdition = 'madani',
+      ) =>
         set(state => {
           const updated = [...state.recentPages];
+          const head = recentEntry(surahId, page, edition);
           if (updated.length === 0) {
-            updated.push({surahId, page, timestamp: Date.now()});
+            updated.push(head);
           } else {
-            updated[0] = {surahId, page, timestamp: Date.now()};
+            updated[0] = head;
           }
           return {recentPages: updated};
         }),
-      // @ai-start
-      startNewChain: (surahId: number, page: number) =>
+      startNewChain: (
+        surahId: number,
+        page: number,
+        edition: PageEdition = 'madani',
+      ) =>
         set(state => {
           // A jump to the page the active chain is already on is not a new
           // place: it used to add a second chip for the same page (jump to
           // a verse on the page you are reading, or to the surah that
-          // starts on it).
-          const at = state.recentPages.findIndex(read => read.page === page);
+          // starts on it). An entry of the other page edition is compared
+          // by its page converted to `edition`.
+          const at = state.recentPages.findIndex(
+            read => recentReadPageIn(read, edition) === page,
+          );
           if (at === 0) return state;
           // An older chain on that very page comes back to the front
           // instead of getting an identical chip beside it.
@@ -461,12 +515,8 @@ export const useMushafSettingsStore = create<MushafSettingsState>()(
             at > 0
               ? state.recentPages.filter((_, index) => index !== at)
               : state.recentPages;
-          return {
-            recentPages: [
-              {surahId, page, timestamp: Date.now()},
-              ...others,
-            ].slice(0, 10),
-          };
+          const head = recentEntry(surahId, page, edition);
+          return {recentPages: [head, ...others].slice(0, 10)};
         }),
       // @ai-end
       resumeChain: (index: number) =>

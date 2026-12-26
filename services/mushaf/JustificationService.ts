@@ -1,6 +1,7 @@
 import {
   Skia,
   TextAlign,
+  TextDirection, // @ai
   TextHeightBehavior,
   type SkParagraph,
   type SkParagraphBuilder,
@@ -17,11 +18,36 @@ import {
   type SubWordInfo,
 } from './QuranTextService';
 import {LruMap} from '@/utils/lruMap';
+// @ai-start
+import {
+  INDOPAK_FAMILY,
+  RLO,
+  STOCK_LINE_UNITS,
+  stockNarrowedLengthenings,
+  usesStockLayout,
+} from './dkStockLayout';
+import type {MushafLineLayout} from './mushafLineLayout';
+// @ai-end
 
 const lineParStyle = {
   textAlign: TextAlign.Left,
   textHeightBehavior: TextHeightBehavior.DisableAll,
 };
+
+// @ai-start
+// A stock line (dkStockLayout.ts) is measured the way it is drawn: as one
+// right-to-left run.
+const stockLineParStyle = {
+  ...lineParStyle,
+  textDirection: TextDirection.RTL,
+};
+
+// How far the reference justifier lets a space grow before it lengthens
+// letters, in font units: a space by its own width, the space beside a verse
+// number by twice that.
+const STOCK_MAX_SPACE_STRETCH = SPACEWIDTH;
+const STOCK_MAX_AYA_SPACE_STRETCH = 2 * SPACEWIDTH;
+// @ai-end
 
 // --- Exported types ---
 
@@ -30,6 +56,16 @@ export interface JustResultByLine {
   simpleSpacing: number;
   ayaSpacing: number;
   fontSizeRatio: number;
+  // @ai-start
+  /**
+   * On a line of the stock layout only (dkStockLayout.ts): the factor the
+   * drawn line is narrowed by, sideways, when its text is wider than the
+   * line; 1 otherwise. Such a line's `fontFeatures` are keyed by index in its
+   * stock text (QuranTextService.getStockLine), its spacings are in font
+   * units, and its `fontSizeRatio` is 1.
+   */
+  xScale?: number;
+  // @ai-end
 }
 
 // --- Internal enums ---
@@ -84,10 +120,124 @@ const dualJoinLetters = quranTextService.dualJoinLetters;
 const rightNoJoinLetters = quranTextService.rightNoJoinLetters;
 const finalAscendant = 'آادذٱأإكلهة';
 
+// @ai-start
+// --- The IndoPak rule set ---
+// applySimpleJust of DigitalKhatt's reference justifier, from digitalkhatt.org
+// (ClientApp/src/app/components/hbmedina/just.service.ts, commit 4213fab9;
+// MIT License, Copyright (c) 2024 DigitalKhatt, see THIRD_PARTY_LICENSES.md).
+// The reference lengthens the lines of its IndoPak mushaf with these rules,
+// and those of its Madinah ones with applyExperimentalJust. Its letter sets
+// are kept as they are: they hold an alef with madda above (U+0622) that
+// QuranTextService's do not, and the IndoPak text has none.
+const simpleRightNoJoin = 'آاٱأإدذرزوؤءة';
+const simpleDualJoin = 'بتثجحخسشصضطظعغفقكلمنهيئى';
+const rightKash = simpleDualJoin.replace(/[لك]/gu, '');
+const leftChars = simpleDualJoin + simpleRightNoJoin.replace('ء', '');
+const leftKashidaFina = leftChars.replace(/[وهصضطظ]/gu, '');
+const leftKashidaMedi = leftKashidaFina.replace('ه', '');
+const jhk = 'جحخ';
+const altFinPat = '^.*([بتثفكنصضسشقيئى])$';
+const finalKashidaEndWord = `^.*([${rightKash}][آاٱأإملهة])$`;
+const finalKashida = `^.*([${rightKash}][دذآاٱأإملهة])$`;
+const hahKashida = `^.*([${jhk}][${leftKashidaMedi}]).*$|^.*([${jhk}][هة])$`;
+const behBehPat = '^.+([بتثنيسشصض][بتثنيم]).+$';
+const rehPat = `.*([${rightKash}][رز])`;
+const otherPat = `.*([${rightKash}](?:[ل]|[${leftKashidaMedi}]))`;
+const kafPat = '^.*([ك].).*$';
+/** A wider final form of a subword's last letter. */
+const simpleAltFina = new RegExp(altFinPat, 'du');
+/** A kashida after a hah, or before the ascendant that ends a word. */
+const simpleHahFinaAscendant = new RegExp(
+  `${hahKashida}|${finalKashidaEndWord}`,
+  'du',
+);
+/** Every rule: group 1 is a wider final form, group 8 a kaf, and every other
+ *  group a kashida. */
+const simpleAnyRule = new RegExp(
+  [
+    altFinPat,
+    hahKashida,
+    finalKashida,
+    behBehPat,
+    rehPat,
+    otherPat,
+    kafPat,
+  ].join('|'),
+  'du',
+);
+const SIMPLE_KAF_GROUP = 8;
+/** Levels the reference gives its IndoPak lines, of wider forms and of
+ *  kashidas alike. */
+const SIMPLE_JUST_LEVELS = 2;
+
+const enum SimpleRuleKind {
+  AltFina = 1,
+  HahFinaAscendant = 2,
+  Any = 3,
+}
+
+/** The one rule a word takes in the IndoPak rule set. */
+interface SimpleRule {
+  kind: SimpleRuleKind;
+  subWordIndex: number;
+  /** The group of the pattern that matched. */
+  group: number;
+  /** Index, among the subword's base letters, of the group's first letter. */
+  baseIndex: number;
+}
+
+function simpleRuleOf(
+  kind: SimpleRuleKind,
+  subWordIndex: number,
+  match: RegExpExecArray,
+): SimpleRule | null {
+  const indices = (
+    match as RegExpExecArray & {indices?: ([number, number] | undefined)[]}
+  ).indices;
+  if (!indices) return null;
+  // The reference takes the last group that took part; only one does.
+  let group = 0;
+  for (let index = 1; index < indices.length; index++) {
+    if (indices[index]) group = index;
+  }
+  const range = indices[group];
+  return group > 0 && range
+    ? {kind, subWordIndex, group, baseIndex: range[0]}
+    : null;
+}
+
+/**
+ * The rule of a word, found as the reference finds it: a wider final form of
+ * its last subword's last letter; else, unless the word ends in a yeh, a
+ * kashida after a hah or before the ascendant that ends that subword; else
+ * the first rule of the last subword that has one. Null for a word with none
+ * (a verse number has no base letter).
+ */
+function simpleRuleOfWord(wordInfo: WordInfo): SimpleRule | null {
+  if (!wordInfo.baseText.length) return null;
+  const lastIndex = wordInfo.subwords.length - 1;
+  const lastText = wordInfo.subwords[lastIndex].baseText;
+  let match = simpleAltFina.exec(lastText);
+  if (match) return simpleRuleOf(SimpleRuleKind.AltFina, lastIndex, match);
+  if ('يئى'.includes(wordInfo.baseText.slice(-1))) return null;
+  match = simpleHahFinaAscendant.exec(lastText);
+  if (match) {
+    return simpleRuleOf(SimpleRuleKind.HahFinaAscendant, lastIndex, match);
+  }
+  for (let subIndex = lastIndex; subIndex >= 0; subIndex--) {
+    match = simpleAnyRule.exec(wordInfo.subwords[subIndex].baseText);
+    if (match) return simpleRuleOf(SimpleRuleKind.Any, subIndex, match);
+  }
+  return null;
+}
+// @ai-end
+
+// @ai-start
 // Per-partition page-cache bound. A reader rarely keeps more than a handful of
 // recently visited pages hot; the MMKV layer backs anything evicted, so a
-// modest cap keeps the in-memory cache useful without growing toward 604
-// pages per rewayah/font/ratio partition.
+// modest cap keeps the in-memory cache useful without growing toward a whole
+// mushaf per rewayah/font/ratio partition.
+// @ai-end
 const MAX_CACHED_PAGES_PER_PARTITION = 50;
 
 // --- JustService class ---
@@ -102,6 +252,7 @@ export class JustService {
   private paraBuilder: SkParagraphBuilder;
   private ownsParaBuilder: boolean;
   private fontFamily: string;
+  private stock: boolean; // @ai
 
   constructor(
     private pageNumber: number,
@@ -118,6 +269,25 @@ export class JustService {
     this.lineText = quranTextService.getLineText(pageNumber, lineIndex);
     this.parInfiniteWidth = 1.5 * this.desiredWidth;
     this.fontSize = this.fontSizeLineWidthRatio * this.lineWidth;
+    // @ai-start
+    this.stock = usesStockLayout(fontFamily);
+    if (this.stock) {
+      // A stock line holds STOCK_LINE_UNITS whatever ratio the caller draws
+      // at (one layout of a page serves every screen, and the stored one
+      // names no ratio). It is measured at one px a font unit, so the
+      // paragraph's widths are the font's own whole units: the numbers the
+      // reference justifier compares. Its text is the stock text.
+      this.lineWidth = STOCK_LINE_UNITS;
+      this.desiredWidth = Math.round(lineWidthRatio * this.lineWidth);
+      this.lineText = quranTextService.getStockLine(
+        pageNumber,
+        lineIndex,
+        fontFamily,
+      ).text;
+      this.parInfiniteWidth = 2 * this.lineWidth;
+      this.fontSize = FONTSIZE;
+    }
+    // @ai-end
 
     this.textStyle = {
       fontFamilies: [fontFamily],
@@ -128,7 +298,10 @@ export class JustService {
       this.paraBuilder = pParBuilder;
       this.ownsParaBuilder = false;
     } else {
-      this.paraBuilder = Skia.ParagraphBuilder.Make(lineParStyle, this.fontMgr);
+      this.paraBuilder = Skia.ParagraphBuilder.Make(
+        this.stock ? stockLineParStyle : lineParStyle, // @ai
+        this.fontMgr,
+      );
       this.ownsParaBuilder = true;
     }
   }
@@ -144,6 +317,7 @@ export class JustService {
   }
 
   private justifyLineInternal(): JustResultByLine {
+    if (this.stock) return this.justifyStockLine(); // @ai
     const desiredWidth = this.desiredWidth;
     const scale = this.fontSize / FONTSIZE;
     const defaultSpaceWidth = SPACEWIDTH * scale;
@@ -224,7 +398,7 @@ export class JustService {
           layoutResults,
           desiredWidth,
         };
-        this.applyExperimentalJust(justInfo);
+        this.stretchLine(justInfo); // @ai
         justResults = justInfo;
         currentLineWidth = justResults.textLineWidth;
       }
@@ -246,6 +420,192 @@ export class JustService {
       fontSizeRatio,
     };
   }
+
+  // @ai-start
+  /**
+   * Justification of a stock line (dkStockLayout.ts), after the reference
+   * justifier of digitalkhatt.org. Against justifyLine above:
+   *  - the line and its words are measured as one right-to-left run each, in
+   *    whole font units (measureStockText);
+   *  - a space grows by up to its own width (twice that beside a verse
+   *    number) before letters are lengthened;
+   *  - what the lengthening leaves is spread over the spaces only when the
+   *    line is still short: a lengthening step is taken only while the sum
+   *    stays under the line's width, and none is taken back;
+   *  - a line wider than its width is narrowed sideways (`xScale`), at the
+   *    font's own spaces, and keeps its letters' size.
+   * Spacings are in font units, SPACEWIDTH being the font's own space,
+   * whatever its width (the IndoPak face's is 200 units): stockLine.ts draws
+   * a gap that much wider than the font's space. Letters are lengthened by
+   * the family's rules (stretchLine).
+   *
+   * A lengthening step's gain is measured on its word alone, as the reference
+   * measures it. Where the font sets a word closer to its neighbour (a kaf
+   * tucked over the word before), the line gains a little more or less than
+   * was counted, and nothing measures the line again: 55 of the 8,820 Hafs
+   * lines end 100 to 350 font units off their width (page 330 line 12 is
+   * 350 wider, about 2% of the line). The reference draws these lines the
+   * same, centred on the column, and so does stockLineX (stockLine.ts).
+   */
+  private justifyStockLine(): JustResultByLine {
+    const desiredWidth = this.desiredWidth;
+    const lineTextInfo = this.lineTextInfo;
+
+    const layoutResults: LayoutResult[] = lineTextInfo.wordInfos.map(
+      wordInfo => ({
+        parWidth: this.measureStockText(wordInfo.text),
+        appliedKashidas: new Map(),
+      }),
+    );
+
+    // A space set narrower than its spacing (stockSpaceKern) leaves the line
+    // that much shorter before it is stretched or narrowed.
+    let currentLineWidth = this.measureStockText(this.lineText);
+    lineTextInfo.spaceKerns?.forEach(kern => {
+      currentLineWidth -= kern;
+    });
+
+    let xScale = 1;
+    let simpleSpacing = SPACEWIDTH;
+    let ayaSpacing = SPACEWIDTH;
+    let fontFeatures = new Map<number, SkTextFontFeatures[]>();
+
+    if (desiredWidth > currentLineWidth) {
+      const maxStretch =
+        STOCK_MAX_SPACE_STRETCH * lineTextInfo.simpleSpaceIndexes.length +
+        STOCK_MAX_AYA_SPACE_STRETCH * lineTextInfo.ayaSpaceIndexes.length;
+      const stretch = Math.min(desiredWidth - currentLineWidth, maxStretch);
+      const spaceRatio = maxStretch !== 0 ? stretch / maxStretch : 0;
+      simpleSpacing = SPACEWIDTH + spaceRatio * STOCK_MAX_SPACE_STRETCH;
+      ayaSpacing = SPACEWIDTH + spaceRatio * STOCK_MAX_AYA_SPACE_STRETCH;
+      currentLineWidth += stretch;
+
+      if (desiredWidth > currentLineWidth) {
+        const justInfo: JustInfo = {
+          textLineWidth: currentLineWidth,
+          fontFeatures: new Map(),
+          layoutResults,
+          desiredWidth,
+        };
+        this.stretchLine(justInfo);
+        fontFeatures = justInfo.fontFeatures;
+        currentLineWidth = justInfo.textLineWidth;
+      }
+
+      if (desiredWidth > currentLineWidth && lineTextInfo.spaces.size > 0) {
+        const addToSpace =
+          (desiredWidth - currentLineWidth) / lineTextInfo.spaces.size;
+        simpleSpacing += addToSpace;
+        ayaSpacing += addToSpace;
+      }
+    } else if (currentLineWidth > 0) {
+      xScale = desiredWidth / currentLineWidth;
+      // Joins the reference pages of the New Madina typeface lengthen on a
+      // narrowed line; the line keeps its xScale and is drawn wider, centred
+      // (stockLineX). IndoPak keeps the reference justifier's narrowing.
+      if (this.fontFamily === INDOPAK_FAMILY) {
+        return {
+          fontFeatures,
+          simpleSpacing,
+          ayaSpacing,
+          fontSizeRatio: 1,
+          xScale,
+        };
+      }
+      stockNarrowedLengthenings(this.lineText, xScale).forEach(
+        (lengthening, index) => {
+          fontFeatures.set(index, [lengthening]);
+        },
+      );
+    }
+
+    return {fontFeatures, simpleSpacing, ayaSpacing, fontSizeRatio: 1, xScale};
+  }
+
+  /**
+   * Width of `text` in font units, shaped the way a stock line is drawn: as
+   * one right-to-left run (the override keeps a verse number in the run).
+   * The font's advances are whole units; the rounding takes out what a
+   * platform's text stack adds to them in the last decimals.
+   */
+  private measureStockText(text: string): number {
+    const paragraphBuilder = this.paraBuilder;
+    paragraphBuilder.reset();
+    paragraphBuilder.pushStyle(this.textStyle);
+    paragraphBuilder.addText(RLO + text);
+    const paragraph = paragraphBuilder.pop().build();
+    paragraph.layout(this.parInfiniteWidth);
+    const width = Math.round(paragraph.getLongestLine());
+    paragraph.dispose();
+    return width;
+  }
+  // @ai-end
+
+  // @ai-start
+  /**
+   * Lengthens letters of a line by its family's rules, as the reference
+   * justifier does by mushaf: the IndoPak rules (applySimpleJust) for the
+   * IndoPak family, the Madinah ones (applyExperimentalJust) otherwise.
+   */
+  private stretchLine(justInfo: JustInfo): void {
+    if (this.fontFamily === INDOPAK_FAMILY) {
+      this.applySimpleJust(justInfo);
+    } else {
+      this.applyExperimentalJust(justInfo);
+    }
+  }
+
+  /**
+   * The reference's IndoPak rules (applySimpleJust), with the arguments its
+   * stretchLine gives them: every word, not one word at a time, and two
+   * levels of wider forms and of kashidas. Each word has one rule
+   * (simpleRuleOfWord). A level applies each word's rule once more, from the
+   * line's last word to its first. A step that would take the line to its
+   * width or past it ends the stretching; one the rule forbids, or that
+   * changes nothing, moves on to the next word.
+   */
+  private applySimpleJust(justInfo: JustInfo): void {
+    const wordInfos = this.lineTextInfo.wordInfos;
+    const rules = wordInfos.map(simpleRuleOfWord);
+    for (let level = 1; level <= SIMPLE_JUST_LEVELS; level++) {
+      for (let wordIndex = wordInfos.length - 1; wordIndex >= 0; wordIndex--) {
+        const rule = rules[wordIndex];
+        if (!rule) continue;
+        const {kind, subWordIndex, group, baseIndex} = rule;
+        let result: AppliedResult;
+        if (
+          kind === SimpleRuleKind.AltFina ||
+          (kind === SimpleRuleKind.Any && group === 1)
+        ) {
+          const wordInfo = wordInfos[wordIndex];
+          result = this.applyAlternate(
+            justInfo,
+            wordIndex,
+            wordInfo.startIndex +
+              wordInfo.subwords[subWordIndex].baseIndexes[baseIndex],
+          );
+        } else if (kind === SimpleRuleKind.Any && group === SIMPLE_KAF_GROUP) {
+          result = this.applyKaf(
+            justInfo,
+            wordIndex,
+            subWordIndex,
+            baseIndex,
+            baseIndex + 1,
+          );
+        } else {
+          result = this.applyKashida(
+            justInfo,
+            wordIndex,
+            subWordIndex,
+            baseIndex,
+            baseIndex + 1,
+          );
+        }
+        if (result === AppliedResult.Overflow) return;
+      }
+    }
+  }
+  // @ai-end
 
   // --- Subword-based justification (ported from upstream applyExperimentalJust) ---
 
@@ -781,7 +1141,12 @@ export class JustService {
     const layout = justInfo.layoutResults[wordIndex];
 
     const paragraph = this.shapeWord(wordIndex, newFeatures);
-    const wordNewWidth = paragraph.getLongestLine();
+    // @ai-start
+    // A stock line counts in whole font units (measureStockText).
+    const wordNewWidth = this.stock
+      ? Math.round(paragraph.getLongestLine())
+      : paragraph.getLongestLine();
+    // @ai-end
     paragraph.dispose();
 
     const diff = wordNewWidth - layout.parWidth;
@@ -844,6 +1209,7 @@ export class JustService {
     const paragraphBuilder = this.paraBuilder;
     paragraphBuilder.reset();
     paragraphBuilder.pushStyle(this.textStyle);
+    if (this.stock) paragraphBuilder.addText(RLO); // @ai
 
     for (let i = wordInfo.startIndex; i <= wordInfo.endIndex; i++) {
       const char = this.lineText.charAt(i);
@@ -885,7 +1251,16 @@ export class JustService {
       return cachedPage;
     }
 
-    const paraBuilder = Skia.ParagraphBuilder.Make(lineParStyle, fontMgr);
+    // @ai-start
+    // A stock family (dkStockLayout.ts) is justified on its stock text, with
+    // its own line widths, and its basmala is not justified as text unless
+    // the layout gives it a width (below).
+    const stock = usesStockLayout(fontFamily);
+    const paraBuilder = Skia.ParagraphBuilder.Make(
+      stock ? stockLineParStyle : lineParStyle,
+      fontMgr,
+    );
+    // @ai-end
     const result: JustResultByLine[] = [];
 
     try {
@@ -894,13 +1269,33 @@ export class JustService {
       const pageLines = digitalKhattDataService.getPageLines(pageNumber);
 
       for (let lineIndex = 0; lineIndex < pageLines.length; lineIndex++) {
-        const lineInfo = quranTextService.getLineInfo(pageNumber, lineIndex);
-        const lineTextInfo = quranTextService.analyzeText(
+        // @ai-start
+        const lineInfo = quranTextService.getLineInfo(
           pageNumber,
           lineIndex,
+          fontFamily,
         );
+        const lineTextInfo = stock
+          ? quranTextService.getStockLine(pageNumber, lineIndex, fontFamily)
+              .info
+          : quranTextService.analyzeText(pageNumber, lineIndex);
 
+        // A basmala the layout gives a width of its own (IndoPak 2:2) is
+        // justified on that width as text, as the reference does on pages 1-2.
         if (
+          stock &&
+          lineInfo.lineType !== 0 &&
+          !(lineInfo.lineType === 2 && lineInfo.lineWidthRatio !== 1)
+        ) {
+          result.push({
+            fontFeatures: new Map(),
+            simpleSpacing: SPACEWIDTH,
+            ayaSpacing: SPACEWIDTH,
+            fontSizeRatio: 1,
+            xScale: 1,
+          });
+        } else if (
+          // @ai-end
           lineInfo.lineType === 1 ||
           (lineInfo.lineType === 2 && pageNumber !== 1 && pageNumber !== 2)
         ) {
@@ -1022,6 +1417,17 @@ export function reviver(key: string, value: unknown): unknown {
   return value;
 }
 
+// @ai-start
+// The suffix of the partitions of pages set on each line layout
+// (mushafLineLayout.ts).
+const LINE_LAYOUT_PARTITION: Readonly<Record<MushafLineLayout, string>> = {
+  '1421': '',
+  '1421r': '+1421r',
+  '1441': '+1441',
+  indopak: '+indopak',
+};
+// @ai-end
+
 function getPageLayoutCache(
   fontSizeLineWidthRatio: number,
   fontFamily: string,
@@ -1033,7 +1439,22 @@ function getPageLayoutCache(
   const {useMushafSettingsStore} =
     require('@/store/mushafSettingsStore') as typeof import('@/store/mushafSettingsStore');
   const rewayah = useMushafSettingsStore.getState().rewayah;
-  const cacheKey = `${fontFamily}::${rewayah}::${fontSizeLineWidthRatio}`;
+  // @ai-start
+  // A family set the stock way has another layout than the same family set
+  // the older way, at any ratio: the two are kept apart here as they are
+  // where they are stored (MushafLayoutCacheService's layoutFontKey).
+  const layoutKind = usesStockLayout(fontFamily) ? '+stock' : '';
+  // So are pages set on the 1441H print's lines (Madani 1441), on Madani
+  // 1421's (mushafLineLayout.ts) and on IndoPak's own, as the data identity that names their stored layouts
+  // does; the pages on the 1421H print's lines keep their keys. A stand-in
+  // service without servedLineLayout (tests) reads as those lines. Required
+  // lazily, as in getPageLayout.
+  const {digitalKhattDataService} =
+    require('./DigitalKhattDataService') as typeof import('./DigitalKhattDataService');
+  const lines =
+    LINE_LAYOUT_PARTITION[digitalKhattDataService?.servedLineLayout ?? '1421'];
+  const cacheKey = `${fontFamily}${layoutKind}${lines}::${rewayah}::${fontSizeLineWidthRatio}`;
+  // @ai-end
   const existing = pageLayoutsCache.get(cacheKey);
   if (existing) return existing;
   const created = new Map<number, JustResultByLine[]>();

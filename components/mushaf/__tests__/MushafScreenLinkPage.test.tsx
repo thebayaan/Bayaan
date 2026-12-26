@@ -14,7 +14,9 @@ import TestRenderer from 'react-test-renderer';
 
 const mockRoute: {params: Record<string, string>} = {params: {}};
 const mockData = {ready: true};
-const mockViewer: {page?: number} = {};
+const mockViewer: {page?: number; edition?: string; anchor?: string} = {};
+// The page edition the data service serves.
+const mockServing = {edition: 'madani'};
 
 // Recitation follow-along pulls in native audio and ONNX modules.
 jest.mock('@/services/recitation/RecitationTrackingService', () => ({
@@ -51,12 +53,22 @@ jest.mock('@/hooks/useTheme', () => ({
 
 jest.mock('@/hooks/useGlassProps', () => ({USE_GLASS: false}));
 
-// The viewer is not under test: the page it mounts on and the request it
-// reads are.
+// The viewer is not under test: the page it mounts on (with its page
+// edition and the verse that converted it) and the request it reads are.
 jest.mock('@/components/mushaf/main', () => ({
   __esModule: true,
-  default: ({pageNumber}: {pageNumber: number}) => {
+  default: ({
+    pageNumber,
+    pageEdition,
+    initialAnchor,
+  }: {
+    pageNumber: number;
+    pageEdition?: string;
+    initialAnchor?: string;
+  }) => {
     mockViewer.page = pageNumber;
+    mockViewer.edition = pageEdition;
+    mockViewer.anchor = initialAnchor;
     return null;
   },
 }));
@@ -71,6 +83,9 @@ jest.mock('@/hooks/useMushafData', () => ({
 const mockPages: Record<string, number> = {'2:255': 42, '106:4': 602};
 jest.mock('@/services/mushaf/DigitalKhattDataService', () => ({
   digitalKhattDataService: {
+    get servedPageEdition() {
+      return mockServing.edition;
+    },
     getSurahStartPages: () => ({1: 1, 86: 591, 87: 591, 106: 602}),
     getPageForVerse: (key: string) => mockPages[key] ?? 0,
     getPageForWord: (key: string) => mockPages[key],
@@ -140,11 +155,15 @@ const request = () => useMushafNavigationStore.getState();
 
 beforeEach(() => {
   mockData.ready = true;
+  mockServing.edition = 'madani';
   mockViewer.page = undefined;
+  mockViewer.edition = undefined;
+  mockViewer.anchor = undefined;
   useMushafNavigationStore.setState({
     targetPage: null,
     targetVerseKey: null,
     targetSurahId: null,
+    targetEdition: null,
     requestId: 0,
   });
   useMushafVerseSelectionStore.getState().clearSelection();
@@ -165,6 +184,44 @@ it('the mount asks for nothing: the viewer opens on the page itself', () => {
   act(() => renderer?.update(<MushafScreen />));
   expect(mockViewer.page).toBe(50);
   expect(request().requestId).toBe(0);
+});
+
+it('a Madani page mounts the viewer as a Madani page, converted by no verse', () => {
+  route({page: '50'});
+  act(() => renderer?.update(<MushafScreen />));
+  expect(mockViewer).toEqual({page: 50, edition: 'madani', anchor: undefined});
+});
+
+// A page of IndoPak's own pages (edition=indopak) while a Madani page
+// edition is served: the screen converts it to the Madani page that holds
+// most of it (IndoPak 609 to Madani 603, kept by 109:3), and the request
+// names the edition of that page.
+it('a link to a page of the other edition asks for its page in the edition served', () => {
+  route({page: '50'});
+  route({page: '609', edition: 'indopak'});
+  expect(request()).toMatchObject({
+    requestId: 1,
+    targetPage: 603,
+    targetEdition: 'madani',
+  });
+});
+
+it('opened on a page of the other edition, the viewer mounts on its page in the edition served', () => {
+  route({page: '609', edition: 'indopak'});
+  act(() => renderer?.update(<MushafScreen />));
+  expect(mockViewer).toEqual({page: 603, edition: 'madani', anchor: '109:3'});
+  expect(request().requestId).toBe(0);
+});
+
+it('a Madani page link while IndoPak is served asks for its IndoPak page', () => {
+  mockServing.edition = 'indopak';
+  route({page: '50'});
+  route({page: '604'});
+  expect(request()).toMatchObject({
+    requestId: 1,
+    targetPage: 610,
+    targetEdition: 'indopak',
+  });
 });
 
 it('a page link to the open reader asks the viewer for that page', () => {

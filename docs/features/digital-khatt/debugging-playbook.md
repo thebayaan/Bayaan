@@ -5,7 +5,7 @@ Use this guide when Digital Khatt rendering is blank, misaligned, slow, or visua
 ## Fast Triage (2 minutes)
 
 1. Confirm mode:
-   - ensure you are in Uthmani path (not Indopak).
+   - ensure the page is drawn by Digital Khatt (not Mushaf 1440's Hafs pages). Under IndoPak, `digitalKhattDataService.pageText` says which text the page draws.
 2. Confirm data init:
    - look for `DigitalKhattDataService` success logs.
 3. Confirm font load:

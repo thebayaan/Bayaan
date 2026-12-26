@@ -13,6 +13,13 @@ data class WidgetNowPlaying(
 data class WidgetReciter(val id: String, val name: String, val artworkFile: String?)
 data class WidgetLastRead(
   val page: Int, val surahId: Int, val surahName: String, val juz: Int, val openingText: String,
+  // @ai-start
+  // Set only on a page of another page edition than the Madani one ("indopak", IndoPak's own
+  // pages): `page` is then still a Madani page, for older builds (the page read when it was a
+  // Madani page, else the Madani page that holds most of it). Null on Madani pages and in older
+  // snapshots.
+  val edition: String? = null, val editionPage: Int? = null, val pageCount: Int? = null,
+  // @ai-end
 )
 data class WidgetTasbeehEntry(val count: Int, val target: Int, val day: String)
 data class WidgetSnapshot(
@@ -31,6 +38,12 @@ object SnapshotModels {
 
   private fun JSONObject.optStringOrNull(key: String): String? =
     if (isNull(key)) null else getString(key)
+
+  // @ai-start
+  // Null for a missing key (isNull is true then), never optInt's 0: a widget would show page 0.
+  private fun JSONObject.optIntOrNull(key: String): Int? =
+    if (isNull(key)) null else getInt(key)
+  // @ai-end
 
   private fun track(o: JSONObject) = WidgetTrack(
     o.getInt("surahId"), o.getString("surahName"), o.getString("reciterId"),
@@ -55,8 +68,12 @@ object SnapshotModels {
         WidgetReciter(it.getString("id"), it.getString("name"), it.optStringOrNull("artworkFile"))
       }
       val lr = if (o.isNull("lastRead")) null else o.getJSONObject("lastRead").let {
+        // @ai-start
+        // The edition fields are absent on Madani pages and in older snapshots.
         WidgetLastRead(it.getInt("page"), it.getInt("surahId"), it.getString("surahName"),
-          it.getInt("juz"), it.getString("openingText"))
+          it.getInt("juz"), it.getString("openingText"), it.optStringOrNull("edition"),
+          it.optIntOrNull("editionPage"), it.optIntOrNull("pageCount"))
+        // @ai-end
       }
       // @ai-start
       val ad = if (!o.has("adhkar") || o.isNull("adhkar")) null else o.getJSONObject("adhkar").let {

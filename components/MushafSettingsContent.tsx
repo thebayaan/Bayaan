@@ -62,6 +62,7 @@ import {
   DISPLAY_MIN,
   DISPLAY_MAX,
   REWAYAH_FALLBACK_RENDERER_LABEL, // @ai
+  getDkFontFamily, // @ai
   type MushafRenderer,
   type MushafScrollDirection,
   type MushafArabicTextWeight,
@@ -133,7 +134,7 @@ interface TajweedSampleSegment {
 // @ai-start
 interface FontOption {
   value: MushafRenderer;
-  key: 'dkV1' | 'dkV2' | 'indopak' | 'qcfV2';
+  key: 'dkV1' | 'dkV2' | 'dk1441' | 'indopak' | 'qcfV2';
 }
 // @ai-end
 
@@ -141,6 +142,7 @@ interface FontOption {
 const FONT_OPTIONS: FontOption[] = [
   {value: 'dk_v1', key: 'dkV1'},
   {value: 'dk_v2', key: 'dkV2'},
+  {value: 'dk_1441', key: 'dk1441'},
   {value: 'dk_indopak', key: 'indopak'},
   {value: 'qcf_v2', key: 'qcfV2'},
 ];
@@ -826,12 +828,8 @@ export const MushafSettingsContent: React.FC<MushafSettingsContentProps> = ({
     theme.isDarkMode,
   );
 
-  const dkFontFamily =
-    mushafRenderer === 'dk_indopak'
-      ? 'DigitalKhattIndoPak'
-      : mushafRenderer === 'dk_v1'
-        ? 'DigitalKhattV1'
-        : 'DigitalKhattV2';
+  // The sample is the Uthmani words: in Madani 1421 under IndoPak too.
+  const dkFontFamily = getDkFontFamily(mushafRenderer, rewayah); // @ai
   const subscribedFontMgr = useMushafFontMgr();
   const fontMgr =
     mushafPreloadService.initialized && digitalKhattDataService.initialized
@@ -1332,7 +1330,15 @@ export const MushafSettingsContent: React.FC<MushafSettingsContentProps> = ({
             <Text style={styles.tajweedSubLabel}>
               {rewayah !== 'hafs'
                 ? hafsOnlyTajweedDescription // @ai
-                : t('mushafSettings.tajweedDescription')}
+                : // @ai-start
+                  // The IndoPak pages draw DigitalKhatt's IndoPak text, which
+                  // the Hafs tajweed rules are not mapped onto (pageOverlays:
+                  // isTajweedEnabled). Lists, the player and word study keep
+                  // the colours: they draw the Uthmani words.
+                  mushafRenderer === 'dk_indopak'
+                  ? t('mushafSettings.indopakNoTajweed')
+                  : // @ai-end
+                    t('mushafSettings.tajweedDescription')}
             </Text>
           </View>
           <TajweedToggle

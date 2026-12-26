@@ -17,6 +17,8 @@ import {
   SurahGradientMesh,
 } from '@/components/hero/SurahGradientMesh';
 // @ai-start
+import type {PageEdition} from '@/services/mushaf/mushafLineLayout';
+import {editionParams} from '@/utils/pageEditionParams';
 import {latinLetterSpacing} from '@/utils/rtl';
 import {useTranslation} from 'react-i18next';
 import {
@@ -39,6 +41,8 @@ interface SurahHeroSectionProps {
   // page (e.g. where the user last stopped). Without it the link
   // falls back to the surah's first page.
   resumePage?: number;
+  // The page edition of `resumePage`; a Madani page when not given. @ai
+  resumeEdition?: PageEdition; // @ai
 }
 
 /**
@@ -52,6 +56,7 @@ export const SurahHeroSection = ({
   title,
   style,
   resumePage,
+  resumeEdition,
 }: SurahHeroSectionProps) => {
   const {theme} = useTheme();
   const {t} = useTranslation('home');
@@ -135,9 +140,9 @@ export const SurahHeroSection = ({
       pathname: '/mushaf' as const,
       // Prefer the resume page when we have one — that's what makes
       // the hero a true "Continue reading" shortcut instead of just
-      // "open this surah at page 1".
+      // "open this surah at page 1". An IndoPak page names its edition.
       params: resumePage
-        ? {page: resumePage.toString()}
+        ? {page: resumePage.toString(), ...editionParams(resumeEdition)}
         : {surah: surah.id.toString()},
     },
     asChild: true as const,
