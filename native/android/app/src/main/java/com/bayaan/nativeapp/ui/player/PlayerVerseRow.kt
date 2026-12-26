@@ -262,7 +262,7 @@ internal fun PlayerVerseRow(
                 val toggleFootnote: (String) -> Unit = { key ->
                     val body = translation.footnotes[key]?.takeIf { it.isNotBlank() }
                         ?: strings.get(
-                            "player:verse.footnoteContentUnavailable",
+                            "native:verse.footnoteContentUnavailable",
                             fallback = "Footnote content not available",
                         )
                     val pressed = key to body

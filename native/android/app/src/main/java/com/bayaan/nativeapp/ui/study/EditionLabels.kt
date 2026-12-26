@@ -2,6 +2,7 @@ package com.bayaan.nativeapp.ui.study
 
 import com.bayaan.nativeapp.core.model.LanguageCode
 import com.bayaan.nativeapp.core.model.TafseerEdition
+import com.bayaan.nativeapp.core.model.TranslationEdition
 import com.bayaan.nativeapp.i18n.BayaanStrings
 import java.text.Collator
 import java.util.Locale
@@ -11,6 +12,16 @@ internal fun translationDisplayName(strings: BayaanStrings, id: String, catalogN
     "saheeh" -> strings.get("sheets:translationContent.names.saheeh", catalogName)
     "clear-quran" -> strings.get("sheets:translationContent.names.clearQuran", catalogName)
     else -> catalogName
+}
+
+/**
+ * The line under the translation switch: whose text the verses show (`mushafSettings.translationSource` with the
+ * edition's name, as `components/MushafSettingsContent.tsx` writes it).
+ */
+internal fun translationSourceLine(strings: BayaanStrings, id: String, editions: List<TranslationEdition>): String {
+    val catalogName = editions.firstOrNull { it.identifier == id }?.englishName ?: id
+    val name = translationDisplayName(strings, id, catalogName)
+    return strings.format("settings:mushafSettings.translationSource", mapOf("name" to name), fallback = "Using: $name")
 }
 
 /** A tafsir's name in the app language (`i18n/tafseer.ts` `getTafseerDisplayName`). */

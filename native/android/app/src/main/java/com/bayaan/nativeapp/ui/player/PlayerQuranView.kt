@@ -437,7 +437,6 @@ fun PlayerQuranView(
                     bottom = contentPadding.calculateBottomPadding() + 12.dp,
                 ),
         ) {
-            val activeAccent = colors.playerActiveAccent()
             val fabRipple = remember { ripple(bounded = true, radius = 20.dp) }
             Surface(
                 modifier = Modifier
@@ -458,7 +457,7 @@ fun PlayerQuranView(
                     ),
                 shape = CircleShape,
                 color = colors.card,
-                contentColor = activeAccent,
+                contentColor = colors.text, // @ai
                 tonalElevation = 0.dp,
                 shadowElevation = 6.dp,
                 border = BorderStroke(1.dp, colors.text(0.12f)),
@@ -467,7 +466,7 @@ fun PlayerQuranView(
                     BayaanIconImage(
                         icon = BayaanIcon.Locate,
                         contentDescription = null,
-                        tint = activeAccent,
+                        tint = colors.text, // @ai
                         modifier = Modifier.size(18.dp),
                     )
                 }

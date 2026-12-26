@@ -145,34 +145,35 @@ public struct MushafSettingsSheetView: View {
         hifzController ?? IosRecitationController.activeShared
     }
 
-    /// Matches `origin/develop/components/MushafSettingsContent.tsx:1222-1224` &
-    /// `i18n/locales/en/settings.json:298` (`Using: Saheeh International Translation with footnotes`),
-    /// using localized `settings:mushafSettings.translationSource` for the default bundled edition or
-    /// the dynamically looked-up Rust translation catalog entry when customized.
+    /// The edition whose text the verses show (`mushafSettings.translationSource` with its name), as
+    /// `components/MushafSettingsContent.tsx` writes it under the translation switch.
     private var translationSourceHelperText: String {
-        let defaultSource = t(
-            "settings:mushafSettings.translationSource",
-            fallback: "Using: Saheeh International Translation with footnotes"
-        )
-        let activeId = (try? store.engine.getAppSettings())?.activeTranslationIds.first
-        if let activeId, !activeId.isEmpty, activeId != "saheeh" {
-            let catalogEntry = (try? store.engine.listTranslationCatalog(language: activeLanguage))?
+        let stored = (try? store.engine.getAppSettings())?.activeTranslationIds.first ?? ""
+        let activeId = stored.isEmpty ? "saheeh" : stored
+        let name: String
+        switch activeId {
+        case "saheeh":
+            name = t(
+                "sheets:translationContent.names.saheeh",
+                fallbackEn: "Saheeh International",
+                fallbackAr: "صحيح إنترناشونال (بالإنجليزية)"
+            )
+        case "clear-quran":
+            name = t(
+                "sheets:translationContent.names.clearQuran",
+                fallbackEn: "The Clear Quran",
+                fallbackAr: "القرآن الواضح (بالإنجليزية)"
+            )
+        default:
+            let entry = (try? store.engine.listTranslationCatalog(language: activeLanguage))?
                 .first { $0.id == activeId }
-            let displayName: String = {
-                if let entry = catalogEntry {
-                    return !entry.name.isEmpty ? entry.name : entry.englishName
-                }
-                return activeId
-            }()
-            let prefix: String
-            if let colonIdx = defaultSource.firstIndex(of: ":") {
-                prefix = String(defaultSource[...colonIdx])
-            } else {
-                prefix = isRTL ? "المستخدمة:" : "Using:"
-            }
-            return "\(prefix) \(displayName)"
+            name = entry.map { $0.name.isEmpty ? $0.englishName : $0.name } ?? activeId
         }
-        return defaultSource
+        return t(
+            "settings:mushafSettings.translationSource",
+            params: [TranslationParam(key: "name", value: name)],
+            fallback: isRTL ? "المستخدمة: \(name)" : "Using: \(name)"
+        )
     }
 
     private var translationPreviewRawText: String {
