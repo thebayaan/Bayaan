@@ -378,7 +378,15 @@ export default function UploadsScreen() {
               r.surahNumber ? getSurahById(r.surahNumber) : undefined,
             getReciter: r =>
               r.reciterId ? getReciterByIdSync(r.reciterId) : undefined,
-            getExtraText: r => [uploadTitle(r), r.originalFilename, r.category],
+            getExtraText: r => [
+              uploadTitle(r),
+              r.originalFilename,
+              r.category,
+              // A reciter the person added is not in the catalogue.
+              r.customReciterId
+                ? getCustomReciterName(r.customReciterId)
+                : null,
+            ],
           })
         : recitations,
     [recitations, searching, query, uploadTitle],
