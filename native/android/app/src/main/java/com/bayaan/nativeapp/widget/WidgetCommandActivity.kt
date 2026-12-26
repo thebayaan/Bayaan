@@ -278,7 +278,7 @@ object NativeBayaanWidgetCommandDispatcher : WidgetCommandDispatcher {
                 }
                 return true
             }
-            awaitRestoredSession(controller, engine)
+            awaitRestoredSession(controller)
             val wasTakenOver = controller.uiState.value.let { it.activeSource != null && !it.isMainPlayer() }
             if (wasTakenOver) controller.dispatchSuspending(AudioCommand.ActivateSource(AudioSourceKind.MAIN))
             val state = controller.uiState.value
@@ -303,7 +303,7 @@ object NativeBayaanWidgetCommandDispatcher : WidgetCommandDispatcher {
                 ?: return isCatalogReady(repository)
             // A row tap continues instead of restarting; a command with an ayah names its own start.
             if (hafsAyah == null) {
-                awaitRestoredSession(controller, engine)
+                awaitRestoredSession(controller)
                 val key = TrackKey(reciterId, surahId, command.rewayatId?.takeIf { it.isNotBlank() })
                 if (continueTrack(key, controller, repository, engine)) return true
             }
@@ -409,7 +409,7 @@ object NativeBayaanWidgetCommandDispatcher : WidgetCommandDispatcher {
                 }
                 return true
             }
-            awaitRestoredSession(controller, engine)
+            awaitRestoredSession(controller)
             val coordinator = adhkarCoordinator(controller, engine)
             val session = coordinator.hydrateSessionIfNeeded()
             if (session != null) {
@@ -451,7 +451,7 @@ object NativeBayaanWidgetCommandDispatcher : WidgetCommandDispatcher {
         val targetId = queue.items.drop(requested).firstOrNull { it.playable }?.dhikrId ?: return true
 
         // Adhkar that start before it would keep the saved queue away until the next launch.
-        awaitRestoredSession(controller, engine)
+        awaitRestoredSession(controller)
         val coordinator = adhkarCoordinator(controller, engine)
         coordinator.hydrateSessionIfNeeded()
         val title = localizedAdhkarListTitle(
@@ -524,17 +524,12 @@ object NativeBayaanWidgetCommandDispatcher : WidgetCommandDispatcher {
 
     /**
      * Gives a player that has just started time to bring back the user's own queue, so that a tap
-     * continues that queue instead of replacing it. Without a listening history there is none.
+     * continues that queue instead of replacing it.
      */
-    private suspend fun awaitRestoredSession(controller: BayaanPlaybackController, engine: BayaanEngine) {
+    private suspend fun awaitRestoredSession(controller: BayaanPlaybackController) {
         if (restoreAwaitedFor?.get() === controller) return
         restoreAwaitedFor = WeakReference(controller)
-        val state = controller.uiState.value
-        if (state.currentTrack != null || state.activeChannel != FfiAudioChannel.IDLE) return
-        if (withContext(Dispatchers.IO) { listeningHistory(engine) }.isEmpty()) return
-        withTimeoutOrNull(SESSION_RESTORE_TIMEOUT_MS) {
-            controller.uiState.first { it.currentTrack != null }
-        }
+        withTimeoutOrNull(SESSION_RESTORE_TIMEOUT_MS) { controller.awaitRestoredSession() }
     }
 
     /** Newest first. */
