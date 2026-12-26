@@ -72,9 +72,18 @@ struct QuranFiles {
     /// Both bundled translations of a Hafs verse, as plain words.
     static func translations(of key: String) throws -> [String] {
         let saheeh = try json("SaheehInternational.translation-with-footnote-tags.json") as? [String: [String: Any]]
-        let clear = try json("quran-translation.json") as? [[String: Any]]
-        let row = clear?.first { $0["verse_key"] as? String == key }?["translations"] as? [[String: Any]]
-        return [saheeh?[key]?["t"] as? String, row?.first?["text"] as? String].compactMap { $0 }.map(plain)
+        return [saheeh?[key]?["t"] as? String, try clearQuran(of: key)].compactMap { $0 }.map(plain)
+    }
+
+    /// The bundled Clear Quran lists the verses of the whole Quran in order.
+    private static func clearQuran(of key: String) throws -> String? {
+        let parts = key.split(separator: ":").compactMap { Int($0) }
+        guard parts.count == 2 else { return nil }
+        let surahs = try json("surahData.json") as? [[String: Any]] ?? []
+        let bundled = try json("clear-quran-translation.json") as? [String: Any]
+        let all = bundled?["translations"] as? [[String: Any]] ?? []
+        let index = surahs.prefix(parts[0] - 1).compactMap { $0["verses_count"] as? Int }.reduce(0, +) + parts[1] - 1
+        return all.indices.contains(index) ? all[index]["text"] as? String : nil
     }
 
     static func footnotes(of key: String) throws -> [String] {
@@ -97,7 +106,12 @@ struct QuranFiles {
             .replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression)
     }
 
+    /// A file of the React Native app's data folder, or the native copy of one it no longer carries (vendor-data/).
     private static func json(_ name: String) throws -> Any {
-        try JSONSerialization.jsonObject(with: Data(contentsOf: data.appendingPathComponent(name)))
+        var url = data.appendingPathComponent(name)
+        if !FileManager.default.fileExists(atPath: url.path) {
+            url = data.deletingLastPathComponent().appendingPathComponent("native/vendor-data/data/\(name)")
+        }
+        return try JSONSerialization.jsonObject(with: Data(contentsOf: url))
     }
 }

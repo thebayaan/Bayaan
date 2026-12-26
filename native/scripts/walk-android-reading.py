@@ -87,7 +87,10 @@ def verses(rewayah, surah):
 
 
 def saheeh(verse):
-    entry = json.loads((DATA / "SaheehInternational.translation-with-footnote-tags.json").read_text("utf-8"))[verse]
+    # The React Native app no longer carries this file, so the native copy stands in (vendor-data/).
+    name = "SaheehInternational.translation-with-footnote-tags.json"
+    path = DATA / name if (DATA / name).exists() else HERE.parent / "vendor-data" / "data" / name
+    entry = json.loads(path.read_text("utf-8"))[verse]
     text = entry["t"] if isinstance(entry, dict) else entry
     return re.sub(r"<sup.*?</sup>|<[^>]*>", "", text)
 
