@@ -143,7 +143,10 @@ class ReciterDetailPageTest {
         )
     }
 
-    private fun ReciterUiTestShell.withExecutor(block: (BayaanDownloadExecutor, RecordingScheduler) -> Unit) {
+    private fun ReciterUiTestShell.withExecutor(
+        hasNoNetwork: () -> Boolean = { false },
+        block: (BayaanDownloadExecutor, RecordingScheduler) -> Unit,
+    ) {
         val scheduler = RecordingScheduler()
         BayaanDownloadExecutor(
             engineProvider = { engine },
@@ -153,6 +156,7 @@ class ReciterDetailPageTest {
             okHttpClient = OkHttpClient(),
             engineEvents = session.nativeEngine.engineEvents,
             ioDispatcher = Dispatchers.Unconfined,
+            hasNoNetwork = hasNoNetwork,
         ).use { block(it, scheduler) }
     }
 
@@ -574,19 +578,53 @@ class ReciterDetailPageTest {
         }
     }
 
+    private fun goOffline() {
+        shadowOf(context.getSystemService(ConnectivityManager::class.java)).setDefaultNetworkActive(false)
+    }
+
     @Test
-    fun aDownloadStartedOfflineIsQueuedAndSaysWhyItWaits() = withShell("download_offline") {
+    fun aDownloadThatCannotStartOfflineIsAnnouncedOnce() = withShell("download_offline") {
         val target = target()
-        val connectivity = context.getSystemService(ConnectivityManager::class.java)
-        shadowOf(connectivity).setDefaultNetworkActive(false)
-        withExecutor { executor, scheduler ->
+        goOffline()
+        withExecutor(hasNoNetwork = { true }) { executor, scheduler ->
+            // The activity shows a message for each of these.
+            val announced = CopyOnWriteArrayList<String>()
+            val collecting = CoroutineScope(Dispatchers.Unconfined).launch {
+                executor.failures.collect { announced += it.taskId }
+            }
             composeRule.setContent { Content { Page(target, executor = executor) } }
             waitForText(rowText(1))
             ShadowToast.reset()
 
             tapDownloadInOptions(rowText(1))
-            waitFor { scheduler.enqueued.size == 1 }
+            waitFor { announced.isNotEmpty() }
+            composeRule.waitForIdle()
+            collecting.cancel()
+
+            assertEquals(listOf(taskId(target, 1)), announced.toList())
+            assertEquals("messages of the page itself", 0, ShadowToast.shownToastCount())
+            assertTrue(scheduler.enqueued.isEmpty())
+        }
+    }
+
+    @Test
+    fun aPausedDownloadThatWaitsForAConnectionSaysWhy() = withShell("download_offline_paused") {
+        val target = target()
+        var isOffline = false
+        withExecutor(hasNoNetwork = { isOffline }) { executor, scheduler ->
+            executor.enqueueSurah(target.reciter.id, target.streams[0].id, 1)
+            executor.pause(taskId(target, 1))
+            isOffline = true
+            goOffline()
+            composeRule.setContent { Content { Page(target, executor = executor) } }
+            waitForText(rowText(1))
+            ShadowToast.reset()
+
+            tapDownloadInOptions(rowText(1))
+            waitFor { scheduler.enqueued.last().second == DownloadEnqueuePolicy.APPEND_OR_REPLACE }
+            composeRule.waitForIdle()
             assertEquals(strings.get("common:status.offline"), ShadowToast.getTextOfLatestToast())
+            assertEquals(1, ShadowToast.shownToastCount())
         }
     }
 

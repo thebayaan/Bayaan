@@ -147,8 +147,6 @@ fun ReciterDetailScreen(
     initialSurahId: Int? = null,
     initialStartSeconds: Int? = null,
     onOpenSurah: (SurahMeta) -> Unit = {},
-    onRequestImportUpload: (() -> Unit)? = null,
-    onRequestImportUploadForReciter: ((reciterId: String) -> Unit)? = null,
     engine: BayaanEngine? = null,
     downloadExecutor: BayaanDownloadExecutor? = null,
 ) {
@@ -524,11 +522,14 @@ fun ReciterDetailScreen(
         }
     }
 
-    // A download waits in the queue for a connection; say why nothing moves.
-    fun warnIfOffline() {
-        if (!networkMonitor.status.value.hasNetwork) {
-            Toast.makeText(context, strings.get("common:status.offline"), Toast.LENGTH_SHORT).show()
-        }
+    /**
+     * Says why nothing moves when all of [taskIds] are downloads that go on waiting for a connection. Call it
+     * before they are queued: a new one fails at once without a network, and the app says so by itself.
+     */
+    fun warnIfWaitingOffline(executor: BayaanDownloadExecutor, taskIds: List<String>) {
+        val tasks = executor.tasks.value
+        if (networkMonitor.status.value.hasNetwork || taskIds.any { tasks[it]?.isTerminal != false }) return
+        Toast.makeText(context, strings.get("common:status.offline"), Toast.LENGTH_SHORT).show()
     }
 
     fun startDownload(surah: SurahMeta, stream: FfiCatalogRewayahStream) {
@@ -537,7 +538,7 @@ fun ReciterDetailScreen(
         // B-02: Snapshot Compose state on Main before entering Dispatchers.IO
         val surahTitle = surahDisplayName(surah, strings.isRtl)
         val reciterArtist = reciterLocalizedName(targetReciter, strings.isRtl)
-        warnIfOffline()
+        warnIfWaitingOffline(executor, listOf(canonicalSurahTaskId(targetReciter.id, stream.id, surah.id)))
         scope.launch(Dispatchers.IO) {
             // A paused download of this surah is resumed by the executor.
             runCatching {
@@ -642,7 +643,7 @@ fun ReciterDetailScreen(
             sid to title
         }
         val artist = reciterLocalizedName(targetReciter, strings.isRtl)
-        warnIfOffline()
+        warnIfWaitingOffline(executor, missing.map { taskId(it) })
         enqueuingRewayat = enqueuingRewayat + stream.id
         // Saved before the queueing, which finishes even when the page is left during it. Ignored here
         // until then: the executor still lists how these ids ended last time.
@@ -1146,13 +1147,7 @@ fun ReciterDetailScreen(
                             engine = resolvedEngine,
                             onPlayUpload = { upload -> playUpload(upload, uploads) },
                             onShowUploadOptions = { upload -> uploadOptionsTarget = upload },
-                            onRequestImportUpload = when {
-                                onRequestImportUploadForReciter != null -> {
-                                    { onRequestImportUploadForReciter(currentReciter.id) }
-                                }
-                                resolvedEngine != null -> ::pickUploadForReciter
-                                else -> onRequestImportUpload
-                            },
+                            onRequestImportUpload = if (resolvedEngine != null) ::pickUploadForReciter else null,
                             isImportingUpload = isImportingUpload,
                         )
                     }
