@@ -50,6 +50,7 @@ import {LoadingIndicator} from '@/components/LoadingIndicator';
 import type {AdhkarHit, UploadHit} from '@/hooks/useAppWideSearch';
 import {uploadTitle} from '@/hooks/useAppWideSearch';
 import {goToRefLabel, type GoToItem, type GoToRef} from './goTo';
+import {RECITATION_AVAILABLE} from '@/services/recitation/recitationAvailability';
 import {SURAHS} from '@/data/surahData';
 import {normalizeSearchText} from '@/utils/search/normalize';
 import {dhikrTitle} from '@/utils/search/dhikrTitle';
@@ -679,7 +680,11 @@ export function SearchResultsPhone(props: Props) {
               ? t('reader:quranSearch.noAyahsHint')
               : t('search.nothingHint')
           }
-          link={{label: t('search.tryRecite'), onPress: props.onRecite}}
+          link={
+            RECITATION_AVAILABLE
+              ? {label: t('search.tryRecite'), onPress: props.onRecite}
+              : undefined
+          }
           style={styles.empty}
         />
       ) : null}

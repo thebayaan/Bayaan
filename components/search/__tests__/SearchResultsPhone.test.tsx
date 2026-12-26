@@ -39,6 +39,12 @@ jest.mock('@/components/LoadingIndicator', () => ({
 }));
 jest.mock('@/hooks/useAppWideSearch', () => ({uploadTitle: () => ''}));
 jest.mock('@expo/vector-icons', () => ({Feather: () => null}));
+let mockRecitationAvailable = true;
+jest.mock('@/services/recitation/recitationAvailability', () => ({
+  get RECITATION_AVAILABLE() {
+    return mockRecitationAvailable;
+  },
+}));
 
 function render(goTo: GoToItem[], onGoTo = jest.fn()) {
   let renderer!: TestRenderer.ReactTestRenderer;
@@ -127,3 +133,13 @@ it('says nothing matches without a reference', () => {
     renderer.root.findAll(n => n.type === ('EmptyPanel' as never)),
   ).toHaveLength(1);
 });
+
+it.each([true, false])(
+  'offers to recite only where recitation works (%s)',
+  available => {
+    mockRecitationAvailable = available;
+    const panel = render([]).root.find(n => n.type === ('EmptyPanel' as never));
+
+    expect(!!panel.props.link).toBe(available);
+  },
+);
