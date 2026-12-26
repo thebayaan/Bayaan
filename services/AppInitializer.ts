@@ -11,7 +11,7 @@ import {useTranslationStore} from '@/store/translationStore'; // @ai
 import {whenSplashHidden} from '@/utils/splashHidden';
 import {tafseerDbService} from '@/services/tafseer/TafseerDbService';
 import {useTafseerStore} from '@/store/tafseerStore';
-import {wbwDataService} from '@/services/wbw/WBWDataService';
+import {startWbwEditionController} from '@/services/wbw/wbwEditionController'; // @ai
 import {warmBookmarkCache} from '@/components/mushaf/BookmarkChips';
 import {timestampService} from '@/services/timestamps/TimestampService';
 import {themeDataService} from '@/services/mushaf/ThemeDataService';
@@ -474,7 +474,8 @@ appInitializer.registerService({
   priority: 10,
   critical: false,
   initialize: async () => {
-    await wbwDataService.initialize();
+    // Follows the chosen meanings edition, then opens the words. @ai
+    await startWbwEditionController(); // @ai
   },
 });
 

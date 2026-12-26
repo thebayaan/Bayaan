@@ -45,12 +45,24 @@ export const ANALYTICS_EVENTS = {
   APP_BACKGROUNDED: 'app_backgrounded',
 } as const;
 
+// @ai-start
+export type PlaybackStartSource =
+  | 'home'
+  | 'reciter_page'
+  | 'playlist'
+  | 'search'
+  | 'mushaf'
+  | 'autoplay'
+  | 'queue'
+  | 'direct';
+// @ai-end
+
 export interface PlaybackStartedProps {
   surah_id: number;
   reciter_id: string;
   reciter_name: string;
   rewayah_id: string;
-  source: 'queue' | 'direct' | 'autoplay' | 'playlist';
+  source: PlaybackStartSource; // @ai
   position_ms: number;
 }
 

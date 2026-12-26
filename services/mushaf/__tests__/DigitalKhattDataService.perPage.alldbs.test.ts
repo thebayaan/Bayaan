@@ -39,6 +39,7 @@ import {
 } from '../__fixtures__/bundledDkSqlite';
 import {joinSlotTexts, layoutLineSlots, visibleWords} from '../lineWordSpans';
 import {WORD_CHUNK_QUERY} from '../wordStore';
+import {loadPageLineRows} from '../mushafTables';
 import {
   useMushafSettingsStore,
   type RewayahId,
@@ -177,10 +178,7 @@ run('the words read on demand (local only)', () => {
       jest.spyOn(console, 'log').mockImplementation(() => undefined),
       jest.spyOn(console, 'warn').mockImplementation(() => undefined),
     ];
-    lines = readAll(
-      'dk_layout',
-      'SELECT * FROM pages ORDER BY page_number, line_number',
-    ) as unknown as DKLine[];
+    lines = loadPageLineRows();
   });
   afterAll(() => {
     for (const spy of spies) spy.mockRestore();

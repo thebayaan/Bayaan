@@ -8,7 +8,11 @@ jest.mock('@/components/Icons', () => ({}));
 // A copy of Bayaan's branding that a test may change.
 jest.mock('@/config/branding', () => ({
   __esModule: true,
-  default: {...jest.requireActual('@/config/branding')},
+  // Preserve lazy provider getters without loading auth during mock setup.
+  default: Object.defineProperties(
+    {},
+    Object.getOwnPropertyDescriptors(jest.requireActual('@/config/branding')),
+  ),
 }));
 
 import {Linking} from 'react-native';

@@ -6,6 +6,7 @@ import React, {
   useRef,
   useLayoutEffect,
 } from 'react';
+import {qfPlayAll} from '@/services/analytics/qf/qfAction'; // @ai
 import {
   View,
   Text,
@@ -163,7 +164,7 @@ const SystemPlaylistDetail: React.FC<SystemPlaylistDetailProps> = ({
 }) => {
   const {theme} = useTheme();
   const {t} = useTranslation(['collection', 'common']);
-  const {updateQueue, addToQueue, play} = usePlayerActions();
+  const {updateQueue, addToQueue, play} = usePlayerActions('playlist'); // @ai
   const startNewChain = useRecentlyPlayedStore(s => s.startNewChain);
   const navigation = useNavigation();
   const iosHeaderHeight = useGlassHeaderHeight(isGlass); // @ai
@@ -423,6 +424,7 @@ const SystemPlaylistDetail: React.FC<SystemPlaylistDetailProps> = ({
       if (!result || result.tracks.length === 0) return;
 
       await updateQueue(result.tracks, 0);
+      qfPlayAll('playlist', result.tracks.length, false); // @ai
       await play();
 
       // Add first track to recent history
@@ -477,6 +479,7 @@ const SystemPlaylistDetail: React.FC<SystemPlaylistDetailProps> = ({
       const shuffledTracks = shuffleArray(result.tracks); // @ai
 
       await updateQueue(shuffledTracks, 0);
+      qfPlayAll('playlist', shuffledTracks.length, true); // @ai
       await play();
 
       // Add first shuffled track to recent history

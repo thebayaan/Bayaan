@@ -680,6 +680,26 @@ describe('QfSettingsSyncCoordinator', () => {
     await resumed.deactivate();
   });
 
+  test('clears local settings on sign-out even behind a stalled request', async () => {
+    const api = fakeApi();
+    const storage = new MemoryStorage();
+    const subject = coordinator(api, storage, new MemoryBridge()).value;
+    await subject.activateLocal('reader');
+    let reached!: () => void;
+    const started = new Promise<void>(resolve => {
+      reached = resolve;
+    });
+    api.assertConfiguration.mockImplementationOnce(() => {
+      reached();
+      return new Promise<never>(() => undefined);
+    });
+    const sync = subject.syncRemote('reader', 'session').catch(() => undefined);
+    await started;
+    await subject.deactivate(true);
+    expect(storage.states.has('reader')).toBe(false);
+    await sync;
+  });
+
   test.each(['send', 'handoff', 'switch'] as const)(
     'preserves newer preference edits during %s without acknowledging unsent values',
     async stage => {

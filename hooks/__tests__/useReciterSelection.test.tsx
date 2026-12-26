@@ -16,8 +16,10 @@ jest.mock('expo-router', () => ({
 }));
 const mockUpdateQueue = jest.fn(async () => undefined);
 const mockPlay = jest.fn(async () => undefined);
-jest.mock('@/hooks/usePlayerActions', () => ({
-  usePlayerActions: () => ({updateQueue: mockUpdateQueue, play: mockPlay}),
+jest.mock('@/services/player/store/playerStore', () => ({
+  usePlayerStore: {
+    getState: () => ({updateQueue: mockUpdateQueue, play: mockPlay}),
+  },
 }));
 const mockStartNewChain = jest.fn();
 jest.mock('@/services/player/store/recentlyPlayedStore', () => ({
@@ -97,6 +99,8 @@ describe('playWithReciter', () => {
     expect(mockUpdateQueue).toHaveBeenCalledWith(
       [{id: 'partial-36', rewayatId: 'hafs'}],
       0,
+      undefined,
+      'search',
     );
     expect(mockToast).not.toHaveBeenCalled();
     expect(mockPush).not.toHaveBeenCalled();
@@ -163,12 +167,19 @@ describe('playWithRandomReciter', () => {
       rewayat: [{id: 'hafs', surah_list: [2]}],
     } as unknown as Reciter;
     mockReciters = [partial, other];
+    mockSegments = ['(tabs)', '(a.home)', 'browse-all-surahs'];
     const hook = renderHook();
 
     await act(async () => {
       await hook.playWithRandomReciter('2');
     });
 
+    expect(mockUpdateQueue).toHaveBeenCalledWith(
+      [{id: 'other-2', rewayatId: 'hafs'}],
+      0,
+      undefined,
+      'home',
+    );
     expect(mockStartNewChain).toHaveBeenCalledWith(
       other,
       expect.objectContaining({id: 2}),

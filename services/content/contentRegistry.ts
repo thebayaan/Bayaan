@@ -1,6 +1,7 @@
 import * as SQLite from 'expo-sqlite';
 import type {ContentKind, LocalContentRow, Manifest} from '@/types/content';
 import {isManifest} from './contentApi';
+import {isContentKind} from './contentKeys'; // @ai
 
 export interface ContentState {
   manifestEtag: string | null;
@@ -46,6 +47,8 @@ export function emptyRow(key: string, kind: ContentKind): LocalContentRow {
     kind,
     version: 0,
     sha256: null,
+    rejected_version: null,
+    rejection_key: null,
     upstream_schema_version: null,
     installed_at: null,
     legacy: false,
@@ -63,6 +66,8 @@ CREATE TABLE IF NOT EXISTS content_local (
   kind TEXT NOT NULL,
   version INTEGER NOT NULL DEFAULT 0,
   sha256 TEXT,
+  rejected_version INTEGER,
+  rejection_key TEXT,
   upstream_schema_version INTEGER,
   installed_at INTEGER,
   legacy INTEGER NOT NULL DEFAULT 0,
@@ -90,6 +95,8 @@ interface RawRow {
   kind: string;
   version: number;
   sha256: string | null;
+  rejected_version: number | null;
+  rejection_key: string | null;
   upstream_schema_version: number | null;
   installed_at: number | null;
   legacy: number;
@@ -121,17 +128,18 @@ const ADDED_STATE_COLUMNS: ReadonlyArray<[string, string]> = [
   ['translations_migrated_at', 'INTEGER'],
 ];
 
-async function ensureStateColumns(opened: Db): Promise<void> {
-  // SQLite JSON boundary.
-  const columns = (await opened.getAllAsync(
-    'PRAGMA table_info(content_state)',
-  )) as RawColumn[];
-  for (const [name, type] of ADDED_STATE_COLUMNS) {
+async function ensureColumns(
+  opened: Db,
+  table: 'content_state' | 'content_local',
+  additions: ReadonlyArray<[name: string, type: string]>,
+): Promise<void> {
+  const columns = await opened.getAllAsync<RawColumn>(
+    `PRAGMA table_info(${table})`,
+  );
+  for (const [name, type] of additions) {
     if (columns.some(column => column.name === name)) continue;
     try {
-      await opened.execAsync(
-        `ALTER TABLE content_state ADD COLUMN ${name} ${type}`,
-      );
+      await opened.execAsync(`ALTER TABLE ${table} ADD COLUMN ${name} ${type}`);
     } catch (error) {
       // Another connection may have added it between the check and the ALTER.
       const message = error instanceof Error ? error.message : String(error);
@@ -153,9 +161,11 @@ function parseManifest(text: string | null | undefined): Manifest | null {
 function fromRaw(raw: RawRow): LocalContentRow {
   return {
     key: raw.key,
-    kind: raw.kind === 'translation' ? 'translation' : 'tafsir',
+    kind: isContentKind(raw.kind) ? raw.kind : 'tafsir', // @ai
     version: raw.version,
     sha256: raw.sha256,
+    rejected_version: raw.rejected_version,
+    rejection_key: raw.rejection_key,
     upstream_schema_version: raw.upstream_schema_version,
     installed_at: raw.installed_at,
     legacy: raw.legacy === 1,
@@ -175,7 +185,11 @@ export function createSqliteContentRegistry(
     ready ??= open()
       .then(async opened => {
         await opened.execAsync(SCHEMA);
-        await ensureStateColumns(opened);
+        await ensureColumns(opened, 'content_state', ADDED_STATE_COLUMNS);
+        await ensureColumns(opened, 'content_local', [
+          ['rejected_version', 'INTEGER'],
+          ['rejection_key', 'TEXT'],
+        ]);
         return opened;
       })
       .catch((error: unknown) => {
@@ -206,8 +220,8 @@ export function createSqliteContentRegistry(
         await db()
       ).runAsync(
         `INSERT OR REPLACE INTO content_local
-         (key, kind, version, sha256, upstream_schema_version, installed_at, legacy, user_removed, failures, next_retry_at, withdrawal_notified, name)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         (key, kind, version, sha256, upstream_schema_version, installed_at, legacy, user_removed, failures, next_retry_at, withdrawal_notified, name, rejected_version, rejection_key)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           row.key,
           row.kind,
@@ -221,6 +235,8 @@ export function createSqliteContentRegistry(
           row.next_retry_at,
           row.withdrawal_notified ? 1 : 0,
           row.name,
+          row.rejected_version,
+          row.rejection_key,
         ],
       );
     },

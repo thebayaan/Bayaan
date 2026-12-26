@@ -31,7 +31,7 @@ and conflict rules.
 | Local source | Synced fields go to | Notes |
 | --- | --- | --- |
 | `store/themeStore.ts` | `settings/appearance` | `themeMode` |
-| `store/mushafSettingsStore.ts` | `settings/mushaf`, Preferences | Reading layout, fonts, themes, rewayah, translation, and the memorisation practice choices (`recitationHideText`, `recitationCheckMistakes`, `recitationMistakeHaptics`). Quran and translation font scales and Tajweed go to Preferences. |
+| `store/mushafSettingsStore.ts` | `settings/mushaf`, Preferences | Reading layout, fonts, themes, rewayah, translation, the Community reflections toggle (`showCommunityReflections`), the memorisation practice choices (`recitationHideText`, `recitationCheckMistakes`, `recitationMistakeHaptics`), and the word-by-word meanings edition (`wbwTranslationId`, a Quran Foundation word-by-word id; a device without that edition shows the bundled English until content sync installs it). A withdrawn edition leaves the choice as it is (the bundled English shows), so it shows again if republished. Quran and translation font scales and Tajweed go to Preferences. |
 | `store/tafseerStore.ts` | Preferences | Selected tafsirs. Downloaded tafsirs are listed in `settings/content`. |
 | `store/reciterStore.ts` | `settings/audio` | Default reciter |
 | `hooks/useSettings.ts` | `settings/audio`, `settings/browsing` | Reciter choice rules and browse view and sort options |
@@ -163,11 +163,11 @@ synced before the document existed doesn't upload its untouched defaults over
 reminders another device already saved. A device context saved before it
 existed loads with it empty, which restores the defaults.
 
-A field added to a synced document later (the memorisation practice choices
-above) is missing from the baselines older builds saved. After the update, a
+Newly synced fields (the memorisation practice choices, `showCommunityReflections` and `wbwTranslationId`)
+are missing from the baselines older builds saved. After the update, a
 device still at the field's default doesn't upload it, so the pull applies the
 account's value (`services/settings/qfSettingsNewFields.ts`). A device with a non-default value uploads it, so it wins over
-the account's value; that is acceptable for three toggles. Until the account's
+the account's value. Until the account's
 document has the field, a non-default value stays out of the baseline after a
 pull or upload, so it still uploads. Switching one back to the default before
 the first pull, offline after the update, is replaced by the account's value.
@@ -180,12 +180,16 @@ the first pull, offline after the update, is replaced by the account's value.
 | `store/playCountStore.ts` | Nothing writes it (`incrementPlayCount` has no caller) and nothing shows it. "On repeat" counts days from the daily listening history, which syncs as play counts (above). |
 | `services/player/store/downloadStore.ts` | Downloaded audio files exist only on this device |
 | `store/analyticsConsentStore.ts` | Deliberately per device, so a new device's default can't override an opt-out made elsewhere |
+| MMKV `qf-analytics` (`services/analytics/qf/`) | Quran Foundation analytics device ID, session and unsent events. The device ID must stay per device (Partner Tracking Standard §4.1). |
 | `store/devSettingsStore.ts` | Developer controls |
 | `dhikr_counts` | Daily tasbeeh counts |
 | `takes`, `take_ayat`, `word_results`, `dismissed_flags` | Recitation history (`services/recitation/RecitationLogDatabase.ts`): the ayat and words each memorisation take judged, and flags dismissed with "I read it correctly". Settings promises it stays on this phone, so syncing it needs that promise changed first. Audio is never saved. |
 | `uploaded_recitations`, `custom_reciters` | Point at audio files on this device |
 | `adhkar`, `adhkar_categories`, `adhkar_tags`, `category_tags`, `super_categories`, `adhkar_meta` | Bundled adhkar content |
 | `translations`, `translation_footnotes`, `tafaseer`, `translation_metadata`, `tafseer_metadata`, `schema_version` | Downloaded text and its metadata. Only the list of editions syncs (see above). |
+| `hafs-text` (MMKV) | Device-only Hafs verse cache (`services/quran/quranText.ts`). With `EXPO_PUBLIC_QPC_HAFS_ENABLED=true`, Content Sync installs `qf:quran_core:1` for the next launch. Disabled, missing or invalid copies use bundled `data/quran.json`. Second Look always scores against the bundled text because its word numbers, alternatives and splits were verified against that edition. No user setting or account state. |
+| `chapter_infos` | Device-only introductions in `chapter-info.db`, installed and withdrawn through Content Sync (`services/content/chapterInfoInstaller.ts`). No synced preference or payload. Reads installed editions in preferred language order, then English, then bundled English, crediting the displayed source. |
+| `wbw_synced_editions`, `wbw_synced_words` | Word-by-word meanings and transliterations installed by content sync (`services/wbw/WbwContentDbService.ts`, `wbw-content.db`, versioned with `PRAGMA user_version` and migrated there). Only the chosen meanings edition syncs, in `settings/mushaf`; each device installs it itself. |
 | `ayah_timestamps`, `cached_surahs` | Audio timing cache |
 | `content_local`, `content_state` | Installed content packs and the state of the content manifest check |
 | `schema_migrations` | Database bookkeeping |

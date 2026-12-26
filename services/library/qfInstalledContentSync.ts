@@ -7,6 +7,7 @@ import {
   type RemoteSettingsDocument,
 } from '@/services/settings/bayaanSettingsApiClient';
 import {isLibraryId} from './qfLibraryDocuments';
+import type {QfLibraryRoundInput} from './qfLibrarySync';
 import {appStateLifecycleError} from '@/services/sync/appStateErrors';
 
 /**
@@ -84,7 +85,7 @@ function isUnavailable(error: BayaanSettingsApiError): boolean {
 
 export async function syncInstalledContent(
   deps: QfInstalledContentDeps,
-  input: {accountId: string; sessionToken: string; isCurrent: () => boolean},
+  input: QfLibraryRoundInput,
 ): Promise<QfInstalledContentResult> {
   try {
     const remote = await deps.api.getDocument(input.sessionToken, CONTENT_KEY);
@@ -123,7 +124,7 @@ export async function syncInstalledContent(
         }
       }
     }
-    if (!input.isCurrent()) return {rerun, unavailable: false};
+    if (!input.isUiCurrent()) return {rerun, unavailable: false};
 
     const offered = await deps.offered.load(input.accountId);
     const missing: InstalledContent = {
@@ -136,13 +137,19 @@ export async function syncInstalledContent(
         id => !installed.tafsirs.includes(id) && !offered.tafsirs.includes(id),
       ),
     };
-    if (missing.translations.length || missing.tafsirs.length) {
-      // Record first, so a crash or a second round never asks twice.
-      await deps.offered.save(input.accountId, {
-        translations: union(offered.translations, missing.translations),
-        tafsirs: union(offered.tafsirs, missing.tafsirs),
-      });
-      if (input.isCurrent()) await deps.offerDownloads(missing);
+    if (
+      input.isUiCurrent() &&
+      (missing.translations.length || missing.tafsirs.length)
+    ) {
+      // Open the alert and record it in the same turn. Awaiting storage first
+      // could consume the offer if the app went offline during the save.
+      await Promise.all([
+        deps.offerDownloads(missing),
+        deps.offered.save(input.accountId, {
+          translations: union(offered.translations, missing.translations),
+          tafsirs: union(offered.tafsirs, missing.tafsirs),
+        }),
+      ]);
     }
     return {rerun, unavailable: false};
   } catch (error) {

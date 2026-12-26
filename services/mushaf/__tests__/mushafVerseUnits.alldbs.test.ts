@@ -7,8 +7,8 @@
  *   BAYAAN_OVERLAY_DB_DIR=/path/to/dbs npx jest mushafVerseUnits.alldbs --watchAll=false
  *
  * The directory holds dk_words_<id>.db (warsh, qaloon, bazzi, qumbul, doori,
- * soosi, shouba) and/or digital-khatt-v2.db (Hafs). The layout DB comes from
- * the repo. The units need Release 1 words DBs (inline verse markers).
+ * soosi, shouba) and/or digital-khatt-v2.db (Hafs). The generated tables supply
+ * the layout. The units need Release 1 words DBs (inline verse markers).
  *
  * For every words DB, on every line of all 604 pages:
  *  - unit segments: the line's slots grouped by their verse unit, the unit
@@ -59,7 +59,8 @@ jest.mock('../RewayahVerseUnitsService', () => ({
     .verseUnitsServiceStub({peek: () => mockUnits.current}),
 }));
 
-import {digitalKhattDataService, type DKLine} from '../DigitalKhattDataService';
+import {digitalKhattDataService} from '../DigitalKhattDataService';
+import {loadPageLineRows} from '../mushafTables';
 import {
   mushafVerseMapService,
   selectionForAnchor,
@@ -251,12 +252,7 @@ function oracleUnits(
 }
 
 run('mushaf verse units on every page of every words DB (local only)', () => {
-  const layoutRows = DB_DIR
-    ? (readRows(
-        path.join(DK_DIR, 'digital-khatt-15-lines.db'),
-        'SELECT * FROM pages ORDER BY page_number, line_number',
-      ) as unknown as DKLine[])
-    : [];
+  const layoutRows = DB_DIR ? loadPageLineRows() : [];
   const present = DB_DIR
     ? FILES.filter(([file]) => fs.existsSync(path.join(DB_DIR, file)))
     : [];

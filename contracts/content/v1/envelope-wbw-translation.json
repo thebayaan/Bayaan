@@ -1,0 +1,72 @@
+{
+  "envelope": 1,
+  "key": "qf:word_by_word_translations:59",
+  "version": 1,
+  "source": "qf",
+  "fetched_at": "2026-01-01T00:00:00.000Z",
+  "snapshot": {
+    "resource_group": "word_by_word_translations",
+    "resource_id": 59,
+    "resource_content_id": 59,
+    "schema_version": 1,
+    "sync_sequence": 1,
+    "records": [
+      {
+        "word_id": 1,
+        "verse_key": "1:1",
+        "position": 1,
+        "char_type_name": "word",
+        "text": "1:1 word 1"
+      },
+      {
+        "word_id": 2,
+        "verse_key": "1:1",
+        "position": 2,
+        "char_type_name": "word",
+        "text": "1:1 word 2"
+      },
+      {
+        "word_id": 3,
+        "verse_key": "1:1",
+        "position": 3,
+        "char_type_name": "word",
+        "text": "1:1 word 3"
+      },
+      {
+        "word_id": 4,
+        "verse_key": "1:1",
+        "position": 4,
+        "char_type_name": "word",
+        "text": "1:1 word 4"
+      },
+      {
+        "word_id": 6,
+        "verse_key": "103:2",
+        "position": 1,
+        "char_type_name": "word",
+        "text": "103:2 word 1"
+      },
+      {
+        "word_id": 7,
+        "verse_key": "103:2",
+        "position": 2,
+        "char_type_name": "word",
+        "text": "103:2 word 2"
+      },
+      {
+        "word_id": 8,
+        "verse_key": "103:2",
+        "position": 3,
+        "char_type_name": "word",
+        "text": "103:2 word 3"
+      },
+      {
+        "word_id": 9,
+        "verse_key": "103:2",
+        "position": 4,
+        "char_type_name": "word",
+        "text": "103:2 word 4"
+      }
+    ]
+  }
+}

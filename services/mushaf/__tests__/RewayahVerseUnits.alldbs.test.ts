@@ -9,9 +9,9 @@
  * The directory holds dk_words_<id>.db (warsh, qaloon, bazzi, qumbul, doori,
  * soosi, shouba) with their <id>-versemap.json, and/or digital-khatt-v2.db
  * (Hafs). Missing verse maps and the Hafs DB fall back to the bundled ones;
- * the layout DB always comes from the repo. The units need Release 1 words
- * DBs (inline verse markers, contract C1): older data fails here, as it is
- * refused at runtime.
+ * the layout comes from the generated tables. The units need Release 1
+ * words DBs (inline verse markers, contract C1): older data fails here,
+ * as it is refused at runtime.
  *
  * For every words DB it asserts, on every slot:
  *  - every slot belongs to exactly one unit, except the unnumbered Fatiha
@@ -48,6 +48,7 @@ import {
   VERSE_MAP_FILE_IDS,
   type VerseMapFileId,
 } from '../RewayahVerseMapService';
+import {loadPageLineRows} from '../mushafTables';
 import {SURAHS} from '@/data/surahData';
 import type {RewayahId} from '@/services/rewayah/RewayahIdentity';
 
@@ -106,33 +107,15 @@ function readSlots(file: string): VerseUnitSlot[] {
 }
 
 function readPageOfWord(): (wordId: number) => number {
-  const db = new sqlite!.DatabaseSync(
-    path.join(DK_DIR, 'digital-khatt-15-lines.db'),
-    {readOnly: true},
-  );
-  let lines: {page: number; first: number; last: number}[];
-  try {
-    lines = db
-      .prepare(
-        "SELECT page_number, first_word_id, last_word_id FROM pages WHERE line_type = 'ayah' ORDER BY first_word_id",
-      )
-      .all()
-      .map(r => ({
-        page: Number(r.page_number),
-        first: Number(r.first_word_id),
-        last: Number(r.last_word_id),
-      }));
-  } finally {
-    db.close();
-  }
+  const lines = loadPageLineRows().filter(line => line.line_type === 'ayah');
   return wordId => {
     let lo = 0;
     let hi = lines.length - 1;
     while (lo <= hi) {
       const mid = Math.floor((lo + hi) / 2);
-      if (lines[mid].last < wordId) lo = mid + 1;
-      else if (lines[mid].first > wordId) hi = mid - 1;
-      else return lines[mid].page;
+      if (lines[mid].last_word_id < wordId) lo = mid + 1;
+      else if (lines[mid].first_word_id > wordId) hi = mid - 1;
+      else return lines[mid].page_number;
     }
     return -1;
   };

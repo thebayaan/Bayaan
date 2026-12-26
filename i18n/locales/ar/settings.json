@@ -86,8 +86,8 @@
     },
     "analytics": {
       "section": "الخصوصية",
-      "title": "مشاركة بيانات استخدام مجهولة الهوية",
-      "description": "ساعد في تحسين {{appName}} بإحصاءات استخدام مجهولة الهوية وغير شخصية. لا تتم مشاركة اسمك أو حسابك مطلقًا."
+      "title": "مشاركة بيانات الاستخدام",
+      "description": "ساعد في تحسين {{appName}} بمشاركة بيانات استخدامك للتطبيق. عند تسجيل الدخول، يُربط نشاطك بحسابك لدى Quran Foundation."
     }
   },
   "themePicker": {
@@ -297,6 +297,12 @@
     "wordByWordHeader": "كلمة بكلمة",
     "wordByWord": "كلمة بكلمة",
     "englishMeanings": "المعاني بالإنجليزية",
+    "meaningsInLanguage": "المعاني: {{language}}",
+    "wbwLanguage": "لغة المعاني",
+    "wbwLanguageExpandLabel": "لغة المعاني: {{name}}. وسّع للتغيير.",
+    "wbwLanguageCollapseLabel": "لغة المعاني: {{name}}. اطوِ للتغيير.",
+    "wbwLanguageDownloading": "جارٍ التنزيل…",
+    "wbwLanguageFailed": "تعذّر تنزيل {{name}}. تحقّق من اتصالك وحاول مرة أخرى.",
     "translation": "الترجمة",
     "transliteration": "النطق اللاتيني",
     "arabicFontSize": "حجم الخط العربي",

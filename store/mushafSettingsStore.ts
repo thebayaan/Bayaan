@@ -2,8 +2,10 @@ import {create} from 'zustand';
 import {persist} from 'zustand/middleware';
 import {persistStorage} from '@/utils/storage'; // @ai
 import {currentTranslationSelection} from '@/services/translation/translationRemap';
+import {DEFAULT_WBW_TRANSLATION_ID} from '@/services/wbw/wbwEditions'; // @ai
 import {getReadingThemeById} from '@/constants/readingThemes';
 import {defaultShowEnglishReadingAids} from '@/i18n/language'; // @ai
+import {qfAction} from '@/services/analytics/qf/qfAction'; // @ai
 import {
   migratePersistedId,
   type RewayahId,
@@ -133,8 +135,8 @@ interface MushafSettingsState {
   showThemes: boolean;
 
   // RFC-018 — inline community reflections under each ayah. Opt-in,
-  // default off. The toggle row only renders when a fork supplies
-  // `branding.communityReflectionsProvider`; inert for Bayaan.
+  // default off. The toggle row only renders when branding supplies
+  // `communityReflectionsProvider` (Bayaan: QuranReflect).
   showCommunityReflections: boolean;
   // Memorisation: while following the reader's recitation, ghost the page
   // text and reveal words as they are recited.
@@ -193,6 +195,9 @@ interface MushafSettingsState {
   // Active translation (bundled or downloaded remote)
   selectedTranslationId: string;
 
+  // Word-by-word meanings edition: a QF word_by_word_translations id. @ai
+  wbwTranslationId: string; // @ai
+
   // Reading theme (mushaf-only, does not affect global app theme)
   lightThemeId: string;
   darkThemeId: string;
@@ -242,6 +247,7 @@ interface MushafSettingsState {
   resumeChain: (index: number) => void;
   clearRecentPages: () => void;
   setSelectedTranslationId: (id: string) => void;
+  setWbwTranslationId: (id: string) => void; // @ai
   setReadingTheme: (themeId: string) => void;
   setRewayah: (rewayah: RewayahId) => void;
   toggleRewayahDiffs: () => void;
@@ -263,6 +269,8 @@ type PersistedMushafSettings = WithPersistedReadingAids<
   MushafReadingAid
 >;
 
+export const DEFAULT_SHOW_COMMUNITY_REFLECTIONS = false;
+
 // @ai-start
 /** The memorisation practice choices' defaults (also read by settings sync). */
 export const RECITATION_PRACTICE_DEFAULTS = {
@@ -272,15 +280,29 @@ export const RECITATION_PRACTICE_DEFAULTS = {
 } as const;
 // @ai-end
 
+// @ai-start
+function qfSettingChanged(
+  setting:
+    | 'translation'
+    | 'transliteration'
+    | 'tajweed'
+    | 'inline_reflections'
+    | 'word_by_word',
+  on: boolean,
+): void {
+  qfAction('display_setting_changed', {setting, value: on ? 'on' : 'off'});
+}
+// @ai-end
+
 export const useMushafSettingsStore = create<MushafSettingsState>()(
   persist(
-    set => ({
+    (set, get) => ({
       // Default values
       showTranslation: defaultShowEnglishReadingAids, // @ai
       showTransliteration: false,
       showTajweed: false,
       showThemes: false,
-      showCommunityReflections: false,
+      showCommunityReflections: DEFAULT_SHOW_COMMUNITY_REFLECTIONS,
       ...RECITATION_PRACTICE_DEFAULTS, // @ai
       recitationCancelMayCancel: null,
       recitationEngine: 'v1',
@@ -302,6 +324,7 @@ export const useMushafSettingsStore = create<MushafSettingsState>()(
       pageLayout: 'book' as MushafPageLayout, // Default to book page view
       recentPages: [],
       selectedTranslationId: 'clear-quran',
+      wbwTranslationId: DEFAULT_WBW_TRANSLATION_ID, // @ai
       lightThemeId: 'default',
       darkThemeId: 'dark-default',
       rewayah: 'hafs' as RewayahId,
@@ -309,16 +332,31 @@ export const useMushafSettingsStore = create<MushafSettingsState>()(
       rewayahFallbackFrom: null, // @ai
 
       // Actions
-      toggleTranslation: () =>
-        set(state => ({showTranslation: !state.showTranslation})),
-      toggleTransliteration: () =>
-        set(state => ({showTransliteration: !state.showTransliteration})),
-      toggleTajweed: () => set(state => ({showTajweed: !state.showTajweed})), // @ai
+      // @ai-start
+      // The reader's display toggles, each a Quran Foundation action (sync
+      // writes these fields with setState, so only a person's tap sends).
+      toggleTranslation: () => {
+        set(state => ({showTranslation: !state.showTranslation}));
+        qfSettingChanged('translation', get().showTranslation);
+      },
+      toggleTransliteration: () => {
+        set(state => ({showTransliteration: !state.showTransliteration}));
+        qfSettingChanged('transliteration', get().showTransliteration);
+      },
+      toggleTajweed: () => {
+        set(state => ({showTajweed: !state.showTajweed}));
+        qfSettingChanged('tajweed', get().showTajweed);
+      },
+      // @ai-end
       toggleThemes: () => set(state => ({showThemes: !state.showThemes})),
-      toggleCommunityReflections: () =>
+      // @ai-start
+      toggleCommunityReflections: () => {
         set(state => ({
           showCommunityReflections: !state.showCommunityReflections,
-        })),
+        }));
+        qfSettingChanged('inline_reflections', get().showCommunityReflections);
+      },
+      // @ai-end
       toggleRecitationHideText: () =>
         set(state => ({recitationHideText: !state.recitationHideText})),
       toggleRecitationCheckMistakes: () =>
@@ -333,7 +371,12 @@ export const useMushafSettingsStore = create<MushafSettingsState>()(
         set({recitationCancelMayCancel: choice}),
       setRecitationEngine: (choice: EngineChoice) =>
         set({recitationEngine: choice}),
-      toggleWBW: () => set(state => ({showWBW: !state.showWBW})),
+      // @ai-start
+      toggleWBW: () => {
+        set(state => ({showWBW: !state.showWBW}));
+        qfSettingChanged('word_by_word', get().showWBW);
+      },
+      // @ai-end
       toggleWBWTranslation: () =>
         set(state => ({wbwShowTranslation: !state.wbwShowTranslation})),
       toggleWBWTransliteration: () =>
@@ -381,7 +424,16 @@ export const useMushafSettingsStore = create<MushafSettingsState>()(
         }),
       // @ai-end
       setPageLayout: (layout: MushafPageLayout) => set({pageLayout: layout}),
-      setViewMode: (mode: MushafViewMode) => set({viewMode: mode}),
+      // @ai-start
+      setViewMode: (mode: MushafViewMode) => {
+        const changed = get().viewMode !== mode;
+        set({viewMode: mode});
+        if (changed)
+          qfAction('mushaf_view_changed', {
+            reading_mode: mode === 'list' ? 'verse-by-verse' : 'arabic',
+          });
+      },
+      // @ai-end
       setScrollDirection: (direction: MushafScrollDirection) =>
         set({scrollDirection: direction}),
       updateActiveChain: (surahId: number, page: number) =>
@@ -428,6 +480,7 @@ export const useMushafSettingsStore = create<MushafSettingsState>()(
       clearRecentPages: () => set({recentPages: []}),
       setSelectedTranslationId: (id: string) =>
         set({selectedTranslationId: id}),
+      setWbwTranslationId: (id: string) => set({wbwTranslationId: id}), // @ai
       setReadingTheme: (themeId: string) =>
         set(state => {
           const rt = getReadingThemeById(themeId);

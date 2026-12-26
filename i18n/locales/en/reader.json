@@ -123,5 +123,12 @@
     "stoppedTitle": "Recitation stopped",
     "errorInterruption": "Recitation stopped because another app used audio.",
     "errorMicSilent": "The microphone stopped. Tap the mic to start again."
+  },
+  "communityReflections": {
+    "title": "Reflection",
+    "readOn": "Read on QuranReflect",
+    "openLabel": "Open {{author}}'s reflection on QuranReflect",
+    "lesson": "Lesson",
+    "openLessonLabel": "Open {{author}}'s lesson on QuranReflect"
   }
 }

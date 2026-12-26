@@ -31,6 +31,7 @@ import {useTafseerStore} from '@/store/tafseerStore';
 import {useThemeStore} from '@/store/themeStore';
 import {useTranslationStore} from '@/store/translationStore';
 import {BUNDLED_TRANSLATIONS} from '@/types/translation';
+import {isWbwTranslationId} from '@/services/wbw/wbwEditions'; // @ai
 import {AMBIENT_SOUNDS, type AmbientSoundType} from '@/types/ambient';
 import type {
   PreferenceMutation,
@@ -127,9 +128,12 @@ export function captureSettingsDocuments(): SettingsDocuments {
       darkThemeId: mushaf.darkThemeId,
       rewayah: mushaf.rewayah,
       showRewayahDiffs: mushaf.showRewayahDiffs,
+      showCommunityReflections: mushaf.showCommunityReflections,
       // Already a current id: the store's persist migration remapped any
       // saved before the switch, and incoming ones are remapped below.
       selectedTranslationId: mushaf.selectedTranslationId,
+      // The BFF allowlist takes it (bayaan-backend ships first). @ai
+      wbwTranslationId: mushaf.wbwTranslationId, // @ai
       // @ai-start
       // Memorisation practice choices. The recitation history stays on the
       // phone (Settings promises it), and the engine is device state.
@@ -291,6 +295,7 @@ export function sanitizeRemoteDocument(
       'wbwShowTransliteration',
       'showAllahNameHighlight',
       'showRewayahDiffs',
+      'showCommunityReflections',
       'recitationHideText', // @ai
       'recitationCheckMistakes', // @ai
       'recitationMistakeHaptics', // @ai
@@ -335,6 +340,10 @@ export function sanitizeRemoteDocument(
         value.selectedTranslationId,
       );
     }
+    // Kept even when this device has no copy: content sync installs the
+    // chosen edition, and the bundled English shows until then. @ai
+    if (isWbwTranslationId(value.wbwTranslationId))
+      result.wbwTranslationId = value.wbwTranslationId; // @ai
   } else if (key === 'audio') {
     if (optionalString(value.defaultReciterId, 128))
       result.defaultReciterId = value.defaultReciterId;

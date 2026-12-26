@@ -38,6 +38,7 @@ import {
   atQfSqliteBoundary,
 } from './qfSqliteRetry';
 import {type QfSyncSqliteExecutor} from './qfSyncTransaction';
+import {withSyncWrite, type QfSyncWriteScope} from './qfSyncOwnership';
 
 interface AddBookmarkInput {
   accountId: string;
@@ -157,34 +158,29 @@ function isolateFavoritesRemoval(candidates: OutboxRow[]): OutboxRow[] {
   return end === -1 ? candidates : candidates.slice(0, end);
 }
 
-interface CommitPushSuccessInput {
-  accountId: string;
+interface CommitPushSuccessInput extends QfSyncWriteScope {
   expectedHead: number;
   sent: QfOutboxEntry[];
   result: BayaanSyncPushResult;
   syncedAt: number;
 }
 
-interface ReleaseInFlightOperationsInput {
-  accountId: string;
+interface ReleaseInFlightOperationsInput extends QfSyncWriteScope {
   localOperationIds: string[];
   retryAt: number;
 }
 
-interface ReconcileUncertainOperationsInput {
-  accountId: string;
+interface ReconcileUncertainOperationsInput extends QfSyncWriteScope {
   reconciledAt: number;
 }
 
-interface ReservePushBatchInput {
-  accountId: string;
+interface ReservePushBatchInput extends QfSyncWriteScope {
   limit: number;
   startedAt: number;
   dueAt: number;
 }
 
-interface RebasePendingOperationsInput {
-  accountId: string;
+interface RebasePendingOperationsInput extends QfSyncWriteScope {
   rebasedAt: number;
 }
 
@@ -1269,7 +1265,7 @@ export class QfSyncDatabaseService {
     const connection = await this.database.getConnection();
     const ownerScope = ownerScopeFromAccountId(input.accountId);
     const reserved: QfOutboxEntry[] = [];
-    await withQfSyncTransaction(connection, async db => {
+    await withSyncWrite(connection, input.isCurrent, async db => {
       await this.refreshPendingBlocks(db, ownerScope);
       const candidates = (await db.getAllAsync(
         `SELECT * FROM qf_sync_outbox
@@ -1337,7 +1333,7 @@ export class QfSyncDatabaseService {
     const ownerScope = ownerScopeFromAccountId(input.accountId);
     let committed = false;
 
-    await withQfSyncTransaction(connection, async db => {
+    await withSyncWrite(connection, input.isCurrent, async db => {
       const state = (await db.getFirstAsync(
         `SELECT last_mutation_at FROM qf_sync_state WHERE owner_scope = ?`,
         [ownerScope],
@@ -1418,13 +1414,12 @@ export class QfSyncDatabaseService {
    * Favorites (or QF) elsewhere, so the intent holds. The local row is gone;
    * drop the sent operation without touching the stored head.
    */
-  async settleMissingFavoritesRemoval(input: {
-    accountId: string;
-    localOperationId: string;
-  }): Promise<void> {
+  async settleMissingFavoritesRemoval(
+    input: QfSyncWriteScope & {localOperationId: string},
+  ): Promise<void> {
     const connection = await this.database.getConnection();
     const ownerScope = ownerScopeFromAccountId(input.accountId);
-    await withQfSyncTransaction(connection, async db => {
+    await withSyncWrite(connection, input.isCurrent, async db => {
       const row = (await db.getFirstAsync(
         `SELECT * FROM qf_sync_outbox
          WHERE owner_scope = ? AND local_operation_id = ?`,
@@ -1629,7 +1624,7 @@ export class QfSyncDatabaseService {
     if (input.localOperationIds.length === 0) return;
     const connection = await this.database.getConnection();
     const ownerScope = ownerScopeFromAccountId(input.accountId);
-    await withQfSyncTransaction(connection, async db => {
+    await withSyncWrite(connection, input.isCurrent, async db => {
       for (const localOperationId of input.localOperationIds) {
         await db.runAsync(
           `UPDATE qf_sync_outbox
@@ -1653,7 +1648,7 @@ export class QfSyncDatabaseService {
     let acknowledged = 0;
     let ambiguous = 0;
 
-    await withQfSyncTransaction(connection, async db => {
+    await withSyncWrite(connection, input.isCurrent, async db => {
       const rows = (await db.getAllAsync(
         `SELECT * FROM qf_sync_outbox
          WHERE owner_scope = ? AND delivery_state IN ('IN_FLIGHT', 'AMBIGUOUS')
@@ -1744,7 +1739,7 @@ export class QfSyncDatabaseService {
   ): Promise<void> {
     const connection = await this.database.getConnection();
     const ownerScope = ownerScopeFromAccountId(input.accountId);
-    await withQfSyncTransaction(connection, async db => {
+    await withSyncWrite(connection, input.isCurrent, async db => {
       await this.refreshPendingBlocks(db, ownerScope);
       const rows = (await db.getAllAsync(
         `SELECT * FROM qf_sync_outbox

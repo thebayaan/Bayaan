@@ -2,9 +2,9 @@
  * RFC-018 — community-reflections provider contract.
  *
  * A `CommunityReflectionsProvider` resolves community-authored reflections
- * for one ayah. Bayaan ships no provider (`branding.communityReflectionsProvider`
- * is undefined) → the entire community-reflections surface is off. A fork
- * (e.g. Qariah, backed by QuranReflect) supplies one to light it up without
+ * for one ayah. Bayaan supplies a QuranReflect provider
+ * (`services/reflections/quranReflectProvider.ts`); a fork supplies its own,
+ * or none, which turns the whole community-reflections surface off, without
  * forking the hot verse-render path.
  *
  * The provider owns filtering/sorting (verified-only, popular-sorted, top-N,
@@ -31,7 +31,64 @@ export interface CommunityReflection {
   url: string;
   /** BCP-47-ish language tag of the reflection body, e.g. 'en', 'ar'. */
   language: string;
+  // @ai-start
+  /**
+   * What kind of post it is. A lesson is shown with a "Lesson" label.
+   * Absent means a reflection, so providers that do not set it are
+   * unaffected.
+   */
+  type?: CommunityReflectionType;
+  // @ai-end
 }
+
+export type CommunityReflectionType = 'reflection' | 'lesson'; // @ai
+
+// @ai-start
+export interface CommunityReflectionsRequestOptions {
+  /**
+   * The reader asked for these reflections (opened the popup, pressed
+   * Retry): skip any pause the provider applies after failures to the
+   * passive inline fetches, and ask again.
+   */
+  refresh?: boolean;
+  /**
+   * A passive caller (the inline card) aborts this when it no longer needs
+   * the answer (it unmounted or left the screen). A provider may then drop
+   * the request if it has not started; the call may reject.
+   */
+  signal?: AbortSignal;
+}
+
+/**
+ * An optional hint a provider may put on the error it rejects with. Callers
+ * read it defensively: a provider that does not set it behaves as before.
+ */
+export interface CommunityReflectionsFailure extends Error {
+  /** Asking again this session will not help (e.g. the service refused us). */
+  final?: boolean;
+  /**
+   * The provider is pausing requests after a failure: this resolves when
+   * the pause ends, and a caller still showing the ayah may ask again then.
+   */
+  resumed?: Promise<void>;
+}
+
+/** Whether a provider's rejection says asking again cannot help. */
+export function isFinalReflectionsFailure(cause: unknown): boolean {
+  return (
+    typeof cause === 'object' &&
+    cause !== null &&
+    (cause as Partial<CommunityReflectionsFailure>).final === true
+  );
+}
+
+/** When a rejected caller may ask again, if the provider said. */
+export function reflectionsResumeSignal(cause: unknown): Promise<void> | null {
+  if (typeof cause !== 'object' || cause === null) return null;
+  const {resumed} = cause as Partial<CommunityReflectionsFailure>;
+  return resumed instanceof Promise ? resumed : null;
+}
+// @ai-end
 
 /**
  * Fetches reflections for a single ayah.
@@ -41,10 +98,12 @@ export interface CommunityReflection {
  * @param locale      User's translation preference (e.g. 'en', 'ar'); the
  *                    provider may combine `${locale},en` to surface English
  *                    fallbacks. Undefined → provider's own default.
+ * @param options     See `CommunityReflectionsRequestOptions`.
  * @returns Possibly-empty array of reflections. Rejects on network/scope error.
  */
 export type CommunityReflectionsProvider = (
   surahNumber: number,
   ayahNumber: number,
   locale?: string,
+  options?: CommunityReflectionsRequestOptions, // @ai
 ) => Promise<CommunityReflection[]>;

@@ -143,6 +143,7 @@ export class QfSettingsSyncCoordinator {
   private backgroundBlocked = false;
   private generation = 0;
   private cancelChoice: (() => void) | null = null;
+  private releaseNetworkWait: (() => void) | null = null;
 
   constructor(private readonly options: CoordinatorOptions) {
     this.storage = options.storage ?? qfSettingsStorage;
@@ -157,6 +158,20 @@ export class QfSettingsSyncCoordinator {
       () => undefined,
     );
     return result;
+  }
+
+  // Remote calls share the exclusive queue with storage. On sign-out release
+  // just the network wait so the local save and clear cannot queue behind it.
+  private async remote<T>(request: Promise<T>): Promise<T> {
+    const interrupted = new Promise<never>((_, reject) => {
+      this.releaseNetworkWait = () =>
+        reject(new Error('Settings sync stopped'));
+    });
+    try {
+      return await Promise.race([request, interrupted]);
+    } finally {
+      this.releaseNetworkWait = null;
+    }
   }
 
   setRemoteAvailable(available: boolean): void {
@@ -305,6 +320,7 @@ export class QfSettingsSyncCoordinator {
 
   deactivate(clearAccount = false): Promise<void> {
     this.cancelChoice?.();
+    if (clearAccount) this.releaseNetworkWait?.();
     const departure = this.captureDeparture();
     const generation = ++this.generation;
     this.remoteAllowed = false;
@@ -337,7 +353,7 @@ export class QfSettingsSyncCoordinator {
       if (!this.isCurrent(accountId, generation)) return;
       this.remoteSessionToken = sessionToken;
       this.backgroundBlocked = false;
-      await this.options.api.assertConfiguration(sessionToken);
+      await this.remote(this.options.api.assertConfiguration(sessionToken));
       const state = this.state;
       if (!this.isCurrent(accountId, generation) || !state) return;
       if (!state.initialized || state.needsReconciliation) {
@@ -694,7 +710,7 @@ export class QfSettingsSyncCoordinator {
     let localDocuments = this.bridge.captureDocuments();
     let localPreferences = this.bridge.capturePreferences();
     const revision = this.localRevision;
-    const remote = await this.fetchRemote(sessionToken);
+    const remote = await this.remote(this.fetchRemote(sessionToken));
     const state = this.state;
     if (!this.isCurrent(accountId, generation) || !state) return;
     // Never establish first-sync baselines or replace pending intent from an
@@ -862,11 +878,14 @@ export class QfSettingsSyncCoordinator {
       if (!this.isCurrent(accountId, generation)) return;
       let etag: string;
       try {
-        etag = await this.options.api.putDocument(sessionToken, {
-          key,
-          ...pending,
-        });
+        etag = await this.remote(
+          this.options.api.putDocument(sessionToken, {
+            key,
+            ...pending,
+          }),
+        );
       } catch (error) {
+        if (!this.isCurrent(accountId, generation)) return;
         if (
           !(error instanceof BayaanSettingsApiError) ||
           error.status !== 412
@@ -886,7 +905,9 @@ export class QfSettingsSyncCoordinator {
           }
           throw error;
         }
-        const remote = await this.options.api.getDocument(sessionToken, key);
+        const remote = await this.remote(
+          this.options.api.getDocument(sessionToken, key),
+        );
         if (!this.isCurrent(accountId, generation)) return;
         if (remote?.readOnly) {
           // The old request was rejected, not ambiguously delivered. Retain
@@ -918,10 +939,12 @@ export class QfSettingsSyncCoordinator {
         else delete state.etags[key];
         await this.storage.save(accountId, state);
         if (!this.isCurrent(accountId, generation)) return;
-        etag = await this.options.api.putDocument(sessionToken, {
-          key,
-          ...pending,
-        });
+        etag = await this.remote(
+          this.options.api.putDocument(sessionToken, {
+            key,
+            ...pending,
+          }),
+        );
       }
       if (!this.isCurrent(accountId, generation)) return;
       const uploaded = JSON.parse(pending.body).value as Record<
@@ -986,7 +1009,7 @@ export class QfSettingsSyncCoordinator {
       state.preferenceInFlight = pending;
       await this.storage.save(accountId, state);
       if (!this.isCurrent(accountId, generation)) return;
-      await this.options.api.putPreferences(sessionToken, pending);
+      await this.remote(this.options.api.putPreferences(sessionToken, pending));
       if (!this.isCurrent(accountId, generation)) return;
       const changes = pending.map(item => ({
         path: [item.group, item.key],
@@ -1021,7 +1044,7 @@ export class QfSettingsSyncCoordinator {
     generation: number,
   ): Promise<void> {
     if (!this.isCurrent(accountId, generation)) return;
-    const remote = await this.fetchRemote(sessionToken);
+    const remote = await this.remote(this.fetchRemote(sessionToken));
     const state = this.state;
     if (!this.isCurrent(accountId, generation) || !state) return;
     // Capture edits made during the fetch before applying any remote values.

@@ -74,6 +74,11 @@ type SurahEndCallback = (reason: SurahEndReason) => void;
 type PlayingChangeCallback = (playing: boolean) => void;
 /** The loaded surah's audio cannot be played (the player's own message). */
 type AudioErrorCallback = (message: string) => void;
+/**
+ * Every status of the player: whether it plays (loaded, not buffering, no
+ * error) and its position. For listening time; false when it is released.
+ */
+type ListeningStatusCallback = (playing: boolean, positionMs: number) => void;
 // @ai-end
 
 class MushafAudioService {
@@ -116,6 +121,7 @@ class MushafAudioService {
   private onIntroChange: IntroChangeCallback | null = null; // @ai
   private onPlayingChange: PlayingChangeCallback | null = null; // @ai
   private onAudioError: AudioErrorCallback | null = null; // @ai
+  private onListeningStatus: ListeningStatusCallback | null = null; // @ai
 
   private constructor() {}
 
@@ -166,6 +172,18 @@ class MushafAudioService {
   setOnAudioError(callback: AudioErrorCallback): void {
     this.onAudioError = callback;
   }
+
+  setOnListeningStatus(callback: ListeningStatusCallback): void {
+    this.onListeningStatus = callback;
+  }
+
+  private reportListening(playing: boolean, positionMs: number): void {
+    try {
+      this.onListeningStatus?.(playing, positionMs);
+    } catch (error) {
+      if (__DEV__) console.warn('[MushafAudio] Listening status failed', error);
+    }
+  }
   // @ai-end
 
   // ========== LOADING ==========
@@ -177,6 +195,7 @@ class MushafAudioService {
     surahNumber: number,
     audioUrl: string,
     timestamps: AyahTimestamp[],
+    onStarted?: (positionMs: number, rate: number) => void, // @ai
   ): void {
     // Release previous player
     this.releasePlayer();
@@ -199,9 +218,38 @@ class MushafAudioService {
       // @ai-start
       // ...and for the audio being paused or started from outside.
       const player = this.player;
+      let pendingStart = onStarted;
       this.statusSubscription = player.addListener(
         'playbackStatusUpdate',
-        status => this.handleStatus(player, status),
+        status => {
+          // @ai-start
+          if (player === this.player)
+            this.reportListening(
+              status.isLoaded &&
+                status.playing &&
+                !status.isBuffering &&
+                !status.didJustFinish &&
+                !status.error,
+              Math.round(status.currentTime * 1000),
+            );
+          // @ai-end
+          this.handleStatus(player, status);
+          // Once per load, not on a resume or each verse of the surah.
+          if (
+            pendingStart &&
+            player === this.player &&
+            status.isLoaded &&
+            status.playing &&
+            !status.isBuffering &&
+            !status.didJustFinish &&
+            !status.error &&
+            player.playing
+          ) {
+            const started = pendingStart;
+            pendingStart = undefined;
+            started(Math.round(status.currentTime * 1000), this.rate);
+          }
+        },
       );
       // @ai-end
 
@@ -589,6 +637,7 @@ class MushafAudioService {
   // ========== CLEANUP ==========
 
   private releasePlayer(): void {
+    if (this.player) this.reportListening(false, this.getCurrentPositionMs()); // @ai
     this.stopAyahTracking();
     // @ai-start
     this.clearStartCheck();

@@ -9,8 +9,8 @@
  *
  * The directory holds dk_words_<id>.db (warsh, qaloon, bazzi, qumbul, doori,
  * soosi, shouba) and/or digital-khatt-v2.db (Hafs; else the repo's). The
- * layout DB comes from the repo. The verse units are built by the real
- * RewayahVerseUnitsService from the words on screen and cross-checked
+ * layout comes from the generated tables. The real RewayahVerseUnitsService
+ * builds the verse units from the words on screen and cross-checks them
  * against the bundled verse maps, as at runtime (refused units fail here).
  *
  * On all 604 pages of each DB (__fixtures__/verseUnitsEndToEnd.tsx):
@@ -163,7 +163,7 @@ jest.mock('@/services/timestamps/TimestampFetchService', () => ({
 }));
 
 import {digitalKhattDataService} from '@/services/mushaf/DigitalKhattDataService';
-import type {DKLine} from '@/services/mushaf/DigitalKhattDataService';
+import {loadPageLineRows} from '@/services/mushaf/mushafTables';
 import type {FakeDKService} from '@/services/mushaf/__fixtures__/rewayahOverlayFixture';
 import type {RewayahVerseUnitsService} from '@/services/mushaf/RewayahVerseUnitsService';
 import type {RewayahVerseUnits} from '@/services/mushaf/RewayahVerseUnits';
@@ -238,7 +238,7 @@ const run = DB_DIR && sqlite ? describe : describe.skip;
 run('verse units end to end on every words DB (local only)', () => {
   const dk = digitalKhattDataService as unknown as FakeDKService;
   let service: RewayahVerseUnitsService;
-  let lines: DKLine[] = [];
+  const lines = DB_DIR ? loadPageLineRows() : [];
 
   beforeAll(() => {
     // The runtime units service, reading the words on screen (the stand-in
@@ -282,10 +282,6 @@ run('verse units end to end on every words DB (local only)', () => {
       },
     ) as RewayahVerseUnitsService;
     mockUnitsService.current = service;
-    lines = readRows(
-      path.join(DK_DIR, 'digital-khatt-15-lines.db'),
-      'SELECT * FROM pages ORDER BY page_number, line_number',
-    ) as unknown as DKLine[];
   });
 
   const present = DB_DIR

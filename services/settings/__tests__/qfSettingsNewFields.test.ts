@@ -5,17 +5,23 @@ import {
   NEWLY_SYNCED_DEFAULTS,
   withNewFieldDefaults,
 } from '@/services/settings/qfSettingsNewFields';
-import {RECITATION_PRACTICE_DEFAULTS} from '@/store/mushafSettingsStore';
+import {
+  RECITATION_PRACTICE_DEFAULTS,
+  useMushafSettingsStore,
+} from '@/store/mushafSettingsStore';
 import {REMINDER_DEFAULTS} from '@/store/remindersStore';
 
 describe('newly synced settings fields', () => {
   it("reads the mushaf defaults from the store's own defaults", () => {
-    expect(NEWLY_SYNCED_DEFAULTS.mushaf).toBe(RECITATION_PRACTICE_DEFAULTS);
-    expect(NEWLY_SYNCED_DEFAULTS.mushaf).toEqual({
+    const defaults = {
+      showCommunityReflections: false,
       recitationHideText: false,
       recitationCheckMistakes: true,
       recitationMistakeHaptics: true,
-    });
+      wbwTranslationId: '59',
+    };
+    expect(NEWLY_SYNCED_DEFAULTS.mushaf).toEqual(defaults);
+    expect(useMushafSettingsStore.getInitialState()).toMatchObject(defaults);
   });
 
   it('treats a default the baseline lacks as untouched', () => {
@@ -125,7 +131,9 @@ describe('withNewFieldDefaults', () => {
       }),
     ).toEqual({
       mushaf: {
+        showCommunityReflections: false,
         ...RECITATION_PRACTICE_DEFAULTS,
+        wbwTranslationId: '59',
         showTranslation: false,
         recitationCheckMistakes: false,
       },

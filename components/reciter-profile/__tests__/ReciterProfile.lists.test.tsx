@@ -202,7 +202,10 @@ jest.mock('@/utils/shareUtils', () => ({
   shareUrl: jest.fn(),
 }));
 jest.mock('@/services/analytics/AnalyticsService', () => ({
-  analyticsService: {trackReciterSelected: jest.fn()},
+  analyticsService: {
+    trackReciterSelected: jest.fn(),
+    trackRewayahChanged: jest.fn(),
+  },
 }));
 jest.mock('@/components/sheets/options/surahOptions', () => ({
   SurahOptionsScope: ({children}: {children: React.ReactNode}) => children,
@@ -232,6 +235,7 @@ jest.mock('@/components/player/v2/recitationStyle', () => ({
   getRecitationStyleLabel: (style: string) => style,
 }));
 
+import {analyticsService} from '@/services/analytics/AnalyticsService';
 import ReciterProfile from '../ReciterProfile';
 
 const PAGE_WIDTH = 390;
@@ -311,6 +315,21 @@ describe('rewayah tabs', () => {
       0,
       'warsh',
     );
+  });
+
+  it('tracks a rewayah change once, not initial selection or reselection', () => {
+    open();
+    act(() => mockNav.openSearch!());
+    act(() => mockSearch.props!.onRewayatSelect('hafs'));
+    expect(analyticsService.trackRewayahChanged).not.toHaveBeenCalled();
+
+    act(() => mockSearch.props!.onRewayatSelect('warsh'));
+    act(() => mockSearch.props!.onRewayatSelect('warsh'));
+    expect(analyticsService.trackRewayahChanged).toHaveBeenCalledTimes(1);
+    expect(analyticsService.trackRewayahChanged).toHaveBeenCalledWith({
+      rewayah_id: 'warsh',
+      rewayah_name: 'Warsh',
+    });
   });
 
   it('moves the tab when a rewayah chip is picked in search', async () => {

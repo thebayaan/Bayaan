@@ -1,14 +1,10 @@
 import {bayaanAuthConfig} from '@/config/bayaanAuth';
+import {waitUntil} from '@/utils/waitUntil';
 import {verseAnnotationDatabase} from '@/services/database/VerseAnnotationDatabase';
 import {getBayaanSession} from '@/services/auth/bayaanSessionStorage';
 import {bayaanAuthService} from '@/services/auth/bayaanAuthService';
 import {BayaanSyncApiClient, BayaanSyncApiError} from './bayaanSyncApiClient';
-import {
-  QfSyncCoordinator,
-  SqliteQfSyncPullStore,
-  type QfSyncPullResult,
-  type QfSyncPushCoordinatorResult,
-} from './qfSyncCoordinator';
+import {QfSyncCoordinator, SqliteQfSyncPullStore} from './qfSyncCoordinator';
 import {
   qfGuestImportService,
   type QfGuestImportOffer,
@@ -19,7 +15,10 @@ import {
 } from './qfSyncDatabaseService';
 import {qfReadingSessionService} from './qfReadingSessionService';
 import {syncQfHighlights, type QfHighlightSyncResult} from './qfHighlightSync';
-import type {QfLibrarySyncResult} from '@/services/library/qfLibrarySync';
+import type {
+  QfLibraryRoundInput,
+  QfLibrarySyncResult,
+} from '@/services/library/qfLibrarySync';
 import {syncAccountLibrary} from '@/services/library/qfAccountLibrary';
 import {followAuthForListening} from '@/services/library/qfListeningSync'; // @ai
 import {BayaanSettingsApiClient} from '@/services/settings/bayaanSettingsApiClient';
@@ -70,16 +69,7 @@ export interface QfSyncLifecycleContext {
   appActive: boolean;
 }
 
-interface LifecycleCoordinator {
-  pull(input: {
-    accountId: string;
-    sessionToken: string;
-  }): Promise<QfSyncPullResult>;
-  push(input: {
-    accountId: string;
-    sessionToken: string;
-  }): Promise<QfSyncPushCoordinatorResult>;
-}
+type LifecycleCoordinator = Pick<QfSyncCoordinator, 'pull' | 'push'>;
 
 interface LifecycleGuestImportService {
   getOffer(accountId: string): Promise<QfGuestImportOffer | null>;
@@ -114,11 +104,7 @@ interface QfSyncLifecycleOptions {
     sessionToken: string;
     isCurrent: () => boolean;
   }) => Promise<QfHighlightSyncResult>;
-  syncLibrary?: (input: {
-    accountId: string;
-    sessionToken: string;
-    isCurrent: () => boolean;
-  }) => Promise<QfLibrarySyncResult>;
+  syncLibrary?: (input: QfLibraryRoundInput) => Promise<QfLibrarySyncResult>;
   now?: () => number;
   random?: () => number;
   setTimer?: (
@@ -174,6 +160,8 @@ export class QfSyncLifecycle {
   ) => Promise<void>;
   private context: QfSyncLifecycleContext | null = null;
   private epoch = 0;
+  // Availability changes supersede scheduling and UI work, not owned writes.
+  private ownership = 0;
   private stopped = false;
   private currentRun: Promise<void> | null = null;
   private readonly maintenanceTasks = new Set<Promise<void>>();
@@ -214,7 +202,10 @@ export class QfSyncLifecycle {
     const epoch = this.epoch;
     this.rerunRequested = false;
     this.cancelRetry();
-    if (accountChanged) this.remoteFailureCount = 0;
+    if (accountChanged) {
+      this.ownership += 1;
+      this.remoteFailureCount = 0;
+    }
 
     const annotationHandoff = accountChanged
       ? this.beginAnnotationScopeHandoff(previousAccount)
@@ -352,7 +343,7 @@ export class QfSyncLifecycle {
     }
   }
 
-  async stop(): Promise<void> {
+  async stop(deadline?: number): Promise<void> {
     const accountId = activeAccount(this.context);
     const readingFlush = this.options.flushReadingSession(
       accountId ?? undefined,
@@ -367,12 +358,14 @@ export class QfSyncLifecycle {
     );
     this.stopped = true;
     this.epoch += 1;
+    this.ownership += 1;
     this.rerunRequested = false;
     this.cancelRetry();
     this.trackAnnotationHandoff(annotationHandoff);
     const [readingResult] = await Promise.allSettled([readingFlush]);
     try {
-      await this.waitForTrackedTasks(false);
+      if (this.currentRun) await waitUntil(deadline, this.currentRun);
+      await Promise.allSettled(this.maintenanceTasks);
     } finally {
       releaseAnnotationHandoff();
     }
@@ -381,17 +374,11 @@ export class QfSyncLifecycle {
   }
 
   async waitForIdle(): Promise<void> {
-    await this.waitForTrackedTasks();
-  }
-
-  private async waitForTrackedTasks(
-    includeAnnotationHandoffs = true,
-  ): Promise<void> {
     for (;;) {
       const tasks = [
         ...(this.currentRun ? [this.currentRun] : []),
         ...this.maintenanceTasks,
-        ...(includeAnnotationHandoffs ? this.annotationHandoffTasks : []),
+        ...this.annotationHandoffTasks,
       ];
       if (tasks.length === 0) return;
       await Promise.allSettled(tasks);
@@ -399,6 +386,15 @@ export class QfSyncLifecycle {
   }
 
   private async runCycle(accountId: string, epoch: number): Promise<void> {
+    const ownership = this.ownership;
+    const ownsAccount = () => this.ownership === ownership;
+    let viewsPending = false;
+    const refreshOwnedViews = async () => {
+      viewsPending = false;
+      if (!ownsAccount()) return;
+      await this.reloadActiveViews(this.invalidateActiveViews());
+      if (ownsAccount()) useQfSyncStore.getState().refreshData();
+    };
     const startedAt = this.now();
     this.setForCurrent(epoch, accountId, {
       status: 'syncing',
@@ -414,11 +410,16 @@ export class QfSyncLifecycle {
       }
 
       sessionToken = session.token;
-      const input = {accountId, sessionToken: session.token};
+      const input = {
+        accountId,
+        sessionToken: session.token,
+        isCurrent: ownsAccount,
+      };
       const readingIntentRevision =
         this.options.getReadingIntentRevision(accountId);
       await this.options.flushReadingSession(accountId);
       if (!this.isCurrent(epoch, accountId)) return;
+      viewsPending = true;
       const pull = await this.options.coordinator.pull(input);
       if (!this.isCurrent(epoch, accountId)) return;
       if (pull.status === 'deferred') {
@@ -442,10 +443,8 @@ export class QfSyncLifecycle {
       }
       if (!this.isCurrent(epoch, accountId)) return;
 
-      const loadedSurah = this.invalidateActiveViews();
-      await this.reloadActiveViews(loadedSurah);
+      await refreshOwnedViews();
       if (!this.isCurrent(epoch, accountId)) return;
-      useQfSyncStore.getState().refreshData();
 
       const offer = await this.options.guestImportService.getOffer(accountId);
       if (!this.isCurrent(epoch, accountId)) return;
@@ -472,13 +471,7 @@ export class QfSyncLifecycle {
         // Conflict/uncertain-result recovery can pull additional remote rows,
         // even before a deferred result or error. Publish those persisted rows
         // without letting an old account cycle repopulate the active views.
-        if (this.isCurrent(epoch, accountId) && push?.status !== 'idle') {
-          const loadedSurahs = this.invalidateActiveViews();
-          await this.reloadActiveViews(loadedSurahs);
-          if (this.isCurrent(epoch, accountId)) {
-            useQfSyncStore.getState().refreshData();
-          }
-        }
+        if (push?.status !== 'idle') await refreshOwnedViews();
       }
       if (!this.isCurrent(epoch, accountId)) return;
       if (push.status === 'deferred') {
@@ -492,20 +485,15 @@ export class QfSyncLifecycle {
         return;
       }
 
-      const highlights = await this.options.syncHighlights?.({
-        ...input,
-        isCurrent: () => this.isCurrent(epoch, accountId),
-      });
+      viewsPending = true;
+      const highlights = await this.options.syncHighlights?.(input);
+      viewsPending = Boolean(highlights?.changedLocal);
+      if (viewsPending) await refreshOwnedViews();
       if (!this.isCurrent(epoch, accountId)) return;
-      if (highlights?.changedLocal) {
-        const loadedSurahs = this.invalidateActiveViews();
-        await this.reloadActiveViews(loadedSurahs);
-        if (!this.isCurrent(epoch, accountId)) return;
-      }
 
       const library = await this.options.syncLibrary?.({
         ...input,
-        isCurrent: () => this.isCurrent(epoch, accountId),
+        isUiCurrent: () => ownsAccount() && this.isCurrent(epoch, accountId),
       });
       if (!this.isCurrent(epoch, accountId)) return;
 
@@ -617,6 +605,10 @@ export class QfSyncLifecycle {
         }),
       });
       if (retryable) this.scheduleRetry(epoch, accountId, retryDelay);
+    } finally {
+      // A stale pull or highlight sync may have committed partial results
+      // before returning or throwing. Don't wait for connectivity to show them.
+      if (viewsPending && this.epoch !== epoch) await refreshOwnedViews();
     }
   }
 

@@ -86,8 +86,8 @@
     },
     "analytics": {
       "section": "PRIVACY",
-      "title": "Share anonymous usage data",
-      "description": "Help improve {{appName}} with anonymous, non-personal analytics. Your name and account are never shared."
+      "title": "Share usage data",
+      "description": "Share how you use {{appName}} to help improve it. When you’re signed in, your activity is linked to your Quran Foundation account."
     }
   },
   "themePicker": {
@@ -297,6 +297,12 @@
     "wordByWordHeader": "Word by Word",
     "wordByWord": "Word by Word",
     "englishMeanings": "English Meanings",
+    "meaningsInLanguage": "{{language}} Meanings",
+    "wbwLanguage": "Meanings language",
+    "wbwLanguageExpandLabel": "Meanings language: {{name}}. Expand to change.",
+    "wbwLanguageCollapseLabel": "Meanings language: {{name}}. Collapse to change.",
+    "wbwLanguageDownloading": "Downloading…",
+    "wbwLanguageFailed": "Couldn't download {{name}}. Check your connection and try again.",
     "translation": "Translation",
     "transliteration": "Transliteration",
     "arabicFontSize": "Arabic Font Size",

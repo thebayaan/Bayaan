@@ -1,0 +1,18 @@
+{
+  "1": {
+    "resource_group": "mushafs",
+    "resource_id": 1,
+    "resource_content_id": 382,
+    "schema_version": 1,
+    "sync_sequence": 550839,
+    "sha256": "824815211084c259515f425717ea4a08a89dade55ca96ac526b92237edc9442f"
+  },
+  "19": {
+    "resource_group": "mushafs",
+    "resource_id": 19,
+    "resource_content_id": null,
+    "schema_version": 1,
+    "sync_sequence": 550839,
+    "sha256": "73fe9e1c5377cb644c1fd3abb83e599bdbcfa24472810262435d33260bc64d62"
+  }
+}

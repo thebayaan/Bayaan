@@ -13,7 +13,7 @@ import React, {
   useMemo,
   useReducer, // @ai
 } from 'react';
-import {Stack, useRouter} from 'expo-router';
+import {Stack, usePathname, useRouter, useSegments} from 'expo-router';
 import {GestureHandlerRootView} from 'react-native-gesture-handler';
 import {useFonts} from 'expo-font';
 import * as SplashScreen from 'expo-splash-screen';
@@ -61,6 +61,9 @@ import {startContentWidgetSync} from '@/services/widgets/syncContentWidgets';
 import {startConfiguredWidgetSync} from '@/services/widgets/syncConfiguredWidgets';
 import {startLiveActivitySync} from '@/services/widgets/live-activity/syncLiveActivity';
 import {analyticsService} from '@/services/analytics/AnalyticsService';
+import {qfAnalytics} from '@/services/analytics/qf';
+import {createAnalyticsDependencies} from '@/services/analytics/qf/appDependencies';
+import {routeFromSegments} from '@/services/analytics/qf/qfRoutes'; // @ai
 import {ExpoAudioProvider} from '@/services/audio';
 import {useShareIntent} from 'expo-share-intent';
 import {useUploadsStore} from '@/store/uploadsStore';
@@ -172,11 +175,25 @@ function AnalyticsConnector(): null {
 
   // Track app foreground/background transitions
   useEffect(() => {
-    const subscription = AppState.addEventListener('change', state =>
-      analyticsService.handleAppStateChange(state),
-    ); // @ai
+    qfAnalytics.start(createAnalyticsDependencies);
+    // @ai-start
+    const subscription = AppState.addEventListener('change', state => {
+      analyticsService.handleAppStateChange(state);
+      qfAnalytics.handleAppStateChange(state);
+    });
+    // @ai-end
     return () => subscription.remove();
   }, []);
+
+  // @ai-start
+  // QF page_view: one per path shown, reported by its route pattern.
+  const pathname = usePathname();
+  const segments = useSegments();
+  const route = routeFromSegments(segments);
+  useEffect(() => {
+    qfAnalytics.screenViewed(pathname, route);
+  }, [pathname, route]);
+  // @ai-end
 
   return null;
 }
@@ -584,7 +601,7 @@ function RootLayout() {
                       {flex: 1, backgroundColor: theme.colors.background},
                       appLayoutDirection,
                     ]}
-                    // @ts-ignore - RN supports this on iOS to override system theme for native UI (keyboard, menus, alerts)
+                    // @ts-expect-error - RN supports this on iOS to override system theme for native UI (keyboard, menus, alerts)
                     overrideUserInterfaceStyle={isDarkMode ? 'dark' : 'light'}
                     onTouchStart={recordTouch} // @ai
                   >

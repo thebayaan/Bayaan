@@ -87,8 +87,8 @@ jest.mock('@/store/translationStore', () => ({
     loadDownloadedMeta: mockStep('translationStore.loadDownloadedMeta'),
   }),
 }));
-jest.mock('@/services/wbw/WBWDataService', () => ({
-  wbwDataService: {initialize: mockStep('wbw.initialize')},
+jest.mock('@/services/wbw/wbwEditionController', () => ({
+  startWbwEditionController: mockStep('wbw.initialize'), // @ai
 }));
 jest.mock('@/components/mushaf/BookmarkChips', () => ({
   warmBookmarkCache: mockStep('bookmarkChips.warmBookmarkCache'),

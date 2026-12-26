@@ -46,6 +46,7 @@ function harness(options: {
       accountId: 'acct',
       sessionToken: 't',
       isCurrent: () => true,
+      isUiCurrent: () => true,
     });
   return {deps, puts, offers, run, offered: () => offered};
 }

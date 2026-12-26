@@ -8,7 +8,7 @@ import {
   purgeSyncedLibrary,
   syncQfLibrary,
   type QfLibraryLocalAdapter,
-  type QfLibrarySyncInput,
+  type QfLibraryRoundInput,
   type QfLibrarySyncResult,
 } from './qfLibrarySync';
 import {qfLibrarySyncStorage} from './qfLibrarySyncStorage';
@@ -60,7 +60,7 @@ const listeningDeps = {
  */
 export async function syncAccountLibrary(
   api: BayaanSettingsApiClient,
-  input: QfLibrarySyncInput,
+  input: QfLibraryRoundInput,
 ): Promise<QfLibrarySyncResult> {
   // @ai-start
   // Claim the device's listening history first, so the claim is recorded

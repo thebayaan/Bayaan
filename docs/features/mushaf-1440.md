@@ -54,23 +54,46 @@ of its page's QCF V4 font, placed on the print's own lines.
 opens; `c: 1` a centred line; `w` the words as `[id, "surah:ayah:word",
 glyph code]`. A word's id is the Digital Khatt word slot id of the same word.
 
-The build script reads the glyph codes from `data/mushaf/qcf/qpc-quran-script.db`
-and the line breaks from the Quran Foundation API (mushaf 19, the layout the
-V4 glyphs were drawn for). The API joins بَعْدَ مَا into one word in 2:181,
-8:6 and 13:37, so words are matched by glyph code, not by location. Centred
-lines come from the 1421H layout DB, checked against 1441H. The script fails
-on any mismatch; the result places every one of the 83,668 words once, in
-order.
+<!-- @ai-start -->
+Refresh both layouts offline with local Content Sync JSON snapshots (Node
+22.13+). Append `--check` to compare without writing. Do not commit the raw
+snapshots. The Madani generator caches its validated page codes in
+`data/mushaf/digitalkhatt/qf-mushaf-1.txt` for ordinary rewayah regeneration
+and release checks without the snapshot.
 
 ```bash
-node scripts/build-qcf-1441-layout.mjs --cache-dir /tmp/qcf-1441-api
+node scripts/build-qcf-1441-layout.mjs --snapshot /path/to/snap-19.raw
+node scripts/rewayah/gen-mushaf-tables.mjs --snapshot /path/to/snap-1.raw
+node scripts/rewayah/gen-manifest.mjs
 ```
 
-Page fonts are not bundled: `QCFFontLoader` downloads
-`https://static-cdn.tarteel.ai/qul/fonts/quran_fonts/v4-tajweed/ttf/p{page}.ttf`
-on first use into `documentDirectory/qcf-fonts/p{page}-v4.ttf`. One file
-serves all three variants. The 1421H glyph fonts (`QCF2xxx.ttf`) that earlier
-releases downloaded are deleted.
+`scripts/qf-mushaf.mjs` uses `mushaf_line` for headings, basmalas and
+centring, and `mushaf_word` for placement and QCF glyphs. It expands بَعْدَ مَا
+at 2:181, 8:6 and 13:37 into two Digital Khatt slots, preserving all 83,668
+slots, and keeps the print centres missing from the snapshots. The QCF script
+also preserves the existing glyph boundary at 40:77:4–5. For a refresh, ask a backend
+maintainer for the original decompressed JSON bytes for `mushafs` 1 and 19.
+Before running the commands above, update `scripts/qf-mushaf-inputs.json`
+from their headers and `sha256sum` on those files (no reformatting). Review
+the generated diff against the print and repeat all three commands with `--check`.
+CI checks real first-page slices and synthetic projection cases. The layout
+suites use `loadPageLineRows()` like the app. `mushafTables.test.ts` checks
+all decoded lines against `qf-mushaf-1.txt`, so a reviewed refresh needs no
+separate layout database.
+<!-- @ai-end -->
+
+Page fonts are not bundled. Quran Foundation serves the QCF V4 tajweed fonts
+for all 604 pages. On first use, `QCFFontLoader` downloads the page from
+`https://verses.quran.foundation/fonts/quran/hafs/v4/colrv1/ttf/p{page}.ttf`
+and caches it as `documentDirectory/qcf-fonts/p{page}-{FONT_REVISION}.ttf`.
+One file serves all three variants.
+
+Bump `FONT_REVISION` when the hosted files change. Each page migrates on its
+next use. If the new font cannot be downloaded or loaded, the reader can still
+use a cached `p{page}-v4.ttf` or an earlier dated revision offline. The loader
+deletes that page's older files only after it creates a typeface from the new
+file and no other load of the page is running. It also removes obsolete 1421H
+glyph fonts (`QCF2xxx.ttf`) and unfinished downloads from older revisions.
 
 ## Layout
 
@@ -121,7 +144,7 @@ Digital Khatt words.
 
 - `QCFDataService.test.ts`: every word once, 15 lines a page, titles and basmalas, centred lines.
 - `QCFPageLayout.test.ts`: justification, centring, squeeze, hit-testing; all 604 pages with the real fonts' advances.
-- `qcfDkWordMap.test.ts`: both layouts map word for word on all 604 pages (bundled DBs).
+- `qcfDkWordMap.test.ts`: both layouts map word for word on all 604 pages (bundled Hafs words).
 - `qcfDrawing.test.ts`, `QCFPage.test.tsx`: glyph runs, highlights, recitation marks, hidden text, the mistake sheet, the Quran search word flash (the paged page and `ContinuousQCFPage`).
 - `QCFFontLoader.test.ts`, `QCFColorPalette.test.ts`: downloads, variants, a real font's tables.
 - `mushaf1440Rewayat.test.ts`: rewayat under Mushaf 1440 with the real store, data service and selection flow.

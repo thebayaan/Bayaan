@@ -85,15 +85,16 @@ describe('TabletSettingsList', () => {
 
   it('moves the analytics note under its group in the split', () => {
     const note = (r: TestRenderer.ReactTestRenderer) =>
-      texts(r.root).filter(s => s.startsWith('Help improve'));
+      texts(r.root).filter(s =>
+        s.includes('linked to your Quran Foundation account'),
+      );
     const switchRow = (r: TestRenderer.ReactTestRenderer) =>
-      r.root.find(
-        n => n.props.accessibilityLabel === 'Share anonymous usage data',
-      ).parent as TestRenderer.ReactTestInstance;
+      r.root.find(n => n.props.accessibilityLabel === 'Share usage data')
+        .parent as TestRenderer.ReactTestInstance;
 
     const split = render({onOpenPage: jest.fn(), selectedRoute: 'storage'});
     expect(note(split)).toHaveLength(1);
-    expect(texts(switchRow(split))).toEqual(['Share anonymous usage data']);
+    expect(texts(switchRow(split))).toEqual(['Share usage data']);
 
     const alone = render({onOpenPage: jest.fn()});
     expect(note(alone)).toHaveLength(1);

@@ -1,4 +1,5 @@
 import React, {useState, useCallback, useMemo} from 'react';
+import {qfAction} from '@/services/analytics/qf/qfAction'; // @ai
 import {View, Text, FlatList} from 'react-native';
 import {useTheme} from '@/hooks/useTheme';
 import {ScaledSheet, moderateScale, verticalScale} from '@/utils/scale';
@@ -59,6 +60,7 @@ export default function DefaultReciterScreen() {
   const handleReciterSelect = useCallback(
     (reciter: Reciter) => {
       setDefaultReciter(reciter);
+      qfAction('default_reciter_changed', {recitation_id: reciter.id}); // @ai
       router.back();
     },
     [router, setDefaultReciter],

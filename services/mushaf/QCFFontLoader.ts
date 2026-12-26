@@ -21,13 +21,29 @@ import {Skia, type SkTypeface} from '@shopify/react-native-skia';
 import {withQCFDarkPalette, withoutQCFColor} from './QCFColorPalette';
 
 const TOTAL_PAGES = 604;
+// Quran Foundation serves all 604 KFGQPC QCF V4 tajweed page fonts.
 const REMOTE_BASE =
-  'https://static-cdn.tarteel.ai/qul/fonts/quran_fonts/v4-tajweed/ttf';
+  'https://verses.quran.foundation/fonts/quran/hafs/v4/colrv1/ttf';
+/**
+ * The revision of the fonts at REMOTE_BASE, which names the cached files
+ * (p{page}-{FONT_REVISION}.ttf). Change it when the files there change: each
+ * page then moves to the new revision the next time it is shown, and its older
+ * file is kept, and shown, until the new one has loaded (an offline reader
+ * keeps every page).
+ */
+const FONT_REVISION = '2026-12';
+// Previous cache names, newest first. The ten pages that stayed on QUL
+// only had v4; the other pages moved to Quran Foundation in 2026-06.
+const PREVIOUS_REVISIONS = ['2026-06', 'v4'];
 const LOCAL_DIR = `${FileSystem.documentDirectory}qcf-fonts/`;
-// Fonts of the 1421H glyphs (QCF V2) earlier releases downloaded here.
-const LEGACY_FILE = /^QCF2\d{3}\.ttf(\.download)?$/;
+/** A page font of any revision, e.g. p12-v4.ttf (an earlier release's). */
+const PAGE_FONT = /^p(\d{1,3})-(.+)\.ttf$/;
 /** Typefaces kept in memory (a handful of pages in three variants). */
 const MAX_TYPEFACES = 24;
+
+function fontFileName(page: number): string {
+  return `p${page}-${FONT_REVISION}.ttf`;
+}
 
 export type QCFFontVariant = 'v4' | 'v4-dark' | 'v4-mono';
 
@@ -55,7 +71,9 @@ class QCFFontLoader {
   private inFlight = new Map<string, Promise<SkTypeface>>();
   private downloads = new Map<number, Promise<string>>();
   private dirEnsured = false;
-  private legacySwept = false;
+  private olderFonts: Promise<Map<number, string[]>> | null = null;
+  /** Loads in progress, by page (an older file in use is not deleted). */
+  private loading = new Map<number, number>();
 
   isReady(page: number, variant: QCFFontVariant = 'v4-mono'): boolean {
     return this.typefaces.has(qcfFontFamilyForPage(page, variant));
@@ -132,8 +150,39 @@ class QCFFontLoader {
     page: number,
     variant: QCFFontVariant,
   ): Promise<SkTypeface> {
-    this.sweepLegacyFonts();
-    const localUri = await this.downloadIfNeeded(page);
+    // Reads the font folder (once) and starts its sweep.
+    this.olderFontsByPage();
+    this.loading.set(page, (this.loading.get(page) ?? 0) + 1);
+    let fromCurrent = false;
+    try {
+      try {
+        const localUri = await this.downloadIfNeeded(page);
+        const typeface = await this.makeTypeface(page, variant, localUri);
+        fromCurrent = true;
+        return typeface;
+      } catch (error) {
+        // Until the current revision downloads and loads, the older file shows.
+        // Same words: the codes in qcf-pages.json are QUL's; cmaps match (#602)
+        const cached = (await this.olderFontsByPage()).get(page);
+        const older = PREVIOUS_REVISIONS.map(
+          revision => `${LOCAL_DIR}p${page}-${revision}.ttf`,
+        ).find(uri => cached?.includes(uri));
+        if (!older) throw error;
+        return await this.makeTypeface(page, variant, older);
+      }
+    } finally {
+      const count = (this.loading.get(page) ?? 1) - 1;
+      if (count > 0) this.loading.set(page, count);
+      else this.loading.delete(page);
+      if (fromCurrent) await this.deleteOlderFonts(page);
+    }
+  }
+
+  private async makeTypeface(
+    page: number,
+    variant: QCFFontVariant,
+    localUri: string,
+  ): Promise<SkTypeface> {
     try {
       const data =
         variant === 'v4'
@@ -153,6 +202,10 @@ class QCFFontLoader {
       await FileSystem.deleteAsync(localUri, {idempotent: true}).catch(
         () => undefined,
       );
+      const olderFonts = await this.olderFontsByPage();
+      const rest = (olderFonts.get(page) ?? []).filter(uri => uri !== localUri);
+      if (rest.length > 0) olderFonts.set(page, rest);
+      else olderFonts.delete(page);
       throw error;
     }
   }
@@ -166,7 +219,7 @@ class QCFFontLoader {
   }
 
   private async download(page: number): Promise<string> {
-    const localUri = `${LOCAL_DIR}p${page}-v4.ttf`;
+    const localUri = `${LOCAL_DIR}${fontFileName(page)}`;
 
     const info = await FileSystem.getInfoAsync(localUri);
     if (info.exists && info.size && info.size > 0) return localUri;
@@ -192,6 +245,20 @@ class QCFFontLoader {
     return localUri;
   }
 
+  // A typeface was made from the page's current revision, so its older files
+  // can go, unless another load of the page (maybe reading one) is running.
+  private async deleteOlderFonts(page: number): Promise<void> {
+    const olderFonts = await this.olderFontsByPage();
+    if (this.loading.has(page)) return;
+    const uris = olderFonts.get(page) ?? [];
+    olderFonts.delete(page);
+    for (const uri of uris) {
+      await FileSystem.deleteAsync(uri, {idempotent: true}).catch(
+        () => undefined,
+      );
+    }
+  }
+
   private async ensureLocalDir(): Promise<void> {
     if (this.dirEnsured) return;
     const info = await FileSystem.getInfoAsync(LOCAL_DIR);
@@ -201,20 +268,40 @@ class QCFFontLoader {
     this.dirEnsured = true;
   }
 
-  // Frees the space of the 1421H glyph fonts earlier releases downloaded.
-  private sweepLegacyFonts(): void {
-    if (this.legacySwept) return;
-    this.legacySwept = true;
+  /**
+   * Page fonts of other revisions, by page. The folder is read once (only the
+   * current revision is written afterwards); a page's older files are deleted
+   * once a typeface is made from its current revision (deleteOlderFonts).
+   * Files that are no page font are deleted in the background: the 1421H
+   * glyph fonts (QCF2xxx.ttf) earlier releases downloaded, and unfinished
+   * downloads. An unfinished download of the current revision is kept: one
+   * may be in progress, and the next download overwrites it.
+   */
+  private olderFontsByPage(): Promise<Map<number, string[]>> {
+    this.olderFonts ??= this.scanFonts().catch(() => new Map());
+    return this.olderFonts;
+  }
+
+  private async scanFonts(): Promise<Map<number, string[]>> {
+    const files = (await FileSystem.readDirectoryAsync(LOCAL_DIR)) ?? [];
+    const older = new Map<number, string[]>();
+    const unused: string[] = [];
+    for (const name of files) {
+      const match = PAGE_FONT.exec(name.replace(/\.download$/, ''));
+      const page = Number(match?.[1]);
+      if (match?.[0] === fontFileName(page)) continue;
+      if (match?.[0] === name && page >= 1 && page <= TOTAL_PAGES) {
+        older.set(page, [...(older.get(page) ?? []), `${LOCAL_DIR}${name}`]);
+      } else {
+        unused.push(`${LOCAL_DIR}${name}`);
+      }
+    }
     (async () => {
-      const files = await FileSystem.readDirectoryAsync(LOCAL_DIR);
-      for (const name of files ?? []) {
-        if (LEGACY_FILE.test(name)) {
-          await FileSystem.deleteAsync(`${LOCAL_DIR}${name}`, {
-            idempotent: true,
-          });
-        }
+      for (const uri of unused) {
+        await FileSystem.deleteAsync(uri, {idempotent: true});
       }
     })().catch(() => undefined);
+    return older;
   }
 }
 

@@ -409,6 +409,7 @@ describe('runContentCheck never-installed placeholders', () => {
     expect(await runContentCheck(ok.deps, {onManifest: seen})).toBe('paused');
     expect(seen).toHaveBeenCalledWith(
       expect.objectContaining({paused: true, resources: [active(2)]}),
+      true,
     );
     for (const result of [
       {status: 'not_modified' as const},
@@ -895,8 +896,10 @@ describe('runContentCheck on 304 with a cached manifest', () => {
     api.fetchManifest.mockResolvedValue(NOT_MODIFIED);
     const seen = jest.fn();
     await runContentCheck(deps, {force: true, onManifest: seen});
+    // The cached manifest after a 304: not fresh.
     expect(seen).toHaveBeenCalledWith(
       expect.objectContaining({resources: [active(2)]}),
+      false,
     );
     expect(installer.remove).not.toHaveBeenCalled();
     expect(installer.install).not.toHaveBeenCalled();
@@ -987,12 +990,20 @@ describe('metadata and names', () => {
     expect(bare.deps.notify).toHaveBeenCalledWith({key: KEY, name: KEY});
   });
 
-  it('tracks an update skipped for an unsupported schema', async () => {
-    const {deps, registry} = setup(
+  it('tracks an unsupported wanted update once per check, not every foreground', async () => {
+    const {deps, registry, advance, api} = setup(
       manifest([{...active(2), upstream_schema_version: 2}]),
     );
+    const opts = {wanted: () => [KEY]};
     await registry.upsert({...emptyRow(KEY, 'tafsir'), version: 1});
-    await runContentCheck(deps);
+    await runContentCheck(deps, opts);
+    await runContentCheck(deps, opts);
+    await runContentCheck(deps, opts);
+    expect(deps.track).toHaveBeenCalledTimes(1);
+    advance(DAY_MS);
+    await runContentCheck(deps, opts);
+    expect(deps.track).toHaveBeenCalledTimes(2);
+    expect(api.getDownloadTicket).not.toHaveBeenCalled();
     expect(deps.track).toHaveBeenCalledWith('failed', {
       key: KEY,
       version: 1,
@@ -1083,5 +1094,17 @@ describe('manifest kinds', () => {
     });
     expect(await runContentCheck(deps)).toBe('skipped_recent');
     expect(api.fetchManifest).not.toHaveBeenCalled();
+  });
+});
+
+describe('manifest errors', () => {
+  it('does not retry a 400 without chapter_info', async () => {
+    const {deps, installer, api} = setup({status: 'error', reason: 'http_400'});
+    deps.installers.chapter_info = {
+      ...installer,
+      kind: 'chapter_info',
+    } as unknown as ContentInstaller;
+    expect(await runContentCheck(deps)).toBe('error');
+    expect(api.fetchManifest).toHaveBeenCalledTimes(1);
   });
 });

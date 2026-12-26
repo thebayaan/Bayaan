@@ -1,4 +1,5 @@
 import {markLibraryEdited} from '@/services/library/libraryEdits';
+import {qfAction} from '@/services/analytics/qf/qfAction'; // @ai
 import {create} from 'zustand';
 import {
   adhkarService,
@@ -53,7 +54,8 @@ interface AdhkarState {
   getSuperCategoryById: (id: string) => SuperCategory | undefined;
 
   // Saved
-  toggleSaved: (dhikrId: string) => Promise<void>;
+  /** `category`: the list it was saved from, for analytics. @ai */
+  toggleSaved: (dhikrId: string, category?: string) => Promise<void>;
   loadSaved: () => Promise<void>;
 
   // Tasbeeh
@@ -252,12 +254,18 @@ export const useAdhkarStore = create<AdhkarState>((set, get) => ({
   },
 
   // Toggle saved status for a dhikr
-  toggleSaved: async (dhikrId: string) => {
+  toggleSaved: async (dhikrId: string, category?: string) => {
     try {
       set({error: null});
 
       const isSaved = await adhkarService.toggleSaved(dhikrId);
       markLibraryEdited();
+      // @ai-start
+      qfAction(isSaved ? 'dhikr_saved' : 'dhikr_unsaved', {
+        dhikr_id: dhikrId,
+        ...(category ? {category} : {}),
+      });
+      // @ai-end
 
       // Update savedIds Set immutably
       const currentSavedIds = get().savedIds;

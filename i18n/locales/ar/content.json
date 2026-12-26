@@ -609,6 +609,7 @@
     "slaughtering": "الذبح والنحر"
   },
   "sync": {
+    "surahIntroduction": "مقدمة السورة",
     "removedTitle": "أُزيل المحتوى",
     "removed": "لم يعد {{name}} متاحًا.",
     "translationsRemovedTitle_zero": "أُزيلت الترجمات",

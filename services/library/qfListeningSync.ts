@@ -13,7 +13,7 @@ import {useAccountListeningStore} from './accountListeningStore';
 import {
   forgetOtherAccounts,
   type AppStateDocumentApi,
-  type QfLibrarySyncInput,
+  type QfLibraryRoundInput,
 } from './qfLibrarySync';
 import {
   addsListeningDays,
@@ -93,7 +93,7 @@ export interface QfListeningSyncResult {
  */
 export async function syncListeningDays(
   deps: QfListeningSyncDeps,
-  input: QfLibrarySyncInput & {since: number},
+  input: QfLibraryRoundInput & {since: number},
 ): Promise<QfListeningSyncResult> {
   const idle: QfListeningSyncResult = {rerun: false, unavailable: false};
   const today = deps.today();
@@ -147,7 +147,7 @@ export async function syncListeningDays(
     }
     if (!input.isCurrent()) return idle;
     await deps.storage.save(input.accountId, synced);
-    if (input.isCurrent()) deps.publish(input.accountId, synced);
+    if (input.isUiCurrent()) deps.publish(input.accountId, synced);
     return idle;
   } catch (error) {
     if (!(error instanceof BayaanSettingsApiError)) throw error;
@@ -223,7 +223,7 @@ export function createQfListeningSyncStorage(
     async load(accountId) {
       try {
         const raw = await store.getItem(`${CACHE_PREFIX}${accountId}`);
-        return raw ? decodeListeningDays(JSON.parse(raw)) ?? null : null;
+        return raw ? (decodeListeningDays(JSON.parse(raw)) ?? null) : null;
       } catch {
         // A corrupt copy only costs showing this device's days until sync.
         return null;
@@ -302,7 +302,9 @@ export function followAuthForListening(
   let hydrated: string | null = null;
   const check = (auth: AuthSnapshot) => {
     const account =
-      auth.status === 'authenticated' ? auth.profile?.accountId ?? null : null;
+      auth.status === 'authenticated'
+        ? (auth.profile?.accountId ?? null)
+        : null;
     if (account === hydrated) return;
     hydrated = account;
     if (!account) return;

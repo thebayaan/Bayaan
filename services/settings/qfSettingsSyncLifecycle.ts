@@ -1,4 +1,5 @@
 import {Alert} from 'react-native';
+import {waitUntil} from '@/utils/waitUntil';
 import i18n from '@/i18n';
 import {bayaanAuthConfig} from '@/config/bayaanAuth';
 import {getBayaanSession} from '@/services/auth/bayaanSessionStorage';
@@ -107,16 +108,17 @@ export class QfSettingsSyncLifecycle {
     this.currentRun = wrapped;
   }
 
-  async stop(clearAccount = false): Promise<void> {
+  async stop(clearAccount = false, deadline?: number): Promise<void> {
     this.epoch += 1;
     this.context = null;
     this.rerunRequested = false;
     this.cancelRetry();
     await this.options.coordinator.deactivate(clearAccount);
-    await Promise.allSettled([
+    await waitUntil(
+      deadline,
       ...(this.currentRun ? [this.currentRun] : []),
       this.options.coordinator.waitForIdle(),
-    ]);
+    );
   }
 
   private activate(context: QfSettingsLifecycleContext, epoch: number): void {

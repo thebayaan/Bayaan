@@ -1,6 +1,7 @@
 import {useMemo} from 'react';
 import {usePlayerStore} from '@/services/player/store/playerStore';
 import {Track} from '@/types/audio';
+import type {PlaybackStartSource} from '@/services/analytics/events'; // @ai
 import {PlaybackSettings} from '@/services/player/types/state';
 
 /**
@@ -10,10 +11,12 @@ import {PlaybackSettings} from '@/services/player/types/state';
  * Use this in components that only need to call player actions
  * (e.g., play, pause, updateQueue) without reading any state.
  */
-export function usePlayerActions() {
+export function usePlayerActions(
+  source?: PlaybackStartSource, // @ai
+) {
   return useMemo(
     () => ({
-      play: () => usePlayerStore.getState().play(),
+      play: () => usePlayerStore.getState().play(source), // @ai
       pause: () => usePlayerStore.getState().pause(),
       skipToNext: () => usePlayerStore.getState().skipToNext(),
       skipToPrevious: () => usePlayerStore.getState().skipToPrevious(),
@@ -27,7 +30,7 @@ export function usePlayerActions() {
       ) =>
         usePlayerStore
           .getState()
-          .updateQueue(tracks, currentIndex, startPosition),
+          .updateQueue(tracks, currentIndex, startPosition, source), // @ai
       addToQueue: (tracks: Track[]) =>
         usePlayerStore.getState().addToQueue(tracks),
       removeFromQueue: (indices: number[]) =>
@@ -64,6 +67,6 @@ export function usePlayerActions() {
         }
       },
     }),
-    [],
+    [source], // @ai
   );
 }

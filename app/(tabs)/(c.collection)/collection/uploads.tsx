@@ -1,4 +1,5 @@
 import React, {useState, useCallback, useMemo, useEffect, useRef} from 'react';
+import {qfPlayAll} from '@/services/analytics/qf/qfAction'; // @ai
 import {
   View,
   Text,
@@ -397,6 +398,7 @@ export default function UploadsScreen() {
     try {
       const tracks = recitations.map(createUserUploadTrack);
       await updateQueue(tracks, 0);
+      qfPlayAll('uploads', tracks.length, false); // @ai
       await play();
       addUploadToRecentlyPlayed(recitations[0]);
     } catch (error) {
@@ -410,6 +412,7 @@ export default function UploadsScreen() {
       const shuffled = shuffleArray([...recitations]);
       const tracks = shuffled.map(createUserUploadTrack);
       await updateQueue(tracks, 0);
+      qfPlayAll('uploads', tracks.length, true); // @ai
       await play();
       addUploadToRecentlyPlayed(shuffled[0]);
     } catch (error) {

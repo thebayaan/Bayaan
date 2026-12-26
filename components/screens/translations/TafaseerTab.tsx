@@ -1,5 +1,6 @@
 // @ai-generated
 import React, {useCallback, useMemo, useEffect} from 'react';
+import {qfTafsirAction} from '@/services/analytics/qf/qfAction'; // @ai
 import {Alert} from 'react-native';
 import {useTranslation} from 'react-i18next';
 import {confirmDestructive} from '@/utils/confirmDestructive';
@@ -82,6 +83,7 @@ export function TafaseerTab() {
     (id: string) => {
       lightHaptics();
       setSelectedTafseerId(id);
+      qfTafsirAction('tafsir_selected', id); // @ai
     },
     [setSelectedTafseerId],
   );
@@ -98,6 +100,7 @@ export function TafaseerTab() {
       }
       try {
         await downloadTafseer(editionId);
+        qfTafsirAction('tafsir_downloaded', editionId); // @ai
       } catch (error) {
         const {title, message} = tafseerDownloadFailure(error);
         Alert.alert(title, message);
@@ -119,6 +122,7 @@ export function TafaseerTab() {
         cancelText: t('common:actions.cancel'),
         onConfirm: async () => {
           await deleteTafseer(meta.identifier);
+          qfTafsirAction('tafsir_deleted', meta.identifier); // @ai
         },
       });
     },

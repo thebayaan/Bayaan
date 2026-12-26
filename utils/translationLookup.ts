@@ -32,11 +32,10 @@ const clearQuranData =
 
 // Build verse_key → global 1-based index map for Clear Quran (keyed by sequential verse id)
 // The Clear Quran translations array is 0-indexed by global verse ID (1-6236 → index 0-6235)
-import type {QuranData} from '@/types/quran';
-const quranData = require('@/data/quran.json') as QuranData;
+import {quranData} from '@/services/quran/quranText'; // @ai
 
 const verseKeyToGlobalId: Record<string, number> = {};
-for (const verse of Object.values(quranData)) {
+for (const verse of Object.values(quranData())) {
   verseKeyToGlobalId[verse.verse_key] = verse.id;
 }
 

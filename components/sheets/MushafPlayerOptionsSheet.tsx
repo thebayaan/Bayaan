@@ -13,6 +13,7 @@ import {
   ScrollView as RNScrollView,
   StyleSheet,
 } from 'react-native';
+import * as qfMushaf from '@/services/analytics/mushafActions'; // @ai
 import {ScaledSheet, moderateScale as ms} from '@/utils/scale';
 import {Ionicons} from '@expo/vector-icons';
 import Animated, {
@@ -254,6 +255,7 @@ export const MushafPlayerOptionsSheet = (
   // Apply rate change immediately. Reactive `storeRate` selector above
   // reflects this in the chip on the next render.
   const handleRateChange = useCallback((newRate: number) => {
+    qfMushaf.mushafSpeedChanged(useMushafPlayerStore.getState().rate, newRate); // @ai
     useMushafPlayerStore.getState().setRate(newRate);
   }, []);
 
@@ -377,6 +379,18 @@ export const MushafPlayerOptionsSheet = (
 
     startedRef.current = true; // @ai
     const store = useMushafPlayerStore.getState();
+    // @ai-start
+    if (store.rewayatId && store.rewayatId !== selectedRewayatId)
+      qfMushaf.mushafReciterSelected(selectedRewayatId);
+    if (verseRepeat !== 1 || rangeRepeat !== 1)
+      qfMushaf.mushafRepeatSet(
+        selectedRewayatId,
+        startVerseKey,
+        endVerseKey,
+        verseRepeat,
+        rangeRepeat,
+      );
+    // @ai-end
     store.stop();
 
     // Apply settings
