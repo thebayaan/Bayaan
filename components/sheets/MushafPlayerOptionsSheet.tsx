@@ -451,7 +451,9 @@ export const MushafPlayerOptionsSheet = (
   const close = () => hideSheet('mushaf-player-options');
 
   const mainView = (
-    <View style={inNativeSheet ? styles.fill : undefined}>
+    // Off iPhone the sheet or card has a height limit: shrink inside it, so
+    // the settings scroll and Play stays on screen.
+    <View style={inNativeSheet ? styles.fill : styles.shrink}>
       {/* Pinned: the title and close stay put while the settings scroll. */}
       <SheetHeader title={t('mushafPlayer.listenTitle')} onClose={close} />
       <SheetScrollView
@@ -531,12 +533,13 @@ export const MushafPlayerOptionsSheet = (
     </View>
   );
 
+  // As tall as that, or as the iPad card and a phone's keyboard leave.
   const versesView = (
     <View
       style={
         inNativeSheet
           ? styles.fill
-          : {height: Math.min(windowHeight * 0.85, ms(760))}
+          : [styles.shrink, {height: Math.min(windowHeight * 0.85, ms(760))}]
       }>
       <VersePicker
         env={env}
@@ -585,6 +588,7 @@ const createStyles = (theme: Theme) =>
       height: 2.5,
     },
     fill: {flex: 1},
+    shrink: {flexShrink: 1},
     scrollView: {flexGrow: 0},
     scrollViewFill: {flexGrow: 1, flexShrink: 1},
     container: {},
